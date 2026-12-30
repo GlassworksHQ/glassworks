@@ -698,8 +698,13 @@ internal fun VitroView.wrapConditions(
     conds.forEach { it.referencedEntities(refs) }
     // And its gate goes by the one of the card it's in, as long: a card built again and again leaves nothing behind there.
     // While the page waits a change is only noted, and checked once before the page's first frame, with no fade.
+    // A card that failed still shows and hides by its conditions, as HA's error card. Its own guard runs nothing any more,
+    // so the one around it does.
+    fun failed() = (view as? CardSurface)?.failure != null || (view as? ContainedCard)?.failure != null
     fun subscribe() = listOfNotNull(
-        if (refs.isEmpty()) null else view.pageStates(ctx).follow(refs, draw = update, catchUp = { check(snap = true) }),
+        if (refs.isEmpty()) null else view.pageStates(ctx).follow(
+            refs, draw = update, catchUp = { check(snap = true) }, guard = { (view.parent as? View)?.takeIf { failed() } ?: view },
+        ),
         gate?.tie(),
     )
     // Listening from the build, so a card follows its conditions before it's attached (a view built while the page

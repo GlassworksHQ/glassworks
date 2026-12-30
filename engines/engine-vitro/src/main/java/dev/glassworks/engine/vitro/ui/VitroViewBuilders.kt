@@ -524,7 +524,7 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, ctx: Vit
         slot.layoutParams = HaGridLayout.LayoutParams.slot(span, next?.let(cssHeight), dp, next ?: 1, full)
     }
     // The card's own state read, off its own guard: one it can't take shows the card's error card ([runGuarded]).
-    fun subscribe() = slot.pageStates(ctx).follow(eid) { slot.runGuarded("update") { update() } }
+    fun subscribe() = slot.pageStates(ctx).follow(eid, ::update)
     // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
     var unsub: (() -> Unit)? = subscribe()
     slot.endOnDrop {

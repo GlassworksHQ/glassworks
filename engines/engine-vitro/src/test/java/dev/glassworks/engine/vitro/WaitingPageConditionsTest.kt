@@ -10,7 +10,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
-import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -20,16 +19,22 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.PageStates
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.pageStates
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,14 +91,17 @@ class WaitingPageConditionsTest {
         store.putLocal(EntityState("todo.groceries", "4", mapOf("supported_features" to 15)))
     }
 
-    private fun page(store: EntityStore, room: String): VitroView {
+    private fun page(store: EntityStore, room: String, cards: ((CardConfig, VitroCardContext) -> View?)? = null): VitroView {
         val owner = VitroView(activity, store, Color.BLACK).apply {
+            testCards = cards
             resourcesList = emptyList()
             idlePreparer.runWarmup = { it() }
             idlePreparer.memoryInfo = { IdleViewPreparer.MemorySnapshot(1_024L shl 20, 128L shl 20, 2_048L shl 20, false) }
             useTestSession(VitroSession(
                 haBase = "http://127.0.0.1:9", store = store, accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
                 fetchHistory = { _, _, _ -> },
+                // HA's error card shows its title to an administrator.
+                haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
                 subscribeTemplate = { body, _ ->
                     val text = body.toString()
                     templates += text
@@ -262,7 +270,7 @@ class WaitingPageConditionsTest {
 
     @Test fun oneThatThrowsKeepsNeitherThePageNorTheOthersBack() {
         val store = EntityStore()
-        val states = PageStates(store, Handler(Looper.getMainLooper()))
+        val states = PageStates(View(activity), testContext(activity, store))
         var ran = 0
         states.follow("light.hall") { error("a broken card") }
         states.follow("light.hall") { ran++ }
@@ -275,6 +283,90 @@ class WaitingPageConditionsTest {
         assertEquals("once, for all that changed", 1, ran)
         assertEquals(before + 1, VitroFailures.contained)
         assertFalse(states.waits)
+    }
+
+    /** Throws at every change of the light. */
+    private class BrokenCard(ctx: VitroCardContext) : CardSurface(ctx) {
+        init {
+            addView(TextView(ctx.context).apply { text = "Not broken yet" })
+            pageStates(ctx).follow("light.hall") { throw IllegalStateException("a broken card") }
+        }
+    }
+
+    /** Shows the power. */
+    private class PowerCard(ctx: VitroCardContext) : CardSurface(ctx) {
+        val label = TextView(ctx.context)
+
+        init {
+            addView(label)
+            pageStates(ctx).follow("sensor.power") { label.text = ctx.store["sensor.power"]?.state }
+        }
+    }
+
+    private inline fun <reified T : View> VitroView.card(): T = views(viewCache.getValue(1)).filterIsInstance<T>().single()
+    private fun texts(v: View) = views(v).filterIsInstance<TextView>().map { it.text.toString() }
+
+    /** The room with a broken card ([more]: its config) and the power's after it. It was open once, and home shows. */
+    private fun withABrokenCard(store: EntityStore, more: String = ""): VitroView {
+        put(store, 150, false)
+        val room = """{"path":"room","subview":true,"cards":[{"type":"test-broken"$more},{"type":"test-power"}]}"""
+        val owner = page(store, room) { card, ctx ->
+            when (card.type) {
+                "test-broken" -> BrokenCard(ctx)
+                "test-power" -> PowerCard(ctx)
+                else -> null
+            }
+        }
+        idle(1_000)
+        owner.navigateToView("room")
+        idle(1_000)
+        owner.navigateToView("home")
+        idle(1_000)
+        assertNull(owner.card<BrokenCard>().failure)
+        return owner
+    }
+
+    private fun failsAlone(open: Boolean) {
+        val store = EntityStore()
+        val owner = withABrokenCard(store)
+        if (open) owner.navigateToView("room")
+        put(store, 175, true)
+        if (open) idle(100) else owner.navigateToView("room")
+        assertNotNull(owner.card<BrokenCard>().failure)
+        assertEquals("the next card is right", "175", owner.card<PowerCard>().label.text.toString())
+        idle(100)
+        frame(owner)
+        assertEquals("HA's error card, in its own place", listOf(ErrorCardView.TITLE), texts(owner.card<BrokenCard>()))
+        assertTrue(owner.card<BrokenCard>().isShown && owner.card<PowerCard>().isShown)
+        put(store, 180, false)
+        idle(100)
+        assertEquals("and goes on", "180", owner.card<PowerCard>().label.text.toString())
+    }
+
+    @Test fun aCardThatThrowsAsItsPageShowsIsHasErrorCardAndTheNextIsRight() = failsAlone(open = false)
+    @Test fun aCardThatThrowsOnTheOpenPageIsHasErrorCardAndTheNextIsRight() = failsAlone(open = true)
+
+    /** An error card still has its card's conditions, on the open page and after a wait. */
+    @Test fun aFailedCardStillGoesByItsConditions() {
+        val store = EntityStore()
+        val owner = withABrokenCard(store, ",$above")
+        put(store, 160, true)
+        owner.navigateToView("room")
+        idle(1_000)
+        val broken = owner.card<BrokenCard>()
+        assertNotNull(broken.failure)
+        assertEquals(View.VISIBLE, broken.visibility)
+        put(store, 50, true)
+        idle(1_000)
+        assertEquals("on the open page", View.GONE, broken.visibility)
+        put(store, 160, true)
+        idle(1_000)
+        assertEquals(View.VISIBLE, broken.visibility)
+        owner.navigateToView("home")
+        idle(1_000)
+        put(store, 50, true)
+        owner.navigateToView("room")
+        assertEquals("as the page shows", View.GONE, broken.visibility)
     }
 
     private fun afterwards(store: EntityStore): Int {

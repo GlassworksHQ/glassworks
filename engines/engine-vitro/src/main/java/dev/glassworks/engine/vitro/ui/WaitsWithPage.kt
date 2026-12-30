@@ -4,12 +4,9 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.os.Handler
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.R
-import dev.glassworks.engine.vitro.VitroFailures
-import dev.glassworks.engine.vitro.data.EntityStore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -41,14 +38,17 @@ internal fun VitroView.waitAsPageDoes(view: View) {
 
 /** What follows states for [this] from outside it, such as its conditions, and waits with its page ([setWaiting]). */
 internal fun View.pageStates(ctx: VitroCardContext): PageStates =
-    getTag(R.id.vitro_page_states) as? PageStates ?: PageStates(ctx.store, ctx.main).also { setTag(R.id.vitro_page_states, it) }
+    getTag(R.id.vitro_page_states) as? PageStates ?: PageStates(this, ctx).also { setTag(R.id.vitro_page_states, it) }
 
 /**
  * The states a heading or a badge follows. While its page waits ([waits]) a change only leaves a note, with nothing
  * posted, and [show] draws what changed. One that comes just then is either seen by [show] or posted, never lost.
+ *
+ * Whatever throws goes to the card [owner] is or is in ([runGuarded]): that one shows HA's error card, and the page and the
+ * other cards go on.
  */
-internal class PageStates(private val store: EntityStore, private val main: Handler) {
-    private class Followed(val draw: () -> Unit, val catchUp: () -> Unit) {
+internal class PageStates(private val owner: View, private val ctx: VitroCardContext) {
+    private class Followed(val guard: () -> View, val draw: () -> Unit, val catchUp: () -> Unit) {
         @Volatile var late = false
         val posted = AtomicBoolean()
     }
@@ -62,20 +62,23 @@ internal class PageStates(private val store: EntityStore, private val main: Hand
     /**
      * Runs [draw] on the main thread as one of [ids] changes, or once the page shows, until the handle this returns is
      * called. Changes that come together are drawn once. [catchUp]: what runs as the page shows instead, with no fade.
+     * [guard]: whose card it is that fails when they throw, asked each time.
      */
-    fun follow(ids: Collection<String>, draw: () -> Unit, catchUp: () -> Unit = draw): () -> Unit =
-        followIn({ changed -> ids.map { id -> store.subscribe(id) { changed() } } }, draw, catchUp)
+    fun follow(ids: Collection<String>, draw: () -> Unit, catchUp: () -> Unit = draw, guard: () -> View = { owner }): () -> Unit =
+        followIn({ changed -> ids.map { id -> ctx.store.subscribe(id) { changed() } } }, draw, catchUp, guard)
 
     /** [follow] for listeners of another kind: [listen] adds them and returns what ends each. */
-    fun followIn(listen: (changed: () -> Unit) -> List<() -> Unit>, draw: () -> Unit, catchUp: () -> Unit = draw): () -> Unit {
-        val mine = Followed(draw, catchUp)
+    fun followIn(
+        listen: (changed: () -> Unit) -> List<() -> Unit>, draw: () -> Unit, catchUp: () -> Unit = draw, guard: () -> View = { owner },
+    ): () -> Unit {
+        val mine = Followed(guard, draw, catchUp)
         followed += mine
         val changed = {
             if (waits) mine.late = true
             // Not waiting, or no longer: [show] may have looked already.
-            if (!waits && mine.posted.compareAndSet(false, true)) main.post {
+            if (!waits && mine.posted.compareAndSet(false, true)) ctx.main.post {
                 mine.posted.set(false)
-                mine.draw()
+                mine.guard().runGuarded("update", mine.draw)
             }
         }
         val ends = listen(changed)
@@ -93,12 +96,7 @@ internal class PageStates(private val store: EntityStore, private val main: Hand
         waits = false
         for (one in followed.toList()) if (one.late && one in followed) {
             one.late = false
-            // As [main] does with a posted one: a card that throws doesn't keep the page, or the others, from showing.
-            try {
-                one.catchUp()
-            } catch (e: Exception) {
-                VitroFailures.report("update", null, e)
-            }
+            one.guard().runGuarded("update", one.catchUp)
         }
     }
 }
