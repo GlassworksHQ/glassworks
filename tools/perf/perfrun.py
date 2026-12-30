@@ -470,7 +470,14 @@ def cmd_device(dev, a):
     period, _ = dev.sf()
     size = re.search(r"(\d+)x(\d+)", dev.sh("wm size"))
     zones = dev.sh("for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type) $(cat $z/temp); done 2>/dev/null")
+    graphics = {}
+    if dev.engine == "vitro":
+        try:
+            graphics = S.graphics(dev.sh("dumpsys SurfaceFlinger | grep -E 'GLES:|EGL_'", timeout=5))
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            pass  # Optional. Keep neither the dump nor any of its layer names.
     write_json(os.path.join(a.out, "device.json"), {
+        **({"graphics": graphics} if graphics else {}),
         "frame": a.frame, "frame_name": a.name or a.frame,
         # From the frame's data (design/installer.json `touch`): without touch nobody scrolls it, so the runner sends
         # no swipes and the scroll isn't graded (rubric.json no_touch, rubric 2).
@@ -1236,6 +1243,7 @@ def cmd_coldstart(dev, a):
     page_lines = P.PageLines()
     # Details have their own prefix and loss counter. Even an older runner ignores a partial tap trace.
     tap_lines = P.PageLines("GWTAPS")
+    wait_lines = P.PageLines("GWWAIT")
 
     def lost_lines(entry, nonce):
         tap_lines.close(nonce)
@@ -1425,6 +1433,16 @@ def cmd_coldstart(dev, a):
             if (detail and detail.get("nonce") == cur[1] and detail.get("t") == "by_tap"
                     and isinstance(detail.get("by_tap"), list)):
                 entry_of(cur[0])["by_tap"] = detail["by_tap"]
+            return False
+        if ref and msg.startswith(("GWWAIT ", "GWWAIT+ ")):
+            # A heartbeat cannot satisfy or extend a deadline, even on the restart page.
+            pl = wait_lines.feed(msg)
+            if not pl or pl.get("t") != "vitro-wait":
+                return False
+            if cur and pl.get("nonce") == cur[1]:
+                S.attach_wait(pl, entry_of(cur[0]))
+            elif cur is None and not st["opened"] and pl.get("nonce") == "":
+                S.attach_wait(pl, res)
             return False
         pl = page_lines.feed(msg)
         res["bad_page_lines"] = page_lines.bad

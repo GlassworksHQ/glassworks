@@ -1797,6 +1797,23 @@ class Restart(unittest.TestCase):
         rep = self.build(self.last_out)
         self.assertEqual(rep["graded"]["reference"]["tiers"]["typical"]["timed_out_tasks"], ["blocking", "camera", "dialog", "open", "scroll", "tap", "updates"])
 
+    def test_vitro_waits_survive_timeout_without_becoming_a_page_or_moving_the_deadline(self):
+        p, c, _ = self.run_short(90, FAKE_VITRO="true", GW_PERF_ENGINE="vitro", FAKE_NEVER_FREE="typical",
+                                 GW_PERF_VIEW_DEADLINE_S="5", GW_PERF_RECOVER_LAUNCH_S="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        entry = c["tiers"]["typical"]
+        self.assertNotIn("page", entry)
+        self.assertEqual(entry["timed_out_after"], "usable")
+        rep = self.build(self.last_out)
+        samples = rep["detail"]["vitro_waits"][0]["views"]["typical"]
+        self.assertEqual([x["elapsed_ms"] for x in samples], [500, 1000])
+        self.assertNotIn("nonce", samples[0])
+        self.assertIn("typical (timed out)", report.markdown(rep))
+        self.assertEqual(rep["graded"]["reference"]["bad_page_lines"], 0)
+        for e in c["tiers"].values():
+            e.pop("vitro_waits", None)
+        self.assertEqual(report.reference_run(c), rep["graded"]["reference"]["per_run"][0])
+
     def test_a_view_drawn_but_never_free_keeps_its_open_and_blocks_for_the_deadline(self):
         """#264's verifier: rubric 2 times the open to the draw, so a view that draws fast and is never
         free gets its real open; its blocking takes the deadline, and usable isn't measured."""
@@ -3045,6 +3062,8 @@ class Vitro(unittest.TestCase):
         self.assertEqual(heavy["vitro_build"]["chunks"], 14)
         self.assertTrue(heavy["done"])                       # not the view's last word
         self.assertEqual(self.rep["detail"]["open_split"]["heavy"]["vitro"]["cards_ms"]["entities"], 420.0)
+        self.assertEqual(self.rep["detail"]["vitro_waits"][0]["views"]["heavy"][-1]["live"], 3)
+        self.assertIn("GPU GC NanoUltra", report.markdown(self.rep))
 
     def test_it_is_recorded_as_vitro(self):
         self.assertEqual(self.rep["frame"]["device"]["engine"], "vitro")
