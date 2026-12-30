@@ -9,6 +9,22 @@ Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-30
+
+**The panel shuts down about 4 seconds faster when it restarts, and computers you approve for ADB stay approved.**
+
+### Changed
+- **Restarts are faster.** Glassworks now lets go of the panel's storage when Android shuts down. On our test XL, shutting
+  down took 2.5 seconds, down from 6.8, and Android no longer had to repair the storage at the next start. Thanks to
+  @Sopsy for finding it. (#4805)
+
+### Fixed
+- **Computers you approve for ADB in Manage stay approved.** Android's key folder could have the wrong permissions, so an
+  approval could be lost after a restart. The frame agent now repairs the folder each time it starts and each time it
+  saves an approval. (#2336)
+- **"Glassworks is starting…" now shows in every language.** Panels set to a language other than English still showed the
+  original text. It changes from the second restart after this update. (#3329)
+
 ## [1.1.8] - 2026-12-15
 
 **Glassworks takes the device owner back from Shelly's Stargate app in more cases.**

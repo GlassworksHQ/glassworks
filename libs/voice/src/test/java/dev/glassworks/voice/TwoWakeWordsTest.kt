@@ -661,4 +661,65 @@ class TwoWakeWordsTest {
         assertNotNull(seen)
         assertNull(engine.controller)
     }
+
+    // ---- the check, and what takes its place (the request that waits for the old run's end)
+
+    /** Home Assistant took the check of the second word, whose assistant is its own. */
+    private fun secondWordChecked() {
+        start(second = "hey_jarvis", flags = 12)
+        ha.options[1] = "Hey Jarvis"
+        assertEquals("hey_jarvis", say("hey_jarvis" to 0.99f).request().string(6))
+        ha.client.startResponse()
+        ha.client.event(VoiceEventType.RUN_START)
+        ha.client.received()
+        assertTrue(panel.controller.checking)
+    }
+
+    /** The assistant asks something; returns the phrase the answer's request names. */
+    private fun phraseOfTheAnswer(): String {
+        ha.client.startResponse()
+        ha.client.event(VoiceEventType.INTENT_END, "conversation_id" to "abc", "continue_conversation" to "1")
+        ha.client.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/a.mp3")
+        ha.client.received()
+        panel.finishPlayback!!(true)
+        return ha.client.received().request().string(5)
+    }
+
+    @Test fun aCheckedSecondWordKeepsItsAssistantForTheAnswerToo() {
+        secondWordChecked()
+        ha.client.event(VoiceEventType.WAKE_WORD_END)
+        ha.client.received()
+        assertEquals(2, ha.assistant(phraseOfTheAnswer()))
+    }
+
+    @Test fun aTapDuringTheSecondWordsCheckGoesToTheFirstAssistant() {
+        secondWordChecked()
+        assertTrue(panel.controller.startListening())
+        assertEquals("only the stop", false, ha.client.received().request().bool(1))
+        ha.client.event(VoiceEventType.WAKE_WORD_END) // too late: nobody waits for that word any more
+        ha.client.event(VoiceEventType.RUN_END)
+        val request = ha.client.received().request()
+        assertEquals("" to "", request.string(5) to request.string(6))
+        ha.client.startResponse()
+        ha.client.event(VoiceEventType.RUN_START)
+        assertEquals("nor does the answer get the second one", "", phraseOfTheAnswer())
+    }
+
+    /** The first word was rejected, its RUN_END is still to come, and someone says the second, which can't be checked. */
+    @Test fun aSecondWordThatWaitsForTheOldRunsEndStillNamesItsAssistant() {
+        prefs.edit().putString(CustomWords.KEY, custom.toJson()).commit()
+        start(second = "custom_hey_computer", flags = 12)
+        ha.options[1] = "Hey Computer"
+        say("okay_nabu" to 0.99f)
+        ha.client.startResponse()
+        ha.client.event(VoiceEventType.RUN_START)
+        ha.client.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.client.received()
+        assertEquals("it waits", emptyList<HaClient.Frame>(), say("custom_hey_computer" to 0.99f))
+        ha.client.event(VoiceEventType.RUN_END)
+        assertEquals(2, ha.assistant(ha.client.received().request().string(5)))
+        ha.client.startResponse()
+        ha.client.event(VoiceEventType.RUN_START)
+        assertEquals("and the answer goes there too", 2, ha.assistant(phraseOfTheAnswer()))
+    }
 }
