@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The setup page the panel serves (#34) is the panel's own, so it wears the panel's look (#63), not Kiln's:
-// the Glassworks lockup and stack. Its colours: setup-page-css.test.ts.
-import { cleanup, render } from '@testing-library/react';
+// the Glassworks mark and stack. Its colours: setup-page-css.test.ts.
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LanPage } from '../src/lan/LanPage';
 import { FULL_RAIL, type LanSession, type LanView, type RailStep } from '../src/lan/lanSession';
@@ -14,15 +14,14 @@ function page(view: LanView, rail: readonly RailStep[] = FULL_RAIL) {
   return render(<LanPage lan={lan} />).container;
 }
 const setup = (phase: 'wifi' | 'ha' | 'radio') => ({ at: 'setup', setup: { phase, ha: { url: '', signedIn: false }, radio: { mode: 'off', options: [] } } }) as unknown as LanView;
-/** The rail's stack, top plate first. */
-const plates = (c: HTMLElement) => [...c.querySelector('.rail-stack')!.querySelectorAll('path')].reverse().map((p) => p.getAttribute('class'));
+/** The stack on the drawn panel's glass, top plate first. */
+const plates = (c: HTMLElement) => [...c.querySelector('.panel')!.querySelectorAll('path')].reverse().map((p) => p.getAttribute('class'));
 
 describe('the setup page wears the panel\'s look', () => {
   it('Glassworks at the top, not Kiln', () => {
     const c = page({ at: 'pair', open: true, shown: false });
-    const lockup = c.querySelector<HTMLImageElement>('.brand img')!;
-    expect(lockup.alt).toBe('Glassworks');
-    expect(decodeURIComponent(lockup.src)).toMatch(/^data:image\/svg\+xml,<svg[^>]+aria-label="Glassworks"/);
+    expect(c.querySelector('.brand')!.textContent).toBe('Glassworks');
+    expect(c.querySelector('.brand [fill="url(#gw-lit)"]')).not.toBeNull();
     expect(c.querySelector('.top')!.textContent).not.toMatch(/Kiln/);
     expect(c.querySelector('[fill="url(#gw-ember)"]')).toBeNull(); // neither Kiln's mark nor its furnace
   });
@@ -34,8 +33,45 @@ describe('the setup page wears the panel\'s look', () => {
     expect(plates(page({ at: 'done' }))).toEqual(['ps-lit', 'ps-outline', 'ps-outline']);
   });
 
-  it('a panel that stopped answering shows its next plate in rose', () => {
-    expect(plates(page({ at: 'lost', error: 'The panel stopped answering.' }))).toEqual(['ps-ghost', 'ps-ghost', 'ps-bad']);
+  it('the panel\'s glass shows the code while the panel does', () => {
+    expect(page({ at: 'pair', open: true, shown: true }).querySelectorAll('.panel .code i')).toHaveLength(6);
+    expect(page({ at: 'pair', open: true, shown: false }).querySelector('.panel .code')).toBeNull();
+  });
+
+  it('the lamp rises with the steps, and is dark for a panel that stopped answering', () => {
+    const lamp = (v: LanView) => page(v).querySelector<HTMLElement>('.uplight-lamp')!;
+    const height = (v: LanView) => Number(lamp(v).style.getPropertyValue('--h'));
+    expect(height({ at: 'pair', open: true, shown: false })).toBeLessThan(height(setup('ha')));
+    expect(height(setup('ha'))).toBeLessThan(height(setup('radio')));
+    expect(height({ at: 'done' })).toBe(1);
+    expect(lamp({ at: 'done' }).className).not.toContain('off');
+    const lost = page({ at: 'lost', error: 'The panel stopped answering.' });
+    expect(lost.querySelector('.uplight-lamp')!.className).toContain('off');
+    expect(lost.querySelector('[role=alert]')!.textContent).toBe('The panel stopped answering.');
+    expect(lost.querySelector('.chip')!.textContent).toBe('Lost connection');
+  });
+
+  it('a screen reader skips the drawing, and hears which step is on', () => {
+    const c = page(setup('ha'));
+    expect(c.querySelector('.panel')!.closest('[aria-hidden=true]')).not.toBeNull();
+    expect(c.querySelector('nav[aria-label="Steps"] [aria-current=step]')!.textContent).toBe('Home Assistant');
+  });
+
+  it('focus goes to the new step\'s heading when its button went, and stays on a control that\'s still there', () => {
+    const state = { view: setup('ha'), rail: FULL_RAIL } as { view: LanView; rail: readonly RailStep[] };
+    let told = () => {};
+    let now = state;
+    const lan = { subscribe: (l: () => void) => { told = l; return () => {}; }, get: () => now } as unknown as LanSession;
+    const c = render(<LanPage lan={lan} />).container;
+    expect(document.activeElement).toBe(document.body); // not on the first load
+    const go = (view: LanView) => act(() => { now = { ...state, view }; told(); });
+    c.querySelector<HTMLElement>('main .btn.ember')!.focus();
+    go(setup('radio'));
+    expect(document.activeElement!.textContent).toBe('What should the radio do?');
+    const report = c.querySelector<HTMLElement>('.report-problem')!;
+    report.focus();
+    go({ at: 'done' });
+    expect(document.activeElement).toBe(report);
   });
 });
 
@@ -76,16 +112,17 @@ describe('the Home Assistant step offers one way on (maintainer, 2026-11-18)', (
   const buttons = (c: HTMLElement) => [...c.querySelectorAll('main .card button')].map((b) => `${b.textContent}${b.className.includes('ember') ? ' (ember)' : ''}${(b as HTMLButtonElement).disabled ? ' (off)' : ''}`);
 
   it('not signed in: Sign in, and a quiet way to leave it to the panel; no Continue', () => {
-    expect(buttons(page(ha(false)))).toEqual(['Sign in on the panel', 'Sign in (ember)']);
+    expect(buttons(page(ha(false)))).toEqual(['Sign in (ember)', 'Sign in on the panel']);
   });
 
   it('signed in: Continue only', () => {
     const c = page(ha(true));
     expect(buttons(c)).toEqual(['Continue (ember)']);
-    expect(c.textContent).toContain('The panel is signed in.');
+    expect(c.textContent).toContain('Your panel uses homeassistant.local:8123.');
+    expect(c.textContent).not.toMatch(/couldn't spot|We found/);
   });
 
   it('while the sign-in is under way, Sign in waits', () => {
-    expect(buttons(page(ha(false, true)))).toEqual(['Sign in on the panel', 'Sign in (ember) (off)']);
+    expect(buttons(page(ha(false, true)))).toEqual(['Sign in (ember) (off)', 'Sign in on the panel']);
   });
 });

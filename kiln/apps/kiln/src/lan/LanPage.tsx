@@ -1,18 +1,20 @@
-// The panel's own setup page (#34): the frame, rail and cards of Kiln's wizard, with pairing first and
-// Kiln's setup steps (src/setup/steps.tsx) after it. It wears the panel's look, not Kiln's: the Glassworks
-// lockup and stack here, the panel's colours in lan/lan.css.
-import lockup from '@glassworks/brand/lockup-on-dark.svg?raw';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+// The panel's own setup page (#34): Kiln's Uplight frame (steps along the top, words on the left, the panel in the
+// light on the right, one column on a phone), with pairing first and Kiln's setup steps (src/setup/steps.tsx) after it.
+// It belongs to the panel, not to Kiln: the Glassworks mark and stack here, the panel's colours in lan/lan.css.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useText } from '../i18n/I18n';
 import { rich } from '../i18n/rich';
 import { useSetupT } from '../i18n/setup';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { FULL_RAIL, type LanSession, type LanView, type RailStep } from './lanSession';
+import { GlassworksMark } from '../components/Mark';
+import { NavContext } from '../components/Nav';
 import { LocalReport } from './LocalReport';
-import { PanelStack, type PlateLook } from './PanelStack';
+import { PanelPicture, type Looks, type PlateLook } from './PanelStack';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 
-const LOCKUP = `data:image/svg+xml,${encodeURIComponent(lockup)}`;
+/** Every step's foot in the Uplight order: the one main button first. */
+const NAV = { uplight: true };
 
 function stepOf(v: LanView): RailStep {
   if (v.at === 'done') return 'done';
@@ -24,14 +26,12 @@ function stepOf(v: LanView): RailStep {
 
 /**
  * The stack as the panel's setup screen draws it: the plates set one per step, none on the first and all
- * three on the last; done lights the top plate. A lost panel shows the next plate in rose.
+ * three on the last; done lights the top plate.
  */
-function stackLooks(v: LanView, at: number, steps: number): [PlateLook, PlateLook, PlateLook] {
+function stackLooks(v: LanView, at: number, steps: number): Looks {
   if (v.at === 'done') return ['lit', 'outline', 'outline'];
   const set = Math.floor((3 * at) / (steps - 1));
-  const looks = [0, 1, 2].map((i): PlateLook => (2 - i < set ? 'outline' : 'ghost')) as [PlateLook, PlateLook, PlateLook];
-  if (v.at === 'lost') looks[Math.max(0, 2 - set)] = 'bad';
-  return looks;
+  return [0, 1, 2].map((i): PlateLook => (2 - i < set ? 'outline' : 'ghost')) as [PlateLook, PlateLook, PlateLook];
 }
 
 function Pair({ lan, v, busy }: { lan: LanSession; v: Extract<LanView, { at: 'pair' }>; busy: boolean }) {
@@ -44,26 +44,26 @@ function Pair({ lan, v, busy }: { lan: LanSession; v: Extract<LanView, { at: 'pa
         <h2 id="h">{t('lan.pair.off.title')}</h2>
         <p className="lede">{rich(t, 'lan.pair.off.body', { allow: <b>{t('lan.pair.off.allow')}</b> })}</p>
         {v.error && <p className="small">{tx(v.error)}</p>}
-        <div className="foot"><span /><button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('check', () => lan.start())}>{t('lan.pair.off.check')}</button></div>
+        <div className="foot"><button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('check', () => lan.start())}>{t('lan.pair.off.check')}</button></div>
       </section>
     );
   }
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('lan.pair.title')}</h2>
-      <p className="lede">{v.note ? tx(v.note) : t('lan.pair.body')}</p>
+      <p className="lede">{v.note ? tx(v.note) : v.shown ? t('lan.pair.body') : t('lan.pair.before')}</p>
       {v.shown && (
         <label className="field"><span>{t('lan.pair.code')}</span>
-          <input className="input" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus
+          <input className="input digits" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus
             onKeyDown={(e) => { if (e.key === 'Enter') void lan.click('pair', () => lan.enterCode(code)); }} />
         </label>
       )}
       {v.error && <p className="status err" role="alert">{tx(v.error)}</p>}
       <div className="foot">
-        {v.shown ? <button type="button" className="link" disabled={busy} onClick={() => void lan.click('code', () => lan.showCode())}>{t('lan.pair.newCode')}</button> : <span />}
         {v.shown
           ? <button type="button" className="btn ember" disabled={busy || code.replace(/\D/g, '').length !== 6} onClick={() => void lan.click('pair', () => lan.enterCode(code))}>{t('lan.pair.pair')}</button>
           : <button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('code', () => lan.showCode())}>{t('lan.pair.showCode')}</button>}
+        {v.shown && <button type="button" className="link" disabled={busy} onClick={() => void lan.click('code', () => lan.showCode())}>{t('lan.pair.newCode')}</button>}
       </div>
     </section>
   );
@@ -78,10 +78,10 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
     case 'pair': return <Pair lan={lan} v={v} busy={busy} />;
     case 'lost':
       return (
-        <section className="card err" aria-labelledby="h">
+        <section className="card" aria-labelledby="h">
           <h2 id="h">{v.again === 'done' ? t('lan.lost.almostDone') : t('lan.lost.title')}</h2>
-          <p className="lede">{tx(v.error)}</p>
-          <div className="foot"><span /><button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('retry', () => lan.retry())}>{t('common.tryAgain')}</button></div>
+          <p className="status err" role="alert">{tx(v.error)}</p>
+          <div className="foot"><button type="button" className="btn ember" disabled={busy} onClick={() => void lan.click('retry', () => lan.retry())}>{t('common.tryAgain')}</button></div>
         </section>
       );
     case 'done':
@@ -117,30 +117,44 @@ export function LanPage({ lan }: { lan: LanSession }) {
   // On a step the rail doesn't list, the rail is out of date (the panel showed a radio step after all): list them all
   const rail = st.rail.includes(step) ? st.rail : FULL_RAIL;
   const at = rail.indexOf(step);
-  const paired = v.at === 'setup' || v.at === 'done';
+  const chip = v.at === 'done' ? ['ok', t('lan.top.setUp')] : v.at === 'setup' ? ['ok', t('lan.top.paired')]
+    : v.at === 'lost' ? ['bad', t('lan.report.lost')] : v.at === 'connecting' ? ['work', t('lan.report.connecting')] : ['work', t('lan.top.notPaired')];
   const looks = stackLooks(v, at, rail.length);
+  // As in Kiln (Shell.tsx): a new step under a press took the pressed button with it, so focus goes to the new heading,
+  // for a screen reader and the keyboard. Not on the first load, and not away from a control that's still there.
+  const main = useRef<HTMLElement>(null);
+  const said = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const h = main.current?.querySelector('h2');
+    if (!h || h.textContent === said.current) return;
+    const first = said.current === undefined;
+    said.current = h.textContent;
+    if (first || (document.activeElement && document.activeElement !== document.body)) return;
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+    if (h.getBoundingClientRect().top < 0) scrollTo(0, 0);
+  });
   return (
     <div className="app">
       <header className="top">
-        <span className="brand"><img className="lockup" src={LOCKUP} alt="Glassworks" /></span>
-        <span className="narrow small">{v.at === 'done' ? t('lan.top.done') : t('lan.top.stepOf', { at: at + 1, count: rail.length })}</span>
-        <span className={`chip ${paired ? 'ok' : 'work'}`}><span className="dot" />{v.at === 'done' ? t('lan.top.setUp') : paired ? t('lan.top.paired') : t('lan.top.notPaired')}</span>
-      </header>
-      <div className="body">
-        <nav className="rail" aria-label={t('lan.rail.label')}>
+        <span className="brand"><GlassworksMark width={28} />Glassworks</span>
+        <nav aria-label={t('lan.rail.label')}>
           <ol className="steps">
             {rail.map((step, i) => {
               const mark = v.at === 'done' || i < at ? 'done' : i > at ? 'todo' : v.at === 'lost' ? 'bad' : 'now';
-              return <li key={step} className={mark} aria-current={mark === 'now' ? 'step' : undefined}><span className="mk" /><span>{t(`lan.rail.${step}`)}</span></li>;
+              return <li key={step} className={mark} aria-current={mark === 'now' || mark === 'bad' ? 'step' : undefined}>{t(`lan.rail.${step}`)}</li>;
             })}
           </ol>
-          <div className="rail-stack"><PanelStack looks={looks} width={120} /></div>
         </nav>
-        <div className="phone-stack narrow"><PanelStack looks={looks} width={88} /></div>
-        <main className="main">
-          <Screen lan={lan} v={v} busy={!!st.busy} />
+        <span className="narrow small">{v.at === 'done' ? t('lan.top.done') : t('lan.top.stepOf', { at: at + 1, count: rail.length })}</span>
+        <span className={`chip ${chip[0]}`}><span className="dot" />{chip[1]}</span>
+      </header>
+      <div className="body">
+        <main className="main" ref={main}>
+          <NavContext value={NAV}><Screen lan={lan} v={v} busy={!!st.busy} /></NavContext>
           <LocalReport step={v.at === 'lost' ? t('lan.report.lost') : v.at === 'connecting' ? t('lan.report.connecting') : t(`lan.rail.${step}`)} />
         </main>
+        <PanelPicture looks={looks} at={at / (rail.length - 1)} code={v.at === 'pair' && v.shown} lost={v.at === 'lost'} />
       </div>
     </div>
   );
