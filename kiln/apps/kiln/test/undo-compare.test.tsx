@@ -2964,7 +2964,7 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         ...s1Plus,
         backup: {
           ...s1Plus.backup,
-          isPatched: async () => false,
+          isPatched: async (b) => Buffer.from(b).equals(patchedBoot),
           isWholeBoot: async () => true,
         },
         restoreLoader,
@@ -3337,7 +3337,7 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       });
       const recipe: typeof s1Plus = {
         ...s1Plus,
-        backup: { ...s1Plus.backup, isPatched: async () => false, isWholeBoot: async () => true },
+        backup: { ...s1Plus.backup, isPatched: async (b) => Buffer.from(b).equals(patchedBoot), isWholeBoot: async () => true },
         restoreLoader,
       };
       const frame = { ...s1PlusUi, recipe, giveBack: vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'ok' })) };
@@ -3578,7 +3578,7 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       const giveBack = vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed.' }));
       const recipe: typeof s1Plus = {
         ...s1Plus,
-        backup: { ...s1Plus.backup, isPatched: async () => false, isWholeBoot: async () => true },
+        backup: { ...s1Plus.backup, isPatched: async (b) => Buffer.from(b).equals(patchedBoot), isWholeBoot: async () => true },
         restoreLoader,
       };
       const frame = { ...s1PlusUi, recipe, giveBack };
@@ -3648,6 +3648,97 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         expect(allLogs).not.toContain('SECRET-PANEL-B');
         expect(allStorage).not.toContain('SECRET-PANEL-A');
         expect(allStorage).not.toContain('SECRET-PANEL-B');
+      } finally {
+        s.close();
+      }
+    });
+
+    it('(m) Remove Glassworks succeeding clears bootWriteStarted so panel B finishes on its first recovery connect without a needless second round', async () => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore('remove-clears-boot-write-started-db');
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb);
+      await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', stockBoot);
+
+      const ubootA = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096).fill(0x5a)],
+        ['bootloader', new Uint8Array(4096).fill(0x5a)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const ubootB = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096).fill(0x5a)],
+        ['bootloader', new Uint8Array(4096).fill(0x5a)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+
+      let attempt = 0;
+      const giveBack = vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed.' }));
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async (b) => Buffer.from(b).equals(patchedBoot), isWholeBoot: async () => true },
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack };
+      const makeLink = () => {
+        const isA = attempt === 1;
+        const fb = new Fastboot(isA ? ubootA : ubootB);
+        const origGetvar = fb.getvar.bind(fb);
+        fb.getvar = async (name) => (name === 'serialno' ? '' : origGetvar(name));
+        const origFlash = fb.flashVerified.bind(fb);
+        fb.flashVerified = async (part, data, onProgress) => {
+          if (isA && part === 'boot') {
+            onProgress?.('write', 2 * BLK, data.length);
+            throw new Error('transfer error: cable pulled on Panel A');
+          }
+          return origFlash(part, data, onProgress);
+        };
+        return fb;
+      };
+      const s = new Session({
+        recipe,
+        frame,
+        requestFel: async () => { attempt += 1; return new FelDevice(new FakeBrom()); },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => makeLink(),
+          requestFastboot: async () => makeLink(),
+          knownAdb: async () => undefined,
+          requestAdb: async () => ({ run: async () => ({ out: '4.6.20\n', code: 0 }), push: async () => {}, close: async () => {} }),
+        },
+      }, initial('undo'));
+      try {
+        // Attempt 1: Panel A cut during boot write after skipping Remove Glassworks -> bootWriteStarted=true, appsBack=false.
+        await s.openUndo('factory');
+        await s.undoSelectBrowser('s1-backup-20261201-120000');
+        await s.undoContinue();
+        await s.undoSkipRemove();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.undo.bootWriteStarted).toBe(true);
+
+        // User switches to Panel B, opens Undo again (keeps bootWriteStarted=true), and runs Remove Glassworks on Panel B.
+        // Because Android answered over ADB and removal succeeded, bootWriteStarted must clear to false.
+        await s.openUndo('keep');
+        await s.undoSelectBrowser('s1-backup-20261201-120000');
+        await s.undoContinue();
+        expect(s.store.state.screen).toBe('undo-remove');
+        await s.undoRemove();
+        expect(giveBack).toHaveBeenCalledTimes(1);
+        expect(s.store.state.undo.bootWriteStarted).toBe(false);
+        expect(s.store.state.screen).toBe('connect');
+
+        // First recovery connect on Panel B finishes straight to Done without a needless second round!
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('done');
+        expect(giveBack).toHaveBeenCalledTimes(1);
+        expect(ubootB.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
       } finally {
         s.close();
       }

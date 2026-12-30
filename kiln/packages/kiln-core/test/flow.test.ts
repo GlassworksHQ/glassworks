@@ -828,13 +828,16 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     }
   });
 
-  it('requireInterrupted throws StaleInterruptedRecordError only on whole non-stock boot (!stockAlready), and carries on when boot already matches backup (stockAlready)', async () => {
+  it('requireInterrupted throws StaleInterruptedRecordError only on whole patched boot (!stockAlready && isPatched), and carries on for stock boot, trailing-byte stock boot, or throwing isPatched', async () => {
     const files = backupFiles();
-    const uPatched = new FakeUboot([['boot', 0x4000], ['vbmeta', 0x4000]]);
+    const backupBoot = files.get('boot')!;
+    const patchedBoot = new Uint8Array(0x4000).fill(0xbb);
+    const uPatched = new FakeUboot([['boot', patchedBoot.slice()], ['vbmeta', 0x4000]]);
     const pPatched: BackupPlan = {
       ...plan,
       compareBoot: () => ({ status: 'match', stockAlready: false }),
       isWholeBoot: async () => true,
+      isPatched: async (b) => b.length === patchedBoot.length && b[0] === 0xbb,
     };
     const err = await restoreFromBackup(pPatched, new Fastboot(uPatched), files, () => {}, undefined, undefined, undefined, undefined, {
       requireInterrupted: true,
@@ -843,9 +846,44 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(uPatched.flashed).toEqual([]);
     expect(uPatched.rebooted).toBe(true);
 
+    // Finished stock boot with trailing leftover bytes from a larger patched boot: stockAlready is false,
+    // yet isPatched is false -> carry on and write/verify every restore part instead of throwing stale.
+    const stockWithTrailing = new Uint8Array(0x4000).fill(0xee);
+    stockWithTrailing.set(backupBoot, 0);
+    const uTrailing = new FakeUboot([['boot', stockWithTrailing], ['vbmeta', 0x4000]]);
+    const pTrailing: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'match', stockAlready: false }),
+      isWholeBoot: async () => true,
+      isPatched: async () => false,
+    };
+    await restoreFromBackup(pTrailing, new Fastboot(uTrailing), files, () => {}, undefined, undefined, undefined, undefined, {
+      requireInterrupted: true,
+    });
+    expect(uTrailing.flashed).toEqual(['boot', 'vbmeta']);
+    expect(uTrailing.rebooted).toBe(true);
+
+    // If isPatched throws on the installed boot (while returning false for the backup boot in checkRestorable),
+    // carry on instead of throwing stale.
+    const uThrowing = new FakeUboot([['boot', patchedBoot.slice()], ['vbmeta', 0x4000]]);
+    const pThrowing: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'match', stockAlready: false }),
+      isWholeBoot: async () => true,
+      isPatched: async (b) => {
+        if (b.length === patchedBoot.length && b[0] === 0xbb) throw new Error('corrupt ramdisk');
+        return false;
+      },
+    };
+    await restoreFromBackup(pThrowing, new Fastboot(uThrowing), files, () => {}, undefined, undefined, undefined, undefined, {
+      requireInterrupted: true,
+    });
+    expect(uThrowing.flashed).toEqual(['boot', 'vbmeta']);
+    expect(uThrowing.rebooted).toBe(true);
+
     // When boot already equals the backup (stockAlready: true) — e.g. cut during vbmeta/bootloader/Copy A or boot read-back —
     // carry on and write every restore part again, verified.
-    const uStock = new FakeUboot([['boot', files.get('boot')!.slice()], ['vbmeta', 0x4000]]);
+    const uStock = new FakeUboot([['boot', backupBoot.slice()], ['vbmeta', 0x4000]]);
     const pStock: BackupPlan = {
       ...plan,
       compareBoot: () => ({ status: 'match', stockAlready: true }),

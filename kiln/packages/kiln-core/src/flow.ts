@@ -731,16 +731,21 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         const cmp = await plan.compareBoot(installedBoot, backupBoot);
         if (cmp.status === 'match') {
           if (opts?.requireInterrupted && !cmp.stockAlready) {
-            // Throw stale only when the panel still runs a whole non-stock boot (e.g. Glassworks reinstalled elsewhere).
-            // When boot is already byte-equal to the backup (`stockAlready: true`), the earlier restore may have been cut
-            // during boot read-back or a later partition (vbmeta, bootloader, Copy A), so carry on and verify every part.
+            // Throw stale only when the panel still runs a whole Glassworks-patched boot (e.g. Glassworks
+            // reinstalled elsewhere or another panel). A finished stock boot with trailing leftover bytes from
+            // an earlier larger patched image has `stockAlready: false` yet `isPatched: false`, so carry on.
             let whole = true;
             if (plan.isWholeBoot) {
               try { whole = Boolean(await plan.isWholeBoot(installedBoot)); }
               catch { whole = false; }
             }
+            let patched = false;
             if (whole) {
-              log(`${bootPart} is whole (no interrupted restore); stopping before writing so apps can be removed first`);
+              try { patched = Boolean(await plan.isPatched(installedBoot)); }
+              catch { patched = false; }
+            }
+            if (whole && patched) {
+              log(`${bootPart} is whole and still patched (no interrupted restore); stopping before writing so apps can be removed first`);
               throw new StaleInterruptedRecordError();
             }
           }
