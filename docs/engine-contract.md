@@ -72,6 +72,7 @@ The checks live in [`engines/conformance`](../engines/conformance), a test-only 
 | `EngineContract.kt` | Every row of the table above, once per engine. Each engine's test class extends it |
 | `GeckoEngineContractTest.kt` | The run's Gecko engine: current or legacy |
 | `VitroEngineContractTest.kt` | Vitro over that Gecko engine, built the way the apps build it with Vitro on, plus that it draws a dashboard itself. `VitroOffTest` checks the off switch |
+| `LateScriptTest.kt` | On that Gecko engine: a web card whose script file comes late is drawn once it's there, and a script that ran half never runs twice |
 | `FakeHomeAssistant.kt` | A Home Assistant on the device's loopback: a page for every page path, and enough of the websocket API for Vitro to draw a two-view dashboard |
 
 Each test runs in a process of its own (Android Test Orchestrator), because an engine reads its settings once and

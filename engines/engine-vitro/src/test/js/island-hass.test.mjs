@@ -50,7 +50,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend, initialPathname = '/', initialSearch = '' } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend, initialPathname = '/', initialSearch = '', missing } = {}) {
   const listeners = {};
   // The document's own listeners (visibilitychange), and whether it's hidden (its browser inactive).
   const docListeners = {};
@@ -120,7 +120,10 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     pushState(st, _title, url) { this.state = st; applyState(url); },
     replaceState(st, _title, url) { this.state = st; applyState(url); },
   };
+  // The scripts the page adds to its head (one that failed, when it's there: vitroAddScript).
+  const scripts = [];
   const sandbox = {
+    vitroMissingScripts: missing,
     console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError, Event,
     setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
     location: loc,
@@ -139,6 +142,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     },
     document: {
       dir,
+      head: { appendChild(el) { scripts.push(el); } },
       get visibilityState() { return docHidden ? 'hidden' : 'visible'; },
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
       removeEventListener(type, fn) { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
@@ -163,7 +167,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
   vm.createContext(sandbox);
   const ws = () => sockets[sockets.length - 1];
   const page = {
-    sandbox, sockets, ws, listeners, card: () => cardEl, define: () => define(),
+    sandbox, sockets, ws, listeners, scripts, card: () => cardEl, define: () => define(),
     hass: () => sandbox.__vitroHass,
     sent: (type) => sockets.flatMap((s) => s.sent).filter((m) => !type || m.type === type),
     // An error the page's handlers hear, as a browser reports an uncaught one.
@@ -1066,6 +1070,73 @@ test('a card whose script is late shows HA\'s error while the page waits, and is
   assert.deepEqual(page.sent('cardDefined'), [{ type: 'cardDefined' }]);
   assert.ok(page.card(), 'made when the script defined it (HA\'s ll-rebuild)');
   assert.equal(page.card().got[0].states['light.lounge'].state, 'on');
+});
+
+// The page's scripts, for the shims' note of the ones that didn't load: a document that hears their errors.
+function scriptsPage() {
+  const heard = [];
+  const sandbox = {
+    Map, console,
+    customElements: { get: () => function () {}, define() {}, whenDefined: () => new Promise(() => {}) },
+    HTMLElement: class {},
+    document: { addEventListener: (type, fn, capture) => { if (type === 'error') heard.push([fn, capture]); } },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  // Only the note at the top of the shims: the elements below it have tests of their own.
+  vm.runInContext(SHIMS.slice(SHIMS.indexOf('window.vitroMissingScripts'), SHIMS.indexOf('// Minimal HA custom-element shims')), sandbox);
+  const script = (src, type) => ({ localName: 'script', type, getAttribute: (k) => (k === 'src' ? src : null) });
+  return {
+    missing: sandbox.vitroMissingScripts,
+    fails: (src, type = 'module') => heard.forEach(([fn, capture]) => { assert.equal(capture, true, 'a script\'s error doesn\'t bubble'); fn({ target: script(src, type) }); }),
+    other: (target) => heard.forEach(([fn]) => fn({ target })),
+  };
+}
+
+test('the page notes the script files that failed to load, and nothing else', () => {
+  const page = scriptsPage();
+  page.fails('/cap/hacsfiles/acme/acme-card.js');
+  page.fails('/cap/local/old.js', 'text/javascript');
+  page.other({ localName: 'img', getAttribute: () => '/cap/local/none.png' });
+  page.other({ localName: 'script', type: 'module', getAttribute: () => null });
+  page.other(undefined);
+  assert.deepEqual([...page.missing.files], [['/cap/hacsfiles/acme/acme-card.js', 'module'], ['/cap/local/old.js', 'text/javascript']]);
+});
+
+test('a script file that failed is reported, and added again once, as it was, when the panel says it is there', async () => {
+  const HACS = '/hacsfiles/acme/acme-card.js?hacstag=1';
+  const missing = { files: new Map([[HACS, 'module'], ['/local/old.js', '']]), changed: null };
+  const page = await openPage({ card: plainCard, defineLater: true, missing });
+  const said = () => page.ws().sent.filter((m) => m.type === 'scriptsMissing');
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS, '/local/old.js'], again: false }], 'what failed before the bridge opened');
+  assert.deepEqual(page.scripts, [], 'nothing is added until the panel says so');
+
+  page.ws().push({ type: 'addScript', file: HACS });
+  page.ws().push({ type: 'addScript', file: HACS });
+  page.ws().push({ type: 'addScript', file: '/hacsfiles/never/asked.js' });
+  assert.deepEqual(page.scripts.map((s) => [s.attributes.src, s.type]), [[HACS, 'module']], 'once, whatever is said twice; never one that did not fail');
+  page.ws().push({ type: 'addScript', file: '/local/old.js' });
+  assert.deepEqual(page.scripts.map((s) => [s.attributes.src, s.type]), [[HACS, 'module'], ['/local/old.js', undefined]], 'a classic script stays one');
+  page.define();
+  await settle();
+  assert.ok(page.card(), 'the card is made in the page it waited in');
+
+  // A new bridge (a hand-over): nothing misses any more, so nothing is said.
+  await reconnect(page);
+  assert.equal(page.sockets.length, 2);
+  assert.deepEqual(said(), []);
+
+  // One that fails once more is said as such, and again on the next bridge.
+  missing.files.set(HACS, 'module');
+  missing.changed();
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: true }]);
+  await reconnect(page);
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: true }]);
+});
+
+test('a page whose scripts all loaded says nothing about them', async () => {
+  const page = await openPage({ card: plainCard, missing: { files: new Map(), changed: null } });
+  assert.deepEqual(page.sent('scriptsMissing'), []);
 });
 
 test('a url action opens as a native card\'s does, never in the card\'s own page', async () => {

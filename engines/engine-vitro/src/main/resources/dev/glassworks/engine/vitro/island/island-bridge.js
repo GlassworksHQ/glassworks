@@ -751,6 +751,7 @@ let vitroCardDefinedSaid = false;
 let vitroBrokenSaid = null;
 let vitroNeedsFrontendSaid = null;
 let vitroCardSizeSaid = null;
+let vitroMissingSaid = null;
 let resizeAgain = null;
 function vitroSay(obj) {
   switch (obj.type) {
@@ -760,13 +761,14 @@ function vitroSay(obj) {
     case 'cardBroken': vitroBrokenSaid = obj; break;
     case 'needsFrontend': vitroNeedsFrontendSaid = obj; break;
     case 'cardSize': vitroCardSizeSaid = obj; break;
+    case 'scriptsMissing': vitroMissingSaid = obj; break;
     default: break;
   }
   sendIfOpen(obj);
 }
 function vitroReannounce() {
   sendIfOpen({ type: 'caps', icons: true });
-  for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid]) {
+  for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid, vitroMissingSaid]) {
     if (said) sendIfOpen(said);
   }
   // What the card asked for once: the panel keeps it up for the card that holds the page now (a card that took it over
@@ -778,6 +780,29 @@ function vitroReannounce() {
   if (cardSettled && cardEl) vitroReportGrid(cardEl);
   if (resizeAgain) resizeAgain();
 }
+// The dashboard's script files this page couldn't load (island-shims.js notes them): the panel asks for them again, once
+// for all its cards, and says which one is there now (`addScript`). The page adds that one again, as it was; the browser
+// asks for a file that failed afresh. One that was added again and failed once more is `again`: the panel starts no new
+// round of tries for it.
+const vitroScripts = window.vitroMissingScripts || { files: new Map() };
+const vitroAddedAgain = new Set();
+function vitroMissing() {
+  const files = [...vitroScripts.files.keys()];
+  return files.length ? { type: 'scriptsMissing', files: files.map(vitroHaPath), again: files.every((f) => vitroAddedAgain.has(f)) } : null;
+}
+function vitroAddScript(file) {
+  const src = [...vitroScripts.files.keys()].find((f) => vitroHaPath(f) === file);
+  if (!src) return;
+  const script = document.createElement('script');
+  if (vitroScripts.files.get(src)) script.type = vitroScripts.files.get(src);
+  script.setAttribute('src', src);
+  vitroScripts.files.delete(src);
+  vitroAddedAgain.add(src);
+  vitroMissingSaid = vitroMissing();
+  document.head.appendChild(script);
+}
+vitroScripts.changed = () => vitroSay(vitroMissing());
+vitroMissingSaid = vitroMissing();
 function subscribeLine(sid, entry) { return { type: 'subscribe', sid, msg: entry.msg, resubscribe: entry.resubscribe }; }
 async function vitroSubscribeMessage(callback, message, options) {
   if (options && typeof options.preCheck === 'function' && !(await options.preCheck())) throw new Error('Pre-check failed');
@@ -1300,6 +1325,8 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'addScript') {
+        vitroAddScript(m.file);
       } else if (m.type === 'codeResult') {
         if (pendingCode && pendingCode.id === m.id) settleCode(m.result);
       } else if (m.type === 'discardActions') {

@@ -291,6 +291,8 @@ class VitroSession(
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
+    /** The script files the web cards' pages couldn't load, asked for again (main thread). */
+    internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
     internal var big: BigPictures? = null
     /** The pictures shown at the size they're drawn at, and their limit. */

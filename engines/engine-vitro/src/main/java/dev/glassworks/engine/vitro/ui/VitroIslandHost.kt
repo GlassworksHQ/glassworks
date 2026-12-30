@@ -407,7 +407,20 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
         hit.retainAll(viewCache.keys)
         if (currentLeaves) hit -= currentViewIndex
     }
-    for (index in hit) {
+    buildAgain(hit)
+}
+
+/** The views (and the open pop-up's) that hold one of [cards] are built again: their other islands are handed over alive. */
+internal fun VitroView.buildAgainWith(cards: Collection<View>) {
+    val hit = HashSet<Int>()
+    fun holds(root: View?) = root != null && islandsIn(root).any { island -> cards.any { it === island } }
+    for ((index, root) in viewCache) if (holds(root) || holds(viewCache.overlayFrames[index])) hit += index
+    if (holds(popUps.content)) popUps.over?.let { hit += it }
+    buildAgain(hit)
+}
+
+private fun VitroView.buildAgain(views: Set<Int>) {
+    for (index in views) {
         if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
         // A hidden view keeps its tree, live islands and all, and is built again when it's shown: they're handed
         // over then, and only the dead card opens a new page.
