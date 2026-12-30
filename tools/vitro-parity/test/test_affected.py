@@ -270,6 +270,19 @@ class KotlinTest(unittest.TestCase):
         toast_cases = {"toast-single-dark": {"toast": {"message": "Saved"}}, "tile-a": {"card": {"type": "tile"}}}
         self.assertEqual(A.cases_for_types(toast_cases, {A.TOAST}), {"toast-single-dark": ["its toast notification"]})
 
+    def test_no_case_shows_the_welcome_bar(self):
+        # Home's welcome bar (HomeWelcome.kt) is in A.NEVER_DRAWN because it's on Home Assistant's Home page alone (`/home`),
+        # and no case opens that. The first one that does (#5447) takes the file off that list and gets its own route.
+        self.assertTrue(A.never_drawn(A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HomeWelcome.kt"))
+        corpus = os.path.join(A.ROOT, A.PARITY, "corpus")
+        opened = set()
+        for name in os.listdir(corpus):
+            if name.endswith(".json"):
+                with open(os.path.join(corpus, name), encoding="utf-8") as fh:
+                    opened.add(re.split("[/?]", (json.load(fh).get("panel") or "/").lstrip("/"))[0])
+        self.assertIn("security", opened)
+        self.assertNotIn("home", opened)
+
     def test_a_native_page_reaches_the_panel_cases(self):
         # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
         # reaches the panel cases (A.PANEL) rather than being ignored or forcing the full corpus, and a shared control
