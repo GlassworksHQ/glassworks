@@ -296,6 +296,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 tempUnit.text = if (t != null) u else ""
                 lineBox(ctx, tempUnit, unitSize(), 1.2f)
                 refreshForecast()
+                room.count()
             }
             if (subTypeWire != null) {
                 val parsedSubType = WeatherForecastHelpers.ForecastType.fromWire(subTypeWire)
@@ -321,6 +322,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 }
             }
         }
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        room.setPaused(paused)
     }
 
     /** January's `_subscribeForecastEvents`: every answer counts, an empty one and a refusal too. */

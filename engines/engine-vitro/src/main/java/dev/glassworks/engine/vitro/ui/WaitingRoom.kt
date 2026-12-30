@@ -30,22 +30,50 @@ internal interface StandInShapes {
 internal class WaitingRoom(private val card: CardSurface, private val standIn: () -> View) {
     private val ctx = card.surfaceContext
     private var shapes: Shapes? = null
+
+    /** Whether it still waits for the answer, for as long as the card asks for one. */
+    private var waits: (() -> Boolean)? = null
+    private var counting = false
     private val reveal = Runnable {
-        if (shapes != null) return@Runnable
+        counting = false
+        if (waits?.invoke() != true) return@Runnable
         shapes = Shapes().also { card.overlay.add(it) }
-        if (card.isShown) ctx.session.loadingSlots?.announce(card.cardScope.build.viewIndex)
+        ctx.session.loadingSlots?.announce(card.cardScope.build.viewIndex)
     }
 
-    /** Counts from each time the card asks, while it [waits]. A card on a page or behind a condition nobody sees has no timer. */
+    /** While the card asks, it may wait ([waits]). One behind a condition or on a page nobody sees doesn't ask. */
     fun follow(waits: () -> Boolean): () -> Unit = ctx.whileShown.hold {
-        if (waits()) ctx.main.postDelayed(reveal, 500L)
-        val stop = { ctx.main.removeCallbacks(reveal) }
+        this.waits = waits
+        count()
+        val stop = {
+            this.waits = null
+            stopCount()
+        }
         stop
+    }
+
+    /** Starts the half second: as the card asks, as its state says there's something to wait for, and as it's seen again. */
+    fun count() {
+        if (counting || shapes != null || card.paused || waits?.invoke() != true) return
+        counting = true
+        ctx.main.postDelayed(reveal, 500L)
+    }
+
+    private fun stopCount() {
+        ctx.main.removeCallbacks(reveal)
+        counting = false
+    }
+
+    /** [CardSurface.onPausedChanged]: no timer while nobody sees the card, and no shapes on a page that opens again. */
+    fun setPaused(paused: Boolean) = when {
+        !paused -> count()
+        card.hiddenByView -> end()
+        else -> stopCount()
     }
 
     /** The answer is in, failed, or may never come. */
     fun end() {
-        ctx.main.removeCallbacks(reveal)
+        stopCount()
         shapes?.let { card.overlay.remove(it) }
         shapes = null
     }

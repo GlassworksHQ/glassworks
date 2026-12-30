@@ -46,7 +46,7 @@ internal class TodoFirstRead(private val ctx: VitroCardContext, private val room
     fun follow(state: EntityState?): Boolean {
         available = state != null && !state.isUnavailable && state.state != "unknown"
         // An unavailable list may never send its items.
-        if (!available) room.end()
+        if (available) room.count() else room.end()
         if (!waits || count != null) return false
         val number = state?.state?.let(HaFormat::jsNumber)?.takeIf { it >= 0 && it % 1.0 == 0.0 } ?: return false
         count = number.coerceAtMost(MAX_ROWS).toInt()

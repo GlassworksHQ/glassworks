@@ -16,7 +16,11 @@ import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.FirstStates
+import dev.glassworks.engine.vitro.ui.LoadingSlot
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -121,5 +125,92 @@ class WaitingRoomTest {
         val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
         assertFalse(todo.room.shows)
         assertTrue(p.cards().keys.filterIsInstance<WeatherCardView>().single().room.shows)
+    }
+
+    /** The page gave up waiting for the states, so the cards wait for those and for their first read. */
+    private fun withoutStates() = FirstReadPage("2027.1.0", """{"type":"todo-list","entity":"todo.home"},
+        {"type":"weather-forecast","entity":"weather.home","forecast_type":"daily"}""", states = emptyList()).also { open = it }
+
+    private fun FirstReadPage.state() {
+        store.putLocal(EntityState("todo.home", "1", mapOf("supported_features" to 15)))
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("temperature" to 12.2, "humidity" to 76)))
+        idle()
+    }
+
+    private fun FirstReadPage.answer() {
+        asked.first { it.type == "todo/item/subscribe" }.event(JSONObject("""{"items":[{"uid":"1","summary":"Milk","status":"needs_action"}]}"""))
+        asked.first { it.type == "weather/subscribe_forecast" }.event(JSONObject().put("forecast", JSONArray((0 until 5).map {
+            JSONObject().put("datetime", java.time.Instant.ofEpochMilli(VitroClock.now() + it * 86_400_000L).toString()).put("condition", "cloudy").put("temperature", 14 + it).put("templow", 6)
+        })))
+        idle()
+    }
+
+    private fun FirstReadPage.settled() {
+        idle(700)
+        for ((card, room) in cards()) {
+            assertEquals(View.VISIBLE, room.visibility)
+            assertTrue(card.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+            assertFalse(card.actionsBlocked)
+        }
+        assertFalse(cards().keys.filterIsInstance<TodoListCardView>().single().room.shows)
+        assertFalse(cards().keys.filterIsInstance<WeatherCardView>().single().room.shows)
+        assertTrue("Milk" in reads() && "14°" in reads())
+    }
+
+    @Test fun theStateAndThenTheAnswer() {
+        val p = withoutStates()
+        p.idle(700)
+        assertFalse("nothing is known to be on its way", p.cards().keys.filterIsInstance<TodoListCardView>().single().room.shows)
+        p.state()
+        p.idle(450)
+        assertFalse(p.cards().keys.filterIsInstance<TodoListCardView>().single().room.shows)
+        p.idle(100)
+        assertTrue("half a second after the state", p.cards().keys.filterIsInstance<TodoListCardView>().single().room.shows)
+        assertTrue(p.cards().keys.filterIsInstance<WeatherCardView>().single().room.shows)
+        val at = p.below()
+        p.answer()
+        assertEquals(at, p.below())
+        p.settled()
+    }
+
+    @Test fun theAnswerAndThenTheState() {
+        val p = withoutStates()
+        p.answer()
+        p.idle(700)
+        p.state()
+        p.settled()
+    }
+
+    /** A slot of [dev.glassworks.engine.vitro.ui.LoadingSlots] over a card with a room of its own: each lets go of what it held. */
+    @Test fun aSlotAndARoomOnOneCardLetGoInEitherOrder() {
+        for (slotFirst in listOf(true, false)) {
+            val p = page()
+            val card = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+            val access = card.importantForAccessibility
+            val waiting = FirstStates(p.page, "", hashSetOf("sensor.none"), android.util.LruCache(1), plainView = true)
+            val slot = LoadingSlot(waiting, card, LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"sensor.none"}""")), "sensor.none")
+            card.loadingSlot = slot
+            p.idle(600)
+            assertTrue(card.room.shows)
+            assertTrue(card.actionsBlocked)
+            val answer = { p.asked.first { it.type == "todo/item/subscribe" }.event(JSONObject("""{"items":[{"uid":"1","summary":"Milk","status":"needs_action"}]}""")); p.idle() }
+            val state = { p.store.putLocal(EntityState("sensor.none", "1", emptyMap())); slot.updated("sensor.none") }
+            if (slotFirst) {
+                state()
+                assertFalse(card.actionsBlocked)
+                assertEquals(access, card.importantForAccessibility)
+                assertTrue("the list is still on its way", card.room.shows)
+                answer()
+            } else {
+                answer()
+                assertFalse(card.room.shows)
+                assertTrue("still held by the other", card.actionsBlocked)
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, card.importantForAccessibility)
+                state()
+            }
+            assertFalse(card.actionsBlocked || card.room.shows)
+            assertEquals(access, card.importantForAccessibility)
+            assertEquals(View.VISIBLE, card.standIn.visibility)
+        }
     }
 }

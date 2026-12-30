@@ -319,6 +319,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        room.setPaused(paused)
         redraw.setPaused(paused)
         // Lines on their way see to it themselves ([render]).
         if (!paused && !work.waiting && (renderPending || old())) catchUp()

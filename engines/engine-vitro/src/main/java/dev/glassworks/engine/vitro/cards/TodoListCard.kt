@@ -127,6 +127,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        room.setPaused(paused)
         dueClock.restart()
     }
 
