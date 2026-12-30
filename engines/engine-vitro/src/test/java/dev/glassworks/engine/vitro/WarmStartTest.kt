@@ -1235,6 +1235,40 @@ class WarmStartTest {
         assertEquals("and nothing ran", 0, ran)
     }
 
+    /** The panel signed out, and the page hasn't let go of its client yet: an answer whose wait ends now isn't shown. */
+    @Test
+    fun aHeldAnswerIsNotShownAfterASignOut() {
+        firstStart()
+        var signIn = 1L
+        val engine = VitroEngine(
+            fallback = RecordingEngine(),
+            settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl) },
+            tokenProvider = { _, done -> done(HaToken.Ok(TOKEN, signIn = signIn)) },
+            socketFactory = server::connect,
+            testDashboard = { null },
+            signInNumber = { signIn },
+        ).also { it.warmStart = true; engines += it }
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            fun held(signOut: Boolean): Boolean {
+                val asked = server.answered.count { it == "lovelace/config" }
+                val page = open(engine)
+                page.load(dashboardUrl)
+                awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+                settle()
+                assertNull("it waits for the disk", vitroView(page).dashboard)
+                if (signOut) signIn++
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+                return vitroView(page).dashboard != null
+            }
+            assertTrue("signed in, it's shown once the wait is over", held(signOut = false))
+            assertFalse("signed out, it isn't", held(signOut = true))
+        } finally {
+            disk.countDown()
+        }
+    }
+
     /** What another sign-in's start, or none, left on disk says nothing about this Home Assistant's release. */
     @Test
     fun theReleaseIsNeverAnotherSignInsNorNeedsAKeptStart() {

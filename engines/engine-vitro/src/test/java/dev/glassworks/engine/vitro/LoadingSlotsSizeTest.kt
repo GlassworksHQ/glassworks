@@ -157,6 +157,14 @@ class LoadingSlotsSizeTest {
             staysInPlace(layout(card(mod("ha-card { --ha-font-size-l: 18px; }"))), JSONObject().put("ha-font-size-l", "40px"))
             waitsForTheState(layout(card(""""card_mod":{"class":"big"}""")), classes)
             staysInPlace(layout(card(""""card_mod":{"class":"other"}""")), classes)
+            // While a template in it is unanswered, the card is built without its own style, and Home Assistant's answer brings all of it.
+            fun byUnit(px: Int) = JSONObject().put("card-mod-theme", "Large").put("card-mod-card", "ha-card { --ha-font-size-l: var(--unit, ${px}px); }")
+            staysInPlace(layout(card(mod("ha-card { --unit: 18px; }"))), byUnit(40))
+            waitsForTheState(layout(card(mod("ha-card { --unit: 18px; color: {{ 'red' }}; }"))), byUnit(40))
+            waitsForTheState(layout(card(mod("ha-card { --unit: 40px; color: {{ 'red' }}; }"))), byUnit(18))
+            staysInPlace(layout(card(mod("ha-card { color: {{ 'red' }}; }"))))
+            waitsForTheState(layout(card(mod("ha-card { color: {{ 'red' }}; }"))), byUnit(40))
+            waitsForTheState(layout(card(""""card_mod":{"class":"big","style":"ha-card { color: {{ 'red' }}; }"}""")), classes)
             // What a template comes to isn't known yet.
             waitsForTheState(layout(card(mod("ha-card { --ha-font-size-l: {{ 18 }}px; }"))))
         }
