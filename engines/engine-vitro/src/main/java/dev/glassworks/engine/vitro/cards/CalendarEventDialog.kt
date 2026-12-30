@@ -19,10 +19,12 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.OpenWindows
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -172,7 +174,11 @@ internal class CalendarEventDialog(
                 addView(LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(line(HaDisplay.registry[id]?.name ?: s.displayName).apply { maxLines = 1; lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, gecko = true) })
-                    addView(line(HaFormat.capitalize(HaFormat.relativeTime((s.lastChanged * 1000).toLong(), ctx.now())), theme.secondaryTextColor).also { StateTimesTip(ctx, it).bind(s) })
+                    addView(line(HaFormat.capitalize(HaFormat.relativeTime((s.lastChanged * 1000).toLong(), ctx.now())), theme.secondaryTextColor).also {
+                        StateTimesTip(ctx, it).bind(s)
+                        // This window isn't the page's, which gives its controls their role and focus by itself.
+                        VitroAccess.role(it, A11yRole.BUTTON)
+                    })
                 }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(8f); rightMargin = ctx.px(8f) })
             }
         }

@@ -59,6 +59,8 @@ class CalendarEventDetailsTest {
     @Test fun aTapOnTheTimeSaysWhenTheCalendarChangedAndWasUpdated() {
         val dialog = open("""{"summary":"Museum trip","start":"2026-11-12","end":"2026-11-13"}""")
         val time = all(dialog.shown!!).filterIsInstance<TextView>().single { it.text.toString() == "1 hour ago" }
+        assertTrue("a keyboard and TalkBack reach it", time.isFocusable)
+        assertEquals("android.widget.Button", time.createAccessibilityNodeInfo().className)
         time.performClick()
         settle()
         assertEquals(listOf("Last changed:", "1 hour ago", "Last updated:", "5 minutes ago"), texts(tip()!!.contentView))
