@@ -53,6 +53,8 @@ object S1Settings {
         blueprints: (String) -> SettingsItem.Blueprints? = { null },
         /** Opens the Wi-Fi setup screen from the panel's Network page while offline; null on the Manage page. */
         openWifiSetup: (() -> Unit)? = null,
+        /** Makes the app Glassworks Pocket, where it may be; null on the Manage page: Pocket is for whoever holds the device. */
+        toPocket: dev.glassworks.pocket.PocketMode.Offer? = null,
         /** The device: the frame's Device page and the Screen page's hardware ([ScreenHardware.of]) read it. */
         context: Context,
     ): KioskSettingsOverlay.Model {
@@ -99,6 +101,7 @@ object S1Settings {
                 },
                 closeSetup = { runtime.lanSetup?.close() },
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
+                pocket = toPocket,
             ),
             hardware = hardware,
             dimFloor = runtime.screen.visibleFloor,

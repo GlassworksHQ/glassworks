@@ -65,6 +65,7 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.SettingsMenu
+import dev.glassworks.settings.pocketText
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
@@ -2426,6 +2427,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         panelLanguage?.menuOpened()
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
+        toPocket = PocketMode.offer(this, ::useAsPocket)
         val menu = settings()
         menu.reload = ::settingsModel
         menu.overview = settingsOverview()
@@ -2465,9 +2467,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The frame has its own settings app, resolved when the menu opens ([showSettings]). */
     private var deviceSettings = false
 
+    /** This may be Glassworks Pocket as well: looked up when the menu opens, too. */
+    private var toPocket: PocketMode.Offer? = null
+
+    /** "Use as Glassworks Pocket" was confirmed. */
+    private fun useAsPocket(done: (String?) -> Unit) {
+        if (!PocketMode.fromPanel(this, runtime)) return done(pocketText("pocket.notDone"))
+        done(null)
+        askingPermissions = true // no permission dialog on the way: only an activity in front may start the app again
+        handler.post(::restartProcess)
+    }
+
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
@@ -2516,7 +2529,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(setupShowing && !setupPreview && setupOverlay?.model?.step != SetupFlow.DONE)
-        val main = PocketMode.activity(this, runtime)
+        val main = PocketMode.next(this, runtime)
         // Android pauses the activity in front before it hands it an intent, and resumes it after (#4995). Any other pause
         // stays with the alarm: something covers this one, and Android may refuse a start from there without a word.
         val inFront = resumed || (takingIntent && !stopped)

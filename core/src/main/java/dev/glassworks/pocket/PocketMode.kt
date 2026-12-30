@@ -13,6 +13,9 @@ import android.util.Log
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.AuthRead
+import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.setup.PocketSetupActivity
 
 /**
  * What an app that offers Glassworks Pocket declares for it in its manifest ([dev.glassworks.AppParts.pocket]).
@@ -62,11 +65,41 @@ object PocketMode {
             mayUsePanelAddress(context, homes) && HomesMove.toPanel(prefs)
         }
         if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
+        FirstRun.done(context)
         syncEntries(context, parts)
-        // Only once it's up: one still on its way ends itself (KioskService.onCreate).
-        if (pocket && runtime.device != null) context.stopService(Intent(context, runtime.components.service))
+        if (pocket) stopService(context, runtime)
         Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
         return true
+    }
+
+    /** "Use as Glassworks Pocket" as the wall panel's settings offer it. [use] does it, and says what went wrong or null. */
+    class Offer(
+        /** The panel is the device's home screen: that goes with the panel's launcher entry ([syncEntries]). */
+        val home: Boolean,
+        /** It's a device admin, which only Android's own settings can end for good. */
+        val admin: Boolean,
+        val use: (done: (String?) -> Unit) -> Unit,
+    )
+
+    /** Null where the app can't be both ([FirstRun.offers]). */
+    fun offer(context: Context, use: (done: (String?) -> Unit) -> Unit): Offer? =
+        if (FirstRun.offers(context)) Offer(Platform.isHomeApp(context), GenericAndroid.adminActive(context), use) else null
+
+    /**
+     * "Use as Glassworks Pocket" in the wall panel's settings, from the next start as [choose]. While Home Assistant's address
+     * isn't known, Pocket's own setup comes up then and asks for it. False when nothing changed.
+     */
+    fun fromPanel(context: Context, runtime: GlassworksRuntime): Boolean {
+        if (KioskPrefs(context).haBase != null) return choose(context, runtime, pocket = true)
+        FirstRun.startPocket(context)
+        stopService(context, runtime)
+        Log.i(TAG, "Mode: Glassworks Pocket's setup, from the next start")
+        return true
+    }
+
+    /** Only once it's up: one still on its way ends itself (KioskService.onCreate). */
+    private fun stopService(context: Context, runtime: GlassworksRuntime) {
+        if (runtime.device != null) context.stopService(Intent(context, runtime.components.service))
     }
 
     /** A panel uses the original address even while Pocket is using a verified alternative. */
@@ -83,6 +116,10 @@ object PocketMode {
     /** The activity that shows the dashboard in the app's mode. */
     fun activity(context: Context, runtime: GlassworksRuntime): Class<out Activity> =
         runtime.app.pocket?.activity?.takeIf { on(context) } ?: runtime.components.mainActivity
+
+    /** What the app starts with after its own restart: [activity], or Pocket's setup where it was picked and isn't done. */
+    fun next(context: Context, runtime: GlassworksRuntime): Class<out Activity> =
+        if (FirstRun.pocketPicked(context) && FirstRun.open(context)) PocketSetupActivity::class.java else activity(context, runtime)
 
     /** One launcher entry on, the mode's, and the other off. On first: at no moment is the app without a way in. */
     internal fun syncEntries(context: Context, parts: PocketParts) {
