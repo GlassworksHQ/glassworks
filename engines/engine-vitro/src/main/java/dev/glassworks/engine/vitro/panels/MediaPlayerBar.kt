@@ -152,7 +152,7 @@ internal class MediaPlayerBar(
         val waits = s.state == "buffering"
         spinner.visibility = if (waits) VISIBLE else GONE
         val controls = if (waits) emptyList() else if (narrow) single(s) else
-            Player.mediaControls(s, extended = true, since202612 = modern).let { if (modern) Player.removeSecondaryStop(s, it) else it }.orEmpty()
+            Player.removeSecondaryStop(s, Player.mediaControls(s, extended = true, since202612 = modern)).orEmpty()
         shown = controls.size
         buttons.forEachIndexed { i, view ->
             val control = controls.getOrNull(i)

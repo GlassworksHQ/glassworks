@@ -441,6 +441,16 @@ class MediaPanelTest {
         assertTrue("Nothing playing" in words())
     }
 
+    @Test fun noReleaseShowsStopBesidePause() {
+        for (release in listOf("2026.10.4", "2026.12.0", "2027.1.0")) {
+            version = release
+            show()
+            answer(folder(listOf(item("a"))))
+            val names = all().filterIsInstance<MediaPlayerBar>().single().let(::all).filter { it.isShown }.mapNotNull { it.contentDescription?.toString() }.toList()
+            assertTrue("$release $names", "Pause" in names && "Stop" !in names)
+        }
+    }
+
     @Test fun theFilterRunsLeftToRightInAnyLanguage() {
         for (lang in listOf("en", "he")) {
             HaLocale.set(FrontendLocale(language = lang), notify = false)
