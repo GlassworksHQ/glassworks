@@ -169,7 +169,8 @@ mirror11_adb_cover() { # nobody gets in: an empty file over whatever /adb_keys s
   mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null && ADB_KICK=1
 }
 mirror11_adb_show() { # $ADB_RAM, just written, on top. The stock file never shows on the way: 1 leaves things as they were
-  # Another mount is right under the cover, ours as a rule: uncovered. So at most three pile up, however often it fails.
+  # Another mount is right under the cover, ours as a rule: uncovered. So at most three pile up while umount works. If
+  # umount fails too, each round of a failed and a good write adds two, until a restart: no limit, or nobody gets in.
   while mirror11_adb_covered && [ "$(grep -c " $ADB_ROOT " "${GWA_MOUNTS:-/proc/mounts}" 2>/dev/null)" -gt 1 ]; do
     umount "$ADB_ROOT" 2>/dev/null || break
   done

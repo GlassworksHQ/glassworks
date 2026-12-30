@@ -24,7 +24,8 @@ Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the v
 
 ### Changed
 - **To allow a removed computer again, use Manage → Security.** Removing one keeps it from connecting again. A connection
-  that's already open stays until you disconnect it.
+  that's already open stays until you disconnect it. Removing the computer you installed from with Kiln is different: it
+  ends every open ADB connection.
 
 ## [1.1.8] - 2026-12-30
 
