@@ -9,6 +9,14 @@ export type RequestKind = 'blocks' | 'logo' | 'compare' | 'checksum' | 'boot';
 export interface ReportFacts extends Diagnosis {
   frame: string;
   copy: CopyKind;
+  /** Where it stopped, in the words of the anonymous counts. */
+  stop?: {
+    reason?: string;
+    step?: import('./install-stats.mjs').InstallStep;
+    try?: 1 | 2 | 3 | 4;
+    kiln?: string;
+    system?: import('./install-stats.mjs').ClientSystem;
+  };
   screen?: StartupScreen;
   note?: string;
   contact?: string;

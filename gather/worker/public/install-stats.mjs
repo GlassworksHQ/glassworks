@@ -207,7 +207,7 @@ export const steps = {
   open: 'Opening the device',
   read: 'First read',
   copy: 'Checking the loader’s copies',
-  write: 'Writing the loader',
+  write: 'Sending the loader',
   restart: 'Restarting',
   return: 'Coming back after the restart',
 };
