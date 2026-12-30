@@ -61,17 +61,21 @@ internal class LoadingSlots(private val page: VitroView) {
     fun forRead(card: CardSurface, config: CardConfig): LoadingSlot? {
         val index = card.cardScope.build.viewIndex
         val view = page.dashboard?.views?.getOrNull(index) ?: return null
-        if (!enabled()) return null
-        val wait = waits.getOrPut(index) { first(view, HashSet()) }
+        if (!enabled() || !opened(index)) return null
+        // An earlier visit's wait is over: this read has a half second of its own.
+        val wait = waits[index]?.takeUnless(FirstStates::over) ?: first(view, HashSet()).also { waits[index] = it }
         val pending = config.entity?.takeIf { it in wait.pending && !page.store.isSettled(it) }
         return LoadingSlot(wait, card, config, pending).also { card.loadingSlot = it }
     }
 
+    /** A page made while the panel rests has nobody waiting for it: its cards get no slot and no timer. */
+    private fun opened(index: Int) = index == page.currentViewIndex
+
     fun inPlace(index: Int, card: CardConfig): Boolean =
-        waits[index]?.let { card.type in LOCAL && card.entity in it.pending } == true
+        opened(index) && waits[index]?.let { card.type in LOCAL && card.entity in it.pending } == true
 
     fun bind(index: Int, config: CardConfig, card: CardSurface) {
-        if (card.loadingSlot != null || card.loadingClosed) return
+        if (card.loadingSlot != null || card.loadingClosed || !opened(index)) return
         val wait = waits[index] ?: return
         val id = config.entity ?: return
         if (id !in wait.pending || config.type !in LOCAL || page.store.isSettled(id)) return
@@ -121,6 +125,9 @@ internal class FirstStates(
         elapsed = true
         attached.forEach { it.reveal() }
     }
+
+    /** Nothing it waited for is left, so it only has an old deadline. */
+    fun over() = attached.isEmpty() && reads.isEmpty() && pending.all(page.store::isSettled)
 
     fun add(slot: LoadingSlot) {
         if (stopped || !attached.add(slot)) return

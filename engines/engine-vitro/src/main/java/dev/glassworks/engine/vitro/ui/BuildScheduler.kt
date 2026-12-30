@@ -255,10 +255,7 @@ internal class BuildScheduler(private val view: VitroView) {
         stateRebuilds.clear()
     }
 
-    /**
-     * A new dashboard or another Home Assistant: the wait for states in progress ends, every view may wait again, and
-     * no view is built again for the states it guessed.
-     */
+    /** A new dashboard or another Home Assistant: no wait or guessed rebuild goes on, and every view may wait again. */
     fun forgetWaits() {
         VitroThreads.assertMain("BuildScheduler.forgetWaits")
         routeLog.invalidate()
@@ -266,8 +263,7 @@ internal class BuildScheduler(private val view: VitroView) {
         holding = null
         waited.clear()
         loading.forget()
-        stateRebuilds.values.forEach { it() }
-        stateRebuilds.clear()
+        forgetStateRebuilds()
     }
 
     /**
