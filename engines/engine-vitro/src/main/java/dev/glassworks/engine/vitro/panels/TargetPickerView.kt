@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.ScrollableFades
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
+import dev.glassworks.engine.vitro.cards.fixedTextSize
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
@@ -402,7 +403,7 @@ internal class TargetPickerView(
                 continue
             }
             val on = section == type
-            val chip = recorderText(ctx, 12.25f, theme.primaryTextColor, Inter.MEDIUM).apply {
+            val chip = recorderText(ctx, ctx.fixedTextSize(12.25f), theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = HaText.ui(key)
                 gravity = Gravity.CENTER
                 setPadding(ctx.px(16f), 0, ctx.px(16f), 0)

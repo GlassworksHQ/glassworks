@@ -674,7 +674,7 @@ internal fun energyChip(ctx: VitroCardContext, words: String, said: String): Tex
     text = words
     tag = words
     // The header's, in px.
-    setCssLetterSpacing(HEADER_SPACING * ctx.titleSize() / ctx.pageSize(PageSize.M))
+    setCssLetterSpacing(ctx.spacingEm(HEADER_SPACING * ctx.titleSize() * ctx.theme.fontScale, ctx.pageSize(PageSize.M)))
     // The header's line height.
     lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
