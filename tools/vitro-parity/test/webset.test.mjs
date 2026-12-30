@@ -104,7 +104,7 @@ function finding(t, jobs) {
     2: { jobs: [{ name: STORING_JOB, conclusion: 'success' }] },
   };
   for (const [name, answer] of Object.entries(answers)) writeFileSync(join(dir, `${name}.json`), JSON.stringify(answer));
-  // As gh does: `--paginate` runs the -q filter on each page.
+  // As gh does: only `--paginate` reads past the first page, and it runs the -q filter on each.
   writeFileSync(join(dir, 'gh'), `#!/bin/sh
 echo "$*" >> "${dir}/asked"
 case "$*" in
@@ -112,7 +112,8 @@ case "$*" in
     n=$(grep -c "/jobs?" "${dir}/asked")
     [ "$n" -gt ${jobs} ] || { echo "gh: Server Error (HTTP 502)" >&2; exit 1; }
     for q; do :; done
-    for page in 1 2; do jq -r "$q" "${dir}/$page.json"; done ;;
+    case "$*" in *--paginate*) pages="1 2" ;; *) pages=1 ;; esac
+    for page in $pages; do jq -r "$q" "${dir}/$page.json"; done ;;
   *"/jobs?"*) echo "gh: Server Error (HTTP 502)" >&2; exit 1 ;;
   *"artifacts?name=${NAME}"*) cat "${dir}/artifacts.json" ;;
   *"artifacts?name="*) echo '{"artifacts": []}' ;;
