@@ -10,16 +10,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
+import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.MediaControlCardView
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
+import dev.glassworks.engine.vitro.cards.energyChip
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -50,6 +52,8 @@ class DashboardFontTokensTest {
         putLocal(EntityState("climate.hall", "heat", mapOf(
             "friendly_name" to "Hall", "hvac_modes" to listOf("off", "heat"), "temperature" to 21, "current_temperature" to 19, "min_temp" to 7, "max_temp" to 35, "supported_features" to 1,
         )))
+        putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "media_title" to "Song", "media_artist" to "Band", "media_content_type" to "music", "supported_features" to 1)))
+        putLocal(EntityState("calendar.family", "off", mapOf("friendly_name" to "Family")))
         putLocal(EntityState("alarm_control_panel.house", "disarmed", mapOf("friendly_name" to "House", "code_format" to "number", "supported_features" to 3)))
     }
 
@@ -78,12 +82,15 @@ class DashboardFontTokensTest {
         }
     }
 
-    private fun view(ctx: VitroCardContext, config: String): CardSurface = LovelaceParser.parseCard(JSONObject(config)).let {
+    private fun view(ctx: VitroCardContext, config: String): View = LovelaceParser.parseCard(JSONObject(config)).let {
         when (it.type) {
             "weather-forecast" -> WeatherCardView(ctx, it)
             "gauge" -> GaugeCardView(ctx, it)
             "glance" -> GlanceCardView(ctx, it)
             "thermostat" -> ThermostatCardView(ctx, it)
+            "calendar" -> CalendarCardView(ctx, it)
+            "media-control" -> MediaControlCardView(ctx, it)
+            "chip" -> energyChip(ctx, "8 kWh", "8 kWh")
             else -> AlarmPanelCardView(ctx, it)
         }
     }
@@ -107,17 +114,19 @@ class DashboardFontTokensTest {
         assertSizes("default", config, sizes.mapValues { it.value.first }, emptyMap(), width, heightCss)
         assertSizes("scale", config, sizes.mapValues { (_, s) -> if (s.second == null) s.first else s.first * 1.25f }, mapOf("ha-font-size-scale" to "1.25"), width, heightCss)
         for (one in sizes.values.mapNotNull { it.second }.toSet()) {
-            assertSizes("only $one", config, sizes.mapValues { (_, s) -> if (s.second == one) 22f else s.first }, mapOf(one to "22px"), width, heightCss)
+            assertSizes("only $one", config, sizes.mapValues { (_, s) -> if (s.second == one) 22f * s.first / defaults.getValue(one) else s.first }, mapOf(one to "22px"), width, heightCss)
         }
         assertSizes("Vitro's own", config, sizes.mapValues { it.value.first * 1.5f }, mapOf("vitro-font-scale" to "1.5"), width, heightCss)
     }
 
+    private val xs = "ha-font-size-xs"
     private val s = "ha-font-size-s"
     private val m = "ha-font-size-m"
     private val l = "ha-font-size-l"
     private val xl = "ha-font-size-xl"
     private val xxl = "ha-font-size-2xl"
     private val xxxl = "ha-font-size-3xl"
+    private val defaults = mapOf(xs to 10f, s to 12f, m to 14f, l to 16f, xl to 20f, xxl to 24f, xxxl to 28f)
     private val weather = """{"type":"weather-forecast","entity":"weather.home","show_forecast":false}"""
 
     /** `tall`: from 235 px. */
@@ -137,4 +146,12 @@ class DashboardFontTokensTest {
     /** Its chip is `0.875rem`, a fixed size. */
     @Test fun anAlarmPanelCard() = follows("""{"type":"alarm-panel","entity":"alarm_control_panel.house"}""",
         mapOf("5" to (24f to xxl), "Arm away" to (14f to m), "Disarmed" to (12.25f to null)))
+
+    /** FullCalendar's own texts, such as an event's, are fixed. */
+    @Test fun aCalendarCard() = follows("""{"type":"calendar","entities":["calendar.family"]}""", mapOf("Today" to (14f to m), "15" to (12f to s), "Mon" to (10f to xs)), width = 700, heightCss = 600)
+
+    /** The title is `1.2em`. */
+    @Test fun aMediaCard() = follows("""{"type":"media-control","entity":"media_player.den"}""", mapOf("Den" to (14f to m), "Song" to (16.8f to m), "Band" to (14f to m)))
+
+    @Test fun anEnergyTotal() = follows("""{"type":"chip"}""", mapOf("8 kWh" to (14f to m)))
 }

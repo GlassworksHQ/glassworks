@@ -86,7 +86,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var details: CalendarEventDialog? = null
     private var popover: CalendarMorePopover? = null
 
-    private val titleView = calendarLabel(ctx, 24f)
+    private val titleView = calendarLabel(ctx, ctx.pageSize(PageSize.XXL))
     /** ha-full-calendar's header, narrow or wide as HA draws it at the card's width ([desktop]). */
     private var toolbar: CalendarHeader? = null
     private lateinit var todayButton: TextView
@@ -161,7 +161,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             clipChildren = false
             clipToPadding = false
         }
-        val today = calendarLabel(ctx, 14f, accentText, Inter.MEDIUM).apply {
+        val today = calendarLabel(ctx, ctx.pageSize(PageSize.M), accentText, Inter.MEDIUM).apply {
             text = HaText.ui("ui.components.calendar.today")
             gravity = Gravity.CENTER
             setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
@@ -372,7 +372,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             titleView.text = t
             // h1: 24 px on 28.8 px lines (`--ha-line-height-condensed`), wrapping on a narrow card, each baseline where
             // GeckoView snaps it.
-            lineBox(ctx, titleView, 24f, 1.2f, gecko = true)
+            lineBox(ctx, titleView, ctx.pageSize(PageSize.XXL), 1.2f, gecko = true)
         }
         toggles.forEachIndexed { i, (v, b) ->
             val on = v == view
@@ -597,7 +597,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 cornerRadius = 4f * ctx.dp
             }
             for (c in 0 until cols) {
-                names += calendarLabel(ctx, 10f, weight = ctx.pageWeight(PageWeight.BOLD)).apply {
+                names += calendarLabel(ctx, ctx.pageSize(PageSize.XS), weight = ctx.pageWeight(PageWeight.BOLD)).apply {
                     isAllCaps = true
                     // Centered at its exact x by [textAt], from the view's start.
                     gravity = Gravity.START or Gravity.TOP
@@ -615,7 +615,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val inMonth = cols == 1 || date.get(Calendar.MONTH) == month
                 val isToday = day == today
                 // One day has its number in the header instead ([dayHeader]).
-                if (cols > 1) numbers += calendarLabel(ctx, 12f, if (isToday) Color.WHITE else if (inMonth) null else dimText).apply {
+                if (cols > 1) numbers += calendarLabel(ctx, ctx.pageSize(PageSize.S), if (isToday) Color.WHITE else if (inMonth) null else dimText).apply {
                     if (!isToday && !inMonth) ctx.onColors(this) { setTextColor(dimText) }
                     text = persianDay?.format(day, tz) ?: date.get(Calendar.DAY_OF_MONTH).toString()
                     // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
@@ -668,7 +668,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val next = addDays(day, 1, tz)
                 val any = bars.any { it.row == i / cols && i % cols in it.from..it.to } || dots.any { it.row == i / cols && it.col == i % cols } ||
                     timed.any { it.row == i / cols && it.col == i % cols }
-                moreLinks += if (!any) null else calendarLabel(ctx, 11f, link = true).apply {
+                moreLinks += if (!any) null else calendarLabel(ctx, ctx.fixedTextSize(11f), link = true).apply {
                     tag = MORE
                     maxLines = 1
                     includeFontPadding = false
@@ -702,7 +702,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * fc-classic-pKG`, theme.css; HA 20261125.1 pins fullcalendar 7.1.5, package.json:100, and adds nothing on the
          * title, ha-full-calendar.ts:835-842) ([GeckoCutText.clip]).
          */
-        private fun barView(e: CalendarEvent, words: String = e.summary, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, 12f, if (e.tentative) null else contrast(colorOf(e.calendarId)), weight, clip = true).apply {
+        private fun barView(e: CalendarEvent, words: String = e.summary, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, ctx.fixedTextSize(12f), if (e.tentative) null else contrast(colorOf(e.calendarId)), weight, clip = true).apply {
             text = words
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -717,8 +717,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          */
         private fun timedView(e: CalendarEvent) = CalendarTimedEvent(
             ctx, dot(e),
-            calendarLabel(ctx, 12f, clip = true).apply { text = if (cols == 1) hours(e, start, addDays(start, 1, tz), tz) else timeText(e.startMs, tz); maxLines = 1 },
-            calendarLabel(ctx, 12f, weight = 700, clip = true).apply { text = e.summary; maxLines = 1 },
+            calendarLabel(ctx, ctx.fixedTextSize(12f), clip = true).apply { text = if (cols == 1) hours(e, start, addDays(start, 1, tz), tz) else timeText(e.startMs, tz); maxLines = 1 },
+            calendarLabel(ctx, ctx.fixedTextSize(12f), weight = 700, clip = true).apply { text = e.summary; maxLines = 1 },
         ).also { opens(it, e, if (cols == 1) hours(e, start, addDays(start, 1, tz), tz) else timeText(e.startMs, tz)) }
 
         /** `.ha-fc-dot`: an 8 px disc in the calendar's color (`--fc-classic-small-dot-width`). */
@@ -748,8 +748,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         private fun dayEventCss(bar: Boolean) = if (bar) BAR_LINE + 2f * lineCss else BAR_LINE + 2f
 
+        /** `--ha-font-size-xs` over its 10 px: the weekday names', whose line follows it. FullCalendar's own texts are fixed px. */
+        private val nameScale = ctx.pageCssPx(PageSize.XS) / 10f
+
+        /** A day number's box: 3 px of padding around its 1.6 line (HA's weeks that don't fit are 5 + 25.2 + 4 + 1.667). */
+        private val numberCss = NUMBER * (ctx.pageCssPx(PageSize.S) / 12f) - 6f * (ctx.pageCssPx(PageSize.S) / 12f - 1f)
+
         /** The day top's height (the number's box and its padding), CSS px: 5 px less in the first week, no number in the day view. */
-        private fun dayTop(row: Int, isToday: Boolean) = if (cols == 1) 4f else (if (row == 0) 0f else 5f) + (if (isToday) 26f else NUMBER) + 4f
+        private fun dayTop(row: Int, isToday: Boolean) = if (cols == 1) 4f else (if (row == 0) 0f else 5f) + (if (isToday) 26f else numberCss) + 4f
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -757,7 +763,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val colCss = (w / dp - 2f) / cols
             micro = colCss <= MICRO_WIDTH
             narrow = micro || colCss <= NARROW_WIDTH
-            headerCss = (if (narrow) NARROW_HEADER_BOX else HEADER_BOX) + lineCss
+            headerCss = (if (narrow) NARROW_HEADER_BOX else HEADER_BOX) + (if (narrow) NARROW_HEADER_LINE else HEADER_LINE) * (nameScale - 1f) + lineCss
             shift = gridShift(w / dp)
             if (namesMicro != micro) {
                 namesMicro = micro
@@ -784,12 +790,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             names.forEach { it.measure(MeasureSpec.makeMeasureSpec(cw.roundToInt(), MeasureSpec.EXACTLY), any) }
             // Today's number fills its 24 x 26 disc; the others are as wide as their text, 25.2 px tall.
             numbers.forEach { n ->
-                if (n.background != null) n.measure(exact(24f), exact(26f)) else n.measure(any, exact(NUMBER))
+                if (n.background != null) n.measure(exact(24f), exact(26f)) else n.measure(any, exact(numberCss))
             }
             dots.forEach { it.view.measure(exact(8f), exact(8f)) }
             // A desktop timed event: the day less its 2 px margins, a bar's height.
             timed.forEach { it.view.measure(exact(cell - 4f), exact(barCss)) }
-            val textSize = ctx.scaledSp(if (narrow) 11f else 12f)
+            val textSize = ctx.scaledSp(ctx.fixedTextSize(if (narrow) 11f else 12f))
             for (b in bars) {
                 b.pieces.forEachIndexed { k, p ->
                     val run = b.runs.getOrNull(k)
@@ -1020,7 +1026,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (desktop) return MonthScroll.outcomes(content, visible, target, null, null)
             val bar = toolbar
             val wide = bar?.let { visible + it.heightCssAt(innerCss) - it.wideHeightCss(innerCss) }
-            val names = if (narrow) null else visible + HEADER_BOX - NARROW_HEADER_BOX
+            val names = if (narrow) null else visible + HEADER_BOX - NARROW_HEADER_BOX + (HEADER_LINE - NARROW_HEADER_LINE) * (nameScale - 1f)
             return MonthScroll.outcomes(content, visible, target, wide, names)
         }
 
@@ -1045,7 +1051,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // snaps it, and centered in the day at its exact x: HA's narrow names' baselines sit 16.2 device px under
                 // the box's border (device run 2026-12-02).
                 val left = cellX(c).roundToInt()
-                val y = moreLinkTop(v, shift + inset + 2f * dp, (if (narrow) NARROW_HEADER_LINE else HEADER_LINE) * dp)
+                val y = moreLinkTop(v, shift + inset + 2f * dp, (if (narrow) NARROW_HEADER_LINE else HEADER_LINE) * nameScale * dp)
                 v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
                 textAt(v, cellX(c) + (cw - textWidth(v)) / 2f)
             }
@@ -1218,7 +1224,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val NARROW_HEADER_LINE = 10.91f
         private const val HEADER_LINE = 14.29f
 
-        /** A day number's box: 3 px of padding around a 19.2 px line (HA's weeks that don't fit are 5 + 25.2 + 4 + 1.667). */
+        /** [MonthGrid.numberCss] around a 12 px number. */
         private const val NUMBER = 25.2f
 
         /** A dot's harness and what the day's last one adds (HA's narrow month CSS), a bar narrow and wide, and the more link (CSS px). */
