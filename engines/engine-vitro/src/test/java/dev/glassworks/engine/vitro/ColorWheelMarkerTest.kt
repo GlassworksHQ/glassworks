@@ -72,4 +72,39 @@ class ColorWheelMarkerTest {
         assertTrue("its shadow is back at the ring", shade(b, 200, 219) in 195..230)
         assertTrue("the ring isn't up there any more", shade(b, 200, 135) < 230)
     }
+
+    @Test fun theFastSpectrumMatchesLinearCenterToRimInterpolation() {
+        val tints = listOf(
+            dev.glassworks.engine.vitro.cards.LightTint(),
+            dev.glassworks.engine.vitro.cards.LightTint(255.0, white = 127.5),
+            dev.glassworks.engine.vitro.cards.LightTint(153.0, cold = 76.5, warm = 178.5, minKelvin = 2000.0, maxKelvin = 6535.0),
+        )
+        val size = 200
+        val r = size / 2f
+        for (tint in tints) {
+            val bmp = RgbColorWheelView.buildSpectrumBitmap(size, tint)
+            val centerAlpha = Color.alpha(bmp.getPixel(size / 2, size / 2))
+            assertTrue("center wedge-tip alpha=$centerAlpha", centerAlpha in 180..240)
+            assertEquals("opaque outside wedge tips", 255, Color.alpha(bmp.getPixel(size / 2 + 40, size / 2)))
+            val center = tint.at(0.0, 0.0)
+            for (angle in listOf(0, 60, 120, 180, 240, 300)) {
+                val rim = tint.at(angle.toDouble(), 1.0)
+                val rad = Math.toRadians(angle.toDouble())
+                for (t in listOf(0.0, 0.5, 0.92)) {
+                    val x = (r + t * r * kotlin.math.cos(rad)).toInt().coerceIn(0, size - 1)
+                    val y = (r + t * r * kotlin.math.sin(rad)).toInt().coerceIn(0, size - 1)
+                    val px = bmp.getPixel(x, y)
+                    val expR = ((1 - t) * Color.red(center) + t * Color.red(rim)).toInt()
+                    val expG = ((1 - t) * Color.green(center) + t * Color.green(rim)).toInt()
+                    val expB = ((1 - t) * Color.blue(center) + t * Color.blue(rim)).toInt()
+                    assertTrue(
+                        "tint=$tint angle=$angle t=$t got=#${Integer.toHexString(px)} exp=($expR,$expG,$expB)",
+                        kotlin.math.abs(Color.red(px) - expR) <= 6 &&
+                            kotlin.math.abs(Color.green(px) - expG) <= 6 &&
+                            kotlin.math.abs(Color.blue(px) - expB) <= 6,
+                    )
+                }
+            }
+        }
+    }
 }

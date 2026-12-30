@@ -12,13 +12,18 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.data.LightColor
+import java.lang.ref.SoftReference
+import java.util.concurrent.Executors
 import dev.glassworks.engine.vitro.ui.DragControl
 import kotlin.math.roundToInt
 
@@ -37,11 +42,8 @@ internal class RgbColorWheelView(context: Context) : View(context), DragControl 
         color = Color.WHITE
         strokeWidth = 2f
     }
-    private val thumbShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        val stops = FloatArray(33) { it / 32f }
-        val colors = IntArray(33) { Color.argb((255 * shadowAt(stops[it] * SHADOW_REACH)).roundToInt(), 0, 0, 0) }
-        shader = RadialGradient(0f, 1f, SHADOW_REACH, colors, stops, Shader.TileMode.CLAMP)
-    }
+    private val thumbShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val thumbShadowRect = RectF(-SHADOW_REACH, 1f - SHADOW_REACH, SHADOW_REACH, 1f + SHADOW_REACH)
     private var hue = 0f
     private var sat = 0f
 
@@ -94,6 +96,11 @@ internal class RgbColorWheelView(context: Context) : View(context), DragControl 
         setColor(bound)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!isShown) warmSpectrum(canvasSize, tint)
+    }
+
     override fun onDetachedFromWindow() {
         cancelDrag()
         shrinking?.end()
@@ -124,20 +131,23 @@ internal class RgbColorWheelView(context: Context) : View(context), DragControl 
 
     /** The color's brightness and the whites mixed in, for a light that has them. The spectrum is drawn again when it changes. */
     var tint = LightTint()
-        set(v) { if (field != v) { field = v; spectrum.shader = null; invalidate() } }
+        set(v) {
+            if (field != v) {
+                field = v
+                spectrum.shader = null
+                if (isAttachedToWindow && !isShown) warmSpectrum(canvasSize, v) else invalidate()
+            }
+        }
 
-    // ha-hs-color-picker draws overlapping two-degree wedges on a transparent 400 CSS px
-    // canvas. Their antialiased tips let the surface show through at the center. Cache only
-    // the stationary spectrum, so dragging repaints just the bitmap and the thumb.
+    // ha-hs-color-picker draws overlapping two-degree wedges on a transparent 400 CSS px canvas.
+    // A single SweepGradient of the rim overlaid with an opaque-to-transparent RadialGradient of the
+    // center produces the same linear radial interpolation in two draws, and a tiny cached mask
+    // reproduces the antialiased wedge-tip translucency at the center.
     private fun drawSpectrum(size: Int): BitmapShader {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val radius = size / 2f
-        val circle = RectF(0f, 0f, size.toFloat(), size.toFloat())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (angle in 0 until 360) {
-            paint.shader = RadialGradient(radius, radius, radius, tint.at(angle.toDouble(), 0.0), tint.at(angle.toDouble(), 1.0), Shader.TileMode.CLAMP)
-            canvas.drawArc(circle, angle - 0.5f, 2f, true, paint)
+        val key = SpectrumKey(size, tint)
+        val bitmap = cachedSpectrumFor(key) ?: buildSpectrumBitmap(size, tint).also {
+            it.prepareToDraw()
+            cachedSpectrum = SoftReference(key to it)
         }
         return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
@@ -168,7 +178,7 @@ internal class RgbColorWheelView(context: Context) : View(context), DragControl 
         val saved = canvas.save()
         canvas.translate(x, y - markerUp * scale)
         canvas.scale(scale * markerScale, scale * markerScale)
-        canvas.drawCircle(0f, 1f, SHADOW_REACH, thumbShadow)
+        canvas.drawBitmap(markerShadowBitmap(), null, thumbShadowRect, thumbShadowPaint)
         canvas.drawCircle(0f, 0f, 16f, thumbFill)
         canvas.drawCircle(0f, 0f, 16f, thumbRing)
         canvas.restoreToCount(saved)
@@ -214,6 +224,83 @@ internal class RgbColorWheelView(context: Context) : View(context), DragControl 
     }
 
     companion object {
+        private data class SpectrumKey(val size: Int, val tint: LightTint)
+        @Volatile private var cachedSpectrum: SoftReference<Pair<SpectrumKey, Bitmap>>? = null
+        @Volatile private var cachedShadow: SoftReference<Bitmap>? = null
+        private val centerMasks = arrayOfNulls<Bitmap>(2)
+        private val warmExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "gw-rgb-wheel").apply {
+                priority = Thread.MIN_PRIORITY
+                isDaemon = true
+            }
+        }
+
+        private fun cachedSpectrumFor(key: SpectrumKey): Bitmap? =
+            cachedSpectrum?.get()?.takeIf { it.first == key && !it.second.isRecycled }?.second
+
+        /** Pre-builds the software spectrum bitmap off the main thread while the wheel is still hidden. */
+        internal fun warmSpectrum(size: Int, tint: LightTint) {
+            if (size <= 0) return
+            val key = SpectrumKey(size, tint)
+            if (cachedSpectrumFor(key) != null) return
+            warmExecutor.execute {
+                if (cachedSpectrumFor(key) != null) return@execute
+                runCatching {
+                    val bmp = buildSpectrumBitmap(size, tint)
+                    bmp.prepareToDraw()
+                    cachedSpectrum = SoftReference(key to bmp)
+                }
+            }
+        }
+
+        /** Cached 2x-supersampled marker shadow bitmap, avoiding a 33-stop RadialGradient GL shader compile on open. */
+        private fun markerShadowBitmap(): Bitmap {
+            cachedShadow?.get()?.takeIf { !it.isRecycled }?.let { return it }
+            val r = SHADOW_REACH * 2f
+            val side = (r * 2f).roundToInt()
+            val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            val stops = FloatArray(33) { it / 32f }
+            val colors = IntArray(33) { Color.argb((255 * shadowAt(stops[it] * SHADOW_REACH)).roundToInt(), 0, 0, 0) }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(r, r, r, colors, stops, Shader.TileMode.CLAMP)
+            }
+            Canvas(bmp).drawCircle(r, r, r, paint)
+            bmp.prepareToDraw()
+            cachedShadow = SoftReference(bmp)
+            return bmp
+        }
+
+        private fun wedgeCenterMask(odd: Boolean): Bitmap = synchronized(centerMasks) {
+            val slot = if (odd) 1 else 0
+            centerMasks[slot]?.let { if (!it.isRecycled) return it }
+            val size = if (odd) 73 else 72
+            val c = size / 2f
+            val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(mask)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+            val arc = RectF(c - 56f, c - 56f, c + 56f, c + 56f)
+            for (angle in 0 until 360) canvas.drawArc(arc, angle - 0.5f, 2f, true, paint)
+            centerMasks[slot] = mask
+            return mask
+        }
+
+        internal fun buildSpectrumBitmap(size: Int, tint: LightTint): Bitmap {
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val radius = size / 2f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+            val rim = IntArray(361) { a -> tint.at((a % 360).toDouble(), 1.0) }
+            paint.shader = SweepGradient(radius, radius, rim, null)
+            canvas.drawCircle(radius, radius, radius, paint)
+            val center = tint.at(0.0, 0.0)
+            paint.shader = RadialGradient(radius, radius, radius, center, center and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            canvas.drawCircle(radius, radius, radius, paint)
+            val mask = wedgeCenterMask((size and 1) != 0)
+            val maskPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            canvas.drawBitmap(mask, radius - mask.width / 2f, radius - mask.height / 2f, maskPaint)
+            return bitmap
+        }
+
         /** Where the marker's shadow has gone: three deviations of the wider one past the ring. */
         private const val SHADOW_REACH = 17f + 3 * 3f
 
