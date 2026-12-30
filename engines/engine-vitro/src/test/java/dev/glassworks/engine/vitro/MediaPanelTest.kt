@@ -67,6 +67,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
@@ -660,6 +661,33 @@ class MediaPanelTest {
         assertTrue("$services", services.isEmpty())
         click("Song")
         assertEquals(listOf(sent("Song")), services)
+    }
+
+    /** The half second of a double tap goes on while the panel sleeps: the tap that comes after is a new one. */
+    @Test fun aTapAfterASleepIsNotTheSecondOfADoubleTap() {
+        show(inside)
+        answer(songs)
+        click("Song")
+        store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING)))
+        idle()
+        click("Song")
+        assertEquals("a double tap", 1, services.size)
+        ShadowSystemClock.simulateDeepSleep(Duration.ofSeconds(5))
+        click("Song")
+        assertEquals(2, services.size)
+    }
+
+    /** A refusal that comes once Home Assistant's page takes over changes nothing here. */
+    @Test fun aRefusalAfterThePageIsLeftDoesNothing() {
+        show(inside)
+        answer(songs)
+        click("Song")
+        layout(960)
+        panel.accessChanged(false)
+        answers.last()(false)
+        layout(960)
+        assertEquals(emptyList<View>(), inBar())
+        assertEquals(1, web.size)
     }
 
     /** Leaving while it waits: nothing more is sent, and nothing runs on. */
