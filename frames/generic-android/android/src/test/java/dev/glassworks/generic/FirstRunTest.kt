@@ -27,10 +27,13 @@ import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
+import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.testing.RepoFiles
@@ -52,8 +55,8 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /**
- * "How will you use Glassworks?" (#1878) comes up on a fresh install opened by hand, and nowhere else: every wall panel
- * there is starts as it always did. The real activities run, started as Android's launcher, Kiln and a boot start them.
+ * "How will you use Glassworks?" (#1878) comes up for someone who opens the app by hand while nobody has set it up yet, also
+ * after an update or an earlier start (#5530), and nowhere else: every wall panel there is starts as it always did. The real activities run, started as Android's launcher, Kiln and a boot start them.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -201,25 +204,130 @@ class FirstRunTest {
         assertFalse("nor from its icon later", tapIcon())
     }
 
+    /** Not on a fresh install, nor once an app from before was updated. [offered]: the settings still have the way to Pocket. */
+    private fun neverAsked(offered: Boolean = false) {
+        assertFalse("fresh", tapIcon())
+        for (before in listOf(null, "settled")) {
+            ranBefore(before)
+            assertFalse("updated, $before before", tapIcon())
+        }
+        assertEquals("in the settings", offered, FirstRun.offers(app))
+    }
+
+    /**
+     * An earlier version was started, which found Home Assistant by itself and nothing more, and then it was updated. [firstRun]:
+     * what it wrote, "settled" from 1.3.0-beta.1 and nothing from 1.2.0.
+     */
+    private fun ranBefore(firstRun: String?, found: Boolean = true) {
+        clearStorage()
+        KioskPrefs(app).deviceStepsMigrated = true
+        SetupPrefs(app).run { thisDeviceMigrated = true; dashboardAnswered = false; extrasAnswered = false; this.firstRun = firstRun }
+        if (found) KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MDNS)
+        update()
+    }
+
     @Test fun kilnsGrantIsEnough() {
         shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS) // opened by hand before Kiln got to starting it
-        assertFalse(tapIcon())
+        neverAsked(offered = true)
     }
 
     @Test fun theHomeScreenNeverIs() {
         shadowOf(roles).addHeldRole(RoleManager.ROLE_HOME)
-        assertFalse(tapIcon())
+        neverAsked(offered = true)
     }
 
     @Test fun aDeviceAdminNeverIs() {
         shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setActiveAdmin(ComponentName(app, dev.glassworks.AdminReceiver::class.java))
+        neverAsked(offered = true)
+    }
+
+    @Test fun anUpdatedAppThatNobodyOpenedIsAsked() {
+        update()
+        assertTrue(tapIcon())
+        assertEquals("its icons are as they were", listOf(0, 0), entries())
+    }
+
+    /** #5530: the phone started as a wall panel once, and nobody did anything there. */
+    @Test fun anAppThatRanAndWasNeverSetUpIsAsked() {
+        for (before in listOf(null, "settled")) for (found in listOf(true, false)) {
+            ranBefore(before, found)
+            BootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            assertNull("nothing starts by itself meanwhile", shadowOf(app).nextStartedService)
+            assertTrue("$before, found: $found", tapIcon())
+            FirstRun.pickPocket(app, true)
+            assertNull("Pocket's setup looks for a home, and takes none for picked", KioskPrefs(app).haBase)
+        }
+    }
+
+    /** #5530, as it happened: an older version was a panel, its storage was cleared, and the new one was installed over it. */
+    @Test fun clearedAndThenUpdatedIsAsked() {
+        ranBefore(null)
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        KioskPrefs(app).haSeen = true
+        clearStorage()
+        update()
+        assertTrue(tapIcon())
+        assertTrue("again until it's answered", tapIcon())
+    }
+
+    /** The other way round: Android keeps the times of the install and of the update through "Clear storage". */
+    @Test fun updatedAndThenClearedIsAsked() {
+        for (before in listOf(null, "settled", "told")) {
+            ranBefore(before)
+            KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+            KioskPrefs(app).haSeen = true
+            assertFalse("$before: a panel until then", tapIcon())
+            clearStorage()
+            assertTrue("$before", tapIcon())
+        }
+    }
+
+    /** What a person did, or Home Assistant, each on its own: it's a panel, and stays as it is. */
+    @Test fun anyTraceOfASetupMakesItAPanel() {
+        val auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        val traces = mapOf<String, (KioskPrefs) -> Unit>(
+            "a typed address" to { it.setHaUrl(base, HaDiscovery.SOURCE_MANUAL) },
+            "a picked one" to { it.setHaUrl(base, HaDiscovery.SOURCE_MDNS, chosen = true) },
+            "one Home Assistant came from" to { it.setHaUrl(base, HaDiscovery.SOURCE_ESPHOME) },
+            "a dashboard" to { it.urlSetting = "$base/lovelace/0" },
+            "signed in" to { it.auth = auth },
+            "added to Home Assistant" to { it.haSeen = true },
+            "a key" to { it.apiEncryption = true },
+            "skipped" to { it.haSetupSkipped = true },
+            "a PIN" to { app.getSharedPreferences("kiosk", 0).edit().putString(dev.glassworks.settings.PinLock.PIN, "made up").commit() },
+        )
+        for (before in listOf(null, "settled")) for ((why, trace) in traces) {
+            ranBefore(before)
+            trace(KioskPrefs(app))
+            val had = app.getSharedPreferences("kiosk", 0).all
+            assertFalse("$before: $why", FirstRun.open(app))
+            assertEquals("$why: nothing of it goes", had, app.getSharedPreferences("kiosk", 0).all)
+            if (why == "signed in") assertEquals(auth, KioskPrefs(app).auth)
+            assertTrue("$why: it may still be Pocket", FirstRun.offers(app))
+        }
+    }
+
+    @Test fun aPanelThatIsSetUpAndUpdatedStaysOneThroughAFactoryReset() {
+        ranBefore("settled")
+        KioskPrefs(app).haSeen = true
+        assertFalse(tapIcon())
+        assertTrue(S1Settings.clearSettings(KioskPrefs(app), app))
         assertFalse(tapIcon())
     }
 
-    @Test fun anUpdatedAppNeverIs() {
+    @Test fun aWallPanelPickedIsNotAskedAgainAfterAnUpdate() {
+        assertTrue(tapIcon())
+        tap(setup(), "Wall panel")
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MDNS)
         update()
         assertFalse(tapIcon())
-        assertEquals("its icons are as they were", listOf(0, 0), entries())
+    }
+
+    @Test fun anUpdatedPanelThatAdbStartsIsAPanelForGood() {
+        ranBefore("settled")
+        assertFalse(main(Intent(app, MainActivity::class.java)))
+        assertEquals("it keeps what it found", base, KioskPrefs(app).haBase)
+        assertFalse(tapIcon())
     }
 
     private fun update() = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).run { firstInstallTime = 1_000; lastUpdateTime = 2_000 }
@@ -228,37 +336,44 @@ class FirstRunTest {
     /** Android's "Clear storage": every setting goes, and what's on the launcher stays. */
     private fun clearStorage() = listOf("kiosk", "auth", "setup").forEach { app.getSharedPreferences(it, 0).edit().clear().commit() }
 
-    @Test fun aPanelThatRanBeforeNeverIs() {
-        KioskPrefs(app).deviceStepsMigrated = true // left by every version's first start, set up or not
-        assertFalse(tapIcon())
-    }
-
     @Test fun aPanelThatIsSetUpNeverIs() {
-        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MDNS)
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
         assertFalse(tapIcon())
         assertEquals("and keeps what it has", base, KioskPrefs(app).haBase)
     }
 
     @Test fun aScreenWithoutTouchNeverIs() {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, false)
-        assertFalse(tapIcon())
+        neverAsked()
     }
 
     @Test fun aTelevisionNeverIs() {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        assertFalse(tapIcon())
+        neverAsked()
     }
 
-    @Test @Config(qualifiers = "television") fun nothingInTelevisionModeIs() = assertFalse(tapIcon())
+    @Test @Config(qualifiers = "television") fun nothingInTelevisionModeIs() = neverAsked()
 
-    @Test fun aRecognizedFrameNeverIs() {
+    @Test fun aTabletWithAFrameNeverIs() {
+        for (model in GenericAndroid.KNOWN.keys) {
+            org.robolectric.shadows.ShadowBuild.setModel(model)
+            clearStorage()
+            neverAsked(offered = true)
+        }
+    }
+
+    /** Picked by hand there it's Pocket all the same, and back at the question with nothing kept it's a panel again. */
+    @Test fun aTabletWithAFrameCanStillBePocket() {
         org.robolectric.shadows.ShadowBuild.setModel("Pixel Tablet")
+        assertEquals(PocketSetupActivity::class.java, use(pocketRow(panel())!!))
+        assertTrue(tapIcon())
+        FirstRun.pickPocket(app, false)
         assertFalse(tapIcon())
     }
 
     @Test fun aWallPanelWithAnAppOfItsOwnNeverIs() {
         org.robolectric.shadows.ShadowBuild.setBrand("Shelly")
-        assertFalse(tapIcon())
+        neverAsked()
     }
 
     @Test fun theLegacyBuildHasNoSuchScreen() {
@@ -360,21 +475,133 @@ class FirstRunTest {
         clearStorage()
     }
 
-    @Test fun aWallPanelPickedAfterThatIsOneForGood() {
+    @Test fun aWallPanelPickedAfterThatIsOne() {
         wasPocketAndUpdated()
         tap(setup(), "Wall panel")
         assertEquals("the panel's own entry is back, and it's how it can be the home screen", listOf(1, 2), entries())
+        assertFalse(tapIcon())
         clearStorage()
-        assertFalse("an updated panel, cleared", tapIcon())
+        assertTrue("with everything gone, nobody has set it up", tapIcon())
     }
 
     @Test fun aPanelThatWasPocketOnceIsAPanel() {
         KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
         assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))
         assertTrue(PocketMode.choose(app, app.glassworks, pocket = false))
+        KioskPrefs(app).setHaUrl("", "") // and even with no Home Assistant
         update()
-        clearStorage()
         assertFalse(tapIcon())
+    }
+
+    // ---- "Use as Glassworks Pocket" in the panel's settings
+
+    /** The row as the panel's own menu has it, from the running activity, or null. */
+    private fun pocketRow(a: MainActivity): SettingsItem.Action? {
+        MainActivity::class.java.getDeclaredMethod("showSettings").apply { isAccessible = true }.invoke(a)
+        val model = MainActivity::class.java.getDeclaredMethod("settingsModel").apply { isAccessible = true }.invoke(a) as KioskSettingsOverlay.Model
+        val rows = model.sections.flatMap { sec -> sec.items.map { sec.id to it } }.filter { (_, i) -> (i as? SettingsItem.Action)?.title == "Use as Glassworks Pocket" }
+        assertTrue("on the Device page", rows.all { it.first == GenericAndroid.DEVICE } && rows.size <= 1)
+        return rows.firstOrNull()?.second as SettingsItem.Action?
+    }
+
+    /** Confirmed there. What the app starts with next, as [MainActivity]'s restart picks it. */
+    private fun use(row: SettingsItem.Action): Class<*> {
+        var said: String? = "nothing"
+        row.run { said = it }
+        assertNull(said)
+        return PocketMode.next(app, app.glassworks)
+    }
+
+    private fun panel(): MainActivity {
+        assertFalse(main(Intent(app, MainActivity::class.java)))
+        return open.last().get() as MainActivity
+    }
+
+    @Test fun aPanelBecomesPocketWithItsHomeAndItsSignIn() {
+        val auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        KioskPrefs(app).urlSetting = "$base/lovelace/hall"
+        KioskPrefs(app).auth = auth
+        val row = pocketRow(panel())!!
+        assertEquals("Use as Glassworks Pocket?", row.confirm!!.title)
+        assertTrue("Your dashboard and your sign-in stay." in row.confirm!!.detail)
+        assertEquals(PocketActivity::class.java, use(row))
+        assertTrue(PocketMode.on(app))
+        assertEquals("$base/lovelace/hall", KioskPrefs(app).urlSetting)
+        assertEquals(auth, KioskPrefs(app).auth)
+        assertEquals("Pocket's icon", listOf(2, 1), entries())
+        assertFalse(FirstRun.open(app))
+    }
+
+    /** Pocket has no screen that asks for an address, but its setup does. */
+    @Test fun withoutAHomeItGoesToPocketsSetup() {
+        val row = pocketRow(panel())!!
+        assertTrue("It asks for your Home Assistant first." in row.confirm!!.detail)
+        assertEquals(PocketSetupActivity::class.java, use(row))
+        assertFalse("not yet", PocketMode.on(app))
+        assertTrue("its icon leads there too", tapIcon())
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertNull("no panel meanwhile", shadowOf(app).nextStartedService)
+        val a = setup()
+        assertFalse("not the question, that's answered", "How will you use Glassworks?" in texts(a))
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle(700)
+        tap(a, "Wall panel")
+        assertEquals("and back", MainActivity::class.java, PocketMode.next(app, app.glassworks))
+        assertFalse(tapIcon())
+    }
+
+    private fun admin() = shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setActiveAdmin(ComponentName(app, dev.glassworks.AdminReceiver::class.java))
+    private val homeScreen = "As Glassworks Pocket it isn't the home screen anymore: this device's own comes back."
+    private val deviceAdmin = "It stays a device admin until you turn that off in Android's settings, under “Device admin”."
+
+    /** Someone has to go there and confirm it, so a panel that Kiln prepared has the row too, and it says what that changes. */
+    @Test fun onAPreparedPanelTheRowSaysWhatElseChanges() {
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        val a = panel()
+        fun said() = pocketRow(a)!!.confirm!!.detail
+        assertFalse(homeScreen in said() || deviceAdmin in said())
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertFalse(homeScreen in said() || deviceAdmin in said())
+        shadowOf(roles).addHeldRole(RoleManager.ROLE_HOME)
+        assertTrue(homeScreen in said() && deviceAdmin !in said())
+        admin()
+        assertTrue(homeScreen in said() && deviceAdmin in said())
+        assertEquals(PocketActivity::class.java, use(pocketRow(a)!!))
+        assertEquals("the panel's entry goes, and the home screen with it", listOf(2, 1), entries())
+        assertTrue(PocketMode.choose(app, app.glassworks, pocket = false))
+        assertEquals("and back", listOf(1, 2), entries())
+        assertFalse(tapIcon())
+    }
+
+    /** What Kiln did doesn't undo what someone picked by hand since. */
+    @Test fun aPreparedPanelWithoutAHomeGoesToPocketsSetupToo() {
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        shadowOf(roles).addHeldRole(RoleManager.ROLE_HOME)
+        admin()
+        assertEquals(PocketSetupActivity::class.java, use(pocketRow(panel())!!))
+        assertTrue(tapIcon())
+        val a = setup()
+        assertFalse(a.isFinishing)
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL) // picked there
+        FirstRun.pickPocket(app, false) // and back at the question
+        assertTrue("what's kept there doesn't go unasked", FirstRun.open(app))
+        assertEquals(base, KioskPrefs(app).haBase)
+        KioskPrefs(app).setHaUrl("", "")
+        assertFalse("with nothing kept it's the panel it was", tapIcon())
+    }
+
+    @Test fun aWallDeviceHasNoSuchRow() {
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        val a = panel()
+        assertTrue(pocketRow(a) != null)
+        org.robolectric.shadows.ShadowBuild.setBrand("Shelly")
+        assertNull(pocketRow(a))
+    }
+
+    /** Pocket is for whoever holds the device: nobody switches it from a browser. */
+    @Test fun theManagePageHasNoSuchRow() {
+        val model = S1Settings.model(app.glassworks, KioskPrefs(app), emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+        assertTrue(model.sections.none { sec -> sec.items.any { (it as? SettingsItem.Action)?.title == "Use as Glassworks Pocket" } })
     }
 
     @Test fun aScreenLeftOpenDoesntUndoAPanel() {

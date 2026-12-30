@@ -26,6 +26,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.KioskService
 import dev.glassworks.MainActivity
 import dev.glassworks.OverlayHost
+import dev.glassworks.RestartActivity
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.HttpPoster
@@ -154,6 +155,7 @@ class SetupFlowTest {
     private lateinit var haAuth: HaAuthForATest
     private val realExit = PocketSetupActivity.exit
     private val adder = PocketSetupActivity::class.java.getDeclaredField("adder").apply { isAccessible = true }
+    private val engineMade = PocketSetupActivity::class.java.getDeclaredField("engineMade").apply { isAccessible = true }
     private val declined = PocketSetupActivity::class.java.getDeclaredField("declined").apply { isAccessible = true }
     private var dashboard: ActivityController<PocketActivity>? = null
 
@@ -217,6 +219,7 @@ class SetupFlowTest {
         engine.started = null
         engine.takes = true
         adder.set(null, null)
+        engineMade.set(null, false) // on a device it ends with the process
         declined.set(null, null)
         PocketSetupActivity.exit = { ends++ }
         WelcomeSeen.seen(app) // but for the tests about it
@@ -339,6 +342,90 @@ class SetupFlowTest {
         wrong = untrusted
         tap("Continue")
         see(NoHome.UNTRUSTED.text)
+    }
+
+    // ---- "Use as a wall panel instead"
+
+    private val instead = "Use as a wall panel instead"
+    private val question = "How will you use Glassworks?"
+    private val leaves = "Start again as a wall panel?"
+
+    @Test fun theSearchAndTheAddressLeadBackToTheQuestion() {
+        wifi(true)
+        open()
+        see("Looking for your home")
+        tap(instead)
+        see(question)
+        assertFalse(FirstRun.pocketPicked(app))
+        tap("Glassworks Pocket")
+        tap("Type the address instead")
+        tap(instead)
+        see(question)
+        tap("Wall panel")
+        assertTrue("nothing was typed: no second question", activity.isFinishing)
+        assertEquals(listOf(MainActivity::class.java.name), started())
+    }
+
+    @Test fun whatWasTypedIsStillThere() {
+        open()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        address.setText("home.exam")
+        tap(instead)
+        see(question)
+        tap("Wall panel")
+        see(leaves)
+        assertTrue("A wall panel has its own setup. The address from here isn't kept." in texts())
+        back()
+        see(question)
+        tap("Wall panel")
+        see(leaves)
+        tap("Stay with Glassworks Pocket")
+        assertTrue(FirstRun.pocketPicked(app))
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        assertEquals("home.exam", address.text.toString())
+    }
+
+    /** Signed in, and all the way back: Pocket goes on with it, and a wall panel first says that it goes. */
+    private fun signedInAndBack() {
+        open(); type(three); logIn(three)
+        see("Hi, Alex")
+        back()
+        see("Where's your home?")
+        tap(instead)
+        see(question)
+    }
+
+    @Test fun aSignInIsStillThere() {
+        signedInAndBack()
+        tap("Glassworks Pocket")
+        until("the dashboards") { "Hi, Alex" in texts() || "upstairs" in texts() }
+        assertTrue(ended.isEmpty())
+        assertEquals("one sign-in", 1, exchanged[three])
+    }
+
+    @Test fun alsoOnceAndroidEndedTheApp() {
+        signedInAndBack()
+        controller.pause().stop().destroy()
+        controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
+        controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        controller.setup()
+        see(question)
+        tap("Glassworks Pocket")
+        see("Hi, Alex")
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test fun aSignInDoesntGoWithoutAWord() {
+        signedInAndBack()
+        tap("Wall panel")
+        see(leaves)
+        assertTrue("A wall panel has its own setup. Your sign-in from here isn't kept, and you choose your Home Assistant again there." in texts())
+        assertTrue("not yet", ended.isEmpty() && KioskPrefs(app).hasAuth)
+        tap("Use as a wall panel")
+        assertFalse(KioskPrefs(app).hasAuth)
+        assertEquals(three, ended.poll(10, TimeUnit.SECONDS)?.haBase)
+        assertFalse(FirstRun.open(app))
+        assertEquals("in a new process: this one has made Pocket's engine", listOf(RestartActivity::class.java.name), started())
     }
 
     private fun callback(at: String): String {
@@ -1306,6 +1393,16 @@ class SetupFlowTest {
         back()
         assertEquals(second, homes.current!!.id)
         assertTrue(revoked.isEmpty())
+    }
+
+    /** The app is Pocket already: its own settings have the way back to a wall panel. */
+    @Test fun oneMoreHomeHasNoWallPanelInstead() {
+        pocket()
+        wifi(true)
+        add()
+        assertFalse(instead in texts())
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        assertFalse(instead in texts())
     }
 
     @Test fun addAHomeStartsFreshAndTheIconGoesOn() {
