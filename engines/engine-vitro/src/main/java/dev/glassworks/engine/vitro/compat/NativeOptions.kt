@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.GridPlaces
 import dev.glassworks.engine.vitro.model.GridTemplateAreas
 import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.text
@@ -205,9 +206,19 @@ object NativeOptions {
         for (c in cardObjs) {
             val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
             val t = ga.trim()
-            if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
+            if (t.isNotEmpty() && t.any { !it.isDigit() } && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
                 return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
             }
+        }
+        // A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
+        val places = cardObjs.map { GridPlaces.of(it.optJSONObject("view_layout")) }
+        val placed = GridPlaces.place(areas, colTokens.size, expandColumnTokens(layout.text("grid-template-rows").orEmpty()).size, places)
+        val own = placed.columnShift until placed.columnShift + totalCols
+        for ((i, c) in cardObjs.withIndex()) {
+            if (isAutoGridMeasurable(c)) continue
+            val at = placed.cells[i]
+            if (placed.columns > 1 && (at.c0 < own.first || at.c1 > own.last + 1)) return "cards[$i].view_layout" to "layoutCardOutsideCard"
+            if (places[i].justify != GridPlaces.Self.STRETCH) return "cards[$i].view_layout.place-self" to "layoutCardPlacedCard"
         }
         return null
     }

@@ -10,6 +10,7 @@ import { hasCssVar } from "./vitroCss";
 import { cssPaint } from "./vitroCssPaint";
 import { cssSheet } from "./vitroCssSheet";
 import { dataImageProblem, isDataUri } from "./vitroDataImages";
+import { gridPlace, placeInGrid } from "./vitroGridPlaces";
 
 type Spec = unknown;
 type Obj = Record<string, unknown>;
@@ -297,7 +298,7 @@ export function confirmationNotes(schema: NativeOptionsSchema, card: Obj): strin
 
 const GRID_LAYOUT_TYPES = new Set(["grid-layout", "custom:grid-layout", "grid", "custom:grid"]);
 
-function parseAreaInfo(raw: unknown): [number, Set<string>] | null {
+function parseAreaInfo(raw: unknown): [number, Set<string>, string[][]] | null {
   if (typeof raw !== "string") return null;
   const s = raw.trim();
   if (!s || s === "none") return null;
@@ -321,7 +322,7 @@ function parseAreaInfo(raw: unknown): [number, Set<string>] | null {
     if (count !== (r1 - r0 + 1) * (c1 - c0 + 1)) return null;
     names.add(name);
   }
-  return [cols, names];
+  return [cols, names, rows];
 }
 
 function expandColumnTokens(raw: unknown): string[] {
@@ -383,9 +384,20 @@ function autoGridColumnReason(schema: NativeOptionsSchema, subject: string, layo
   const names = areas ? areas[1] : new Set<string>();
   for (const c of cardObjs) {
     const ga = isObj(c.view_layout) && typeof c.view_layout["grid-area"] === "string" ? c.view_layout["grid-area"].trim() : "";
-    if (ga && ga !== "auto" && !ga.includes("/") && !names.has(ga) && !isAutoGridMeasurable(c, allowed)) {
+    if (ga && !/^[0-9]+$/.test(ga) && ga !== "auto" && !ga.includes("/") && !names.has(ga) && !isAutoGridMeasurable(c, allowed)) {
       return `${subject} \`layout.grid-template-areas\` isn't drawn natively: an unknown \`grid-area\` with a card whose width Vitro doesn't measure`;
     }
+  }
+  // A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
+  const places = cardObjs.map((c) => gridPlace(c.view_layout));
+  const placed = placeInGrid(areas ? areas[2] : null, colTokens.length, expandColumnTokens(layout["grid-template-rows"]).length, places);
+  for (const [i, c] of cardObjs.entries()) {
+    if (isAutoGridMeasurable(c, allowed)) continue;
+    const [, from, , to] = placed.cells[i];
+    if (placed.columns > 1 && (from < placed.columnShift || to > placed.columnShift + totalCols))
+      return `${subject} \`cards[${i}].view_layout\` isn't drawn natively: a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure`;
+    if (!places[i].fills)
+      return `${subject} \`cards[${i}].view_layout.place-self\` isn't drawn natively: a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure`;
   }
   return null;
 }
@@ -394,9 +406,9 @@ function autoGridColumnReason(schema: NativeOptionsSchema, subject: string, layo
 export const GRID_QUERY_NOTE =
   "layout-card: while a `mediaquery` of the grid matches that puts a card Vitro can't measure in a column as wide as the card, the view opens in Home Assistant's frontend";
 
-/** What a layout-card grid whose `grid-gap` has a `var()` is native on. */
+/** What a layout-card grid one of whose gaps has a `var()` is native on. */
 export const GRID_GAP_NOTE =
-  "layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in Home Assistant's frontend";
+  "layout-card: if the variable in one of the grid's gaps isn't a length Vitro reads (such as `2vw`), the view opens in Home Assistant's frontend";
 
 /** What a native grid is native on: GRID_QUERY_NOTE when one of its queries sends it to HA's frontend, GRID_GAP_NOTE. */
 export function gridNotes(schema: NativeOptionsSchema, layout: unknown, cards: unknown): string[] {
@@ -406,7 +418,7 @@ export function gridNotes(schema: NativeOptionsSchema, layout: unknown, cards: u
     const read = Object.entries(over).filter(([k]) => k.startsWith("grid") || k === "place-items" || k === "place-content");
     return autoGridColumnReason(schema, "", { ...layout, ...Object.fromEntries(read) }, cards) !== null;
   });
-  const gap = [layout, ...queries].some((l) => typeof l["grid-gap"] === "string" && hasCssVar(l["grid-gap"]));
+  const gap = [layout, ...queries].some((l) => ["grid-gap", "grid-row-gap", "grid-column-gap"].some((k) => typeof l[k] === "string" && hasCssVar(l[k])));
   return [...(sends ? [GRID_QUERY_NOTE] : []), ...(gap ? [GRID_GAP_NOTE] : [])];
 }
 

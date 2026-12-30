@@ -56,23 +56,30 @@ internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key
     else -> null
 }
 
-/** The gap [layout] sets, the variables in force for it ([vars]) in it; a variable that isn't there leaves none, as in the browser. Null: none is set. */
-internal fun gapText(layout: JSONObject, vars: Map<String, String>): String? {
-    val raw = layout.cssBoxText("grid-gap") ?: layout.text("gap") ?: layout.text("grid-column-gap") ?: return null
-    return if (CssVarCalls.contains(raw)) MdCascade.resolveVars(raw, emptyMap(), vars) ?: "0" else raw
+/** The keys of a grid's `layout` that set its gaps: the script reads no other ([LayoutGrids.now]), so a `gap` or `row-gap` sets none. */
+internal val GRID_GAPS = listOf("grid-gap", "grid-row-gap", "grid-column-gap")
+
+/** A grid's gaps as its CSS writes them; null: none. [read]: Vitro can read every value set, one that another goes over as well. */
+internal class GridGaps(val rows: String?, val columns: String?, val read: Boolean)
+
+/** The gaps [layout] sets, key by key as the script does: a later one goes over an earlier one. A variable that isn't there leaves none, as in the browser. */
+internal fun gridGaps(layout: JSONObject, vars: Map<String, String>): GridGaps {
+    var rows: String? = null
+    var columns: String? = null
+    var read = true
+    for (key in layout.keys()) {
+        if (key !in GRID_GAPS) continue
+        val raw = layout.cssBoxText(key)
+        val values = raw?.let { if (CssVarCalls.contains(it)) MdCascade.resolveVars(it, emptyMap(), vars) ?: "0" else it }?.let(GridTemplateAreas::splitTopLevel)
+        if (values != null && (values.size !in 1..(if (key == "grid-gap") 2 else 1) || values.any { gapDp(it) == null })) read = false
+        if (key != "grid-column-gap") rows = values?.firstOrNull()
+        if (key != "grid-row-gap") columns = values?.lastOrNull()
+    }
+    return GridGaps(rows, columns, read)
 }
 
-/** The rows' gap of [gap] ([gapText]): its first value. Null when Vitro can't read it. */
-internal fun rowGap(gap: String?, emFontDp: Float = 14f): Float? =
-    gap?.let(GridTemplateAreas::splitTopLevel)?.firstOrNull()?.let { parseGapToken(it, emFontDp) }
-
-/** The columns' gap of a two-value `grid-gap` (`8px 16px`: the rows' first, then the columns'); null for one value. */
-internal fun columnGap(gap: String?, emFontDp: Float = 14f): Float? =
-    gap?.let(GridTemplateAreas::splitTopLevel)?.takeIf { it.size == 2 }?.get(1)?.let { parseGapToken(it, emFontDp) }
-
-/** Whether Vitro can read each value of [gap] ([gapText]). */
-internal fun readsGap(gap: String): Boolean =
-    GridTemplateAreas.splitTopLevel(gap).let { v -> v.size in 1..2 && v.all { parseGapToken(it, 14f) != null } }
+/** [gap] in dp; null when there's none or Vitro can't read it. */
+internal fun gapDp(gap: String?, emFontDp: Float = 14f): Float? = gap?.let { parseGapToken(it, emFontDp) }
 
 /** A `calc()` of numbers and lengths Vitro reads. [MdCascade.length] leaves out a unit it doesn't know: `2vw + 8px` would be 10. */
 private val READ_CALC = Regex("""(?:calc(?=\()|[()*/+\-\s]|(?:\d+\.?\d*|\.\d+)(?:px|em|rem|pt)?(?![\w.%]))+""")
