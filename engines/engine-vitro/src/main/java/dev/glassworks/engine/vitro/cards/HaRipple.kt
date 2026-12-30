@@ -53,17 +53,24 @@ internal class HaRipple(
 ) : android.graphics.drawable.DrawableWrapper(null) {
     private var pressed = false
 
-    /** New bounds come while there's no ripple yet. The view gives them as it draws, so asking for a redraw then would draw it twice (#4784). */
-    private var resting = false
+    /**
+     * The view gives new bounds as it draws, so asking for a redraw then would draw it twice (#4784). The ripple itself asks
+     * too, through [invalidateDrawable]. One that's running asks for its next step from its animation, after this.
+     */
+    private var resizing = false
 
     override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
-        resting = drawable == null
+        resizing = true
         super.setBounds(left, top, right, bottom)
-        resting = false
+        resizing = false
     }
 
     override fun invalidateSelf() {
-        if (!resting) super.invalidateSelf()
+        if (!resizing) super.invalidateSelf()
+    }
+
+    override fun invalidateDrawable(who: android.graphics.drawable.Drawable) {
+        if (!resizing) super.invalidateDrawable(who)
     }
 
     /** The color of the last press (tests); null before one. */
