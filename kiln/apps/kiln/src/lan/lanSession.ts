@@ -260,6 +260,8 @@ export class LanSession implements SetupSteps, WifiSteps {
     this.steps.close();
     // The panel acknowledges an already ended session too. Retry a missing
     // or unreadable reply once. An explicit refusal goes straight to Try again.
+    // If another tab of this browser paired in between, the retry ends that newer pairing: both send one cookie. Rare,
+    // nothing saved is lost, and that tab only has to pair again.
     const end = async () => {
       const res = await this.d.fetch(DONE, { method: 'POST' });
       return res.status === 200 && (await res.json()).ok === true;

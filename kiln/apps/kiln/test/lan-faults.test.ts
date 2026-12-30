@@ -59,7 +59,7 @@ it.each([
   await page.showCode();
   await page.enterCode(CODE);
   expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase } });
-  if (phase === 'ha') expect(page.state.view).toMatchObject({ setup: { note: expect.stringMatching(/saved/) } });
+  if (phase === 'ha') expect(page.state.view).toMatchObject({ setup: { note: expect.stringMatching(/already signed in/) } });
   expect(p.asked.every(op => op === 'state')).toBe(true);
   expect(p.paired).toBe(true);
 });
@@ -131,7 +131,7 @@ it('#5289 a lost set_ha reply must not overwrite the other browser’s newer add
   await vi.advanceTimersByTimeAsync(15_000);
   await saving;
   expect(b.st.ha.url).toBe(newer);
-  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/Another device/) } });
+  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/changed on the panel/) } });
 });
 
 it.each([
@@ -169,7 +169,7 @@ it.each([
   await saving;
   expect(p.asked.filter(op => op === 'set_ha')).toHaveLength(1);
   if (same) expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
-  else expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/Another device/) } });
+  else expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/changed on the panel/) } });
 });
 
 it('#5289 recognizes Default and pane IDs in a different order after lost replies', async () => {
@@ -223,7 +223,7 @@ for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
       await vi.advanceTimersByTimeAsync(36_000);
       await work;
       expect(p.asked.filter(name => name === op)).toHaveLength(conflict ? 1 : 2);
-      if (conflict) expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/Another device/) } });
+      if (conflict) expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/changed on the panel/) } });
       else expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: op === 'set_radio' ? 'radio-next' : op === 'panes.set' ? 'radio' : 'panes' } });
     });
   }

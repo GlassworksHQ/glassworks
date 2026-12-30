@@ -1,7 +1,7 @@
 // The setup steps that run over the app's setup channel: Home Assistant (the address, sign-in on the
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
-import { type DashboardEngine, kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
+import { DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
 import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
 import { radioPlan, type PanelApp } from './radioPlan';
@@ -98,20 +98,56 @@ function serverError(url: string): string | undefined {
   if (parts[1] && parts[1] !== '/') return t('ha.error.serverAddress', { address: new URL(url).origin });
 }
 const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
-// The panel returns haBase (an origin), even if the saved dashboard URL had a path.
-const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origin : url;
+// The panel returns haBase (an origin), even if the saved dashboard URL had a path. A name's trailing dot changes nothing.
+const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origin.replace(/\.(?=:\d+$|$)/, '') : url;
+const homeOf = (url?: string) => url && validHaUrl(url) ? new URL(homeOrigin(url)!) : undefined;
+const isLocalName = (u?: URL) => !!u?.hostname.endsWith('.local');
 
 /**
  * The panel uses [url] now. Android before 12 can't look up a `.local` name: the panel then answers with the address it
  * found Home Assistant at, on the name's own port (the app's LocalName). Never for https, whose certificate has the name.
+ * An address the panel had [before] says nothing: Android 12 and later keep the name, so the save may not have arrived.
  */
-function usesAddress(ha: SetupState['ha'], url: string): boolean {
+function usesAddress(ha: SetupState['ha'], before: SetupState['ha'], url: string): boolean {
   if (homeOrigin(ha.url) === homeOrigin(url)) return true;
-  if (!ha.discovered || !validHaUrl(ha.discovered)) return false;
-  const asked = new URL(url);
-  if (asked.protocol !== 'http:' || !asked.hostname.endsWith('.local')) return false;
-  asked.hostname = new URL(ha.discovered).hostname;
-  return homeOrigin(ha.url) === asked.origin;
+  const asked = homeOf(url);
+  const now = homeOf(ha.url);
+  if (!asked || !now || now.origin === homeOrigin(before.url)) return false;
+  if (asked.protocol !== 'http:' || now.protocol !== 'http:' || asked.port !== now.port) return false;
+  if (!isLocalName(asked) || isLocalName(now)) return false;
+  // This panel showed a name although it had an address for it: its Android keeps names.
+  const had = homeOf(before.url);
+  const knew = homeOf(before.discovered);
+  if (had?.protocol === 'http:' && isLocalName(had) && knew && !isLocalName(knew)) return false;
+  // `discovered` leaves out an address someone typed, which the panel uses for the name all the same.
+  const found = homeOf(ha.discovered);
+  return !found || found.hostname === now.hostname;
+}
+
+/** How the panel's radio is doing, from its status text (the app's RadioStep.classify). */
+function radioResult({ mode, status }: SetupState['radio']): 'ok' | 'failed' | 'applying' {
+  const s = status.trim();
+  if (s.startsWith('error') || s.includes('needs the root helper')) return 'failed';
+  if (mode === 'off' && s.startsWith('Off')) return 'ok';
+  return s.startsWith('ok ') && !s.includes('(wanted') ? 'ok' : 'applying';
+}
+
+/** How long the panel itself waits for the radio to say how a new mode went (RADIO_FOLLOW_MS). */
+const RADIO_FOLLOW_S = 10;
+
+/** A save that is sent again only when that can't undo anything (ChannelSetup.save). */
+interface Save {
+  write: (c: SetupChannel) => Promise<SetupState>;
+  /** The panel has what was asked. */
+  applied: (s: SetupState) => boolean;
+  /** What the write replaces, to see whether it changed meanwhile. */
+  value: (s: SetupState) => string;
+  /** Still the last thing the person asked for on its step. */
+  wanted: () => boolean;
+  /** The write also answers a step, which the state doesn't tell. Sending the values already there again is harmless. */
+  answers?: boolean;
+  /** The state to judge by. Defaults to the one the new channel opened with. */
+  read?: (c: SetupChannel) => Promise<SetupState>;
 }
 
 export class ChannelSetup {
@@ -133,6 +169,8 @@ export class ChannelSetup {
   private windowTimer?: ReturnType<typeof setInterval>;
   /** Counts close()s: an open that close() overtook is closed, never kept or shown. */
   private gen = 0;
+  /** Counts what the person asked for: a step opened, or a choice made. A write from an earlier turn is abandoned. */
+  private turn = 0;
 
   constructor(private readonly d: ChannelSetupDeps) {}
 
@@ -149,14 +187,18 @@ export class ChannelSetup {
   /**
    * Runs a request. Saving a new Home Assistant address can restart the app, so when the panel doesn't answer,
    * reconnect once and retry. A refusal is an answer: it goes straight to the step (over the LAN, a second
-   * WebSocket would only hear "pair first" again).
+   * WebSocket would only hear "pair first" again). A request no longer [wanted] isn't sent again.
    */
-  async request<T>(f: (c: SetupChannel) => Promise<T>, retry = f): Promise<T> {
+  async request<T>(
+    f: (c: SetupChannel) => Promise<T>,
+    retry: (c: SetupChannel, first: unknown) => Promise<T> = f,
+    wanted = () => true,
+  ): Promise<T> {
     const g = this.gen;
     try {
       return await f(this.channel!);
     } catch (first) {
-      if (first instanceof Refused || g !== this.gen) throw first;
+      if (first instanceof Refused || g !== this.gen || !wanted()) throw first;
       const old = this.channel;
       const again = await this.d.open(15);
       if (g !== this.gen) { void again?.close().catch(() => {}); throw first; }
@@ -164,28 +206,43 @@ export class ChannelSetup {
       if (old?.onState) again.onState = old.onState;
       void old?.close().catch(() => {});
       this.channel = again;
-      return retry(again);
+      if (!wanted()) throw first;
+      return retry(again, first);
     }
+  }
+
+  /** Starts a turn on the step on screen: still wanted until the person asks for something else or leaves. */
+  private begin(phase: Setup['phase']): () => boolean {
+    const mine = ++this.turn;
+    const g = this.gen;
+    return () => mine === this.turn && g === this.gen && this.d.here() && this.d.phase().phase === phase;
   }
 
   // Both openers read state before returning the new channel. Only replay a
   // missing save if the setting still has its value from before the request.
-  private save(
-    write: (c: SetupChannel) => Promise<SetupState>,
-    applied: (s: SetupState) => boolean,
-    value: (s: SetupState) => string | undefined,
-  ) {
+  private save({ write, applied, value, wanted, answers, read }: Save) {
     const before = value(this.channel!.state!);
-    return this.request(write, async again => {
-      const now = again.state ?? await again.getState();
-      if (applied(now)) return now;
-      if (value(now) !== before) throw new Error(t('setup.changedElsewhere'));
+    return this.request(write, async (again, first) => {
+      const now = read ? await read(again) : again.state ?? await again.getState();
+      if (!wanted()) throw first;
+      if (value(now) !== before) {
+        if (!applied(now)) throw new Error(t('setup.changedElsewhere'));
+        // Ours arrived, or someone made the same choice. If ours surely didn't, it may still have a step to answer.
+        if (!answers || !(first instanceof NotSent)) return now;
+      }
       return write(again);
-    });
+    }, wanted);
   }
 
-  private setAddress(url: string) {
-    return this.save(c => c.setHa(url), s => usesAddress(s.ha, url), s => homeOrigin(s.ha.url));
+  private setAddress(url: string, wanted: () => boolean) {
+    const before = this.channel!.state!.ha;
+    return this.save({
+      write: c => c.setHa(url),
+      applied: s => usesAddress(s.ha, before, url),
+      // It replaces the dashboard too: the panel keeps both in one setting.
+      value: s => JSON.stringify([homeOrigin(s.ha.url), s.ha.dashboard ?? DEFAULT_DASHBOARD]),
+      wanted,
+    });
   }
 
   /** The panel's setup state now, or undefined when it can't say. Keeps its address. */
@@ -235,6 +292,7 @@ export class ChannelSetup {
   /** Home Assistant: the address (what the panel found), sign-in on the panel's own page. */
   async homeAssistant(note?: string): Promise<void> {
     if (this.d.has?.('home-assistant') === false) return this.shards();
+    this.turn++;
     const g = this.gen;
     const c = await this.connect();
     if (g !== this.gen) return;
@@ -277,12 +335,14 @@ export class ChannelSetup {
     if (!hasDashboardChoice(st.ha) && !st.panes?.length) {
       if (st.radio?.answered === false) return this.radio();
       if (st.radio?.answered && st.radio.mode !== 'off') {
+        // The panel calls a stored mode answered, also one that failed.
+        if (radioResult(st.radio) === 'failed') return this.radio();
         const plan = await this.followUp(st, st.radio.mode);
         if (g !== this.gen || !this.d.here()) return;
         if (plan) { this.d.show({ phase: 'radio-next', plan }); return; }
       }
     }
-    return this.homeAssistant(t('lan.savedProgress'));
+    return this.homeAssistant(t('lan.alreadySignedIn'));
   }
 
   /** The networks the panel sees, from a fresh scan. */
@@ -351,17 +411,17 @@ export class ChannelSetup {
     const tab = here ? null : (this.d.openTab ?? (() => openSignInWindow()))('about:blank');
     const note = here ? t('ha.signIn.here') : t('ha.signIn.window');
     this.d.show({ ...s, error: undefined, signingIn: true, note });
-    const g = this.gen;
     // The person may have moved on (or the session closed) while the address was saved: then the sign-in is dropped,
-    // so it neither leaves this page nor points a window at the panel.
+    // so it neither saves anything more, nor leaves this page, nor points a window at the panel.
+    const wanted = this.begin('ha');
     const still = () => {
       const cur = this.d.phase();
-      return g === this.gen && this.d.here() && cur.phase === 'ha' && !!cur.signingIn;
+      return wanted() && cur.phase === 'ha' && !!cur.signingIn;
     };
     void (async () => {
       try {
         const known = url === this.channel?.state?.ha.url ? this.channel.state : undefined;
-        let st = known ?? await this.setAddress(url);
+        let st = known ?? await this.setAddress(url, still);
         // Without a link in what the panel said a moment ago, it may have one by now.
         if (known && !here && !st.ha.signinUrl) st = await this.request((x) => x.getState());
         if (!still()) { tab?.close(); return; }
@@ -380,7 +440,7 @@ export class ChannelSetup {
       } catch (e) {
         tab?.close();
         const cur = this.d.phase();
-        if (cur.phase === 'ha') this.d.show({ ...cur, note: undefined, signingIn: false, error: (e as Error).message });
+        if (still() && cur.phase === 'ha') this.d.show({ ...cur, note: undefined, signingIn: false, error: (e as Error).message });
       }
     })();
   }
@@ -388,8 +448,8 @@ export class ChannelSetup {
   async saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'ha') return;
-    const g = this.gen;
-    const stale = () => g !== this.gen || !this.d.here() || this.d.phase().phase !== 'ha';
+    const wanted = this.begin('ha');
+    const stale = () => !wanted();
     const urlChanged = !!url && url !== this.channel?.state?.ha.url;
     const currentDashboard = this.channel?.state?.ha.dashboard ?? 'Default';
     const saveDashboard = !!dashboard && (!!engine || (dashboard !== currentDashboard && dashboard !== 'Custom'));
@@ -397,22 +457,27 @@ export class ChannelSetup {
       const error = serverError(url);
       if (error) { this.d.show({ ...s, error }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
-      try { await this.setAddress(url); } catch (e) {
-        if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
-        return;
-      }
+      const failed = (error: string) => {
+        if (!stale()) this.d.show({ ...s, ha: this.channel?.state?.ha ?? s.ha, busy: false, error });
+      };
+      try { await this.setAddress(url, wanted); } catch (e) { failed((e as Error).message); return; }
       if (stale()) return;
+      // A new address starts on the default dashboard. Another one was picked since, somewhere else.
+      const picked = this.channel?.state?.ha.dashboard ?? DEFAULT_DASHBOARD;
+      if (saveDashboard && ![DEFAULT_DASHBOARD, 'Custom', dashboard].includes(picked)) { failed(t('setup.changedElsewhere')); return; }
     }
     if (saveDashboard && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
       const cur = this.d.phase();
       if (cur.phase === 'ha') this.d.show({ ...cur, busy: true, error: undefined });
       try {
         const home = homeOrigin(this.channel?.state?.ha.url);
-        await this.save(
-          c => c.setDashboard(dashboard, engine),
-          s => homeOrigin(s.ha.url) === home && s.ha.dashboard === dashboard && (!engine || s.ha.engine === engine),
-          s => JSON.stringify([homeOrigin(s.ha.url), s.ha.dashboard, s.ha.engine]),
-        );
+        await this.save({
+          write: c => c.setDashboard(dashboard, engine),
+          applied: s => homeOrigin(s.ha.url) === home && s.ha.dashboard === dashboard && (!engine || s.ha.engine === engine),
+          value: s => JSON.stringify([homeOrigin(s.ha.url), s.ha.dashboard, s.ha.engine]),
+          wanted,
+          answers: true,
+        });
       } catch (e) {
         const now = this.d.phase();
         if (!stale() && now.phase === 'ha') this.d.show({ ...now, busy: false, error: (e as Error).message });
@@ -466,6 +531,7 @@ export class ChannelSetup {
 
   async shards(): Promise<void> {
     if (!this.d.has?.('shards')) return this.panes();
+    this.turn++;
     const g = this.gen;
     const stale = () => g !== this.gen || !this.d.here();
     if (!(await this.connect())) { if (!stale()) this.d.unreachable(); return; }
@@ -523,6 +589,7 @@ export class ChannelSetup {
    */
   async panes(): Promise<void> {
     if (this.d.has?.('panes') === false) return this.radio();
+    this.turn++;
     // the state the channel has, if it has one: an app without the step (every app today) asks nothing more here
     const known = this.channel?.state;
     if (known && !known.panes?.length) { await this.radio(); return; }
@@ -547,16 +614,19 @@ export class ChannelSetup {
   async applyPanes(on: readonly string[]): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'panes') return;
-    const stale = () => !this.d.here() || this.d.phase().phase !== 'panes';
+    const wanted = this.begin('panes');
+    const stale = () => !wanted();
     this.d.show({ ...s, busy: true, error: undefined });
     let st: SetupState;
     try {
       const enabled = (state: SetupState) => state.panes?.filter(p => p.on).map(p => p.id).sort();
-      st = await this.save(
-        c => c.setPanes(on),
-        state => JSON.stringify(enabled(state)) === JSON.stringify([...on].sort()),
-        state => JSON.stringify([state.panes?.map(p => p.id).sort(), enabled(state)]),
-      );
+      st = await this.save({
+        write: c => c.setPanes(on),
+        applied: state => JSON.stringify(enabled(state)) === JSON.stringify([...on].sort()),
+        value: state => JSON.stringify([state.panes?.map(p => p.id).sort(), enabled(state)]),
+        wanted,
+        answers: true,
+      });
     } catch (e) {
       if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
       return;
@@ -570,6 +640,7 @@ export class ChannelSetup {
 
   /** The radio role. */
   async radio(): Promise<void> {
+    this.turn++;
     if (this.d.has?.('radio') === false) { await this.d.done(); return; }
     const g = this.gen;
     // closed (or replaced) while waiting on the panel: that answer, or its failure, is no one's to show
@@ -597,17 +668,22 @@ export class ChannelSetup {
     if (s.phase !== 'radio') return;
     const was = this.channel!.state!.radio;
     // the answer can come after the person has moved on (Done, another route): then it changes nothing here
-    const stale = () => !this.d.here() || this.d.phase().phase !== 'radio';
+    const wanted = this.begin('radio');
+    const stale = () => !wanted();
     // keeping the mode still answers the panel's radio step (a fresh panel left on Off); an app that
-    // doesn't say whether it's answered restarts the radio on a same-mode request, so it's left alone
-    if (mode !== was.mode || was.answered === false) {
+    // doesn't say whether it's answered restarts the radio on a same-mode request, so it's left alone. A mode that
+    // failed is asked for again: the panel stored it, and calls that answered.
+    if (mode !== was.mode || was.answered === false || radioResult(was) === 'failed') {
       this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
       try {
-        const r = await this.save(
-          c => c.setRadio(mode),
-          state => state.radio?.mode === mode && state.radio.answered !== false,
-          state => JSON.stringify([state.radio?.mode, state.radio?.answered]),
-        );
+        const r = await this.save({
+          write: c => c.setRadio(mode),
+          applied: state => state.radio?.mode === mode && state.radio.answered !== false,
+          // One that failed answered nothing: the same mode, still failing, may be asked for again.
+          value: ({ radio }) => JSON.stringify([radio?.mode, radio && radioResult(radio) === 'failed' ? was.answered : radio?.answered]),
+          wanted,
+          read: c => this.radioAfter(c, mode, was.mode, wanted),
+        });
         if (stale()) return;
         this.d.show({ ...s, radio: r.radio, busy: false, note: r.radio.status });
       } catch (e) {
@@ -620,6 +696,21 @@ export class ChannelSetup {
     if (stale()) return;
     if (plan) { this.d.show({ phase: 'radio-next', plan }); return; }
     await this.d.done();
+  }
+
+  /**
+   * The state once the radio has said how [mode] went, as the panel waits for it. The panel stores a mode before it
+   * applies it, so the mode alone doesn't say that it works: one that failed is the refusal whose reply was lost.
+   */
+  private async radioAfter(c: SetupChannel, mode: string, was: string, wanted: () => boolean): Promise<SetupState> {
+    let st = c.state ?? await c.getState();
+    const applying = () => wanted() && st.radio?.mode === mode && radioResult(st.radio) === 'applying';
+    for (let i = 0; i < RADIO_FOLLOW_S && applying(); i++) {
+      await new Promise(resolve => { setTimeout(resolve, 1000); });
+      st = await c.getState();
+    }
+    if (mode !== was && st.radio?.mode === mode && radioResult(st.radio) === 'failed') throw new Refused(st.radio.status);
+    return st;
   }
 
   private async followUp(st: SetupState, mode: string) {
