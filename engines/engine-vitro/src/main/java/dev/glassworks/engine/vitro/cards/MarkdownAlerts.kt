@@ -69,7 +69,7 @@ internal object MarkdownAlerts {
 
     // estimate-direction.ts: a non-RTL or empty title forces LTR. An RTL title inherits the page direction.
     private const val LTR = """A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02B8\u0300-\u0590\u0800-\u1FFF\u200E\u2C00-\uFB1C\uFE00-\uFE6F\uFEFD-\uFFFF"""
-    private val rtlTitle = Regex("""^[^$LTR]*[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]""")
+    private val rtlTitle = Regex("^[^" + LTR + """]*[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]""")
 
     fun inheritsDirection(title: String) = rtlTitle.containsMatchIn(title)
 
