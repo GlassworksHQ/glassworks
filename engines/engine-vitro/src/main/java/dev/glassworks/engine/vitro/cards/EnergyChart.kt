@@ -31,10 +31,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Captured with the layout on the UI thread. The graph thread never reads the live CSS variables. */
-internal class EnergyInk(ctx: VitroCardContext) {
+internal class EnergyInk(ctx: VitroCardContext, forecast: Int? = null) {
     val theme = ctx.theme
     val dp = ctx.dp
     val primary = ctx.primaryInk
+    val forecast = forecast ?: primary
     val divider = ctx.liveColor("divider-color")
 }
 
@@ -249,7 +250,7 @@ internal class EnergyChart(
         fun shows(time: Long): Boolean = x(time).let { it >= grid.left - 0.5f && it <= grid.right + 0.5f }
 
         /** ECharts' axis pointer at [time], a dashed line, with a dot on each of the lines there. */
-        fun pointer(time: Long, ctx: VitroCardContext): ChartScene {
+        fun pointer(time: Long, ctx: VitroCardContext, forecast: Int = ctx.primaryInk): ChartScene {
             val s = ChartScene()
             if (!shows(time)) return s
             val at = ECharts.subPixel(x(time).toDouble(), 1f)
@@ -257,7 +258,7 @@ internal class EnergyChart(
             for (d in drawn) {
                 if (d.series.line == null || d.series.line == EnergySeries.Line.ZERO) continue
                 val i = d.points.indexOfFirst { it.x == time }
-                if (i >= 0) s.fill(ChartScene.Fill(Path().apply { addCircle(x(time), y(d.to[i]), POINT, Path.Direction.CW) }, d.series.color?.of(ctx.theme) ?: ctx.primaryInk, null))
+                if (i >= 0) s.fill(ChartScene.Fill(Path().apply { addCircle(x(time), y(d.to[i]), POINT, Path.Direction.CW) }, d.series.color?.of(ctx.theme) ?: forecast, null))
             }
             return s
         }
@@ -308,7 +309,7 @@ internal class EnergyChart(
         }
 
         private fun line(ink: EnergyInk, d: Stacked, line: Path, room: RectF): ChartScene.Stroke {
-            val color = d.series.color?.of(ink.theme) ?: ink.primary
+            val color = d.series.color?.of(ink.theme) ?: ink.forecast
             val (width, dash) = when (d.series.line) {
                 EnergySeries.Line.FORECAST -> 1.5f to floatArrayOf(7f, 5f)
                 EnergySeries.Line.USAGE -> 1.5f to floatArrayOf(7f, 2f)

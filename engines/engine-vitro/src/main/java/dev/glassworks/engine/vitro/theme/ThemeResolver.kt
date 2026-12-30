@@ -1555,7 +1555,7 @@ object ThemeResolver {
     private val HA_CARD = Regex("""(?i)(?<![\w.#-])ha-card(?![\w-])""")
 
     /** [css] without what it says of an `ha-card`: on such a card only `:host` is the card (#4281). */
-    private fun withoutHaCard(css: String): String {
+    internal fun withoutHaCard(css: String): String {
         if (!HA_CARD.containsMatchIn(css)) return css
         val kept = StringBuilder()
         forEachRule(stripCssComments(css)) { selector, sheet, start, end ->

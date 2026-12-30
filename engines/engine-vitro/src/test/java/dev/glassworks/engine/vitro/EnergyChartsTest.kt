@@ -55,6 +55,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -1254,6 +1256,80 @@ class EnergyChartsTest {
         releaseForecast!!()
         idle()
         assertTrue("late reply: ${texts(c)}", "4 kWh" in texts(c))
+    }
+
+    private fun styled(type: String, extra: String = "", host: String = ""): View {
+        val css = "$host ha-card { --primary-text-color: red; --secondary-text-color: magenta; }"
+        val config = LovelaceParser.parseCard(JSONObject("{type:'$type',card_mod:{style:'$css'}$extra}"))
+        val view = VitroView(activity, ctx.store, Color.BLACK).apply { useTestSession(ctx.session) }
+        return show(view.buildCard(config, ctx, false))
+    }
+
+    private fun roof() {
+        sources = JSONArray().put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("config_entry_solar_forecast", JSONArray().put("entry")))
+        forecast = JSONObject().put("entry", JSONObject().put("wh_hours", JSONObject().put("2026-11-12T13:00:00+00:00", 2500)))
+    }
+
+    @Test fun theForecastReadsTheHostEvenWithAStaticCardStyle() {
+        roof()
+        ctx.cardVars = mapOf("primary-text-color" to "cyan")
+        val scene = chart(styled("energy-solar-graph")).builtScene!!
+        assertEquals(Color.RED, scene.texts.first().color)
+        assertEquals(Color.CYAN, scene.strokes.single { it.dash != null }.color)
+    }
+
+    @Test fun theForecastKeepsTheCardsOwnHostRuleAboveTheStack() {
+        roof()
+        ctx.cardVars = mapOf("primary-text-color" to "cyan")
+        val card = styled("energy-solar-graph", host = ":host { --primary-text-color: lime; }")
+        assertEquals(Color.GREEN, chart(card).builtScene!!.strokes.single { it.dash != null }.color)
+    }
+
+    @Test fun theForecastAndBothDotsFollowTheStackWithTheTipOpen() {
+        roof()
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = styled("energy-solar-graph")
+        val chart = chart(card)
+        assertTrue("forecast", "Forecast Roof" in at(card, 1).orEmpty())
+        fun colors() = listOf(chart.builtScene!!.strokes.single { it.dash != null }.color,
+            chart.over!!.fills.last().color, ChartTips.showing!!.parts.first().rows.single { it.name == "Forecast Roof" }.color)
+        live.answer(card, mapOf("primary-text-color" to "lime"))
+        assertEquals(List(3) { Color.GREEN }, colors())
+        assertEquals(Color.RED, chart.builtScene!!.texts.first().color)
+        live.answer(card, emptyMap())
+        assertEquals(List(3) { ctx.theme.primaryTextColor }, colors())
+    }
+
+    @Test fun theDonutTotalReadsTheStackWhileNamesReadTheSurface() {
+        withDevices()
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = styled("energy-devices-graph", ",modes:['pie']")
+        fun colors() = chart(card).builtScene!!.texts.let { words ->
+            listOf(words.first { !it.bold }.color, words.first { it.bold }.color)
+        }
+        live.answer(card, mapOf("secondary-text-color" to "cyan"))
+        assertEquals(listOf(Color.RED, Color.CYAN), colors())
+        live.answer(card, emptyMap())
+        assertEquals(listOf(Color.RED, ctx.theme.secondaryTextColor), colors())
+    }
+
+    @Test fun anEnergyTotalRepaintsItsLettersAndOutline() {
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("energy-usage-graph", ",title:'Energy usage'"))
+        val total = all(card).filterIsInstance<TextView>().first { it.parent is Chips }
+        fun colors(): Pair<Int, Int> {
+            val image = Bitmap.createBitmap(total.width, total.height, Bitmap.Config.ARGB_8888)
+            total.draw(Canvas(image))
+            return total.currentTextColor to image.getPixel(0, image.height / 2)
+        }
+        val base = colors()
+        live.answer(card, mapOf("primary-text-color" to "lime", "divider-color" to "blue"))
+        assertEquals(Color.GREEN to Color.BLUE, colors())
+        live.answer(card, emptyMap())
+        assertEquals(base, colors())
     }
 
     @Test

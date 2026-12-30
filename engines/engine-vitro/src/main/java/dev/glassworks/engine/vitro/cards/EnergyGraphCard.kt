@@ -78,7 +78,12 @@ private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)
  * stacks of bars, or its power as lines, over its collection's period and beside the one it's compared with, with the
  * totals by the title and a legend that hides series.
  */
-class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) : EnergyCardView(ctx, config, kind.parts) {
+class EnergyGraphCardView internal constructor(
+    ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind, private val hostContext: VitroCardContext = ctx,
+) : EnergyCardView(ctx, config, kind.parts) {
+    private fun forecastColor() = energyHostColor(hostContext, "primary-text-color", hostContext.primaryInk)
+    private var drawnForecast: Int? = null
+
     internal enum class Kind(val parts: Set<EnergyPart>) {
         USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), HEAT(BARS), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
 
@@ -131,8 +136,10 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         legend.expanded = truthy(config.raw.opt("expand_legend"))
         legend.onToggle = ::toggle
         ctx.onColors(chart) {
+            // The stack can change the forecast while ha-card keeps the same axis colors.
+            if (drawnForecast != null && drawnForecast != forecastColor()) host.again()
             if (ChartTips.isOver(chart)) {
-                chart.over = laidOut?.pointer(pointed, ctx)
+                chart.over = laidOut?.pointer(pointed, ctx, forecastColor())
                 ChartTips.repaint(chart)
             }
         }
@@ -216,7 +223,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
-        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
+        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, ::forecastColor, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
         if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx::watchEntity) }
         showChips(g, d)
@@ -355,7 +362,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun moved(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float, pan: ChartPan?): ChartScene {
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
-        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(EnergyInk(ctx), pan)
+        if (kind == Kind.SOLAR) drawnForecast = forecastColor()
+        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -367,7 +375,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val tip = time?.let { said?.tip(layout.chart, it) }
         if (tip == null) return ChartTips.close()
         pointed = time
-        val pointer = layout.pointer(time, ctx)
+        val pointer = layout.pointer(time, ctx, forecastColor())
         if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), pointer)
         else ChartTips.show(ctx, chart, tip, x, y, pointer, again = dragged)
     }
@@ -546,7 +554,8 @@ private class ChartHeader(ctx: VitroCardContext, private val title: TextView, pr
 
     init {
         setPadding(ctx.px(16f), top, ctx.px(16f), 0)
-        // A chip that's wider than its room runs into the padding.
+        // Each total rounds up separately. Its outline can start just outside the end-aligned row.
+        clipChildren = false
         clipToPadding = false
         addView(title)
         addView(chips)
@@ -671,7 +680,7 @@ internal object EnergyUsageGraphCardSpec : CardSpec(
 
 internal object EnergySolarGraphCardSpec : CardSpec(
     type = "energy-solar-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR, hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )

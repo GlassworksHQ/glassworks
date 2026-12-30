@@ -72,16 +72,18 @@ internal object CardShape {
             // ha-card.ts reads the fallback on this element. A renderer default in theme.vars
             // isn't a declaration of --ha-card-background on the page.
             fun specified(key: String) = out.cardShape[key]?.trim()?.takeUnless {
-                it.isEmpty() || it.equals("initial", ignoreCase = true) || CssVarCalls.contains(it)
+                it.equals("initial", ignoreCase = true) || CssVarCalls.contains(it)
             }
             if (name !in out.cardShape && name in theme.themeDeclared && name in theme.vars) return
             val v = specified(name) ?: when {
-                fallback == null || fallback !in out.cardShape -> ""
+                fallback == null || fallback !in out.cardShape -> null
                 // Both variables are missing. ha-card.ts supplies literal defaults here.
                 fallback == FILL -> specified(fallback) ?: "white"
                 else -> specified(fallback) ?: "#e0e0e0"
             }
-            if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(v)
+            // Empty is a valid substitution, unlike a missing variable. The property then takes its initial color.
+            if (v != null && v.isEmpty() && fallback != null) use(if (name == BACKGROUND) "transparent" else "currentcolor")
+            else if (v.orEmpty().lowercase(Locale.ROOT) !in KEPT_WORDS) use(v.orEmpty())
         }
         value(BACKGROUND, FILL) { v ->
             if (mod.backgroundColor != null || mod.backgroundGradient != null || mod.backgroundLayers != null) return@value

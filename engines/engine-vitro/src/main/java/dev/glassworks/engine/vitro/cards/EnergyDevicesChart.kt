@@ -173,7 +173,7 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
         var top = 0.0
     }
 
-    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext): DeviceScene {
+    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext, totalColor: Int = ctx.secondaryInk): DeviceScene {
         val primary = ctx.primaryInk
         val fill = ctx.chartTextBorder(ctx.theme.cardBackgroundColor)
         val s = ChartScene()
@@ -222,7 +222,7 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
             l.slice.opens?.let { hits += RectF(left.toFloat(), (l.y - l.height / 2 - 8).toFloat(), (left + l.width).toFloat(), (l.y + l.height / 2 + 8).toFloat()) to it }
         }
         if (middle != null && middle in shown) for ((i, line) in total.withIndex()) {
-            bordered(s, fill, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * TOTAL_LINE).toFloat(), Paint.Align.CENTER, ctx.secondaryInk, true, size = TOTAL, rtl = pageRtl()))
+            bordered(s, fill, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * TOTAL_LINE).toFloat(), Paint.Align.CENTER, totalColor, true, size = TOTAL, rtl = pageRtl()))
         }
         return DeviceScene(s, hits) { px, py ->
             val away = sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy))

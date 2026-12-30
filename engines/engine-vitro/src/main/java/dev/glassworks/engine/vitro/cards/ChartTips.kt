@@ -39,7 +39,11 @@ internal class ChartTip(val parts: List<Part>) {
      * A dot in [color] and "name: value", with the name's [area] in the secondary color; without a color or a value, without
      * them. [tight]: right after its dot. [ltr]: the value reads from the left on any page.
      */
-    class Row(val color: Int?, val name: String, val value: String?, val area: String? = null, val tight: Boolean = false, private val ltr: Boolean = false) {
+    class Row(color: Int?, val name: String, val value: String?, val area: String? = null, val tight: Boolean = false,
+        private val ltr: Boolean = false, private val liveDot: (() -> Int)? = null,
+    ) {
+        val color: Int? = color
+            get() = liveDot?.invoke() ?: field
         val end: String get() = if (value == null) "" else if (ltr && pageRtl()) ": \u202A$value\u202C" else ": $value"
     }
 
