@@ -209,7 +209,7 @@ private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", R
  * Keep what the cards around it hand down to a card with a theme of its own, but for what HA sets with that theme: it sets it on
  * the card itself, so it wins.
  */
-private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
+internal fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val local = override.localRules
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
@@ -219,7 +219,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
 }
 
 /** The view's own theme named again is set on the card too, over what the cards around it hand down. */
-private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
+internal fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
     if (card.theme == null) ctx.theme else themes().card(ctx.theme, card.theme, ctx.cardVars).let { t ->
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
