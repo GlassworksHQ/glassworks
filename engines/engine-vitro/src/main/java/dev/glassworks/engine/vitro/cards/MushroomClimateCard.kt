@@ -25,8 +25,11 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import java.util.Locale
+
+private val T = Catalog("vitro")
 
 /**
  * mushroom-input-number's `.container`: a row of − (the first child), the value (the second) and + (the third),
@@ -128,7 +131,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val inputs = ArrayList<(Boolean) -> Unit>(3)
     private val tempValue = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, 700).apply { gravity = Gravity.CENTER }
     /** mushroom-input-number: − value + on one pill, [controlHeight] high. */
-    private val tempControl = inputGroup(inputNumber(tempValue, null, "Decrease", "Increase") { step(it) })
+    private val tempControl = inputGroup(inputNumber(tempValue, null, T("vitro.climate.decrease"), T("vitro.climate.increase")) { step(it) })
 
     /**
      * A heat/cool range: Mushroom's two input numbers side by side, the low end washed in the heat color and the high
@@ -137,8 +140,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val lowValue = mushroomLabel(ctx, 14f, heat, 700).apply { gravity = Gravity.CENTER }
     private val highValue = mushroomLabel(ctx, 14f, cool, 700).apply { gravity = Gravity.CENTER }
     private val rangeControl = inputGroup(
-        inputNumber(lowValue, heat, "Decrease lower target temperature", "Increase lower target temperature") { stepRange(ClimateHandle.LOW, it) },
-        inputNumber(highValue, cool, "Decrease upper target temperature", "Increase upper target temperature") { stepRange(ClimateHandle.HIGH, it) },
+        inputNumber(lowValue, heat, T("vitro.climate.decrease_low"), T("vitro.climate.increase_low")) { stepRange(ClimateHandle.LOW, it) },
+        inputNumber(highValue, cool, T("vitro.climate.decrease_high"), T("vitro.climate.increase_high")) { stepRange(ClimateHandle.HIGH, it) },
     )
 
     /**

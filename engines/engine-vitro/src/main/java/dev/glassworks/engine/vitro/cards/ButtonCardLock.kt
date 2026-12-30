@@ -20,8 +20,11 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import kotlin.math.roundToInt
+
+private val T = Catalog("vitro")
 
 /**
  * button-card's lock (`#overlay` with `#lock` in it): over the card while it's locked, so a touch reaches the card only
@@ -74,7 +77,7 @@ internal class ButtonCardLock(private val ctx: VitroCardContext, private val loc
                 info.className = Button::class.java.name
                 if (locked) {
                     info.addAction(AccessibilityNodeInfo.AccessibilityAction(
-                        AccessibilityNodeInfo.ACTION_CLICK, UNLOCK_LABEL))
+                        AccessibilityNodeInfo.ACTION_CLICK, T("vitro.button_card.unlock")))
                 }
             }
         }
@@ -88,7 +91,7 @@ internal class ButtonCardLock(private val ctx: VitroCardContext, private val loc
 
     /** Locked: a focusable, clickable "Locked" button over the card. Unlocked: out of the way of the card. */
     private fun accessibilityState() {
-        contentDescription = if (locked) LOCKED_LABEL else null
+        contentDescription = if (locked) T("vitro.button_card.locked") else null
         isClickable = locked
         isFocusable = locked
         importantForAccessibility = if (locked) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -143,7 +146,7 @@ internal class ButtonCardLock(private val ctx: VitroCardContext, private val loc
         val changed = locked != on
         locked = on
         accessibilityState()
-        if (changed) announceForAccessibility(if (on) LOCKED_LABEL else UNLOCKED_LABEL)
+        if (changed) announceForAccessibility(if (on) T("vitro.button_card.locked") else T("vitro.button_card.unlocked"))
         showIcon(if (on) lockIcon else unlockIcon)
         iconView.animate().cancel()
         if (on) iconView.alpha = 1f
@@ -159,8 +162,5 @@ internal class ButtonCardLock(private val ctx: VitroCardContext, private val loc
     companion object {
         /** `padding: 8px 7px`, CSS px. */
         val PADDING = listOf(8f, 7f, 8f, 7f).map { ButtonCardCss.Length(it, "px") }
-        private const val LOCKED_LABEL = "Locked"
-        private const val UNLOCKED_LABEL = "Unlocked"
-        private const val UNLOCK_LABEL = "Unlock"
     }
 }
