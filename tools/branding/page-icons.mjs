@@ -12,15 +12,14 @@ import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const sharp = createRequire(`${repo}site/package.json`)("sharp");
-const out = `${repo}core/src/main/assets/manage`;
-const svg = `${repo}site/public/brand/favicon.svg`;
+process.chdir(repo); // the paths below are the repo's, from wherever this is run
 
-copyFileSync(svg, `${out}/favicon.svg`);
+copyFileSync("site/public/brand/favicon.svg", "core/src/main/assets/manage/favicon.svg");
 
-const style = /<style>.*?<\/style>/;
-const source = readFileSync(svg, "utf8");
+const style = /(?<=<style>).*?(?=<\/style>)/;
+const source = readFileSync("site/public/brand/favicon.svg", "utf8");
 if (!style.test(source)) throw new Error("favicon.svg has no <style> to set the outline's gray in");
-const png = await sharp(Buffer.from(source.replace(style, "<style>.i{stroke:#7d808b}</style>")), { density: 288 })
+const png = await sharp(Buffer.from(source.replace(style, ".i{stroke:#7d808b}")), { density: 288 })
   .resize(32, 32).png({ compressionLevel: 9 }).toBuffer();
 // ICONDIR, one ICONDIRENTRY, then the PNG
 const head = Buffer.alloc(22);
@@ -32,6 +31,6 @@ head.writeUInt16LE(1, 10);
 head.writeUInt16LE(32, 12);
 head.writeUInt32LE(png.length, 14);
 head.writeUInt32LE(head.length, 18);
-writeFileSync(`${out}/favicon.ico`, Buffer.concat([head, png]));
+writeFileSync("core/src/main/assets/manage/favicon.ico", Buffer.concat([head, png]));
 
-await sharp(`${repo}site/src/app/apple-icon.png`).png({ palette: true, colours: 64, compressionLevel: 9, effort: 10 }).toFile(`${out}/apple-touch-icon.png`);
+await sharp("site/src/app/apple-icon.png").png({ palette: true, colours: 64, compressionLevel: 9, effort: 10 }).toFile("core/src/main/assets/manage/apple-touch-icon.png");

@@ -46,7 +46,7 @@ function Pair({ lan, v, busy }: { lan: LanSession; v: Extract<LanView, { at: 'pa
       <p className="lede">{v.note ? tx(v.note) : v.shown ? t('lan.pair.body') : t('lan.pair.before')}</p>
       {v.shown && (
         <label className="field"><span>{t('lan.pair.code')}</span>
-          <input className="input digits" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus
+          <input className="input digits" value={code} onChange={(e) => { setCode(e.target.value); }} inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus
             onKeyDown={(e) => { if (e.key === 'Enter') void lan.click('pair', () => lan.enterCode(code)); }} />
         </label>
       )}
@@ -115,7 +115,7 @@ export function LanPage({ lan }: { lan: LanSession }) {
   // As in Kiln (Shell.tsx): a new step under a press took the pressed button with it, so focus goes to the new heading,
   // for a screen reader and the keyboard. Not on the first load, and not away from a control that's still there.
   const main = useRef<HTMLElement>(null);
-  const said = useRef<string>(undefined);
+  const said = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const h = main.current?.querySelector('h2');
     if (!h || h.textContent === said.current) return;

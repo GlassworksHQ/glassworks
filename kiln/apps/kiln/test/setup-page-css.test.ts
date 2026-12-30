@@ -26,8 +26,9 @@ describe('lan.css', () => {
     const tokens = readFileSync(new URL('../../../packages/brand/src/tokens.css', import.meta.url), 'utf8').split('prefers-color-scheme: dark');
     expect(tokens).toHaveLength(2);
     for (const theme of tokens) {
+      const colours = new Map([...theme.matchAll(/--([a-z-]+): #([0-9a-f]{6});/g)].map((m) => [m[1]!, m[2]!]));
       const light = (name: string) => {
-        const hex = new RegExp(`--${name}: #([0-9a-f]{6});`).exec(theme)![1]!;
+        const hex = colours.get(name)!;
         const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
         return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
       };

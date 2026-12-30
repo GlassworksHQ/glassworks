@@ -30,12 +30,18 @@ const NETWORKS = [
 ];
 const CODE = '482913';
 const repo = fileURLToPath(new URL('../../../../', import.meta.url));
+process.chdir(repo); // the icons' paths below are the repo's
 const files = {
   'index.html': ['core/src/main/assets/setup/index.html', 'text/html; charset=utf-8'],
   'setup.js': ['core/src/main/assets/setup/setup.js', 'text/javascript; charset=utf-8'],
   'setup.css': ['core/src/main/assets/setup/setup.css', 'text/css; charset=utf-8'],
   'inter.ttf': ['core/src/main/res/font/inter.ttf', 'font/ttf'],
 };
+const icons = new Map([
+  ['/favicon.svg', ['image/svg+xml', readFileSync('core/src/main/assets/manage/favicon.svg')]],
+  ['/favicon.ico', ['image/x-icon', readFileSync('core/src/main/assets/manage/favicon.ico')]],
+  ['/apple-touch-icon.png', ['image/png', readFileSync('core/src/main/assets/manage/apple-touch-icon.png')]],
+]);
 
 const state = {
   ip: '192.0.2.10',
@@ -74,10 +80,10 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
     return res.end(readFileSync(repo + file));
   }
-  const icon = { '/favicon.svg': 'image/svg+xml', '/favicon.ico': 'image/x-icon', '/apple-touch-icon.png': 'image/png' }[path];
+  const icon = icons.get(path);
   if (icon) {
-    res.writeHead(200, { 'content-type': icon });
-    return res.end(readFileSync(`${repo}core/src/main/assets/manage${path}`));
+    res.writeHead(200, { 'content-type': icon[0] });
+    return res.end(icon[1]);
   }
   let body = '';
   req.on('data', (c) => { body += c; });
