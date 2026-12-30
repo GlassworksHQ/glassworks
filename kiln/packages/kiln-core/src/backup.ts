@@ -335,7 +335,7 @@ function answer<T>(r: IDBRequest<T>): Promise<T> {
 
 /** The one part of the record in which Undo keeps what it erases of the app storage (BackupPlan.erasesStorage). */
 export const STORAGE_COPY = 'storage_start';
-const isStorageCopy = (m: BackupMeta): boolean => m.checkpoint === true && m.files.length === 1 && m.files[0]!.part === STORAGE_COPY;
+const isStorageCopy = (m: BackupMeta): boolean => m.checkpoint === true && m.files.length === 1 && m.files.every((f) => f.part === STORAGE_COPY);
 
 /** IndexedDB: one record per backup (meta + files). */
 export class BackupStore {

@@ -472,11 +472,15 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
   onProgress?: (part: string, phase: 'read' | 'write' | 'verify', done: number, total: number) => void,
   restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string, keepStorage?: (start: Uint8Array) => Promise<void>): Promise<void> {
   let wipeRead: Uint8Array | undefined;
+  let storage: { read: () => Promise<Uint8Array>; erase: () => Promise<void>; keep: (start: Uint8Array) => Promise<void> } | undefined;
   fb.log = log; // what the connection itself has to say, as on an install
   try {
     await checkRestorable(plan, files);
     await plan.checkUndo?.(fb, files);
-    if (plan.erasesStorage && !(fb.readStorage && fb.eraseStorage && keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
+    if (plan.erasesStorage) {
+      if (!(fb.readStorage && fb.eraseStorage && keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
+      storage = { read: fb.readStorage.bind(fb), erase: fb.eraseStorage.bind(fb), keep: keepStorage };
+    }
     if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
@@ -496,19 +500,19 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
     throw err;
   }
-  if (plan.erasesStorage) {
+  if (storage) {
     onProgress?.(APP_STORAGE, 'read', 0, 1);
     try {
-      const start = await fb.readStorage!();
+      const start = await storage.read();
       if (start.some((b) => b !== 0)) {
-        await keepStorage!(start);
+        await storage.keep(start);
         log(`app storage: the ${fmtSize(start.length)} to erase are kept in this browser`);
       } else log('app storage: already empty');
     } catch (e) {
       throw e instanceof StorageNotErased ? e : new StorageNotErased(`couldn't keep a copy of the app storage first: ${e instanceof Error ? e.message : String(e)}`, false);
     }
     onProgress?.(APP_STORAGE, 'write', 0, 1);
-    await fb.eraseStorage!();
+    await storage.erase();
     onProgress?.(APP_STORAGE, 'verify', 1, 1);
     log('app storage erased and read back');
   }
