@@ -14,6 +14,7 @@ import { GLASS_PANES_USERDATA, MIRROR_FASTBOOT, USERDATA_BYTES, checkFastboot, f
 import { checkMirrorApk } from './image';
 import { mirrorInPlace } from './inplace';
 import { workerImages } from './kiln/images';
+import { workerPatchedFrom } from './kiln/patchedFrom';
 import { checkMirror, installMirror, undoMirror } from './recipe';
 import { describeMirrorUpdates, readMirrorUpdates } from './updates';
 import { wifiOn } from './wifi';
@@ -58,7 +59,7 @@ export const kilnFrame: DeviceFrame = {
     proxy: IMAGE_PROXY.base,
     assets: { bootAnimation: d.assets.bootAnimation, settings: d.assets.settings, framework: d.assets.framework },
     // Stock-in-place (choices.ts GLASSWORKS_IN_PLACE): the stage, the bundle's check, the build, the app's install
-    inPlace: mirrorInPlace(d.words),
+    inPlace: mirrorInPlace(d.words, workerPatchedFrom()),
     storage: { flashedFlag: d.storage.flashedFlag, inPlaceDb: d.storage.inPlaceDb },
   },
   timings: { authMs: d.timings.authMs, firstStartAuthMs: d.timings.firstStartAuthMs, readMs: d.timings.readMs },

@@ -323,8 +323,11 @@ export async function keepWifiOn(p: PanelShell): Promise<string> {
   return 'Wi-Fi: was off, on from the next start';
 }
 
-/** The Mirror's in-place code. `words`: installer.json `device.words` (the `inPlace.*` keys, checked here). */
-export function mirrorInPlace(words: Record<string, unknown>): InPlaceCode {
+/**
+ * The Mirror's in-place code. `words`: installer.json `device.words` (the `inPlace.*` keys, checked here). `patchedFrom`:
+ * isPatchedFrom off the page (kiln/patchedFrom.ts), as it takes seconds.
+ */
+export function mirrorInPlace(words: Record<string, unknown>, patchedFrom: typeof isPatchedFrom = isPatchedFrom): InPlaceCode {
   return {
     assets: [STOCK_PROBE_ASSETS.apk, STOCK_PROBE_ASSETS.fiemap, STOCK_PROBE_ASSETS.cert],
     buildAssets: [BOOT_ANIMATION_ASSET],
@@ -421,7 +424,7 @@ export function mirrorInPlace(words: Record<string, unknown>): InPlaceCode {
       const jar = originals.get(STOCK_SERVICES_JAR_PATH);
       return jar ? servicesJarOrigin(jar) : 'unknown';
     },
-    changedByInstall: async (path, original, got) => path === STOCK_SERVICES_JAR_PATH && isPatchedFrom(original, got),
+    changedByInstall: async (path, original, got) => path === STOCK_SERVICES_JAR_PATH && patchedFrom(original, got),
     appInstall: (p, o) => installInPlace(p, o),
     // no beforeRestore: everything app-install changed is in userdata, which the way back writes fresh (below), so
     // there is nothing to undo over adb first, and the way back works the same when Kiln can't reach adb at all

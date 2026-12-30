@@ -222,7 +222,7 @@ export interface UndoView {
    * first install's (`first`), or a later install's, by which Kiln recognizes the device's files (`later`).
    */
   needs?: 'first' | 'later';
-  /** Kiln is still reading this browser's restore points, or the zip just picked. */
+  /** Kiln is still reading this browser's restore points or the zip just picked, or comparing them with the device's files. */
   checking?: boolean;
   /** The zip the person picked is a later install's: Kiln recognizes the device's files by it, and restores the original. */
   helped?: boolean;
@@ -494,7 +494,7 @@ export class ImageSession {
     } else if (inPlace && mark?.at === 'undo') {
       // the way back had started writing: it opens again, on the restore point this browser kept, and writes all of it
       // again (undoFlash); the install it was undoing never resumes
-      this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start' } };
+      this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start', ...(mark.restore ? { checking: true } : {}) } };
       // that way back's own restore point, never another one this browser kept (another device's, say); gone, the
       // person picks its download
       if (mark.restore) void this.loadRestore(mark.restore, mark.own === true);
@@ -1598,7 +1598,7 @@ export class ImageSession {
   private async loadRestore(key: { serial: string; digest: string }, own = false): Promise<boolean> {
     try {
       const files = await this.store().getRestore(key.serial, key.digest);
-      if (!files) return false;
+      if (!files) { this.set({ undo: { at: 'start' } }); return false; }
       this.takePoint(await this.readRestore(files, key), (await this.keptRestores(key.serial)).points);
       this.set({ undo: { at: 'start', source: 'browser', ...(own ? { own } : {}) } });
       return true;
@@ -1618,6 +1618,7 @@ export class ImageSession {
     if (this.state.screen !== 'error' || !this.inPlace) return;
     const rp = this.restore;
     if (rp && this.state.restorePoint?.status === 'ready') {
+      this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
       try {
         const key = this.serial && this.restoreAt ? { serial: this.serial, digest: this.restoreAt } : undefined;
         const own = await this.afterError(await this.readRestore(rp.files, key));
@@ -1698,16 +1699,17 @@ export class ImageSession {
       const serial = (await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => ({ out: '' }))).out.trim();
       const same = typeof want === 'string' && !!serial && await sha256Hex(new TextEncoder().encode(serial)) === want.toLowerCase();
       if (typeof want === 'string' && serial && !same) throw new Error(t('image.restorePoint.otherDevice'));
+      this.set({ undo: { ...this.state.undo!, checking: true } }); // comparing whole files takes a few seconds
       await this.checkUndoDevice(p);
       const before = this.d.frame.imageFlow.inPlace?.beforeRestore;
       if (before && same) await before(bounded(p, this.d.frame), { onStep: this.log }).catch((e: Error) => this.log('', `undoing the app's changes: ${e.message}`));
       else if (before) this.log('', 'Kiln couldn\'t tell over adb that this is the device the restore point was made on, so it changed nothing over adb');
       await this.restart(p);
-      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', restarted: true, error: undefined } });
+      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', restarted: true, error: undefined, checking: undefined } });
     } catch (e) {
       void p?.close?.().catch(() => {});
-      if (e instanceof RestoreRefused) { this.log('Stopped', e.message); this.set({ connecting: false, undo: { ...this.state.undo!, refused: e.message } }); return; }
-      this.set({ connecting: false, connectError: e instanceof AdbAuthTimeout ? this.d.frame.words['fastboot.notLetIn'] : this.connectWords(e) });
+      if (e instanceof RestoreRefused) { this.log('Stopped', e.message); this.set({ connecting: false, undo: { ...this.state.undo!, refused: e.message, checking: undefined } }); return; }
+      this.set({ connecting: false, undo: { ...this.state.undo!, checking: undefined }, connectError: e instanceof AdbAuthTimeout ? this.d.frame.words['fastboot.notLetIn'] : this.connectWords(e) });
     }
   }
 
@@ -1726,6 +1728,7 @@ export class ImageSession {
     let fb: FastbootLike;
     try { fb = await req; } catch (e) { this.set({ connecting: false, connectError: this.connectWords(e, true) }); return; }
     const partition = this.restorePartition();
+    this.set({ undo: { ...this.state.undo!, checking: true } });
     try {
       // every check Kiln can make before the first write (restore.ts): nothing of the restore can be read back after it
       const bytes = await fb.partitionSize(partition);
@@ -1768,7 +1771,7 @@ export class ImageSession {
       // undoes. A retry writes everything again: the device may have started, or another computer installed on it, since
       this.undoWrote = { serial, digest };
       this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, ...(this.undoKey ? { restore: this.undoKey } : {}), ...(this.state.undo?.own ? { own: true } : {}) });
-      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0, notKept: notKept || undefined } });
+      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0, notKept: notKept || undefined, checking: undefined } });
       const parts = 1 + (wayBack?.partitions.length ?? 0);
       const write = async (what: string, n: number, blob: () => Blob, first: () => void) => {
         first();
@@ -1807,8 +1810,8 @@ export class ImageSession {
       // again); a write that finished rebooted, which let go already
       this.letGo(fb);
       this.log('Stopped', (e as Error).message);
-      if (e instanceof RestoreRefused) { this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', refused: e.message, error: undefined } }); return; }
-      this.set({ connecting: false, undo: { ...this.state.undo!, at: this.state.undo?.at === 'working' ? 'error' : 'fastboot', error: (e as Error).message } });
+      if (e instanceof RestoreRefused) { this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', refused: e.message, error: undefined, checking: undefined } }); return; }
+      this.set({ connecting: false, undo: { ...this.state.undo!, at: this.state.undo?.at === 'working' ? 'error' : 'fastboot', error: (e as Error).message, checking: undefined } });
     }
   }
 

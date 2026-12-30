@@ -673,6 +673,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
   const own = u.own && <Note tone="info" title={t('image.undo.own.title')}>{t('image.undo.own.body', { the: d.the })}</Note>;
+  const checking = u.checking && <p className="status work" role="status">{t('image.undo.row.check')}</p>;
   const notKept = u.notKept && <Note tone="turn">{t('image.undo.notKept')}</Note>;
   if (u.at === 'startup' || u.at === 'restart-error') {
     const failed = u.at === 'restart-error';
@@ -683,6 +684,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         {own}
         {notKept}
+        {checking}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot back={null} busy={s.connecting}>
           {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => { void f.undoFlash(); }}>{t('common.tryAgain')}</button>
@@ -729,7 +731,9 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         safe={cap(u.notKept ? t('image.undo.error.safeNotKept', { the: d.the }) : t('image.undo.error.safe', { the: d.the }))}
         fix={u.notKept ? t('image.undo.notKept') : t('image.undo.error.fix', { the: d.the })}
         details={<>{u.error && <pre className="raw">{u.error}</pre>}<pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
-        <Foot back={null}><button type="button" className="btn ember" onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button></Foot>
+        {checking}
+        {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
+        <Foot back={null} busy={s.connecting}><button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button></Foot>
       </Problem>
     );
   }
@@ -761,6 +765,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         </>}
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
+        {checking}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot busy={s.connecting}>
           <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.undoFlash()}>{t('image.undo.connectRestore')}</button>
@@ -776,7 +781,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {u.source && u.helped && <Note tone="info">{t('image.undo.file.helped', { the: d.the })}</Note>}
       {u.source === 'browser' && !u.own && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
       {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
-      {u.checking && <p className="status work" role="status">{t('image.undo.row.check')}</p>}
+      {checking}
       {!u.source && !u.checking && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs === 'later' && u.error ? tx(u.error) : u.needs ? t('image.undo.pick.first') : t('image.undo.pick.body')}</Note>}
       <div className="fields">
         <FilePick
@@ -787,7 +792,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         />
       </div>
       {u.error && u.needs !== 'later' && <Note tone="bad">{tx(u.error)}</Note>}
-      {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
+      {s.connecting && !u.checking && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
       <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>
       <Foot back={{ run: () => f.backToChoice() }} busy={s.connecting}>
