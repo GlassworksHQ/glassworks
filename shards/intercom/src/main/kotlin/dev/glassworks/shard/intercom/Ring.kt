@@ -26,7 +26,8 @@ interface RingSound {
  * Android rings on a stream of its own, which nothing in Glassworks moves and which stops well short of full on some
  * panels. So once the owner sets a level, that stream goes to full while it rings ([raised], and back after) and the level
  * is the playback gain, as a call's is ([CallVolume]). Until then the ring is as loud as Android has it, and the setting
- * shows that. Android's Do not disturb refuses the raise, or mutes the ring, either way.
+ * shows that. While Android is silenced (its silent or vibrate mode, or Do not disturb) the stream stays, and so does the
+ * silence.
  */
 class RingSettings(
     private val prefs: SharedPreferences,
@@ -56,23 +57,27 @@ class RingSettings(
         get() = when (val c = choice) {
             PANEL -> null
             OWN -> own.file?.path
-            else -> tones.firstOrNull { TITLE + it.title == c }?.uri
+            // Not read yet, or that failed: read now. Called as a call rings, off the main thread.
+            else -> uri(c) ?: load().let { uri(c) }
         }
+
+    private fun uri(choice: String) = tones.firstOrNull { TITLE + it.title == choice }?.uri
 
     override fun begin(): Float {
         val l = level ?: return 1f
-        // Nothing to hear at 0, so the stream stays: at 0 Android can take a change for a change of Do not disturb.
-        if (l > 0f) raised.raise()
+        // Nothing to hear at 0, and an Android ring at 0 is somebody's silence: the stream stays.
+        if (l > 0f && stream.index > 0) raised.raise()
         return CallVolume.gain(l)
     }
 
     override fun end() = raised.restore()
 
-    /** Android's own ring level, in the setting's steps. */
-    private fun androidPercent(): Float {
-        val max = stream.max
-        if (max <= 0) return FULL
-        return (Math.round(stream.index * FULL / max / STEP) * STEP).coerceIn(0f, FULL)
+    /**
+     * Android's own ring level, in the setting's steps: the setting's default. Read once, as the shard starts: a default
+     * that moved would change the setting's entity, and a changed entity makes Home Assistant connect again.
+     */
+    private val androidPercent: Float = stream.max.let { max ->
+        if (max <= 0) FULL else (Math.round(raised.own * FULL / max / STEP) * STEP).coerceIn(0f, FULL)
     }
 
     fun settings(): List<Setting> {
@@ -85,7 +90,7 @@ class RingSettings(
             titles.map { Setting.Option(TITLE + it, it.replace('_', ' ')) }
         return listOf(
             Setting.Note(w("intercom.ring.note")),
-            Setting.Number(VOLUME, w("intercom.ring.volume"), "", 0f, FULL, STEP, "%", androidPercent(), SettingEntity.DISABLED_BY_DEFAULT),
+            Setting.Number(VOLUME, w("intercom.ring.volume"), "", 0f, FULL, STEP, "%", androidPercent, SettingEntity.DISABLED_BY_DEFAULT),
             Setting.Choice(TONE, w("intercom.ringtone.title"), "", options, PANEL, SettingEntity.NONE),
             Setting.ShownWhen(TONE, listOf(OWN), listOf(
                 Setting.Text(OwnSound.ADDRESS, w("intercom.ringtone.address"), w("intercom.ringtone.address_detail"), "", SettingEntity.NONE),

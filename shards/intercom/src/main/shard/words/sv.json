@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Panelens ringsignal",
   "intercom.ringtone.own": "Ditt eget ljud",
   "intercom.ringtone.address": "Din egen ringsignal",
-  "intercom.ringtone.address_detail": "Adressen till en MP3-, OGG-, WAV- eller FLAC-fil, till exempel http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "Adressen till en MP3-, OGG-, WAV- eller FLAC-fil, till exempel http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "Inget ljud än. Panelens ringsignal spelas.",
   "intercom.ringtone.downloading": "Laddar ner ljudet…",
   "intercom.ringtone.ready": "Ditt ljud finns på panelen. Det upprepas så länge samtalet ringer.",

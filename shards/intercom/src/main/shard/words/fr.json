@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Sonnerie du panneau",
   "intercom.ringtone.own": "Ton propre son",
   "intercom.ringtone.address": "Ta propre sonnerie",
-  "intercom.ringtone.address_detail": "L’adresse d’un fichier MP3, OGG, WAV ou FLAC, par exemple http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "L’adresse d’un fichier MP3, OGG, WAV ou FLAC, par exemple http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "Pas encore de son. La sonnerie du panneau est utilisée.",
   "intercom.ringtone.downloading": "Téléchargement du son…",
   "intercom.ringtone.ready": "Ton son est sur le panneau. Il se répète tant que l’appel sonne.",

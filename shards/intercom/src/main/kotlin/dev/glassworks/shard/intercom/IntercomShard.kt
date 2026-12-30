@@ -182,6 +182,7 @@ class IntercomShard(
                 bindAgain = 0
                 bind()
                 retry.addresses(ips)
+                ringSettings.own.resume()
                 panels?.let { p ->
                     p.addresses(ips)
                     publish(p)
@@ -408,6 +409,7 @@ class IntercomShard(
             is ShardEvent.SettingChanged -> when (event.key) {
                 SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
                 ACTION_CALLER -> shard.entitiesChanged()
+                RingSettings.TONE -> calls?.ringtoneChanged()
                 RingSettings.VOLUME -> post { ringer?.volume() }
                 OwnSound.ADDRESS -> post { ringSettings.own.set() }
                 Panels.ADD -> post(::addPanel)

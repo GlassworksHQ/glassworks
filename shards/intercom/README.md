@@ -207,10 +207,11 @@ Under **Settings › Intercom** (or on the panel's Manage page):
 
 For **Your own sound**, type the address of an MP3, OGG, WAV or FLAC file, up to 10 MB. The panel downloads it once and
 keeps it, so it rings without the network too. To serve one from Home Assistant, put it in the `www` folder of your
-configuration: `www/ring.mp3` is then at `http://homeassistant.local:8123/local/ring.mp3`. Anyone on your network can open files
+configuration: `www/ring.mp3` is then at `http://192.0.2.10:8123/local/ring.mp3`, with Home Assistant's own IP address
+(panels before Android 12 can't use `homeassistant.local` here). Anyone on your network can open files
 in that folder.
 
-Android's Do not disturb can still silence the ring, at any volume.
+Android's Do not disturb, silent mode and vibrate mode still silence the ring, at any volume.
 
 ## Good to know
 

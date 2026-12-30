@@ -599,6 +599,9 @@ class Calls(
         later(TRY_MS) { post { if (trying == mine && tryOver()) speaker.release() } }
     }
 
+    /** Another ringtone was chosen: a ring being tried out plays it. A call's ring stays as it is. */
+    fun ringtoneChanged() = post { if (trying != 0) ringer.start() }
+
     /** Stops a ring being tried out, and says whether there was one. The speaker is still held: the caller's to let go. */
     private fun tryOver(): Boolean {
         if (trying == 0) return false

@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Toque do painel",
   "intercom.ringtone.own": "Seu próprio som",
   "intercom.ringtone.address": "Seu próprio toque",
-  "intercom.ringtone.address_detail": "O endereço de um arquivo MP3, OGG, WAV ou FLAC, como http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "O endereço de um arquivo MP3, OGG, WAV ou FLAC, como http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "Ainda não há som. O toque do painel é usado.",
   "intercom.ringtone.downloading": "Baixando o som…",
   "intercom.ringtone.ready": "Seu som está no painel. Ele se repete enquanto a chamada toca.",

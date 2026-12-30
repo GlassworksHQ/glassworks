@@ -22,6 +22,9 @@ class CallStream(
     interface Stream {
         val max: Int
         var index: Int
+
+        /** Whether it may move now. The ring's may not while Android is silenced: that would switch the silence off. */
+        val movable: Boolean get() = true
     }
 
     /** Where the level to come back to is kept, on disk, written before the stream moves. */
@@ -32,15 +35,19 @@ class CallStream(
 
     fun raise() {
         val max = stream.max
-        if (max <= 0) return
+        if (max <= 0 || !stream.movable) return
         if (store.raisedFrom < 0) store.raisedFrom = stream.index
         if (stream.index != max) stream.index = max
         log("$name at $max of $max (was ${store.raisedFrom})")
     }
 
+    /** The person's own level: the one to come back to while it's raised, or a crash left it so. */
+    val own: Int get() = store.raisedFrom.let { if (it < 0) stream.index else it }
+
     fun restore() {
         val was = store.raisedFrom
-        if (was < 0) return
+        // Silenced since the raise: the mark stays, for the next restore.
+        if (was < 0 || !stream.movable) return
         stream.index = was
         store.raisedFrom = -1
         log("$name back at $was")

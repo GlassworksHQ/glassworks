@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Klingelton des Panels",
   "intercom.ringtone.own": "Eigener Ton",
   "intercom.ringtone.address": "Eigener Klingelton",
-  "intercom.ringtone.address_detail": "Die Adresse einer MP3-, OGG-, WAV- oder FLAC-Datei, zum Beispiel http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "Die Adresse einer MP3-, OGG-, WAV- oder FLAC-Datei, zum Beispiel http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "Noch kein Ton. Der Klingelton des Panels wird gespielt.",
   "intercom.ringtone.downloading": "Ton wird heruntergeladen…",
   "intercom.ringtone.ready": "Dein Ton ist auf dem Panel. Er wiederholt sich, solange es klingelt.",

@@ -71,8 +71,16 @@ class OwnSound(
         if (next != null) Thread({ run(next) }, "intercom-ringtone").apply { isDaemon = true }.start()
     }
 
-    /** At the start: an address whose download never finished (the panel restarted) is tried again. */
+    /**
+     * At the start, and when the network changes: an address whose download never finished (the panel restarted, or its
+     * Wi-Fi wasn't up yet) is tried again.
+     */
     fun resume() {
+        synchronized(lock) {
+            if (running != null || (problem != null && problem != DOWNLOAD)) return
+            // What a power cut left of a download.
+            folder.listFiles { f -> f.name.startsWith("ringtone.") && f.name.endsWith(".part") }?.forEach { it.delete() }
+        }
         val address = prefs.getString(ADDRESS, "").orEmpty().trim()
         if (address.isNotEmpty() && (file == null || address != prefs.getString(KEPT, null))) set()
     }
@@ -130,13 +138,13 @@ class OwnSound(
             c.connectTimeout = CONNECT_MS
             c.readTimeout = READ_MS
             t.on(c)
-            if (c.responseCode != HttpURLConnection.HTTP_OK) throw Failed("download")
+            if (c.responseCode != HttpURLConnection.HTTP_OK) throw Failed(DOWNLOAD)
             c.inputStream.use { from -> copy(t, from, part) }
         } catch (e: Failed) {
             throw e
         } catch (e: Exception) {
             log("downloading the owner's ringtone failed: ${e.javaClass.simpleName}")
-            throw Failed("download")
+            throw Failed(DOWNLOAD)
         } finally {
             c?.let { runCatching { it.disconnect() } }
         }
@@ -153,7 +161,7 @@ class OwnSound(
                 if (n < 0) break
                 size += n
                 if (size > MAX_BYTES) throw Failed("too_large")
-                if (t.stopped || System.nanoTime() > until) throw Failed("download")
+                if (t.stopped || System.nanoTime() > until) throw Failed(DOWNLOAD)
                 try { out.write(buffer, 0, n) } catch (e: IOException) { throw Failed("storage") }
             }
             // On the disk before its address is saved: a power cut mustn't leave half a sound as the ringtone.
@@ -167,6 +175,8 @@ class OwnSound(
         /** The address [file] came from. */
         const val KEPT = "ringtone_kept"
         const val MAX_BYTES = 10_000_000L
+        /** The one problem another try can solve. */
+        private const val DOWNLOAD = "download"
         private const val CONNECT_MS = 10_000
         private const val READ_MS = 15_000
         private const val WHOLE_MS = 120_000L

@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Panel's ringtone",
   "intercom.ringtone.own": "Your own sound",
   "intercom.ringtone.address": "Your own ringtone",
-  "intercom.ringtone.address_detail": "The address of an MP3, OGG, WAV or FLAC file, like http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "The address of an MP3, OGG, WAV or FLAC file, like http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "No sound yet. The panel's ringtone plays.",
   "intercom.ringtone.downloading": "Downloading the sound…",
   "intercom.ringtone.ready": "Your sound is on the panel. It repeats while a call rings.",

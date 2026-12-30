@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
+import android.util.Log
 import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -155,7 +156,7 @@ class SystemRinger(private val context: Context, private val sound: RingSound) :
                     RingSettings.Tone(c.getString(RingtoneManager.TITLE_COLUMN_INDEX).orEmpty(), uri)
                 }
             }
-        }.getOrDefault(emptyList())
+        }.onFailure { Log.w("Glassworks.Intercom", "couldn't read the panel's ringtones", it) }.getOrDefault(emptyList())
 
         /** Whether Android can play [file]. Blocks. */
         fun plays(file: File): Boolean {
@@ -176,6 +177,9 @@ class AndroidStream(context: Context, private val type: Int) : CallStream.Stream
     override var index: Int
         get() = runCatching { audio?.getStreamVolume(type) ?: 0 }.getOrDefault(0)
         set(v) { runCatching { audio?.setStreamVolume(type, v, 0) } }
+    // Silent and vibrate are STREAM_RING at 0. Moving it then switches the ringer back on, or Android refuses.
+    override val movable: Boolean
+        get() = type != AudioManager.STREAM_RING || runCatching { audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL }.getOrDefault(false)
 }
 
 /** [CallStream.Store] in the shard's prefs, committed before the stream moves so a crash right after still finds it. */

@@ -125,6 +125,13 @@ class OwnSoundTest {
         assertEquals("once", 1, asked.size)
         File(context.files, "ringtone").delete()
         assertNull(sound.file)
+        // The panel starts before its Wi-Fi, with a piece of a download a power cut left: the network's next change does it.
+        File(context.files, "ringtone.1.part").writeText("half")
+        answer = { throw IOException("no network") }
+        sound.resume()
+        assertEquals("intercom.ringtone.failed(why=intercom.ringtone.problem.download(size=10))", settled())
+        onlyFiles()
+        answer = { ByteArrayInputStream("one".toByteArray()) }
         sound.resume()
         settled()
         assertNotNull(sound.file)

@@ -149,6 +149,21 @@ class CallsTest {
         assertEquals(listOf("ringer off", "release speaker"), log)
     }
 
+    @Test fun `another ringtone chosen while the ring is tried out plays at once, and never touches a call's`() {
+        calls.ringtoneChanged()
+        settle()
+        assertEquals(emptyList<String>(), log)
+        calls.tryRing()
+        calls.ringtoneChanged()
+        settle()
+        assertEquals(listOf("take speaker", "ring", "ring"), log)
+        sip.send(SipEvent.Incoming("a", "sip:door@192.0.2.10", null))
+        log.clear()
+        calls.ringtoneChanged()
+        settle()
+        assertEquals(emptyList<String>(), log)
+    }
+
     @Test fun `a call that comes while the ring is tried out keeps ringing, with the speaker`() {
         calls.tryRing()
         settle()

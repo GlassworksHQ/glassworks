@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Dzwonek panelu",
   "intercom.ringtone.own": "Własny dźwięk",
   "intercom.ringtone.address": "Własny dzwonek",
-  "intercom.ringtone.address_detail": "Adres pliku MP3, OGG, WAV lub FLAC, na przykład http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "Adres pliku MP3, OGG, WAV lub FLAC, na przykład http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "Nie ma jeszcze dźwięku. Gra dzwonek panelu.",
   "intercom.ringtone.downloading": "Pobieranie dźwięku…",
   "intercom.ringtone.ready": "Twój dźwięk jest na panelu. Powtarza się, dopóki dzwoni połączenie.",

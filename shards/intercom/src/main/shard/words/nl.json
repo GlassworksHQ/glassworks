@@ -98,7 +98,7 @@
   "intercom.ringtone.panel": "Beltoon van het paneel",
   "intercom.ringtone.own": "Je eigen geluid",
   "intercom.ringtone.address": "Je eigen beltoon",
-  "intercom.ringtone.address_detail": "Het adres van een MP3-, OGG-, WAV- of FLAC-bestand, zoals http://homeassistant.local:8123/local/ring.mp3.",
+  "intercom.ringtone.address_detail": "Het adres van een MP3-, OGG-, WAV- of FLAC-bestand, zoals http://192.0.2.10:8123/local/ring.mp3.",
   "intercom.ringtone.none": "Nog geen geluid. De beltoon van het paneel klinkt.",
   "intercom.ringtone.downloading": "Geluid downloaden…",
   "intercom.ringtone.ready": "Je geluid staat op het paneel. Het herhaalt zich zolang een oproep overgaat.",
