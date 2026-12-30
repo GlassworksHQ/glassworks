@@ -15,7 +15,7 @@ class CallStream(
     private val stream: Stream,
     private val store: Store,
     /** Which stream, in the log: the ring's goes up and back the same way ([RingSettings]). */
-    private val name: String = "call stream",
+    private val name: String = "call",
     private val log: (String) -> Unit = {},
 ) {
     /** The stream's volume, in Android's steps. */
@@ -38,7 +38,7 @@ class CallStream(
         if (max <= 0 || !stream.movable) return
         if (store.raisedFrom < 0) store.raisedFrom = stream.index
         if (stream.index != max) stream.index = max
-        log("$name at $max of $max (was ${store.raisedFrom})")
+        log("$name stream at $max of $max (was ${store.raisedFrom})")
     }
 
     /** The person's own level: the one to come back to while it's raised, or a crash left it so. */
@@ -50,6 +50,6 @@ class CallStream(
         if (was < 0 || !stream.movable) return
         stream.index = was
         store.raisedFrom = -1
-        log("$name back at $was")
+        log("$name stream back at $was")
     }
 }

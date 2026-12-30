@@ -79,7 +79,7 @@ class OwnSound(
         synchronized(lock) {
             if (running != null || (problem != null && problem != DOWNLOAD)) return
             // What a power cut left of a download.
-            folder.listFiles { f -> f.name.startsWith("ringtone.") && f.name.endsWith(".part") }?.forEach { it.delete() }
+            folder.listFiles { f -> f.name.startsWith(PART_START) && f.name.endsWith(PART_END) }?.forEach { it.delete() }
         }
         val address = prefs.getString(ADDRESS, "").orEmpty().trim()
         if (address.isNotEmpty() && (file == null || address != prefs.getString(KEPT, null))) set()
@@ -100,7 +100,7 @@ class OwnSound(
     }
 
     private fun run(t: Try) {
-        val part = File(folder, "ringtone.${System.nanoTime()}.part")
+        val part = File(folder, PART_START + System.nanoTime() + PART_END)
         val why = try {
             folder.mkdirs()
             download(t, part)
@@ -170,6 +170,10 @@ class OwnSound(
     }
 
     companion object {
+        /** A download on its way: its file's name, with a number of its own in the middle. */
+        const val PART_START = "ringtone."
+        const val PART_END = ".part"
+
         /** The address as the owner typed it: a setting. */
         const val ADDRESS = "ringtone_address"
         /** The address [file] came from. */

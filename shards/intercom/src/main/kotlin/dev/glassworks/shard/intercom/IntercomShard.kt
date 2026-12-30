@@ -603,7 +603,7 @@ class IntercomShard(
             val stream = AndroidStream(c.appContext, AudioManager.STREAM_RING)
             return RingSettings(
                 c.prefs, { c.words }, stream,
-                CallStream(stream, PrefsCallStreamStore(c.prefs, PrefsCallStreamStore.RING), "ring stream") { Log.i(TAG, it) },
+                CallStream(stream, PrefsCallStreamStore(c.prefs, PrefsCallStreamStore.RING), "ring") { Log.i(TAG, it) },
                 OwnSound(c.prefs, c.files, changed, SystemRinger::plays, log = { Log.i(TAG, it) }),
             ) { SystemRinger.ringtones(c.appContext) }
         }
