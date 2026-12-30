@@ -1102,16 +1102,37 @@ def _calendar(c, m):
     _sub(c, m, {"events": out})
 
 
+class _MissingEntity(ValueError):
+    """A condition Core can't evaluate. Negating it mustn't make it true."""
+
+
+def _condition_group(kind, items, check):
+    """As helpers/condition/conditions.py: a decisive sibling wins, otherwise propagate the error."""
+    missing = None
+    for item in items:
+        try:
+            result = check(item)
+        except _MissingEntity as error:
+            missing = error
+            continue
+        if kind == "and" and not result:
+            return False
+        if kind in ("or", "not") and result:
+            return kind == "or"
+    if missing:
+        raise missing
+    return kind != "or"
+
+
 def check_condition(cond, sts=None):
-    """HA's condition check (helpers/condition.py): state, numeric_state, template, and, or, not. On the states given
+    """HA's condition check (helpers/condition): state, numeric_state, template, and, or, not. On the states given
     (the served ones, after a transition), else the fixture's."""
     sts = states() if sts is None else sts
     if isinstance(cond, list):
-        return all(check_condition(c, sts) for c in cond)
+        cond = {"condition": "and", "conditions": cond}
     kind = cond.get("condition")
     if kind in ("and", "or", "not"):
-        results = [check_condition(c, sts) for c in cond.get("conditions") or []]
-        return all(results) if kind == "and" else any(results) if kind == "or" else not any(results)
+        return _condition_group(kind, cond.get("conditions") or [], lambda c: check_condition(c, sts))
     if kind == "template":
         return render_template(cond.get("value_template", "")) in (True, "True", "true")
     ids = cond.get("entity_id")
@@ -1120,7 +1141,7 @@ def check_condition(cond, sts=None):
     def one(eid):
         st = sts.get(eid)
         if st is None:
-            return False
+            raise _MissingEntity(f"{kind}: unknown entity {eid}")
         value = st["attributes"].get(cond["attribute"]) if cond.get("attribute") else st["state"]
         if kind == "state":
             want = cond.get("state")
@@ -1133,7 +1154,10 @@ def check_condition(cond, sts=None):
             above, below = cond.get("above"), cond.get("below")
             return (above is None or v > float(above)) and (below is None or v < float(below))
         raise ValueError(f"condition {kind} isn't in the fake")
-    return (all if cond.get("match", "all") == "all" else any)(one(e) for e in ids)
+    if kind == "state" and cond.get("match") == "any":
+        # Core's state_from_config checks every entity for errors even after a match.
+        return any([one(e) for e in ids])
+    return _condition_group("and", ids, one)
 
 
 def _served(c):

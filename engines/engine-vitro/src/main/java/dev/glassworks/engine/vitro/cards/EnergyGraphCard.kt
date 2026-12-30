@@ -90,7 +90,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
              * 2027.1 HA doesn't read `resource`.
              */
             fun metered(config: CardConfig, haConfig: JSONObject, own: Kind?): Kind =
-                METERED[config.raw.opt("resource") as? String].takeIf { own == null || HaRelease.hasReported(HaChange.ENERGY_RESOURCES, haConfig) } ?: own ?: GAS
+                METERED[config.raw.opt("resource") as? String].takeIf { own == null || HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig) } ?: own ?: GAS
         }
     }
 
@@ -368,7 +368,10 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         if (kind == Kind.DEVICES) message.visibility = View.GONE
     }
 
-    private fun watts(id: String): Double? = ctx.store[id]?.let { EnergyPowerGraph.watts(it.state, it.attributes["unit_of_measurement"] as? String) }
+    private val january = HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())
+    private fun watts(id: String): Double? = ctx.store[id]?.let {
+        EnergyPowerGraph.watts(it.state, it.attributes["unit_of_measurement"] as? String, january)
+    }
 
     private fun showLegend() {
         val g = graph ?: return

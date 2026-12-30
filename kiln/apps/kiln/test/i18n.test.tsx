@@ -301,6 +301,11 @@ describe('text made outside React', () => {
     expect(screen.getByTestId('shown').textContent).toBe('Auf dem Panel erledigen');
   });
 
+  it('the radio instructions leave a place to fill in when the panel has no address', () => {
+    expect(JSON.stringify(radioPlan('zigbee_tcp', undefined, '', ''))).toContain('socket://PANEL_IP:6638');
+    expect(JSON.stringify(radioPlan('zigbee_tcp', '192.0.2.10', '', ''))).toContain('socket://192.0.2.10:6638');
+  });
+
   it('carries a radio plan whole into another language', () => {
     const plan = radioPlan('zigbee_tcp', '192.0.2.10', 'http://homeassistant.local:8123', '')!;
     expect(plan.steps[0]!.title).toBe('First, add the panel to Home Assistant');

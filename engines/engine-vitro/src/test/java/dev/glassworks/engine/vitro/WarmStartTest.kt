@@ -1283,7 +1283,7 @@ class WarmStartTest {
     fun aViewIsSentToHomeAssistantByTheReleaseThatAnswersNotTheKeptOne() {
         for ((kept, now) in listOf("2026.12.4" to "2027.1.0", "2027.1.0" to "2026.12.4")) for (late in listOf(false, true)) {
             server.dashboardConfig = JSONObject("""{"views":[{"title":"Living","path":"living","cards":[{"type":"markdown","content":"Hi"}]},
-                {"title":"Heat","path":"heat","cards":[{"type":"heat-sankey"}]}]}""")
+                {"title":"Heat","path":"heat","cards":[{"type":"heat-devices-graph"}]}]}""")
             release(kept)
             dashboardUrl = "$base/wall-test/living"
             firstStart()

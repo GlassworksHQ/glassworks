@@ -85,6 +85,65 @@ internal class HaStateControlToggle(
     private val domain = entityId.substringBefore('.')
     // ha-state-control-toggle._callService routes group commands through homeassistant.
     private val serviceDomain = if (domain == "group") "homeassistant" else domain
+    private val cover = domain == "cover"
+    private val onState = if (cover) "open" else "on"
+    private val offState = if (cover) "closed" else "off"
+
+    // ha-state-control-cover-toggle keeps the switch up while moving in either direction.
+    private fun checked(state: EntityState?) = state?.state == onState ||
+        cover && (state?.state == "opening" || state?.state == "closing")
+
+    /**
+     * ha-control-switch flips itself before HA answers, and a cover's reported position stays "on" all the way down.
+     * So the asked position shows, and the next tap flips that, until what HA reports changes sides.
+     */
+    private var asked: Boolean? = null
+    private var reported: Boolean? = null
+    private var askedCount = 0
+
+    /** The cover was seen moving the way that was asked. From then on, any other way or end is its own. */
+    private var askedMoves = false
+
+    /** What the cover did when a later tap turned a request around: left from the request before, so no answer yet. */
+    private var leftover: EntityState? = null
+
+    private fun shown(state: EntityState?) = asked ?: checked(state)
+
+    private fun askCover(on: Boolean) {
+        leftover = if (asked != null) ctx.store[entityId] else null
+        askedMoves = false
+        asked = on
+        val count = ++askedCount
+        bind(ctx.store[entityId])
+        ctx.callServiceThen("cover", if (on) "open_cover" else "close_cover", JSONObject().put("entity_id", entityId), null) { ok ->
+            // HA leaves a refused switch where it was put. Ours goes back, unless a later tap asked again.
+            if (!ok && count == askedCount && !host.isDismissed) {
+                asked = null
+                bind(ctx.store[entityId])
+            }
+        }
+    }
+
+    /**
+     * A garage door that hits something opens again by itself, and `closing`, `opening` and `open` are all "on". HA's
+     * switch then keeps saying closed. A state from before the asked movement can still arrive late and changes nothing.
+     */
+    private fun followAsked(state: EntityState?) {
+        val on = asked ?: return
+        if (state === leftover) return
+        when (state?.state) {
+            if (on) "opening" else "closing" -> askedMoves = true
+            if (on) onState else offState -> Unit
+            else -> if (askedMoves) asked = null
+        }
+    }
+
+    private fun send(on: Boolean) {
+        val service = if (cover) {
+            if (on) "open_cover" else "close_cover"
+        } else if (on) "turn_on" else "turn_off"
+        ctx.callService(serviceDomain, service, JSONObject().put("entity_id", entityId), null)
+    }
     private val toggle = HaControlSwitchView(ctx, iconOn, iconOff)
     private val turnOn = command(true)
     private val turnOff = command(false)
@@ -96,11 +155,11 @@ internal class HaStateControlToggle(
         addView(toggle)
         addView(turnOn)
         addView(turnOff)
-        VitroAccess.role(toggle, A11yRole.SWITCH) { ctx.store[entityId]?.state == "on" }
+        VitroAccess.role(toggle, A11yRole.SWITCH) { shown(ctx.store[entityId]) }
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
             if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !isExplicitToggle(state)) {
-                host.optimisticToggle(entityId, serviceDomain, on)
+                if (cover) askCover(on) else host.optimisticToggle(entityId, serviceDomain, on)
             }
         }
         installControlSwitchKeys(
@@ -108,14 +167,14 @@ internal class HaStateControlToggle(
             vertical = true,
             reversed = true,
             arrows = true,
-            isChecked = { ctx.store[entityId]?.state == "on" },
+            isChecked = { shown(ctx.store[entityId]) },
         ) { on -> toggle.onToggle?.invoke(on) }
         cancelSwitchGesture = installControlSwitchGestures(
             toggle,
             ctx.dp,
             vertical = true,
             reversed = true,
-            tapToken = { ctx.store[entityId]?.state == "on" },
+            tapToken = { shown(ctx.store[entityId]) },
         ) { on ->
             toggle.onToggle?.invoke(on)
         }
@@ -155,12 +214,13 @@ internal class HaStateControlToggle(
     }
 
     private fun command(on: Boolean): HaControlButton {
-        val label = HaText.ui(if (on) "ui.card.common.turn_on" else "ui.card.common.turn_off")
+        val label = if (cover) HaText.ui(if (on) "ui.card.cover.open_cover" else "ui.card.cover.close_cover")
+            else HaText.ui(if (on) "ui.card.common.turn_on" else "ui.card.common.turn_off")
         return HaControlButton(ctx, if (on) iconOn else iconOff, label, 36f, 24f).apply {
             setOnGuardedClick {
                 val state = ctx.store[entityId] ?: return@setOnGuardedClick
                 if (!isShown || host.isDismissed || state.state == "unavailable" || !isExplicitToggle(state)) return@setOnGuardedClick
-                ctx.callService(serviceDomain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
+                send(on)
             }
         }
     }
@@ -169,15 +229,20 @@ internal class HaStateControlToggle(
         val pair = state != null && isExplicitToggle(state)
         val enabled = state != null && state.state != "unavailable"
         if (!enabled || pair) cancelSwitchGesture()
+        val isOn = checked(state)
+        if (isOn != reported || !enabled || pair) asked = null
+        reported = isOn
+        followAsked(state)
         toggle.visibility = if (pair) GONE else VISIBLE
         turnOn.visibility = if (pair) VISIBLE else GONE
         turnOff.visibility = turnOn.visibility
-        val on = state?.let { HaStateColor.of(ctx, it, "on") } ?: ctx.theme.activeColor(domain)
-        val off = state?.let { HaStateColor.of(ctx, it, "off") } ?: disabledColor(ctx)
-        toggle.bind(state?.state == "on", on, off, enabled)
+        val on = state?.let { HaStateColor.of(ctx, it, onState) } ?: ctx.theme.activeColor(domain)
+        val off = state?.let { HaStateColor.of(ctx, it, offState) } ?: disabledColor(ctx)
+        if (cover) toggle.contentDescription = if (shown(state)) turnOff.contentDescription else turnOn.contentDescription
+        toggle.bind(shown(state), on, off, enabled)
         turnOn.isEnabled = enabled
         turnOff.isEnabled = enabled
-        turnOn.setActiveColor(on.takeIf { state?.state == "on" })
-        turnOff.setActiveColor(off.takeIf { state?.state == "off" })
+        turnOn.setActiveColor(on.takeIf { isOn })
+        turnOff.setActiveColor(off.takeIf { state?.state == offState })
     }
 }

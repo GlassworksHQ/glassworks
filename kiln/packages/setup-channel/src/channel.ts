@@ -71,7 +71,7 @@ export const DEFAULT_DASHBOARD = 'Default';
 export interface ShardCard { id: string; name: string; description: string; uses: string[] }
 
 export interface SetupState {
-  /** Panel's Wi-Fi IPv4 address, if connected. */
+  /** The panel's IPv4 address on its network. Absent when it's offline, and when the network gave it IPv6 alone ([online]). */
   ip?: string;
   /** The panel is on a network (Wi-Fi or Ethernet). Absent from apps before the setup hotspot (#197). */
   online?: boolean;
@@ -96,7 +96,7 @@ export interface SetupState {
     /** Address the app uses now (empty until set). */
     url?: string;
     signedIn: boolean;
-    /** The panel's sign-in page (`http://<ip>:8099/signin`): the same link as its QR code. */
+    /** The panel's sign-in page (`http://<ip>:8099/signin`): the same link as its QR code. Absent without an `ip`. */
     signinUrl?: string;
     /** Selectable Lovelace dashboards (`Default`, then named dashboards), once signed in and custom dashboards exist. */
     dashboards?: string[];

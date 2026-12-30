@@ -82,6 +82,8 @@ class DashboardOverlayTest {
         }
         assertEquals(1, closed)
         assertFalse(RemoteBanner.build(activity, "Alex", null, watches = true).words().any { it.isClickable })
+        assertFalse(AdbRequestBanner.build(activity, "alex@laptop", null).words().any { it.isClickable })
+        assertTrue(AdbRequestBanner.build(activity, "alex@laptop", {}).words().any { it.isClickable })
         val identify = IdentifyOverlay.build(activity, "Kitchen", "") { closed++ }
         dashboard.addView(identify)
         shadowOf(Looper.getMainLooper()).idle()
@@ -162,6 +164,59 @@ class DashboardOverlayTest {
         }
     }
 
+    @Test fun adbRequestBannerShowsDismissesAndAutoHides() {
+        val named = AdbKey.parse(TestAdbKeys.line(1, "alex@laptop"))!!
+        val unnamed = AdbKey.parse(TestAdbKeys.line(2, ""))!!
+        assertTrue(AdbRequestBanner.message(named.name).contains("alex@laptop"))
+        assertTrue(AdbRequestBanner.message(named.name).contains("Manage → Security"))
+        assertFalse(AdbRequestBanner.message(unnamed.name).contains("from"))
+        assertTrue(AdbRequestBanner.message(unnamed.name).contains("Manage → Security"))
+
+        fun banners() = WindowInspector.getGlobalWindowViews().filter { root ->
+            root.words().any { it.text.toString().contains("Manage → Security") }
+        }
+
+        // Without overlay permission it is a safe no-op.
+        ShadowSettings.setCanDrawOverlays(false)
+        val banner = AdbRequestBanner(activity.applicationContext, touch = true, autoHideMs = 5_000L)
+        banner.show(named)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(banners().isEmpty())
+
+        ShadowSettings.setCanDrawOverlays(true)
+        try {
+            banner.show(named)
+            shadowOf(Looper.getMainLooper()).idle()
+            val shownView = banners().single()
+            val lp = shownView.layoutParams as LayoutParams
+            assertTrue(lp.flags and LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+            assertTrue(lp.flags and LayoutParams.FLAG_NOT_TOUCH_MODAL != 0)
+            assertEquals(0, lp.flags and LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // Dismiss button removes the banner softly.
+            shownView.words().single { it.isClickable }.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            assertTrue(banners().isEmpty())
+
+            // Auto-hide removes an unapproved banner after autoHideMs.
+            banner.show(unnamed)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, banners().size)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5_300))
+            assertTrue(banners().isEmpty())
+
+            // Explicit clear (e.g. approved in Manage → Security) hides it immediately.
+            banner.show(named)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, banners().size)
+            banner.show(null)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            assertTrue(banners().isEmpty())
+        } finally {
+            banner.show(null)
+            ShadowSettings.setCanDrawOverlays(false)
+        }
+    }
+
     @Test fun everyWordAndButtonReadsOnItsActualGlass() {
         val prefs = KioskPrefs(activity)
         val custom = Themes.Palette(0xff888888.toInt(), 0xff666666.toInt(), 0xff777777.toInt())
@@ -172,7 +227,8 @@ class DashboardOverlayTest {
             val code = CodeOverlay.build(activity, shown, {})
             val identify = IdentifyOverlay.build(activity, "Kitchen", "192.0.2.41") {}
             val banner = RemoteBanner.build(activity, "Alex", {})
-            for (root in listOf(code, identify, banner)) {
+            val adbBanner = AdbRequestBanner.build(activity, "alex@laptop", {})
+            for (root in listOf(code, identify, banner, adbBanner)) {
                 val glass = (root.getChildAt(root.childCount - 1).background as GradientDrawable).color!!.defaultColor
                 assertEquals(look.glass, glass)
                 assertEquals(255, Color.alpha(glass))

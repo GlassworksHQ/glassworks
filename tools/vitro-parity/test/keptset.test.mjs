@@ -61,13 +61,15 @@ test('a pull request that changes the key hears when it may merge', () => {
   for (const state of ['kept', 'own']) assert.match(mergeRule([DEVICE], state), anyTime);
   // Nothing to prove, or what the pictures are drawn from: the window, whatever else it changes.
   assert.match(mergeRule([DEVICE], 'none'), window);
+  assert.match(mergeRule([DEVICE], 'unread'), window);
+  assert.doesNotMatch(mergeRule([DEVICE], 'unread'), /no stored pictures/, 'not known is not none');
   for (const state of ['prove', 'none']) {
     const says = mergeRule([DEVICE, 'tools/vitro-parity/oracle-patches/1.json'], state);
     assert.match(says, window);
     assert.match(says, /drawn from \(1\.json\)/);
     assert.doesNotMatch(says, anyTime);
   }
-  for (const state of ['prove', 'kept', 'none']) assert.doesNotMatch(mergeRule([DEVICE], state), /[\r\n]/, 'one line: it is a job output');
+  for (const state of ['prove', 'kept', 'none', 'unread']) assert.doesNotMatch(mergeRule([DEVICE], state), /[\r\n]/, 'one line: it is a job output');
 });
 
 test('the sample is the same all day, another the next, and every screen gets its turn', () => {

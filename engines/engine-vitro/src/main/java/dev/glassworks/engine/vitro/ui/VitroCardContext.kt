@@ -109,6 +109,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit = { { } },
         watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
         pageStorage: () -> JSONObject? = { null },
+        pageContext: String? = null,
         showToast: (HaToast) -> Unit = {},
         navigateReplace: (path: String) -> Unit = navigate,
         replaceMoreInfo: (entityId: String) -> Unit = openMoreInfo,
@@ -155,6 +156,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             watchConnection = watchConnection,
             watchConfig = watchConfig,
             pageStorage = pageStorage,
+            pageContext = pageContext,
             showToast = showToast,
             navigateReplace = navigateReplace,
         ),
@@ -458,6 +460,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /** A camera still owns its request and decoded bitmap, even when another card asks for the same URL. */
     internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, maxDim: Int = MAX_IMAGE_DIM, done: (Bitmap?) -> Unit) =
         fetchImage(rawUrl, public = false, fullColor = false, done = { done(it.bitmap) }, snapshot = request, maxDim = maxDim)
+
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, box: PictureBox?, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = { done(it.bitmap) }, snapshot = request, box = box)
 
     private fun fetchImage(
         rawUrl: String, public: Boolean, fullColor: Boolean, done: (LoadedPicture) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,

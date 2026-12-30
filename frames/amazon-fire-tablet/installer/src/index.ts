@@ -11,7 +11,7 @@
 // - Undo re-enables and verifies com.amazon.firelauncher BEFORE uninstalling Glassworks when Kiln
 //   disabled it, refusing to uninstall Glassworks if the stock launcher cannot be confirmed enabled.
 import type { PanelShell } from '@glassworks/adb';
-import { installGeneric, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { answer, answerLines, firstLine, installGeneric, otherEnabledHome, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
 import { Refused, type StepCredits, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
 
 const AMAZON_ADB_DOCS = {
@@ -74,15 +74,13 @@ type ReadResult<T> = { ok: true; value: T } | { ok: false; kind: 'error' | 'unkn
 type SavedRead<T> = { ok: true; value: T | 'none' | 'invalid' } | { ok: false; reason: string };
 export type PackageState = 'enabled' | 'disabled' | 'absent';
 
-const firstLine = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
-
 function isAllowed<T extends string>(value: string, allowed: readonly T[]): value is T {
   return (allowed as readonly string[]).includes(value);
 }
 
 /** Parses a 0/1 Android settings value; `null` represents an unset/deleted key (`SettingsService`). */
 export function parseBinarySetting(out: string): BinarySettingValue | undefined {
-  const v = out.trim();
+  const v = answer(out);
   if (v === '0' || v === '1') return v;
   if (v === 'null') return 'unset';
   return undefined;
@@ -90,7 +88,7 @@ export function parseBinarySetting(out: string): BinarySettingValue | undefined 
 
 /** Parses `settings get global stay_on_while_plugged_in` (3-bit mask 0..7 or `null` for unset). */
 export function parseStayAwakeSetting(out: string): StayAwakeValue | undefined {
-  const v = out.trim();
+  const v = answer(out);
   if (v === 'null') return 'unset';
   if (/^[0-7]$/.test(v)) return v as StayAwakeValue;
   return undefined;
@@ -102,13 +100,13 @@ export function isProtectedPackageError(out: string): boolean {
 }
 
 function hasPackageLine(out: string, pkg: string): boolean {
-  return out.split(/\r?\n/).some((line) => line.trim() === `package:${pkg}`);
+  return answerLines(out).includes(`package:${pkg}`);
 }
 
 async function readSaved<T extends string>(shell: PanelShell, key: string, allowed: readonly T[]): Promise<SavedRead<T>> {
   const res = await shell.run(`settings get secure ${key}`);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
-  const v = res.out.trim();
+  const v = answer(res.out);
   if (v === 'null') return { ok: true, value: 'none' };
   if (isAllowed(v, allowed)) return { ok: true, value: v };
   return { ok: true, value: 'invalid' };
@@ -463,7 +461,7 @@ async function restorePackage(
   return undefined;
 }
 
-/** Glassworks packages and Android's FallbackHome, which do not count as a user's replacement launcher. */
+/** Glassworks packages, which do not count as a user's replacement launcher. */
 const GLASSWORKS_PKGS = new Set([
   'dev.glassworks.generic_android',
   'dev.glassworks.generic_android.legacy',
@@ -474,21 +472,8 @@ const GLASSWORKS_PKGS = new Set([
  * Checks whether at least one enabled, non-Glassworks, non-FallbackHome HOME activity exists on the tablet.
  * Used as a fallback safety check before Undo uninstalls Glassworks when `com.amazon.firelauncher` is not enabled.
  */
-export async function hasOtherEnabledHome(shell: PanelShell): Promise<'yes' | 'no' | 'error'> {
-  const res = await shell.run('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME');
-  if (res.code !== 0) return 'error';
-  for (const raw of res.out.split(/\r?\n/)) {
-    const line = raw.trim();
-    const m = /^([\w.]+)\/([\w.$]+)$/.exec(line);
-    if (!m) continue;
-    const pkg = m.at(1);
-    const cls = m.at(2);
-    if (pkg === undefined || cls === undefined) continue;
-    if (GLASSWORKS_PKGS.has(pkg)) continue;
-    if (pkg === 'com.android.settings' && /(?:^|\.)FallbackHome$/.test(cls)) continue;
-    return 'yes';
-  }
-  return 'no';
+export function hasOtherEnabledHome(shell: PanelShell): Promise<'yes' | 'no' | 'error'> {
+  return otherEnabledHome(shell, GLASSWORKS_PKGS);
 }
 
 /**

@@ -188,6 +188,41 @@ describe('beta upstream verification and rewriting', () => {
     expect(expired).toEqual({ ok: false, reason: 'error' });
   });
 
+  it('never serves the last good build again once GitHub said the PR is closed, even when GitHub then fails', async () => {
+    let clock = NOW;
+    const now = () => clock;
+    const good = makeGitHubFetch().fn;
+    expect((await resolveBetaUpstream(42, { fetch: good, now })).ok).toBe(true);
+
+    clock += 31_000;
+    const closed = vi.fn(async () => Response.json({ state: 'closed' })) as unknown as typeof fetch;
+    expect(await resolveBetaUpstream(42, { fetch: closed, now })).toEqual({ ok: false, reason: 'closed' });
+
+    clock += 61_000;
+    const failing = makeGitHubFetch({ failStatus: 502 }).fn;
+    expect(await resolveBetaUpstream(42, { fetch: failing, now })).toEqual({ ok: false, reason: 'error' });
+  });
+
+  it('never serves the old commit again once GitHub said the PR has a newer head, even when the next request fails', async () => {
+    let clock = NOW;
+    const now = () => clock;
+    const good = makeGitHubFetch().fn;
+    expect((await resolveBetaUpstream(42, { fetch: good, now })).ok).toBe(true);
+
+    clock += 31_000;
+    const newerHead = vi.fn(async (input: RequestInfo | URL) => {
+      if (!String(input).includes('/pulls/')) return new Response('err', { status: 503 });
+      const pull = (await (await good(input)).json()) as { head: object };
+      return Response.json({ ...pull, head: { ...pull.head, sha: 'b'.repeat(40) } });
+    }) as unknown as typeof fetch;
+    expect(await resolveBetaUpstream(42, { fetch: newerHead, now })).toEqual({ ok: false, reason: 'error' });
+
+    // and not on a later error either, still within the 10 minutes
+    clock += 6_000;
+    const failing = makeGitHubFetch({ failStatus: 503 }).fn;
+    expect(await resolveBetaUpstream(42, { fetch: failing, now })).toEqual({ ok: false, reason: 'error' });
+  });
+
   it('enforces Ed25519 signature when publicKey is configured', async () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     const pubB64 = (publicKey.export({ type: 'spki', format: 'der' }) as Buffer).toString('base64');
