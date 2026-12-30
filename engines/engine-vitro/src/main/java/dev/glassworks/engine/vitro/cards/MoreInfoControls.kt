@@ -750,8 +750,10 @@ internal data class LightCaps(val brightness: Boolean, val color: Boolean, val c
 internal class VerticalCoverSliderView(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private val rect = RectF()
-    private val clip = Path()
     private val handleRect = RectF()
+    private val pill = Path()
+    private val bar = Path()
+    private val visibleBar = Path()
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CardSurface.withAlpha(PURPLE, 0.2f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PURPLE }
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -876,24 +878,27 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         rect.set(0f, 0f, w.toFloat(), h.toFloat())
-        clip.reset()
-        clip.addRoundRect(rect, 36f * dp, 36f * dp, Path.Direction.CW)
+        pill.rewind()
+        pill.addRoundRect(rect, 36f * dp, 36f * dp, Path.Direction.CW)
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawRect(rect, track)
-        // ha-control-slider.end moves the whole bar, leaving both handle margins even at 100% open.
-        val bottom = fillBottom(shown, h, dp)
+        // The shapes themselves, not a clip: a clipped edge isn't antialiased on a hardware canvas.
+        canvas.drawPath(pill, track)
+        // ha-control-slider.end moves the whole bar, leaving both handle margins even at 100% open. Gecko snaps the
+        // bar and its handle to whole pixels, each on its own.
+        val raw = fillBottom(shown, h, dp)
+        val bottom = Math.round(raw).toFloat()
         handleRect.set(0f, bottom - h, w, bottom)
-        canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fill)
-        val y = bottom - HANDLE_MARGIN * dp
-        handleRect.set(w / 4f, y - HANDLE_SIZE * dp, 3f * w / 4f, y)
+        bar.rewind()
+        bar.addRoundRect(handleRect, 8f * dp, 8f * dp, Path.Direction.CW)
+        if (visibleBar.op(pill, bar, Path.Op.INTERSECT)) canvas.drawPath(visibleBar, fill)
+        val size = Math.round(HANDLE_SIZE * dp).toFloat()
+        val y = Math.round(raw - (HANDLE_MARGIN + HANDLE_SIZE) * dp).toFloat()
+        handleRect.set(Math.round(w / 4f).toFloat(), y, Math.round(3f * w / 4f).toFloat(), y + size)
         canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handle)
-        canvas.restore()
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -122,6 +122,26 @@ class LegacyCoverDialogTest {
         }
     }
 
+    /** Gecko snaps the bar and its handle to whole pixels, so no row is a blend, and the pill's corners are smooth. */
+    @Test fun theBarAndHandleSitOnWholePixelsAndTheCornersAreSmooth() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (position in listOf(7, 30, 60, 85)) {
+                metrics.density = dp
+                val slider = all(sheet(1024, 800, position, false, "2026.11.3")).filterIsInstance<VerticalCoverSliderView>().single()
+                val bitmap = Bitmap.createBitmap(slider.width, slider.height, Bitmap.Config.ARGB_8888)
+                slider.draw(Canvas(bitmap))
+                val rows = (0 until bitmap.height).map { bitmap.getPixel(bitmap.width / 2, it) }.distinct()
+                assertEquals("purple, white and the track at $dp, $position%: ${rows.map(Integer::toHexString)}", 3, rows.size)
+                val corner = (0 until (36 * dp).toInt()).map { Color.alpha(bitmap.getPixel(it, (4 * dp).toInt())) }
+                assertTrue("a soft corner at $dp: $corner", corner.any { it in 1..50 || it in 52..254 })
+                assertEquals("nothing outside the pill", 0, Color.alpha(bitmap.getPixel(0, 0)))
+                bitmap.recycle()
+            }
+        } finally { metrics.density = original }
+    }
+
     @Test fun pictures() {
         val dir = System.getProperty("vitro.mockupDir") ?: return
         for ((w, h) in sizes) for (dark in listOf(false, true)) for (position in listOf(30, 60)) {
