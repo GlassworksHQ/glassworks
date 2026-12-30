@@ -98,6 +98,7 @@ class HaReleaseTableTest {
             "MORE_INFO_DIAL_SYNC" to "2026.11",
             "ASSIST_CHIP_LABEL_COLOR" to "2026.11",
             "HIDE_FIRST_SECTION_DIVIDER" to "2026.11",
+            "MEDIA_PAGE_FILTER" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
             "SIDEBAR_COMPACT_AVATAR" to "2026.11",
             "ELEMENT_PICTURE_RADII" to "2026.11",
@@ -137,6 +138,7 @@ class HaReleaseTableTest {
             "COVER_TILT_ZERO" to "2027.1",
             "COVER_SWIPE_PREVIEW" to "2027.1",
             "CARD_PLACEHOLDERS" to "2027.1",
+            "MEDIA_PAGE_ROOT_SEARCH" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)
