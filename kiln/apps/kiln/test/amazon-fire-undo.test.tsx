@@ -112,6 +112,7 @@ describe('Amazon Fire Tablet Undo Done screen', () => {
 
   it('shows Fire OS-specific noHome guidance in both standalone Done and standard-flow UsbOutcome', async () => {
     const s = await usbDemo(fireTablet, fireTabletSim, 'vendor', true);
+    await vi.waitFor(() => expect(s.state.screen).toBe('done')); // Kiln watches Glassworks stay on the screen first
     render(<Screens session={s} />);
     await act(async () => {});
     const lede = document.querySelector('.lede')?.textContent ?? '';

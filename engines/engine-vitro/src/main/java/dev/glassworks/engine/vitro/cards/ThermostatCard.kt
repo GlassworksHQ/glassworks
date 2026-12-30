@@ -45,7 +45,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
     /** `.title`: `--ha-font-size-l` on a line twice as high (`--ha-line-height-expanded`), 8 px over and under it. */
-    private val titleCss = ctx.pageSize(PageSize.L)
+    private val titleCss = ctx.pageCssPx(PageSize.L)
     private val titleRowCss = 2f * titleCss + 16f
 
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`

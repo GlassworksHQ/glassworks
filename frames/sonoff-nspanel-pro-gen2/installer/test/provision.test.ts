@@ -1,3 +1,4 @@
+import { fakeApk, signedBy, withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import { HOME, HOME_HOLD, PKG, VENDOR_APPS } from '../src/app';
 import { provision, unprovision } from '../src/provision';
@@ -186,4 +187,23 @@ describe('Gen 2 provision & unprovision', () => {
     await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('frame agent is not running');
     expect(panel.installed.has(PKG)).toBe(true);
   });
+});
+
+it('a newer Glassworks stays, with its settings, and set-up goes on with it', async () => {
+  const panel = withNewer(new FakeGen2Android(), PKG);
+  panel.installed.add(PKG);
+  expect(await provision(panel, { apk: new Uint8Array([1, 2, 3]) })).toMatchObject({ keptNewer: '9.9.9' });
+  expect(panel.home).toBe(HOME);
+  expect(panel.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
+});
+
+it('with Glassworks the home screen already, an install that stops leaves no hold: the agent goes on repairing it', async () => {
+  const panel = withNewer(new FakeGen2Android(), PKG, { signature: 'dead' });
+  panel.installed.add(PKG);
+  panel.home = HOME;
+  panel.homeHold = true; // from an earlier run
+  const apk = signedBy(fakeApk(PKG), new Uint8Array([1, 2, 3]));
+  await expect(provision(panel, { apk })).rejects.toThrow(/^Install the build Glassworks 9\.9\.9 came from/);
+  expect(panel.homeHold).toBe(false);
+  expect(panel.home).toBe(HOME);
 });

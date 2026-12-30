@@ -15,6 +15,9 @@ import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
+import { withBase } from '../basePath';
+import { registry } from './registry';
+import { ROUTES } from './routes';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { Shards } from './Shards';
@@ -418,6 +421,29 @@ export function WrongFrameScreen({
       </div>
       <div className={x.footRow}>
         <BackButton go={{ href: '/' }} onDone={onHome} label={t('wrongFrame.chooseAnother')} />
+      </div>
+    </section>
+  );
+}
+
+/** A device came back that isn't the one set-up started on, or may not be. Nothing goes to it before the answer. */
+export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure'; session: StandardSession; base: string }) {
+  const t = useKilnT();
+  const again = () => { session.answerSamePanel('again'); };
+  return (
+    <section className="card" aria-labelledby="h" role="alert">
+      <p className={x.eyebrow}><i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />{t('wizard.yourTurn')}</p>
+      <h2 id="h">{ask === 'other' ? t('samePanel.other.title') : t('samePanel.unsure.title')}</h2>
+      <p className="lede">{ask === 'other' ? t('samePanel.other.body') : t('samePanel.unsure.body')}</p>
+      <div className={x.connectActs}>
+        {ask === 'other'
+          ? <button type="button" className="btn ember" onClick={again}>{t('common.tryAgain')}</button>
+          : <>
+            <button type="button" className="btn ember" onClick={() => { session.answerSamePanel('same'); }}>{t('samePanel.same')}</button>
+            <button type="button" className="btn ghost" onClick={again}>{t('samePanel.another')}</button>
+          </>}
+        {/* set-up from its first step, on a fresh page that knows nothing of the first panel: no Wi-Fi password, address, choice or backup of it goes along */}
+        <button type="button" className="btn ghost" onClick={() => { registry.startOver(base); window.location.assign(withBase(`${base}${ROUTES['set-up']}`)); }}>{t('samePanel.new')}</button>
       </div>
     </section>
   );

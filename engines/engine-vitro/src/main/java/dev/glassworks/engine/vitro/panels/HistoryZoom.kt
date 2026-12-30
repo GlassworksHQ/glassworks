@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.cards.ChartTaps
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
@@ -49,7 +51,7 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     private val button = if (hasBar) null else HaButton(ctx, accent = true).apply {
         setLabel(HaText.ui("ui.components.history_charts.zoom_reset"))
         // `size="l"`: `--ha-font-size-l`.
-        (labelView as TextView).setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f * ctx.dp)
+        (labelView as TextView).setTextSize(TypedValue.COMPLEX_UNIT_PX, ctx.pageCssPx(PageSize.L) * ctx.dp)
         setStartIcon("mdi:restart")
         setState(enabled = true, loading = false)
         setOnClickListener { reset() }

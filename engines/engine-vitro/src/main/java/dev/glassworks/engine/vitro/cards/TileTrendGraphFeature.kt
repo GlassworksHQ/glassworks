@@ -70,7 +70,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ctx.cardInk
-        textSize = 14f * dp
+        textSize = ctx.pageCssPx(PageSize.M) * dp
         textAlign = Paint.Align.CENTER
     }
 

@@ -42,11 +42,11 @@ internal object MoreInfoAutomationPresenter : MoreInfoPresenter {
  */
 internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
     private val stateCard = MoreInfoStateCard(ctx, entityId)
-    private val lastLabel = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val lastLabel = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         text = "${HaText.ui("ui.card.automation.last_triggered")}:"
         maxLines = 1
     }
-    private val lastValue = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val lastValue = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         gravity = Gravity.END
     }

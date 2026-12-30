@@ -1,0 +1,136 @@
+{
+ "title": "Clock: card-mod's `text-align` on the date on a Hebrew page: left and right stay, start and end swap (#5377)",
+ "frames": [],
+ "device_viewports": [
+  "narrow"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "clock",
+      "clock_size": "large",
+      "time_format": "24",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 12
+      },
+      "card_mod": {
+       "style": {
+        "hui-clock-card-digital$": "div.clock-container { justify-content: flex-start; } div.date.size-large { text-align: left; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "medium",
+      "time_format": "12",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "show_seconds": true,
+      "grid_options": {
+       "columns": 12
+      },
+      "card_mod": {
+       "style": {
+        "hui-clock-card-digital$": "div.clock-container { justify-content: flex-end; } div.date { text-align: right; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "time_format": "24",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 12
+      },
+      "card_mod": {
+       "style": {
+        "hui-clock-card-digital$": "div.date { text-align: start; } .date-line { text-align: end; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "medium",
+      "time_format": "12",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 12
+      },
+      "card_mod": {
+       "style": {
+        "hui-clock-card-digital$": "div.date { text-align: start; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "large",
+      "time_format": "24",
+      "date_format": "full",
+      "grid_options": {
+       "columns": 4,
+       "rows": 2
+      },
+      "card_mod": {
+       "style": {
+        "hui-clock-card-digital$": "div.date { text-align: right; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "medium",
+      "time_format": "24",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 8,
+       "rows": 3
+      },
+      "card_mod": {
+       "style": {
+        "hui-clock-card-digital$": "div.date { text-align: justify; font-size: 20px; }"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {},
+  "entities": []
+ }
+}

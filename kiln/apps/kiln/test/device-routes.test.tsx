@@ -12,6 +12,8 @@ const navs = vi.hoisted(() => [] as string[]);
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: (u: string) => navs.push(`replace ${u}`), push: (u: string) => navs.push(`push ${u}`) }), usePathname: () => path.now }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { withNewer } from '@glassworks/app-adb/fakes';
+import { GLASSWORKS } from '@glassworks/lululemon-mirror-installer';
 import { FakeMirror, fakeMirrorApk } from '@glassworks/lululemon-mirror-installer/fakes';
 import { DeviceActivity } from '../src/device/activity';
 import { AppSession } from '../src/device/appSession';
@@ -104,6 +106,60 @@ describe('sessions kept from an earlier visit', () => {
   });
 });
 
+describe('a newer Glassworks on the original Mirror', () => {
+  it.each(['up', 'gone for a moment'])('stays, and Done says which one, with the page %s as the install ends', async (page) => {
+    const m = withNewer(new FakeMirror({ kiosk: 'app', installed: 600 }), GLASSWORKS.package, { version: '1.4.0' });
+    const app = new AppSession({ frame: mirrorFrame, connect: async () => withAppStreams(m, { online: true, radio: false }), sleep: async () => {}, handOver: (p, r) => { pageHandOver(MIRROR_BASE)(p, { keptNewer: r.installed.keptNewer }); } }, true);
+    const image = new ImageSession({ frame: mirrorFrame, images: {} as never, requestFastboot: () => new Promise(() => {}), requestAdb: () => new Promise(() => {}), adbKey: () => undefined, apk: () => undefined });
+    registry.keep(new DeviceActivity(MIRROR_BASE, mirrorFrame.name, { app, image }, false));
+    at(`${MIRROR_BASE}/app`);
+    const shown = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await app.connect();
+    await app.pickApk('kiosk.apk', fakeMirrorApk());
+    if (page !== 'up') shown.unmount();
+    await app.install();
+    if (page !== 'up') render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await vi.waitFor(() => expect(registry.get()?.standard).toBe(true));
+    registry.get()!.session.finish();
+    expect(registry.get()!.session.store.state.done).toMatchObject({ keptNewer: '1.4.0' });
+  });
+});
+
+it('a kept newer version is still known when the page is reloaded before set-up opened', async () => {
+  const m = withNewer(new FakeMirror({ kiosk: 'app', installed: 600 }), GLASSWORKS.package, { version: '1.4.0' });
+  pageHandOver(MIRROR_BASE)(withAppStreams(m, { online: true, radio: false }), { keptNewer: '1.4.0' });
+  vi.resetModules(); // a reload: new modules, the same tab's storage
+  const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
+  at(MIRROR_BASE);
+  render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+  await vi.waitFor(() => expect(again.get()?.standard).toBe(true));
+  expect(again.get()!.session.keptNewer).toBe('1.4.0');
+  expect(sessionStorage.getItem(`kiln:kept-newer:${MIRROR_BASE}`)).toBe('1.4.0'); // and over the next reload
+  expect(sessionStorage.getItem(`kiln:standard:${MIRROR_BASE}:pending:kept-newer`)).toBeNull();
+  again.clear();
+});
+
+it('a second device in the same tab never gets the first one\'s kept version, over a reload either', async () => {
+  const reload = async () => {
+    vi.resetModules();
+    const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
+    at(MIRROR_BASE);
+    const shown = render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await vi.waitFor(() => expect(again.get()?.standard).toBe(true));
+    return { page, again, shown };
+  };
+  const device = () => withAppStreams(new FakeMirror({ kiosk: 'app', installed: 600 }), { online: true, radio: false });
+  pageHandOver(MIRROR_BASE)(device(), { keptNewer: '1.4.0' });
+  const first = await reload();
+  expect(first.again.get()!.session.keptNewer).toBe('1.4.0');
+  first.shown.unmount();
+  first.page.pageHandOver(MIRROR_BASE)(device(), {}); // the second one had none
+  const second = await reload();
+  expect(second.again.get()!.session.keptNewer).toBeUndefined();
+  expect(sessionStorage.getItem(`kiln:kept-newer:${MIRROR_BASE}`)).toBeNull();
+  second.again.clear();
+});
+
 describe('the credits on set-up\'s Done', () => {
   it('are the ones the install stood on: none after an in-place install, the frame\'s otherwise, and a reload keeps them', async () => {
     const credits = () => (registry.get()!.session as unknown as { standard: { credits: unknown } }).standard.credits;
@@ -194,6 +250,9 @@ describe('an install that ended with no page up, then a reload', () => {
     await vi.waitFor(() => expect(registry.get()?.standard).toBe(true));
     expect(location.pathname).toBe(`${MIRROR_BASE}/set-up`);
     expect(sessionStorage.getItem(`kiln:standard:${MIRROR_BASE}:pending`)).toBeNull();
+    // the device it finds may be another one: it asks, and a second reload does too
+    expect(registry.get()!.session.goesOn).toBe(true);
+    expect(sessionStorage.getItem(`kiln:set-up:${MIRROR_BASE}`)).toBe('1');
   });
 
   it('on the app path keeps its way back: Done offers the return to Connect and Undo', async () => {

@@ -250,7 +250,11 @@ public class NumberEntity(
         val v = get()?.takeIf { !it.isNaN() }
         return ProtoWriter().fixed32(1, key, true).float(2, v ?: 0f).bool(3, v == null)
     }
-    override fun command(msg: ProtoMessage): Unit = set(msg.float(2).coerceIn(min, max))
+    /** A value that is no number (NaN, infinity) is left out: [coerceIn] would hand NaN on as it is. */
+    override fun command(msg: ProtoMessage) {
+        val v = msg.float(2)
+        if (v.isFinite()) set(v.coerceIn(min, max))
+    }
     override fun shownState(): String? = get()?.takeIf { !it.isNaN() }?.let { number(it, decimals(step), unit) }
 }
 

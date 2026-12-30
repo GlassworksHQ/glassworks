@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.ClockDateStyles
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -331,6 +332,45 @@ class CompatCheckerTest {
         assertTrue(v.notes.toString(), v.notes.any { "text-overflow" in it && "known gap" in it })
         assertTrue(v.notes.toString(), v.notes.any { "white-space: nowrap" in it && "known gap" in it })
         assertIsland(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "-webkit-line-clamp")
+    }
+
+    /** `clock-date-style-cases.json`, as the site's checker and the audit script read it (#5377). */
+    @Test
+    fun whatTheClocksDateDoesntDrawIsNamed() {
+        val text = javaClass.classLoader!!.getResourceAsStream("dev/glassworks/engine/vitro/compat/clock-date-style-cases.json")!!.bufferedReader().use { it.readText() }
+        val cases = JSONObject(text).getJSONArray("cases")
+        assertTrue(cases.length() > 0)
+        val margins = JSONObject(text).getJSONArray("margins")
+        for (i in 0 until margins.length()) {
+            val case = margins.getJSONObject(i)
+            val v = assertNative("""{"type": "clock", "card_mod": {"style": ${style(case.getString("css"))}}}""")
+            assertEquals(case.getString("css") + v.notes, case.getBoolean("drawn"), v.notes.isEmpty())
+        }
+        val named = Regex("""`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively""")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val what = case.getString("what")
+            val v = assertNative("""{"type": "clock", "date_format": "long", "card_mod": {"style": {"hui-clock-card-digital$": ${style(case.getString("css"))}}}}""")
+            val undrawn = case.getJSONArray("undrawn").let { a -> (0 until a.length()).map(a::getString) }
+            assertEquals(what, undrawn, v.notes.flatMap { n -> named.findAll(n).map { it.groupValues[1] + " " + it.groupValues[2] } }.distinct())
+            if (undrawn.isEmpty()) assertEquals(what, emptyList<String>(), v.notes)
+        }
+    }
+
+    @Test
+    fun aLongClockSelectorTakesNoMoreThanItsLength() {
+        val n = 400_000
+        val started = System.nanoTime()
+        assertEquals(".date", ClockDateStyles.part(".date".repeat(n / 5)))
+        assertEquals(null, ClockDateStyles.part(".date-line".repeat(n / 10) + " x"))
+        assertEquals(".date", ClockDateStyles.part("(".repeat(n / 2) + ")".repeat(n / 2) + ".date"))
+        assertEquals(null, ClockDateStyles.part("[".repeat(n)))
+        for (value in listOf("1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5))) {
+            ClockDateStyles.marginUndrawn(value)
+            ClockDateStyles.undrawn(".date-container", "margin-top", value, checkable = true)
+        }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("$ms ms", ms < 10_000)
     }
 
     @Test

@@ -172,14 +172,15 @@ class PaneFixtures(private val app: Application) {
         return p
     }
 
-    /** Listening for Okay Nabu, with one timer running. */
-    fun voice(): AssistPane {
-        PanePrefs(app).voice.apply { wakeWord = "okay_nabu"; micMuted = false; micGain = 1.5f; wakeSound = true; overlay = true }
+    /** Listening for [first] and [second], if any, with one timer running. */
+    fun voice(first: String = "okay_nabu", second: String = "", maxWakeWords: Int = 2): AssistPane {
+        PanePrefs(app).voice.apply { micMuted = false; micGain = 1.5f; wakeSound = true; overlay = true; setWakeWords(first, second) }
         val p = AssistPane(
             ctx,
             player = object : UrlPlayer { override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}; override fun stop() {} },
             speaker = object : SpeakerMedia { override val playing = false; override val announcing = false; override fun pause() {}; override fun resume() {} },
             resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {}, createInput = { _, _, _ -> error("not started in the mock-ups") },
+            maxWakeWords = maxWakeWords,
         )
         p.onEvent(PanelEvent.TimersChanged(listOf(PanelTimer("1", "Pasta", 900, 360, true))))
         return p
