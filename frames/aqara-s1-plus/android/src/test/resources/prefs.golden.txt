@@ -132,6 +132,7 @@ kiosk|wake_sound|Boolean|true
 kiosk|wake_sound_url|String|null
 kiosk|wake_threshold|Float|0.5
 kiosk|wake_word|String|null
+kiosk|wake_word_2|String|null
 kiosk|wall_base_enabled|Boolean|true
 kiosk|wifi_seen|Boolean|false
 kiosk|zoom|Float|0.0

@@ -48,7 +48,7 @@ class TwoWakeWordsTest {
     /**
      * Home Assistant's side as 2026.12.4 has it: esphome/select.py async_satellite_config_updated and async_select_option,
      * entry_data.py async_assist_satellite_set_wake_word, and the loop in assist_satellite.py handle_pipeline_start.
-     * tools/voice/ha_two_wake_words.py runs the same steps on the real source. [selects]: 1 is what it had before the second.
+     * docs/research/two-wake-words.md has what the real functions did with the same steps. [selects]: 1 is what it had before the second.
      */
     private class HomeAssistant(val client: HaClient, private val selects: Int = 2, val options: MutableList<String> = MutableList(selects) { NONE }) {
         private var words = emptyMap<String, String>()
