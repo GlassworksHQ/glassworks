@@ -78,6 +78,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var config: DashboardConfig? = null
     private var theme: ResolvedTheme? = null
     private var backArrow = false
+    private var byHandRtl = false
     private var words = -1L
 
     init { visibility = GONE }
@@ -117,6 +118,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         strip = null
         theme = null
         backArrow = false
+        byHandRtl = false
         visibility = GONE
     }
 
@@ -126,11 +128,13 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             if (visibility != GONE) visibility = GONE
             return
         }
-        if (config !== dashboard || theme != style || words != HaText.version || backArrow != wantBack) {
+        val wantHandRtl = rtlByHand(this)
+        if (config !== dashboard || theme != style || words != HaText.version || backArrow != wantBack || byHandRtl != wantHandRtl) {
             clear()
             config = dashboard
             theme = style
             backArrow = wantBack
+            byHandRtl = wantHandRtl
             words = HaText.version
             setBackgroundColor(headerBackground(style))
             val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
@@ -211,7 +215,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         if (!rtlByHand(this)) return
-        val span = right - left
+        val span = paddingLeft + (right - left) - paddingRight
         for (child in listOfNotNull(navigation, title ?: strip, actions)) {
             if (child.visibility == GONE) continue
             val to = span - child.right
@@ -226,7 +230,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     }
 
     private fun text(style: ResolvedTheme, size: Float, weight: Int) = TextView(context).apply {
-        isSingleLine = true
+        if (rtlByHand(this@DashboardHeader)) {
+            maxLines = 1
+            transformationMethod = PageParagraph
+        } else isSingleLine = true
         includeFontPadding = false
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(style))

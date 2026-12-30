@@ -112,12 +112,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     // whereas expansion keeps that rail until the animation ends.
     internal val sectionsInset get() = if (docked && dock == "auto") owner.px(56f) + edgeSafe else inset
 
-    private val edgeSwipeRecognizer = SidebarEdgeSwipe(owner, this)
     private var appliedInset = -1
     private var appliedRtl = false
-
-    /** Edge-swipe recognizer that opens the modal drawer from the leading edge (right in RTL, left in LTR). */
-    internal fun edgeSwipe(event: MotionEvent): Boolean = edgeSwipeRecognizer.onTouch(event)
 
     /** Prepares the sidebar for [mw] and updates the page's docked-sidebar margins when inset or side changes. */
     internal fun syncInsets(mw: Int, measuredWidth: Int) {

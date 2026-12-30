@@ -61,6 +61,7 @@ class SidebarRtlTest {
     private val panels = requireNotNull(HaPanels.parse(JSONObject().put("success", true).put("result", ref.get("panels")))).sidebar
 
     private fun hebrewWords(): Map<String, String> = mapOf(
+        "panel.home" to "סקירה כללית",
         "panel.states" to "סקירה כללית",
         "panel.energy" to "אנרגיה",
         "panel.map" to "מפה",
@@ -198,8 +199,14 @@ class SidebarRtlTest {
 
         val title = all(dock).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
         assertEquals("title text is right-aligned in RTL", Gravity.RIGHT, title.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+        assertTrue("default Home panel translates to Hebrew", all(dock).filterIsInstance<TextView>().any { it.text.toString() == "סקירה כללית" })
         val historyLabel = all(dock).filterIsInstance<TextView>().first { it.text.toString() == "היסטוריה" }
         assertEquals("nav row label is right-aligned in RTL", Gravity.RIGHT, historyLabel.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+
+        // Dashboard header title "סלון" sits flush at the right of the header (24 + 12 px left of the dock).
+        val headerTitle = all(owner.header).filterIsInstance<TextView>().single { it.text.toString() == "סלון" }
+        assertEquals("header title flush right of content", 960 - 256 - 36, headerTitle.right)
+        assertEquals("header title glyphs drawn at right edge, not centered", headerTitle.width.toFloat(), headerTitle.layout.getLineRight(0), 2f)
 
         capture(owner, "5560-vitro-he-docked")
 
@@ -268,34 +275,20 @@ class SidebarRtlTest {
     }
 
     @Test
-    fun edgeSwipeOpensDrawerFromRightEdgeInHebrewAndLeftEdgeInEnglish() {
-        // Hebrew: right-edge leftward swipe opens drawer; left-edge rightward swipe does not.
-        val rightCutout = DisplayCutout(Insets.of(0, 0, 24, 0), null, null, Rect(300, 120, 324, 220), null)
-        withOwner(324, insets = WindowInsets.Builder().setDisplayCutout(rightCutout).build()) { owner, _ ->
-            val drawer = owner.sidebar
-            assertFalse(drawer.open)
-            // Left-edge rightward swipe does nothing in Hebrew.
-            swipe(owner, 10f, 300f, 120f, 300f, 80L)
-            assertFalse("left edge swipe ignored in Hebrew", drawer.open)
-            // Middle-of-screen leftward swipe does nothing (avoids breaking swipe-card / charts).
-            swipe(owner, 180f, 300f, 60f, 300f, 80L)
-            assertFalse("non-edge swipe ignored", drawer.open)
-            // Vertical scroll from right edge does nothing.
-            swipe(owner, 300f, 300f, 270f, 120f, 80L)
-            assertFalse("vertical scroll from right edge ignored", drawer.open)
-            // Swipe from right edge just inside the 24 px camera cutout opens the drawer.
-            swipe(owner, 324f - 24f - 10f, 300f, 180f, 300f, 80L)
-            assertTrue("right-edge leftward swipe opens drawer in Hebrew (past cutout)", drawer.open)
+    fun edgeSwipeDoesNotOpenDrawerInEitherDirection() {
+        // ha-drawer.ts only recognizes a swipe to close an already-open modal drawer; no swipe opens it.
+        withOwner(324) { owner, _ ->
+            swipe(owner, 314f, 300f, 120f, 300f, 80L)
+            assertFalse("right-edge swipe does not open drawer in Hebrew", owner.sidebar.open)
+            swipe(owner, 10f, 300f, 180f, 300f, 80L)
+            assertFalse("left-edge swipe does not open drawer in Hebrew", owner.sidebar.open)
         }
-
-        // English: left-edge rightward swipe opens drawer; right-edge leftward swipe does not.
         setEnglish()
         withOwner(324) { owner, _ ->
-            val drawer = owner.sidebar
-            swipe(owner, 314f, 300f, 180f, 300f, 80L)
-            assertFalse("right edge swipe ignored in English", drawer.open)
-            swipe(owner, 10f, 300f, 120f, 300f, 80L)
-            assertTrue("left-edge rightward swipe opens drawer in English", drawer.open)
+            swipe(owner, 10f, 300f, 180f, 300f, 80L)
+            assertFalse("left-edge swipe does not open drawer in English", owner.sidebar.open)
+            swipe(owner, 314f, 300f, 120f, 300f, 80L)
+            assertFalse("right-edge swipe does not open drawer in English", owner.sidebar.open)
         }
     }
 
@@ -390,7 +383,7 @@ class SidebarRtlTest {
 
     private fun checkHebrewSidebarAtCurrentDensity(expectedDp: Float) {
         val cutoutDp = 24
-        withOwner(960) { owner, _ ->
+        withOwner(960, withDashboard = true) { owner, _ ->
             assertEquals(expectedDp, owner.dp, 0.02f)
             val cutoutPx = (cutoutDp * owner.dp).roundToInt()
             val wPx = (960 * owner.dp).roundToInt()
@@ -412,6 +405,11 @@ class SidebarRtlTest {
             assertEquals("1dp divider on left of dock at dp=$expectedDp", dividerPx, panel.left)
             assertEquals("shell left at dp=$expectedDp", 0, shell.left)
             assertEquals("shell right meets dock at dp=$expectedDp", wPx - expectedInset, shell.right)
+            // Header title "סלון" stays flush right beside the docked sidebar at every density.
+            val headerTitle = all(owner.header).filterIsInstance<TextView>().single { it.text.toString() == "סלון" }
+            val expectedTitleRight = (wPx - expectedInset) - (12 * owner.dp).roundToInt() - (24 * owner.dp).roundToInt()
+            assertEquals("header title right at dp=$expectedDp", expectedTitleRight, headerTitle.right)
+            assertEquals("header title glyphs flush right at dp=$expectedDp", headerTitle.width.toFloat(), headerTitle.layout.getLineRight(0), 2f)
         }
         withOwner(324) { owner, layout ->
             val wPx = (324 * owner.dp).roundToInt()
