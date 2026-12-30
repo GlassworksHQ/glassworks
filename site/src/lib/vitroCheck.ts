@@ -2,6 +2,7 @@
 // are those of the panel's own report where it has the same thing (`engine` in docs/manage-api.md). It runs in a worker
 // that is stopped when it takes too much (vitroCheckRun.ts), as it reads text from anyone.
 import { AUTO_GENERATED_DASHBOARD_ERROR, EXPORT_COMMAND, FRONTEND, auditDashboard, isTemplate, templateLine, type TriggerItem, type VitroAuditResult } from "./vitroCompat";
+import { BROWSER_VIEWS } from "./vitroSummary";
 
 export const CHECK_LIMITS = {
   /** of the text sent */
@@ -25,7 +26,10 @@ type Mode = "native" | "mixed" | "frontend" | "unknown";
 
 type ViewAnswer = {
   name: string;
+  /** Whatever the panel: a view that needs more browser views than a panel opens is still `mixed`. */
   mode: Mode;
+  /** The mode on a panel that opens at most so many browser views in one view, where more send it to the frontend. */
+  mode_by_limit: Record<string, Mode>;
   fallback_reason?: string;
   check_on_panel?: true;
   incomplete?: true;
@@ -95,6 +99,7 @@ export function checkDashboard(text: string): CheckAnswer {
     const view: ViewAnswer = {
       name: clip(v.name),
       mode,
+      mode_by_limit: Object.fromEntries(Object.values(BROWSER_VIEWS).map((limit) => [limit, mode === "mixed" && all.length > limit ? "frontend" : mode])),
       ...(frontend ? { fallback_reason: clip(frontend.slice(FRONTEND.length).trim()) } : {}),
       ...(v.checkOnPanel ? { check_on_panel: true } : {}),
       ...(v.unchecked ? { incomplete: true } : {}),

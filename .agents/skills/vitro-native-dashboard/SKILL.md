@@ -42,7 +42,7 @@ Glassworks' website can check a dashboard and answer in JSON: the verdict, each 
 curl -sS --data-binary @dashboard.yaml https://www.glassworks.dev/api/vitro/check
 ```
 
-`verdict` is `native`, `not_native`, `check_on_panel` or `incomplete`. `curl https://www.glassworks.dev/api/vitro/check` explains the rest. It uses Vitro's newest rules, so if there's a panel, trust the panel's own report (step 5). It doesn't fill in template code such as `lovelace_gen`'s: export the finished dashboard first (step 1).
+`verdict` is `native`, `not_native`, `check_on_panel` or `incomplete`. Read each view's `mode_by_limit` for the panel at hand: `"12"` for more than 2 GB of memory, `"6"` for 2 GB, `"4"` below about 1.5 GB. `curl https://www.glassworks.dev/api/vitro/check` explains the rest. It uses Vitro's newest rules, so if there's a panel, trust the panel's own report (step 5). It doesn't fill in template code such as `lovelace_gen`'s: export the finished dashboard first (step 1).
 
 ## Bundled Zero-ADB Tools (`scripts/`)
 
