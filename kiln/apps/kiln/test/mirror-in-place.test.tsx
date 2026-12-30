@@ -1097,6 +1097,9 @@ describe('a second install keeps the way back to the original system', () => {
       render(<ImageFlow image={two.image} app={new AppSession({ frame, connect: async () => { throw new Error('not here'); } }, true)} />);
       expect(document.body.textContent).toContain('Back to how it was before this install');
       expect(document.body.textContent).toContain('This isn\'t the original system');
+      // said before the steps and the button, not after them
+      const page = document.querySelector('section.card')!.textContent!;
+      expect(page.indexOf('Back to how it was')).toBeLessThan(page.indexOf('Switch the Mirror off'));
       // the write back stops too, and the page reloads: the same restore point goes on, still named for what it is
       const torn = rig({ dev: two.dev, store: two.store, progress: two.progress, fail: (w) => w === 'flash userdata' });
       Object.assign(two.image, { d: (torn.image as unknown as { d: unknown }).d });

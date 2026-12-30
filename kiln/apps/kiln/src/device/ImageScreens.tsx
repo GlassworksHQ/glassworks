@@ -733,10 +733,10 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   }
   if (u.at === 'working') {
     // the checks ran before the first write; no read-back row after it: the restore can't be read back (the log says so)
-    const rows = rowsAt([{ id: 'check', label: t('image.undo.row.check') }, { id: 'write', label: t('image.undo.row.write'), x: u.x ?? 0 }, { id: 'restart', label: t('image.row.restart', { the: d.the }) }], 1);
+    const rows = rowsAt([{ id: 'check', label: t('image.undo.row.check') }, { id: 'write', label: u.own ? t('image.undo.working.progress') : t('image.undo.row.write'), x: u.x ?? 0 }, { id: 'restart', label: t('image.row.restart', { the: d.the }) }], 1);
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('image.undo.working.title')}</h2>
+        <h2 id="h">{u.own ? t('image.undo.own.title') : t('image.undo.working.title')}</h2>
         <Hands the={d.the} />
         {own}
         <Progress rows={rows} label={t('image.undo.working.progress')} />
@@ -748,6 +748,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     return (
       <section className="card" aria-labelledby="h">
         <h2 id="h">{t('image.fastboot.title', { the: d.the })}</h2>
+        {own}
         {u.restarted ? <>
           <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
           <UsbSetup d={d} />
@@ -755,7 +756,6 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
           <UsbSetup d={d} />
           <ByHandFastboot d={d} />
         </>}
-        {own}
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
