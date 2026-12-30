@@ -141,7 +141,7 @@ internal object ChartTips {
             else onScreen(beside(x, box.widthCss, chart.width / dp, rtl), box.widthCss, at[0] / dp, root.width / dp)) + if (rtl) 8f else 3f
         val height = chart.height / dp
         val top = when (place) {
-            Place.WINDOW -> place(y, box.heightCss, chart.heightCss, at[1] / dp, root.height / dp, mobile, 0f)
+            Place.WINDOW -> place(y, box.heightCss, height, at[1] / dp, root.height / dp, mobile, 0f)
             else -> onScreen(max(0f, min(if (place == Place.TOP) FROM_TOP else y - box.heightCss / 2, height - box.heightCss)), box.heightCss, at[1] / dp, root.height / dp)
         }
         val room = ceil(SHADOW * dp).toInt()
