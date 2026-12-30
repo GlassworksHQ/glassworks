@@ -70,7 +70,8 @@ internal fun String.orNoLine(): String = if (collapses()) "" else this
  */
 internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false, origin: Float = 0f) {
     val fm = tv.paint.fontMetrics
-    val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
+    // A text of 0 px has a line of 0, also where [lineHeight] is a height over that 0.
+    val total = if (sizeCss > 0f) lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale else 0f
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
     val baseline = if (gecko) CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, total) else Float.NaN
     val none = tv.text.isNotEmpty() && tv.hasNoLine

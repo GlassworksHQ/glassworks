@@ -283,6 +283,25 @@ class KotlinTest(unittest.TestCase):
         self.assertIn("security", opened)
         self.assertNotIn("home", opened)
 
+    def test_loading_a_class_ahead_isnt_drawing_it(self):
+        # IdleWarmup names cards, controls and tables to load them before the first page is prepared. Vitro's view starts
+        # it, so a climb through it would call every change to one of them "on every card" (#5499).
+        m = real_module()
+        ui = A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/"
+        warmup = (ui + "IdleWarmup.kt", "IdleWarmup")
+        code = m.code[warmup]
+        for name in ("EntityRowControls", "HaSwitchView", "ClockCardView"):
+            self.assertIn(name, m.uses[warmup], f"{name} is on the list")
+            types, why = self.climb((next(p for p, ds in m.decls.items() if any(d[0] == name for d in ds)), name), m=m)
+            self.assertIsNone(why, name)
+            self.assertTrue(types, name)
+        # The clock is loaded ahead by a call of its own, and still reaches only what draws a clock.
+        self.assertEqual(self.climb((CARDS + "ClockCard.kt", "ClockCardView"), m=m)[0], {"clock"})
+        # What it stands on: it builds nothing that could be on a screen. A new call here has to be a decision.
+        self.assertEqual(set(re.findall(r"\b([A-Z]\w*)\s*\(", code)), {"AtomicBoolean", "AtomicInteger", "Runnable"})
+        # A change to IdleWarmup itself still draws everything: it decides what a page finds loaded.
+        self.assertIsNone(self.climb(warmup, m=m)[0])
+
     def test_a_native_page_reaches_the_panel_cases(self):
         # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
         # reaches the panel cases (A.PANEL) rather than being ignored or forcing the full corpus, and a shared control

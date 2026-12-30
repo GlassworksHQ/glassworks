@@ -105,7 +105,7 @@ internal class DialInfo(
         cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
     }
     /** `.info`'s `--ha-font-size-l`, and `.label`'s `--ha-font-weight-medium`, for its two small lines. */
-    private val infoCss = ctx.pageSize(PageSize.L)
+    private val infoCss = ctx.pageCssPx(PageSize.L)
     private val infoWeight = ctx.pageWeight(PageWeight.MEDIUM)
 
     // The info texts: sized for the dial's size class in [sizeTexts].
@@ -228,8 +228,8 @@ internal class DialInfo(
         val sc = sizeClass
         if (sizedFor == sc) return
         sizedFor = sc
-        val big = when (sc) { DialSize.LG -> 57f; DialSize.MD -> 44f; else -> 32f }
-        val info = if (sc == DialSize.SM) 14f else infoCss
+        val big = when (sc) { DialSize.LG -> 57f; DialSize.MD -> 44f; else -> ctx.pageCssPx(PageSize.XXXXL) }
+        val info = if (sc == DialSize.SM) ctx.pageCssPx(PageSize.M) else infoCss
         bigPaint.textSize = cssText(big)
         decPaint.textSize = cssText(big * 0.42f)
         unitPaint.textSize = cssText(big * 0.33f)

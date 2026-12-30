@@ -60,7 +60,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val narrow = (config.raw.optJSONObject("grid_options")?.opt("columns") ?: 12).let { it is Number && it.toDouble() <= 12 }
     /** `split_device_classes`: a line chart per unit and device class, not per unit. */
     private val splitDeviceClasses = config.raw.optBoolean("split_device_classes", false)
-    private val info = cssText(ctx, 14f, ctx.secondaryInk).apply {
+    private val info = cssText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
         gravity = Gravity.CENTER
         ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
     }

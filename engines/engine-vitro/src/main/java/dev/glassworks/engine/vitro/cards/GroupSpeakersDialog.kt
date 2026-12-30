@@ -278,7 +278,7 @@ internal object GroupSpeakersDialog {
             private var placeHeight = 0f
             val icon = MdiIconView(ctx.context)
             val name = line("")
-            val place = cssText(ctx, 14f, theme.secondaryTextColor, Inter.REGULAR).apply {
+            val place = cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.REGULAR).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 (this as? GeckoCutText)?.pageParagraph = true

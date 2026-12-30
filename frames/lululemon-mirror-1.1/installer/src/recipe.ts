@@ -14,9 +14,14 @@
 //    at 0x400000 (`bootdelay=2`, `bootcmd` booting `boot_b` + `dtbo_a`) and read back to verify.
 // 6. Provision `:generic-android` over ADB (provision.ts).
 //
-// Undo restores `boot_b` and blanks `uboot_env` (0x400000), returning U-Boot to stock `boota mmc2`.
+// Undo, over the same RAM helper: checks the backup against this Mirror and that no request for recovery waits in `misc`,
+// keeps the start of the app storage and erases it (stock Android's hardware key store can't open storage made with
+// Glassworks' software one, and would wait in recovery), puts back `uboot_env` (blank on a stock Mirror, so U-Boot runs
+// its own `boota mmc2`), then `boot_b`, each flushed to the eMMC, and restarts. Wherever Undo stops after the erase's
+// first 4 KiB, the Mirror starts: before `uboot_env`, the patched Android on empty storage, with the Mirror's own launcher
+// and without Glassworks; after it, stock. research/undo.md has every step and what is left when it stops there.
 import { isMagiskPatched, magiskBusybox, patchBoot, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
-import type { AppResult, InstallerLink, LoaderDevice, PatchContext, Recipe } from '@glassworks/kiln-core';
+import { BackupRefused, type AppResult, type InstallerLink, type LoaderDevice, type PatchContext, type Recipe } from '@glassworks/kiln-core';
 import {
   BOOT_A_LBA,
   DTBO_A_LBA,
@@ -34,6 +39,7 @@ import {
   parseBootHeader,
   parseMdHexDump,
   parseMmcPartStartLba,
+  parseUbootEnvImage,
   parseVbmetaInfo,
   planConcatenatedRamdiskBoot,
   type BootHeaderInfo,
@@ -138,15 +144,39 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
 
     backup: {
       // Read stock boot_a (as 'boot', read twice!) plus boot_b, uboot_env (0x400000), dtbo_a, vbmeta_a, misc.
-      // Undo puts back the saved stock boot_b and original uboot_env; boot_a, boot0, boot1, dtbo_a, vbmeta_a, super stay untouched.
+      // Undo puts back the original uboot_env, then the saved stock boot_b; boot_a, boot0, boot1, dtbo_a, vbmeta_a, misc, super stay untouched.
       parts: ['uboot_env', 'dtbo_a', 'vbmeta_a', 'misc', 'boot_b', 'boot'],
-      restore: ['boot_b', 'uboot_env'],
+      restore: ['uboot_env', 'boot_b'],
+      erasesStorage: true,
+      bootMessage: 'misc',
+      // The slot data starts at 2 KiB. The install and Undo take slot a for the active one, so the log keeps what it said.
+      bootMessageNote: (misc) => `slot data at 0x800: ${Array.from(misc.subarray(0x800, 0x820), (b) => b.toString(16).padStart(2, '0')).join(' ')}`,
       restoreBoot: 'boot_b',
       idPrefix: 'mirror11-backup',
       db: 'mirror11-backups',
       isPatched,
       ours: {
         uboot_env: { what: 'U-Boot environment', is: isGlassworksUbootEnv },
+      },
+      // The app storage goes first, so everything after it has to fit before anything is erased.
+      async checkUndo(fb, files) {
+        for (const part of ['uboot_env', 'boot_b']) {
+          const [have, want] = [files.get(part)?.length ?? 0, await fb.partitionSize(part)];
+          if (have !== want) throw new BackupRefused(`this backup's ${part} is ${have} bytes, not ${want}. Nothing was written.`);
+        }
+        // vbmeta_a signs the stock system Undo goes back to: the same bytes mean the same firmware (not the same Mirror)
+        const saved = files.get('vbmeta_a');
+        const now = await fb.readPartition('vbmeta_a');
+        if (!saved || saved.length !== now.length || !saved.every((b, i) => b === now[i])) {
+          throw new BackupRefused('this backup is from a Mirror with other firmware. Nothing was written.');
+        }
+        // Never a reason to refuse, which would take the way back away. What is in it stays out of the log.
+        const env = files.get('uboot_env');
+        if (env && ![0x00, 0xff].some((blank) => env.every((b) => b === blank))) {
+          fb.log(parseUbootEnvImage(env)
+            ? 'uboot_env: the backup has a U-Boot environment of its own. Until boot_b is back too, its start command may not fit boot_b: if Undo stops in between, run it again'
+            : 'uboot_env: the backup\'s isn\'t blank, but its checksum is wrong, so U-Boot starts with its own settings');
+        }
       },
     },
 

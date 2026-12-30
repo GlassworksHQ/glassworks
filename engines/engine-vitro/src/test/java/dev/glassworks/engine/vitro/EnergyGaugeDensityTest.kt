@@ -113,7 +113,8 @@ class EnergyGaugeDensityTest {
                 }
             }
             measure(EnergyGridBalanceCardView(ctx, config("energy-grid-balance")), width, label) {
-                (24 + (14 * 1.6f + 12 * 1.2f) * theme.fontScale + 42 + 16) * dp
+                // The theme sets `--ha-font-size-m`, the title's; the words under it stay `--ha-font-size-s`, 12 px (#4804).
+                (24 + 14 * 1.6f * theme.fontScale + 12 * 1.2f + 42 + 16) * dp
             }
         }
     }
