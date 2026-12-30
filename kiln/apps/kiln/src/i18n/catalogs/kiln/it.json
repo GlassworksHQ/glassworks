@@ -932,6 +932,7 @@
   "usb.undo.home": "Android apre la schermata Home precedente oppure chiede quale usare.",
   "usb.undo.nothing": "Niente è stato modificato.",
   "usb.undo.settingsBack": "Le tue impostazioni precedenti sono tornate",
+  "usb.undo.settingsSome": "Alcune delle tue impostazioni precedenti sono tornate",
   "usb.undo.putBack": "Kiln ha ripristinato: {what}.",
   "usb.undo.item.home": "schermata Home",
   "usb.undo.item.ads": "annunci nella schermata di blocco",

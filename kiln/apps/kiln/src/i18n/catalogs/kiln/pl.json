@@ -932,6 +932,7 @@
   "usb.undo.home": "Android otworzy poprzedni ekran główny albo zapyta, którego użyć.",
   "usb.undo.nothing": "Nic nie zostało zmienione.",
   "usb.undo.settingsBack": "Twoje wcześniejsze ustawienia wróciły",
+  "usb.undo.settingsSome": "Część twoich wcześniejszych ustawień wróciła",
   "usb.undo.putBack": "Kiln przywrócił: {what}.",
   "usb.undo.item.home": "ekran główny",
   "usb.undo.item.ads": "reklamy na ekranie blokady",

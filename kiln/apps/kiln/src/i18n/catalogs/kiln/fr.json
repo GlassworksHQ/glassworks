@@ -932,6 +932,7 @@
   "usb.undo.home": "Android ouvre l’écran d’accueil précédent ou demande lequel utiliser.",
   "usb.undo.nothing": "Rien n’a été changé.",
   "usb.undo.settingsBack": "Tes réglages précédents sont de retour",
+  "usb.undo.settingsSome": "Certains de tes réglages précédents sont de retour",
   "usb.undo.putBack": "Kiln a rétabli : {what}.",
   "usb.undo.item.home": "écran d’accueil",
   "usb.undo.item.ads": "publicités sur l’écran de verrouillage",

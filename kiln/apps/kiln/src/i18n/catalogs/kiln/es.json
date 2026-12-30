@@ -932,6 +932,7 @@
   "usb.undo.home": "Android abre la pantalla de inicio que tenía, o pregunta cuál quieres usar.",
   "usb.undo.nothing": "No se ha cambiado nada.",
   "usb.undo.settingsBack": "Tus ajustes anteriores están de vuelta",
+  "usb.undo.settingsSome": "Algunos de tus ajustes anteriores están de vuelta",
   "usb.undo.putBack": "Kiln ha restaurado: {what}.",
   "usb.undo.item.home": "pantalla de inicio",
   "usb.undo.item.ads": "anuncios de la pantalla de bloqueo",

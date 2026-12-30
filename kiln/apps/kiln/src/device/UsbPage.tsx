@@ -546,7 +546,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
     const play = r.left?.find(item => item.what === 'google-play');
     const other = r.left?.find(item => item.what === 'glassworks-apk');
     const settings = !r.removed.length && r.restored?.length ? t('usb.undo.putBack', { what: putBack(r.restored, t) }) : undefined;
-    const title = settings ? t('usb.undo.settingsBack')
+    const title = settings ? (r.left?.some(item => item.why === 'unconfirmed') ? t('usb.undo.settingsSome') : t('usb.undo.settingsBack'))
       : !r.removed.length ? t('usb.undo.noApk')
       : r.removed.length > 1 ? t('usb.undo.both')
       : play || other ? t('usb.undo.apk') : t('app.undo.off', { the: dev.the });

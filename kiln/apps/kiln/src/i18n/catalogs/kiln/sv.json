@@ -932,6 +932,7 @@
   "usb.undo.home": "Android öppnar startskärmen den hade, eller frågar vilken som ska användas.",
   "usb.undo.nothing": "Inget har ändrats.",
   "usb.undo.settingsBack": "Dina tidigare inställningar är tillbaka",
+  "usb.undo.settingsSome": "En del av dina tidigare inställningar är tillbaka",
   "usb.undo.putBack": "Kiln har återställt: {what}.",
   "usb.undo.item.home": "startskärm",
   "usb.undo.item.ads": "annonser på låsskärmen",

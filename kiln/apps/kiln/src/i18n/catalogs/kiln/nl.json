@@ -932,6 +932,7 @@
   "usb.undo.home": "Android opent het startscherm dat het had, of vraagt welk je wilt gebruiken.",
   "usb.undo.nothing": "Er is niets gewijzigd.",
   "usb.undo.settingsBack": "Je eerdere instellingen zijn terug",
+  "usb.undo.settingsSome": "Een deel van je eerdere instellingen is terug",
   "usb.undo.putBack": "Kiln heeft teruggezet: {what}.",
   "usb.undo.item.home": "startscherm",
   "usb.undo.item.ads": "advertenties op het vergrendelscherm",

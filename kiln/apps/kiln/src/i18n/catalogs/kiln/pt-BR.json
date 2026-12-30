@@ -932,6 +932,7 @@
   "usb.undo.home": "O Android abre a tela inicial anterior ou pergunta qual usar.",
   "usb.undo.nothing": "Nada foi alterado.",
   "usb.undo.settingsBack": "Suas configurações anteriores estão de volta",
+  "usb.undo.settingsSome": "Algumas das suas configurações anteriores estão de volta",
   "usb.undo.putBack": "O Kiln restaurou: {what}.",
   "usb.undo.item.home": "tela inicial",
   "usb.undo.item.ads": "anúncios na tela de bloqueio",

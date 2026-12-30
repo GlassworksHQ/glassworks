@@ -280,64 +280,65 @@ const BLOCK_STATUS = 'sys.glassworks.aqara.block';
 const BLOCK_TRIES = 20;
 /** The same after a first look that failed. */
 const BLOCK_RETRIES = 6;
-/** Looks before the agent's `off` counts when the block was on again in between: it may be in a loop that read `on`. */
+/** Looks before an `off` counts that the agent already said before the switch went off: it may be in a loop that read `on`. */
 const BLOCK_SETTLE = 8;
+/** No look at the network check takes longer, however slow each answer is. */
+const LOOK_MS = 30_000;
 /** One of these commands takes no longer; without an answer the setting counts as not confirmed. */
 const SETTING_MS = 10_000;
 
-const limited = async (p: PanelShell, cmd: string) => {
+const limited = async (p: PanelShell, cmd: string, until = Infinity) => {
+  const ms = Math.min(SETTING_MS, until - Date.now());
+  if (ms <= 0) throw new Error(`no time left for: ${cmd}`);
   const ctrl = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       p.run(cmd, ctrl.signal),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(`no answer to: ${cmd}`)); ctrl.abort(); }, SETTING_MS); }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(`no answer to: ${cmd}`)); ctrl.abort(); }, ms); }),
     ]);
   } finally {
     clearTimeout(timer);
   }
 };
-const readGlobal = async (p: PanelShell, key: string) => {
-  const r = await limited(p, `settings get global ${key}`);
+const readGlobal = async (p: PanelShell, key: string, until?: number) => {
+  const r = await limited(p, `settings get global ${key}`, until);
   if (r.code !== 0) throw new Error(`could not read ${key}`);
   return answer(r.out);
 };
-const readProp = async (p: PanelShell, key: string) => {
-  const r = await limited(p, `getprop ${key}`);
+const readProp = async (p: PanelShell, key: string, until?: number) => {
+  const r = await limited(p, `getprop ${key}`, until);
   if (r.code !== 0) throw new Error(`could not read ${key}`);
   return answer(r.out);
 };
-
-/** One look at the network check. `back`: it isn't 0. `turnedOff`: this look turned the block off. `prop`: the block's switch before. */
-interface NetworkLook { back: boolean; turnedOff: boolean; prop: string }
 
 /**
- * The network check as it was before the agent's block: turns the block off and waits for the agent, which alone knows
- * the old value. The agent says off even if putting it back failed, so the value decides: a check still 0 isn't
- * confirmed. A 0 without the block could be the owner's own, so Undo never writes the value itself.
+ * One look at the network check, before Glassworks goes and once more when it's gone (`firstFailed`: the first one
+ * wasn't confirmed). True: it is as it was before the agent's block, and nothing will turn it off again.
  *
- * `before`: the look from before Glassworks went. The app may have written the switch on again just before it was
- * stopped, and the agent not have seen it yet. Then the block goes off once more, and only after a whole loop of the
- * agent does its answer count.
+ * The app writes the block's switch at every start and may have written `on` just now, with the agent not having seen
+ * it yet. So a switch that is on always goes off, whatever the agent and the value say. Then the agent, which alone knows
+ * the old value, puts it back. It says off even if that failed, so the value decides: a check still 0 isn't confirmed.
+ * A 0 without the block could be the owner's own, so Undo never writes the value itself.
  */
-async function networkCheckBack(p: PanelShell, sleep: (ms: number) => Promise<void>, before?: NetworkLook): Promise<NetworkLook> {
-  const look: NetworkLook = { back: false, turnedOff: false, prop: '' };
+async function networkCheckBack(p: PanelShell, sleep: (ms: number) => Promise<void>, firstFailed = false): Promise<boolean> {
+  const until = Date.now() + LOOK_MS;
   try {
-    look.prop = await readProp(p, BLOCK_PROP);
-    const status = await readProp(p, BLOCK_STATUS);
-    const zero = await readGlobal(p, NETWORK_CHECK) === '0';
-    const onAgain = !!before && look.prop !== 'off' && (before.turnedOff || before.prop === 'off');
-    if (!onAgain && !(zero && status !== '' && status !== 'off')) return { ...look, back: !zero };
-    if ((await limited(p, `setprop ${BLOCK_PROP} off`)).code !== 0) return look;
-    look.turnedOff = true;
-    const tries = before && !before.back ? BLOCK_RETRIES : BLOCK_TRIES;
-    const settle = onAgain && before.back ? BLOCK_SETTLE : 1;
+    const on = !['', 'off'].includes(await readProp(p, BLOCK_PROP, until));
+    const status = await readProp(p, BLOCK_STATUS, until);
+    const back = async () => await readGlobal(p, NETWORK_CHECK, until) !== '0';
+    // never set, the switch counts as on: then the agent's word says whether the block is
+    if (!on && (['', 'off'].includes(status) || await back())) return await back();
+    if ((await limited(p, `setprop ${BLOCK_PROP} off`, until)).code !== 0) return false;
+    if (status === '') return await back(); // no agent has run since the panel started
+    const settle = status === 'off' ? BLOCK_SETTLE : 1;
+    const tries = Math.max(settle, firstFailed ? BLOCK_RETRIES : BLOCK_TRIES);
     for (let i = 1; i <= tries; i++) {
       await sleep(1000);
-      if (i >= settle && await readProp(p, BLOCK_STATUS) === 'off') return { ...look, back: await readGlobal(p, NETWORK_CHECK) !== '0' };
+      if (i >= settle && await readProp(p, BLOCK_STATUS, until) === 'off') return await back();
     }
   } catch { /* not confirmed */ }
-  return look;
+  return false;
 }
 
 /** Android's own limit again (unset), as install.sh --undo does. Any other value than the agent's 0 stays. False: not confirmed. */
@@ -389,7 +390,7 @@ export async function unprovision(
   await r.try(`ime set ${BAIDU_IME}/.ImeService`);
 
   r.step('Putting back Android\'s network check');
-  const firstLook = await networkCheckBack(p, sleep);
+  const checkBack = await networkCheckBack(p, sleep);
 
   r.step('Removing Glassworks');
   await r.try(`am force-stop ${PKG}`);
@@ -432,7 +433,7 @@ export async function unprovision(
   // Glassworks sets the block itself, so it can be on again until the app is gone: look once more. The key limit last: the
   // agent sets it whenever it starts, and Undo may have restarted it for the radio.
   const left: UsbUndoLeft[] = [];
-  if (!(await networkCheckBack(p, sleep, firstLook)).back) left.push({ what: 'network-check', why: 'unconfirmed' });
+  if (!(await networkCheckBack(p, sleep, !checkBack))) left.push({ what: 'network-check', why: 'unconfirmed' });
   if (!(await keyLimitBack(p))) left.push({ what: 'adb-key-timeout', why: 'unconfirmed' });
   for (const x of left) r.detail(`not confirmed: ${x.what}`);
   if (left.length) result = { ...result, left };

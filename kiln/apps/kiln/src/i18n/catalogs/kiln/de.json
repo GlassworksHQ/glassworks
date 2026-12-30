@@ -932,6 +932,7 @@
   "usb.undo.home": "Android öffnet den bisherigen Startbildschirm oder fragt, welcher verwendet werden soll.",
   "usb.undo.nothing": "Es wurde nichts geändert.",
   "usb.undo.settingsBack": "Deine früheren Einstellungen sind zurück",
+  "usb.undo.settingsSome": "Einige deiner früheren Einstellungen sind zurück",
   "usb.undo.putBack": "Kiln hat zurückgesetzt: {what}.",
   "usb.undo.item.home": "Startbildschirm",
   "usb.undo.item.ads": "Werbung auf dem Sperrbildschirm",
