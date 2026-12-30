@@ -97,6 +97,17 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
+  it("says which native cards need a newer Home Assistant, as the engine and the skill's map do", () => {
+    const newer = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/NewerCards.kt"), "utf8");
+    const types = [...newer.match(/val newTypes = listOf\(([^)]*)\)/)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(types).toContain("gas-devices-graph");
+    expect(published.coreTypesSince).toEqual({ "2027.1": types });
+    for (const type of types) expect(published.nativeCoreTypes).toContain(type);
+    const map = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/references/card-migration-map.md"), "utf8");
+    const line = map.split("\n").find((l) => l.startsWith("- These energy cards need Home Assistant 2027.1"))!;
+    expect([...line.matchAll(/`([^`]+)`/g)].map((m) => m[1])).toEqual(types);
+  });
+
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
   // can't reach the panel without reaching the site's checker too.
   it("holds every list the engine routes a card with, verbatim", () => {

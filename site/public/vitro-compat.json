@@ -82,6 +82,21 @@
     "starting",
     "iframe"
   ],
+  "coreTypesSince": {
+    "2027.1": [
+      "energy-heat-graph",
+      "energy-resource-graph",
+      "heat-sankey",
+      "energy-resource-sankey",
+      "energy-resource-flow-sankey",
+      "gas-devices-graph",
+      "gas-devices-detail-graph",
+      "water-devices-graph",
+      "water-devices-detail-graph",
+      "heat-devices-graph",
+      "heat-devices-detail-graph"
+    ]
+  },
   "haOnlyCoreTypes": [
     "distribution",
     "error",

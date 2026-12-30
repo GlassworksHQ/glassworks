@@ -3238,6 +3238,9 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                         f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    for release, types in COMPAT.get("coreTypesSince", {}).items():
+        if ctype in types:
+            warnings.append(f"  WARN  {loc}: type='{ctype}' needs Home Assistant {release}. On an older one its view opens in Home Assistant's frontend")
     if ctype == "entities":
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():

@@ -12,6 +12,8 @@ import android.graphics.RectF
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartLegendView
@@ -47,18 +49,24 @@ class EnergyDeviceBarsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val opened = ArrayList<String>()
     private val now = 1_800_000_000_000L
-    private val used = mapOf("sensor.bath" to 8.0, "sensor.garden" to 20.0, "meter:pool" to 5.0)
-    private val prefs = JSONObject("""{"sources":[],"fixed_costs":[],"devices":[
+    private val used = mapOf("sensor.bath" to 8.0, "sensor.garden" to 20.0, "meter:pool" to 5.0, "sensor.sink" to 3.0)
+    private var prefs = JSONObject("""{"sources":[],"fixed_costs":[],"devices":[
         {"resource":"water","stat_consumption":"sensor.bath","name":"Bath"},
         {"resource":"water","stat_consumption":"sensor.garden","name":"The sprinklers in the garden behind the house"},
         {"resource":"water","stat_consumption":"meter:pool","name":"Pool"}
     ]}""")
 
+    private var metadata = JSONArray()
+
+    /** The units each request for statistics names. */
+    private val asked = ArrayList<JSONObject>()
+
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.getString("type")) {
         "energy/get_prefs" -> done(true, prefs, null)
         "energy/info" -> done(true, JSONObject(), null)
-        "recorder/get_statistics_metadata" -> done(true, JSONArray(), null)
+        "recorder/get_statistics_metadata" -> done(true, metadata, null)
         "recorder/statistics_during_period" -> done(true, JSONObject().apply {
+            asked += msg.optJSONObject("units") ?: JSONObject()
             // In the period that's asked for: the day before for a comparison.
             val at = java.time.Instant.parse(msg.getString("start_time")).toEpochMilli() + 3_600_000L
             for ((id, change) in used) put(id, JSONArray().put(JSONObject().put("start", at).put("end", at + 3_600_000L).put("change", change)))
@@ -82,8 +90,8 @@ class EnergyDeviceBarsTest {
 
     private fun draw(card: View) = card.draw(Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)))
 
-    private fun show(widthCss: Float = 480f): EnergyDevicesGraphCardView {
-        val card = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"water-devices-graph","modes":["bar"]}""")), "water")
+    private fun show(widthCss: Float = 480f, resource: String = "water", modes: String = """["bar"]"""): EnergyDevicesGraphCardView {
+        val card = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"$resource-devices-graph","modes":$modes}""")), resource)
         activity.setContentView(LinearLayout(activity).apply { addView(card, ctx.px(widthCss), ViewGroup.LayoutParams.WRAP_CONTENT) })
         idle()
         draw(card)
@@ -162,6 +170,131 @@ class EnergyDeviceBarsTest {
         val card = show()
         assertEquals(0, names(card).left)
         assertEquals(names(card).right, chart(card).left)
+    }
+
+    /** The colors of the chart along the middle of its first bar, and where its numbers start. */
+    private fun barsDrawn(card: View): Pair<List<Int>, List<Float>> {
+        val chart = chart(card)
+        val bar = RectF().also { chart.builtScene!!.fills.first().path.computeBounds(it, true) }
+        val picture = Bitmap.createBitmap(chart.width, chart.height, Bitmap.Config.ARGB_8888).also { chart.draw(Canvas(it)) }
+        val y = (bar.centerY() * ctx.dp).toInt()
+        return (0 until chart.width).map { picture.getPixel(it, y) } to chart.labels().filter { it.text.toIntOrNull() != null }.map { it.left }
+    }
+
+    @Test fun aRightToLeftPageDrawsTheBarsFromTheSamePixelAsAnyOther() {
+        // The canvas is whole CSS px wide: at 1.5x two of these three charts are a fraction wider or narrower.
+        for (px in 720..722) {
+            HaLocale.set(FrontendLocale(), notify = false)
+            val (row, numbers) = barsDrawn(show(px / 1.5f))
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            val card = show(px / 1.5f)
+            val (rtlRow, rtlNumbers) = barsDrawn(card)
+            assertTrue(row.toSet().size > 1)
+            assertEquals("$px px", numbers, rtlNumbers)
+            assertEquals("$px px", row, rtlRow)
+        }
+    }
+
+    @Test fun theDonutsCanvasStillStartsAtTheRightInARightToLeftPage() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        assertFalse(chart(show(modes = """["pie"]""")).fromLeft)
+        assertTrue(chart(show()).fromLeft)
+    }
+
+    private fun talkBack() = shadowOf(activity.getSystemService(AccessibilityManager::class.java)).apply { setEnabled(true); setTouchExplorationEnabled(true) }
+    private fun focus(v: View) = assertTrue(v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+
+    @Test fun talkBackStaysOnTheDeviceItHides() {
+        talkBack()
+        for (modes in listOf("""["bar"]""", """["pie"]""")) {
+            val card = show(modes = modes)
+            val first = rows(card)[0]
+            val said = first.contentDescription.toString()
+            focus(first)
+            first.performClick()
+            idle()
+            draw(card)
+            val on = rows(card).filter { it.isAccessibilityFocused }
+            assertEquals(modes, listOf(said.substringBefore(',')), on.map { it.contentDescription.toString().substringBefore(',') })
+            assertFalse(modes, on.single() === first)
+            on.single().performClick()
+            idle()
+            assertTrue("$modes and back", rows(card)[0].isAccessibilityFocused)
+        }
+    }
+
+    @Test fun talkBackStaysOnTheNameItWasOn() {
+        talkBack()
+        val card = show()
+        fun name(row: View) = all(row).filterIsInstance<TextView>().single()
+        val bath = name(rows(card).single { label(it) == "Bath" })
+        focus(bath)
+        rows(card)[0].performClick()
+        idle()
+        val now = rows(card).single { label(it) == "Bath" }
+        assertTrue(name(now).isAccessibilityFocused)
+        assertFalse(now.isAccessibilityFocused)
+    }
+
+    @Test fun noDevicesLeaveAnEmptyChartWithNothingToTap() {
+        prefs = JSONObject("""{"sources":[{"resource":"water","type":"meter","stat_energy_from":"sensor.bath"}],"fixed_costs":[],"devices":[]}""")
+        val card = show()
+        assertEquals(emptyList<View>(), rows(card))
+        assertEquals(100f, chart(card).height / ctx.dp, 1f)
+        assertEquals(ctx.px(446f).toFloat(), chart(card).width.toFloat(), 2f)
+        assertTrue(chart(card).builtScene!!.fills.isEmpty())
+        assertFalse(chart(card).isClickable)
+    }
+
+    @Test fun moreAndFewerDevicesGetTheirRowsAndTheHeightForThem() {
+        val card = show()
+        val three = prefs
+        fun read(devices: JSONObject) {
+            prefs = devices
+            card.collection!!.run { clearPrefs(); refresh() }
+            idle()
+            draw(card)
+        }
+        read(JSONObject(three.toString()).apply {
+            getJSONArray("devices").put(JSONObject("""{"resource":"water","stat_consumption":"sensor.sink","name":"Sink"}"""))
+        })
+        assertEquals(listOf("The sprinklers in the garden behind the house", "Bath", "Pool", "Sink"), rows(card).map(::label))
+        assertEquals(4 * 28f + 50f, chart(card).height / ctx.dp, 1f)
+        level(card, bars = 1)
+        read(JSONObject(three.toString()).apply { getJSONArray("devices").remove(1) })
+        assertEquals(listOf("Bath", "Pool"), rows(card).map(::label))
+        assertEquals(2 * 28f + 50f, chart(card).height / ctx.dp, 1f)
+        level(card, bars = 1)
+    }
+
+    @Test fun whatIsChosenIsRememberedForEachResourceAlone() {
+        val resources = listOf("electricity", "gas", "water", "heat")
+        fun of(resource: String) = dev.glassworks.engine.vitro.cards.EnergyChoices(ctx, resource)
+        for (resource in resources) of(resource).run {
+            shape = if (resource == "gas" || resource == "heat") "pie" else "bar"
+            hiddenInPie = setOf("sensor.${resource}_pie")
+            hiddenByHour = setOf("sensor.${resource}_hour")
+        }
+        for (resource in resources) of(resource).run {
+            assertEquals(resource, if (resource == "gas" || resource == "heat") "pie" else "bar", shape)
+            assertEquals(setOf("sensor.${resource}_pie"), hiddenInPie)
+            assertEquals(setOf("sensor.${resource}_hour"), hiddenByHour)
+        }
+    }
+
+    @Test fun gasMeteredAsEnergyIsReadAndShownInItsOwnUnit() {
+        for (id in listOf("sensor.bath", "sensor.garden")) ctx.store.putLocal(EntityState(id, "1", mapOf("unit_of_measurement" to "MJ")))
+        metadata = JSONArray().apply {
+            for (id in listOf("sensor.bath", "sensor.garden")) put(JSONObject().put("statistic_id", id).put("unit_class", "energy").put("statistics_unit_of_measurement", "MJ"))
+        }
+        prefs = JSONObject("""{"sources":[],"fixed_costs":[],"devices":[
+            {"resource":"gas","stat_consumption":"sensor.bath","name":"Boiler"},{"resource":"gas","stat_consumption":"sensor.garden","name":"Stove"}
+        ]}""")
+        val card = show(resource = "gas")
+        assertEquals(listOf("Stove", "Boiler"), rows(card).map(::label))
+        assertTrue("$asked", asked.any { it.optString("energy") == "MJ" })
+        assertTrue("MJ" in chart(card).builtScene!!.texts.map { it.text })
+        assertTrue(chart(card).contentDescription.toString(), "20 MJ" in chart(card).contentDescription.toString().replace('\u00A0', ' '))
     }
 
     @Test fun theDonutKeepsItsLegendBelow() {

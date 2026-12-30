@@ -270,7 +270,30 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         sh.value?.layoutParams = LinearLayout.LayoutParams(ceil(valueText.toDouble()).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Math.round(4f * ctx.dp) }
     }
 
+    /** The entry TalkBack or a key is on, or its name ([name]). */
+    private class Focused(val id: String, val name: Boolean, val spoken: Boolean)
+
+    private fun focused(): Focused? {
+        for ((i, li) in entries.withIndex()) for (part in listOf(li, shrinks[i].label)) {
+            if (part.isAccessibilityFocused || part.isFocused) return Focused(items[i].id, part !== li, part.isAccessibilityFocused)
+        }
+        return null
+    }
+
+    /** `_restoreLegendFocus`: the entries are new and may have moved, and the focus stays on the same series. */
+    private fun restore(was: Focused) {
+        val i = items.indexOfFirst { it.id == was.id }
+        val li = entries.getOrNull(i) ?: return
+        val part = shrinks[i].label.takeIf { was.name && it.isClickable } ?: li
+        // Once it's laid out: TalkBack asks where it is.
+        part.post {
+            if (li !in entries) return@post
+            if (was.spoken) part.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) else part.requestFocus()
+        }
+    }
+
     fun setItems(items: List<LegendItem>) {
+        val was = focused()
         this.items = items
         drawnHidden = hidden
         removeAllViews()
@@ -325,6 +348,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         fit = items.size
         updateChip()
         requestLayout()
+        was?.let(::restore)
     }
 
     /** The chip's label (`expand_legend` / `collapse_legend`, in the user's language, #3027) for the state and [fit]. */

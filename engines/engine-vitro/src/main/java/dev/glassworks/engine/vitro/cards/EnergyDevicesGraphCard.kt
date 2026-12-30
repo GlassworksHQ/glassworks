@@ -208,6 +208,7 @@ class EnergyDevicesGraphCardView internal constructor(
         legendBox.visibility = legend.visibility
         val named = beside.takeIf { !pie }
         beside?.visibility = if (named != null) VISIBLE else GONE
+        chart.fromLeft = named != null
         legend.padWhenEmpty = true
         val d = data
         val local = collection?.calendar()?.first?.local
