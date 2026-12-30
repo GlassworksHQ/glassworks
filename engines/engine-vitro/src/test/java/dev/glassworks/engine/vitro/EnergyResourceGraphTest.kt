@@ -139,7 +139,7 @@ class EnergyResourceGraphTest {
     @Test fun aNamedResourceWinsOverTheCardsOwnFromJanuaryOn() {
         assertEquals(Kind.HEAT, kind("""{"type":"energy-gas-graph","resource":"heat"}""", january, Kind.GAS))
         assertEquals(Kind.GAS, kind("""{"type":"energy-gas-graph","resource":"heat"}""", december, Kind.GAS))
-        assertEquals(Kind.GAS, kind("""{"type":"energy-gas-graph","resource":"heat"}""", JSONObject(), Kind.GAS))
+        assertEquals(Kind.HEAT, kind("""{"type":"energy-gas-graph","resource":"heat"}""", JSONObject(), Kind.GAS))
         assertEquals(Kind.WATER, kind("""{"type":"energy-water-graph","resource":null}""", january, Kind.WATER))
         assertEquals(Kind.WATER, kind("""{"type":"energy-resource-graph","resource":"water"}""", january, null))
     }
