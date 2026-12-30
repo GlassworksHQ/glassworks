@@ -1,6 +1,8 @@
 {
   "about": "The strict compat rule's cases, read by NativeOptionsTest (the engine) and vitroCompat.test.ts (the site's checker), so both route each config the same way and word its first reason the same. route: native (drawn by Vitro), island (a custom card the island draws, every script a Lovelace resource) or frontend (its view opens in HA's frontend). reason: the first reason, when the route isn't native. templates: the dashboard's button_card_templates.",
   "cards": [
+    { "what": "#3545: Bubble background border, icon sizing and sub-button dimensions", "route": "native",
+      "card": { "type": "custom:bubble-card", "card_type": "button", "entity": "switch.fan", "styles": ".bubble-button-background { border-radius: 10px; border: 4px solid red } .bubble-icon-container { --mdc-icon-size: 30px } .bubble-sub-button { width: 46px; height: 42px } .bubble-sub-button-2 { width: 52px } .bubble-sub-button-icon { --mdc-icon-size: inherit }" } },
     { "what": "#5257: hidden tile name and composed secondary line", "route": "native",
       "card": { "type": "tile", "entity": "sensor.a", "primary": false, "secondary": [{"type":"text","text":"Reading:"},{"type":"state"}] } },
     { "what": "#5257: a row with an entity ID and a device", "route": "native",

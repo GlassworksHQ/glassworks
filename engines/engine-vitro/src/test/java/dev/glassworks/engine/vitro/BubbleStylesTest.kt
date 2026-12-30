@@ -909,7 +909,31 @@ class BubbleStylesTest {
         }
     }
 
+    private fun assertLayerAndButtonSizes(dp: Float) {
+        val css = """
+            .bubble-button-background { border: 4px solid red; border-radius: 10px }
+            .bubble-icon-container { --mdc-icon-size: 30px }
+            .bubble-sub-button { width: 46px; height: 42px }
+            .bubble-sub-button-icon { --mdc-icon-size: inherit }
+        """.trimIndent()
+        val view = build(
+            card(css, """"entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "icon": "mdi:fan"}],"""),
+            width = (324 * dp).roundToInt(),
+        )
+        val sub = view.subLayer!!.views.values.single()
+        val layer = view.buttonTarget!!
+        val edge = floor(4 * dp).toInt()
+        assertEquals(view.width + 2 * edge, layer.width)
+        assertEquals(-edge, layer.top)
+        assertEquals(view.height + 2 * edge, layer.height)
+        assertEquals((30 * dp).roundToInt(), view.first<MdiIconView>().width)
+        assertEquals(46 * dp, sub.width.toFloat(), 1f)
+        assertEquals(42 * dp, sub.height.toFloat(), 1f)
+        assertEquals(24 * dp, all(sub).filterIsInstance<MdiIconView>().single().width.toFloat(), 1f)
+    }
+
     private fun assertScaledGeometry(dp: Float, rtl: Boolean) {
+        assertLayerAndButtonSizes(dp)
         if (!rtl) assertSliderCorners(dp)
         val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "A", "show_name": true}], "styles": ".bubble-pop-up { border: 2px solid #0f0 } .bubble-pop-up-background { border-radius: 12px } .bubble-sub-button-1 { background: #00f; border: 2px solid #fff }"}""")
         val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false)
