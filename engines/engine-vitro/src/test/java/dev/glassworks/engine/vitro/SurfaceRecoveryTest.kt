@@ -263,9 +263,12 @@ class SurfaceRecoveryTest {
         assertEquals("below API 29 nothing waits for a commit", Action.None, old.commitTimedOut(Watch.COMMIT_TIMEOUT_MS))
     }
 
-    /** Codacy on #2954: one commit callback a round, and a callback of a round since superseded confirms nothing. */
+    /**
+     * A callback at each traversal of a round, as Android 10 drops one whose traversal drew nothing (#4949), and a callback
+     * of a round since superseded confirms nothing (Codacy on #2954).
+     */
     @Test
-    fun oneCommitCallbackARoundAndAnOlderRoundsCommitConfirmsNothing() {
+    fun everyTraversalOfARoundAsksAndAnOlderRoundsCommitConfirmsNothing() {
         val w = Watch(commits = true)
         w.traversal(drew = true); w.onCommit()
         assertNull("a healthy window registers nothing", w.commitToRegister())
@@ -273,7 +276,7 @@ class SurfaceRecoveryTest {
         assertEquals(Action.Relayout, w.traversal(drew = false, now = 0))
         val first = w.commitToRegister()
         assertNotNull(first)
-        assertNull("once a round, however many pre-draws", w.commitToRegister())
+        assertEquals("again at the next pre-draw", first, w.commitToRegister())
         assertEquals(Action.Relayout, w.commitTimedOut(Watch.COMMIT_TIMEOUT_MS))
         val second = w.commitToRegister()
         assertNotEquals(first, second)

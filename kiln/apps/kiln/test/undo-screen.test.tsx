@@ -316,14 +316,22 @@ describe('the Undo screens', () => {
     s.close();
   });
 
-  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that', async () => {
+  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that, collapsing manual steps until asked', async () => {
     const s = await undo('undo-apps-back');
     const note = /is restarting into recovery mode on its own/;
     expect(screen.queryByText(note)).toBeNull(); // the S1's give-back doesn't restart it: the steps stay the way
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Panel didn’t show up?' })).toBeNull();
     act(() => s.store.dispatch({ type: 'undo', patch: { inRecovery: true } }));
     expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode on its own');
     expect(screen.getByText(/No need to open the case this time/)).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy(); // the fallback steps stay on the screen
+    expect(screen.getByText(/open “Panel didn’t show up\?” below/)).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull(); // collapsed until expanded
+    const fallback = screen.getByRole('button', { name: 'Panel didn’t show up?' });
+    expect(fallback.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(fallback);
+    expect(fallback.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     s.close();
   });
@@ -366,15 +374,18 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): Skip says when to use it, and Recovery what it leaves alone and what a previous attempt may have removed', async () => {
+  it('Step 2 (Remove Glassworks): Skip says when to use it, and Recovery warns the original home screen stays off and lets Back return to removal', async () => {
     const s = await undoXl('undo-remove');
     expect(screen.getByText(/Only skip this step if your panel won’t start\. It removes Glassworks/)).toBeTruthy();
     fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
-    expect(screen.getByText(/without touching app data/i)).toBeTruthy();
+    expect(screen.getByText(/without touching app data, and won’t turn the original home screen back on/i)).toBeTruthy();
     expect(screen.getByText(/An earlier attempt may already have removed Glassworks from the panel/i)).toBeTruthy();
+    expect(screen.getByText(/go back and run Remove Glassworks first/i)).toBeTruthy();
+    fireEvent.click(link(/^Back$/));
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('undo-remove'));
     s.close();
   });
 

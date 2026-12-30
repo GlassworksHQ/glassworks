@@ -77,7 +77,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         val sideViews = ArrayList<HaGridLayout>()
         // Built first, but numbered after the main grid in CardRouter.viewRoots.
         var cardOffset = view.sections.sumOf { it.cards.size }
-        SidebarColumn(context, px(rowGap)).apply {
+        SidebarColumn(context, ctx.span(0f, rowGap)).apply {
             val sectionCtx = VitroCardContext(ctx.session, ctx.scope.inGridSection())
             for ((i, sec) in sb.sections.withIndex()) {
                 // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
@@ -110,7 +110,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // HA's Energy panel sets the maximum to 100% of the space available at each measure.
     val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
         else dim("ha-view-sections-column-max-width", 500f) * dp
-    val built = SectionsViewLayout(context, colGap * dp, px(rowGap), maxPx, content, header, sidebar, tabbed, footer).apply {
+    val built = SectionsViewLayout(context, colGap * dp, ctx.span(0f, rowGap), maxPx, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)

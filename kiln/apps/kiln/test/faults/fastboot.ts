@@ -69,8 +69,9 @@ export function fastboot(frame: KilnFrame): Fixture {
   stock.set('bootloader', bootResource(otherBootlogo().slice(0, logo.length)));
   stock.get('misc')!.fill(17, 2048);
   const patched = boot.slice();
-  patched[64] = 42;
-  patched[patched.length - 1] = 42;
+  // like the real patch, change only the image id and the ramdisk: Undo's comparison leaves both out
+  patched[576] = 42;
+  patched.fill(42, 4096);
   const spl = makeSpl(4096);
   return {
     stock, patched,
