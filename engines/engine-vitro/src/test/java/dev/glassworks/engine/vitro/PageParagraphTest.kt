@@ -57,10 +57,10 @@ class PageParagraphTest {
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
 
-    private fun show(view: View, widthPx: Int) {
+    private fun show(view: View, widthPx: Int, heightPx: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
         val host = FrameLayout(activity)
         activity.setContentView(host)
-        host.addView(view, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+        host.addView(view, FrameLayout.LayoutParams(widthPx, heightPx))
         repeat(3) { ShadowLooper.idleMainLooper() }
         assertEquals("a panel lays every view out left to right", View.LAYOUT_DIRECTION_LTR, view.layoutDirection)
     }
@@ -131,6 +131,10 @@ class PageParagraphTest {
         for (name in listOf("Lights", "Sam")) {
             val label = all(dock).filterIsInstance<TextView>().single { it.text.toString() == name }
             startsAtPageEdge(label, rtl)
+            if (name == "Sam") {
+                val avatar = (label.parent as ViewGroup).getChildAt(0)
+                if (rtl) assertTrue(avatar.left >= label.right) else assertTrue(avatar.right <= label.left)
+            }
         }
     }
 
@@ -189,7 +193,7 @@ class PageParagraphTest {
 
     @Test fun vacuumButtonKeepsItsExplicitLeftAlignment() = pages { ctx, _ ->
         val button = VacuumCleanAreasButton(ctx)
-        show(button, ctx.px(280f))
+        show(button, ctx.px(160f), ctx.px(48f))
         val labels = all(button).filterIsInstance<TextView>()
         assertEquals(2, labels.size)
         for (label in labels) assertEquals(0f, label.layout.getLineLeft(0) - label.scrollX, 1f)

@@ -278,14 +278,14 @@ internal class SidebarRows(
         // `.menu`: `padding-top` the top inset, its start padding past the left one (#2208).
         setPadding(safe.left, safe.top, 0, 0)
         setBackgroundColor(color("sidebar-menu-button-background-color", 0))
-        val bar = FrameLayout(context)
+        val bar = MirrorFrameLayout(context)
         menuBar = bar
         if (!drawer) {
             val button = owner.headerButton(HeaderAction.SIDEBAR, theme) { owner.sidebar.toggle() }
             button.tag = HeaderAction.SIDEBAR
             controls += button
             button.setIcon(if (currentExpanded) "mdi:menu-open" else "mdi:menu", iconColor)
-            if (owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) button.scaleX = -1f
+            if (pageRtl(owner)) button.scaleX = -1f
             menuButton = button
             bar.addView(button, frame(px(48), px(48), 4))
             holdFrom(button)
@@ -327,7 +327,7 @@ internal class SidebarRows(
         var iconView: MdiIconView? = null
         var labelView: TextView? = null
         var badgeView: TextView? = null
-        val item = FrameLayout(context).apply {
+        val item = MirrorFrameLayout(context).apply {
             tag = path ?: "notifications"
             isFocusable = true
             contentDescription = if (count > 0) "$name, $count" else name
@@ -385,7 +385,7 @@ internal class SidebarRows(
 
     private fun createAppRowTrailing(row: SidebarRow): MdiIconView = MdiIconView(context).apply {
         setIcon(if (row.leaves) "mdi:open-in-new" else "mdi:chevron-right", iconColor)
-        if (!row.leaves && owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) scaleX = -1f
+        if (!row.leaves && pageRtl(owner)) scaleX = -1f
     }
 
     private fun appRowTrailingParams(): FrameLayout.LayoutParams =
@@ -403,7 +403,7 @@ internal class SidebarRows(
         for (row in rows) {
             var labelView: TextView? = null
             var trailingView: MdiIconView? = null
-            val item = FrameLayout(context).apply {
+            val item = MirrorFrameLayout(context).apply {
                 tag = "app:${row.key}"
                 isFocusable = true
                 contentDescription = row.label
