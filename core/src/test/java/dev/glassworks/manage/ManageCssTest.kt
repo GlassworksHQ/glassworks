@@ -5,7 +5,10 @@
 package dev.glassworks.manage
 
 import dev.glassworks.brand.Tokens
+import dev.glassworks.theme.Themes
+import dev.glassworks.web.PageShell
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -133,6 +136,20 @@ class ManageCssTest {
         }
         assertEquals("HighlightText", computed(rules, listOf(html, El("button", "tg", "on"), El("i")), "background"))
         assertEquals("ButtonText", computed(rules, listOf(html, El("button", "tg", "mix"), El("i")), "background"))
+    }
+
+    /** The keyboard's focus ring: sky is under 2:1 on the ground by day, so every ring is sky ink. Kiln's: focus-ring.test.ts. */
+    @Test
+    fun theFocusRingStandsOutByDayToo() {
+        val usb = ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/usb.html")!!.use { it.readBytes().toString(Charsets.UTF_8) }
+        val css = PageShell.qrPage("", "", "", PageShell.Look.START) + PAGE + ManagePages.PANELS_CSS + ManageAppearance.CSS + ManageStage.CSS + usb
+        val rings = Regex("""outline(?:-color)?:[^;}]*var\((--[\w-]+)\)""").findAll(css).map { it.groupValues[1] }.toList()
+        assertTrue("rings found: ${rings.size}", rings.size > 10)
+        assertEquals(setOf("--ink-sky"), rings.toSet())
+        for (t in listOf(Tokens.DAY, Tokens.NIGHT)) for (ground in listOf(t.bg, t.bg2)) {
+            assertTrue("${t.inkSky.css} on ${ground.css}", Themes.contrast(t.inkSky.argb, ground.argb) >= 3)
+        }
+        assertTrue("why it isn't sky by day", Themes.contrast(Tokens.SKY.argb, Tokens.DAY.bg.argb) < 2)
     }
 
     /** The cascade keeps up with the stylesheet: a row's text still gets its own look. */
