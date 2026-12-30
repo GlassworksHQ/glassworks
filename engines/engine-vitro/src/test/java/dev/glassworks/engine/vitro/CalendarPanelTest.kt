@@ -749,10 +749,10 @@ class CalendarPanelTest {
         val at = android.os.SystemClock.uptimeMillis()
         val y = Rect().also { grid.getDrawingRect(it); panel.offsetDescendantRectToMyCoords(grid, it) }.top + 5f
         for (i in 0..5) {
-            val e = android.view.MotionEvent.obtain(at, at + i * 8L, if (i == 0) 0 else 2, 100f, y + i * 8, 0)
+            val e = android.view.MotionEvent.obtain(at, at + i * 2L, if (i == 0) 0 else 2, 100f, y + i * 8, 0)
             panel.dispatchTouchEvent(e); e.recycle()
         }
-        android.view.MotionEvent.obtain(at, at + 41, 1, 100f, y + 40, 0).let { panel.dispatchTouchEvent(it); it.recycle() }
+        android.view.MotionEvent.obtain(at, at + 11, 1, 100f, y + 40, 0).let { panel.dispatchTouchEvent(it); it.recycle() }
         val drawn = grid.getChildAt(0).top
         val bitmap = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
@@ -762,6 +762,7 @@ class CalendarPanelTest {
         bitmap.recycle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertTrue("$moved, $drawn", grid.getChildAt(0).top > drawn)
+        assertFalse("a hard fling reaches the first week", grid.canScrollVertically(-1))
     }
 
     /** FullCalendar's prev and next go from the start of the week shown (buildPrev, buildNext), in 6.1.21 and in 7. */
