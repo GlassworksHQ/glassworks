@@ -150,7 +150,7 @@ class OffscreenMeasureTest {
 
         fun wrong(fresh: Page) = cards.indices.filter { places(cards[it]) != fresh.places(fresh.cards[it]) }
 
-        /** Frames 16 ms apart, and a clock on which each card's layout takes [ms]. */
+        /** Frames 16 ms apart, and a clock on which each card's layout takes [ms]. For one pair of pages a test: the frames stay so. */
         fun slowly(ms: Double) {
             ShadowChoreographer.setPaused(true)
             ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
@@ -161,9 +161,6 @@ class OffscreenMeasureTest {
     }
 
     private fun pages(from: String, rtl: Boolean = false, picture: Boolean = false, late: String? = null, check: (Page, Page) -> Unit) {
-        // As a test starts, after the frames of another pair ([Page.slowly]).
-        ShadowChoreographer.setPaused(false)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
         Robolectric.buildActivity(Activity::class.java).setup().use { a ->
             Robolectric.buildActivity(Activity::class.java).setup().use { b ->
                 check(Page(a.get(), from, rtl, picture, late), Page(b.get(), if (from == "auto") "docked" else "auto", rtl, picture, late))
@@ -375,60 +372,58 @@ class OffscreenMeasureTest {
     }
 
     /** The time counts for all cards of a frame together: 4 ms, or 3 while the page scrolls, and one card at least. */
-    @Test
-    fun aFrameHasTimeForAFewCardsTheNearestFirst() {
-        for ((ms, still, scrolling) in listOf(Triple(1.5, 3, 2), Triple(100.0, 1, 1))) for (scrolls in listOf(false, true)) pages("docked") { page, fresh ->
-            page.toggle()
-            val far = page.cards.filter { page.waits(it) }.associateWith { maxOf(0, page.at(page.cell(it)).top - page.scroll.height) }
-            page.slowly(ms)
-            page.go()
-            val each = mutableListOf<Int>()
-            var y = 0
-            while (page.waiting > 0 && each.size < 500) {
-                val before = page.waiting
-                // A pixel back and forth: none comes on screen by it.
-                if (scrolls) page.scroll.scrollTo(0, ++y % 2)
-                frame()
-                each += before - page.waiting
-                val (left, done) = far.keys.partition { page.waits(it) }
-                if (left.isNotEmpty() && done.isNotEmpty()) assertTrue("the nearest first", done.maxOf { far.getValue(it) } <= left.minOf { far.getValue(it) } + 2)
-            }
-            val most = if (scrolls) scrolling else still
-            assertEquals("$ms ms, scrolls=$scrolls: $each", most, each.max())
-            assertTrue("each frame does some: $each", each.dropWhile { it == 0 }.dropLast(1).all { it == most })
-            if (scrolls) for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 0)
-            assertEquals(emptyList<Int>(), page.wrong(fresh))
+    private fun turns(ms: Double, scrolls: Boolean, most: Int) = pages("docked") { page, fresh ->
+        page.toggle()
+        val far = page.cards.filter { page.waits(it) }.associateWith { maxOf(0, page.at(page.cell(it)).top - page.scroll.height) }
+        page.slowly(ms)
+        page.go()
+        val each = mutableListOf<Int>()
+        var y = 0
+        while (page.waiting > 0 && each.size < 500) {
+            val before = page.waiting
+            // A pixel back and forth: none comes on screen by it.
+            if (scrolls) page.scroll.scrollTo(0, ++y % 2)
+            frame()
+            each += before - page.waiting
+            val (left, done) = far.keys.partition { page.waits(it) }
+            if (left.isNotEmpty() && done.isNotEmpty()) assertTrue("the nearest first", done.maxOf { far.getValue(it) } <= left.minOf { far.getValue(it) } + 2)
         }
+        assertEquals("$ms ms, scrolls=$scrolls: $each", most, each.max())
+        assertTrue("each frame does some: $each", each.dropWhile { it == 0 }.dropLast(1).all { it == most })
+        if (scrolls) for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 0)
+        assertEquals(emptyList<Int>(), page.wrong(fresh))
     }
 
-    @Test
-    fun nothingIsDoneForAPageNobodySees() {
-        val ways = listOf<Pair<String, (VitroView, Boolean) -> Unit>>(
-            "the screensaver" to { v, on -> v.cover.set(on) },
-            "the screen off" to { v, on -> v.cover.setDark(on) },
-            "Assist" to { v, on -> v.cover.assistCovering = on },
-            "another app" to { v, on -> v.activityShown = !on },
-            "HA's page" to { v, on -> v.dashboardShown = !on },
-            "another view" to { v, on -> v.renderView(if (on) 1 else 0, forceRebuild = false) },
-        )
-        for ((name, hide) in ways) pages("docked") { page, fresh ->
-            page.toggle()
-            page.slowly(100.0)
-            page.go()
-            repeat(5) { frame() }
-            val scroll = page.scroll
-            val waits = page.waiting
-            assertTrue("$name: some are done, $waits wait", waits in 1 until page.cards.size - 5)
-            hide(page.owner, true)
-            repeat(40) { frame() }
-            assertEquals(name, waits, page.waiting)
-            hide(page.owner, false)
-            page.pass()
-            repeat(300) { frame() }
-            assertTrue(name, page.scroll === scroll)
-            assertEquals(name, emptyList<Int>(), page.wrong(fresh))
-        }
+    @Test fun threeShortOnesInAFrame() = turns(1.5, scrolls = false, most = 3)
+    @Test fun twoShortOnesWhileThePageScrolls() = turns(1.5, scrolls = true, most = 2)
+    @Test fun oneLongOneInAFrame() = turns(100.0, scrolls = false, most = 1)
+    @Test fun oneLongOneWhileThePageScrolls() = turns(100.0, scrolls = true, most = 1)
+
+    /** Nothing is done for a page nobody sees. */
+    private fun hidden(hide: (VitroView, Boolean) -> Unit) = pages("docked") { page, fresh ->
+        page.toggle()
+        page.slowly(100.0)
+        page.go()
+        repeat(5) { frame() }
+        val scroll = page.scroll
+        val waits = page.waiting
+        assertTrue("some are done, $waits wait", waits in 1 until page.cards.size - 5)
+        hide(page.owner, true)
+        repeat(40) { frame() }
+        assertEquals(waits, page.waiting)
+        hide(page.owner, false)
+        page.pass()
+        repeat(300) { frame() }
+        assertTrue(page.scroll === scroll)
+        assertEquals(emptyList<Int>(), page.wrong(fresh))
     }
+
+    @Test fun underTheScreensaver() = hidden { v, on -> v.cover.set(on) }
+    @Test fun withTheScreenOff() = hidden { v, on -> v.cover.setDark(on) }
+    @Test fun underAssist() = hidden { v, on -> v.cover.assistCovering = on }
+    @Test fun behindAnotherApp() = hidden { v, on -> v.activityShown = !on }
+    @Test fun behindHomeAssistantsPage() = hidden { v, on -> v.dashboardShown = !on }
+    @Test fun behindAnotherView() = hidden { v, on -> v.renderView(if (on) 1 else 0, forceRebuild = false) }
 
     @Test
     fun aSecondToggleInTheMiddleStartsOver() = pages("docked") { page, fresh ->
