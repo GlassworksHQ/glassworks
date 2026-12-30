@@ -1529,6 +1529,24 @@ test("an error that kept the page after Done lets it go once it's dismissed or i
   assert.equal(s.closes(), 0);
 });
 
+test("an earlier error that's still on the page keeps it, and the later one nobody saw is told on the way back", () => {
+  for (const reason of ["dismiss", "timeout"]) {
+    const s = securityFrom2027();
+    const first = { wrappedJSObject: { labelText: "First" } };
+    let toasts = [first];
+    s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
+    const fails = (message, duration) => s.p.emit("hass-notification", { message, duration, dismissable: true }, "ha-panel-security");
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    fails("First", -1); fails("Second", 0);
+    s.edit(false);
+    s.p.advance(5_000); s.frames();
+    assert.equal(s.closes(), 0, "somebody may be reading it");
+    toasts = [];
+    s.p.emit("toast-closed", { reason }, [first]); s.frames();
+    assert.deepEqual(s.unsaved(), ["Second"], reason);
+  }
+});
+
 test("a second try after a failed save has the message's whole second again", () => {
   const s = securityFrom2027();
   s.p.send({ type: "headerAction", key: "ui.common.edit" });
