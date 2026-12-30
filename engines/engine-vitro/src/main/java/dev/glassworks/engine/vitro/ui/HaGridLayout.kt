@@ -748,7 +748,8 @@ internal class HaGridLayout(
      */
     private fun mayWait(child: View, lp: LayoutParams, ws: Int, exactCss: Float): Boolean {
         val owner = cull?.owner ?: return false
-        if (!owner.skips(child) || !child.isLaidOut || lp.fixedHeight == 0 || readsFractionInMeasure(child)) return false
+        // A grid in a grid takes its exact bounds from this one as it's measured ([sectionBounds]).
+        if (!owner.skips(child) || !child.isLaidOut || lp.fixedHeight == 0 || child is HaGridLayout || readsFractionInMeasure(child)) return false
         return lp.waitingSpec != null || child.measuredWidth != MeasureSpec.getSize(ws) || lp.exactWidthCss != exactCss
     }
 
@@ -766,6 +767,7 @@ internal class HaGridLayout(
         ExactOrigin.relayout(child)
         guard(child, "measure") { child.measure(ws, MeasureSpec.makeMeasureSpec(fixedSlotHeight(lp, rowOf[i], fy), MeasureSpec.EXACTLY)) }
         layOutCell(i, fy)
+        cull?.owner?.cardFinished()
         return true
     }
 

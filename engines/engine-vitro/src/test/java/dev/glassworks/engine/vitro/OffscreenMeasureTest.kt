@@ -8,11 +8,17 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.util.Base64
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -32,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 /** Cards of a fixed height that nobody sees wait for their layout at the sidebar's new width (#4784). */
@@ -41,12 +48,28 @@ import java.util.concurrent.TimeUnit
 class OffscreenMeasureTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
 
-    private inner class Page(private val activity: Activity, dock: String, rtl: Boolean = false) {
+    /** From dark to light: a flat one would be in full color. */
+    private val photo: String by lazy {
+        val pixels = Bitmap.createBitmap(IntArray(1920 * 1080) { (it / 1920 / 5).let { c -> Color.rgb(c, c, 40) } }, 1920, 1080, Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().also { pixels.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private inner class Page(private val activity: Activity, dock: String, rtl: Boolean = false, picture: Boolean = false) {
         val store = EntityStore()
         private val density = activity.resources.displayMetrics.density
         private val width = Math.round(1280 * density)
         private val height = Math.round(500 * density)
         val owner: VitroView
+
+        /** Layouts asked of the window, less [SurfaceRecovery]'s: it asks as no frame is ever drawn here. */
+        var asked = 0
+        private val window = object : FrameLayout(activity) {
+            override fun requestLayout() {
+                super.requestLayout()
+                if (Throwable().stackTrace.none { it.className.endsWith("SurfaceRecovery") }) asked++
+            }
+        }
 
         init {
             val sections = JSONArray()
@@ -58,6 +81,7 @@ class OffscreenMeasureTest {
                     val rows: Any = if (j == 3) 1.3 else if (j == 7) 2 else 1
                     cards.put(JSONObject().put("type", "tile").put("entity", id).put("grid_options", JSONObject().put("columns", if (j % 5 == 0) 12 else 6).put("rows", rows)))
                 }
+                if (picture && i == 8) cards.put(JSONObject().put("type", "picture").put("image", photo).put("grid_options", JSONObject().put("columns", 12).put("rows", 4)))
                 sections.put(JSONObject().put("type", "grid").put("cards", cards))
             }
             val room = JSONObject().put("title", "Rooms").put("type", "sections").put("max_columns", 4).put("sections", sections)
@@ -68,7 +92,8 @@ class OffscreenMeasureTest {
                 useTestSession(testSession(store = store, pageStorage = { JSONObject().put("dockedSidebar", JSONObject.quote(dock)) }))
                 applyKiosk(JSONObject().put("hideHeader", true).put("hideSidebar", false))
             }
-            activity.setContentView(owner, ViewGroup.LayoutParams(width, height))
+            window.addView(owner, ViewGroup.LayoutParams(width, height))
+            activity.setContentView(window, ViewGroup.LayoutParams(width, height))
             pass()
             owner.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(room).put(other))), null)
             settle()
@@ -107,10 +132,10 @@ class OffscreenMeasureTest {
         fun picture(): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { owner.draw(Canvas(it)) }
     }
 
-    private fun pages(from: String, rtl: Boolean = false, check: (Page, Page) -> Unit) {
+    private fun pages(from: String, rtl: Boolean = false, picture: Boolean = false, check: (Page, Page) -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { a ->
             Robolectric.buildActivity(Activity::class.java).setup().use { b ->
-                check(Page(a.get(), from, rtl), Page(b.get(), if (from == "auto") "docked" else "auto", rtl))
+                check(Page(a.get(), from, rtl, picture), Page(b.get(), if (from == "auto") "docked" else "auto", rtl, picture))
             }
         }
     }
@@ -167,5 +192,53 @@ class OffscreenMeasureTest {
         page.owner.renderView(0, forceRebuild = false)
         page.settle()
         for (i in page.cards.indices) assertEquals("card $i", fresh.places(fresh.cards[i]), page.places(page.cards[i]))
+    }
+
+    /** Cards that get their layout by scrolling, outside a layout of the page: what looks after one still gets its turn, once. */
+    @Test
+    fun oneLayoutFollowsWhenScrollingFinishesThem() = pages("docked") { page, _ ->
+        page.toggle()
+        val end = page.scroll.getChildAt(0).height - page.scroll.height
+        page.asked = 0
+        for (y in 0..end step 100) {
+            page.scroll.scrollTo(0, y)
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+        }
+        assertEquals("none while it scrolls", 0, page.asked)
+        ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 300, TimeUnit.MILLISECONDS)
+        assertEquals("one for all of them", 1, page.asked)
+        ShadowLooper.idleMainLooper(3_000, TimeUnit.MILLISECONDS)
+        assertEquals("and no more", 1, page.asked)
+    }
+
+    @Test
+    fun aPictureScrolledToAtOnceIsAsLargeAsOnAFreshPage() = pages("docked", picture = true) { page, fresh ->
+        fun Page.img() = all(frame).filterIsInstance<PictureCardView>().single().let { card -> all(card).filterIsInstance<ImageView>().first { it.drawable != null || it.width == card.width } }
+        fun Page.shown() = (img().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
+        page.toggle()
+        for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 100_000)
+        val until = System.currentTimeMillis() + 10_000
+        while ((page.shown() == null || page.shown() != fresh.shown()) && System.currentTimeMillis() < until) {
+            for (p in listOf(page, fresh)) {
+                ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+                p.pass()
+            }
+            Thread.sleep(10)
+        }
+        assertTrue("it's shown", fresh.shown() != null)
+        assertEquals(fresh.shown(), page.shown())
+        assertEquals(fresh.at(fresh.img()), page.at(page.img()))
+    }
+
+    /** Numbers that change several times a second lay the page out again and again. The cards don't wait for that to end. */
+    @Test
+    fun aPageThatNeverRestsCatchesUpToo() = pages("docked") { page, fresh ->
+        page.toggle()
+        repeat(16) {
+            page.cards.first().requestLayout()
+            page.pass()
+            ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+        }
+        for (i in page.cards.indices) assertEquals("card $i", fresh.at(fresh.cards[i]), page.at(page.cards[i]))
     }
 }

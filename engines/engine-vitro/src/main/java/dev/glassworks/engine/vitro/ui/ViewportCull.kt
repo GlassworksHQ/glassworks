@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.view.SurfaceView
 import android.view.TextureView
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -91,32 +92,47 @@ internal class ViewportCull(private val scroll: ScrollView) {
     private val waitingTask = Runnable { finishSome() }
     private var finished = false
     private var waiting = false
+    private var waitingSince = 0L
+    private var scrolledAt = -WAIT_MS
 
     /**
      * Cards nobody sees wait for their layout at a new width ([HaGridLayout]): they get it once the page has been still for
      * [WAIT_MS], a few in each frame, and never while it scrolls. One that scrolls near before that gets it then ([Column.update]).
+     * Layouts, which a page with changing numbers never stops asking for, put it off for [MOST_MS] in all.
      */
     fun finishWaiting() {
+        val now = SystemClock.uptimeMillis()
         waiting = true
+        if (waitingSince == 0L) waitingSince = now
         scroll.removeCallbacks(waitingTask)
-        scroll.postDelayed(waitingTask, WAIT_MS)
+        scroll.postDelayed(waitingTask, maxOf(minOf(WAIT_MS, waitingSince + MOST_MS - now), scrolledAt + WAIT_MS - now, 0L))
+    }
+
+    /** A card got its layout outside a layout of the page: one follows for all of them, once none waits and the page is still. */
+    fun cardFinished() {
+        finished = true
+        if (!waiting) finishWaiting()
     }
 
     private fun finishSome() {
         val content = scroll.getChildAt(0) ?: return
         // A hidden page goes on as it's laid out to be shown ([beforeDraw]).
-        if (!scroll.isAttachedToWindow || !scroll.isShown) return
+        if (!scroll.isAttachedToWindow || !scroll.isShown) {
+            waitingSince = 0L
+            return
+        }
         val end = System.nanoTime() + SLICE_NS
         for (column in columns(content)) {
             val container = column.view as CullableContainer
             if (!container.waits) continue
             for (i in 0 until column.view.childCount) {
-                if (container.finish(column.view.getChildAt(i))) finished = true
+                container.finish(column.view.getChildAt(i))
                 if (System.nanoTime() >= end) return scroll.postOnAnimation(waitingTask)
             }
         }
         waiting = false
-        // What follows the cards' sizes, as their shadows, looks at them after a layout.
+        waitingSince = 0L
+        // What follows the cards' sizes, as their shadows and what TalkBack reads, looks at them after a layout.
         if (finished) scroll.requestLayout()
         finished = false
     }
@@ -126,6 +142,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
     /** The view scrolled: the band moved. */
     fun onScrolled() {
+        scrolledAt = SystemClock.uptimeMillis()
         if (waiting) finishWaiting()
         update()
     }
@@ -350,6 +367,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
         /** Past the sidebar's slide, whose frames have no time to spare. */
         internal const val WAIT_MS = 500L
+        internal const val MOST_MS = 2_000L
         private const val SLICE_NS = 4_000_000L
 
         /** True when [v] or a descendant holds a live surface, camera, web island or iframe that must always draw. */
