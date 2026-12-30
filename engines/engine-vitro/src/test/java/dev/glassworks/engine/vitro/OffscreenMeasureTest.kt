@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
 import android.util.Base64
 import android.view.View
 import android.view.View.MeasureSpec
@@ -19,6 +20,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.OwnHeightSlot
 import dev.glassworks.engine.vitro.cards.PictureCardView
@@ -27,7 +29,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -527,4 +531,91 @@ class OffscreenMeasureTest {
         repeat(300) { frame() }
         assertEquals("as at first", first, page.cards.map { page.places(it) })
     }
+
+    /** The first cards are done and the page isn't still yet: the layout they ask for waits for the second toggle's cards too. */
+    private fun closingLayout(from: String) = pages(from) { page, _ ->
+        page.toggle()
+        page.slowly(0.0)
+        page.asked = 0
+        page.scroll.scrollTo(0, 1)
+        page.go()
+        repeat(22) { frame() }
+        assertEquals("all are done", 0, page.waiting)
+        assertEquals("the page scrolled just now", 0, page.asked)
+        page.owner.sidebar.toggle()
+        page.pass()
+        // The page takes its new width before the sidebar closes, or once it's open.
+        assertEquals("more wait now", from == "auto", page.waiting > 0)
+        page.asked = 0
+        // Half a second after the scroll.
+        repeat(12) { frame() }
+        assertTrue("it slides", page.owner.sidebar.motion.running)
+        assertEquals("none in the slide", 0, page.asked)
+        repeat(100) { frame() }
+        assertEquals(0, page.waiting)
+        assertTrue("one follows", page.asked > 0)
+    }
+
+    @Test fun theLayoutAfterTheCardsStaysOutOfAClosingSlide() = closingLayout("auto")
+    @Test fun theLayoutAfterTheCardsStaysOutOfAnOpeningSlide() = closingLayout("docked")
+
+    /** A cell as wide in whole px as before, whose stack's cards share a new exact width, stops waiting before its turn. */
+    private fun aStackThatNoLongerWaits() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val activity = a.get()
+        val dp = activity.resources.displayMetrics.density
+        val gap = Math.round(8 * dp)
+
+        class Section(width: Int) {
+            val stack = HorizontalStackRow(activity, gap).apply {
+                dividerDrawable = GradientDrawable().apply { setSize(gap, 0) }
+                showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+                repeat(3) { addView(View(activity), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
+            }
+            val grid = HaGridLayout(activity, 12, 8 * dp, gap, false).apply {
+                cullsChildren = true
+                addView(View(activity), HaGridLayout.LayoutParams(12, 3_000))
+                addView(FrameLayout(activity).apply { addView(stack) }, HaGridLayout.LayoutParams(7, 100))
+            }
+            val cell = grid.getChildAt(1)
+            val scroll = ViewportCull.Scroller(activity).apply { addView(grid) }
+            val cull = ViewportCull(scroll).also { scroll.cull = it }
+
+            init {
+                activity.setContentView(FrameLayout(activity).apply { addView(scroll) })
+                size(width)
+                cull.update()
+            }
+
+            fun size(width: Int) {
+                scroll.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, width, 400)
+            }
+
+            val shares get() = (0 until stack.childCount).map { stack.getChildAt(it).run { Triple(left, right, (layoutParams as CarrierParams).originFraction) } }
+        }
+
+        var cases = 0
+        for (width in 400..460) {
+            val (before, after) = Section(width).let { it.cell.width to it.shares } to Section(width + 1).let { it.cell.width to it.shares }
+            if (before.first != after.first || before.second == after.second) continue
+            cases++
+            val section = Section(width)
+            section.size(width + 1)
+            assertTrue("$width: it waits", section.grid.waits(section.cell))
+            assertEquals("$width: as before", before.second, section.shares)
+            // Every card is drawn from now on.
+            section.cull.release()
+            section.grid.requestLayout()
+            section.size(width + 1)
+            assertTrue("$width: it doesn't", !section.grid.waits(section.cell))
+            assertEquals("$width at $dp", after.second, section.shares)
+        }
+        assertTrue("a width with new shares in the same cell at $dp", cases > 0)
+    }
+
+    @Test fun aStackThatNoLongerWaitsAtOne() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-tvdpi") fun aStackThatNoLongerWaitsAtOneAndAThird() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-hdpi") fun aStackThatNoLongerWaitsAtOneAndAHalf() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-xhdpi") fun aStackThatNoLongerWaitsAtTwo() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-420dpi") fun aStackThatNoLongerWaitsAtTwoAndFiveEighths() = aStackThatNoLongerWaits()
 }
