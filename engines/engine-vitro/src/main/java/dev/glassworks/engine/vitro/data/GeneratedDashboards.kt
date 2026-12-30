@@ -558,7 +558,11 @@ internal class GeneratedDashboards(
         val reg = registries ?: return done(null, null)
         val isEnergy = panel == EnergyPanel.PANEL
         if (settings.refused != null && access()?.admin == true) return done(null, settings.refused)
-        if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        // `energy` lists its panel as it loads, a moment before Home Assistant's config says it's loaded.
+        if (isEnergy && !EnergyPanelRead.available(core.answer)) return when {
+            waitsForStart(mine) { StrategyPanels.energySupported(core.answer) } -> done(null, null)
+            else -> done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        }
         fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger()
@@ -612,6 +616,12 @@ internal class GeneratedDashboards(
             panelRequests.send(reg, commands, settle)
         }
         ask(commands(core.current))
+    }
+
+    /** Whether generation [mine] waits for Home Assistant to have started, if [unready] until then. [configChanged] runs it again. */
+    private fun waitsForStart(mine: Int, unready: () -> Boolean): Boolean = lock.locked {
+        // Under [lock], as [configChanged]'s look at the wait: the config that says it runs finds this wait, or is seen here.
+        (core.starting && unready()).also { if (it && epoch == mine) shownPanel.awaitConfig() }
     }
 
     /**

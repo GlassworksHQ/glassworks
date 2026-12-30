@@ -243,6 +243,7 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | Forecasts, to-do lists and the History page after a reconnect that comes before their integration is loaded | Its subscriptions are refused and not sent again, so they stop updating until the page is reloaded (read in `connection.ts` and `data/history.ts`, not tried) | Sends them once more when their integration has loaded, and at the latest when Home Assistant runs | Nobody reloads a wall panel | `HaDashboardClientTest.aHeldSubscriptionOutlivesARestartThatHasntLoadedItsIntegrationYet`, `HistoryPanelViewTest` |
+| The open Energy page | Shows a loading screen while its panel isn't listed (read in `partial-panel-resolver.ts`, not tried) | The page stays until Energy is loaded, and goes to Home Assistant's own only if it isn't once Home Assistant runs | The numbers from before the restart are still right | `HaDashboardClientTest.theOpenEnergyPageStaysWhileHomeAssistantRestarts` |
 
 ## Custom cards
 

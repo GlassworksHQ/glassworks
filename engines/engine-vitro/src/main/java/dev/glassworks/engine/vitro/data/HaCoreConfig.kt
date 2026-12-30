@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.EnergyPanel
 import org.json.JSONObject
 
 /**
@@ -18,6 +19,7 @@ import org.json.JSONObject
 internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val onLoaded: (component: String) -> Unit = {}) {
     /** Most panels keep the last good config. Energy must wait for this connection's answer before it can route. */
     val current: JSONObject get() = read ?: before
+    private var ask: () -> Unit = {}
     @Volatile private var read: JSONObject? = null
     @Volatile private var before = JSONObject()
 
@@ -35,7 +37,10 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
 
     /** Home Assistant's `component_loaded`, which its frontend's `subscribeConfig` follows too. */
     fun componentLoaded(component: String) {
-        if (starting) onLoaded(component)
+        if (!starting) return
+        // Energy's page waits for its config, which has it from now on (setup.py). Nothing else is worth an answer each.
+        if (component == EnergyPanel.PANEL) ask()
+        onLoaded(component)
     }
 
     /** `auth_ok`'s release: known before anything is asked, so nothing is drawn for another one first. */
@@ -60,7 +65,7 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
     /** A null [answer] is pending. A refusal answers with an empty config and leaves [current] intact. */
     fun follow(transport: HaWsTransport, onConfig: (JSONObject?) -> Unit) {
         answer = null
-        val read = {
+        ask = {
             transport.request(JSONObject().put("type", "get_config")) { res ->
                 if (HaDashboardClient.isTransportError(res)) return@request
                 val config = res.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.let(::resolved)
@@ -70,7 +75,7 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
                 if (!starting) onRunning()
             }
         }
-        read()
-        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated")) { _ -> read() }
+        ask()
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated")) { _ -> ask() }
     }
 }
