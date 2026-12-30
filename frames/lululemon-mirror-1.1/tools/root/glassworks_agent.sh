@@ -252,9 +252,13 @@ mirror11_adb_ram_has() { # fingerprint
 }
 mirror11_adb_gone() { # fingerprint add|drop
   if [ "$2" = drop ] && ! grep -qxF "$1" "$ADB_GONE" 2>/dev/null; then return 0; fi
-  { grep -vxF "$1" "$ADB_GONE" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_GONE.tmp" &&
+  if { grep -vxF "$1" "$ADB_GONE" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_GONE.tmp" &&
     if [ "$2" = add ]; then grep -qxF "$1" "$ADB_GONE.tmp"; else ! grep -qxF "$1" "$ADB_GONE.tmp"; fi &&
-    chmod 600 "$ADB_GONE.tmp" && mv -f "$ADB_GONE.tmp" "$ADB_GONE" || { rm -f "$ADB_GONE.tmp"; return 1; }
+    chmod 600 "$ADB_GONE.tmp" && mv -f "$ADB_GONE.tmp" "$ADB_GONE"; then
+    return 0
+  fi
+  rm -f "$ADB_GONE.tmp"
+  return 1
 }
 adb_changed() { # see glassworks_agent_lib.sh
   case "$1" in
