@@ -58,6 +58,13 @@ class BubbleTemplatesTest {
     private fun descendants(v: View): List<View> = if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else listOf(v)
     private fun lines(v: View) = descendants(v).filterIsInstance<BubbleTextLine>().map { it.line }
 
+    @Test fun aPlainNameNeverRunsAsCode() {
+        val expression = "\${state}"
+        val view = card(""""card_type":"button","button_type":"name","name":"$expression"""")
+        assertTrue(asked.isEmpty())
+        assertTrue(expression in lines(view))
+    }
+
     @Test fun textIsLiteralAndEachEntityHasItsOwnRequestEvenBeforeItsStateArrives() {
         val view = card(""""card_type":"button","entity":"sensor.a","name":"{{ user }}","state_content":["{{ config.entity }}"],
             "sub_button":[{"entity":"sensor.b","name":"{{ user }}","show_name":true,"state_content":["{{ config.entity }}"]}]""")

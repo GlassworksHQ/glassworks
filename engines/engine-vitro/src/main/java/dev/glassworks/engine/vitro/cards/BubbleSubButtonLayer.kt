@@ -220,7 +220,7 @@ internal class BubbleSubButtonView(
         "media-player" -> cardEntity
         else -> null
     }
-    private val slider = if (inlineSub) {
+    private val slider: BubbleSliderFrame? = if (inlineSub) {
         val id = entity.orEmpty()
         val model = BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C")
         BubbleSliderFrame(ctx, raw, model, colors, radius * ctx.dp, id,
@@ -230,7 +230,7 @@ internal class BubbleSubButtonView(
     private val withInfo = slider?.withInfo == true
     private val content = if (inlineSub && !withInfo) null else BubbleStateLine.subContent(raw)
     private val answers = templates.bind(raw, entity, content) { render((parent as? BubbleSubButtonLayer)?.cardColor) }
-    private val resolvedName get() = raw.nullishText("name")?.let { answers[it] ?: ButtonCardCompat.decodeName(it) }
+    private val resolvedName: String? get() = raw.nullishText("name")?.let { answers[it] ?: ButtonCardCompat.decodeName(it) }
     private val resolvedIcon get() = raw.text("icon")?.let { answers[it] ?: it }?.ifEmpty { null }
     private val showsIcon = (!inlineSub || withInfo) && raw.optBoolean("show_icon", true)
     private val textLook = (if (inlineSub) BubbleLook.NONE else look).text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)

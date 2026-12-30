@@ -285,7 +285,7 @@ class BubbleCardView internal constructor(
             icon.setIcon(iconName.ifEmpty { "mdi:blank" }, iconColor)
             icon.layoutParams = (icon.layoutParams as LinearLayout.LayoutParams).apply {
                 width = if (empty) 0 else dpx(iconSize)
-                height = width
+                this.height = width
                 marginEnd = dpx(if (empty) 8f else 22f)
                 if (pinned) topMargin = dpx((36f - iconSize) / 2f)
             }
