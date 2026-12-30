@@ -62,7 +62,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
         // Home Assistant's page has every state from the start: here the first number waits for the ones it's made of.
         var there = false
         follows += ctx.session.withStates(now, { there = true; draw() }, { draw() })
-        for (id in now) follows += ctx.store.subscribe(id) { ctx.main.post { if (there && id in sensors) runGuarded("update") { draw() } } }
+        follows += pageStates(ctx).follow(now, draw = { if (there) draw() })
     }
 
     private fun unfollow() {

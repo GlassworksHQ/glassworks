@@ -372,6 +372,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         if (inset != size) {
             inset = size
             owner.header.dockedSidebarRendered = size > 0
+            // The page is measured right after this: with its new column count already, not again for it a frame later.
+            owner.reflowShownSections()
         }
         val visible = open || size > 0 || motion.running
         visibility = if (visible) VISIBLE else GONE

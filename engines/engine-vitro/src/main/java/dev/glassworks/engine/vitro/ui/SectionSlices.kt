@@ -268,7 +268,7 @@ internal fun VitroView.settleHiddenSections(
                 queued.set(plan[i].queueAt[k] to CardStep(step.card, step.make, step.place, plan[i].joinsNext[k]))
             }
         }
-        for (step in now) step.place(step.make())
+        for (step in now) step.make().let { card -> step.place(card); waitAsPageDoes(card) }
     }
 }
 
@@ -331,7 +331,7 @@ internal fun VitroView.populateSections(
     if (mixed) inputs?.partial = PreparedSections(ahead)
     if (scheduler.pendingSteps != null && scheduler.sliceSections) {
         step { slices = sectionSlices(view, ctx, columnsFor, rowGap).numberPlaces() }
-        if (scheduler.sliceAll && (mixed || view.sections.any { it.visibility.isNotEmpty() || it.cards.any(CardConfig::canChangeVisibility) })) {
+        if (scheduler.sliceAll) {
             scheduler.pendingScreen = {
                 val latest = sectionSlices(view, ctx, columnsFor, rowGap)
                 val first = IdentityHashMap<CardConfig, Boolean>()
@@ -361,6 +361,7 @@ internal fun VitroView.populateSections(
                 onRecheck = { recheck = it },
             )
             inner.onChildVisibilityChanged = { snap -> recheck?.invoke(snap) }
+            waitAsPageDoes(inner)
         }
         sectionViews += inner
         grid.addView(inner, HaGridLayout.LayoutParams(span))

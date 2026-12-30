@@ -407,10 +407,10 @@ class MasonryPreparationTest {
         val owner = run.owner
         val asks = setOf("web", "service", "ws", "history", "state history", "template", "subscribe", "forecast", "entity", "all", "island", "frontend", "player", "image")
         val focus = activity.currentFocus
-        run.prepare(views = 3)
+        run.prepare(views = 6)
         run.seen()
         idle(5_000)
-        assertEquals("both links, then the first tab", setOf(3, 4, 1), owner.viewCache.preparedViews)
+        assertEquals("both links and the tabs", (1..5).toSet(), owner.viewCache.preparedViews)
         val bars = owner.viewCache.preparedViews.associateWith { checkNotNull(timerBar(owner.viewCache.getValue(it))) }
         assertEquals(emptyList<String>(), run.calls.filter(asks::contains))
         assertTrue(bars.values.none { it.ticking })
@@ -436,8 +436,8 @@ class MasonryPreparationTest {
     @Test fun severalMixedPagesStayWithinEachMemoryTier() {
         val views = fixture("lovelace").getJSONArray("views")
         val pages = listOf(2, 4, 3, 6, 5).map { views.getJSONObject(it).getJSONArray("cards").join(",") }
-        val order = listOf(3, 4, 1, 2)
-        for ((total, most, limit) in listOf(Triple(1_024L, 2, 32L), Triple(2_048L, 3, 64L), Triple(4_096L, 4, 90L))) {
+        val order = listOf(3, 4, 1, 2, 5)
+        for ((total, most, limit) in listOf(Triple(1_024L, 2, 32L), Triple(2_048L, 6, 64L), Triple(4_096L, 6, 90L))) {
             val store = EntityStore()
             store.applyCompressedEvent(JSONObject().put("a", fixture("states")), snapshotScope = emptySet())
             val run = Run(severalPages(pages), store)
@@ -470,7 +470,7 @@ class MasonryPreparationTest {
     @Test fun visitedPagesStayWhilePreparedOnesComeAndGo() {
         val run = Run(severalPages(listOf("$simple,$heavy,$simple")))
         val owner = run.owner
-        run.prepare(views = 3)
+        run.prepare(views = 6)
         for (path in listOf("room", "hall")) {
             owner.navigateToView(path)
             run.draw()
