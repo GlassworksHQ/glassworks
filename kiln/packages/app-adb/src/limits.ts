@@ -134,11 +134,11 @@ export function limitReads(p: PanelShell, o: Limits = {}): PanelShell {
   };
 
   const slow = async (cmd: string) => {
-    const slow = { said: false };
-    const timer = setTimeout(() => { slow.said = true; o.onSlow?.(true); }, o.slowMs ?? SLOW_MS);
+    const told = { slow: false };
+    const timer = setTimeout(() => { told.slow = true; o.onSlow?.(true); }, o.slowMs ?? SLOW_MS);
     try { return await p.run(cmd); } finally {
       clearTimeout(timer);
-      if (slow.said) o.onSlow?.(false);
+      if (told.slow) o.onSlow?.(false);
     }
   };
 
