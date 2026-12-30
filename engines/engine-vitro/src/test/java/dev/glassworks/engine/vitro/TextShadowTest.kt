@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CastingText
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.TextShadowSpan
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -144,6 +145,22 @@ class TextShadowTest {
         assertTrue(texts(card).all { it.shadowRadius == 0f })
         card.applyCardMod(config(JSONObject().put("type", "custom:clock-weather-card").put("entity", "weather.home"), "ha-card { text-shadow: 2px 2px red; }"))
         assertEquals(listOf<CssTextShadow?>(CssTextShadow(2f, 2f, 0f, Color.RED)), shadows(card).distinct())
+    }
+
+    /** CSS's Gaussian has half the blur as its sigma, device px. Android's own, by its version ([TextCast.blurRadius]). */
+    @Test
+    fun theBlurIsCsssAtEveryDensityAndOnOldAndroidToo() {
+        for (dp in listOf(1f, 1.33125f, 1.5f, 2f, 2.625f)) for (blur in listOf(2f, 4f, 8f, 16f)) {
+            val sigma = blur * dp / 2
+            assertEquals("Android 9 on, $blur px at $dp", sigma, 0.57735f * TextCast.blurRadius(blur * dp, skia = true) + 0.5f, 0.001f)
+            val radius = TextCast.blurRadius(blur * dp, skia = false)
+            assertTrue("$radius", radius in 1f..25f && radius % 1f == 0f)
+            if (radius == 25f) continue
+            val long = 0.4f * radius + 0.6f
+            val short = 0.3f * radius + 0.6f
+            assertTrue("Android 6 to 8, $blur px at $dp: $short to $long for $sigma", short <= sigma + 0.21f && long >= sigma - 0.21f)
+            assertTrue("$short to $long for $sigma", long < 1.25f * sigma && short > 0.75f * sigma)
+        }
     }
 
     /** What's drawn at every panel's density: the shadow's own color, moved as far as it's told and as soft as CSS blurs it. */

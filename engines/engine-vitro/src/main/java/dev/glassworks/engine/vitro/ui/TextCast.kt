@@ -73,8 +73,7 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         val color = shadow.color ?: textColor
         // Android fades an opaque shadow with its text's own alpha, and one a step less opaque it doesn't: CSS never does.
         val own = if (Color.alpha(color) == 255 && Color.alpha(textColor) < 255) (color and 0xFFFFFF) or (254 shl 24) else color
-        // CSS's blur is twice the Gaussian's sigma; Android's sigma is 0.57735 times its radius and 0.5 px.
-        paint.setShadowLayer(((shadow.blur * dp / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f), shadow.dx * dp, shadow.dy * dp, own)
+        paint.setShadowLayer(blurRadius(shadow.blur * dp), shadow.dx * dp, shadow.dy * dp, own)
     }
 
     /** The shadow of a drawn shape: a list's bullet, a link's underline. Before Android 9 hardware draws none for those. */
@@ -100,6 +99,17 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
     }
 
     companion object {
+        /**
+         * The radius [Paint.setShadowLayer] takes for a text's CSS blur of [blurPx] device px, whose Gaussian's sigma is half
+         * of it. Android's sigma is 0.57735 times the radius and 0.5 px (hwui/utils/Blur.cpp). Before Android 9 (Skia's
+         * renderer) hardware blurs text itself, by 0.4 times the radius and 0.6 px, or 0.3 times it for a short text
+         * (FontRenderer.cpp, rsCpuIntrinsicBlur.cpp): between the two, either is about an eighth off. Over 25 px it blurs nothing.
+         */
+        fun blurRadius(blurPx: Float, skia: Boolean = Platform.hasHardwareShapeShadows): Float {
+            val sigma = blurPx / 2
+            return if (skia) ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f) else Math.round((sigma - 0.6f) / 0.35f).coerceIn(1, 25).toFloat()
+        }
+
         /** A sharp shadow is being drawn: icons, pictures and fills in the text cast none. Main thread. */
         var shadowPass = false
 
