@@ -29,6 +29,8 @@ const TITLES: [Demo, string][] = [
   ['error-denied-written', 'Your computer blocked USB access'],
   ['error-undo-backup-refused', 'This backup can\'t undo the install'],
   ['error-undo-wipe-refused', 'Kiln can\'t factory-reset your panel right now'],
+  ['error-undo-no-room', 'This browser couldn’t save the copy'],
+  ['error-undo-other-request', 'Another request is waiting on your panel'],
   ['error-undo-denied', 'Your computer blocked USB access'],
   ['error-pending-reset', 'A factory reset is still waiting on your panel'],
   ['error-pending-recovery', 'Something is already waiting on your panel'],
