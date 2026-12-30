@@ -500,12 +500,23 @@
       // From 2027.1 a panel's editor is on its page, and Security's opens dialogs of its own there: the page goes back only
       // once "Done" has ended it and every change is saved. Before that Security's editor is a dialog like any other.
       function watchEditor(panel) {
+        const FRESH_MS = 5_000;
         let used = false;
+        let was = false; // editing, when last looked
         let failed = false;
+        let error = null; // the last one while editing: its text, when it came, whether it was dismissed
+        const showing = (text) => [...(sr(sr(document.querySelector("home-assistant"))?.querySelector("notification-manager"))
+          ?.querySelectorAll("ha-toast") ?? [])].some((toast) => toast.wrappedJSObject?.labelText === text);
         // The page ends its editor itself when it can't read the settings again, a moment before the button goes.
         const editing = () => summaryEditing(panel) && panel.wrappedJSObject?._editMode !== false;
         const update = () => {
-          if (editing()) { used = true; failed = false; }
+          if (editing()) { used = was = true; failed = false; }
+          else if (was) {
+            // "Done": an error from before it that's still on the page stays there. 2027.1's preview takes this kind of
+            // message for "close the last one" and may never show it, so without a trace of it a fresh one counts.
+            was = false;
+            if (error && (showing(error.text) || !error.closed && performance.now() - error.at < FRESH_MS)) failed = true;
+          }
           return used;
         };
         stays = () => update() && (editing() || summarySaving(panel) || failed || panel.isConnected === false);
@@ -516,12 +527,22 @@
         };
         window.addEventListener("hass-notification", (e) => {
           // Only what couldn't be read or saved stays until it's dismissed. After "Done", going back would hide it.
-          if (!update() || editing()) return;
-          if (e.composedPath()[0]?.localName === panel.localName && e.wrappedJSObject?.detail?.duration === 0) failed = true;
+          const detail = e.wrappedJSObject?.detail;
+          if (!update() || e.composedPath()[0]?.localName !== panel.localName || !(detail?.duration <= 0)) return;
+          if (editing()) error = { text: detail.message, at: performance.now(), closed: false };
+          else failed = true;
+        }, true);
+        window.addEventListener("toast-closed", (e) => {
+          if (error && e.composedPath()[0]?.wrappedJSObject?.labelText === error.text) error.closed = true;
         }, true);
         new MutationObserver(ended).observe(sr(panel), { childList: true, subtree: true });
         update(); // it may be on already
       }
+
+      // The page it was asked for on. Whoever goes on to another one meanwhile wants nothing pressed there.
+      const pageName = () => location.pathname.split("/")[1];
+      const askedOn = pageName();
+      const left = () => m.key === "ui.common.edit" && pageName() !== askedOn;
 
       function invoke() {
         if (m.key === "ui.notification_drawer.title") {
@@ -544,9 +565,8 @@
         if (m.key === "ui.common.edit") {
           // ha-panel-security.ts, and from 2027.1 the other three: a header of its own, whose one action is an
           // administrator's pencil. It comes once the panel has read its settings, and never when it couldn't.
-          const name = location.pathname.split("/")[1];
-          if (!["security", "light", "climate", "maintenance"].includes(name)) return false;
-          const panel = sr(mainElement())?.querySelector("ha-panel-" + name);
+          if (left() || !["security", "light", "climate", "maintenance"].includes(askedOn)) return false;
+          const panel = sr(mainElement())?.querySelector("ha-panel-" + askedOn);
           const pencil = sr(panel)?.querySelector('ha-icon-button[slot="actionItems"]');
           // Whoever was quicker and pressed the pencil on the page is in the editor already: never press "Done" for them.
           if (!pencil && !summaryEditing(panel)) return false;
@@ -618,7 +638,7 @@
       // The page's ready message can precede hui-root's first render.
       function run() {
         if (!invoke()) {
-          if (++attempts < 100) setTimeout(run, 50);
+          if (!left() && ++attempts < 100) setTimeout(run, 50);
           else close();
           return;
         }

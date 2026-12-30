@@ -20,6 +20,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | Alerts or favorites somebody changes while the page is open | HA 2026.10 through 2026.12 read them once, when the page opens (read in `ha-panel-security.ts`, not tried) | They change on the open page | A wall panel can stay on this page for weeks, and an alert missing from it looks like nothing is wrong | #1893, `HaDashboardClientTest.securitySettingsChangedElsewhereReachTheOpenPage` |
 | The pencil's name for TalkBack, on Security and from 2027.1 on Lights, Climate and Maintenance | Names the page, such as “Edit security and safety page” | “Edit” | Home Assistant keeps the long name in a translation file only that page loads. Vitro has the short one already, so the page opens without another download | #1893, `VitroFallbackReturnTest.anAdminEditsSecurityInHomeAssistantsDialogAndComesBackToTheNewSettings` |
+| Security, Lights, Climate or Maintenance settings that Home Assistant can't load, for someone who isn't an administrator | From 2027.1 the page asks for a notice that says so, whoever looks at it (read in `ha-home-summary-panel-base.ts`, not tried) | Every device shows, without a notice. An administrator gets Home Assistant's page | Only an administrator can do something about it | #5318, `VitroFallbackReturnTest.aRefusalWaitsForTheRoleAndAMemberKeepsEveryDevice` |
 
 ## Toggle actions
 

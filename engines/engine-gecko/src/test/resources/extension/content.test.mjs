@@ -1398,6 +1398,7 @@ test("a save that fails inside the editor changes nothing: its dialog stays, and
   assert.equal(s.closes(), 0);
   s.dialog(false); // given up
   assert.equal(s.closes(), 0, "still editing");
+  s.p.advance(6_000);
   s.edit(false);
   assert.equal(s.closes(), 1);
 });
@@ -1411,6 +1412,55 @@ test("settings HA can't read again end its editor, and the page stays with the m
   s.edit(false);
   s.p.advance(1_000); s.frames();
   assert.equal(s.closes(), 0);
+});
+
+test("a save that fails while the editor is on keeps the page if its message is still there at Done", () => {
+  for (const name of ["security", "light"]) for (const duration of [0, -1]) {
+    const start = () => {
+      const s = securityFrom2027(name);
+      s.p.send({ type: "headerAction", key: "ui.common.edit" });
+      s.toast(duration);
+      return s;
+    };
+    const toast = { wrappedJSObject: { labelText: "Failed" } };
+    const showing = (s, toasts) => { s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } }; };
+    const done = (s) => { s.edit(false); s.p.advance(1_000); s.frames(); return s.closes(); };
+
+    const stays = start();
+    showing(stays, [toast]);
+    stays.p.advance(60_000);
+    assert.equal(done(stays), 0, `${name}: it stays until somebody dismisses it`);
+
+    const dismissed = start();
+    dismissed.p.emit("toast-closed", { reason: "dismiss" }, [toast]);
+    showing(dismissed, [{ wrappedJSObject: { labelText: "Saved" } }]);
+    assert.equal(done(dismissed), 1, `${name}: dismissed`);
+
+    // Nothing on the page tells: right before Done it counts, later it doesn't.
+    const fresh = start();
+    fresh.p.advance(4_000);
+    assert.equal(done(fresh), 0, `${name}: just now`);
+    const old = start();
+    old.p.advance(6_000);
+    assert.equal(done(old), 1, `${name}: a while ago`);
+  }
+});
+
+test("a panel somebody moved on to while the pencil was awaited is left alone", () => {
+  for (const [from, to] of [["light", "climate"], ["security", "light"]]) {
+    const s = securityFrom2027(to); // the panel that's there in the end, its pencil ready
+    s.p.location.pathname = "/" + from;
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.p.advance(500);
+    assert.equal(s.closes(), 0, `${from}: still waiting`);
+    s.p.location.pathname = "/" + to;
+    s.p.advance(100);
+    assert.deepEqual(s.clicks, { pencil: 0, done: 0 }, `${from} to ${to}`);
+    assert.equal(s.closes(), 1, "given up at once");
+    s.p.advance(6_000);
+    assert.deepEqual(s.clicks, { pencil: 0, done: 0 });
+    assert.equal(s.closes(), 1);
+  }
 });
 
 test("an editor somebody opened on the page before the app asked is left as it is, Done unpressed", () => {

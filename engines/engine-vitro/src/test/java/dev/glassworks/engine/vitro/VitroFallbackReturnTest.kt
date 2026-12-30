@@ -2636,7 +2636,7 @@ class VitroFallbackReturnTest {
         assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
     }
 
-    /** HA's page says that it couldn't load them. A member never sees that, and gets every device. */
+    /** HA's page tells everyone that it couldn't load them. Vitro hands over only an administrator, who can do something about it. */
     @Test fun anAdminsPanelWhoseSettingsAreRefusedIsHomeAssistantsPage() {
         january()
         server.refuseSystemDataFeeds = hideable.keys
