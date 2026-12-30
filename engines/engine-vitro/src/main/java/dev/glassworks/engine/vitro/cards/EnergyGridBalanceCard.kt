@@ -320,8 +320,6 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         const val BAR = 42f
         const val OUT = 6f
 
-        /** ha-tile-info's secondary line. */
-
         /** Roboto's em, where its advances are whole numbers. */
         const val EM = 2048f
     }
