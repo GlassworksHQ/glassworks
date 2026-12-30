@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { AndroidLanding } from '../src/components/AndroidLanding';
 import { StatsChoice } from '../src/report/StatsChoice';
 import { sharesInstalls } from '../src/report/installs';
 import { validOutcome } from '../../../../gather/worker/public/install-stats.mjs';
@@ -21,14 +22,21 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   expect(control().checked).toBe(true);
   fireEvent.click(screen.getByText('What’s shared?'));
   const dialog = screen.getByRole('dialog');
-  expect(dialog.textContent).toContain('firmware or OS build');
+  expect(dialog.textContent).toContain('firmware, OS build or Android version');
   expect(dialog.textContent).not.toContain('Gather');
-  for (const name of ['Success', 'Failure', 'Tablet']) {
+  const expected: Record<string, string> = {
+    Success: 'success',
+    Failure: 'failure',
+    Abandoned: 'abandoned',
+    Download: 'download',
+  };
+  for (const [name, result] of Object.entries(expected)) {
     fireEvent.click(within(dialog).getByRole('button', { name }));
     const data = JSON.parse(dialog.querySelector('pre')!.textContent!);
     expect(validOutcome(data, INSTALLERS)).toBe(true);
-    expect(data.result).toBe(name === 'Failure' ? 'failure' : 'success');
-    expect(name === 'Tablet' ? data.android : data.firmware).toBeTruthy();
+    expect(data.result).toBe(result);
+    if (name === 'Download') expect(data.android).toBeTruthy();
+    if (name === 'Success' || name === 'Failure') expect(data.firmware).toBeTruthy();
   }
   expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
     'https://www.glassworks.dev/privacy#kiln-stats',
@@ -49,4 +57,17 @@ it('keeps the hosted setting out of standalone and LAN builds', () => {
   vi.stubGlobal('location', { origin: 'http://192.0.2.4' });
   render(<StatsChoice />);
   expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+it('shows the opt-out control on AndroidLanding before a visitor downloads an APK', () => {
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
+  render(
+    <AndroidLanding
+      onBrowseAll={() => {}}
+      load={async () => ({ state: 'none' })}
+      read={async () => ({ userAgent: 'Android', platform: 'Linux', maxTouchPoints: 5, screen: { width: 412, height: 915, dpr: 2 } })}
+    />,
+  );
+  const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats' });
+  expect(box.checked).toBe(true);
 });

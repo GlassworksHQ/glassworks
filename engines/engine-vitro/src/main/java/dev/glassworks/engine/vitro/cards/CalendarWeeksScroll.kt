@@ -173,10 +173,14 @@ internal class CalendarWeeksScroll(
 }
 
 /**
- * How fast a finger goes down the screen, px/s, from where it was over its last [WINDOW_MS]. Android's VelocityTracker
- * fits a curve to the same points, and with few of them, as when frames are late, that curve can end in the other
- * direction: a month flung back to its first week slid on again (seen on an emulator). In the screen's coordinates: the
- * page can move the view under the finger.
+ * How fast a finger goes down the screen as it lifts, px/s: from where it was over its last [WINDOW_MS], or between its
+ * last two places at least [APART_MS] apart when frames came late and fewer are in there. Android's VelocityTracker fits
+ * a curve to the same points, and with few of them that curve can end in the other direction: a month flung back to its
+ * first week slid on again (seen once on an emulator). In the screen's coordinates: the page can move the view under the
+ * finger.
+ *
+ * A finger that stands still goes on telling its place on most panels, and then this is 0 by itself. One that tells
+ * nothing for [GONE_MS] stood still too; less than that can be a late frame.
  */
 internal class FingerSpeed {
     private val times = LongArray(SIZE)
@@ -197,25 +201,27 @@ internal class FingerSpeed {
         count++
     }
 
-    /** At [now], when it lifts. 0 for one that stood still first. */
+    /** At [now], when it lifts. */
     fun at(now: Long): Float {
         if (count < 2) return 0f
         val last = (count - 1) % SIZE
-        if (now - times[last] > STILL_MS) return 0f
+        if (now - times[last] > GONE_MS) return 0f
         var first = last
         for (back in 2..minOf(count, SIZE)) {
             val i = (count - back) % SIZE
-            if (now - times[i] > WINDOW_MS) break
+            // Past the window only for a second place to measure from.
+            if (times[last] - times[i] > WINDOW_MS && times[last] - times[first] >= APART_MS) break
             first = i
         }
         val ms = times[last] - times[first]
-        return if (ms <= 0) 0f else (places[last] - places[first]) * 1000f / ms
+        return if (ms < APART_MS) 0f else (places[last] - places[first]) * 1000f / ms
     }
 
     private companion object {
         /** At 240 a second, the most a panel's touch reports, more than the window. */
         const val SIZE = 32
-        const val WINDOW_MS = 100L
-        const val STILL_MS = 40L
+        const val WINDOW_MS = 50L
+        const val APART_MS = 5L
+        const val GONE_MS = 100L
     }
 }

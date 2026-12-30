@@ -140,7 +140,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
             border = if (size > 0f) (dp * size).toInt().coerceAtLeast(1) else 0
             rule.color = color
-            val barHeight = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
+            val barHeight = span(dp, 0f, ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
             layoutParams = layoutParams.apply { height = barHeight }
             navigation = (if (wantBack) owner.headerButton(HeaderAction.BACK, style) { if (hasBackArrow) back() else owner.pageBack?.invoke() } else SidebarToggle(owner, style)).also {
                 addView(it, LayoutParams(px(48), px(48), Gravity.START or Gravity.CENTER_VERTICAL))
