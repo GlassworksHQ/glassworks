@@ -148,8 +148,8 @@ function watch(e: Entry) {
   unwatch = e.session.store.subscribe(() => {
     const s = e.session.store.state;
     if (s.changed !== prev.changed) remember(e.base, s.changed);
-    // from the first step a panel is on, until Done
-    if (s.screen === 'setup' && s.setup !== prev.setup && s.setup.phase !== 'waiting' && !settingUp.has(e.base)) rememberSetUp(e.base, true);
+    // from the first start after an install, or the first step a panel is on, until Done
+    if (s.screen === 'setup' && s.setup !== prev.setup && (s.setup.phase !== 'waiting' || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
     if (s.screen === 'done' && prev.screen !== 'done') rememberSetUp(e.base, false);
     if (s.backup && s.backup !== prev.backup) rememberBackup(e.base, s.backup);
     if (prev.screen === 'error' && s.screen !== 'error') { keep(e, prev); notify(); }
@@ -189,7 +189,11 @@ export const registry = {
     remember(base, undefined);
     rememberSetUp(base, false);
     backups.delete(base);
-    try { sessionStorage.removeItem(backupKey(base)); } catch { /* nothing kept there */ }
+    try {
+      sessionStorage.removeItem(backupKey(base));
+      // the frame pages' own: which app, whose credits, set-up still to do
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith(`kiln:standard:${base}:`)) sessionStorage.removeItem(k);
+    } catch { /* nothing kept there */ }
   },
   /** Another frame's session, by its base. */
   activity: (base: string): Activity | undefined => activities.get(base),

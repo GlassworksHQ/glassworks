@@ -3,7 +3,7 @@
 // (the app's settings), Wi-Fi, Home Assistant, Shards, Panes, Radio, then Done. Which of them a frame has is its data
 // (frame.ts `steps`). The wizard's install session (wizard/session.ts) is this plus its install and undo; a device frame's
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
-import { AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
+import { AdbAuthTimeout, AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
@@ -273,9 +273,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /**
    * Connects to an installed, running device over adb; asks for a click if this browser hasn't been allowed. `refused`: the
-   * one that just turned out to be another device.
+   * one that just turned out to be another device. `ask`: straight to the browser's list, a device allowed before didn't answer.
    */
-  async connectPanel(refused?: PanelShell): Promise<boolean> {
+  async connectPanel(refused?: PanelShell, ask = false): Promise<boolean> {
     // Try again from an error: a device that went away (unplugged, restarted) is connected again, not used dead
     if (this.panel && this.s.screen === 'error' && !(await this.alive())) await this.dropPanel();
     if (this.panel) return true;
@@ -290,7 +290,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     try {
       const key = await this.keyReady;
       let skip = refused && usbSerial(refused);
-      let list = !!refused && !skip;
+      let list = ask || (!!refused && !skip);
       for (;;) {
         if (!current()) return false;
         let p = list ? undefined : await this.sd.devices.knownAdb(key).catch((e: unknown) => { this.ui.note(`adb: ${e instanceof Error ? e.message : String(e)}`); return undefined; });
@@ -432,6 +432,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.hasApp = true;
       this.setUp.ip = res.ip;
       this.otherLaunchers = res.otherLaunchers;
+      this.keptNewer = res.keptNewer;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -492,6 +493,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
     let last: unknown;
     for (let i = 0; i < 5 && !this.closed; i++) {
       const p = await this.sd.devices.knownAdb(key).catch((e: unknown) => { last = e; return undefined; });
+      // it had its time and stayed silent: another try only waits again, so the person picks
+      if (last instanceof AdbAuthTimeout && !this.closed) { if (await this.connectPanel(undefined, true)) return; break; }
       if (!p) { if (i < 4) await this.sleep(1000); continue; }
       if (await this.ours(p, () => !this.closed)) { this.panel = p; this.ui.note('adb reconnected'); return; }
       // another one: from here on as Try again does it, with the browser's list when it is still the same
@@ -499,7 +502,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       return;
     }
     // another program holds it: the cable is fine
-    if (last instanceof AdbBusy) throw last;
+    if (last instanceof AdbBusy) throw new Error(t('explain.otherProgram.fix'), { cause: last });
     throw new Error(t('standard.usbGone'), { cause: last });
   }
 
@@ -510,6 +513,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
    * under way in this tab before a reload or Back, which keeps no serial. Undefined: any device can be the first.
    */
   protected held?: { serial?: string; from: 'set-up' | 'install' | 'tab' };
+
+  /** This session goes on with a device it may have to ask about: one just installed, or one from before. */
+  get goesOn(): boolean { return !!this.held; }
 
   /** Set-up was under way in this tab: the first device may not be the one it was on. */
   goOnFromEarlier(): void { this.held ??= { from: 'tab' }; }
@@ -574,6 +580,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];
+  /** The newer Glassworks the App step found and kept, for Done (AppResult). */
+  private keptNewer?: string;
 
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
@@ -592,6 +600,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
           : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
+        ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
       },
     });
     void this.readUpdates(run);

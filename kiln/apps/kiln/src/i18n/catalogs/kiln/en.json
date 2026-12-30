@@ -323,6 +323,8 @@
   "done.backup.dumpHint": "This ZIP can't be used for Undo, and it may contain private data from your panel. Keep it private. Leaving this screen removes this copy.",
   "done.next.title": "Then, in Home Assistant",
   "done.undo": "Undo",
+  "done.keptNewer.title": "{app} {version} was already here",
+  "done.keptNewer.body": "That's newer than the version Kiln installs, so Kiln kept it, with your settings.",
   "done.launchers.title": "Another app may open over {app}",
   "done.launchers.body": "{apps} can open on its own when your panel starts. Kiln left it untouched. If it takes over the screen, uninstall it or turn off its auto-start.",
   "done.backToKiln": "Back to Kiln",

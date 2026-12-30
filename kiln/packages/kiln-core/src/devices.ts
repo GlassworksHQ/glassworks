@@ -19,5 +19,5 @@ export const webUsbDevices: Devices = {
   async knownAdbCount() {
     return (await Panel.known()).length;
   },
-  requestAdb: (key: AdbKey, o?: { authMs?: number }) => Panel.connect(key, undefined, o),
+  requestAdb: (key: AdbKey, o?: { authMs?: number; after?: Promise<unknown> }) => Panel.connect(key, undefined, o),
 };

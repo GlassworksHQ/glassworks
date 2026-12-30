@@ -74,13 +74,15 @@ export class Panel implements PanelShell {
    * list: that device, or the permitted one with its serial number when it came back after a restart. With `authMs`, a
    * device that hasn't let the key in after that long (it waits for a tap on its screen) is closed and AdbAuthTimeout
    * thrown; without it, the wait has no end, as adb's own. A refused key closes the device too, so a later try can claim it.
+   * `after`: what has to end first, once a device is picked: two connections to one device close each other.
    */
-  static async connect(key: AdbKey, device?: USBDevice, o: { authMs?: number } = {}): Promise<Panel> {
+  static async connect(key: AdbKey, device?: USBDevice, o: { authMs?: number; after?: Promise<unknown> } = {}): Promise<Panel> {
     const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
     if (!manager) throw new Error('this browser has no WebUSB (use Chrome or Edge)');
     // the browser's list waits on the person; with authMs, one deadline covers every wait after it (finding the device
     // again, claiming it, the key), so a stalled USB call can't hold a caller that asks again
     const picked = device ? undefined : await manager.requestDevice();
+    if (o.after) await o.after.catch(() => {});
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = o.authMs === undefined ? undefined : Date.now() + o.authMs;
     const late = o.authMs === undefined ? undefined

@@ -393,3 +393,19 @@ describe('Done twice', () => {
     expect(s.store.state.done?.updates).toEqual(f.silent.unknown);
   });
 });
+
+describe('a newer app that the App step kept', () => {
+  it('is named on Done', async () => {
+    class Kept extends StandardSession { protected override appStep = async () => ({ keptNewer: '1.4.0' }); }
+    const p = mirror();
+    const s = new Kept({
+      standard: { ...standardOfDevice(mirrorFrame), steps: ['set-up', 'home-assistant'] }, devices: { knownAdb: async () => p, requestAdb: async () => p },
+      loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never, sleep: async () => {}, simulated: true,
+    });
+    await s.handOver(p);
+    await s.installApp({ clock24: true, keyboard: false });
+    s.finish();
+    expect(s.store.state.done).toMatchObject({ keptNewer: '1.4.0' });
+    s.close();
+  });
+});

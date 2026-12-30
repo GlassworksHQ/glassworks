@@ -323,6 +323,8 @@
   "done.backup.dumpHint": "Este ZIP no sirve para Deshacer y puede contener datos privados de tu panel. Guárdalo en privado. Al salir de esta pantalla se borra esta copia.",
   "done.next.title": "Después, en Home Assistant",
   "done.undo": "Deshacer",
+  "done.keptNewer.title": "{app} {version} ya estaba aquí",
+  "done.keptNewer.body": "Es más reciente que la versión que instala Kiln, así que Kiln la ha conservado con tus ajustes.",
   "done.launchers.title": "Otra app podría abrirse sobre {app}",
   "done.launchers.body": "{apps} puede abrirse sola cuando arranca tu panel. Kiln la dejó intacta. Si ocupa la pantalla, desinstálala o desactiva su inicio automático.",
   "done.backToKiln": "Volver a Kiln",

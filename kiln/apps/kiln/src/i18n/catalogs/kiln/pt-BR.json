@@ -323,6 +323,8 @@
   "done.backup.dumpHint": "Este ZIP não serve para Desfazer e pode ter dados privados do seu painel. Mantenha em sigilo. Sair desta tela apaga esta cópia.",
   "done.next.title": "Depois, no Home Assistant",
   "done.undo": "Desfazer",
+  "done.keptNewer.title": "{app} {version} já estava aqui",
+  "done.keptNewer.body": "É mais recente que a versão que o Kiln instala, então o Kiln a manteve com as suas configurações.",
   "done.launchers.title": "Outro app pode abrir por cima do {app}",
   "done.launchers.body": "{apps} pode abrir sozinho quando seu painel liga. O Kiln deixou ele intacto. Se tomar a tela, desinstale ou desative o início automático dele.",
   "done.backToKiln": "Voltar para o Kiln",

@@ -251,19 +251,21 @@ export class Session extends StandardSession {
   }
 
   /**
-   * The first start after an install. `others`: the devices that answered over adb while this panel was still restarting.
+   * The first start after an install. `others`: how many devices answered over adb while this panel was still restarting.
    * `ask`: Kiln can't tell by itself, the person picks. `picked`: the one they picked, by its serial, if it has one.
-   * `open`: the last connection, to let go of when the wait ends without it.
+   * `open`: the last connection, to let go of when the wait ends without it. `search` and `pick`: Kiln's own look at a
+   * device, and the person's pick, while they last. Never both at a device: closing one connection closes the other.
    */
-  private waiting?: { others: number; ask?: true; picked?: { serial?: string }; open?: PanelShell };
+  private waiting?: { others: number; ask?: true; picked?: { serial?: string }; open?: PanelShell; search?: Promise<unknown>; pick?: Promise<unknown> };
   /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
   private restarted?: string;
 
   private async waitForPanel() {
-    this.setupPhase(firstStart(this.d.frame));
-    // Try again after a first start that took too long asks too: a device that answers then may be any
+    // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
+    // answers then may be any
     this.held = { serial: this.restarted, from: 'install' };
     this.restarted = undefined;
+    this.setupPhase(firstStart(this.d.frame));
     let w: Session['waiting'];
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
@@ -287,24 +289,32 @@ export class Session extends StandardSession {
 
   /**
    * The browser gives any device it was allowed before, and the app, the settings and the Wi-Fi password go to whichever
-   * this returns. So only one that is surely the panel that was just installed: by its serial, or because it is the only
-   * device, wasn't there while the panel restarted, and says it is this frame. For any other the flow asks the person.
+   * this returns. So only one that is surely the panel that was just installed: none was there while the panel
+   * restarted, it is the only one now or has the panel's serial, and it says it is this frame. For any other the flow
+   * asks the person.
    */
   private async knownAfterInstall(key: AdbKey): Promise<PanelShell | undefined> {
     const w = this.waiting;
     if (!w || this.d.simulated) return this.d.devices.knownAdb(key);
-    const { picked } = w;
     // the person picks from here on; their pick is found again by itself only when its serial says so
-    if (w.ask && !picked?.serial) return new Promise(() => {});
+    if (w.ask && !w.picked?.serial) return new Promise(() => {});
+    if (w.pick) { await w.pick.catch(() => {}); return undefined; }
+    const search = this.searchAfterInstall(w, key);
+    w.search = search;
+    try { return await search; } finally { w.search = undefined; }
+  }
+
+  private async searchAfterInstall(w: NonNullable<Session['waiting']>, key: AdbKey): Promise<PanelShell | undefined> {
+    const { picked } = w;
     const p = await this.d.devices.knownAdb(key);
     if (!p) return undefined;
     let sure = false;
     try {
       const frame = await identifyFrame(p); // a read that fails says nothing yet: the panel may still be starting
       const serial = usbSerial(p), before = picked ? picked.serial : this.held?.serial;
-      sure = frame?.id === this.d.frame.id && (serial && before ? serial === before
-        : !picked && w.others === 0 && (await this.knownAdbCount(1)) === 1);
-      if (this.closed || w.picked !== picked) sure = false; // the person picked one meanwhile
+      sure = frame?.id === this.d.frame.id && (picked || w.others === 0) && (serial && before ? serial === before
+        : !picked && (await this.knownAdbCount(1)) === 1);
+      if (this.closed || w.pick) sure = false; // the person's pick may be this very device: let go of it first
       else if (!sure) { w.ask = true; w.picked = undefined; }
       if (sure) w.open = p;
     } finally {
@@ -313,11 +323,18 @@ export class Session extends StandardSession {
     return sure ? p : undefined;
   }
 
-  /** The panel the person picked from the browser's list after the install. Another frame's is refused there, and they pick again. */
-  private async pickedAfterInstall(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell> {
+  /** The panel the person picks from the browser's list after the install. Another frame's is refused there, and they pick again. */
+  private pickedAfterInstall(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell> {
     const w = this.waiting;
-    const p = await this.d.devices.requestAdb(key, o);
-    if (!w || this.d.simulated) return p;
+    if (!w || this.d.simulated) return this.d.devices.requestAdb(key, o);
+    // no `await` before the list opens: the browser wants it in the click
+    const pick = this.pickAfterInstall(w, this.d.devices.requestAdb(key, { ...o, after: w.search }));
+    w.pick = pick;
+    return pick.finally(() => { w.pick = undefined; });
+  }
+
+  private async pickAfterInstall(w: NonNullable<Session['waiting']>, asked: Promise<PanelShell>): Promise<PanelShell> {
+    const p = await asked;
     const frame = await identifyFrame(p).catch(() => undefined);
     if (frame && frame.id !== this.d.frame.id) {
       await letGo(p);

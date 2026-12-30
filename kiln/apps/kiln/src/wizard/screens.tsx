@@ -15,7 +15,9 @@ import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
+import { withBase } from '../basePath';
 import { registry } from './registry';
+import { ROUTES } from './routes';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { Shards } from './Shards';
@@ -409,8 +411,8 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
             <button type="button" className="btn ember" onClick={() => { session.answerSamePanel('same'); }}>{t('samePanel.same')}</button>
             <button type="button" className="btn ghost" onClick={again}>{t('samePanel.another')}</button>
           </>}
-        {/* a fresh page that knows nothing of the first panel: no Wi-Fi password, address, choice or backup of it goes along */}
-        <button type="button" className="btn ghost" onClick={() => { registry.startOver(base); window.location.reload(); }}>{t('samePanel.new')}</button>
+        {/* set-up from its first step, on a fresh page that knows nothing of the first panel: no Wi-Fi password, address, choice or backup of it goes along */}
+        <button type="button" className="btn ghost" onClick={() => { registry.startOver(base); window.location.assign(withBase(`${base}${ROUTES['set-up']}`)); }}>{t('samePanel.new')}</button>
       </div>
     </section>
   );
@@ -865,6 +867,9 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
         </Note>
       )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
+      {d.keptNewer && (
+        <Note tone="info" title={t('done.keptNewer.title', { app: frame.app, version: d.keptNewer })}>{t('done.keptNewer.body')}</Note>
+      )}
       {!!d.otherLaunchers?.length && (
         <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
           {rich(t, 'done.launchers.body', { apps: <code>{d.otherLaunchers.join(', ')}</code> })}
