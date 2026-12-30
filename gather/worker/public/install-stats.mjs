@@ -201,6 +201,46 @@ export const lastSteps = {
   installed: 'App installed',
 };
 
+// Where the connect part stopped: with a reason Kiln has no name for, this is all it says.
+export const steps = {
+  pick: 'Choosing the device',
+  open: 'Opening the device',
+  read: 'First read',
+  copy: 'Checking the loader’s copies',
+  write: 'Sending the loader',
+  restart: 'Restarting',
+  return: 'Coming back after the restart',
+};
+// The parts of an install each of them can be in: writing the loader already counts as a write.
+const stepPhases = {
+  pick: ['connect'],
+  open: ['connect'],
+  read: ['boot'],
+  copy: ['boot'],
+  write: ['boot', 'flash'],
+  restart: ['boot', 'flash'],
+  return: ['boot'],
+};
+export const stepFits = (step, phase) => allowed(steps, step) && stepPhases[step].includes(phase);
+export const systems = {
+  windows: 'Windows',
+  macos: 'macOS',
+  linux: 'Linux',
+  chromeos: 'ChromeOS',
+  android: 'Android',
+  other: 'Other system',
+};
+// Which try of an install this was, as far as the open page knows: 1st, 2nd, 3rd to 5th, later.
+export const tryRanges = ['1 try', '2 tries', '3 to 5 tries', 'more tries'];
+
+/** When this version of Kiln was made, from its name: `202612301942-c52a8e6`, a UTC time and a short commit. */
+export function kilnBuildTime(value) {
+  const m = typeof value === 'string' && /^(20\d\d)(\d\d)(\d\d)(\d\d)(\d\d)-[0-9a-f]{7}$/.exec(value);
+  if (!m) return;
+  const at = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]);
+  return new Date(at).toISOString().replace(/\D/g, '').startsWith(value.slice(0, 12)) ? at : undefined;
+}
+
 export const errors = {
   layout: 'Layout check',
   backupRead: 'Read interrupted',
@@ -283,7 +323,15 @@ export function validOutcome(event, frames) {
   if (event.firmware !== undefined && firmwareBuild(event.frame, event.firmware) !== event.firmware) return false;
   if (event.build !== undefined && osBuild(event.frame, event.build) !== event.build) return false;
   if (event.firmware !== undefined && event.build !== undefined && event.firmware === event.build) return false;
-  const common = ['result', 'frame', 'firmware', 'build', 'android'];
+  if (event.kiln !== undefined && kilnBuildTime(event.kiln) === undefined) return false;
+  if (event.system !== undefined && !allowed(systems, event.system)) return false;
+  if (event.step !== undefined && !stepFits(event.step, event.phase)) return false;
+  if (event.try !== undefined && (!Number.isInteger(event.try) || event.try < 1 || event.try > tryRanges.length))
+    return false;
+  // closing the browser's list tries nothing
+  if (event.reason === 'usbNotPicked' && event.result === 'abandoned' && event.try !== undefined) return false;
+  const version = ['result', 'frame', 'firmware', 'build', 'android'];
+  const common = [...version, 'kiln', 'system', 'try'];
   if (event.result === 'success') {
     return (
       knownKeys(event, [...common, 'duration']) &&
@@ -294,14 +342,14 @@ export function validOutcome(event, frames) {
   }
   if (event.result === 'download') {
     return (
-      knownKeys(event, [...common, 'apkLine', 'abi']) &&
+      knownKeys(event, [...version, 'apkLine', 'abi']) &&
       allowed(apkLines, event.apkLine) &&
       allowed(apkAbis, event.abi)
     );
   }
   if (event.result === 'abandoned') {
     return (
-      knownKeys(event, [...common, 'phase', 'reason', 'last']) &&
+      knownKeys(event, [...common, 'phase', 'reason', 'last', 'step']) &&
       allowed(phases, event.phase) &&
       allowed(abandonReasons, event.reason) &&
       allowed(lastSteps, event.last)
@@ -309,7 +357,7 @@ export function validOutcome(event, frames) {
   }
   return (
     event.result === 'failure' &&
-    knownKeys(event, [...common, 'phase', 'reason', 'last']) &&
+    knownKeys(event, [...common, 'phase', 'reason', 'last', 'step']) &&
     allowed(phases, event.phase) &&
     allowed(errors, event.reason) &&
     allowed(lastSteps, event.last)

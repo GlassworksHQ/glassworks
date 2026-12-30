@@ -1,4 +1,6 @@
 // Kiln and Gather share this closed vocabulary. No command, arbitrary byte range or path is a request.
+import { errors, kilnBuildTime, steps as places, systems, tryRanges } from './install-stats.mjs';
+
 export const maxBoot = 64 * 1024 * 1024;
 export const pieceSize = 4 * 1024 * 1024;
 export const lifetime = 24 * 60 * 60 * 1000;
@@ -78,6 +80,29 @@ export function evidenceFor(check, during, loader, copy) {
   return 'none';
 }
 
+// Where it stopped, in the words of the anonymous counts (install-stats.mjs), which are never joined with a report.
+const listed = (list, key) => key === undefined || (typeof key === 'string' && Object.hasOwn(list, key));
+function validStop(stop) {
+  if (!knownKeys(stop, ['reason', 'step', 'try', 'kiln', 'system'])) return false;
+  const nth = stop.try;
+  return (
+    listed(errors, stop.reason) &&
+    listed(places, stop.step) &&
+    listed(systems, stop.system) &&
+    (nth === undefined || (Number.isInteger(nth) && nth >= 1 && nth <= tryRanges.length)) &&
+    (stop.kiln === undefined || kilnBuildTime(stop.kiln) !== undefined)
+  );
+}
+function describeStop({ reason, step, try: nth, kiln, system }) {
+  const at = [places[step], errors[reason]].filter(Boolean).join(' · ');
+  return [
+    at,
+    nth && 'Try · ' + tryRanges[nth - 1],
+    system && 'Computer · ' + systems[system],
+    kiln && 'Kiln · ' + kiln,
+  ].filter(Boolean);
+}
+
 // Reject unrelated fields instead of storing an opaque blob.
 export function validReport(data, files) {
   if (
@@ -94,6 +119,7 @@ export function validReport(data, files) {
       'note',
       'contact',
       'excerpt',
+      'stop',
     ])
   )
     return false;
@@ -111,6 +137,7 @@ export function validReport(data, files) {
   if (typeof frame !== 'string' || !Object.hasOwn(files, frame) || !checks.includes(check)) return false;
   if (during !== undefined && !steps.includes(during)) return false;
   if (loader !== undefined && !['restored', 'kept', 'unconfirmed'].includes(loader)) return false;
+  if (data.stop !== undefined && !validStop(data.stop)) return false;
   if (copy !== evidenceFor(check, during, loader, copy)) return false;
   if (screen !== undefined && (check !== 'startup' || !['home', 'logo', 'blank'].includes(screen))) return false;
   if (
@@ -149,6 +176,7 @@ export function describeReport(data, words) {
   if (loader) lines.push(t(loader));
   if (screen) lines.push(t('observed.' + screen));
   if (copy !== 'none') lines.push(t('copy.' + copy));
+  if (data.stop) lines.push(...describeStop(data.stop));
   return { title: t('frame', { frame }), body: lines.join('\n') };
 }
 
