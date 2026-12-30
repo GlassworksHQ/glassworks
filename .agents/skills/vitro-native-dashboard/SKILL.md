@@ -32,6 +32,18 @@ Sometimes those goals conflict. A custom JS panel can do something no native car
 
 For anything else on a panel (its health, logs, settings and updates), read <https://www.glassworks.dev/agents/panel.md>.
 
+## Quick check, without a panel or any tools
+
+Glassworks' website can check a dashboard and answer in JSON: the verdict, each view, and every card that needs a browser view, with the reason.
+
+**This sends the dashboard to Glassworks' server.** It's checked and forgotten, not stored or logged. Ask the user first, and take out passwords, tokens and private addresses. If they'd rather not send it, use the auditor below, which checks it on this computer.
+
+```sh
+curl -sS --data-binary @dashboard.yaml https://www.glassworks.dev/api/vitro/check
+```
+
+`verdict` is `native`, `not_native`, `check_on_panel` or `incomplete`. `curl https://www.glassworks.dev/api/vitro/check` explains the rest. It uses Vitro's newest rules, so if there's a panel, trust the panel's own report (step 5). It doesn't fill in template code such as `lovelace_gen`'s: export the finished dashboard first (step 1).
+
 ## Bundled Zero-ADB Tools (`scripts/`)
 
 Everything needed to inspect a house, audit against the panel's exact Vitro commit, preview/test interactions safely in a browser at exact panel dimensions, and verify live on the wall panel over LAN HTTP is bundled inside this skill's `scripts/` folder—**no `adb`, no Android SDK, no Gradle, and no Android emulator required**:
