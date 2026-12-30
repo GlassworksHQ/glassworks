@@ -60,8 +60,8 @@ class CardModSizesTest {
         }
     }
 
-    private fun VitroView.answer(size: String?, ms: Long = 1_000) {
-        val css = if (size == null) "ha-card { }" else "ha-card { --ha-font-size-m: $size; }"
+    private fun VitroView.answer(size: String?, ms: Long = 1_000, selector: String = "ha-card") {
+        val css = if (size == null) "$selector { }" else "$selector { --ha-font-size-m: $size; }"
         open.toList().forEach { it(css) }
         settle(this, ms)
     }
@@ -137,9 +137,13 @@ class CardModSizesTest {
         assertNotSame(first, vv.viewCache[0])
     }
 
+    /** A stack has no `ha-card`: only a rule for `:host` is about it, as in Home Assistant. */
     @Test fun aStacksTemplateReachesTheCardsInIt() {
         val vv = page("""{"type":"vertical-stack",$mod,"cards":[{"type":"tile","entity":"sensor.hall"}]}""")
+        val first = vv.viewCache[0]
         vv.answer("20px")
+        assertSame(first, vv.viewCache[0])
+        vv.answer("20px", selector = ":host")
         assertEquals(20f, vv.name(), 0.05f)
     }
 
