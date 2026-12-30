@@ -94,26 +94,34 @@ def find_repo_showcase():
     return None
 
 
+def _refuse(message):
+    """Exit code 2, as the auditor's: the file can't be checked or shown."""
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(2)
+
+
 def load_structured(path):
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    if str(path).lower().endswith(".json"):
-        return json.loads(text)
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as err:
+        _refuse(f"can't read {path}: {err}")
     try:
         return json.loads(text)
-    except ValueError:
-        pass
+    except ValueError as err:
+        if str(path).lower().endswith(".json"):
+            _refuse(f"{path}: can't read this as JSON: {err}")
     try:
         import yaml  # type: ignore
-    except ImportError as err:
-        raise SystemExit(f"PyYAML is required to load YAML files ({path}); install pyyaml or pass JSON") from err
+    except ImportError:
+        _refuse(f"PyYAML is required to load YAML files ({path}); install pyyaml or pass JSON")
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as err:
-        raise SystemExit(f"{path}: can't read this as YAML ({err}). For a dashboard with templates, includes or Home Assistant's own tags, "
-                         "save the finished one with ha_snapshot.py --dashboard and preview that") from err
+        _refuse(f"{path}: can't read this as YAML ({err}). For a dashboard with templates, includes or Home Assistant's own tags, "
+                "save the finished one with ha_snapshot.py --dashboard and preview that")
     if not isinstance(data, dict):
-        raise SystemExit(f"{path}: expected a YAML/JSON mapping at top level")
+        _refuse(f"{path}: expected a YAML/JSON mapping at top level")
     return data
 
 
@@ -839,6 +847,10 @@ def main(argv=None):
     ap.add_argument("--standalone", action="store_true", help="Force standalone server even inside a Glassworks checkout")
     args = ap.parse_args(argv)
 
+    # before the audit and the checkout's own server, which read the files again: one message for all of them
+    dash = load_structured(args.dashboard)
+    themes = load_structured(args.theme) if args.theme else None
+
     if args.audit:
         rc = _run_auditor(args.dashboard)
         if rc == 2:
@@ -860,10 +872,8 @@ def main(argv=None):
         _delegate_to_showcase(repo_showcase, showcase_argv)
         return
 
-    dash = load_structured(args.dashboard)
     slug = args.slug or re.sub(r"[^a-z0-9_-]+", "-", os.path.splitext(os.path.basename(args.dashboard))[0].lower()).strip("-") or "dashboard"
     states = load_states_snapshot(args.states) if args.states else None
-    themes = load_structured(args.theme) if args.theme else None
     overrides = {k: v for k, v in (("language", args.lang), ("time_zone", args.tz), ("location_name", args.location)) if v}
     srv = serve_standalone(dash, slug, args.port, states, themes, args.local_dir, overrides, args.no_frontend)
     base = f"http://127.0.0.1:{srv.server_address[1]}"

@@ -380,8 +380,8 @@ def cmd_enroll(args):
         payload = json.loads(raw.decode("utf-8")) if raw else {}
         if status == 200 and payload.get("token"):
             out = os.path.abspath(args.token_out)
-            write_file(out, (payload["token"] + "\n").encode("utf-8"), mode=0o600)
-            print(f"Enrolled! Saved scoped token (mode 0600) to {out}")
+            access = write_file(out, (payload["token"] + "\n").encode("utf-8"), mode=0o600)
+            print(f"Enrolled! Saved scoped token to {out}{access}")
             return
         if status == 202:
             time.sleep(2.0)

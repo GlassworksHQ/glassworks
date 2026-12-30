@@ -4,6 +4,8 @@ import io
 import json
 import os
 import re
+import runpy
+import socket
 import stat
 import sys
 import tempfile
@@ -20,9 +22,11 @@ SCRIPTS = ROOT / ".agents/skills/vitro-native-dashboard/scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tools/perf"))
 
+import audit_vitro_dashboard  # noqa: E402
 import ha_snapshot  # noqa: E402
 import hafrontend  # noqa: E402
 import panel_manage  # noqa: E402
+import private_file  # noqa: E402
 import vitro_sim  # noqa: E402
 
 
@@ -484,6 +488,56 @@ class HaSnapshotTest(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_redacts_by_any_spelling_of_a_secrets_name_and_all_that_is_in_it(self):
+        secret = {"apiKey": "x1", "accessToken": "x2", "wifi-passphrase": "x3", "credentials": {"user": "x4", "more": ["x5", {"n": 6}]},
+                  "webhook": "x7", "pins": [1234], "APIKey": "x8", "webhookId": "x9"}
+        kept = {"key": "a", "keys": ["b"], "shopping_list": "c", "mapping": {"d": 1}, "spin": 2, "encoder": "e", "show_password": True}
+        clean = ha_snapshot.sanitize_dashboard({**secret, **kept})
+        self.assertEqual(kept, {k: clean[k] for k in kept})
+        self.assertEqual({"user": "REDACTED", "more": ["REDACTED", {"n": "REDACTED"}]}, clean["credentials"])
+        self.assertEqual(["REDACTED"], clean["pins"])
+        self.assertNotRegex(json.dumps(clean), r"x\d|1234")
+        for url in ("http://homeassistant.local:8123/api/webhook/abc-123_x?a=1", "https://hooks.nabu.casa/abc-123_x?a=1"):
+            self.assertEqual(url.replace("abc-123_x", "REDACTED"), ha_snapshot.sanitize_dashboard([url])[0])
+
+    def test_redacting_does_not_change_the_gallery_dashboards_audit(self):
+        for name in ("rooms", "lake-house"):
+            config = vitro_sim.load_structured(str(ROOT / f"site/public/dashboards/examples/{name}/dashboard.yaml"))
+            results = []
+            for data in (config, ha_snapshot.sanitize_dashboard(config)):
+                with mock.patch("sys.stdout", io.StringIO()) as out:
+                    results.append((audit_vitro_dashboard.audit(data), out.getvalue()))
+            self.assertEqual(0, results[0][0])
+            self.assertEqual(results[0], results[1])
+
+    def test_closes_the_connection_when_it_is_not_a_websocket(self):
+        opened, connect = [], socket.create_connection
+
+        def recording(*args, **kwargs):
+            opened.append(connect(*args, **kwargs))
+            return opened[-1]
+
+        class NotFound(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+        with _MockServer(NotFound) as (base, _), mock.patch.object(ha_snapshot.socket, "create_connection", recording), \
+             self.assertRaisesRegex(OSError, "WebSocket"):
+            ha_snapshot.dashboard_via_websocket(base, "dummy", None)
+        self.assertEqual([-1], [s.fileno() for s in opened])
+
+    def test_says_when_windows_can_not_keep_a_file_private(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(private_file, "WINDOWS", True), \
+             mock.patch.object(private_file, "PRIVATE_FOLDERS", False), mock.patch("sys.stderr", io.StringIO()) as err:
+            out = Path(td) / "token"
+            self.assertEqual("", private_file.write_file(out, b"x"))
+            self.assertEqual(b"x", out.read_bytes())
+            self.assertEqual(1, err.getvalue().count("\n"))
+            self.assertIn("folder's permissions", err.getvalue())
+
     def test_a_dashboard_home_assistant_does_not_have_is_a_plain_message(self):
         answers = [{"type": "auth_required"}, {"type": "auth_ok"},
                    {"id": 1, "type": "result", "success": False, "error": {"code": "config_not_found", "message": "Unknown config specified: attic"}}]
@@ -500,12 +554,21 @@ class VitroSimStandaloneTest(unittest.TestCase):
     def test_reports_the_release_its_frontend_belongs_to(self):
         self.assertIn(f'HA_VERSION = "{vitro_sim.HA_VERSION}"', (ROOT / "tools/perf/fakeha.py").read_text(encoding="utf-8"))
 
-    def test_a_template_is_a_plain_message(self):
+    def test_a_file_it_can_not_read_is_a_plain_message_from_the_command(self):
         with tempfile.TemporaryDirectory() as td:
-            dash = Path(td) / "dash.yaml"
-            dash.write_text("# lovelace_gen\n{% macro a() %}\n", encoding="utf-8")
-            with self.assertRaisesRegex(SystemExit, "can't read this as YAML"):
-                vitro_sim.load_structured(str(dash))
+            bad, good = Path(td) / "bad.yaml", Path(td) / "good.yaml"
+            bad.write_text("# lovelace_gen\n{% macro a() %}\n", encoding="utf-8")
+            good.write_text("views: []\n", encoding="utf-8")
+            self.assertIsNotNone(vitro_sim.find_repo_showcase())  # without --standalone, the checkout's server takes over
+            for files in (["--dashboard", str(bad)], ["--dashboard", str(good), "--theme", str(bad)], ["--dashboard", str(bad), "--audit"]):
+                for mode in ([], ["--standalone"]):
+                    err = io.StringIO()
+                    with self.subTest(files=files, mode=mode), mock.patch("sys.stderr", err), self.assertRaises(SystemExit) as ex, \
+                         mock.patch("sys.argv", ["vitro_sim.py", "--no-frontend", "--port", "0", *files, *mode]):
+                        runpy.run_path(str(SCRIPTS / "vitro_sim.py"), run_name="__main__")
+                    self.assertEqual(2, ex.exception.code)
+                    self.assertIn("can't read this as YAML", err.getvalue())
+                    self.assertIn("ha_snapshot.py --dashboard", err.getvalue())
 
     def test_frontend_pin_matches_hafrontend_and_renders_jinja_templates(self):
         self.assertEqual(hafrontend.VERSION, vitro_sim.FRONTEND_VERSION)

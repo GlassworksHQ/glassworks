@@ -47,7 +47,10 @@ JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}
 BEARER_RE = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}", re.IGNORECASE)
 MAC_ADDR_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
 # Keys whose value is redacted in a saved dashboard. Home Assistant fills in `!secret` values, so they can be in it.
-SECRET_CONFIG_KEY_RE = re.compile(r"(?:^|_)(?:token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|passcode|code|pin)$", re.IGNORECASE)
+# Not a bare `key`: cards use it.
+SECRET_CONFIG_KEY_RE = re.compile(
+    r"(?:^|_)(?:token|password|passwd|passphrase|passcode|secret|credential|api_?key|access_?key|private_?key|authorization|cookie|ssid|code|pin|webhook(?:_id|_url)?)s?$")
+WEBHOOK_RE = re.compile(r"(/api/webhook/|hooks\.nabu\.casa/)[^\s\"'?#&/<>]+", re.IGNORECASE)
 MAX_WS_BYTES = 64 * 1024 * 1024
 CORE_DOMAINS = (
     "light", "switch", "climate", "media_player", "cover", "fan", "lock",
@@ -117,8 +120,8 @@ def _scrub_wifi_qrs(text):
 
 
 def scrub_text(text):
-    """Scrub query tokens, URL userinfo credentials, Bearer tokens, Wi-Fi QR strings, MACs, and JWTs."""
-    s = QUERY_SECRET_RE.sub(r"\1REDACTED", text)
+    """Scrub query tokens, webhook addresses, URL userinfo credentials, Bearer tokens, Wi-Fi QR strings, MACs, and JWTs."""
+    s = WEBHOOK_RE.sub(r"\1REDACTED", QUERY_SECRET_RE.sub(r"\1REDACTED", text))
     s = URL_USERINFO_RE.sub(r"\1REDACTED@", s)
     s = JWT_RE.sub("REDACTED_JWT", s)
     s = BEARER_RE.sub(r"\1REDACTED", s)
@@ -148,13 +151,18 @@ def sanitize_value(v, depth=0):
     return str(v)
 
 
-def sanitize_dashboard(v, key=""):
+def _is_secret_key(key):
+    """`apiKey`, `api-key` and `API_KEY` alike."""
+    return SECRET_CONFIG_KEY_RE.search(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key).replace("-", "_").lower()) is not None
+
+
+def sanitize_dashboard(v, secret=False):
     """The config with secrets redacted and every key, card and list item kept, so that an audit still sees all of it."""
     if isinstance(v, dict):
-        return {k: sanitize_dashboard(val, str(k)) for k, val in v.items()}
+        return {k: sanitize_dashboard(val, secret or _is_secret_key(str(k))) for k, val in v.items()}
     if isinstance(v, list):
-        return [sanitize_dashboard(item, key) for item in v]
-    if isinstance(v, (str, int, float)) and not isinstance(v, bool) and SECRET_CONFIG_KEY_RE.search(key):
+        return [sanitize_dashboard(item, secret) for item in v]
+    if secret and isinstance(v, (str, int, float)) and not isinstance(v, bool):
         return "REDACTED"
     return scrub_text(v) if isinstance(v, str) else v
 
@@ -234,7 +242,15 @@ class _WebSocket:
         url = urllib.parse.urlsplit(ha_url.rstrip("/") + "/api/websocket")
         if url.scheme not in ("http", "https") or not url.hostname:
             raise SystemExit(f"invalid --ha-url: {ha_url!r}")
+        self.file = None
         self.sock = socket.create_connection((url.hostname, url.port or (443 if url.scheme == "https" else 80)), timeout=timeout)
+        try:
+            self._open(url)
+        except BaseException:
+            self.close()
+            raise
+
+    def _open(self, url):
         if url.scheme == "https":
             self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=url.hostname)
         self.file = self.sock.makefile("rb")
@@ -248,7 +264,8 @@ class _WebSocket:
             pass
 
     def close(self):
-        self.file.close()
+        if self.file:
+            self.file.close()
         self.sock.close()
 
     def _send(self, op, data):
@@ -553,17 +570,17 @@ def main(argv=None):
             config = dashboard_via_mcp(mcp_url, path) if mcp_url else dashboard_via_websocket(args.ha_url, token, path)
         except (OSError, ValueError, RuntimeError) as err:
             raise SystemExit(f"Could not read the dashboard: {err}") from err
-        write_file(args.dashboard_out, json.dumps(sanitize_dashboard(config), indent=2, ensure_ascii=False).encode("utf-8"))
-        print(f"Wrote the finished dashboard to {args.dashboard_out}. It can still hold private details. Don't share or commit it.")
+        access = write_file(args.dashboard_out, json.dumps(sanitize_dashboard(config), indent=2, ensure_ascii=False).encode("utf-8"))
+        print(f"Wrote the finished dashboard to {args.dashboard_out}{access}. It can still hold private details. Don't share or commit it.")
     if not args.out:
         return
 
     states, hist = fetch_via_mcp(mcp_url) if mcp_url else fetch_via_rest(args.ha_url, token, args.history_hours)
-    write_file(args.out, json.dumps(states, indent=2).encode("utf-8"))
+    access = write_file(args.out, json.dumps(states, indent=2).encode("utf-8"))
     summary = build_summary(states, hist)
     if args.summary:
         write_file(args.summary, summary.encode("utf-8"))
-    print(f"Wrote {len(states)} sanitized entities (mode 0600) to {args.out}")
+    print(f"Wrote {len(states)} sanitized entities to {args.out}{access}")
     if args.summary:
         print(f"Wrote summary to {args.summary}")
 
