@@ -44,8 +44,9 @@ internal class PageContext(base: Context, theme: Int) : ContextThemeWrapper(base
 }
 
 /**
- * [own] at GeckoView's scale: what's laid out in the page's CSS px, its texts too, reads it from here. Only the metrics' `density` and
- * `scaledDensity` are other than [own]'s. `densityDpi` stays Android's, by which it decides whether to resize a picture.
+ * [own] at GeckoView's scale: what's laid out in the page's CSS px, its texts too, reads it from here. Only the metrics' `density` is
+ * other than [own]'s. `densityDpi` stays Android's, by which it decides whether to resize a picture, and so does the text size
+ * in sp, which only Glassworks' own messages have.
  *
  * A view keeps the resources it was made with, so the metrics and the configuration are always [own]'s of the moment. What Android
  * itself looks up (a dialog's theme) comes from the assets it was made with: [PageContext] makes a new one when those are others.
@@ -63,7 +64,6 @@ internal class PageResources(val own: Resources) : Resources(own.assets, own.dis
         val page = DisplayMetrics().apply {
             setTo(of)
             density = geckoScale(of.density)
-            scaledDensity = of.scaledDensity / of.density * density
         }
     }
 

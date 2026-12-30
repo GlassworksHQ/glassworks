@@ -73,9 +73,8 @@ class PageScaleTest {
     @Test fun textAndBoxesHaveTheSame() {
         val page = open(420)
         val scale = page.resources.displayMetrics.density
-        assertEquals(14f * scale, TextView(page).apply { textSize = 14f }.textSize, 1e-3f)
         assertEquals(14f * scale, TextView(page).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f) }.textSize, 1e-3f)
-        assertEquals(14f * 2.625f, TextView(activity).apply { textSize = 14f }.textSize, 1e-3f)
+        assertEquals("the app's own", 14f * 2.625f, TextView(activity).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f) }.textSize, 1e-3f)
     }
 
     /** As the web page has it: 1050 px across are 402.5 CSS px of 60/23 px. */
@@ -119,11 +118,11 @@ class PageScaleTest {
 
     /** Robolectric has no other font size on Android 6. */
     @Config(sdk = [30, 34])
-    @Test fun theFontSizeStays() {
+    @Test fun glassworksOwnMessagesKeepAndroidsTextSize() {
         RuntimeEnvironment.setFontScale(1.3f)
         val page = open(420).resources
         assertEquals(1.3f, page.configuration.fontScale, 0f)
-        assertEquals(13f * 60 / 23, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, page.displayMetrics), 0.1f)
+        assertEquals(13f * 2.625f, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, page.displayMetrics), 0.1f)
         RuntimeEnvironment.setFontScale(1f)
     }
 
