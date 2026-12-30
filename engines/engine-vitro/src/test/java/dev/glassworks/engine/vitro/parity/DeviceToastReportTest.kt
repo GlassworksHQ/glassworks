@@ -154,6 +154,8 @@ class DeviceToastReportTest {
         viewport: String = "wide",
         vitroShiftY: Int = 0,
         vitroRecolor: Boolean = false,
+        fill: Int = 0xff202020.toInt(),
+        vitroFill: Int = fill,
         dropVitroToast: Boolean = false,
         dropWebToast: Boolean = false,
         knownJson: String? = null,
@@ -172,7 +174,6 @@ class DeviceToastReportTest {
         val w = (cssW * d).toInt()
         val h = (cssH * d).toInt()
         val bg = 0xff111111.toInt()
-        val toastBg = 0xff202020.toInt()
         val wrongBg = 0xff7a1c1c.toInt()
 
         val txCss = 365.0
@@ -185,9 +186,9 @@ class DeviceToastReportTest {
         val th = (thCss * d).toInt()
 
         val webPx = IntArray(w * h) { bg }
-        if (!dropWebToast) paintRect(webPx, w, h, tx, ty, tw, th, toastBg)
+        if (!dropWebToast) paintRect(webPx, w, h, tx, ty, tw, th, fill)
         val vitPx = IntArray(w * h) { bg }
-        if (!dropVitroToast) paintRect(vitPx, w, h, tx, ty + vitroShiftY, tw, th, if (vitroRecolor) wrongBg else toastBg)
+        if (!dropVitroToast) paintRect(vitPx, w, h, tx, ty + vitroShiftY, tw, th, if (vitroRecolor) wrongBg else vitroFill)
 
         savePng(File(bDir, "web.png"), w, h, webPx)
         savePng(File(bDir, "vitro.png"), w, h, vitPx)
@@ -265,6 +266,16 @@ class DeviceToastReportTest {
     }
 
     @Test
+    fun aLargeFlatFillReportsItsAreaAndBothColors() {
+        val message = failure { runReport(overlay = "popup", fill = 0xff111111.toInt(), vitroFill = 0xff1c1c1c.toInt()) }
+        assertTrue(message, "CSS px²" in message && "#111111" in message && "#1c1c1c" in message)
+        // At the capped weight, five gray levels score 0.0379 and seven score 0.0530.
+        runReport(overlay = "popup", fill = -1, vitroFill = 0xfffafafa.toInt())
+        val light = failure { runReport(overlay = "popup", fill = -1, vitroFill = 0xfff8f8f8.toInt()) }
+        assertTrue(light, "#ffffff" in light && "#f8f8f8" in light)
+    }
+
+    @Test
     fun recoloredToastFailsReport() {
         try {
             runReport(vitroRecolor = true)
@@ -326,11 +337,12 @@ class DeviceToastReportTest {
         }
     }
 
+    private fun failure(run: () -> Unit) = assertThrows(AssertionError::class.java) { run() }.message.orEmpty()
+
     /** A pop-up opened over the view (`popup`, #3362) is the screen's one slot, judged as a toast is. */
     @Test
     fun aPopUpScreenIsJudgedAsItsOneSlot() {
         runReport(overlay = "popup")
-        fun failure(run: () -> Unit) = assertThrows(AssertionError::class.java) { run() }.message.orEmpty()
         val shifted = failure { runReport(overlay = "popup", vitroShiftY = 12) }
         assertTrue(shifted, "chrome pos" in shifted && "popup" in shifted)
         assertTrue("region color" in failure { runReport(overlay = "popup", vitroRecolor = true) })
