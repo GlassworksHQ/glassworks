@@ -93,7 +93,7 @@ class MoreInfoTallSheetTest {
     @Test @Config(qualifiers = "w1200dp-h800dp-land-mdpi")
     fun theHeadingWidensTheDialogAcrossHistoryAndResizeAndRestoresItsWidth() {
         val light = EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling"))
-        val dialog = sheet(light)
+        val dialog = sheet(light, version = "2026.12.0")
         assertEquals(580, dialog.surface.width)
         assertTrue(dialog.tapHeading())
         dialog.resize(1200, 800)

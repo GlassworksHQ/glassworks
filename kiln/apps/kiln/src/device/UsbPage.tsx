@@ -528,6 +528,15 @@ function UndoLeftNote({ left }: { left: readonly UsbUndoLeft[] }) {
   );
 }
 
+/** The settings Undo put back, as people know them: two that belong together are said once. */
+function putBack(restored: readonly string[], t: ReturnType<typeof useKilnT>): string {
+  const name = (what: string) => what === 'firelauncher' ? t('usb.undo.item.home')
+    : what === 'kso' || what === 'lockscreen-ads' ? t('usb.undo.item.ads')
+    : what === 'stay-awake' ? t('usb.undo.item.awake')
+    : t('usb.undo.item.screensaver');
+  return [...new Set(restored.map(name))].join(', ');
+}
+
 function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();
   const tx = useText();
@@ -536,14 +545,17 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   if (r.flow === 'undo') {
     const play = r.left?.find(item => item.what === 'google-play');
     const other = r.left?.find(item => item.what === 'glassworks-apk');
-    const title = !r.removed.length ? t('usb.undo.noApk')
+    const settings = !r.removed.length && r.restored?.length ? t('usb.undo.putBack', { what: putBack(r.restored, t) }) : undefined;
+    const title = settings ? (r.left?.some(item => item.why === 'unconfirmed') ? t('usb.undo.settingsSome') : t('usb.undo.settingsBack'))
+      : !r.removed.length ? t('usb.undo.noApk')
       : r.removed.length > 1 ? t('usb.undo.both')
       : play || other ? t('usb.undo.apk') : t('app.undo.off', { the: dev.the });
-    const detail = r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing');
+    // a setting that couldn't be confirmed may have changed: then neither "back" nor "nothing"
+    const detail = r.removed.length ? t('usb.undo.home') : settings ?? (r.left?.some(item => item.why === 'unconfirmed') ? '' : t('usb.undo.nothing'));
     return (
       <section className="card" aria-labelledby="h">
         <Outcome>{title}</Outcome>
-        <p className="lede">{detail} {t('usb.undo.unplug')}</p>
+        <p className="lede">{detail && `${detail} `}{t('usb.undo.unplug')}</p>
         {(play || other) && <Note tone="info">
           {other && `${t('usb.undo.otherUnknown')} `}{play && `${play.why === 'manual' ? t('usb.undo.play') : t('usb.undo.playUnknown')} `}{t('usb.undo.uninstall')}
         </Note>}

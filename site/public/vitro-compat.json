@@ -59,6 +59,12 @@
     "heat-sankey",
     "energy-resource-sankey",
     "energy-resource-flow-sankey",
+    "gas-devices-graph",
+    "gas-devices-detail-graph",
+    "water-devices-graph",
+    "water-devices-detail-graph",
+    "heat-devices-graph",
+    "heat-devices-detail-graph",
     "energy-devices-graph",
     "power-sources-graph",
     "energy-sources-table",
@@ -76,6 +82,21 @@
     "starting",
     "iframe"
   ],
+  "coreTypesSince": {
+    "2027.1": [
+      "energy-heat-graph",
+      "energy-resource-graph",
+      "heat-sankey",
+      "energy-resource-sankey",
+      "energy-resource-flow-sankey",
+      "gas-devices-graph",
+      "gas-devices-detail-graph",
+      "water-devices-graph",
+      "water-devices-detail-graph",
+      "heat-devices-graph",
+      "heat-devices-detail-graph"
+    ]
+  },
   "haOnlyCoreTypes": [
     "distribution",
     "error",
@@ -426,6 +447,12 @@
       "heat-sankey",
       "energy-resource-sankey",
       "energy-resource-flow-sankey",
+      "gas-devices-graph",
+      "gas-devices-detail-graph",
+      "water-devices-graph",
+      "water-devices-detail-graph",
+      "heat-devices-graph",
+      "heat-devices-detail-graph",
       "custom:bar-card",
       "custom:clock-weather-card"
     ],
@@ -10894,6 +10921,14 @@
       },
       "energy-devices-detail-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "expand_legend": {
             "values": [
               true,
@@ -10912,6 +10947,14 @@
       },
       "energy-devices-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "modes": {
             "list": {
               "values": [
@@ -10924,6 +10967,204 @@
             "values": [
               true,
               false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-devices-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "modes": {
+            "list": {
+              "values": [
+                "bar",
+                "pie"
+              ]
+            }
+          },
+          "hide_compound_stats": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-devices-detail-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-devices-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "modes": {
+            "list": {
+              "values": [
+                "bar",
+                "pie"
+              ]
+            }
+          },
+          "hide_compound_stats": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-devices-detail-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "heat-devices-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "modes": {
+            "list": {
+              "values": [
+                "bar",
+                "pie"
+              ]
+            }
+          },
+          "hide_compound_stats": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "heat-devices-detail-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
             ]
           },
           "expand_legend": {
