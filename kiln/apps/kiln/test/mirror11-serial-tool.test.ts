@@ -202,12 +202,12 @@ it('the sanitized log has no address, Wi-Fi name, password or serial number, and
   const uboot = new Uboot();
   const secret = [
     '00:00:5e:00:53:01', '00-00-5E-00-53-02', '00:00:5e:ff:fe:00:53:03', '192.0.2.17', '2001:db8::17', '2001:db8:0:1:2:3:4:5', 'fe80::1',
-    'Example Home', "Bob's Example", 'example-net', 'Example Guest', 'example-secret', 'EXAMPLE123', '00000000-0000-4000-8000-000000000001',
+    'Example Home', "Bob's Example", 'example-net', 'Example Guest', 'example-secret', 'EXAMPLE123', 'EXAMPLE456', 'EXAMPLE789', '00000000-0000-4000-8000-000000000001',
   ];
   uboot.env = [
     'ethaddr=00:00:5e:00:53:01', 'btaddr 00-00-5E-00-53-02: up', 'eui 00:00:5e:ff:fe:00:53:03', 'ipaddr=192.0.2.17', 'wlan0: inet6 2001:db8::17/64 scope global',
     'route 2001:db8:0:1:2:3:4:5 dev wlan0', 'from fe80::1%wlan0', 'wpa_supplicant: Trying to associate with SSID "Example Home"', "wlan0: Trying to associate (SSID='Bob's Example' freq=2412 MHz)",
-    'essid:example-net', 'WifiConfig mSsid=Example Guest, security=2', 'psk=example-secret', 'androidboot.serialno=EXAMPLE123 init=/init', 'serial#=EXAMPLE123', 'guid 00000000-0000-4000-8000-000000000001',
+    'essid:example-net', 'WifiConfig mSsid=Example Guest, security=2', 'psk=example-secret', 'androidboot.serialno=EXAMPLE123 init=/init', 'serial#=EXAMPLE123', 'usb 1-1: SerialNumber: EXAMPLE456', 'Serial Number = EXAMPLE789', 'guid 00000000-0000-4000-8000-000000000001',
     'processid 42 done at 12:34:56', 'android::base::Init ok', 'bootcmd=boota mmc2', 'mmc2(part 0) is current device', '43000000: 62 6f 6f 74 2d 72 65 63 6f 76 65 72 79 00 00 00    boot-recovery...', 'Linux version 5.4.47',
   ].join('\r\n') + '\r\n';
   open(uboot);

@@ -126,7 +126,8 @@ describe('Mirror 1.1 Undo', () => {
     });
     const say = catalog(lang ?? 'en');
     for (const k of ['explain.storageRefused.title', 'explain.said.storageRefused', 'explain.storageRefused.fixFlush']) expect(text()).toContain(say[k]!);
-    expect(screen.queryByRole('button', { name: say['common.tryAgain']! })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: say['failure.moreHelp']! }));
+    for (const k of ['common.tryAgain', 'common.undoWithBackup']) expect(screen.queryByRole('button', { name: say[k]! }), k).toBeNull();
     expect(screen.getByRole('link', { name: say['failure.getHelp']! }).getAttribute('href')).toBe(frame.help.recovery);
     s.close();
   });
@@ -159,6 +160,11 @@ describe('Mirror 1.1 Undo', () => {
     expect(text()).not.toMatch(/Nothing on your panel has changed/);
     expect(text()).toMatch(/don’t unplug or restart/);
     s.close();
+  });
+
+  it('the README that Get help opens says where to ask', () => {
+    expect(frame.help.recovery).toMatch(/lululemon-mirror-1\.1\/README\.md$/);
+    expect(readFileSync(`${process.cwd()}/../../../frames/lululemon-mirror-1.1/README.md`, 'utf8')).toMatch(/\[open an issue\]\(https:\/\/github\.com\/GlassworksHQ\/glassworks\/issues\)/);
   });
 
   it('the guide it links to exists, and names the tool', () => {
@@ -243,7 +249,8 @@ describe('Mirror 1.1 Undo', () => {
       expect(text()).not.toContain(say['explain.storageRefused.fix']!);
       expect(screen.queryByRole('button', { name: say['common.tryAgain']! })).toBeNull();
       // the Undo page, where an older copy can be deleted
-      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: say['common.undoWithBackup']! })[0]!); });
+      fireEvent.click(screen.getByRole('button', { name: say['failure.moreHelp']! }));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: say['common.undoWithBackup']! })); });
       await vi.waitFor(() => { expect(s.store.state).toMatchObject({ screen: 'undo', flow: 'undo' }); });
       idb.fake.faults = {};
       expect(await store.storageCopies()).toEqual([]);
