@@ -78,7 +78,12 @@ private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)
  * stacks of bars, or its power as lines, over its collection's period and beside the one it's compared with, with the
  * totals by the title and a legend that hides series.
  */
-class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) : EnergyCardView(ctx, config, kind.parts) {
+class EnergyGraphCardView internal constructor(
+    ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind, private val hostContext: VitroCardContext = ctx,
+) : EnergyCardView(ctx, config, kind.parts) {
+    private fun forecastColor() = energyHostColor(hostContext, "primary-text-color", hostContext.primaryInk)
+    private var drawnForecast: Int? = null
+
     internal enum class Kind(val parts: Set<EnergyPart>) {
         USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), HEAT(BARS), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
 
@@ -98,6 +103,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     override val noticeSpot get() = column
     private val host = ZoomableChart(ctx)
     private val chart = host.chart
+    private var pointed = 0L
     private val legend = ChartLegendView(ctx)
     private val chips = Chips(ctx)
     private val words = energyMessage(ctx, "")
@@ -129,6 +135,14 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         addView(message, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         legend.expanded = truthy(config.raw.opt("expand_legend"))
         legend.onToggle = ::toggle
+        ctx.onColors(chart) {
+            // The stack can change the forecast while ha-card keeps the same axis colors.
+            if (drawnForecast != null && drawnForecast != forecastColor()) host.again()
+            if (ChartTips.isOver(chart)) {
+                chart.over = laidOut?.pointer(pointed, ctx, forecastColor())
+                ChartTips.repaint(chart)
+            }
+        }
         if (kind == Kind.DEVICES) legend.onLabel = { ctx.openMoreInfo(EnergyDeviceGraphs.statistic(it)) }
         if (kind == Kind.POWER) observeAny(concerns = { it in live }) { showLegend() }
         say(ctx.now())
@@ -209,7 +223,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
-        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
+        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, ::forecastColor, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
         if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx::watchEntity) }
         showChips(g, d)
@@ -260,8 +274,9 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         aside(lines, make) { drawn ->
             // Text is measured on the main thread only, which is quick; the lines are made aside again.
             val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, ctx.dp) } ?: return@aside place(drawn)
-            aside(lines, { layout.scene(ctx) }) {
-                last = Drawn(drawn, layout, it)
+            val ink = EnergyInk(ctx)
+            aside(lines, { layout.scene(ink) }) {
+                last = Drawn(drawn, layout, ink, it)
                 place(drawn)
             }
         }
@@ -289,7 +304,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private var onChart: EnergyChart? = null
 
     /** The power chart as the graph thread last drew it. */
-    private class Drawn(val of: EnergyChart, val layout: EnergyChart.Layout, val scene: ChartScene)
+    private class Drawn(val of: EnergyChart, val layout: EnergyChart.Layout, val ink: EnergyInk, val scene: ChartScene)
 
     private var last: Drawn? = null
     private var drawing = false
@@ -300,8 +315,10 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
      * data before its place draws the first one at once, or it would open empty.
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
-        val had = last ?: drawn.at(zoom).Layout(w, h, ctx.dp).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
-        if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) {
+        val ink = EnergyInk(ctx)
+        val had = last ?: drawn.at(zoom).Layout(w, h, ctx.dp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
+        if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h &&
+            had.ink.primary == ink.primary && had.ink.divider == ink.divider) {
             laidOut = had.layout
             return had.scene
         }
@@ -309,11 +326,11 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             drawing = true
             val turn = lines.last
             val layout = drawn.at(zoom).Layout(w, h, ctx.dp)
-            GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
+            GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
                 drawing = false
                 guarded("energy") {
                     // Another period or legend may be on the chart since, with this step still on its way.
-                    if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
+                    if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, ink, made.getOrThrow())
                     if (isAttachedToWindow) host.again()
                 }
             }
@@ -327,13 +344,15 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun aside(drawn: EnergyChart) = ChartAside({ z, w, h, pan ->
         val now = drawn.at(z)
         pan.axis = now.values
-        now.Layout(w, h, ctx.dp).let { { it.scene(ctx, pan) } }
+        val ink = EnergyInk(ctx)
+        now.Layout(w, h, ctx.dp).let { { it.scene(ink, pan) } }
     }) { z, w, h, done ->
         val turn = lines.last
         val layout = drawn.at(z).Layout(w, h, ctx.dp)
-        GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
+        val ink = EnergyInk(ctx)
+        GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
             guarded("energy") {
-                if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
+                if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, ink, made.getOrThrow())
                 done()
             }
         }
@@ -343,7 +362,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun moved(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float, pan: ChartPan?): ChartScene {
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
-        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(ctx, pan)
+        if (kind == Kind.SOLAR) drawnForecast = forecastColor()
+        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -353,9 +373,11 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         // A tap that's nowhere asks for the last period there's something to say of.
         val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null } else layout.timeAt(x, y)
         val tip = time?.let { said?.tip(layout.chart, it) }
-        if (tip == null) ChartTips.close()
-        else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
-        else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme), again = dragged)
+        if (tip == null) return ChartTips.close()
+        pointed = time
+        val pointer = layout.pointer(time, ctx, forecastColor())
+        if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), pointer)
+        else ChartTips.show(ctx, chart, tip, x, y, pointer, again = dragged)
     }
 
     private var tips: EnergyChartWords? = null
@@ -535,7 +557,8 @@ private class ChartHeader(ctx: VitroCardContext, private val title: TextView, pr
 
     init {
         setPadding(ctx.px(16f), top, ctx.px(16f), 0)
-        // A chip that's wider than its room runs into the padding.
+        // Each total rounds up separately. Its outline can start just outside the end-aligned row.
+        clipChildren = false
         clipToPadding = false
         addView(title)
         addView(chips)
@@ -633,7 +656,7 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
 }
 
 /** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. It wraps between words where it has to. */
-internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, 14f, ctx.primaryInk, Inter.MEDIUM).apply {
     text = words
     tag = words
     setCssLetterSpacing(HEADER_SPACING * 24f / 14f)
@@ -641,7 +664,12 @@ internal fun energyChip(ctx: VitroCardContext, words: String, said: String): Tex
     lineBox(ctx, this, 14f, 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
     setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
-    background = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.theme.dividerColor) }
+    val edge = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.liveColor("divider-color")) }
+    background = edge
+    ctx.onColors(this) {
+        setTextColor(ctx.primaryInk)
+        edge.setStroke(line, ctx.liveColor("divider-color"))
+    }
     VitroAccess.role(this, A11yRole.BUTTON, said)
     setGuardedClickListener { EnergyTip.toggle(ctx, this, said, above = true) }
 }
@@ -655,7 +683,7 @@ internal object EnergyUsageGraphCardSpec : CardSpec(
 
 internal object EnergySolarGraphCardSpec : CardSpec(
     type = "energy-solar-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR, hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )

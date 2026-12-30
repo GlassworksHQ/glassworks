@@ -588,7 +588,7 @@ class TodoDescriptionTest {
     }
 
     @Test
-    fun taskCheckboxesAnnounceStateAndHaAlertMirrorsInRtl() {
+    fun taskCheckboxesAnnounceState() {
         val card = card("- [ ] Filters\n- [x] Bulbs")
         val texts = all(card).filterIsInstance<TodoText>().filter { it.isShown && it.text.toString() != "Filters" }
         assertEquals(2, texts.size)
@@ -597,25 +597,32 @@ class TodoDescriptionTest {
         assertNotNull("unchecked task has TalkBack contentDescription", openDesc)
         assertNotNull("checked task has TalkBack contentDescription", doneDesc)
         assertTrue("TalkBack distinguishes checked vs unchecked ($openDesc vs $doneDesc)", openDesc!!.replace("Filters", "") != doneDesc!!.replace("Bulbs", ""))
+    }
 
-        // HaAlert mirrors icon to the right of its text in RTL pages (Hebrew).
-        val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+    @Test
+    fun untitledAlertUsesTheMessageDirectionOnAHebrewPageFromJanuary() {
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
         dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
         try {
-            val rtlAlert = HaAlert(ctx("2026.12.0"), "warning").apply {
-                bind("Alert text")
+            fun checkIcon(version: String, message: String, right: Boolean) {
+                val alert = HaAlert(ctx(version), "warning").apply { bind(message) }
+                alert.measure(
+                    View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST),
+                )
+                alert.layout(0, 0, alert.measuredWidth, alert.measuredHeight)
+                val icon = alert.getChildAt(0)
+                val text = alert.getChildAt(1)
+                if (right) assertTrue("$version $message: icon on right", icon.left > text.right)
+                else assertTrue("$version $message: icon on left", icon.right < text.left)
             }
-            val host = android.widget.FrameLayout(activity).apply {
-                addView(rtlAlert, android.widget.FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            activity.setContentView(host)
-            host.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
-            host.layout(0, 0, 400, host.measuredHeight)
-            val icon = rtlAlert.getChildAt(0)
-            val textView = rtlAlert.getChildAt(1)
-            assertTrue("HaAlert icon sits right of text in RTL (icon.left=${icon.left}, text.left=${textView.left})", icon.left > textView.left)
+
+            // ha-alert.ts checked only the empty title through 2026.12. In 2027.1 it checks the slot.
+            for (message in listOf("Alert text", "הודעה")) checkIcon("2026.12.0", message, right = false)
+            checkIcon("2027.1.0", "הודעה", right = true)
+            checkIcon("2027.1.0", "Alert text", right = false)
         } finally {
-            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale, notify = false)
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
         }
     }
 }

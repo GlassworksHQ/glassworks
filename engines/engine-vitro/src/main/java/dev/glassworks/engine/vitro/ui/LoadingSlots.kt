@@ -12,10 +12,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.ENTITY_VALUE_PX
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.componentInk
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
@@ -46,12 +49,33 @@ internal class LoadingSlots(private val page: VitroView) {
         if (!enabled()) return false
         val pending = refs.filterTo(HashSet()) { !page.store.isSettled(it) }
         val waiting = Collections.newSetFromMap(IdentityHashMap<CardConfig, Boolean>())
-        CardRouter.viewRoots(config).forEach { if (it.card.entity in pending && keepsItsSize(config, it)) waiting += it.card }
+        CardRouter.viewRoots(config).forEach { if (it.card.entity in pending && keepsItsSize(config, it) && unitFits(config, it)) waiting += it.card }
         // Anything else that reads one of them would be built on a guess.
         if (CardRouter.scanReferencedEntities(config, primaryOf = waiting).any { it in pending }) return false
         waits[index]?.stop()
         waits[index] = first(config, pending)
         return true
+    }
+
+    /**
+     * An entity card's unit comes with its state, on the value's line. At the theme's or the card's own size it can be larger than
+     * the value and make the card taller, where its slot doesn't hold it.
+     */
+    private fun unitFits(view: ViewConfig, root: CardRouter.ViewRoot): Boolean {
+        if (root.card.type != "entity" || holdsAnything(root)) return true
+        val card = root.card.asRefused() ?: root.card
+        val large = PageSize.L
+        val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
+        val theme = page.effectiveTheme(card, ctx)
+        if (theme.themeDeclared["card-mod-card"]?.let { large.variable in it && ("{{" in it || "{%" in it) } == true) return false
+        // As the card is built ([makeCard]): without its own style while a template in it is unanswered. The answer can then still
+        // bring another size, by that variable or through one of the style's own.
+        val template = templatedCardMod(card, inModCard = false)
+        if (template != null && (large.variable in template || SETS_VARIABLE.containsMatchIn(template))) return false
+        val themed = VitroCardContext(ctx.session, if (theme === ctx.theme) ctx.scope else ctx.scope.withCardTheme(theme))
+        val mod = if (template == null) cardModAround(card, theme, themed.styleVars(), inModCard = false) else cardModUntilAnswered(card, themed)
+        val own = VitroCardContext(ctx.session, themed.scope.withLocalVars(mod.declarations))
+        return own.pageSize(large) <= ENTITY_VALUE_PX
     }
 
     private fun first(config: ViewConfig, pending: MutableSet<String>) =
@@ -96,8 +120,14 @@ internal class LoadingSlots(private val page: VitroView) {
     }
 
     companion object {
+        /** A custom property a style sets, its name a template's perhaps. */
+        private val SETS_VARIABLE = Regex("""--[\w-]*(?:\s*:|\{[{%])""")
+
         // These cards update their primary binding through CardSurface.observe.
         private val LOCAL = setOf("tile", "entity", "button", "gauge")
+
+        /** A section's slot of a fixed number of rows holds whatever the card shows. */
+        private fun holdsAnything(root: CardRouter.ViewRoot) = root.section != null && HaGridSize.of(root.card).rows != null
 
         /** Whether [root]'s card is as large before its entity's state as with it, so nothing moves when the state comes. */
         private fun keepsItsSize(view: ViewConfig, root: CardRouter.ViewRoot): Boolean {
@@ -106,8 +136,7 @@ internal class LoadingSlots(private val page: VitroView) {
             if (card.type !in LOCAL) return false
             // Their columns are as wide as the text in them.
             if (view.type == "sidebar" || view.layoutCardType != null) return false
-            // A section's slot of a fixed number of rows holds whatever the card shows.
-            if (root.section != null && HaGridSize.of(card).rows != null) return true
+            if (holdsAnything(root)) return true
             return when (card.type) {
                 // A feature shows only for a state that supports it. A vertical tile is as tall as its lines: the name must be sure to show.
                 "tile" -> (raw.optJSONArray("features")?.length() ?: 0) == 0 &&

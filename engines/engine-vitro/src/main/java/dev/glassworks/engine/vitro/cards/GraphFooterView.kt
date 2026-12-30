@@ -39,13 +39,18 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     private val since202612: Boolean get() = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig())
 
     /** The color the line and fill take: `--accent-color`, or the card's state color when its `color` asks for it. */
-    var color: Int = ctx.theme.accentColor
-        set(v) {
-            field = v
-            linePaint.color = CardSurface.withAlpha(v, 0.8f)
-            fillPaint.color = CardSurface.withAlpha(v, 0.1f)
-            invalidate()
+    internal var seriesColor: Int? = null
+        set(value) {
+            field = value
+            paintSeries()
         }
+
+    private fun paintSeries() {
+        val color = seriesColor ?: ctx.liveColor("accent-color")
+        linePaint.color = inkOpacity(color, 0.8f)
+        fillPaint.color = inkOpacity(color, 0.1f)
+        invalidate()
+    }
 
     private val dp = ctx.dp
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -58,7 +63,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
 
     /** HA's `.info` line (secondary text) for a completed history with nothing to plot. */
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.theme.secondaryTextColor
+        color = ctx.secondaryInk
         textSize = 14f * dp
         textAlign = Paint.Align.CENTER
     }
@@ -99,7 +104,11 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     init {
         // The graph is drawn in onDraw, under the alert (a child) while there's one.
         setWillNotDraw(false)
-        color = ctx.theme.accentColor
+        paintSeries()
+        ctx.onColors(this) {
+            infoPaint.color = ctx.secondaryInk
+            paintSeries()
+        }
         setGuardedClickListener { entityId?.let(ctx.openMoreInfo) }
     }
 

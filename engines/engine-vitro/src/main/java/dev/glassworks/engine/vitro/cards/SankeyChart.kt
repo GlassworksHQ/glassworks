@@ -102,8 +102,8 @@ internal class SankeyChart(
         }
         for ((n, r) in boxes) s.rect(ChartScene.Rect(r, colors.getValue(n.id)))
         density = ctx.dp
-        ink = ctx.theme.primaryTextColor
-        paper = ctx.theme.cardBackgroundColor
+        ink = ctx.primaryInk
+        paper = ctx.chartTextBorder(ctx.theme.cardBackgroundColor)
         labels = Array(boxes.size) { i ->
             val (node, rect) = boxes[i]
             val text = node.label + if (values) "\n\u200E" + written(node.value).trim() else ""

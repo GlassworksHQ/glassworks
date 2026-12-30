@@ -27,8 +27,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-private fun theme(ctx: VitroCardContext) = ctx.theme
-
 /**
  * What a line chart keeps of a series: the points whose time is inside [lo]..[hi], what shows of the axis, and the nearest
  * one outside each end, so that the line reaches both sides and the value axis has room for it. That's `boundaryFilter`,
@@ -159,20 +157,18 @@ object HaLineChart {
      * configured (15/1/1/0, nothing to contain) and its name nameGap (2 px) above it.
      */
     fun blankStatisticsScene(unit: String?, widthCss: Float, heightCss: Float, ctx: VitroCardContext): ChartScene {
-        val t = theme(ctx)
         val s = ChartScene()
         val grid = RectF(1f, 15f, widthCss - 1f, heightCss)
         val x = ECharts.subPixel(grid.left.toDouble(), 1f)
-        s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, t.dividerColor, 1f, null))
+        s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, ctx.liveColor("divider-color"), 1f, null))
         if (!unit.isNullOrBlank()) {
-            s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, t.primaryTextColor, false, rtl = pageRtl()))
+            s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, ctx.primaryInk, false, rtl = pageRtl()))
         }
         return s
     }
 
     /** The chart for [widthCss] x [heightCss] (its spec's height unless a fixed slot sizes it). */
     fun scene(spec: LineChartSpec, widthCss: Float, ctx: VitroCardContext, heightCss: Float = spec.heightCss): ChartScene {
-        val t = theme(ctx)
         val s = ChartScene()
         val pan = spec.pan
         s.straight = pan != null
@@ -286,7 +282,7 @@ object HaLineChart {
         val vSpan = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun yOf(v: Double) = if (inverse) grid.top + (v - scale.min) / vSpan * grid.height() else grid.bottom - (v - scale.min) / vSpan * grid.height()
         s.yOf = ::yOf
-        val divider = t.dividerColor
+        val divider = ctx.liveColor("divider-color")
         // Split lines, axis ticks and the axis line are 1 px lines ECharts snaps to the half pixel (subPixelOptimizeLine).
         fun snap(p: Double) = ECharts.subPixel(p, 1f)
 
@@ -332,7 +328,7 @@ object HaLineChart {
         val tickLeft = if (rtl) grid.right else grid.left - 5f
         val labelX = finalAxisX + if (rtl) labelMargin else -labelMargin
         val labelAlign = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
-        val text = t.primaryTextColor
+        val text = ctx.primaryInk
         scale.ticks.forEachIndexed { i, v ->
             if (i in hidden) return@forEachIndexed
             val cy = yOf(v)
@@ -497,8 +493,8 @@ object HaTimelineChart {
         showNames: Boolean = true, insideLabels: Boolean = false, narrow: Boolean = true, zoom: ChartZoom = ChartZoom.WHOLE,
         bars: TimelineBars = TimelineBars(ctx, rows, start, end),
     ): ChartScene {
-        val t = theme(ctx)
         val s = ChartScene()
+        val textColor = ctx.primaryInk
         // HA's state-history-chart-timeline puts the y-axis on the right and swaps grid left/right in RTL (frontend 20261125.5).
         val rtl = pageRtl()
         // Names in the column on the start side: the grid sits inside it. Inside: at the shared y-axis width.
@@ -565,11 +561,11 @@ object HaTimelineChart {
             if (sideNames) {
                 val x = if (rtl) grid.right + 5f else grid.left - 5f
                 val align = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
-                s.text(ChartScene.Text(truncated(name, labelW), x, cy, align, t.primaryTextColor, false))
+                s.text(ChartScene.Text(truncated(name, labelW), x, cy, align, textColor, false))
             } else if (showNames) {
                 val x = if (rtl) grid.right else grid.left + INSIDE_PAD_LEFT
                 val align = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
-                s.text(ChartScene.Text(name, x, cy + INSIDE_PAD_TOP + ChartText.LABEL_H / 2, align, t.primaryTextColor, false))
+                s.text(ChartScene.Text(name, x, cy + INSIDE_PAD_TOP + ChartText.LABEL_H / 2, align, textColor, false))
             }
         }
         // The grid moves off its configured margins when a name's or a label's box doesn't fit: two
@@ -579,8 +575,8 @@ object HaTimelineChart {
         // A tick only under a label drawn (syncLabelIgnoreToMajorTicks), so none at the extent's ends.
         val tickPath = Path()
         for (l in shown) { val x = ECharts.subPixel(xOf(l.tick.value.toDouble()), 1f); tickPath.moveTo(x, grid.bottom); tickPath.lineTo(x, grid.bottom + 5f) }
-        s.stroke(ChartScene.Stroke(tickPath, t.dividerColor, 1f, null))
-        for (lbl in timeLabelTexts(shown, grid.bottom + 8f + ChartText.X_LABEL_H / 2, t.primaryTextColor)) s.text(lbl)
+        s.stroke(ChartScene.Stroke(tickPath, ctx.liveColor("divider-color"), 1f, null))
+        for (lbl in timeLabelTexts(shown, grid.bottom + 8f + ChartText.X_LABEL_H / 2, textColor)) s.text(lbl)
         return s
     }
 

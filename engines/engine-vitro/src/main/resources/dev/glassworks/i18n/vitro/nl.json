@@ -28,6 +28,8 @@
   "vitro.handoff.pop_up": "een pop-up van Bubble Card",
   "vitro.handoff.script_fields": "het formulier voor een script met invoervelden",
   "vitro.handoff.slow": "Dit duurt langer dan normaal",
+  "vitro.more_info.enable_refused": "Home Assistant kon deze entiteit niet inschakelen.",
+  "vitro.more_info.enable_unknown": "Geen antwoord van Home Assistant.",
   "vitro.note.namedIcon": "Het pictogram komt uit een andere set. Kan Vitro die op het paneel niet vinden of lezen? Dan opent de weergave in Home Assistant.",
   "vitro.styles.at_rule": "een `@`-regel",
   "vitro.styles.character": "een teken dat Vitro niet kan lezen",

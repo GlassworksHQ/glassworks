@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.data.HaDashboardClient.Connection
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
 import org.json.JSONObject
@@ -12,6 +13,12 @@ import org.json.JSONObject
 internal fun subscriptionDisconnected(error: JSONObject?): Boolean = when (error?.opt("code")) {
     HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED -> true
     else -> false
+}
+
+/** A one-shot registry write can only be sent on the connection that verified the administrator. */
+internal interface RegistryConnection {
+    val verifiedAdmin: Boolean
+    fun update(message: JSONObject, done: (ServiceCallOutcome, JSONObject?) -> Unit)
 }
 
 /**
@@ -60,8 +67,6 @@ internal class ClientRequests(
         done(if (expectedConnection == null) ServiceCallOutcome.REFUSED else ServiceCallOutcome.UNKNOWN, null)
         onServiceUnavailable(domain, service)
     }
-
-    data class Connection(val client: HaDashboardClient, val generation: Int)
 
     /** Which connection a request goes to now: another one is never equal to it. Null while there's none. */
     fun connection(): Connection? = client()?.let { c -> c.connection?.let { Connection(c, it) } }

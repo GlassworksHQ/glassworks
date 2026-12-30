@@ -28,6 +28,8 @@
   "vitro.handoff.pop_up": "ett popupfönster från Bubble Card",
   "vitro.handoff.script_fields": "formuläret för ett skript med inmatningsfält",
   "vitro.handoff.slow": "Det tar längre tid än vanligt",
+  "vitro.more_info.enable_refused": "Home Assistant kunde inte aktivera den här entiteten.",
+  "vitro.more_info.enable_unknown": "Inget svar från Home Assistant.",
   "vitro.note.namedIcon": "Ikonen hör till en annan ikonuppsättning. Om uppsättningen saknas på panelen eller Vitro inte kan läsa den öppnas vyn i Home Assistant.",
   "vitro.styles.at_rule": "en `@`-regel",
   "vitro.styles.character": "ett tecken som inte kan tolkas",

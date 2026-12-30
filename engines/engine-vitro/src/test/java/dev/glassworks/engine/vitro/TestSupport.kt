@@ -467,6 +467,9 @@ class FakeHaServer {
     /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set. */
     @Volatile var failSystemDataKeys: Set<String> = emptySet()
 
+    /** `frontend/subscribe_system_data` keys that are refused (`home_assistant_error`) while set. */
+    @Volatile var refuseSystemDataFeeds: Set<String> = emptySet()
+
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
     @Volatile var failGetConfig: Boolean = false
@@ -791,7 +794,7 @@ class FakeHaServer {
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
                 else ok(sock, id, JSONObject().put("value", systemData[key] ?: JSONObject.NULL))
             }
-            "frontend/subscribe_system_data" -> {
+            "frontend/subscribe_system_data" -> if (m.optString("key") in refuseSystemDataFeeds) fail(sock, id, "home_assistant_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
             }

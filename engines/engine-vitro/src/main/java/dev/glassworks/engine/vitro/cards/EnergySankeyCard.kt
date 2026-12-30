@@ -104,12 +104,17 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     private val reset = FrameLayout(ctx.context).apply {
         val icon = ctx.px(24f)
-        addView(MdiIconView(ctx.context).also { it.setIcon("mdi:restart", ctx.theme.primaryColor) }, LayoutParams(icon, icon, Gravity.CENTER))
-        background = GradientDrawable().apply {
-            cornerRadius = ctx.px(4f).toFloat()
-            setColor(ctx.theme.plainCardColor)
-            setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
+        val glyph = MdiIconView(ctx.context)
+        addView(glyph, LayoutParams(icon, icon, Gravity.CENTER))
+        val surface = GradientDrawable().apply { cornerRadius = ctx.px(4f).toFloat() }
+        background = surface
+        fun paint() {
+            glyph.setIcon("mdi:restart", ctx.liveColor("primary-color"))
+            surface.setColor(ctx.localFill("card-background-color", ctx.theme.plainCardColor))
+            surface.setStroke(ctx.px(1f).coerceAtLeast(1), ctx.liveColor("divider-color"))
         }
+        paint()
+        ctx.onColors(this) { paint() }
         contentDescription = HaText.ui("ui.components.history_charts.zoom_reset")
         isFocusable = true
         visibility = View.INVISIBLE
@@ -152,6 +157,10 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     }
 
     init {
+        ctx.onColors(chart) {
+            chart.redraw()
+            ChartTips.repaint(chart)
+        }
         if (title != null) column.addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         column.addView(LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL

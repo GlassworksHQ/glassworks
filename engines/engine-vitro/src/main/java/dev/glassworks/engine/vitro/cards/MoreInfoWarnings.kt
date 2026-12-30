@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -20,6 +22,7 @@ import org.json.JSONObject
  * - Its state is only restored, and it's registered: its integration no longer provides it. The dialog stays under that.
  */
 internal fun withWarnings(ctx: VitroCardContext, body: MoreInfoBody, entityId: String, mounted: MoreInfoBinding): MoreInfoBinding {
+    if (HaRelease.hasReported(HaChange.MORE_INFO_UNAVAILABLE, ctx.haConfig())) return mounted
     val warnings = MoreInfoWarnings(ctx, body, entityId)
     return object : MoreInfoBinding {
         override fun bind(state: EntityState?) {

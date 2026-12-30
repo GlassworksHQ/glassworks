@@ -73,7 +73,7 @@
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#troubleshooting",
       "pendingReset": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#a-factory-reset-is-still-waiting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#undo",
-      "undoCli": "frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup",
+      "undoCli": "frames/aqara-s1-plus/tools/install.sh --undo && frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#1--check-this-browser",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md"
     },
@@ -86,7 +86,7 @@
       "keep": {
         "title": "Keep your settings",
         "detail": "Restores Aqara's original software and apps while keeping your Wi-Fi and panel settings.",
-        "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings."
+        "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings. USB debugging is still on; that Factory reset turns it off too."
       },
       "giveBack": {
         "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and turns Aqara's apps back on before restoring your backup.",
