@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/bundle';
 import {
-  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, fittingOptions, optionsDiffer, readRestorePoint, recordRestoreFiles, restoreFileRecord, restoreOptions, type KeptRestorePoint, type RestoreOption, type RestoreCheckInput, type RestoredFile,
+  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, fittingOptions, optionsDiffer, readRestorePoint, recordRestoreFiles, recorded, restoreFileRecord, restoreOptions, type KeptRestorePoint, type RestoreOption, type RestoreCheckInput, type RestoredFile,
 } from '../src/restore';
 import type { NamedPart } from '../src/backup';
 
@@ -275,6 +275,33 @@ describe('several restore points of one device', () => {
     // one that doesn't hold the animation is whole until another says that an install changed it since
     expect(say(await restoreOptions([bare]))).toEqual([['2026-04', 'original']]);
     expect(say(await restoreOptions([bare, await made('2026-05', [A, OURS, OURS2, 1], [B, ANIM, OUR_ANIM, 2])]))).toEqual([['2026-04', 'partly', B]]);
+  });
+
+  it('two points that put a file in different places are never one system, whatever fits both, in any order', async () => {
+    // P: the original; then the system written anew with its animation at another place, and Q found ours there; R fits both
+    const P = await made('2026-01', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]), Q = await made('2026-03', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 7]), R = await made('2026-02', [A, STOCK, OURS, 1]);
+    for (const l of [[P, R, Q], [P, Q, R], [R, P, Q], [R, Q, P], [Q, P, R], [Q, R, P]]) {
+      const options = await restoreOptions(l);
+      // the other system's: Q, or R, which leaves the animation alone wherever it lies
+      expect(options.map((x) => x.as).sort()).toEqual(['original', 'partly']);
+      expect(options.find((x) => x.as === 'original')!.point).toBe(P);
+      expect([Q, R]).toContain(options.find((x) => x.as === 'partly')!.point);
+      expect(optionsDiffer(options)).toBe('place');
+      for (const x of options) expect(x.system.includes(P) && x.system.includes(Q)).toBe(false);
+      // the device can't say either: its first file is the same
+      expect((await fittingOptions(options, A, OURS)).fit).toHaveLength(2);
+      // a stopped run that fits both: only its own files are sure to go where they were
+      expect((await restoreOptions(l, { run: R })).map((x) => x.point)).toEqual([R]);
+      expect((await restoreOptions(l, { run: P })).map((x) => x.point)).toEqual([P]);
+    }
+  });
+
+  it('what a restore point\'s system records of a file, by its hash and its place', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), two = await made('2026-02', [A, OURS, OURS2, 1]);
+    const [x] = await restoreOptions([one, two]);
+    for (const [bytes, want] of [[STOCK, true], [OURS, true], [OURS2, true], [NEWER, false]] as const) expect(recorded(x!, A, await sha256Hex(bytes))).toBe(want);
+    expect(recorded(x!, B, 'any')).toBe(true); // it doesn't write that one
+    expect(recorded(x!, A, '')).toBe(false); // gone
   });
 
   it('a stopped run\'s own point: it, when it is an original; else only what its system has', async () => {

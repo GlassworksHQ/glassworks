@@ -45,6 +45,7 @@ describe('workerServicesJar', () => {
     ['can\'t load', () => fake((x) => x.onerror!(new Event('error') as ErrorEvent))],
     ['answers something else', () => fake((x) => answer(x, 'yes'))],
     ['never answers', () => fake(() => {})],
+    ['can\'t load the compressor', () => fake((x) => answer(x, { unable: 'bootpatch.wasm: HTTP 404' }))],
   ])('a worker that %s: the page does it by itself', async (_what, start) => {
     const here = { patch: vi.fn(async () => 'patched' as never), patchedFrom: vi.fn(async () => true) };
     const work = workerServicesJar(start, here, 20);
@@ -52,6 +53,28 @@ describe('workerServicesJar', () => {
     expect(here.patchedFrom).toHaveBeenCalledWith(A, B);
     expect(await work.patch(A, 'key', { enableDeviceOwner: true })).toBe('patched');
     expect(here.patch).toHaveBeenCalledWith(A, 'key', { enableDeviceOwner: true });
+  });
+
+  it('one that failed isn\'t waited for again; one that refused a file is asked again', async () => {
+    const here = { patch: vi.fn(async () => 'patched' as never), patchedFrom: vi.fn(async () => true) };
+    const silent = vi.fn(() => fake(() => {}));
+    const work = workerServicesJar(silent, here, 20);
+    for (let i = 0; i < 3; i++) expect(await work.patchedFrom(A, B)).toBe(true);
+    expect(silent).toHaveBeenCalledOnce();
+    const refuses = vi.fn(() => fake((x) => answer(x, { refused: 'not this one' })));
+    const again = workerServicesJar(refuses, here, 20);
+    for (let i = 0; i < 2; i++) await expect(again.patch(A, 'key')).rejects.toThrow('not this one');
+    expect(refuses).toHaveBeenCalledTimes(2);
+  });
+
+  it('the worker says that its compressor didn\'t load, before it says anything about the file', async () => {
+    vi.doMock('@glassworks/bootpatch', async (real) => ({ ...await real<object>(), loadCompressor: async () => { throw new Error('bootpatch.wasm: HTTP 404'); } }));
+    const here = { patch: vi.fn(async () => 'patched' as never), patchedFrom: vi.fn(async () => true) };
+    const w = await realWorker();
+    try {
+      expect(await workerServicesJar(() => w, here).patch(new Uint8Array(64), 'key')).toBe('patched');
+      expect(here.patch).toHaveBeenCalledOnce();
+    } finally { after(); vi.doUnmock('@glassworks/bootpatch'); vi.resetModules(); }
   });
 
   it('a jar the patch refuses is refused in the patch\'s own words, not tried again on the page', async () => {
