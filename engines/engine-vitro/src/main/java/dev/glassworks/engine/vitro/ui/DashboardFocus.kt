@@ -53,11 +53,14 @@ internal fun VitroView.recheckPopUpCameras() {
     popUps.content?.let(::apply)
 }
 
-/** Whether a sheet or modal dialog currently covers [v] on this dashboard (a pop-up doesn't cover its own cards). */
+/** An open pop-up is over the page's cards, or a native panel that nothing of them shows through. */
+private val VitroView.pageCovered: Boolean get() = popUps.sheet != null || nativePanel?.hidesPage == true
+
+/** Whether a sheet, modal dialog or native panel currently covers [v] on this dashboard (a pop-up doesn't cover its own cards). */
 internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
     if (overlay) return true
-    if (popUps.sheet == null) return false
+    if (!pageCovered) return false
     val popup = popUps.content ?: return true
     var p: android.view.View? = v
     while (p != null) {
@@ -67,10 +70,10 @@ internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
     return true
 }
 
-/** Pauses or resumes drawing on `!foreground` dashboard cameras behind any open sheet, pop-up or modal dialog. */
+/** Pauses or resumes drawing on `!foreground` dashboard cameras behind any open sheet, pop-up, modal dialog or native panel. */
 internal fun VitroView.updateCamerasCovered() {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
-    val dashboard = overlay || popUps.sheet != null || nativePanel != null
+    val dashboard = overlay || pageCovered
     fun apply(root: android.view.View, covered: Boolean) {
         if (root is DashboardCamera) root.setCoveredBySheet(covered)
         if (root is ViewGroup) for (i in 0 until root.childCount) apply(root.getChildAt(i), covered)

@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -88,18 +91,12 @@ internal object NativePanels {
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()
 
-    /** True when [child] is dashboard chrome fully occluded behind an opaque full-height [NativePanelView]. */
-    fun occludes(view: VitroView, child: android.view.View): Boolean {
-        val panel = view.nativePanel ?: return false
+    /** Whether [child] is part of the page under the native panel of [view], with nothing of it to be seen. */
+    fun occludes(view: VitroView, child: View): Boolean {
         if (child !== view.shell && child !== view.backdrop && child !== view.overlayLayer) return false
-        if (panel.visibility != android.view.View.VISIBLE || panel.alpha < 1f) return false
-        val bg = panel.background as? android.graphics.drawable.ColorDrawable ?: return false
-        if (android.graphics.Color.alpha(bg.color) != 255) return false
-        if (panel.top > 0 || panel.bottom < view.height) return false
-        val docked = view.sidebar.visibility == android.view.View.VISIBLE && view.sidebar.alpha >= 1f
-        val leftCovered = panel.left <= 0 || (docked && view.sidebar.left <= 0 && view.sidebar.right >= panel.left)
-        val rightCovered = panel.right >= view.width || (docked && view.sidebar.right >= view.width && view.sidebar.left <= panel.right)
-        return leftCovered && rightCovered
+        // The page stands beside a docked sidebar, as the panel does: it's never under the sidebar.
+        val panel = view.nativePanel?.takeIf { it.hidesPage } ?: return false
+        return panel.left <= child.left && panel.top <= child.top && panel.right >= child.right && panel.bottom >= child.bottom
     }
 }
 
@@ -111,6 +108,10 @@ internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ct
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()
     abstract val isLoading: Boolean
+
+    /** Nothing of the page shows through it: a theme can give it a see-through `primary-background-color`. */
+    val hidesPage: Boolean
+        get() = visibility == View.VISIBLE && alpha >= 1f && (background as? ColorDrawable)?.let { Color.alpha(it.color) == 255 } == true
 }
 
 internal val VitroView.nativePanel: NativePanelView?
