@@ -186,7 +186,6 @@ internal class LoadingSlot(
     var read: InitialRead? = null
         private set
     private var stateReady = id == null
-    private val accessibility = card.importantForAccessibility
     private val focusable = card.isFocusable
     private val descendants = card.descendantFocusability
     private val ctx = card.surfaceContext
@@ -195,7 +194,7 @@ internal class LoadingSlot(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
-        card.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        card.holdAccess(this)
         card.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         card.isFocusable = false
         card.addOnAttachStateChangeListener(this)
@@ -239,7 +238,7 @@ internal class LoadingSlot(
         card.removeOnAttachStateChangeListener(this)
         card.loadingSlot = null
         card.loadingClosed = true
-        card.importantForAccessibility = accessibility
+        card.letAccess(this)
         card.descendantFocusability = descendants
         card.isFocusable = focusable
         card.invalidate()
@@ -277,7 +276,10 @@ internal class LoadingSlot(
     private fun answered() = read?.pending != true && id != null && ctx.store.isSettled(id)
 
     fun draw(canvas: Canvas) {
-        if (!wait.elapsed || wait.stopped || !plain() || answered()) return
+        if (!wait.elapsed || wait.stopped || answered()) return
+        // The half second may have passed while another page was open.
+        wait.announce()
+        if (!plain()) return
         val previous = measured
         if (previous == null || previous.width != card.width || previous.height != card.height ||
             previous.rtl != (card.layoutDirection == View.LAYOUT_DIRECTION_RTL)) {

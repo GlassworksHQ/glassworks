@@ -347,7 +347,7 @@ internal fun VitroView.makeCard(
     } finally {
         buildFrames.set(outer)
     }
-    if (built is CardSurface) scheduler.loading.bind(ctx.scope.build.viewIndex, card, built)
+    (built.unwrapMarginFrame() as? CardSurface)?.let { scheduler.loading.bind(ctx.scope.build.viewIndex, card, it) }
     outer?.add(built)
     return built
 }
