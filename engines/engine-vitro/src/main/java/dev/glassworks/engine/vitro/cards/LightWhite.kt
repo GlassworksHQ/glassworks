@@ -146,13 +146,13 @@ internal class LightWhiteSliders(private val ctx: VitroCardContext, private val 
         }
         captions.forEachIndexed { i, key ->
             var line = 0f
-            val title = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            val title = cssBlockText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
                 gravity = if (rtl) Gravity.RIGHT else Gravity.LEFT
                 text = HaText.ui(key) + " *"
                 // `.title` sets no line height: GeckoView's `normal` one.
                 val fm = paint.fontMetrics
                 line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
-                lineBox(ctx, this, 14f, line / (14f * ctx.dp * ctx.theme.fontScale), gecko = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), line / (ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale), gecko = true)
             }
             // A caption too long for its line wraps, and moves the rest down.
             addView(title, place(5f, line).also { it.height = WRAP_CONTENT })

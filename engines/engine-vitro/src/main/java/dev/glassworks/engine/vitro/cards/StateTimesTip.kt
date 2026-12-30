@@ -45,7 +45,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
         })
     }
 
-    private fun words() = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1 }
+    private fun words() = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1 }
 
     fun bind(s: EntityState?) {
         state = s

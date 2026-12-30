@@ -55,6 +55,8 @@ run() { if [[ $DRY -eq 1 ]]; then echo "  + $*"; else "$@"; fi; }
 # Like run, but never fails the script (for idempotent steps such as re-granting).
 try() { if [[ $DRY -eq 1 ]]; then echo "  + $* || true"; else "$@" || true; fi; }
 sh_() { run adb shell "$@"; }
+# What a command said, two spaces in.
+indent() { local nl=$'\n'; printf '  %s\n' "${1//$nl/$nl  }"; }
 
 # ---- Wi-Fi ownership and the signing-key switch (frames/aqara-s1-plus/docs/install.md; frames/aqara-s1-plus/installer/src/switch.ts) ----
 # Android 10 forgets every Wi-Fi network an app saved when that app is uninstalled, and Glassworks
@@ -159,6 +161,61 @@ net_name() { if [[ -n $WIFI_SSID ]]; then printf '"%s"' "$WIFI_SSID"; else print
 is_key_mismatch() { grep -qiE 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match' <<<"$1"; }
 # Android checks the version before the signing key: an older build is refused before any switch could start.
 is_downgrade() { grep -q 'INSTALL_FAILED_VERSION_DOWNGRADE' <<<"$1"; }
+KEPT_NEWER=""
+# A newer Glassworks stays, with its settings, unless it has another signing key: then this one could never update it.
+# (Kiln's keepNewer, kiln/packages/app-adb.)
+keep_newer() {
+  local d v c key
+  d=$(adb shell dumpsys package "$PKG" </dev/null | tr -d '\r') || d=""
+  v=$(sed -n 's/^ *versionName=\([^ ]*\).*/\1/p' <<<"$d" | head -1); c=$(sed -n 's/^ *versionCode=\([0-9]*\).*/\1/p' <<<"$d" | head -1)
+  if [[ -z $v && -z $c ]]; then
+    echo "ERROR: check the cable, then try again. Couldn't read which Glassworks is on the panel." >&2
+    exit 1
+  fi
+  key=$(python3 "$HERE/install/signing-key.py" "$PKG" "$APK" <<<"$d" 2>/dev/null) || key=unknown
+  if [[ $key == other ]]; then
+    echo "ERROR: use an APK at least as new as the Glassworks on the panel (${v:-build $c}): this script can switch to" >&2
+    echo "  that one. A development build takes the panel's version with" >&2
+    echo "  ./gradlew :kiosk:assembleDebug -Ps1Version=${v:-<version>}. Android won't put this older one over it, and it was" >&2
+    echo "  signed with another key. Or remove it by hand: run $0 --undo, then adb uninstall $PKG," >&2
+    echo "  and install again. The panel then forgets its Wi-Fi, and your settings go too." >&2
+    exit 1
+  fi
+  KEPT_NEWER=${v:-build $c}
+  echo "  Glassworks $KEPT_NEWER is already on the panel, newer than $(basename "$APK"): kept, with its settings."
+  if [[ $key != same ]]; then echo "  Its signing key could not be compared."; fi
+  echo "  For a development build, take its version: ./gradlew :kiosk:assembleDebug -Ps1Version=${v:-<version>}"
+}
+# Whether the panel lists Glassworks for the main user, with -e only while it is turned on. An exact line: the filter
+# matches any package that contains it. 0 yes, 1 no, 2 no answer.
+listed() {
+  local l
+  l=$(adb shell pm list packages "$@" --user 0 "$PKG" </dev/null 2>/dev/null) || return 2
+  tr -d '\r' <<<"$l" | grep -qx "package:$PKG"
+}
+# Glassworks can run, before anything of Aqara's is turned off: --undo turns it off where it saved the Wi-Fi, and neither
+# a kept app nor `adb install -r` turns it on again. (Kiln's ensureOn.)
+ensure_on() {
+  local on=0 there=0
+  listed -e || on=$?
+  if [[ $on -eq 1 ]]; then
+    listed || there=$?
+    if [[ $there -eq 1 ]]; then adb shell pm install-existing --user 0 "$PKG" </dev/null || true; fi
+    on=0; listed -e || on=$?
+    if [[ $on -eq 1 ]]; then
+      adb shell pm enable --user 0 "$PKG" </dev/null || true
+      on=0; listed -e || on=$?
+    fi
+    if [[ $on -eq 0 ]]; then echo "  Glassworks was turned off: on again"; fi
+  fi
+  case $on in
+    0) ;;
+    1) echo "ERROR: restart the panel, then try again. Android keeps Glassworks turned off, so none of Aqara's apps were" >&2
+       echo "  changed. If that doesn't help: adb shell pm enable --user 0 $PKG" >&2; exit 1 ;;
+    *) echo "ERROR: check the cable, then try again. The panel didn't say whether Glassworks is turned on, so none of" >&2
+       echo "  Aqara's apps were changed." >&2; exit 1 ;;
+  esac
+}
 has_root() { [[ "$(adb shell "timeout 15 su -c 'id -u' 2>/dev/null" | tr -d '\r' | tail -1)" == 0 ]]; }
 su_() { adb shell "su -c 'sh $SW_SH $*'"; }
 # Request lines on stdin -> reply lines on stdout, over the app's hand-over socket (adb forward; adb only). Fails when
@@ -393,7 +450,7 @@ switch_key() {
   SW_FRESH=1 # from before the install: Android may have it running before `adb install` returns
   out=$(adb install -r -g "$APK" 2>&1) || true
   if ! grep -q Success <<<"$out"; then
-    sed 's/^/  /' <<<"$out"
+    indent "$out"
     # The data copy is the only one left until a restore worked: keep it otherwise, and say where.
     if adb shell pm install -r -g "$OLD_APK" | grep -q Success; then
       if [[ $HAS_ROOT -eq 0 ]]; then
@@ -624,19 +681,16 @@ if [[ $DRY -eq 1 ]]; then
   fi
 else
   out=$(adb install -r -g "$APK" 2>&1) || true
-  sed 's/^/  /' <<<"$out"
+  indent "$out"
   if ! grep -q Success <<<"$out"; then
     if is_downgrade "$out"; then
-      d=$(adb shell dumpsys package "$PKG" | tr -d '\r')
-      v=$(sed -n 's/^ *versionName=\([^ ]*\).*/\1/p' <<<"$d" | head -1); c=$(sed -n 's/^ *versionCode=\([0-9]*\).*/\1/p' <<<"$d" | head -1)
-      echo "ERROR: $(basename "$APK") is an older version than the Glassworks on the panel${v:+ ($v, versionCode ${c:-?})}, and" >&2
-      echo "  Android won't install an older version over a newer one. Nothing was changed. A development build" >&2
-      echo "  takes the panel's version with ./gradlew :kiosk:assembleDebug -Ps1Version=${v:-<version>}." >&2
-      exit 1
+      keep_newer
+    else
+      is_key_mismatch "$out" || { echo "ERROR: installing $APK failed" >&2; exit 1; }
+      switch_key
     fi
-    is_key_mismatch "$out" || { echo "ERROR: installing $APK failed" >&2; exit 1; }
-    switch_key
   fi
+  ensure_on
 fi
 
 step "Permissions"
@@ -674,7 +728,13 @@ fi
 
 if [[ -n "$KEYBOARD" ]]; then
   step "Keyboard"
-  run adb install -r "$KEYBOARD"
+  if [[ $DRY -eq 1 ]]; then echo "  + adb install -r $KEYBOARD"
+  else
+    out=$(adb install -r "$KEYBOARD" 2>&1) || true
+    indent "$out"
+    if is_downgrade "$out"; then echo "  A newer keyboard is already on the panel: kept."
+    elif ! grep -q Success <<<"$out"; then echo "ERROR: installing $KEYBOARD failed" >&2; exit 1; fi
+  fi
   IME=$(adb shell ime list -a -s | tr -d '\r' | grep -v baidu | head -1)
   [[ -n "$IME" ]] && { sh_ ime enable "$IME"; sh_ ime set "$IME"; try adb shell pm disable-user --user 0 com.baidu.input_auto; }
 fi
@@ -724,7 +784,8 @@ try adb shell "nohup sh -c 'sleep 20; am broadcast -a androidx.profileinstaller.
 IP=$(adb shell ip -4 -o addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1 || true)
 printf '\nDone.\n'
 # a switch that carried the sign-in (#584) leaves the panel signed in
-if [[ $SIGNIN_STATE != kept ]]; then echo "- Log in to Home Assistant on the panel once (the session is remembered)."; fi
+if [[ -n $KEPT_NEWER ]]; then echo "- Glassworks $KEPT_NEWER was already here, newer than this one: kept, with its settings."
+elif [[ $SIGNIN_STATE != kept ]]; then echo "- Log in to Home Assistant on the panel once (the session is remembered)."; fi
 cat <<EOF
 - Home Assistant: Settings -> Devices & services -> Add integration -> ESPHome,
   host ${IP:-<panel IP>}, port 6053 (or accept the auto-discovered "S1 Panel").

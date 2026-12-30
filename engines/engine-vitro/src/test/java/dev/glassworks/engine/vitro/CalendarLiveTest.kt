@@ -99,7 +99,9 @@ class CalendarLiveTest {
                 if (msg.getString("type") != "config/entity_registry/get_entries") done(false, null, null) else {
                     colorRequests++
                     val now = registry
-                    when (colorAnswers) {
+                    val asked = msg.getJSONArray("entity_ids").let { a -> (0 until a.length()).map(a::getString) }
+                    // `cv.entity_ids`: one that isn't valid refuses them all.
+                    if (asked.any { ' ' in it }) done(false, null, JSONObject().put("code", "invalid_format")) else when (colorAnswers) {
                         Colors.ANSWER -> done(true, now, null)
                         Colors.REFUSE -> done(false, null, JSONObject().put("code", "unknown_error"))
                         Colors.HOLD -> heldColors += { done(true, now, null) }
@@ -573,6 +575,28 @@ class CalendarLiveTest {
         val asked = colorRequests
         pass(120)
         assertEquals("then no more", asked, colorRequests)
+    }
+
+    @Test
+    fun anInvalidIdLeavesTheOtherCalendarsTheirColors() {
+        registry = own("#228844")
+        val c = card("""{"type": "calendar", "entities": ["calendar.my calendar", "calendar.a"], "initial_view": "dayGridDay"}""")
+        show(c)
+        answer("calendar.my calendar")
+        answer("calendar.a", dentist)
+        assertEquals("#228844", hex(c))
+        val asked = colorRequests
+        pass(120)
+        assertEquals("nothing to ask again", asked, colorRequests)
+    }
+
+    @Test
+    fun aCardWithOnlyInvalidIdsAsksForNoColors() {
+        val c = card("""{"type": "calendar", "entities": ["calendar.my calendar"], "initial_view": "dayGridDay"}""")
+        show(c)
+        answer("calendar.my calendar", dentist)
+        assertEquals("its place's color", "#4269D0", hex(c))
+        assertEquals(0, colorRequests)
     }
 
     @Test

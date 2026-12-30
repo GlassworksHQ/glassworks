@@ -58,7 +58,7 @@ export interface Devices {
   /** How many already-permitted adb devices are connected right now; omitted means one. */
   knownAdbCount?(): Promise<number>;
   /** The browser's list, then this browser's key. With `authMs`, it gives up when the device hasn't let the key in by then. */
-  requestAdb(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell>;
+  requestAdb(key: AdbKey, o?: { authMs?: number; after?: Promise<unknown> }): Promise<PanelShell>;
 }
 
 export interface FlowDeps<A extends string> {

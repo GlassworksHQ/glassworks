@@ -33,7 +33,7 @@ import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.keepsMoving
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -559,9 +559,9 @@ class EnergyCardsTest {
         assertTrue("what stands still is one picture", flow(c).layered)
         val config = LovelaceParser.parseCard(JSONObject(distribution))
         val stack = LovelaceParser.parseCard(JSONObject("""{"type": "vertical-stack", "cards": [$distribution]}"""))
-        assertTrue("so the card is no layer that each frame would draw again", VitroView.keepsMoving(config, activity) && VitroView.keepsMoving(stack, activity))
+        assertTrue("so the card is no layer that each frame would draw again", keepsMoving(config, activity) && keepsMoving(stack, activity))
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        assertFalse("nothing moves: a card like any other", VitroView.keepsMoving(config, activity))
+        assertFalse("nothing moves: a card like any other", keepsMoving(config, activity))
         flow(c).follow(back = true)
         assertFalse(flow(c).layered)
     }

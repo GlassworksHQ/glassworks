@@ -47,6 +47,7 @@ import type { ImageState } from './imageSession';
 import { rich as frameRich } from './rich';
 import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { usbKey } from './usbKey';
 import { rich } from '../i18n/rich';
 import { pickingThenAllow } from './say';
 
@@ -59,7 +60,7 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
  */
 export function adbKeyHolder(loadKey: () => Promise<AdbKey>) {
   let key: AdbKey | undefined;
-  const ready = loadKey().then((k) => { key = k; });
+  const ready = usbKey(loadKey).then((k) => { key = k; });
   ready.catch(() => {}); // a click reports it (connectWith)
   return {
     key: () => key,
@@ -126,7 +127,7 @@ export function webUsbAdb(keys: ReturnType<typeof adbKeyHolder>, authMs: number)
  * `o.credits`: the credits the install stood on, by step (an in-place install wrote no one's image: none); without it,
  * the frame's. Other fields (an app install's result) are ignored.
  */
-export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits; readonly [k: string]: unknown }) => StandardSession | undefined;
+export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits; readonly keptNewer?: string; readonly [k: string]: unknown }) => StandardSession | undefined;
 
 /** The page's two paths on one adb key: the app over adb (AppSession), or the image over fastboot (ImageSession). */
 function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', handOver?: HandOver, base = ''): { app: AppSession; image: ImageSession } {
@@ -143,7 +144,7 @@ function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', 
     reopen: appAdb.reopen,
     picked: appAdb.picked,
     ...(from === 'release' ? { release: releaseRoute } : {}),
-    handOver: (p) => { handOver?.(p); },
+    handOver: (p, r) => { handOver?.(p, { keptNewer: r.installed.keptNewer }); },
     progress: sessionProgress(`kiln:device:${base}:app`),
   }, true);
   const assets = new Assets<string>(withBase('/assets/'));
@@ -293,7 +294,7 @@ const HANDS = new Map<string, HandOver>();
  * Installs that ended while no page of their frame was up (the person went to the picker or another frame): the device,
  * kept with its frame until its page opens again. Handing it over then would replace another frame's session.
  */
-const PENDING = new Map<string, PanelShell>();
+const PENDING = new Map<string, { panel: PanelShell; keptNewer?: string }>();
 
 /**
  * The hand-over a frame's sessions are made with: whichever page of the frame is up when their install ends, or, with
@@ -303,15 +304,22 @@ export const pageHandOver = (base: string): HandOver => (p, o) => {
   setUsedCredits(base, o?.credits);
   const page = HANDS.get(base);
   if (page) return page(p, o);
-  PENDING.set(base, p);
-  setUpPending(base, true); // a reload before the page opens still knows set-up is next (the device itself stays here)
+  PENDING.set(base, { panel: p, keptNewer: o?.keptNewer });
+  setUpPending(base, true, o?.keptNewer); // a reload before the page opens still knows set-up is next (the device itself stays here)
   return undefined;
 };
 
-/** The tab's mark that a frame's install finished with set-up still to do: no device data, only that. */
+/** The tab's mark that a frame's install finished with set-up still to do: no device data, only that, and the newer version of the app that stayed. */
 const pendingKey = (base: string) => `kiln:standard:${base}:pending`;
-function setUpPending(base: string, on: boolean): void {
-  try { if (on) sessionStorage.setItem(pendingKey(base), '1'); else sessionStorage.removeItem(pendingKey(base)); } catch { /* storage off */ }
+const pendingKeptKey = (base: string) => `${pendingKey(base)}:kept-newer`;
+function setUpPending(base: string, on: boolean, keptNewer?: string): void {
+  try {
+    if (on) sessionStorage.setItem(pendingKey(base), '1'); else sessionStorage.removeItem(pendingKey(base));
+    if (on && keptNewer) sessionStorage.setItem(pendingKeptKey(base), keptNewer); else sessionStorage.removeItem(pendingKeptKey(base));
+  } catch { /* storage off */ }
+}
+function pendingKeptNewer(base: string): string | undefined {
+  try { return sessionStorage.getItem(pendingKeptKey(base)) ?? undefined; } catch { return undefined; }
 }
 function isSetUpPending(base: string): boolean {
   try { return sessionStorage.getItem(pendingKey(base)) === '1'; } catch { return false; }
@@ -656,22 +664,22 @@ function ActiveDevicePage({ frame, demo: sim, base, path }: { frame: DeviceFrame
   }, [current, base, start]);
   // this mount's, for every session of this frame: one kept from an earlier visit hands over with today's mode and way back.
   // Gone when the page goes, so an install that ends meanwhile waits for it (PENDING) instead of replacing another session
-  const mine = useRef<HandOver>((p) => handRef.current?.(p));
+  const mine = useRef<HandOver>((p, o) => handRef.current?.(p, o));
   HANDS.set(base, mine.current);
   useEffect(() => {
     HANDS.set(base, mine.current);
     // a hand-over that came while no page of this frame was up: this page takes it now. After a reload the device is no
     // longer held, so the page opens set-up, which connects to it again over adb
     const waiting = PENDING.get(base);
-    if (waiting) { PENDING.delete(base); setUpPending(base, false); handRef.current?.(waiting); }
-    else if (isSetUpPending(base)) { setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack })); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
+    if (waiting) { PENDING.delete(base); setUpPending(base, false); handRef.current?.(waiting.panel, waiting); }
+    else if (isSetUpPending(base)) { const keptNewer = pendingKeptNewer(base); setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack }), { underWay: true, keptNewer }); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
     return () => { if (HANDS.get(base) === mine.current) HANDS.delete(base); };
   }, [base]);
-  handRef.current = (p) => {
+  handRef.current = (p, o) => {
     const demoName = start.m.demo;
     const e = registry.set(standardEntry(frame, base, { demo: demoName, device: demoName ? p : undefined, wayBack: imageMode ? undefined : wayBack }));
     e.handed = true;
-    void e.session.handOver(p);
+    void e.session.handOver(p, { keptNewer: o?.keptNewer });
     return e.session;
   };
   const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;

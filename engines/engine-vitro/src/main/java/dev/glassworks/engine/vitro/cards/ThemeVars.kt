@@ -186,9 +186,6 @@ internal enum class PageSize(val variable: String, val css: Float) {
     XXXXXL("ha-font-size-5xl", 40f),
 }
 
-/** The entity card's value, CSS px. Its unit is [PageSize.L]. */
-internal const val ENTITY_VALUE_PX = 28f
-
 internal enum class PageWeight(val variable: String, val css: Int) {
     NORMAL("ha-font-weight-normal", Inter.REGULAR), MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD),
 }
@@ -202,6 +199,10 @@ internal fun VitroCardContext.pageCssPx(size: PageSize, answered: String? = null
     val px = fontPx(size.variable, 14f, answered) ?: (size.css * theme.haFontScale)
     return (px * theme.vitroFontScale).coerceAtMost(LARGEST)
 }
+
+/** The same on Home Assistant's page itself, for what no card holds: a toast. */
+internal fun dev.glassworks.engine.vitro.theme.ResolvedTheme.pageCssPx(size: PageSize): Float =
+    ((vars[size.variable]?.let { parseCssFontLength(it, 14f) } ?: (size.css * haFontScale)) * vitroFontScale).coerceAtMost(LARGEST)
 
 /** Callers using scaledSp or cssText still apply the legacy multiplier themselves. */
 internal fun VitroCardContext.pageSize(size: PageSize): Float =

@@ -3,6 +3,7 @@
 // fake, not assumed). Downloads go through kiln-core's Assets, so its stall
 // watchdog is the one under test. A reload is a new page load: fresh modules, the same sessionStorage, the same
 // backups (IndexedDB) and the same panel.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import { vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { ACT, s1Plus, type AssetName, type Provisioned, type SetUpOptions } from '@glassworks/aqara-s1-plus-installer';
@@ -50,6 +51,11 @@ function world(k: Knobs): World {
   const shell: PanelShell = {
     ...sim,
     async run(cmd, signal) {
+      // not `simulated`: Kiln checks which panel this is, and waits for the app's sockets, as on a real one
+      const on = appIn ? appIsOn(cmd, s1PlusUi.appId.package) : undefined;
+      if (on) return on;
+      if (cmd === 'getprop ro.glassworks.frame.id') return { out: `${s1PlusUi.id}\n`, code: 0 };
+      if (/^grep -c .* \/proc\/net\/unix$/.test(cmd)) return { out: '1\n', code: 0 };
       if (/^pm install /.test(cmd)) {
         appIn = true;
         writes.push({ what: 'install the app', step: 'app' });
@@ -149,7 +155,7 @@ function world(k: Knobs): World {
     const routes = await import('../../src/wizard/routes');
     const assets = frameAssets(s1PlusUi, new Assets<string>('/assets/', fetch, { stallMs: STALL_MS }), fetch, { stallMs: STALL_MS, sleep: fastSleep });
     const session = new Session({
-      recipe, frame: s1PlusUi, simulated: true, sleep: fastSleep,
+      recipe, frame: s1PlusUi, sleep: fastSleep,
       devices: {
         knownFastboot: async () => (mode === 'fastboot' ? fb : undefined),
         requestFastboot: async () => { if (mode !== 'fastboot') throw new DOMException('No device selected.', 'NotFoundError'); return fb; },
@@ -189,6 +195,7 @@ function world(k: Knobs): World {
         if (s.screen === 'done') return { end: 'done', goal: appIn && home === ACT };
         // "your turn": the sheet's button, once per sheet
         if (s.ask && !s.ask.busy && !s.ask.error) return clicks.act(`ask ${asks}`, () => session.asks.click());
+        if (s.samePanel) return clicks.act('same panel', () => { session.answerSamePanel('same'); }); // after a reload, Kiln can't tell
         if (s.screen === 'connect' && s.flow === 'install') return clicks.act('connect', () => session.click('connect', () => session.connectFel()));
         if (s.screen === 'setup') {
           const st = s.setup;
