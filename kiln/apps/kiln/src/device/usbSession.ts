@@ -337,7 +337,7 @@ export class UsbSession {
       setStage('check');
       const device = await this.checkedDevice();
       if (stats.active && !stats.hasVersion) await stats.readUsbVersion(device);
-      if (this.d.release) await this.releaseFor(device, () => { setStage('download'); });
+      if (this.d.release) await this.releaseFor(device, this.d.release, () => { setStage('download'); });
       const apk = this.apk;
       if (!apk || device !== this.device) throw new UsbDisconnectedError(t('usb.error.interrupted'));
       setStage('plan');
@@ -368,7 +368,7 @@ export class UsbSession {
    * (`ro.product.cpu.abilist`, preferred first), when the first screen's download isn't that. Another ABI comes from the
    * release that download came from, an older Android's build from its own line. Reads only, each read bounded.
    */
-  private async releaseFor(p: Device, onDownload?: () => void): Promise<void> {
+  private async releaseFor(p: Device, fetching: typeof fetch, onDownload?: () => void): Promise<void> {
     const read = async (prop: string) => (await within(p, `getprop ${prop}`, this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out;
     const { apk, app, short, the } = this.d.frame;
     const sdk = apk.older ? Number.parseInt((await read('ro.build.version.sdk')).trim(), 10) : NaN;
@@ -386,7 +386,7 @@ export class UsbSession {
     onDownload?.();
     this.log(`${cap(this.d.frame.the)} runs ${older ? `Android ${this.d.frame.androidName(sdk)} on ` : ''}${abis.join(', ')}: the ${older ? 'legacy' : 'release\'s'} ${abi} build`);
     const listed = this.listed.get(line);
-    const got = await releaseApk({ line: line as ReleaseLine['line'], abi, ...(listed ? { from: listed } : {}) }, this.d.release!, (release) => this.set({ release }), { requireDigest: true }).catch((e: unknown) => {
+    const got = await releaseApk({ line: line as ReleaseLine['line'], abi, ...(listed ? { from: listed } : {}) }, fetching, (release) => { this.set({ release }); }, { requireDigest: true }).catch((e: unknown) => {
       this.listed.delete(line);
       if (!(e instanceof NoRelease)) throw e;
       this.set({ release: { state: 'none' } });
