@@ -102,27 +102,27 @@ class DashboardFontTokensTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
 
-    private fun assertSizes(what: String, config: String, sizes: Map<String, Float>, vars: Map<String, String>, width: Int = 400, heightCss: Int? = null) {
+    private fun assertSizes(what: String, config: String, sizes: Map<String, Float>, vars: Map<String, String>, width: Int = 400, heightCss: Int? = null, most: Float = 2.3f) {
         for (dpi in listOf(160, 213, 240, 320, 420)) {
             val shown = texts(config, vars, dpi, width, heightCss)
             for ((words, css) in sizes) {
                 val text = shown[words] ?: throw AssertionError("$what: no '$words' in ${shown.keys}")
                 assertEquals("$what at $dpi dpi: '$words'", css, text.css, 0.05f)
-                // On a line of its own size to 2.3 times it (a gauge's name has 2), to a whole px.
+                // On a line of its own size to [most] times it (a gauge's name has 2), to a whole px.
                 val lines = text.height / (css * dpi / 160f)
-                assertTrue("$what at $dpi dpi: '$words' is on a line of $lines times its size", text.height > css * dpi / 160f - 1f && lines <= 2.3f)
+                assertTrue("$what at $dpi dpi: '$words' is on a line of $lines times its size", text.height > css * dpi / 160f - 1f && lines <= most)
             }
         }
     }
 
     /** [sizes]: each text with its size by default, and Home Assistant's variable for it (null: a fixed size). */
-    private fun follows(config: String, sizes: Map<String, Pair<Float, String?>>, width: Int = 400, heightCss: Int? = null) {
-        assertSizes("default", config, sizes.mapValues { it.value.first }, emptyMap(), width, heightCss)
-        assertSizes("scale", config, sizes.mapValues { (_, s) -> if (s.second == null) s.first else s.first * 1.25f }, mapOf("ha-font-size-scale" to "1.25"), width, heightCss)
+    private fun follows(config: String, sizes: Map<String, Pair<Float, String?>>, width: Int = 400, heightCss: Int? = null, most: Float = 2.3f) {
+        assertSizes("default", config, sizes.mapValues { it.value.first }, emptyMap(), width, heightCss, most)
+        assertSizes("scale", config, sizes.mapValues { (_, s) -> if (s.second == null) s.first else s.first * 1.25f }, mapOf("ha-font-size-scale" to "1.25"), width, heightCss, most)
         for (one in sizes.values.mapNotNull { it.second }.toSet()) {
-            assertSizes("only $one", config, sizes.mapValues { (_, s) -> if (s.second == one) 22f * s.first / defaults.getValue(one) else s.first }, mapOf(one to "22px"), width, heightCss)
+            assertSizes("only $one", config, sizes.mapValues { (_, s) -> if (s.second == one) 22f * s.first / defaults.getValue(one) else s.first }, mapOf(one to "22px"), width, heightCss, most)
         }
-        assertSizes("Vitro's own", config, sizes.mapValues { it.value.first * 1.5f }, mapOf("vitro-font-scale" to "1.5"), width, heightCss)
+        assertSizes("Vitro's own", config, sizes.mapValues { it.value.first * 1.5f }, mapOf("vitro-font-scale" to "1.5"), width, heightCss, most)
     }
 
     private val xs = "ha-font-size-xs"
@@ -147,11 +147,11 @@ class DashboardFontTokensTest {
 
     @Test fun aGlanceCard() = follows("""{"type":"glance","entities":["sensor.power"]}""", mapOf("Power" to (14f to m), "42" to (14f to m)))
 
-    @Test fun aThermostatCard() = follows("""{"type":"thermostat","entity":"climate.hall"}""", mapOf("Hall" to (16f to l)))
+    @Test fun aThermostatCard() = follows("""{"type":"thermostat","entity":"climate.hall"}""", mapOf("Hall" to (16f to l)), most = 3.01f) // twice its size and 16 px
 
     /** Its chip is `0.875rem`, a fixed size. */
     @Test fun anAlarmPanelCard() = follows("""{"type":"alarm-panel","entity":"alarm_control_panel.house"}""",
-        mapOf("5" to (24f to xxl), "Arm away" to (14f to m), "Disarmed" to (12.25f to null)))
+        mapOf("5" to (24f to xxl), "Arm away" to (14f to m), "Disarmed" to (12.25f to null)), most = 2.4f) // a key is 56 px
 
     /** FullCalendar's own texts, such as an event's, are fixed. */
     @Test fun aCalendarCard() = follows("""{"type":"calendar","entities":["calendar.family"]}""", mapOf("Today" to (14f to m), "15" to (12f to s), "Mon" to (10f to xs)), width = 700, heightCss = 600)

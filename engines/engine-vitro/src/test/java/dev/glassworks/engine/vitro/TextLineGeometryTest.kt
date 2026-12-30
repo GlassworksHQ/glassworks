@@ -179,7 +179,12 @@ class TextLineGeometryTest {
             assertEquals(at, sizes.m * ctx.dp, text.textSize, 0.05f)
             assertEquals("$at: ${text.text}'s line", 1.6f * sizes.m * ctx.dp, text.height.toFloat(), 1f)
         }
-        val cell = readings[1].parent as View
+        val cell = readings[1].parent as ViewGroup
+        val icon = cell.getChildAt(0)
+        // 14 px text's line is as tall as the icon. A larger one's is taller, and the icon stands in it.
+        val iconLine = maxOf(24f, 1.6f * sizes.m) * ctx.dp
+        assertEquals("$at: the value starts under the icon's line and 8 px", iconLine + 8f * ctx.dp, readings[0].top.toFloat(), 0.06f * sizes.m * ctx.dp + 1f)
+        if (sizes.m == 14f) assertEquals("$at: as before", 0 to ctx.px(24f) + ctx.px(8f), icon.top to readings[0].top)
         val row = cell.parent as View
         assertEquals("$at: the row ends under its last line", (cell.top + readings[1].bottom + row.paddingBottom).toFloat(), row.height.toFloat(), 1.5f)
     }

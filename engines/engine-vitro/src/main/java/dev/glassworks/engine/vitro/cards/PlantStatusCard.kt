@@ -236,7 +236,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             banner.paddingTop + text + if (hasPicture) 0.3f * inside else 0f
         }
         root.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val content = PlantReadingsRow(ctx.context, 1.6f * ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale).apply {
+        val content = PlantReadingsRow(ctx.context, 1.6f * ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale, ctx.px(8f)).apply {
             setPadding(ctx.px(32f), ctx.px(16f), ctx.px(32f), ctx.px(if (hasPicture) 16f else 24f))
         }
         val shown = ATTRIBUTES.filter { it in s.attributes }
@@ -336,7 +336,7 @@ private fun TextView.wraps() {
  * the row's padding: ha-card doesn't clip, so GeckoView draws it there, and the unit that no longer fits its column
  * wraps ("µS/" over "cm").
  */
-internal class PlantReadingsRow(context: android.content.Context, private val linePx: Float) : ViewGroup(context) {
+internal class PlantReadingsRow(context: android.content.Context, private val linePx: Float, private val iconGap: Int) : ViewGroup(context) {
     /** Each reading's wrapping texts, in order, two per reading: they set its min-content width. */
     val texts = ArrayList<TextView>()
     private var widths = FloatArray(0)
@@ -371,6 +371,7 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
         var height = 0
         for (i in 0 until n) {
             val child = getChildAt(i)
+            placeIcon(i)
             child.measure(MeasureSpec.makeMeasureSpec(Math.round(widths[i]), MeasureSpec.EXACTLY), unspecified)
             // The reading's own lines rounded once, not each: 48.25 + 33.6 + 33.6 is 115 px, where its views add up to 116.
             height = max(height, Math.round(readingPx(i)))
@@ -380,12 +381,23 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
         setMeasuredDimension(width, resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
     }
 
+    /** Reading [i]'s icon on its line, which a text larger than the icon makes taller: the texts start under the line and its 8 px. */
+    private fun placeIcon(i: Int) {
+        val icon = (getChildAt(i) as ViewGroup).getChildAt(0)
+        val unit = texts[2 * i + 1]
+        val lp = icon.layoutParams as MarginLayoutParams
+        val fm = unit.paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, unit.textSize, linePx)
+        lp.topMargin = Math.round(max(0f, above - (lp.height + xHeightPx(unit)) / 2f))
+        lp.bottomMargin = Math.round(iconLinePx(unit, linePx, lp.height.toFloat()) + iconGap) - lp.topMargin - lp.height
+    }
+
     /** Reading [i] before rounding: its icon in a line of the card's text and 8 px, then its value's lines and its unit's. */
     private fun readingPx(i: Int): Float {
         val icon = (getChildAt(i) as ViewGroup).getChildAt(0)
         val lp = icon.layoutParams as MarginLayoutParams
         val (value, unit) = texts[2 * i] to texts[2 * i + 1]
-        return iconLinePx(unit, linePx, lp.height.toFloat()) + lp.bottomMargin + value.exactTextPx(linePx) + unit.exactTextPx(linePx)
+        return iconLinePx(unit, linePx, lp.height.toFloat()) + iconGap + value.exactTextPx(linePx) + unit.exactTextPx(linePx)
     }
 
     /** The row before rounding, as the last measure broke its lines. */
