@@ -983,7 +983,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         fun draw() {
             val s = ctx.store[entityId]
             sub.drawn = s
-            onState(s)
+            // Its first state is no change anyone saw: it shows at once ([HaMotion.settled]).
+            if (loadingSlot != null) HaMotion.settled { onState(s) } else onState(s)
             loadingSlot?.updated(entityId)
         }
         sub = Subscription(
