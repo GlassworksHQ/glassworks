@@ -239,7 +239,7 @@
   "8 wired dry-contact alarm inputs, 2 wired outputs (alarm out / aux), tamper switch, microSD slot": "8 entradas de alarma cableadas de contacto seco, 2 salidas cableadas (alarma / aux), interruptor antisabotaje, ranura microSD",
   "None built in; tap to wake or use a room sensor in Home Assistant": "Ninguno integrado; toca para despertar o usa un sensor de presencia en Home Assistant",
   "100 Mbps Ethernet (802.3af PoE) and 2.4 GHz Wi-Fi (RTL8189ES). No Bluetooth, Zigbee, or Thread radio": "Ethernet de 100 Mbps (PoE 802.3af) y Wi-Fi de 2,4 GHz (RTL8189ES). Sin radio Bluetooth, Zigbee ni Thread",
-  "10-inch capacitive, 1024 × 600 RGB24 (FocalTech touch, PWM backlight)": "10 pulgadas capacitiva, 1024 × 600 RGB24 (táctil FocalTech, retroiluminación PWM)",
+  "10-inch capacitive, 1024 × 600 RGB24 (FocalTech touch, PWM backlight)": "Pantalla capacitiva de 10 pulgadas, 1024 × 600 RGB24 (táctil FocalTech, retroiluminación PWM)",
   "260 × 170 × 15 mm, wall-mounted landscape": "260 × 170 × 15 mm, montaje horizontal en pared",
   "A 10-inch 1024×600 PoE and Wi-Fi intercom wall panel with 2 GB RAM, 64-bit Android 8.1, 8 wired alarm inputs, and 2 wired GPIO outputs. Installs in Chrome or Edge over USB via MaskROM without touching U-Boot.": "Un panel de pared de portero de 10 pulgadas (1024×600) con PoE y Wi-Fi, 2 GB de RAM, Android 8.1 de 64 bits, 8 entradas de alarma cableadas y 2 salidas GPIO cableadas. Se instala en Chrome o Edge por USB mediante MaskROM sin tocar U-Boot.",
   "258 × 169 × 8.1 mm": "258 × 169 × 8,1 mm",
@@ -249,7 +249,7 @@
   "Unclip the display from the power base; no screws or disassembly": "Desengancha la pantalla de la base de alimentación; sin tornillos ni desmontaje",
   "11 (shipping Shelly 2.7.4 verified on hardware)": "11 (versión de fábrica Shelly 2.7.4 verificada en hardware)",
   "0.8 W speaker and built-in microphone": "Altavoz de 0,8 W y micrófono integrado",
-  "6.95-inch wide, 1440 × 720, auto-rotate (landscape or portrait)": "6,95 pulgadas panorámica, 1440 × 720, rotación automática (horizontal o vertical)",
+  "6.95-inch wide, 1440 × 720, auto-rotate (landscape or portrait)": "Pantalla panorámica de 6,95 pulgadas, 1440 × 720, rotación automática (horizontal o vertical)",
   "178 × 87 mm; 36 mm deep with the interchangeable power base": "178 × 87 mm; 36 mm de fondo con la base de alimentación intercambiable",
   "A 6.95-inch 1440×720 wall panel with 2 GB RAM, accelerometer auto-rotate, an interchangeable 1- or 2-relay power base, wired wall switch input, and Wi-Fi 6. Installs in Chrome or Edge over USB without opening the case.": "Un panel de pared de 6,95 pulgadas y 1440×720 con 2 GB de RAM, rotación automática por acelerómetro, base de alimentación intercambiable de 1 o 2 relés, entrada para interruptor cableado y Wi-Fi 6. Se instala en Chrome o Edge por USB sin abrir la carcasa."
 }
