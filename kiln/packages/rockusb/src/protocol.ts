@@ -13,9 +13,9 @@
 // Nothing here touches the DOM or a USB API; it only builds and parses byte buffers, so it runs the
 // same in the browser and in Node tests.
 
-/** CBW signature, "USBC" as a little-endian u32 (bytes 55 53 42 43). */
 import { UnexpectedAnswer } from './errors.ts';
 
+/** CBW signature, "USBC" as a little-endian u32 (bytes 55 53 42 43). */
 export const CBW_SIGNATURE = 0x43425355;
 /** CSW signature, "USBS" as a little-endian u32 (bytes 55 53 42 53). */
 export const CSW_SIGNATURE = 0x53425355;
