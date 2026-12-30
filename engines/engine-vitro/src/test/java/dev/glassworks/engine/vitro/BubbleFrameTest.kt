@@ -94,11 +94,12 @@ class BubbleFrameTest {
             val style = if (conditional) "{% if true %}\n$css\n{% endif %}" else css
             val middle = JSONObject(button).put("styles", style).put("card_layout", "large").put("rows", 1.3)
             if (mod) middle.put("card_mod", JSONObject().put("style", "ha-card { border: 6px solid #ff0000; padding: 2px; }"))
-            val layout = if (grid) """"type":"grid","columns":1,"square":false""""
+            val layout = if (grid) """"type":"grid","columns":1,"square":false"""
                 else """"type":"vertical-stack""""
             val config = LovelaceParser.parseCard(JSONObject("""{$layout,"cards":[$button,$middle,$button]}"""))
             val root = owner.buildCard(config, ctx, false)
             val row = all(root).filterIsInstance<ViewGroup>().single { if (grid) it is GridCardLayout else it is ExactStackColumn }
+            if (row is GridCardLayout) assertFalse(row.square)
             fun layoutGroup() {
                 ShadowLooper.idleMainLooper()
                 root.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).toInt(), View.MeasureSpec.EXACTLY),
@@ -126,7 +127,7 @@ class BubbleFrameTest {
                 val middleView = row.getChildAt(1)
                 val surface = middleView as CardSurface
                 assertTrue("border", surface.drawnBorderSides.all { it >= (6 * dp).toInt() })
-                assertEquals("padding", (2 * dp + 0.5f).toInt(), surface.paddingTop)
+                assertEquals("padding", ctx.px(2f), surface.paddingTop)
                 if (conditional) {
                     replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
                     layoutGroup()
