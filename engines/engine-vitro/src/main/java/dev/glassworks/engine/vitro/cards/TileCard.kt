@@ -183,7 +183,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private val secondary = if (januaryContent) {
         EntityContent.tileSecondary(config.source, config.entity.orEmpty().substringBefore('.'))?.let { ContentLine(ctx, it) }
     } else null
-    private val hideState = if (januaryContent) secondary == null else config.raw.optBoolean("hide_state", false)
+    private val mushroomEntitySecondary = if (config.type == "custom:mushroom-entity-card") MushroomAppearance.of(config.raw).secondaryInfo else null
+    private val hideState = if (januaryContent) secondary == null else if (mushroomEntitySecondary != null) mushroomEntitySecondary == "none" else config.raw.optBoolean("hide_state", false)
+    internal var fanSpin: MushroomSpin? = null
 
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
     private val timeFormat: String? = dev.glassworks.engine.vitro.data.HaTimestamp.format(config.raw.opt("time_format"))
@@ -797,6 +799,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig(), timeFormat = timeFormat).text,
                 tileStateTicking,
             )
+            mushroomEntitySecondary != null -> bindMushroomEntitySecondary(ctx, stateView, mushroomEntitySecondary, s, titleView.text.toString())
             // Mushroom's cards write HA's formatEntityState ("On") with their own percentages, and a timestamp
             // sensor's, a scene's or a button's state relative.
             config.type.startsWith("custom:mushroom-") ->
@@ -805,6 +808,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         if (isTile) renderPicture(s)
         updateBadge(s, active = s?.isActive == true)
+        syncMushroomFanSpin(this, iconBadge, config, s)
         // The icon's own action, named for TalkBack as hui-tile-card's _computeIconLabel names it: "Toggle Desk lamp",
         // "Press Doorbell" or "Activate Movie night" for a toggle, else the name.
         if (iconInteractive) iconWrap.contentDescription = if (iconToggles) iconToggleLabel(titleView.text) else titleView.text
@@ -845,16 +849,17 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        syncContent()
-        if (pulsing || pulseAnimator != null) syncPulse()
+        super.onVisibilityChanged(changedView, visibility); syncContent(); if (pulsing || pulseAnimator != null) syncPulse(); fanSpin?.sync()
     }
+
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); fanSpin?.sync() }
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         syncContent()
         featurePausers.forEach { it(paused) }
         if (pulsing || pulseAnimator != null) syncPulse()
+        fanSpin?.paused = paused
     }
 
     private fun startPulse() {
@@ -970,10 +975,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     private fun renderMushroomNotFound(entityId: String) {
+        fanSpin?.on = false
         titleView.setTextIfChanged(entityId)
         titleView.visibility = VISIBLE
         stateView.visibility = VISIBLE
-        stateView.setTextIfChanged("Entity not found")
+        ctx.showRelativeOr(stateView, null, "Entity not found") { _, _ -> null }
         if (mushroomSizes == null) {
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)

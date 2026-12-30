@@ -411,21 +411,20 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
      * `mdi:help` shape, an `mdi:exclamation-thick` badge on `--rgb-danger`, the entity id over "Entity not found"
      * (Mushroom's English; its other languages aren't bundled), and no controls. [missing] false gives the card back.
      */
+    protected open fun onNotFound() = Unit
+
     private fun renderNotFound(missing: Boolean) {
         if (!missing && !notFound) return
         notFound = missing
         if (missing) {
+            onNotFound()
             if (actionsAside == null) actionsAside = booleanArrayOf(isClickable, isLongClickable, shape.isClickable, shape.isLongClickable)
-            isClickable = false
-            isLongClickable = false
-            shape.isClickable = false
-            shape.isLongClickable = false
+            isClickable = false; isLongClickable = false
+            shape.isClickable = false; shape.isLongClickable = false
         } else {
             actionsAside?.let { a ->
-                isClickable = a[0]
-                isLongClickable = a[1]
-                shape.isClickable = a[2]
-                shape.isLongClickable = a[3]
+                isClickable = a[0]; isLongClickable = a[1]
+                shape.isClickable = a[2]; shape.isLongClickable = a[3]
             }
             actionsAside = null
         }
