@@ -67,8 +67,9 @@ In `/metadata`, Magisk v31.1 makes a folder of its own (`native/src/core/mount.r
 and the stock system starts without Magisk. `boot_b`, with our scripts in it, is written back and isn't what stock U-Boot starts.
 
 1. Reads the partition sizes and `vbmeta_a`. The backup has to have `uboot_env` and `boot_b` in exactly the right sizes, neither
-   may be Glassworks' own, and its `vbmeta_a` has to equal the Mirror's (the same firmware).
-2. Reads `misc`. If a request is waiting there, or `misc` can't be read, Undo stops.
+   may be Glassworks' own, and its `vbmeta_a` has to equal the Mirror's (the same firmware). A saved environment that is neither
+   blank nor Glassworks' is not a reason to stop, but the log says so ([below](#what-undo-takes-for-granted)).
+2. Reads `misc` and logs the slot data in it. If a request is waiting there, or `misc` can't be read, Undo stops.
 3. Checks in the helper that `/data` is in RAM (`/dev/block/ram0`) and that nothing has `userdata` mounted, before 4 and again
    before 6.
 4. Reads the first 4 MiB of `userdata`, checks them against the helper's SHA-256, and keeps them in this browser next to the
@@ -76,7 +77,9 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
    in them), so they are never offered as a backup, sent or put in a report, and nothing writes them back by itself. A new
    copy takes the place of the earlier ones only when it is whole. If its file system header is already zeroed (an erase that
    stopped partway, and Undo again), Kiln keeps both. It says before Undo that it keeps a copy, and the last page and the
-   Undo page can delete all of them.
+   Undo page can delete all of them. "Earlier" includes the first one: if Android started between two runs and set up new
+   storage, the second run's copy is whole too and replaces it. If the browser has no room for the copy, Undo stops with nothing
+   written and says how to make room.
 5. Tries a flushed write on a file in RAM.
 6. **Writes** `userdata`, bytes 0–4095: zeros, flushed.
 7. **Writes** `userdata`, bytes 0–4 MiB: zeros, flushed, read back from the eMMC and compared by SHA-256.
@@ -88,6 +91,17 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
 
 The install's own steps for emptying `userdata` and writing `uboot_env` and `boot_b` have run on a real Mirror, so they stay as
 they are. The install should flush its writes the same way, in a change of its own.
+
+## What Undo takes for granted
+
+- **The saved environment is blank.** It was on the one Mirror we have looked at, and U-Boot then starts `boot_a` by itself. If a
+  backup holds an environment of its own with a valid checksum, Kiln writes it back as it was and logs that it isn't blank.
+  Refusing it would take that Mirror's way back away. The gap: after `uboot_env` and before `boot_b`, a power cut can leave a
+  start command that doesn't fit the `boot_b` still there. Running Undo again finishes it, because the helper starts from
+  `boot_a`. Tested on the simulated Mirror only as a whole Undo, not with a cut in that gap.
+- **Slot `a` is the active one.** Stock `boota mmc2` picks the slot from the data at `0x800` in `misc`; it was `a` on that Mirror
+  ([hardware.md](hardware.md)). The install and Undo both build on `boot_a`, and neither writes that data. Kiln logs its first 32
+  bytes from the read in step 2 (`misc: slot data at 0x800: …`) and decides nothing by them.
 
 ## The flush
 
@@ -102,7 +116,8 @@ always answers 0. `dd conv=fsync` does both. What we know about it (2026-12-30):
 - **Verified on another Android 10 panel:** the S1 wrote its boot partition with `dd conv=fsync`
   ([loader-keys-upgrade.md](../../aqara-s1-plus/research/loader-keys-upgrade.md)).
 - **Against it:** PR #5005 calls `conv=fsync` "toybox-incompatible", without a log. Nobody has looked at this Mirror's own
-  `dd`. If it doesn't take the option, step 5 fails and Undo stops with nothing written.
+  `dd`. If it doesn't take the option, step 5 fails and Undo stops with nothing written. Every other try would stop there too, so
+  the page says to ask for help instead.
 - **Read:** Linux 5.4 passes the flush on to the eMMC only if the card reports reliable writes (`drivers/mmc/core/block.c`).
   The helper reads `/sys/block/mmcblk2/queue/write_cache` and Kiln logs it: `write back` means it does.
 
@@ -112,6 +127,9 @@ Kiln stops Undo when `misc` holds a request for recovery, because the Mirror's o
 Glassworks' start doesn't look at `misc`, so a Mirror with Glassworks can carry one unnoticed. Kiln never writes `misc`.
 [`tools/uart-booti-test.html`](../tools/uart-booti-test.html) can clear it. Clearing the same bytes by hand worked on a real
 Mirror on 2026-12-12 ([hardware.md](hardware.md)); we have no record of a run with the tool's own button.
+
+This is only for `boot-recovery`. If Kiln names another command, such as `bootonce-bootloader`, the tool can't clear it and we
+don't know what it does: ask for help. The tool's command box takes only commands that read, one at a time.
 
 1. Download the file and open it in desktop Chrome or Edge. Connect the 1.8 V serial adapter to `A53_UART`.
 2. Unplug the Mirror. Click **Connect Serial**, then **Catch U-Boot (power on now)**, and plug it in.
@@ -139,9 +157,11 @@ and plug it in again.
    command. Without the erase, or with `boot_b` first, this sweep fails.
 3. **The tool's own page over a simulated U-Boot** (2026-12-30, untested on hardware):
    `kiln/apps/kiln/test/mirror11-serial-tool.test.ts` clears a request with the page's buttons, checks that no start command goes
-   out, and has Kiln's Connect take over on the same port.
-
+   out, and has Kiln's Connect take over on the same port. It also checks that nothing is written when no request waits, that
+   the command box refuses everything that isn't on its list, and what the sanitized log leaves out.
 4. **Undo on a real Mirror 1.1** (2026-12-30, verified): run by the maintainer, reported as "worked". Nothing else was reported.
+   The log lines for the slot data and the saved environment, and the texts for a full browser and for other requests, came after
+   that run. What Undo writes, and in which order, is the same.
 
 The simulation knows only what this page says about keys, storage and the eMMC. What it can't show has to come from a real
 Mirror.
@@ -192,7 +212,9 @@ plug, not the USB cable, while "Erasing the app storage" shows, then plug it in 
 here](#how-we-got-here) has what to expect. Then look at `misc`, and run Undo to the end.
 
 Leave serial numbers, Wi-Fi names, addresses and long SHA-256 values out of anything you share. The serial console prints the
-Mirror's serial number after `androidboot.serialno=`. In the tool, use **Download Sanitized Log**.
+Mirror's serial number after `androidboot.serialno=`. In the tool, use **Download Sanitized Log**: it takes out serial numbers,
+MAC and IP addresses, and the rest of every line after `ssid`, `psk` or `password`. Look through it before you share it: a Wi-Fi
+name on a line without one of those words stays in.
 
 ## Recovery and handback
 
