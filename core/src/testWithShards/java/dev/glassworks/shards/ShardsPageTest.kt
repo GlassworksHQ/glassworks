@@ -15,7 +15,6 @@ import dev.glassworks.shard.format.ShardPackageWriter
 import dev.glassworks.shard.format.ShardSigningKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,7 +43,7 @@ class ShardsPageTest {
     private fun install(uses: List<String> = listOf("network", "speaker")) {
         val src = File(work, "src").apply { mkdirs() }
         val dex = File(src, "classes.dex").apply { writeText("dex\n035\u0000 hello") }
-        val m = ShardManifest("hello", "Hello", "1.0.0", "Example Labs", "com.example.Hello", 1, "1.2.0", 26, emptyList(), uses)
+        val m = ShardManifest("hello", "Hello", "1.0.0", "Example Labs", "com.example.Hello", 1, 26, emptyList(), uses)
         val gwp = File(work, "hello.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), KEY) }
         gwp.inputStream().use { host.store.install(it) }
     }
@@ -174,7 +173,6 @@ class ShardsPageTest {
         for (code in listOf(ShardSentinel.PAUSE_CRASH, ShardSentinel.PAUSE_NATIVE, ShardSentinel.PAUSE_ANR, ShardSentinel.PAUSE_START)) {
             val line = ShardsPage.offLine(code)
             assertFalse(code, line.contains("{why}"))
-            assertNotNull(line)
         }
         assertTrue(ShardsPage.offLine(ShardSentinel.PAUSE_NATIVE).contains("native code"))
     }

@@ -1,0 +1,15 @@
+{
+  "mcp.port.title": "Puerto",
+  "mcp.port.detail": "Puerto HTTP local para Streamable HTTP (/mcp). El 8099 está reservado para la página «Gestionar».",
+  "mcp.endpoint": "URL de MCP: {url}",
+  "mcp.sessions": "{count, plural, =0 {No hay sesiones MCP activas} one {1 sesión MCP activa} other {# sesiones MCP activas}}",
+  "mcp.disconnect.title": "Sesiones activas",
+  "mcp.disconnect.detail": "Cierra de inmediato todas las sesiones MCP. Los clientes tendrán que volver a conectarse con un token válido.",
+  "mcp.disconnect.label": "Desconectar todo",
+  "mcp.disconnect.done": "Se han cerrado todas las sesiones MCP.",
+  "mcp.securityHint": "Las aplicaciones inician sesión en tu navegador. Puedes verlas y revocarlas en Gestionar → Seguridad.",
+  "mcp.status.listening": "A la escucha en el puerto {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Puerto {port} · 1 sesión activa} other {Puerto {port} · # sesiones activas}}",
+  "mcp.status.portReserved": "El puerto 8099 está reservado para la página «Gestionar». Elige otro.",
+  "mcp.status.bindFailed": "No se ha podido abrir el puerto {port}"
+}

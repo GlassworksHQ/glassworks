@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "6d073c759220b66f5d5209d784f87dc1fb4650d92f086a3b04208c1235502762",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Press",
    "x": 72,
    "y": 94.8,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "25 minutes ago",
    "x": 72,
    "y": 114.59,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "November 12, 2026 at 9:43 AM",
    "x": 743.98,
    "y": 95,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "pressed",
    "x": 886.36,
    "y": 117.39,
@@ -116,6 +141,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "History",
    "x": 24,
    "y": 156.78,
@@ -129,6 +160,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Show more",
    "x": 865.72,
    "y": 160.58,
@@ -142,6 +179,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Activity",
    "x": 24,
    "y": 272.78,
@@ -155,6 +198,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Show more",
    "x": 865.72,
    "y": 276.58,
@@ -168,6 +217,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Today · November 12, 2026",
    "x": 24,
    "y": 327.78,
@@ -181,6 +236,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Event detected",
    "x": 60,
    "y": 358.47,
@@ -194,6 +255,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "9:43:00 AM",
    "x": 843.22,
    "y": 359.66,
@@ -207,6 +274,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Event detected",
    "x": 60,
    "y": 398.97,
@@ -220,6 +293,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "4:08:00 AM",
    "x": 843.2,
    "y": 400.16,
@@ -342,7 +421,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "doorbell",
     "original_icon": null
    }
   },

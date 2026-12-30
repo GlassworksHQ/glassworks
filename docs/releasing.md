@@ -223,7 +223,7 @@ gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glasswor
 
 ## 3e. Official shards
 
-The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a shard reaches panels with an app release, in this order:
+The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. Non-Play panels also refresh and cache the official entries and card artwork from `https://www.glassworks.dev/shards/index.json`, so once step 4 merges and the site deploys, newly published official shards reach panels without waiting for an app release (falling back to the bundled catalog offline). Panels that already have the shard also find its update from the app's own release check (#4415), and show its release notes in Home Assistant. Glassworks 1.2.0 and earlier only get new shards with an app release.
 
 1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` only. Its catalog entry keeps the released version and its pin, so an app released in the meantime still offers that one. `tools/release/check_shard_catalog.py` allows the Gradle build to be ahead of a released entry, never behind, and compares `uses` only when the versions match. An entry that was never released (`gwp: null`) must be the shard's own version.
 2. **Sign it:** Actions → *Sign a shard* → `<id>`, from `main` (3d). The run's artifact is the signed `<id>-<version>.gwp`. The catalog pins this artifact's bytes, never a rebuild's.
@@ -233,7 +233,7 @@ The app carries the **official shard catalog**, [`shards/catalog.json`](../shard
    gh run download <run id> --repo GlassworksHQ/glassworks --name shard-<id>
    git tag shards/<id>/v<version> <the signed commit> && git push origin shards/<id>/v<version>
    gh release create shards/<id>/v<version> <id>-<version>.gwp --verify-tag --latest=false \
-     --title "<Name> shard <version>" --notes "Installs from Manage and the panel's Shards page."
+     --title "<Name> shard <version>" --notes "<What's new, in a sentence or two: Home Assistant shows it>"
    sha256sum <id>-<version>.gwp; stat -c %s <id>-<version>.gwp
    ```
 
@@ -287,9 +287,11 @@ A new frame on an existing line needs only its `release` block: a tested device 
 
 ### Cut a release
 
-1. In each changelog that changes, move the *Unreleased* items into `## [1.0.0] - <date>` and add a new empty
-   `## [Unreleased]` above it. The first line of each section is what Home Assistant shows on the update card, so
-   make it a one-sentence summary. The generic app and its legacy build share `frames/generic-android/CHANGELOG.md`
+1. In each changelog that changes, add a `## [1.0.0] - <date>` section under the empty `## [Unreleased]`. Write what
+   people will notice, from the `Changelog:` lines of the pull requests merged since the last release: the highlights,
+   related changes together, about one screen long. Link GitHub's comparison of the two tags for the rest. GitHub
+   refuses release notes over 125,000 characters. The first line of each section is what Home Assistant shows on the
+   update card, so make it a one-sentence summary. The generic app and its legacy build share `frames/generic-android/CHANGELOG.md`
    and one version sequence: one section is the notes of both. Merge that to `main`.
 2. Dry run it: `-f version=1.0.0`, `dry_run` on. Read the plan in the run's summary (below) and the build
    artifacts.
@@ -571,9 +573,18 @@ gh workflow run release.yml --repo GlassworksHQ/glassworks --ref main -f version
 ```
 
 The workflow builds and checks everything as usual, and publishes each app line with `--prerelease` and
-`--latest=false` (a plain version gets " beta" after the title). `releases/latest` doesn't move, and Kiln, which
-installs stable releases only, doesn't offer it. A `-beta.N` version on the stable channel fails the plan. **Frame
+`--latest=false` (a plain version gets " beta" after the title). `releases/latest` doesn't move. For a line that
+already has a stable release, Kiln ignores betas and installs stable releases only. For a line with **no stable
+release yet**, Kiln offers its newest `X.Y.Z-beta.N` release (Refract serves `-beta.N` tags of our own lines) and notes
+on the page that it is a beta; as soon as the line's first stable release is published, Kiln switches to stable only.
+A `-beta.N` version on the stable channel fails the plan. **Frame
 releases have no betas** (the apps' frame check skips pre-releases): a beta run skips them, and fails if you name one.
+
+**A new frame's first release:** a frame added on `main` carries everything on `main` since the last stable release, so
+cut its first release as a beta of the next minor version (`X.Y.0-beta.1`, `channel: beta`) instead of reusing the
+previous stable version number across different commits. Kiln installs that beta while the line has no stable release,
+and panels installed from it stay on the default Stable update channel and update straight to `X.Y.0` when the first
+stable release goes out (switch a panel to Beta if you want intermediate `X.Y.0-beta.2` fixes before `X.Y.0`).
 
 Versions keep going up across both channels: `tools/release/check-newer-than-released.sh` compares a new version with
 the line's releases **and** pre-releases in SemVer order (1.1.0-beta.2 < 1.1.0-beta.10 < 1.1.0), and an app line's
@@ -950,6 +961,36 @@ Both installers do that for you, after asking, and keep the panel on its Wi-Fi. 
 kept only where adb has root; on a normal panel the switch **resets the app's settings** (sign-in,
 pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#switching-a-development-build-to-a-release).
 
+### Check an update
+
+Does a panel come out of an update as it went in? [`tools/release/update_check.py`](../tools/release/update_check.py)
+sets the last release up on an emulator, installs the new version over it and compares every stored value, what Home
+Assistant sees (names, entities, their values) and the screen. It signs in to a made-up Home Assistant and turns
+nearly every switch around first. Run it before a release, from the last release's tag to `main`.
+
+1. Build both as debug builds, on one computer so that they share a debug key. An emulator is x86_64, which the frame
+   doesn't list: add it to `abis` in `frames/generic-android/design/frame.json` for the build, and don't commit it.
+
+   ```sh
+   ./gradlew :generic-android:assembleDebug -Ps1Abi=x86_64 -PgenericVersion=1.2.0   # at the release's tag
+   ./gradlew :generic-android:assembleDebug -Ps1Abi=x86_64 -PgenericVersion=1.3.0   # at main
+   ```
+
+2. Start an emulator (API 30 with Google APIs, 1280x800 at 160 dpi is a wall tablet) and run it for each engine, and once
+   for a panel nobody set up:
+
+   ```sh
+   export ANDROID_SERIAL=emulator-5554
+   python3 tools/release/update_check.py --old old.apk --new new.apk --engine vitro --shard photos-1.1.0.gwp
+   python3 tools/release/update_check.py --old old.apk --new new.apk --engine web --wipe
+   python3 tools/release/update_check.py --old old.apk --new new.apk --fresh --wipe
+   ```
+
+It takes about 6 minutes a run, ends with 1 when something was lost or changed, and leaves pictures and logs in
+`build/update-check`. Look at the pictures: a setting can be kept and still show differently, as Vitro's zoom did after
+1.2.0. It runs on an emulator only. What it doesn't cover: release-signed APKs, rooted frames (radio, relays, the root
+agent), a real Wi-Fi change and Google Play's build.
+
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
@@ -1038,40 +1079,48 @@ Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the 
 sources, API dump, build file, `gradle.properties` or consumer rules changed since its tag, directly or through another
 `dev.glassworks` library it uses (`tools/release/check-lib-deps.py`), means release that one again first.
 
-**The shard libraries, at 1.2** (#2366), go out in this order, each tag after the one before is on Central:
+**The shard libraries, at 1.2** (#2366), can either go out one tag at a time in dependency order (`esphome-api`,
+`zip-listing`, `shard-format`, `shard-check`, `shard-sdk`, `shard-sdk-testing`, `shard-studio`, `shard-gradle-plugin`),
+or together as **one single Central Portal deployment bundle** from Actions → *Library release* → `libraries` on `main`
+(counts as 1 release against Central Portal's monthly quota, and avoids waiting between internal dependencies):
 
-1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
-2. `zip-listing`, which `shard-format` reads packages with.
-3. `shard-format`.
-4. `shard-check`, which reads packages with `shard-format`.
-5. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
-6. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
-7. `shard-studio`, which runs a shard on the SDK's fakes. The plugin starts the version in its `gradle.properties`.
-8. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
-   (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
+```sh
+gh workflow run libs-release.yml --repo GlassworksHQ/glassworks --ref main \
+  -f libraries="esphome-api zip-listing shard-format shard-check shard-sdk shard-sdk-testing shard-studio shard-gradle-plugin"
+```
 
-Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
-`-Pglassworks.mavenLocal` steps there. Once a few releases have gone out cleanly,
-set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment itself and makes the
-GitHub release public.
+For batch runs from `main`, the `maven-central` environment must allow branch `main` in addition to `libs/*/v*` tags:
+
+```sh
+gh api -X POST repos/GlassworksHQ/glassworks/environments/maven-central/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+Review `libs/shard-sdk/api/shard-sdk.api` first — once published, `shard-sdk`'s public API is binary-stable for good.
+`shard-gradle-plugin` also publishes the `dev.glassworks.shard` plugin marker
+(`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
+
+Once a few releases have gone out cleanly, set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment
+itself and makes the GitHub release(s) public.
 
 ### What the workflow does
 
-The job runs in the `maven-central` environment, which deploys only from `libs/*/v*` tags.
+The job runs in the `maven-central` environment, which deploys from `libs/*/v*` tags (single library) and `main` (batch
+runs, admins only).
 
-1. Reads the library and version from the tag. It stops if the library doesn't apply the publish
-   plugin, if the version isn't `version` in its `gradle.properties`, if the commit isn't on `main`,
-   or if `CHANGELOG.md` has no section for it.
-2. Runs the library's tests (`./gradlew :<name>:test`).
-3. Publishes it to mavenLocal unsigned and checks the files with
-   `tools/release/check-lib-artifact.sh`: the jar or AAR, sources, KDoc, POM and licence, a Gradle plugin's marker,
-   and no class under the old `sh.edm` packages. It also checks that each `dev.glassworks` dependency in the POM is
-   released, as the code this library was built against (`tools/release/check-lib-deps.py`), and is on Central.
-4. Signs it and uploads it to the Central Portal (`publishToMavenCentral`). It then polls the Portal
-   for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it. (The
-   plugin validates only deployments it publishes itself.)
-5. Makes the GitHub release `<name> <version>`, with the changelog section as notes and
-   `--latest=false`, so `releases/latest` stays the S1 app's release.
+1. Resolves the library and version from the tag (`libs/<name>/v<version>`), or from each listed library's
+   `gradle.properties` on `main` in batch mode. It stops if any library doesn't apply the publish plugin, if the version
+   doesn't match `gradle.properties`, if the commit isn't on `main`, or if `CHANGELOG.md` has no section for it.
+2. Runs each library's tests (`./gradlew :<name>:test`).
+3. Publishes to mavenLocal unsigned and checks every artifact with `tools/release/check-lib-artifact.sh`: the jar or
+   AAR, sources, KDoc, POM and licence, a Gradle plugin's marker, and no class under the old `sh.edm` packages. It also
+   checks that every `dev.glassworks` dependency in each POM is either already on Central at the matching build
+   (`tools/release/check-lib-deps.py`) or included in the same batch.
+4. Signs and uploads to the Central Portal in **one** Gradle invocation (`publishToMavenCentral` for every selected
+   module), so batch runs zip into a single Central Portal deployment (1 release against the Portal's monthly quota). It
+   then polls the Portal for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it.
+5. Creates a GitHub release `<name> <version>` (and tag `libs/<name>/v<version>` in batch mode) for each library, with
+   its changelog section as notes and `--latest=false`, so `releases/latest` stays the S1 app's release.
 
 Every PR that touches `libs/`, the Gradle build or these scripts runs a dry run (`libs-publish` in
 `pr.yml`). It needs no secrets, so it runs on forks too:

@@ -213,4 +213,15 @@ class PinLockTest {
         l.clear()
         assertTrue(lock().trustsHome())
     }
+
+    @Test fun locksWifiSetupOnlyWithPinAndTouch() {
+        val l = lock()
+        assertFalse(l.locksWifiSetup(dev.glassworks.frame.Input.TOUCH))
+        assertFalse(l.locksWifiSetup(dev.glassworks.frame.Input.NONE))
+        l.set("2580")
+        assertTrue(l.locksWifiSetup(dev.glassworks.frame.Input.TOUCH))
+        assertFalse("touchless panels have no keypad to unlock Wi-Fi setup", l.locksWifiSetup(dev.glassworks.frame.Input.NONE))
+        l.clear()
+        assertFalse(l.locksWifiSetup(dev.glassworks.frame.Input.TOUCH))
+    }
 }

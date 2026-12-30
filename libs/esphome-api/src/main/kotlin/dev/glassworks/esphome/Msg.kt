@@ -121,12 +121,24 @@ public object Msg {
     public const val DATE_STATE: Int = 101
     /** `DateCommandRequest`. */
     public const val DATE_COMMAND: Int = 102
+    /** `ListEntitiesTimeResponse`. */
+    public const val LIST_ENTITIES_TIME: Int = 103
+    /** `TimeStateResponse`. */
+    public const val TIME_STATE: Int = 104
+    /** `TimeCommandRequest`. */
+    public const val TIME_COMMAND: Int = 105
     /** `VoiceAssistantAudio`. */
     public const val VOICE_ASSISTANT_AUDIO: Int = 106
     /** `ListEntitiesEventResponse`. */
     public const val LIST_ENTITIES_EVENT: Int = 107
     /** `EventResponse`. */
     public const val EVENT_RESPONSE: Int = 108
+    /** `ListEntitiesDateTimeResponse`. */
+    public const val LIST_ENTITIES_DATETIME: Int = 112
+    /** `DateTimeStateResponse`. */
+    public const val DATETIME_STATE: Int = 113
+    /** `DateTimeCommandRequest`. */
+    public const val DATETIME_COMMAND: Int = 114
     /** `VoiceAssistantTimerEventResponse`. */
     public const val VOICE_ASSISTANT_TIMER_EVENT: Int = 115
     /** `ListEntitiesUpdateResponse`. */
@@ -201,6 +213,14 @@ public object VoiceFeature {
     public const val ANNOUNCE: Int = 1 shl 4
     /** An announcement can start a conversation (listen right after it). */
     public const val START_CONVERSATION: Int = 1 shl 5
+    /** Can include the local detection and the audio leading up to it when Home Assistant asks. */
+    public const val WAKE_WORD_AUDIO: Int = 1 shl 7
+}
+
+/** Flags of Home Assistant's `SubscribeVoiceAssistantRequest`. */
+public object VoiceSubscribeFlag {
+    /** Include the wake word at the beginning of microphone audio after a local detection. */
+    public const val WAKE_WORD_AUDIO: Int = 1 shl 3
 }
 
 /** `VoiceAssistantRequestFlag` (api.proto): the `flags` of a `VoiceAssistantRequest`. */
@@ -242,6 +262,8 @@ public object VoiceEventType {
     public const val STT_VAD_START: Int = 11
     /** Speech ended. */
     public const val STT_VAD_END: Int = 12
+    /** Home Assistant rejected the local detection. The run ends without a response. */
+    public const val WAKE_WORD_REJECTED: Int = 13
     /** Streaming text-to-speech started. */
     public const val TTS_STREAM_START: Int = 98
     /** Streaming text-to-speech ended. */

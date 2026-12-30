@@ -97,12 +97,6 @@ class HomeAdminCardsTest {
     /** HA answered `auth/current_user` again (VitroEngine's onCurrentUser tells [VitroCardContext.watchToken]). */
     private fun userArrives() { userWatchers.forEach { it() }; ShadowLooper.idleMainLooper() }
 
-    /** org.json reads a JSON null as Android's does on a panel: `optString` gives "null". */
-    private class AndroidJson : JSONObject() {
-        override fun optString(name: String, fallback: String): String = if (has(name) && isNull(name)) "null" else super.optString(name, fallback)
-        override fun optString(name: String): String = optString(name, "")
-    }
-
     @org.junit.After fun forgetRegistry() = dev.glassworks.engine.vitro.data.HaDisplay.reset()
 
     @Test fun anAdministratorsUpdatesCardCountsOnHasSideNotAnEntityAtATime() {
@@ -521,6 +515,18 @@ class HomeAdminCardsTest {
         all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single().performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("/config/areas/dashboard"), navigated)
+    }
+
+    @Test fun centeredEmptyStateButtonsLeaveAnOddSparePixelAtTheEnd() {
+        val buttons = JSONArray().put(JSONObject().put("text", "Add device")).put(JSONObject().put("text", "Edit areas"))
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons)))
+        lay(card, 600)
+        val items = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>()
+        assertEquals(2, items.size)
+        val row = items.first().parent as View
+        val used = items.last().right - items.first().left
+        if ((row.width - used) % 2 == 0) lay(card, 601)
+        assertEquals(items.first().left + 1, row.width - items.last().right)
     }
 
     @Test fun theEmptyStateCardsTitleAndContentSitOnThePagesLines() {
@@ -960,5 +966,20 @@ class HomeAdminCardsTest {
         }
         val bad = LovelaceParser.parseCard(raw("empty-state").put("icon", "mdi:home").put("icon_color", "oklch(60% 0.2 30)"))
         assertTrue("unsupported CSS color falls back", dev.glassworks.engine.vitro.compat.WebFallback.cardReason(bad) != null)
+    }
+
+    @Test fun aRenderQueuedBeforeTheUpdatesGateClosesCannotChangeTheTile() {
+        val gate = dev.glassworks.engine.vitro.ui.CardGate(null, shown = true)
+        val base = ctx()
+        val kind = AdminCountCardView.Kind.UPDATES
+        val card = AdminCountCardView(VitroCardContext(base.session, base.scope.withGate(gate)), LovelaceParser.parseCard(raw(kind.type)), kind)
+        lay(card)
+        counts().single().second(JSONObject().put("result", 7))
+        gate.hide()
+        ShadowLooper.idleMainLooper()
+        assertTrue(counts().isEmpty())
+        assertEquals(listOf("Updates", "Up to date"), lines(card))
+        gate.show()
+        assertEquals(1, counts().size)
     }
 }

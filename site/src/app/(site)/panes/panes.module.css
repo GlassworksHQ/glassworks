@@ -70,7 +70,25 @@
 .features h3 span { color: var(--ink-sky); font-size: 17px; }
 .features p { color: var(--muted); font-size: 15px; margin-bottom: 18px; }
 .features small { margin-top: auto; color: var(--ink-sky); font-size: 13px; }
+.gallery {
+  display: grid;
+  grid-template-columns: 2.4fr 1fr 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(18px, 2vw, 28px);
+  text-decoration: none;
+}
+.gallery:hover { border-color: var(--sky); }
+.gallery h2 { font-size: 23px; font-weight: 400; }
+.gallery span { color: var(--ink-sky); }
+.gallery p { margin: 6px 0; }
+.gallery small { color: var(--muted); }
+.gallery img { width: 100%; height: auto; border-radius: var(--r-pane); object-fit: contain; background: var(--night); aspect-ratio: 3 / 2; }
+/* the shards' own artwork is wider than a dashboard */
+.shards img { aspect-ratio: 480 / 204; }
 @media (max-width: 820px) {
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .gallery div { grid-column: 1 / -1; }
   .hero { grid-template-columns: 1fr; gap: 12px; padding-bottom: 32px; }
   .hero::before {
     background: linear-gradient(#050810 2%, #090e25dc 42%, transparent 68%, #06081ed9),

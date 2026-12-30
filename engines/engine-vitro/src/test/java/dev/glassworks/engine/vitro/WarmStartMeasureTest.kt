@@ -105,7 +105,7 @@ class WarmStartMeasureTest {
         check(built > 0) { "no build: ${server.describe()}" }
         if (themed < 0) themed = built
         flushCache()
-        page.javaClass.getMethod("dispose").invoke(page)
+        page.close()
         closeClient(page)
         idle()
         return Result((themed - t0) / 1_000_000, (built - t0) / 1_000_000)

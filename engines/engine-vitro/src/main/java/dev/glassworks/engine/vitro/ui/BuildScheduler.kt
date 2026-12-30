@@ -10,71 +10,12 @@ import android.view.View
 import android.view.View.VISIBLE
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
-
-/**
- * A card of a masonry or sections view still to be added ([SlicedBuild]): [make] builds it, [place] puts it in its
- * column or grid section in place of the slot that held its place there. A card is placed in the chunk that makes it,
- * so it's never out of its view's tree: whatever it opens (an island's page, its subscriptions, a camera) goes with the
- * view. [joinsNext]: the next step's card shares a grid row with this one ([buildSectionsLayout]), so the same chunk
- * makes it, up to [BuildScheduler.JOINED_OVERRUN] budgets: a row whose height a card placed later changed would stretch
- * the cards placed before it in it again.
- */
-internal class CardStep(val card: CardConfig, val make: () -> View, val place: (card: View) -> Unit, val joinsNext: Boolean = false)
-
-/**
- * A masonry or sections view on screen whose cards below its first screen are still being added. Home Assistant's masonry
- * view (`hui-masonry-view.ts` `_createColumns`) puts its columns up first and adds every card in 16 ms slices with
- * a frame between, which on a panel draws the first screen over many frames and stretches the whole build.
- * Vitro builds the first screen in one pass instead ([buildMasonryLayout]: the cards whose column, decided from
- * the config, puts them within it by HA's card sizes), so the first frame shows it whole. Once that screen has
- * been drawn twice (it settles first: [BuildScheduler.postSlice]), it makes the rest in chunks of at most
- * [BuildScheduler.REST_SLICE_BUDGET_MS], one a frame, each after its frame has been drawn; a card that takes long to
- * make starts a chunk ([BuildScheduler.isHeavyCard]).
- * A chunk puts the cards it made in their columns, so the next frame lays out and draws those and no others, a
- * frame about the size of its chunk. (Keeping them all for one pass at the end made that one frame lay out and draw
- * the whole rest at once: 0.7-1.0 s on the S1.) A card placed later lays out none of the others again: it fills an
- * empty slot, and the cards above it keep their place and size. The finished view is the one a build in one go
- * makes, as every card's column is decided before any is built ([HaMasonry.place]). A sections view works the same way
- * ([buildSectionsLayout]): a card below the first screen holds its grid slot with a placeholder of the same span and
- * rows, and a chunk never splits a grid row ([CardStep.joinsNext]). What waits for the whole view
- * (the islands no card took back, the readiness and metrics, the rebuild for guessed states) waits for its last
- * chunk ([finishBuild]).
- */
-internal class SlicedBuild(
-    private val scheduler: BuildScheduler,
-    val index: Int,
-    val viewCfg: ViewConfig,
-    val startedAt: Long,
-    steps: List<CardStep>,
-    /** The view's card layers ([cacheCardAsLayer]): a card a later chunk adds counts against the same budget. */
-    val layers: CardLayerBudget,
-) {
-    val steps = ArrayDeque(steps)
-    var slices = 0
-    var longestMs = 0L
-    /** [VitroView.onFirstScreenDrawn] has been told for this build. */
-    var firstScreenTold = false
-    /** Whether the preceding chunk's frame used all of the frame target before that chunk began. */
-    var previousFrameOverBudget = false
-    val run = Runnable { scheduler.runSlice(this) }
-    private var scheduled: (() -> Unit)? = null
-
-    /** The next chunk; the first waits for the first screen to be drawn twice ([BuildScheduler.postSlice]). */
-    fun schedule() {
-        scheduled = scheduler.postSlice(run, slices <= 1)
-    }
-
-    fun unschedule() {
-        scheduled?.invoke()
-        scheduled = null
-    }
-}
 
 /**
  * When a [VitroView]'s view builds run, and the build in progress. A first build can wait: for the dashboard's
@@ -90,6 +31,7 @@ internal class SlicedBuild(
  */
 internal class BuildScheduler(private val view: VitroView) {
     val routeLog = ViewRouteLog()
+    val loading = LoadingSlots(view)
 
     // ---- Holding a first build ----
 
@@ -124,6 +66,39 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /** The wait in progress. Each wait is its own object: a late callback of an older wait never ends a newer one. */
     private var holding: Wait? = null
+
+    /** True while a view's first build is waiting for its states ([holdForStates]). */
+    val isHoldingForStates: Boolean get() = holding != null
+
+    /** Read-only check matching [holdForStates]: true when opening [index] would wait for missing states. */
+    fun wouldHoldForStates(index: Int, viewCfg: ViewConfig): Boolean {
+        if (holdFirstBuildForStatesMs <= 0 || index in waited) return false
+        return !statesSettled(CardRouter.referencedEntities(viewCfg), CardRouter.followsAllEntities(viewCfg))
+    }
+
+    /** Home Assistant has said something about all a view reads: a state, that there's none, or that it can't be read. */
+    private fun statesSettled(refs: Collection<String>, all: Boolean): Boolean =
+        refs.all(view.store::isSettled) && (!all || view.store.settledAll)
+
+    /**
+     * True while the other views' `subscribe_entities` is deferred until the active view is usable or waiting for its
+     * first snapshot. Off-screen view preparation (#4802 Part C) waits for this to clear so it never builds before the
+     * second snapshot lands.
+     */
+    var awaitingOtherViewsStates: Boolean = false
+        private set
+
+    /** Invoked on the main thread when [awaitingOtherViewsStates] flips from true to false. */
+    var onOtherViewsStatesReady: (() -> Unit)? = null
+
+    internal fun setAwaitingOtherViewsStates(awaiting: Boolean, notify: Boolean = true) {
+        VitroThreads.assertMain("BuildScheduler.setAwaitingOtherViewsStates")
+        if (awaitingOtherViewsStates == awaiting) return
+        awaitingOtherViewsStates = awaiting
+        if (!awaiting && notify) {
+            view.mainHandler.post { if (!awaitingOtherViewsStates) onOtherViewsStatesReady?.invoke() }
+        }
+    }
 
     /** Views of this dashboard that have waited once: past the wait (states or not), they build. */
     private val waited = HashSet<Int>()
@@ -190,8 +165,9 @@ internal class BuildScheduler(private val view: VitroView) {
         // A view that picks its entities at run time (auto-entities) names none of them: it waits for HA's answer for
         // every entity, as HA's frontend draws a view once hass has every state. Built before, it matches nothing.
         val all = CardRouter.followsAllEntities(viewCfg)
-        fun known() = refs.all { store[it] != null || store.isMissing(it) } && (!all || store.answeredAll)
+        fun known() = statesSettled(refs, all)
         if ((refs.isEmpty() && !all) || known()) return false
+        if (!all && loading.begin(index, viewCfg, refs)) return false
         val config = view.dashboard
         lateinit var timeout: Runnable
         lateinit var mine: Wait
@@ -214,7 +190,7 @@ internal class BuildScheduler(private val view: VitroView) {
         fun queueCheck() {
             if (checkQueued.compareAndSet(false, true)) view.mainHandler.post(check)
         }
-        // Each unknown entity's listener hears its state land, and HA's answer that it doesn't exist (markSnapshot).
+        // A state, a confirmed absence or a refused read wakes the wait.
         val unsubs = refs.filter { store[it] == null }.map { id -> store.subscribe(id) { queueCheck() } } +
             listOfNotNull(if (all) store.subscribeSnapshot { queueCheck() } else null)
         mine = Wait(index) {
@@ -247,12 +223,7 @@ internal class BuildScheduler(private val view: VitroView) {
             stateRebuilds.remove(index)
             mine()
             if (view.dashboard !== config) return
-            if (view.currentViewIndex == index) {
-                view.renderView(index, forceRebuild = true, pushHistory = false)
-            } else {
-                view.keptViews.remember(index)
-                view.dropView(index, keepIslands = false)
-            }
+            view.buildAgain(index)
         }
         unsub = store.subscribeAny { changed ->
             if (changed.none { it in ids }) return@subscribeAny
@@ -264,18 +235,28 @@ internal class BuildScheduler(private val view: VitroView) {
         if (ids.any { store[it] != null }) view.mainHandler.post { rebuild() }
     }
 
-    /**
-     * A new dashboard or another Home Assistant: the wait for states in progress ends, every view may wait again, and
-     * no view is built again for the states it guessed.
-     */
+    /** Stops waiting for guessed states of view [index] (when its tree is dropped). */
+    fun forgetStateRebuild(index: Int) {
+        VitroThreads.assertMain("BuildScheduler.forgetStateRebuild")
+        stateRebuilds.remove(index)?.invoke()
+    }
+
+    /** Stops waiting for guessed states of every view (when all built views are dropped). */
+    fun forgetStateRebuilds() {
+        VitroThreads.assertMain("BuildScheduler.forgetStateRebuilds")
+        stateRebuilds.values.forEach { it() }
+        stateRebuilds.clear()
+    }
+
+    /** A new dashboard or another Home Assistant: no wait or guessed rebuild goes on, and every view may wait again. */
     fun forgetWaits() {
         VitroThreads.assertMain("BuildScheduler.forgetWaits")
         routeLog.invalidate()
         holding?.cancel?.invoke()
         holding = null
         waited.clear()
-        stateRebuilds.values.forEach { it() }
-        stateRebuilds.clear()
+        loading.forget()
+        forgetStateRebuilds()
     }
 
     /**
@@ -284,13 +265,82 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     fun cancelPending() {
         VitroThreads.assertMain("BuildScheduler.cancelPending")
+        loading.clear()
         routeLog.invalidate(replan = false)
+        view.idlePreparer.stop()
+        cancelDeferredRebuild()
         cancelBuild(dropPartial = false)
         holding?.cancel?.invoke()
         holding = null
         dropResourceHold()
         stateRebuilds.values.forEach { it() }
         stateRebuilds.clear()
+    }
+
+    // ---- Deferred rebuilds (one displayed cover frame before detaching live islands) ----
+
+    private var deferredRebuild: (() -> Unit)? = null
+    private var cancelDeferredFrame: (() -> Unit)? = null
+    private var flushDeferredOnAttach = false
+
+    val hasDeferredRebuild: Boolean get() = deferredRebuild != null
+
+    /**
+     * Runs [action] after one full frame has been displayed so covered live islands paint before their
+     * surfaces detach. Repeated calls before that frame coalesce into a single rebuild.
+     */
+    fun deferRebuild(replace: Boolean, action: () -> Unit) {
+        VitroThreads.assertMain("BuildScheduler.deferRebuild")
+        if (deferredRebuild != null && !replace) return
+        deferredRebuild = action
+        view.idlePreparer.discardForRebuild()
+        flushDeferredOnAttach = false
+        if (cancelDeferredFrame != null) return
+        val choreographer = android.view.Choreographer.getInstance()
+        lateinit var second: android.view.Choreographer.FrameCallback
+        second = android.view.Choreographer.FrameCallback {
+            if (cancelDeferredFrame == null) return@FrameCallback
+            cancelDeferredFrame = null
+            val task = deferredRebuild
+            deferredRebuild = null
+            flushDeferredOnAttach = false
+            task?.invoke()
+        }
+        val first = android.view.Choreographer.FrameCallback {
+            if (cancelDeferredFrame != null) postFrame(second)
+        }
+        cancelDeferredFrame = {
+            choreographer.removeFrameCallback(first)
+            choreographer.removeFrameCallback(second)
+        }
+        postFrame(first)
+    }
+
+    fun cancelDeferredRebuild() {
+        VitroThreads.assertMain("BuildScheduler.cancelDeferredRebuild")
+        cancelDeferredFrame?.invoke()
+        cancelDeferredFrame = null
+        deferredRebuild = null
+        flushDeferredOnAttach = false
+    }
+
+    fun onDetached() {
+        VitroThreads.assertMain("BuildScheduler.onDetached")
+        routeLog.invalidate(replan = false)
+        if (deferredRebuild != null) {
+            cancelDeferredFrame?.invoke()
+            cancelDeferredFrame = null
+            flushDeferredOnAttach = true
+        }
+    }
+
+    fun onAttached() {
+        VitroThreads.assertMain("BuildScheduler.onAttached")
+        if (!flushDeferredOnAttach) return
+        flushDeferredOnAttach = false
+        val task = deferredRebuild ?: return
+        deferredRebuild = null
+        task()
     }
 
     // ---- The build in progress ----
@@ -306,12 +356,22 @@ internal class BuildScheduler(private val view: VitroView) {
      * [renderView] hands them to a [SlicedBuild]. Null outside a build.
      */
     var pendingSteps: MutableList<CardStep>? = null
+    var pendingScreen: FirstScreenPlan? = null
+
+    /** Structural prep steps (e.g. off-screen section shells) queued to run across frames before [pendingSteps]. */
+    var pendingPrep: ArrayDeque<() -> Unit>? = null
 
     /**
      * A sections view leaves the cards below its first screen for later chunks ([sectionSlices]). False: it builds
      * every card in its first pass, as before (tests compare the two).
      */
     var sliceSections = true
+
+    /** True while an off-screen build defers every card (including the first screen) into [pendingSteps]. */
+    var sliceAll = false
+
+    /** Entities the active build or slice guessed without state ([stateForBuild]); owned per build. */
+    var pendingGuessed: MutableSet<String>? = null
 
     /** Pinned cards collected while [VitroView.buildViewTree] runs, with their layout params in the overlay. */
     var pendingPinned: MutableList<Pair<View, FrameLayout.LayoutParams>>? = null
@@ -321,10 +381,57 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /** The view build still adding cards ([SlicedBuild]), or null. */
     var building: SlicedBuild? = null
-        private set
+        private set(value) {
+            field = value
+            askForTurn()
+        }
 
-    /** The view on screen is still adding its cards ([SlicedBuild]). Tests. */
+    /** The view on screen is still adding its cards ([SlicedBuild]). */
     val buildInProgress: Boolean get() = building != null
+
+    // ---- Work that takes turns with a build ----
+
+    /** What waits for a frame of its own ([afterFrame]), and whether that frame is asked for, or [takeTurn] on its way behind it. */
+    private var turn: Runnable? = null
+    val graphWaiting: Boolean get() = turn != null
+    private var turnAsked = false
+    private val takeTurn = Runnable {
+        turnAsked = false
+        val task = turn
+        turn = null
+        task?.run()
+    }
+    // Behind this frame's layout and draw, as a chunk ([postSlice]).
+    private val turnFrame = android.view.Choreographer.FrameCallback { view.mainHandler.sendMessage(chunkMessage(takeTurn)) }
+
+    /**
+     * Runs [task] once the next frame has been drawn, or, while a view is being built, once a frame has been drawn after its
+     * last chunk: a build comes first, and the two never ask for the same frame. One task at a time ([GraphTurns] has the
+     * queue); a newer one takes its place. Returns what cancels it.
+     */
+    fun afterFrame(task: Runnable): () -> Unit {
+        VitroThreads.assertMain("BuildScheduler.afterFrame")
+        turn = task
+        if (building?.foreground == false) view.idlePreparer.onUserActivity()
+        askForTurn()
+        return {
+            if (turn === task) turn = null
+            askForTurn()
+        }
+    }
+
+    /** The frame for [turn] is asked for exactly while there's one and no build. One that starts behind that frame takes [takeTurn] back too. */
+    private fun askForTurn() {
+        val wanted = turn != null && building == null
+        if (wanted == turnAsked) return
+        turnAsked = wanted
+        if (wanted) return postFrame(turnFrame)
+        android.view.Choreographer.getInstance().removeFrameCallback(turnFrame)
+        view.mainHandler.removeCallbacks(takeTurn)
+    }
+
+    /** Asks for the next frame, for a chunk or a turn. Tests count them. */
+    var postFrame: (android.view.Choreographer.FrameCallback) -> Unit = { android.view.Choreographer.getInstance().postFrameCallback(it) }
 
     /**
      * Runs [task] once the next frame has been drawn, or, [afterFrames], once the first screen has been drawn and drawn
@@ -343,8 +450,8 @@ internal class BuildScheduler(private val view: VitroView) {
             frameWorkStartedAt = sliceClock()
             send()
         }
-        val first = android.view.Choreographer.FrameCallback { choreographer.postFrameCallback(second) }
-        choreographer.postFrameCallback(if (afterFrames) first else second)
+        val first = android.view.Choreographer.FrameCallback { postFrame(second) }
+        postFrame(if (afterFrames) first else second)
         val cancel = {
             choreographer.removeFrameCallback(first)
             choreographer.removeFrameCallback(second)
@@ -355,7 +462,7 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /**
      * When the frame before the next chunk began its layout and draw ([postSlice]), on [sliceClock]; -1 when unknown
-     * (tests that post their own chunks). [restBudget] reads it once.
+     * (tests that post their own chunks). [SlicedBuild.restBudget] reads it once.
      */
     var frameWorkStartedAt = -1L
 
@@ -376,34 +483,46 @@ internal class BuildScheduler(private val view: VitroView) {
     var sliceClock: () -> Long = { SystemClock.uptimeMillis() }
 
     /**
-     * View [index]'s first screen is built and on screen, with [steps] left below it ([SlicedBuild]): they're added in
-     * chunks, the first now, while what's left of HA's [SLICE_BUDGET_MS] since [firstSliceFrom] (on [sliceClock]) lasts.
+     * View [index]'s first screen is built and on screen, with [unfinished] left below it ([SlicedBuild]): they're
+     * added in chunks. A null [firstSliceFrom] leaves the whole tail until after the first draw.
+     * Otherwise the first chunk uses what remains of [SLICE_BUDGET_MS].
      */
-    fun startSliced(index: Int, viewCfg: ViewConfig, startedAt: Long, steps: List<CardStep>, layers: CardLayerBudget, firstSliceFrom: Long) {
+    fun startSliced(index: Int, viewCfg: ViewConfig, startedAt: Long, unfinished: UnfinishedBuild, firstSliceFrom: Long?) {
         VitroThreads.assertMain("BuildScheduler.startSliced")
-        val b = SlicedBuild(this, index, viewCfg, startedAt, steps, layers)
+        frameWorkStartedAt = -1L
+        val b = SlicedBuild(this, index, viewCfg, startedAt, unfinished, foreground = true)
         building = b
-        runSlice(b, start = firstSliceFrom)
+        if (firstSliceFrom == null) {
+            b.localSlices = 1
+            b.schedule()
+        } else runSlice(b, start = firstSliceFrom)
     }
 
-    /**
-     * The next chunk gets what remains of [FRAME_TARGET_MS] after layout and draw, up to [REST_SLICE_BUDGET_MS].
-     * A chunk and the next frame's layout and draw share one frame interval. On the Shelly XL heavy view
-     * (2026-12-03), placing the cards took 31 ms and drawing them took about 24 ms more, so nearly every
-     * interval exceeded 50 ms. The preceding frame estimates that layout and draw cost.
-     *
-     * The usual floor is [MIN_REST_SLICE_MS] (8 ms). When two consecutive frames on [b] each use the whole
-     * target before the chunk starts, the floor rises to [SLICE_BUDGET_MS] (16 ms) to avoid a traversal per card.
-     * One frame under the target restores the usual floor.
-     */
-    fun restBudget(b: SlicedBuild): Long {
-        val began = frameWorkStartedAt
+    /** Continues an off-screen build of [index] in small [OFFSCREEN_SLICE_BUDGET_MS] slices, one per frame. */
+    fun startOffscreenSliced(
+        index: Int,
+        viewCfg: ViewConfig,
+        unfinished: UnfinishedBuild,
+        firstSliceFrom: Long? = null,
+        deferFirstSlice: Boolean = false,
+    ) {
+        VitroThreads.assertMain("BuildScheduler.startOffscreenSliced")
         frameWorkStartedAt = -1L
-        val frameMs = if (began < 0) 0L else sliceClock() - began
-        val over = frameMs >= FRAME_TARGET_MS
-        val floor = if (over && b.previousFrameOverBudget) SLICE_BUDGET_MS else MIN_REST_SLICE_MS
-        b.previousFrameOverBudget = over
-        return (FRAME_TARGET_MS - frameMs).coerceIn(floor, REST_SLICE_BUDGET_MS)
+        val b = SlicedBuild(this, index, viewCfg, 0L, unfinished, foreground = false)
+        building = b
+        if (deferFirstSlice) b.schedule() else runSlice(b, start = firstSliceFrom)
+    }
+
+    /** Between slices, keep the unfinished steps for a later slice or a foreground opening. */
+    fun pauseBuild() {
+        VitroThreads.assertMain("BuildScheduler.pauseBuild")
+        frameWorkStartedAt = -1L
+        val b = building ?: return
+        // During make or section prep, steps have left the queue but their cards aren't in the tree.
+        // A navigation from this same callback must rebuild before the interrupted slice can clean up.
+        if (buildingIndex == b.index && b.stillPreparedIn(view.viewCache)) view.viewCache.staleViews += b.index
+        building = null
+        b.unschedule()
     }
 
     /**
@@ -415,8 +534,9 @@ internal class BuildScheduler(private val view: VitroView) {
         val b = building ?: return
         building = null
         b.unschedule()
+        b.unfinished.prepSteps.clear()
         b.steps.clear()
-        if (dropPartial) view.dropView(b.index, keepIslands = false)
+        if (dropPartial) view.dropView(b.index, keepIslands = false) else view.viewCache.unfinished.remove(b.index)
     }
 
     /**
@@ -428,33 +548,50 @@ internal class BuildScheduler(private val view: VitroView) {
     fun runSlice(b: SlicedBuild, start: Long? = null) {
         VitroThreads.assertMain("BuildScheduler.runSlice")
         if (building !== b) return
-        val budgetMs = if (start == null) restBudget(b) else SLICE_BUDGET_MS
+        if (!b.foreground && !view.idlePreparer.mayContinueOffscreen()) {
+            pauseBuild()
+            view.idlePreparer.onOffscreenPaused()
+            return
+        }
+        if (!b.foreground && runOffscreenPhase(b)) return
+        val budgetMs = when {
+            !b.foreground -> OFFSCREEN_SLICE_BUDGET_MS
+            start == null -> b.restBudget()
+            else -> SLICE_BUDGET_MS
+        }
         // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
-        if (b.slices > 0 && !b.firstScreenTold) {
+        if (b.foreground && b.localSlices > 0 && !b.firstScreenTold) {
             b.firstScreenTold = true
             view.onFirstScreenDrawn?.invoke(b.index)
         }
         chunksRun++
+        val offscreenTiming = if (!b.foreground) view.idlePreparer.onTiming else null
+        val sliceStartNs = if (offscreenTiming != null) System.nanoTime() else 0L
         val began = sliceClock()
         // A chunk after the first counts from its own start, on the same reading, so it always makes a card.
         val from = start ?: began
         b.slices++
+        b.localSlices++
         val made = ArrayList<Pair<CardStep, View>>()
         buildingIndex = b.index
         view.layerPool.buildingLayers = b.layers
-        val split = view.buildSplit
+        pendingGuessed = b.unfinished.guessedStates
+        val split = if (b.foreground) view.buildSplit else null
         val madeFrom = split?.now() ?: 0L
         android.os.Trace.beginSection("Vitro chunk")
         try {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
             // The card somebody types in comes without a frame between, or the keyboard would close.
-            var typing = view.typedFields.awaits(b.steps.map { it.card })
+            var typing = b.foreground && view.typedFields.awaits(b.steps.map { it.card })
             while (building === b && b.steps.isNotEmpty()) {
+                if (b.needsOffscreenLayout(made.size)) break
                 val counted = !typing && (made.isNotEmpty() || from != began)
                 if (made.lastOrNull()?.first?.joinsNext != true) {
-                    if (counted && sliceClock() - from > budgetMs) break
-                    // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
-                    if (!typing && made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                    val spent = if (counted) sliceClock() - from else 0L
+                    if (spent > budgetMs) break
+                    // Leave room for a medium card without paying for a traversal after every one (#5001).
+                    val twoThirdsSpent = spent * 3 >= budgetMs * 2
+                    if (!typing && made.isNotEmpty() && isHeavyCard(b.steps.first().card, twoThirdsSpent)) break
                 } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
                     // A card that shares a grid row with the one before it comes with it, past the budget, up to
                     // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
@@ -463,7 +600,7 @@ internal class BuildScheduler(private val view: VitroView) {
                     break
                 }
                 val step = b.steps.removeFirst()
-                made += step to step.make()
+                made += step to if (b.foreground) step.make() else view.trackOffscreenFontAsks(b.index) { step.make() }
                 if (typing && view.typedFields.isAwaited(made.last().second)) typing = false
             }
             android.os.Trace.beginSection("Vitro chunk: ${made.size} cards")
@@ -472,6 +609,7 @@ internal class BuildScheduler(private val view: VitroView) {
             android.os.Trace.endSection()
             buildingIndex = -1
             view.layerPool.buildingLayers = null
+            pendingGuessed = null
         }
         val placeFrom = split?.now() ?: 0L
         if (split != null) {
@@ -485,15 +623,10 @@ internal class BuildScheduler(private val view: VitroView) {
                 releaseBuildListeners(it.second)
                 releaseIslandsIn(it.second)
             }
+            if (b.stillPreparedIn(view.viewCache)) view.keptViews.drop(b.index)
             return
         }
-        // Into their columns, in config order: the next frame lays out and draws these.
-        android.os.Trace.beginSection("Vitro place")
-        try {
-            for ((step, card) in made) step.place(card)
-        } finally {
-            android.os.Trace.endSection()
-        }
+        b.place(view, made)
         if (split != null) split.chunkPlaceNs += split.now() - placeFrom
         val added = made.map { it.second }
         onChunk?.invoke(added)
@@ -502,20 +635,121 @@ internal class BuildScheduler(private val view: VitroView) {
         val root = view.viewCache[b.index]
         if (root != null) {
             // Cards added to a tree whose cards wait ([updateCardsHidden]: another view shown, the screen off) wait too.
-            if (view.viewCache.cardsHidden[root] == true) for (card in added) view.forEachCard(card) { it.setViewHidden(true) }
+            if (view.viewCache.cardsHidden[root] == true) for (card in added) setWaiting(card, true)
             val shown = view.dashboardShown && view.activityShown && b.index == view.currentViewIndex && root.visibility == VISIBLE
             for (card in added) view.islandsIn(card).forEach { it.setShown(shown && view.visibleWithin(it as View, root)) }
-            view.typedFields.putBack(b.index)
+            if (b.foreground) view.typedFields.putBack(b.index)
         }
-        if (b.steps.isEmpty()) {
-            building = null
-            view.finishBuild(b.index, b.viewCfg, b.startedAt, cached = false, slices = b.slices, longestSliceMs = b.longestMs)
+        if (b.foreground) {
+            if (b.steps.isEmpty()) {
+                building = null
+                view.viewCache.unfinished.remove(b.index)
+                view.finishBuild(
+                    b.index, b.viewCfg, b.startedAt, cached = false, slices = b.slices, longestSliceMs = b.longestMs,
+                    guessed = b.unfinished.guessedStates, firstShow = true,
+                )
+            } else {
+                b.schedule()
+            }
         } else {
+            b.unfinished.placedSinceLayout += made.size
+            if (b.steps.isEmpty()) b.unfinished.needsFinalLayout = true
+            if (offscreenTiming != null) {
+                val dt = System.nanoTime() - sliceStartNs
+                offscreenTiming("slice", b.index, dt)
+                offscreenTiming("sliceTotal", b.index, dt)
+            }
             b.schedule()
         }
     }
 
+    /**
+     * Handles the non-card-build phases of an off-screen build, each on its own frame so structural prep, incremental
+     * pre-layout, and finalization never stack onto a card-build slice. Returns true when this frame was consumed.
+     */
+    private fun runOffscreenPhase(b: SlicedBuild): Boolean {
+        val timing = view.idlePreparer.onTiming
+        if (b.unfinished.prepSteps.isNotEmpty()) {
+            chunksRun++
+            b.slices++
+            b.localSlices++
+            val t0 = if (timing != null) System.nanoTime() else 0L
+            val began = sliceClock()
+            val prepPinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
+            val prepStepsOut = ArrayList<CardStep>()
+            buildingIndex = b.index
+            view.layerPool.buildingLayers = b.layers
+            pendingGuessed = b.unfinished.guessedStates
+            pendingPinned = prepPinned
+            pendingSteps = prepStepsOut
+            sliceAll = true
+            try {
+                var ran = 0
+                HaMotion.settled {
+                    view.trackOffscreenFontAsks(b.index) {
+                        while (building === b && b.unfinished.prepSteps.isNotEmpty()) {
+                            if (ran > 0 && sliceClock() - began > OFFSCREEN_SLICE_BUDGET_MS) break
+                            b.unfinished.prepSteps.removeFirst().invoke()
+                            ran++
+                        }
+                    }
+                }
+            } finally {
+                buildingIndex = -1
+                view.layerPool.buildingLayers = null
+                pendingGuessed = null
+                pendingPinned = null
+                pendingSteps = null
+                sliceAll = false
+            }
+            if (building !== b) {
+                prepPinned.forEach { (v, _) -> releaseBuildListeners(v); releaseIslandsIn(v) }
+                if (b.stillPreparedIn(view.viewCache)) view.keptViews.drop(b.index)
+                return true
+            }
+            view.viewCache[b.index]?.let { root -> view.attachPinnedCards(b.index, root, prepPinned, b.layers, foreground = false) }
+            if (prepStepsOut.isNotEmpty()) b.steps.addAll(prepStepsOut)
+            if (b.unfinished.prepSteps.isEmpty()) view.viewCache.preparedNative[b.index]?.partial?.begin(b.unfinished)
+            b.longestMs = maxOf(b.longestMs, sliceClock() - began)
+            if (b.unfinished.prepSteps.isEmpty() && b.steps.isEmpty()) b.unfinished.needsFinalLayout = true
+            if (timing != null) {
+                val dt = System.nanoTime() - t0
+                timing("prepSlice", b.index, dt)
+                timing("sliceTotal", b.index, dt)
+            }
+            b.schedule()
+            return true
+        }
+        if (b.steps.isNotEmpty() && b.needsOffscreenLayout(0)) {
+            chunksRun++
+            b.unfinished.placedSinceLayout = 0
+            val t0 = if (timing != null) System.nanoTime() else 0L
+            view.idlePreparer.onPreparedSlice(b.index)
+            if (timing != null) timing("sliceTotal", b.index, System.nanoTime() - t0)
+            if (building === b) b.schedule()
+            return true
+        }
+        if (b.steps.isEmpty()) {
+            chunksRun++
+            b.unfinished.needsFinalLayout = false
+            building = null
+            view.viewCache.unfinished.remove(b.index)
+            val t0 = if (timing != null) System.nanoTime() else 0L
+            rebuildWhenStatesLand(b.index, b.unfinished.guessedStates.toSet())
+            view.closePooledIslands()
+            view.updateIslandsShown()
+            view.updateCardsHidden()
+            view.idlePreparer.onPreparedFinished(b.index)
+            if (timing != null) timing("sliceTotal", b.index, System.nanoTime() - t0)
+            return true
+        }
+        return false
+    }
+
     companion object {
+        /** Budget for an off-screen idle-prepare slice: small enough to leave room for an incoming scroll frame. */
+        const val OFFSCREEN_SLICE_BUDGET_MS = 6L
+
         /**
          * How long a masonry build goes on past its first screen before that screen is drawn ([SlicedBuild]): HA's
          * `_createColumns` waits for the next render once more than 16 ms went by since its slice began
@@ -530,7 +764,7 @@ internal class BuildScheduler(private val view: VitroView) {
          */
         const val REST_SLICE_BUDGET_MS = 24L
 
-        /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([restBudget]). */
+        /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([SlicedBuild.restBudget]). */
         const val FRAME_TARGET_MS = 44L
 
         /**
@@ -539,7 +773,7 @@ internal class BuildScheduler(private val view: VitroView) {
          */
         const val JOINED_OVERRUN = 2
 
-        /** Usual floor for [restBudget]. Consecutive overruns raise it to [SLICE_BUDGET_MS] (16 ms). */
+        /** Usual floor for [SlicedBuild.restBudget]. Consecutive overruns raise it to [SLICE_BUDGET_MS] (16 ms). */
         const val MIN_REST_SLICE_MS = 8L
 
         /**
@@ -547,7 +781,13 @@ internal class BuildScheduler(private val view: VitroView) {
          * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
          * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
          */
-        fun isHeavyCard(card: CardConfig): Boolean =
-            CardSpecs[card.type]?.heavy?.invoke(card) ?: card.childCards.any(::isHeavyCard)
+        fun isHeavyCard(card: CardConfig, twoThirdsSpent: Boolean = false): Boolean =
+            CardSpecs[card.type]?.heavy?.invoke(card, twoThirdsSpent) ?: card.childCards.any { isHeavyCard(it, twoThirdsSpent) }
     }
+}
+
+/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
+internal fun afterAFrame(task: () -> Unit) {
+    val frames = android.view.Choreographer.getInstance()
+    frames.postFrameCallback { frames.postFrameCallback { task() } }
 }

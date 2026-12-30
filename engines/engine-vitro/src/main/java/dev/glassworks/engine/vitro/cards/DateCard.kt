@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -51,7 +50,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             dropSurface()
             elevation = 0f
         }
-        val titleSize = when (size) { "medium" -> 16f; "large" -> 24f; else -> 14f }
+        val titleSize = when (size) { "medium" -> ctx.pageSize(PageSize.L); "large" -> 24f; else -> 14f }
         val dateSize = when (size) { "medium" -> 28f; "large" -> 40f; else -> 20f }
         val big = size != null
         val gap = ctx.px(if (big) 12f else 6f)
@@ -64,15 +63,16 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // `.date-title` on its 1.2 line box. An empty title is an empty div: no line box at all, but still a flex
             // item, so the 6 px row gap stays (parity case s-date-title-empty, #1043).
             val title = raw.nullishText("title").orEmpty()
-            col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.theme.primaryTextColor).apply {
+            col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.primaryInk).apply {
                 gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
                 // `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center`.
                 nowrap = true
                 centerLines = true
                 setLineBox(title)
+                ctx.onColors(this) { setTextColor(ctx.primaryInk) }
             })
         }
-        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply {
             // `max-width: 100%; text-align: center`, from the top of its box when the card squeezes it.
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             // `white-space: pre-line`: a `separator-new-line` part starts a line, and a line breaks at a space only. A word
@@ -84,11 +84,15 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             preLine = true
             centerLines = true
         }
+        ctx.onColors(dateView) { dateView.setTextColor(ctx.primaryInk) }
         col.addView(dateView)
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         column = col
         render(Date(ctx.now()))
     }
+
+    // The padding belongs to .date-wrapper, inside the ha-card that card-mod styles.
+    override fun clearDefaultInnerPadding() = Unit
 
     /** Its lines' exact height with their gap and padding, for the card under it in a stack; NaN where card_mod sizes it. */
     override val exactHeightPx: Float

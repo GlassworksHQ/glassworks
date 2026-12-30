@@ -4,10 +4,13 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.PageControls
@@ -19,7 +22,7 @@ import org.json.JSONObject
  * An iframe, a redirect or the previous page's port cannot run it or end its visit.
  * No action is taken from a URL, and reloading the page never repeats the tap.
  */
-internal class HeaderHandoff(val url: String, private val action: HeaderAction) {
+internal class HeaderHandoff(val url: String, private val action: HeaderAction, private val device: String? = null) {
     private var document: PagePort? = null
     private var sentTo: PagePort? = null
     val reloadResources get() = sentTo != null && action == HeaderAction.RELOAD
@@ -32,7 +35,7 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction) 
         if (port !== document) return
         if (type == "ready" && sentTo == null) {
             sentTo = port
-            port.post(JSONObject().put("type", "headerAction").put("key", action.key))
+            port.post(JSONObject().put("type", "headerAction").put("key", action.key).putOpt("device", device))
             return
         }
         // hui-root's confirmation calls location.reload(). The replacement page can arrive
@@ -53,7 +56,17 @@ internal data class FrontendVisit(
     val dialog: String? = null,
     val linkUrl: String? = null,
     val popUpOnly: Boolean = false,
+    val moreInfo: MoreInfoTarget? = null,
+    val device: String? = null,
 ) {
+    /** A tap can wait while the page changes under it. One page's action opens nothing on another ([panel], [view]: their paths). */
+    fun actsOn(panel: String?, view: String?): Boolean = when (action) {
+        HeaderAction.EDIT_PANEL -> panel in StrategyPanels.SINGLE
+        HeaderAction.EDIT_AREA -> panel == HomeDashboardStrategy.PANEL && view?.startsWith("areas-") == true
+        HeaderAction.ASSIGN_AREA -> panel == HomeDashboardStrategy.PANEL && view == HomeDashboardStrategy.OTHER_DEVICES && device != null
+        else -> true
+    }
+
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
@@ -69,42 +82,60 @@ internal fun VitroView.bindSidebar(
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
 
-/** What a card on this view can ask of its page: its own history, and the header's menu button. */
-internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
+/** Navigation available to this view and its More Info sheet. */
+internal fun VitroView.pageControls(host: PageHost) = PageControls(
+    back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) }, assignArea = { header.assignArea(it) },
+    directions = { host.openDirections },
+)
 
 internal fun VitroView.bindFrontend(
     refresh: () -> Unit,
     pageUrl: () -> String?,
     displayedDash: () -> String?,
     moveTo: (String) -> Unit,
+    legacy: Boolean = false,
     open: (FrontendVisit) -> Unit,
 ) {
     popUps.onAddress = moveTo
+    fun linkTo(view: ViewConfig) = pageUrl()?.takeIf {
+        '#' in it && FrontendLinks.targetsView(it, view, dashboard, currentUserId(), displayedDash())
+    }
     onWebView = { view, decision ->
-        val url = pageUrl()
-        val link = url?.takeIf {
-            FrontendLinks.opensPopUpForView(it, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
-        }
+        val link = linkTo(view)?.takeIf { FrontendLinks.opensPopUp(it, view) }
         open(FrontendVisit(view, decision, linkUrl = link))
     }
     onViewLink = { view ->
-        val url = pageUrl()
-        // Vitro's own pop-up needs no script. One it can't draw is only on a view it draws when the script is known to load.
-        val match = FrontendLinks.opensPopUpForView(url, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
-        popUps.ask(view, url.takeIf { match })
-        (match && !popUps.draws(view, url)).also { inFrontend ->
-            if (inFrontend && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
-        }
+        val url = linkTo(view)
+        val native = popUps.ask(view, url)
+        if (!native && url != null && FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList))) {
+            open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
+            true
+        } else false
     }
-    onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
+    onMoreInfoInFrontend = { view, entityId, reason, target ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
-            (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
-        open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query))
+            (target.urlTab(legacy)?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
+        if (legacy) target.fields?.clear()
+        open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query, moreInfo = target.takeUnless { legacy }))
+    }
+    header.assignArea = { device ->
+        dashboard?.views?.getOrNull(currentViewIndex)?.let {
+            open(FrontendVisit(it, WebFallback.Decision(HeaderAction.ASSIGN_AREA.label), action = HeaderAction.ASSIGN_AREA, device = device))
+        }
     }
     header.invokeAction = action@{ item ->
         val config = dashboard ?: return@action
         // A dashboard with no views still has hui-root's dashboard-level actions.
         val view = config.views.getOrNull(currentViewIndex)
+        if (item == HeaderAction.EDIT && header.isEnergyPanel) {
+            val tab = when (view?.path) {
+                "gas" -> "gas"
+                "water" -> "water"
+                else -> "electricity"
+            }
+            session?.navigate?.invoke("/config/energy/$tab?historyBack=1")
+            return@action
+        }
         when (item) {
             HeaderAction.SIDEBAR -> sidebar.toggle()
             HeaderAction.REFRESH -> refresh()

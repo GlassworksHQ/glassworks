@@ -84,10 +84,11 @@ export async function connect(creds) {
     /** render_template once: subscribes, takes the first result, unsubscribes. */
     async renderTemplate(template, variables, timeoutMs = 10000) {
       return new Promise((resolve) => {
-        const id = send({ type: 'render_template', template, ...(variables ? { variables } : {}), report_errors: false });
+        const id = send({ type: 'render_template', template, ...(variables ? { variables } : {}), report_errors: true });
         const t = setTimeout(() => { subs.delete(id); resolve({ error: 'timeout' }); }, timeoutMs);
         pending.set(id, { resolve: () => {}, reject: (e) => { clearTimeout(t); subs.delete(id); resolve({ error: String(e.message) }); } });
         subs.set(id, (ev) => {
+          if (ev.error && ev.level !== 'ERROR') return; // a warning, and the result still comes
           clearTimeout(t);
           subs.delete(id);
           send({ type: 'unsubscribe_events', subscription: id });

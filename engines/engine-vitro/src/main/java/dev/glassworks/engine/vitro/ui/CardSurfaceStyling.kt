@@ -53,9 +53,13 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
  */
 internal val ResolvedTheme.plainCardColor: Int get() = solidCardColor ?: color("card-background-color")
 
+internal fun CardModStyle.stylesSurface() = backgroundGradient != null || backgroundLayers != null || backgroundColor != null ||
+    borderColor != null || borderWidthDp != null || borderRadiusDp != null || borderRadiusCss != null || borderSides != null
+
 /** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
     (backgroundGradient == null || backgroundLayers != null) && (backgroundGradient == null) == (other.backgroundGradient == null) &&
+        textColorInherits == other.textColorInherits &&
         copy(backgroundGradient = null) == other.copy(backgroundGradient = null)
 
 /** The border `ha-card` draws where no property sets one: its variable's width, or what the browser makes of one that isn't a length. */
@@ -136,14 +140,34 @@ internal val CardSurface.borderSurface: HaCardDrawable?
         else -> null
     }
 
+/** An absolutely positioned child of ha-card extends through the padding up to the inside of the border. */
+internal fun CardSurface.coverPadding(child: View) {
+    val b = contentInsets
+    val lp = child.layoutParams as FrameLayout.LayoutParams
+    lp.setMargins(b[0] - paddingLeft, b[1] - paddingTop, b[2] - paddingRight, b[3] - paddingBottom)
+    clipToPadding = false
+}
+
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
 /**
- * [MarginCardFrame] for a stack in a section, which is as tall as its cell, margin included (`:host { height: 100% }`), with
- * its padding and border, [chrome] px, on top: the margin moves it down, and it runs past the cell.
+ * [MarginCardFrame] for a card with `height: 100%` in a slot whose height is definite: it's as tall as the slot, margin
+ * included, so the margin moves it down and it runs past the slot ([RunsPastSlot]). A stack in a section (`:host { height:
+ * 100% }`) has its padding and border, [chrome] px, on top. [anywhere]: a card that isn't only in such slots, so the frame
+ * asks as it measures ([HaStack.holdsInDefiniteHeight]).
  */
-internal class StackMarginFrame(context: android.content.Context, inner: View, private val chrome: Int) : MarginCardFrame(context, inner), SpillsPastEdges {
+internal class SlotHeightFrame(context: android.content.Context, inner: View, private val chrome: Int, private val anywhere: Boolean = false) :
+    MarginCardFrame(context, inner), SpillsPastEdges, RunsPastSlot {
+    private val overrun = SlotOverrun(this)
+
+    /** A masonry column clips what runs past its end, where Home Assistant's page shows it. */
+    private val spill by lazy(LazyThreadSafetyMode.NONE) { CardSpill(this) }
+    private var spilled = false
+
+    override var runsPastSlotPx = 0
+        private set
+
     init {
         clipChildren = false
         clipToPadding = false
@@ -151,16 +175,55 @@ internal class StackMarginFrame(context: android.content.Context, inner: View, p
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        runsPastSlotPx = 0
+        if (!anywhere || HaStack.holdsInDefiniteHeight(this)) fillSlot()
+        overrun.measured()
+        val spills = anywhere && runsPastSlotPx > 0
+        if (spills == spilled) return
+        spilled = spills
+        if (spills) spill.spill() else spill.unspill()
+    }
+
+    private fun fillSlot() {
         val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
-        if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        if (childCount == 0) return
+        val card = getChildAt(0)
+        card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        // A margin below the card moves nothing, and HA's page doesn't scroll on for it.
+        runsPastSlotPx = (paddingTop + card.measuredHeight - measuredHeight).coerceAtLeast(0)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        overrun.tell()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        overrun.attached()
+    }
+
+    override fun onDetachedFromWindow() {
+        overrun.detached()
+        super.onDetachedFromWindow()
     }
 }
 
+/** These stack hosts have `height: 100%` in a section. Their padding and borders add to that height. */
+internal fun sectionStack(type: String, ctx: VitroCardContext) =
+    ctx.cardLayout == "grid" && (type == "vertical-stack" || type == "horizontal-stack" || type == "grid")
+
 /** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
 internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
-    if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return MarginCardFrame(context, inner)
+    if (!sectionStack(card.type, ctx)) {
+        // The clock's `ha-card { height: 100% }` (#5378), which only an `!important` height of card-mod's own replaces.
+        val ownHeight = mod.heightImportant && mod.fixedHeight != null && mod.fixedHeight != "100%"
+        return if (card.type != "clock" || ownHeight || mod.positionFixed) MarginCardFrame(context, inner)
+        else SlotHeightFrame(context, inner, 0, anywhere = true)
+    }
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
-    return StackMarginFrame(context, inner, pad + 2 * CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp))
+    val border = stackBorders(mod, ctx)
+    return SlotHeightFrame(context, inner, pad + border[1] + border[3])
 }
 
 /**
@@ -168,14 +231,25 @@ internal fun marginFrame(context: android.content.Context, card: dev.glassworks.
  * has none of its own, whatever the theme gives a card.
  */
 internal fun applyStackBox(v: android.view.View, mod: CardModStyle, ctx: VitroCardContext) {
-    val border = CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp)
-    if (mod.backgroundColor != null || mod.backgroundLayers != null || border > 0) {
-        val own = mod.copy(backgroundColor = mod.backgroundColor ?: Color.TRANSPARENT, borderRadiusDp = mod.borderRadiusDp ?: 0f, borderWidthDp = mod.borderWidthDp ?: 0f, borderSides = null)
+    val border = stackBorders(mod, ctx)
+    val bordered = border.any { it > 0 }
+    if (mod.backgroundColor != null || mod.backgroundLayers != null || bordered) {
+        val own = mod.copy(backgroundColor = mod.backgroundColor ?: Color.TRANSPARENT, borderRadiusDp = mod.borderRadiusDp ?: 0f, borderWidthDp = mod.borderWidthDp ?: 0f, borderSides = ownSidesOnly(mod))
         v.background = buildCardModSurface(own, ctx.theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = false).background
     }
     val p = mod.paddingInsets
-    if (p != null || border > 0) v.setPadding(border + ctx.px(p?.left ?: 0f), border + ctx.px(p?.top ?: 0f), border + ctx.px(p?.right ?: 0f), border + ctx.px(p?.bottom ?: 0f))
+    if (p != null || bordered) v.setPadding(border[0] + ctx.px(p?.left ?: 0f), border[1] + ctx.px(p?.top ?: 0f), border[2] + ctx.px(p?.right ?: 0f), border[3] + ctx.px(p?.bottom ?: 0f))
 }
+
+/** [mod]'s sides for a stack: one no declaration sets has no border, where a card's has the theme's. */
+private fun ownSidesOnly(mod: CardModStyle): CardModBorderSides? = mod.borderSides?.let { b ->
+    val (top, right, bottom, left) = b.sides.map { it.copy(style = it.style ?: "none") }
+    CardModBorderSides(top, right, bottom, left)
+}
+
+/** A stack's own borders from its card_mod, device px: left, top, right, bottom. A declaration with a missing variable has none. */
+private fun stackBorders(mod: CardModStyle, ctx: VitroCardContext): IntArray =
+    sideBorders(mod.copy(borderSides = ownSidesOnly(mod)), ctx.theme, ctx.dp)?.first ?: CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp).let { w -> IntArray(4) { w } }
 
 /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
 internal fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {

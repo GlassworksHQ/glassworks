@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.graphics.Color
 import android.text.TextUtils
@@ -25,8 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -51,30 +52,53 @@ internal class LogbookRows(
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
 
+    /** `--ha-font-weight-medium`, the names' and dates'. Asked once: rows are made as the list scrolls. */
+    private val nameWeight = ctx.pageWeight(PageWeight.MEDIUM)
+    private val primarySize = ctx.pageSize(PageSize.M)
+    private val secondarySize = ctx.pageSize(PageSize.S)
+    private val primaryCss = ctx.pageCssPx(PageSize.M)
+    private val secondaryCss = ctx.pageCssPx(PageSize.S)
+
     private fun TextView.sizeForTheme(css: Float) {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, css * ctx.dp * ctx.theme.fontScale)
     }
 
-    private fun label(css: Float, color: Int, cut: Boolean = false) =
-        extLabel(ctx, css, color, cut = cut).apply { sizeForTheme(css) }
+    private fun label(css: Float, primary: Boolean = false, cut: Boolean = false) =
+        cssLabel(ctx, css, if (primary) ctx.primaryInk else ctx.secondaryInk, cut = cut).apply {
+            ctx.onColors(this) { setTextColor(if (primary) ctx.primaryInk else ctx.secondaryInk) }
+        }
 
-    /** `.date`: a day's header, 14 px / 500 on 22.4 px lines, 16 px in and above. */
-    fun dateView(text: String): TextView = LogbookDate(ctx.context, DATE_LINE * ctx.dp * ctx.theme.fontScale).apply {
-        setTextColor(ctx.theme.primaryTextColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+    private fun TextView.followName() {
+        setTextColor(ctx.primaryInk)
+        ctx.onColors(this) { setTextColor(ctx.primaryInk) }
+    }
+
+    private fun chevron() = MdiIconView(ctx.context).apply {
+        setIcon(nextChevron(this), ctx.secondaryInk)
+        ctx.onColors(this) { tintColor = ctx.secondaryInk }
+    }
+
+    private val timelineDp = if (layout == Layout.TIMELINE) 60f / GeckoSnap.perPx(ctx.dp) else null
+
+    /** `.date`: a day's header, `--ha-font-size-m` / 500 on 1.6 lines, 16 px in and above. */
+    fun dateView(text: String): TextView = LogbookDate(
+        ctx.context, 1.6f * primaryCss * (timelineDp ?: ctx.dp), timelineDp?.times(16f),
+    ).apply {
+        followName()
         includeFontPadding = false
         setDate(this, text)
         setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
     }
 
     /**
-     * A `.date` header's text on its 22.4 px lines (`--ha-line-height-normal`), wrapping as HA's does, its lines stacked
-     * unrounded as GeckoView does ([lineBox]'s `cumulative`).
+     * A `.date` header's text on its 1.6× `--ha-font-size-m` lines (`--ha-line-height-normal`), wrapping as HA's does,
+     * its lines stacked unrounded as GeckoView does ([lineBox]'s `cumulative`).
      */
     fun setDate(tv: TextView, text: String) {
-        tv.sizeForTheme(14f)
+        tv.sizeForTheme(primarySize)
+        tv.pageFont(ctx, nameWeight)
         tv.text = text
-        lineBox(ctx, tv, 14f, 1.6f, cumulative = true)
+        lineBox(ctx, tv, primarySize, 1.6f, cumulative = true)
     }
 
     /**
@@ -86,8 +110,9 @@ internal class LogbookRows(
         if (layout == Layout.TIMELINE) return timelineRow(e, firstOfDay, lastOfDay, detail)
         val unavailable = e.state == "unavailable"
         // HA has no state object for the entity (`computeLogbookItem` reads `hass.states[entity_id]`).
-        val missing = e.entityId != null && ctx.store[e.entityId] == null && ctx.store.isMissing(e.entityId)
-        val color = when {
+        val original = e.entityId?.let { ctx.store[it] }
+        val missing = e.entityId != null && original == null && ctx.store.isMissing(e.entityId)
+        fun dotColor() = when {
             unavailable -> Color.TRANSPARENT
             // `_renderNode` reads the glyph HA made with the entity's state object when it processed the entry: for an
             // entity HA doesn't have, there is none, and no dot is drawn (the rail keeps its gap). Like HA, the rows
@@ -95,11 +120,11 @@ internal class LogbookRows(
             // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state. That's an
             // inline state's: a listed one has the secondary color then, and a run its own.
             missing && layout == Layout.INLINE && !e.state.isNullOrEmpty() -> Color.TRANSPARENT
-            e.entityId != null && e.state != null -> stateDot(e.entityId, e.state) ?: ctx.theme.secondaryTextColor
-            category(e) == "automation" -> ctx.theme.color("light-blue-color")
-            else -> ctx.theme.color("teal-color")
+            e.entityId != null && e.state != null -> original?.let { stateDot(it, e.state) } ?: ctx.secondaryInk
+            category(e) == "automation" -> ctx.liveColor("light-blue-color")
+            else -> ctx.liveColor("teal-color")
         }
-        val row = LogbookRow(ctx.context, ctx.theme.fontScale).apply {
+        val row = LogbookRow(ctx.context, primaryCss, secondaryCss).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             isClickable = true
@@ -107,8 +132,9 @@ internal class LogbookRows(
             setGuardedClickListener { details.show(e, users()) }
         }
         // A list row's dot sits on its first line (`--dot-pos: 20px`); an inline row's in its middle.
-        val node = LogbookNode(ctx.context, color, ctx.theme.dividerColor, ctx.theme.color("disabled-color"), unavailable, firstOfDay, lastOfDay,
+        val node = LogbookNode(ctx.context, dotColor(), ctx.theme.dividerColor, ctx.liveColor("disabled-color"), unavailable, firstOfDay, lastOfDay,
             dotTopDp = if (layout == Layout.INLINE) null else 20f)
+        ctx.onColors(node) { node.recolor(dotColor(), ctx.liveColor("disabled-color")) }
         // `.entry.layout-inline .primary-text:first-letter { text-transform: capitalize }`, whatever wrote it.
         val value = valueOf(e)?.text.orEmpty().let { v -> if (layout == Layout.INLINE) v.replaceFirstChar { it.uppercaseChar() } else v }
         // The trailing block can run past the chevron and into the row's 16 px end padding. Only the card's scroller clips
@@ -146,29 +172,29 @@ internal class LogbookRows(
         // `computeLogbookItem`: `entityDisplay` with the entity's state, else the row's own name; `_entityName` then
         // falls back to the entity's formatted name, else its id.
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
-        val subject = display?.first ?: entityName(e).orEmpty()
+        val subject = HaLogbook.nameOf(e, display?.first, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig())) ?: entityName(e).orEmpty()
         // Gecko clips the first letters when even one letter and the ellipsis cannot fit.
         val subjectView = ClippedNameText(ctx.context, ctx.dp).apply {
-            sizeForTheme(14f)
-            setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+            sizeForTheme(primarySize)
+            followName()
+            pageFont(ctx, nameWeight)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             text = subject
         }
-        val valueView = label(14f, ctx.theme.primaryTextColor).apply {
+        val valueView = label(primarySize, primary = true).apply {
             text = value
             gravity = Gravity.END
         }
-        lineBox(ctx, subjectView, 14f, 1.6f, cumulative = true)
-        lineBox(ctx, valueView, 14f, 1.6f, cumulative = true)
-        val context = label(12f, ctx.theme.secondaryTextColor, cut = true).apply {
+        lineBox(ctx, subjectView, primarySize, 1.6f, cumulative = true)
+        lineBox(ctx, valueView, primarySize, 1.6f, cumulative = true)
+        val context = label(secondarySize, cut = true).apply {
             text = display?.second.orEmpty()
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        lineBox(ctx, context, 12f, 1.6f, cumulative = true)
+        lineBox(ctx, context, secondarySize, 1.6f, cumulative = true)
         val cause = HaLogbook.rowCause(e, users()) { eid -> ctx.store[eid] }
         // `showThirdLine`: with `show-cause`, the cause gets its own line and leaves the time alone.
         val thirdLine = showCause && cause != null
@@ -176,11 +202,11 @@ internal class LogbookRows(
             logbookCauseBadge(ctx, c, users(), ::picture)
         }
         val time = timeChip(e)
-        openLineBox(ctx, time, 12f, 1f, gecko = true)
+        openLineBox(ctx, time, secondarySize, 1f, gecko = true)
         val causeView = cause?.takeIf { thirdLine }?.let(::causeLine)
-        val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
+        val chevron = chevron()
         val divider = if (lastOfDay) null else View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
-        val lines = LogbookListLines(node, subjectView, valueView, context, badge, time, causeView, chevron, divider, ctx.theme.fontScale, ctx::px)
+        val lines = LogbookListLines(node, subjectView, valueView, context, badge, time, causeView, chevron, divider, primaryCss, secondaryCss, ctx::px)
         lines.addTo(row)
         row.listLines = lines
     }
@@ -192,31 +218,31 @@ internal class LogbookRows(
      */
     private fun inlineLine(e: LogbookEntry, value: String, lastOfDay: Boolean): View {
         val primary = LogbookValueText(ctx.context).apply {
-            sizeForTheme(14f)
-            setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            sizeForTheme(primarySize)
+            followName()
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             // `overflow-wrap: anywhere`: a word too long for the line breaks where it must.
             text = value
             cssWrap()
         }
-        lineBox(ctx, primary, 14f, 1.6f, cumulative = true)
+        lineBox(ctx, primary, primarySize, 1.6f, cumulative = true)
         val badge = HaLogbook.rowCause(e, users()) { id -> ctx.store[id] }?.let { c ->
             logbookCauseBadge(ctx, c, users(), ::picture)
         }
         val time = timeChip(e)
-        val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
+        val chevron = chevron()
         // `.body { border-bottom: 1px }` but a day's last row: inside the track `grid-auto-rows` sizes, under the content.
         val border = if (lastOfDay) 0 else ctx.px(1f).coerceAtLeast(1)
-        return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron, DATE_LINE * ctx.dp * ctx.theme.fontScale, border)
+        return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron, 1.6f * primaryCss * ctx.dp, border)
     }
 
-    private fun timeChip(e: LogbookEntry) = label(12f, ctx.theme.secondaryTextColor).apply {
+    private fun timeChip(e: LogbookEntry) = label(secondarySize).apply {
         text = LogbookCardView.timeText((e.whenSec * 1000).toLong())
         // `text-align: end`: the left of its box in a right-to-left page, which Android's END doesn't know (#3104).
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.END) or Gravity.CENTER_VERTICAL
         // .time-chip: at least 4.5em (6em with AM/PM), tabular figures, on one line.
-        minWidth = ctx.px(12f * ctx.theme.fontScale * if (HaFormat.useAmPm()) 6f else 4.5f)
+        minWidth = ctx.px(secondaryCss * if (HaFormat.useAmPm()) 6f else 4.5f)
         maxLines = 1
         fontFeatureSettings = "tnum"
     }
@@ -234,10 +260,9 @@ internal class LogbookRows(
      * `_renderNode`: a state's timeline color where one entity's rows stand alone, unless its states are a list's of its own;
      * else the state's own (`stateColorCss`), null for an entity whose states have none.
      */
-    private fun stateDot(entityId: String, state: String): Int? {
-        val now = ctx.store[entityId] ?: return null
+    private fun stateDot(now: EntityState, state: String): Int? {
         val listed = now.domain == "select" || now.domain == "input_select" || (now.domain == "sensor" && now.deviceClass == "enum")
-        return if (layout == Layout.INLINE && !listed && state.isNotEmpty()) HaTimelineChart.stateColor(ctx, entityId, state).takeIf { it != Color.TRANSPARENT }
+        return if (layout == Layout.INLINE && !listed && state.isNotEmpty()) HaTimelineChart.stateColor(ctx, now, state).takeIf { it != Color.TRANSPARENT }
         else HaStateColor.of(ctx, HaLogbook.historicState(now, state))
     }
 
@@ -273,27 +298,37 @@ internal class LogbookRows(
      * automation, a script, a state change) reads its words' prefix and then the entity's name in medium weight, in
      * the primary color; any other is `computeCausePhrase`'s.
      */
-    private fun causeLine(c: HaLogbook.Cause): TextView = label(12f, ctx.theme.secondaryTextColor, cut = true).apply {
+    private fun causeLine(c: HaLogbook.Cause): TextView = label(secondarySize, cut = true).apply {
         val key = when (c.type) {
             "automation" -> "ui.components.logbook.cause.by_automation"
             "script" -> "ui.components.logbook.cause.by_script"
             "state" -> "ui.components.logbook.cause.by_state_change"
             else -> null
         }
-        text = if (c.entityId != null) {
+        var nameColor = ctx.primaryInk
+        fun phrase(): CharSequence = if (c.entityId != null) {
             val prefix = key?.let { HaText.ui(it, "name" to "") }.orEmpty()
             android.text.SpannableStringBuilder(prefix).apply {
                 val at = length
                 append(c.name)
-                setSpan(android.text.style.ForegroundColorSpan(ctx.theme.primaryTextColor), at, length, 0)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 12f)), at, length, 0)
+                setSpan(android.text.style.ForegroundColorSpan(nameColor), at, length, 0)
+                setSpan(MdTypefaceSpan(ctx, PageFont.of(nameWeight), secondaryCss), at, length, 0)
             }
         } else {
             HaLogbook.causePhrase(c)
         }
+        text = phrase()
+        ctx.onColors(this) {
+            setTextColor(ctx.secondaryInk)
+            val next = ctx.primaryInk
+            if (c.entityId != null && next != nameColor) {
+                nameColor = next
+                text = phrase()
+            }
+        }
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        lineBox(ctx, this, 12f, 1.6f, cumulative = true)
+        lineBox(ctx, this, secondarySize, 1.6f, cumulative = true)
     }
 
     /**
@@ -306,46 +341,56 @@ internal class LogbookRows(
         val id = e.entityId
         val s = id?.let { ctx.store[it] }
         val missing = id != null && s == null && ctx.store.isMissing(id)
-        val row = LogbookRow(ctx.context, ctx.theme.fontScale).apply {
+        val row = LogbookRow(ctx.context, primaryCss, secondaryCss).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            minimumHeight = ctx.px(72f)
+            minimumHeight = kotlin.math.ceil(72f * AU_PER_CSS / GeckoSnap.perPx(ctx.dp)).toInt()
             isClickable = true
             VitroAccess.role(this, A11yRole.BUTTON)
             setGuardedClickListener { details.show(e, users()) }
         }
-        val time = label(12f, ctx.theme.secondaryTextColor).apply {
+        val timeWidth = ctx.span(0f, 72f)
+        val time = label(secondarySize).apply {
             text = LogbookCardView.timeText((e.whenSec * 1000).toLong())
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // Gecko aligns the whole run before it clips the overflowing end. Android aligns the shortened run.
+            val clipped = android.text.Layout.getDesiredWidth(text, paint) > timeWidth
+            val start = clipped != rtlByHand(this)
+            gravity = Gravity.CENTER_VERTICAL or if (start) Gravity.START else Gravity.END
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        lineBox(ctx, time, 12f, 1.6f, cumulative = true)
-        row.addView(time, LinearLayout.LayoutParams(ctx.px(72f), MATCH_PARENT))
+        lineBox(ctx, time, secondarySize, 1.6f, cumulative = true)
+        row.addView(time, LinearLayout.LayoutParams(timeWidth, MATCH_PARENT))
         row.centered = time
-        row.addView(timelineNode(e, s, missing, firstOfDay, lastOfDay), LinearLayout.LayoutParams(ctx.px(36f), MATCH_PARENT).apply {
-            marginStart = ctx.px(12f)
-            marginEnd = ctx.px(12f)
+        row.addView(timelineNode(e, s, missing, firstOfDay, lastOfDay), LinearLayout.LayoutParams(ctx.span(0f, 36f), MATCH_PARENT).apply {
+            marginStart = ctx.span(0f, 12f)
+            marginEnd = ctx.span(0f, 12f)
         })
         val said = valueOf(e)
         val value = said?.text.orEmpty()
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
-        val subject = display?.first ?: entityName(e).orEmpty()
+        val subject = HaLogbook.nameOf(e, display?.first, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig())) ?: entityName(e).orEmpty()
         val primary = LogbookValueText(ctx.context).apply {
-            sizeForTheme(14f)
-            setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            sizeForTheme(primarySize)
+            followName()
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             cssWrap()
+            val arrow = if (said?.isState == true && value.isNotEmpty()) PaddedSpan(ctx.px(2f), ctx.liveColor("disabled-color")) else null
+            if (arrow != null) ctx.onColors(this) {
+                setTextColor(ctx.primaryInk)
+                arrow.color = ctx.liveColor("disabled-color")
+                invalidate()
+            }
             text = android.text.SpannableStringBuilder().apply {
                 append(subject)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)), 0, length, 0)
+                setSpan(MdTypefaceSpan(ctx, PageFont.of(nameWeight), primaryCss), 0, length, 0)
                 if (value.isNotEmpty()) {
-                    if (said?.isState == true) {
+                    if (arrow != null) {
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.
                         val at = length
                         append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")
-                        setSpan(PaddedSpan(ctx.px(2f), ctx.theme.color("disabled-color")), at, length, 0)
+                        setSpan(arrow, at, length, 0)
                     } else {
                         append(' ')
                     }
@@ -353,18 +398,18 @@ internal class LogbookRows(
                 }
             }
         }
-        lineBox(ctx, primary, 14f, 1.6f, cumulative = true)
+        lineBox(ctx, primary, primarySize, 1.6f, cumulative = true)
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, ctx.px(8f), 0, ctx.px(8f))
             addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             display?.second?.takeIf { it.isNotEmpty() }?.let { c ->
-                addView(label(12f, ctx.theme.secondaryTextColor, cut = true).apply {
+                addView(label(secondarySize, cut = true).apply {
                     text = c
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    lineBox(ctx, this, 12f, 1.6f, cumulative = true)
+                    lineBox(ctx, this, secondarySize, 1.6f, cumulative = true)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
             }
             HaLogbook.rowCause(e, users()) { eid -> ctx.store[eid] }?.let { c ->
@@ -395,24 +440,36 @@ internal class LogbookRows(
         val eid = e.entityId
         // `createHistoricState`: the entity's state object as it was at the row (HA has one only while it has the entity).
         val historic = if (eid != null && e.state != null && !missing) (s ?: EntityState(eid, e.state, emptyMap())).copy(state = e.state) else null
-        val (icon, color) = when {
-            cat == "automation" -> (if (e.domain == "script" || eid?.startsWith("script.") == true) "mdi:script-text" else "mdi:robot") to
-                (ctx.theme.color("light-blue-color"))
-            historic != null -> MdiIcons.resolveIconName(e.icon, historic) to
-                (HaStateColor.of(ctx, historic) ?: ctx.theme.secondaryTextColor)
-            else -> (e.icon ?: domainIcon(e.domain ?: eid?.substringBefore('.') ?: "homeassistant")) to
-                (if (cat == "integration") ctx.theme.color("teal-color") else ctx.theme.secondaryTextColor)
+        // `renderLogbookGlyph` for an entity Home Assistant no longer has: a state-badge with nothing to draw. Only once it
+        // said so ([missing]); until then the row has its domain's icon.
+        val gone = missing && cat == "entity" && !e.state.isNullOrEmpty() && e.icon.isNullOrEmpty()
+        val icon = when {
+            gone -> "mdi:alert"
+            cat == "automation" -> if (e.domain == "script" || eid?.startsWith("script.") == true) "mdi:script-text" else "mdi:robot"
+            historic != null -> MdiIcons.resolveIconName(e.icon, historic)
+            else -> e.icon ?: domainIcon(e.domain ?: eid?.substringBefore('.') ?: "homeassistant")
         }
+        fun glyphColor() = when {
+            cat == "automation" -> ctx.liveColor("light-blue-color")
+            historic != null -> HaStateColor.of(ctx, historic) ?: ctx.secondaryInk
+            cat == "integration" -> ctx.liveColor("teal-color")
+            else -> ctx.secondaryInk
+        }
+        val color = glyphColor()
         val node = LogbookGlyphNode(ctx.context, color, ctx.theme.plainCardColor, ctx.theme.dividerColor,
-            ctx.theme.color("orange-color"),
+            ctx.liveColor("orange-color"),
             squircle = cat != "entity", unavailable = historic?.state == "unavailable", trimTop = firstOfDay, trimBottom = lastOfDay)
-        node.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        val glyph = MdiIconView(ctx.context).apply { setIcon(icon, if (gone) SpecialRows.MISSING_BADGE else color) }
+        ctx.onColors(node) {
+            val next = glyphColor()
+            node.recolor(next, ctx.liveColor("orange-color"))
+            if (!gone) glyph.tintColor = next
+        }
+        node.addView(glyph, FrameLayout.LayoutParams(ctx.span(0f, 24f), ctx.span(0f, 24f), Gravity.CENTER))
         return node
     }
 
     companion object {
-        /** `--ha-line-height-normal` at the logbook's 14 px: the line of a day header and of a row's value, in CSS px. */
-        const val DATE_LINE = 22.4f
         private val TRIGGER_DOMAINS = setOf("automation", "script")
     }
 }

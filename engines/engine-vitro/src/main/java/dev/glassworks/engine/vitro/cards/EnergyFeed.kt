@@ -19,11 +19,22 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
+
+/** The Energy card reads getComputedStyle(this) above ha-card. Keep its own :host rules over the stack. */
+internal fun CardSurface.energyHostColor(host: VitroCardContext, name: String, inherited: Int): Int {
+    val css = activeCardCss?.takeIf { ":host" in it } ?: return inherited
+    val vars = host.scope.colors?.current() ?: host.styleVars()
+    val value = ThemeResolver.parseCardMod(ThemeResolver.withoutHaCard(css), vars, host.theme).declarations[name]
+    return value?.let(CssColors::parse) ?: inherited
+}
 
 /**
  * A card's subscription to its energy collection, as HA's `EnergyCollectionController`: from [start] (the card is on a
@@ -101,7 +112,10 @@ internal class EnergyFeed(
  */
 abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config: CardConfig, parts: Set<EnergyPart> = emptySet()) : CardSurface(ctx), FollowsViewport {
     // A card that fails on its data mustn't keep the collection's other cards from theirs.
-    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts) { d -> guarded("energy") { receive(d, parts.filter { it in d.missing }) } }
+    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts, before = ::beforeSubscribe) { d -> guarded("energy") { receive(d, parts.filter { it in d.missing }) } }
+
+    /** Apply a card's defaults after reading saved choices, before the collection hands out data. */
+    protected open fun beforeSubscribe(collection: EnergyCollection) = Unit
 
     /** All the card shows is here, or what's missing is only beside it ([besides]). */
     internal abstract fun show(d: EnergyData)

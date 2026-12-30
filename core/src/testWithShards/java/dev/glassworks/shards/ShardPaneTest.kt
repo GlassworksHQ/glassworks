@@ -146,6 +146,67 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `a screen that went dark can come back to the screensaver`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var now = 60_000L
+        var card = false
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, { card }, { now })
+        display.idle(60_000)
+        assertTrue(display.showing)
+        // A card was in front as it went dark, and left in the dark, where nobody counts.
+        card = true
+        display.idle(61_000)
+        display.idle(0)
+        card = false
+        display.idle(24 * 60 * 60 * 1000L)
+        assertTrue("somebody walks up", display.showing)
+        display.idle(0)
+        assertFalse(display.showing)
+        now += 5_000
+        display.idle(65_000)
+        assertTrue("still due", display.showing)
+        display.dismiss()
+        display.idle(65_000)
+        assertFalse("a touch starts the delay again", display.showing)
+        display.idle(0)
+        display.idle(24 * 60 * 60 * 1000L)
+        assertTrue("dark right after it, and somebody walks up", display.showing)
+        p.stop()
+    }
+
+    @Test fun `someone who lights a locked screen finds the screensaver, though the window has no focus yet`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var focus = false
+        var due = true
+        var arriving = true
+        val covered = { dev.glassworks.PanelCover.covered(screenOn = true, windowFocus = dev.glassworks.PanelCover.focus(focus, due, arriving), panelLayer = false) }
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, covered, { 200_000L })
+        display.idle(130_000)
+        assertTrue("before the focus", display.showing)
+        focus = true
+        due = false
+        arriving = false
+        display.onPreDraw()
+        display.idle(131_000)
+        assertTrue("and after it", display.showing)
+        focus = false
+        display.onPreDraw()
+        assertFalse("a window in front of it", display.showing)
+        p.stop()
+    }
+
     @Test fun `the page rests only while the screensaver covers it and is awake before that goes`() {
         val root = android.widget.FrameLayout(app)
         val told = ArrayList<String>()
@@ -750,6 +811,92 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun intercomAnsweredAfterRemoteOffKeepsItsControlsUntilDismissal() {
+        val settings = dev.glassworks.KioskPrefs(app, sealer).apply { screenMode = "presence"; idleOffSec = 3 }
+        val policy = dev.glassworks.screen.ScreenPolicy(null, null, Application::class.java, { settings },
+            "test", "test:wake", dev.glassworks.frame.SleepMode.BACKLIGHT_OFF)
+        val layer = android.widget.FrameLayout(app)
+        val main = shadowOf(Looper.getMainLooper())
+        val overlays = ShardOverlays(policy.intercom::show)
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, overlays, ShardMicrophone(voice))
+        val shard = TestShard()
+        val p = pane(shard, id = "intercom", uses = listOf("microphone"), panel = panel)
+        policy.start(app)
+        try {
+            overlays.attach(layer, { false }, { policy.wake("shard") })
+            p.start()
+            policy.sleep("before ring")
+            assertTrue(policy.blackout)
+            assertTrue(shard.ctx.microphone.take())
+            val options = dev.glassworks.shard.OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true)
+            val ring = shard.ctx.overlays.show(View(app), options)
+            assertTrue(policy.screenOn)
+            policy.sleep("home assistant")
+            main.idleFor(java.time.Duration.ofSeconds(4))
+            assertTrue(policy.screenOn)
+            ring.update(View(app), options) // A remote answer updates the ringing card without a second wake.
+            main.idleFor(java.time.Duration.ofSeconds(4))
+            assertTrue(ring.isShowing && policy.screenOn)
+            ring.dismiss()
+            main.idleFor(java.time.Duration.ofSeconds(2))
+            assertTrue(policy.blackout)
+        } finally {
+            p.stop()
+            overlays.detach(layer)
+            policy.stop()
+        }
+    }
+
+    @Test fun intercomNeedsTheUrgentCardAndTheClaimFromTheSameStart() {
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val layer = android.widget.FrameLayout(app)
+        val main = shadowOf(Looper.getMainLooper())
+        var visible = false
+        val overlays = ShardOverlays { visible = it }.apply { attach(layer, { false }, {}) }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, overlays, ShardMicrophone(voice))
+        fun start(s: TestShard) = pane(s, id = "intercom", uses = listOf("microphone"), panel = panel).also { it.start() }
+        val urgent = dev.glassworks.shard.OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true)
+        val first = TestShard()
+        val before = start(first)
+        assertTrue(first.ctx.microphone.take())
+        assertFalse(visible)
+        val old = first.ctx.overlays.show(View(app), urgent)
+        assertTrue(visible)
+        old.update(View(app), dev.glassworks.shard.OverlayOptions(timeoutMs = 500))
+        assertFalse(visible)
+        old.update(View(app), urgent)
+        assertTrue(visible)
+        val next = TestShard()
+        val after = start(next)
+        val call = next.ctx.overlays.show(View(app), urgent)
+        assertFalse("old microphone, new card", visible)
+        before.stop()
+        assertTrue(next.ctx.microphone.take())
+        main.idle()
+        assertTrue("late stop cannot end the replacement", visible)
+        next.ctx.microphone.release()
+        main.idle()
+        assertFalse(visible)
+        assertTrue(next.ctx.microphone.take())
+        main.idle()
+        assertTrue(visible)
+        call.dismiss()
+        assertFalse(visible)
+        next.ctx.overlays.show(View(app), urgent)
+        assertTrue(visible)
+        after.stop()
+        main.idle()
+        assertFalse(visible)
+        overlays.detach(layer)
+    }
+
     @Test fun `a failed start releases both the overlay and the voice claim`() {
         var lent = false
         val voice = object : dev.glassworks.pane.VoiceMicrophone {
@@ -757,19 +904,22 @@ class ShardPaneTest {
             override fun resumeMicrophone() { lent = false }
         }
         val layer = android.widget.FrameLayout(app)
-        services.overlays.attach(layer, { false }, {})
+        var callVisible = false
+        val overlays = ShardOverlays { callVisible = it }.apply { attach(layer, { false }, {}) }
         val shard = object : TestShard() {
             override fun start(context: ShardContext) {
                 ctx = context
                 assertTrue(ctx.microphone.take())
                 assertTrue(lent)
-                ctx.overlays.showText("Call", "Door", dev.glassworks.shard.OverlayOptions(urgent = true))
+                ctx.overlays.show(View(app), dev.glassworks.shard.OverlayOptions(urgent = true))
+                assertTrue(callVisible)
                 assertEquals(1, layer.childCount)
                 error("failed")
             }
         }
-        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, ShardMicrophone(voice))
-        pane(shard, uses = listOf("microphone"), panel = panel).start()
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, overlays, ShardMicrophone(voice))
+        pane(shard, id = "intercom", uses = listOf("microphone"), panel = panel).start()
+        assertFalse(callVisible)
         assertFalse(lent)
         assertFalse(shard.ctx.microphone.take())
         assertEquals(0, layer.childCount)

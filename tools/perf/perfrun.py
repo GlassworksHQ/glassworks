@@ -98,8 +98,9 @@ class Device:
         out = self.sh("dumpsys activity recents")
         m = re.search(rf"realActivity=\{{?{re.escape(self.package)}/([\w.$]+)", out)
         if not m:
-            sys.exit(f"{self.package} has no task on the device to read its activity from: start the app, "
-                     f"or give --activity (.MainActivity on the S1, dev.glassworks.MainActivity on the generic app)")
+            sys.exit(f"Could not read the activity for {self.package} from recent tasks. Even if the app is open, "
+                     "give --activity dev.glassworks.MainActivity for the generic Android app "
+                     "or --activity .MainActivity for the S1.")
         return m.group(1)
 
     @property
@@ -307,14 +308,22 @@ def dexopt(dev, pkg=None):
             (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
 
 
+ODEX_ISAS = ("arm64", "arm", "x86_64", "x86")
+
+
 def odex_bytes(dev):
     """The app's compiled code's size: `base.odex` beside its APK (`oat/<isa>/`), as adb's shell reads it; None when it
-    can't. "Compiled" can say more than the code does: speed-profile compiles only what the profile names."""
+    can't. On Android 8.1 `oat/` is traverse-only (0711) for shell, so when the glob finds nothing, probe the explicit
+    ISA folders in one adb call. "Compiled" can say more than the code does: speed-profile compiles only what the
+    profile names."""
     apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
     if not apk:
         return None
-    sizes = [int(x) for x in dev.sh(f"stat -c %s {apk[0].rsplit('/', 1)[0]}/oat/*/base.odex 2>/dev/null").split()
-             if x.isdigit()]
+    base = apk[0].rsplit("/", 1)[0]
+    sizes = [int(x) for x in dev.sh(f"stat -c %s {base}/oat/*/base.odex 2>/dev/null").split() if x.isdigit()]
+    if not sizes:
+        paths = " ".join(f"{base}/oat/{isa}/base.odex" for isa in ODEX_ISAS)
+        sizes = [int(x) for x in dev.sh(f"stat -c %s {paths} 2>/dev/null").split() if x.isdigit()]
     return max(sizes) if sizes else None
 
 
@@ -397,7 +406,9 @@ def cmd_compile(dev, a):
     before, _ = dexopt(dev)
     if a.if_needed and d["compile"].get("compiled"):
         # profile.sh: an app compiled already (an update's, or this tool's last time) isn't compiled again.
-        print(f"the app is compiled already ({before[0]['status']}, {before[0]['reason']})", file=sys.stderr)
+        entry = (before or d["compile"].get("dexopt") or [{}])[0]
+        why = f", {entry['reason']}" if entry.get("reason") else ""
+        print(f"the app is compiled already ({entry.get('status') or 'unknown'}{why})", file=sys.stderr)
         return
     # With root, profman writes the baseline profile where the compile reads it; without, ProfileInstaller's
     # broadcast, as the frame agent's update does.
@@ -460,7 +471,14 @@ def cmd_device(dev, a):
     period, _ = dev.sf()
     size = re.search(r"(\d+)x(\d+)", dev.sh("wm size"))
     zones = dev.sh("for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type) $(cat $z/temp); done 2>/dev/null")
+    graphics = {}
+    if dev.engine == "vitro":
+        try:
+            graphics = S.graphics(dev.sh("dumpsys SurfaceFlinger | grep -E 'GLES:|EGL_'", timeout=5))
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            pass  # Optional. Keep neither the dump nor any of its layer names.
     write_json(os.path.join(a.out, "device.json"), {
+        **({"graphics": graphics} if graphics else {}),
         "frame": a.frame, "frame_name": a.name or a.frame,
         # From the frame's data (design/installer.json `touch`): without touch nobody scrolls it, so the runner sends
         # no swipes and the scroll isn't graded (rubric.json no_touch, rubric 2).
@@ -644,7 +662,12 @@ def cmd_sfcheck(dev, a):
     elif name is None:
         out["why"] = f"SurfaceFlinger lists no SurfaceView of {dev.package} this runner can read (sf_layers.py, the debugging helper, prints its lines)"
     elif not frames:
-        out["why"] = "the check page drew no new frames on the app's layer (is it on screen, and the fake Home Assistant reachable: adb reverse up, or the LAN with --ha-transport lan?)"
+        out["why"] = "the check page drew no new frames on the app's layer. Check that the app is on screen."
+        if urllib.parse.urlsplit(a.url).hostname == "127.0.0.1":
+            out["why"] += (" Over network adb the page can be unreachable even if adb reverse succeeded. "
+                           "On a trusted network, try --ha-transport lan to serve the fake Home Assistant over the LAN.")
+        else:
+            out["why"] += " Check that the panel can reach the fake Home Assistant on this computer's LAN address."
     elif full < SFCHECK_FULL_READS and frames * period < P.SF_ONE_READ_MS:
         out["why"] = (f"SurfaceFlinger's history never filled in {a.timeout:.0f} s ({frames} frames): the check page "
                       "didn't draw every frame (is it on screen?)")
@@ -784,8 +807,8 @@ def cmd_engine(dev, a):
     switch. The setting restarts the app (MainActivity: `--ez vitro` restarts it), so the runner waits --settle s."""
     now = engine_state(dev, a.timeout)
     if now is None:
-        print(f"{dev.package} doesn't say which engine draws its page (install an app built after Clarity's Vitro check)",
-              file=sys.stderr)
+        print(f"{dev.package} didn't say within {a.timeout:g} s which engine draws its page (one from before Clarity's Vitro "
+              "check never does)", file=sys.stderr)
         sys.exit(1)
     out = dict(now, was=now["vitro_setting"], changed=False)
     if a.want:
@@ -803,7 +826,9 @@ def cmd_engine(dev, a):
                 if C.now() > end:
                     out.update(got or {})
                     print(json.dumps(out))
-                    print(f"the kiosk didn't switch to {a.want} (it says {got and got['name']})", file=sys.stderr)
+                    says = (f"it says {got['name']}, Vitro setting {'on' if got['vitro_setting'] else 'off'}" if got
+                            else f"it gave no answer within {a.timeout:g} s")
+                    print(f"the kiosk didn't switch to {a.want} ({says})", file=sys.stderr)
                     sys.exit(2)
                 C.sleep(2)
     print(json.dumps(out))
@@ -1222,6 +1247,14 @@ def cmd_coldstart(dev, a):
            "between": [], "bad_page_lines": 0, "protocol_restart": ref, "memory": [], "error": None,
            "fallback": {}}
     page_lines = P.PageLines()
+    # Details have their own prefix and loss counter. Even an older runner ignores a partial tap trace.
+    tap_lines = P.PageLines("GWTAPS")
+    wait_lines = P.PageLines("GWWAIT")
+
+    def lost_lines(entry, nonce):
+        tap_lines.close(nonce)
+        return page_lines.close(nonce) + entry.get("lost_measure", 0)
+
     st = {"engine_at": None, "own_stop_at": 0.0, "current": None, "measure_mono": None, "sf_reads": None, "break_after": None,
           "opened": 0, "next_at": None, "gestures": [], "lmk_seen": [], "own_procs": {}}
     # The threads start once `res` and `st` exist: they write to both at once (#250's verifier).
@@ -1401,6 +1434,22 @@ def cmd_coldstart(dev, a):
             if pl and pl.get("nonce") == "" and pl.get("t") in ("done", "error"):
                 end_recovery(**({"error": pl.get("message")} if pl.get("t") == "error" else {}))
             return False
+        if cur and msg.startswith(("GWTAPS ", "GWTAPS+ ")):
+            detail = tap_lines.feed(msg)
+            if (detail and detail.get("nonce") == cur[1] and detail.get("t") == "by_tap"
+                    and isinstance(detail.get("by_tap"), list)):
+                entry_of(cur[0])["by_tap"] = detail["by_tap"]
+            return False
+        if ref and msg.startswith(("GWWAIT ", "GWWAIT+ ")):
+            # A heartbeat cannot satisfy or extend a deadline, even on the restart page.
+            pl = wait_lines.feed(msg)
+            if not pl or pl.get("t") != "vitro-wait":
+                return False
+            if cur and pl.get("nonce") == cur[1]:
+                S.attach_wait(pl, entry_of(cur[0]))
+            elif cur is None and not st["opened"] and pl.get("nonce") == "":
+                S.attach_wait(pl, res)
+            return False
         pl = page_lines.feed(msg)
         res["bad_page_lines"] = page_lines.bad
         if ref and pl and pl.get("nonce") == "" and (cur is None or pl.get("t") == "settle"):
@@ -1496,7 +1545,7 @@ def cmd_coldstart(dev, a):
         if lost:
             entry["content_gone"] = dict(gone, after_s=round(now0 - st["opened_at"], 1),
                                          after=st.get("last_line") or "usable")
-            entry["lost_lines"] = page_lines.close(cur[1])
+            entry["lost_lines"] = lost_lines(entry, cur[1])
             if slot in fallback:
                 entry["error"] = P.content_gone_why(gone)
             if st["sf_reads"]:
@@ -1565,6 +1614,14 @@ def cmd_coldstart(dev, a):
         elif t == "step":
             if pl.get("stage") == "scroll":
                 entry["swipes"].append(pl)   # it never scrolled, so no window to read
+            else:
+                # Keep the step even without its start. Only a graded view can make the run provisional.
+                entry["step"] = pl
+                entry["missing_measure"] = True
+                entry["lost_measure"] = entry.get("lost_measure", 0) + 1
+                if tier in tiers:
+                    page_lines.bad += 1
+                    res["bad_page_lines"] = page_lines.bad
         elif t in ("input-ready", "swipe-ready") and (t == "swipe-ready" or a.taps):
             cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
             if cmd and t == "swipe-ready":
@@ -1605,7 +1662,7 @@ def cmd_coldstart(dev, a):
                     entry["settle"] = pl["settle"]     # #410: HA done with its dialogs (detail, untimed)
             # Anything of this page's that didn't arrive whole is lost: a line cut into parts that
             # never all came, and a swipe answered with no scroll step back.
-            entry["lost_lines"] = page_lines.close(pl.get("nonce"))
+            entry["lost_lines"] = lost_lines(entry, pl.get("nonce"))
             entry["lost_scroll_steps"] = max(0, entry.get("swipes_asked", 0) - len(entry["swipes"]))
             res["bad_page_lines"] = page_lines.bad
             print(f"  {tier} {t}", file=sys.stderr)
@@ -1626,6 +1683,10 @@ def cmd_coldstart(dev, a):
         res["launch"], res["am_total_ms"] = "app-restart", None
         print("  Android ignored the force-stop (" + ("its log says the app is protected" if why == "logcat" else
               "the app kept its process") + "): restarting it with the app's own restart", file=sys.stderr)
+        send_restart()
+
+    def send_restart():
+        res["stop_mono"] = None  # Only the latest intent belongs to the restart being timed.
         st["app_restart_at"] = C.now()
         dev.sh(f"am start -n {dev.component} --ez restart true", timeout=60)
 
@@ -1674,6 +1735,11 @@ def cmd_coldstart(dev, a):
                 and C.now() - st["app_restart_at"] > APP_RESTART_WAIT_S:
             if drain():
                 break
+            if ref and res["proc_mono"] is None and not res.get("app_restart_retried"):
+                print("  No new process after the app's restart. Retrying that restart once.", file=sys.stderr)
+                res["app_restart_retried"] = True
+                send_restart()
+                continue
             if res["proc_mono"] is None:
                 res["error"] = (f"Android ignored the force-stop, and the app's own restart started no new process within "
                                 f"{APP_RESTART_WAIT_S:.0f} s: no cold start to time")
@@ -1690,7 +1756,7 @@ def cmd_coldstart(dev, a):
                 view = st["current"][0]
                 entry["timed_out_s"] = round(C.now() - st["opened_at"], 1)
                 entry["timed_out_after"] = late[0]      # the last thing it said (or "usable": never was)
-                entry["lost_lines"] = page_lines.close(st["current"][1])
+                entry["lost_lines"] = lost_lines(entry, st["current"][1])
                 res.setdefault("timed_out", []).append(view)
                 st["live"], st["current"], st["view_open"] = False, None, False   # its gestures stop (send checks the page)
                 if st["opened"] == len(slots):

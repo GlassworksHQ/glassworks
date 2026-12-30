@@ -3,6 +3,7 @@
 // credential, or a reload of a tab that was already sharing, this renders nothing, loads nothing and asks nothing of
 // the network. Whatever goes wrong in there stays in there.
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { frameSegment } from '../basePath';
 import { takeInvite } from './gatherEarly';
 import { takeSaved } from './gatherResume';
 
@@ -41,7 +42,7 @@ export function GatherInvite() {
       if (key === undefined) return false;
       takeSaved(); // a new link always asks again
       const to = gather();
-      if (to && /^[a-f0-9]{64}$/.test(key)) setInvite({ ...to, key, frame: location.pathname.split('/')[1] ?? '', resumed: false });
+      if (to && /^[a-f0-9]{64}$/.test(key)) setInvite({ ...to, key, frame: frameSegment(location.pathname), resumed: false });
       return true;
     };
     if (!opened()) {

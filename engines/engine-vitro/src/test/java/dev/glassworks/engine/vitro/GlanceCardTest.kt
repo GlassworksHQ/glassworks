@@ -646,14 +646,15 @@ class GlanceCardTest {
     }
 
     @Test
-    fun glanceChecksTheThemeInheritedFromItsStackAndSkipsHiddenIcons() {
+    fun glanceChecksItsOwnThemeNotItsStacksAndSkipsHiddenIcons() {
         val host = VitroView(activity, EntityStore(), android.graphics.Color.BLACK)
         host.setThemes(palette("oklch(0.7 0.1 150)").copy(defaultTheme = "default"))
-        fun route(show: Boolean) = host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""
-            {"cards":[{"type":"vertical-stack","theme":"palette","cards":[
-              {"type":"glance","color":"red","show_icon":$show,"entities":["switch.patio"]}
+        fun route(show: Boolean, stack: String = "default", own: String = "palette") = host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""
+            {"cards":[{"type":"vertical-stack","theme":"$stack","cards":[
+              {"type":"glance","theme":"$own","color":"red","show_icon":$show,"entities":["switch.patio"]}
             ]}]}
         """)))
+        assertNull("Home Assistant's stack has no theme", route(true, stack = "palette", own = "default"))
         assertEquals("glance", route(true)?.cardType)
         assertNull(route(false))
         host.setThemes(palette("color-mix(in srgb, blue 25%, red)").copy(defaultTheme = "default"))

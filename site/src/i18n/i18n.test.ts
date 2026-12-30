@@ -18,6 +18,8 @@ describe("addresses", () => {
     expect(linkIn("de", "/frames#compare")).toBe("/de/frames#compare");
     expect(linkIn("pt-BR", "/shards/photos")).toBe("/pt-BR/shards/photos");
     expect(linkIn("de", "/frames/lululemon-mirror-1.1")).toBe("/de/frames/lululemon-mirror-1.1");
+    expect(linkIn("de", "/buying-guide")).toBe("/de/buying-guide");
+    expect(linkIn("de", "/dashboards/rooms")).toBe("/de/dashboards/rooms");
     expect(linkIn("en", "/frames")).toBe("/frames");
     for (const only of ["/docs/vitro", "/blog", "/developers", "/frames/aqara-s1-plus/render.webp", "https://kiln.glassworks.dev", "#guide"]) {
       expect(linkIn("de", only)).toBe(only);
@@ -65,7 +67,7 @@ describe("the head's script", () => {
 });
 
 describe("text", () => {
-  it.each(OTHER_LANGS)("%s has every text, with English's arguments", (lang) => {
+  it.each(OTHER_LANGS)("%s has every text for translated pages, with English's arguments", (lang) => {
     expect(Object.keys(catalogs[lang]).sort()).toEqual(Object.keys(catalogs.en).sort());
     for (const [key, text] of Object.entries(catalogs[lang])) {
       expect(argumentsOf(text), key).toEqual(argumentsOf(catalogs.en[key]));

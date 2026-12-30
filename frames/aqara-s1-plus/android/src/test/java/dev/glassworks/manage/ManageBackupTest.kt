@@ -94,6 +94,8 @@ class ManageBackupTest {
         (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("section") + "/" + it.getString("key") } }
 
     @Test fun theFileHoldsTheSettingsAndNoSignInAddressOrRelay() {
+        val page = page().also { Mockup.page("backup", it) }
+        assertEquals("one white button", 1, page.split("pill sm primary").size - 1)
         val r = b.get(ManageBackup.DOWNLOAD)
         assertTrue(r.headers["content-disposition"]!!.startsWith("attachment;filename=glassworks-panel-backup-"))
         val file = r.text()
@@ -111,7 +113,11 @@ class ManageBackupTest {
     @Test fun anAddressThatCanHoldATokenStaysOutOfTheFile() {
         val plain = sound
         assertEquals(plain, settings(download())["screen/Sound"]!!.getString("value"))
-        for (secret in listOf("https://media.example.com/chime.wav?token=EXAMPLE", "https://EXAMPLE@media.example.com/chime.wav", " HTTPS://media.example.com/chime.wav#EXAMPLE")) {
+        for (secret in listOf(
+            "https://media.example.com/chime.wav?token=EXAMPLE", "https://EXAMPLE@media.example.com/chime.wav",
+            " HTTPS://media.example.com/chime.wav#EXAMPLE", "/local/chime.wav?authSig=EXAMPLE",
+            "homeassistant.local:8123/local/chime.wav#EXAMPLE", "//EXAMPLE@media.example.com/chime.wav",
+        )) {
             sound = secret
             val file = download()
             assertFalse(secret, "EXAMPLE" in file || settings(file)["screen/Sound"]!!.has("value"))
@@ -123,11 +129,20 @@ class ManageBackupTest {
         }
     }
 
+    @Test fun aRestoreRecognizesAnOmittedAddressEvenWhileItsDownloadHasFailed() {
+        sound = "https://media.example.com/chime.wav?authSig=EXAMPLE"
+        val file = download()
+        sound = "/local/chime.wav?authSig=EXAMPLE"
+        assertEquals(303, upload(file).status)
+        assertFalse("Type it again on its page." in page())
+        assertEquals(0, saves)
+    }
+
     @Test fun aRestoreShowsTheChangesAndMakesOnlyThePickedOnes() {
         val file = download()
         follow = false; idle = 60; level = 0.9f; dashboard = "Tablet"
         assertEquals(303, upload(file).status)
-        val html = page()
+        val html = page().also { Mockup.page("backup-review", it) }
         assertEquals("nothing changes before Restore", 0, saves)
         assertTrue("After 1 min → After 2 min" in html)
         assertTrue(box(html, "Screen › Turn off when idle")!!.second)
@@ -137,7 +152,7 @@ class ManageBackupTest {
         assertTrue(follow); assertEquals(120, idle)
         assertEquals("not picked", 0.9f, level, 0f)
         assertEquals("Tablet", dashboard)
-        val after = page()
+        val after = page().also { Mockup.page("backup-after", it) }
         assertTrue("2 settings restored." in after)
         assertTrue("8 settings are the same already." in after)
         assertFalse("every slot is filled", Regex("\\{[a-z]+\\}").containsMatchIn(after.substringAfter("<main")))
@@ -263,6 +278,23 @@ class ManageBackupTest {
         f.monoMs += ManageBackup.KEEP_MS + 1
         assertTrue(b.post(ManageBackup.RESTORE, late).headers["Location"]!!.endsWith("done=gone"))
         assertEquals(60, idle)
+    }
+
+    @Test fun anOldBackupContainingAssistLookIsIgnoredWithoutError() {
+        val file = JSONObject(download())
+        val arr = file.getJSONArray("settings")
+        arr.put(JSONObject().put("section", "appearance").put("key", "Assist").put("kind", "choice").put("value", "orb"))
+        arr.put(JSONObject().put("section", "appearance").put("key", "assist_look").put("kind", "text").put("value", "glow"))
+        idle = 300
+        val up = upload(file.toString())
+        assertEquals("upload with removed assist_look succeeds cleanly", 303, up.status)
+        val review = page()
+        assertTrue("review renders without error", "class=\"bkr\"" in review)
+        assertTrue("both are listed", "Assist" in review && "assist_look" in review)
+        assertEquals("both as settings this panel doesn't have", 2, review.split("have this setting now").size - 1)
+        val res = b.post(ManageBackup.RESTORE, form(review))
+        assertEquals(303, res.status)
+        assertEquals("valid settings in the same backup still restore", 120, idle)
     }
 
     /** The page as it starts, the review and what a restore did, as HTML to render. Skipped unless asked, as PanelManageMockups. */

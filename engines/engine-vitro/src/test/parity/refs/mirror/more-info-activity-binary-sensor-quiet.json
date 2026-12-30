@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "8f4262ba67673e3e1d330deccfbf64b8dc958b9f09b71c2f089a8351b92a21fd",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -278,7 +279,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "door",
     "original_icon": null
    }
   },

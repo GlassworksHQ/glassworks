@@ -23,7 +23,8 @@ in a run folder the report is written either way and a summary it refuses is rem
 earlier grade; a published folder (clarity.json) is left as it was, report and summary together, and it says so.
 From the raw files, it stops, writing nothing, unless they are refstart-1 to refstart-N, each the run its name says
 (its own "run"), with every graded run the report.json there names (reports since Clarity v1 do) and no fewer runs,
-and still hold the other raw files that report.json was built from (netcheck.json, transport.json, plan.json).
+and still hold the other raw files that report.json was built from (netcheck.json, transport.json, plan.json,
+testdash.jsonl). A run that testdash.jsonl says was left out needs no file.
 
   tools/perf/regrade.py <run-dir> [--allow-provisional] [--dry-run]
 
@@ -56,9 +57,12 @@ def regrade(run_dir):
                 bad.append(f"{f} says run {got}")
         if bad:
             sys.exit(f"{run_dir}: the raw files aren't the runs their names say ({'; '.join(bad)}). Nothing written.")
-        # A run folder holds refstart-1 to refstart-N (a failed run leaves its file too): a gap means some are gone.
+        # A run folder holds refstart-1 to refstart-N (a failed run leaves its file too): a gap means some are gone, but
+        # for a run that run.sh left out and wrote down, because the app didn't take the test dashboard before it (#1609).
         numbers = sorted(int(f[len("refstart-"):-len(".json")]) for f in refstarts)
-        if numbers != list(range(1, len(numbers) + 1)):
+        dashboard = R.test_dashboard(run_dir)
+        left_out = set((dashboard or {}).get("refused") or []) - set(numbers)
+        if sorted(left_out.union(numbers)) != list(range(1, len(numbers) + len(left_out) + 1)):
             sys.exit(f"{run_dir}: the raw files are runs {numbers}, not 1 to {len(numbers)}: some are missing. Nothing "
                      "written. Restore them, or move the raw files aside to grade it again from report.json alone.")
         stored_runs = (((old or {}).get("graded") or {}).get("reference") or {}).get("per_run") or []
@@ -75,8 +79,12 @@ def regrade(run_dir):
         # What the stored report took from other raw files must still be there: a rebuild without them would put
         # "not measured" in place of what was (the network's limit, the camera video's path, the runs attempted).
         lost = [f"{name} (report.json has {key})" for key, name in
-                (("test_network", "netcheck.json"), ("webrtc_transport", "transport.json"), ("ha_transport", "ha_transport.json"))
+                (("test_network", "netcheck.json"), ("webrtc_transport", "transport.json"), ("ha_transport", "ha_transport.json"),
+                 ("test_dashboard", "testdash.jsonl"))
                 if (old or {}).get(key) and not os.path.exists(os.path.join(run_dir, name))]
+        # testdash.jsonl is there, but not all of it: the new report would leave out what the stored one says.
+        if (old or {}).get("test_dashboard") and dashboard and dashboard != old["test_dashboard"]:
+            lost.append("some of testdash.jsonl (report.json has other runs in test_dashboard)")
         # Without plan.json the runs attempted are the files there: only fewer than the report counted is a loss.
         if ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(os.path.join(run_dir, "plan.json")):
             lost.append(f"plan.json (report.json has runs_attempted {old['runs_attempted']})")

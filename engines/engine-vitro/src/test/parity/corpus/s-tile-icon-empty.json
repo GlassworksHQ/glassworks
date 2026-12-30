@@ -13,7 +13,6 @@
  "expect": {
   "light.light_on_dimmed": "on"
  },
- "route": "frontend",
  "card": {
   "type": "tile",
   "entity": "light.light_on_dimmed",

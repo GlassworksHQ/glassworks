@@ -6,7 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Spanned
 import android.text.style.LineHeightSpan
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -24,7 +27,7 @@ class CssLineBoxSpan(
      * the device px nearest that exact place, as GeckoView snaps it, and not the rounded top plus the rounded split. NaN
      * keeps the rounded split.
      */
-    private val baselineAbove: Float = Float.NaN,
+    private var baselineAbove: Float = Float.NaN,
     /**
      * With [cumulative]: each line's baseline at the device px nearest its exact place, the line's top plus how far its
      * tallest box reaches above the baseline, unrounded, from an exact top of fraction [origin], as GeckoView snaps it
@@ -33,9 +36,50 @@ class CssLineBoxSpan(
      */
     private val snapsBaselines: Boolean = false,
 ) : LineHeightSpan {
-    /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
-    /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
-    class Run(var start: Int, var end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
+    /** An inline box. An image can learn its natural size and text can get a new face. */
+    open class Run(var start: Int, var end: Int, var above: Float, var below: Float, var topAligned: Float = 0f)
+
+    /** A replacement span follows the text through a direction mark, inserted line break or cut. */
+    internal class ImageRun(start: Int, val image: MdImageSpan, height: Float, top: Boolean) :
+        Run(start, start + 1, if (top) 0f else height, 0f, if (top) height else 0f)
+
+    /** A Markdown text run. Images, icons and list markers keep their own geometry. */
+    internal class TextRun(start: Int, end: Int, above: Float, below: Float, val normal: Boolean) :
+        Run(start, end, above, below)
+
+    internal var multilineOnly = false
+
+    /** The view and its inline faces have changed. Keep the spans and their text ranges in place. */
+    internal fun refresh(text: Spanned, paint: Paint, dp: Float) {
+        if (strut is TextRun) {
+            strut.refit(paint)
+            if (runs.isEmpty()) return
+            val faces = text.getSpans(0, text.length, MdTypefaceSpan::class.java).associateBy { text.getSpanStart(it) }
+            val runPaint = Paint(paint)
+            for (run in runs) {
+                if (run !is TextRun) continue
+                val span = faces[run.start] ?: continue
+                runPaint.cssTypeface = span.face
+                runPaint.textSize = span.size * dp
+                run.refit(runPaint)
+            }
+        } else {
+            val total = strut.above + strut.below
+            if (total == 0f) return
+            val fm = paint.fontMetrics
+            strut.above = above(-fm.ascent, fm.descent, total, dp)
+            strut.below = total - strut.above
+            if (!baselineAbove.isNaN()) baselineAbove = geckoAbove(-fm.ascent, fm.descent, paint.textSize, total)
+        }
+    }
+
+    private fun TextRun.refit(paint: Paint) {
+        val fm = paint.primaryMetrics()
+        val line = if (normal) normalLine(-fm.ascent, fm.descent, paint.textSize, paint.typeface) else null
+        val height = line?.get(0) ?: (above + below)
+        above = line?.get(1) ?: geckoAbove(-fm.ascent, fm.descent, paint.textSize, height, paint.typeface)
+        below = height - above
+    }
 
     // With [cumulative]: the lines laid out so far in this pass, and where they end, in whole px and unrounded (a layout
     // pass is the lines in order from the first, whose start is never past the last pass's last line's).
@@ -73,6 +117,7 @@ class CssLineBoxSpan(
     }
 
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
+        if (multilineOnly && start == 0 && end == text.length) return
         var above = strut.above
         var below = strut.below
         firstLine?.takeIf { start == 0 }?.let {
@@ -81,7 +126,10 @@ class CssLineBoxSpan(
         }
         var topAligned = 0f
         for (r in runs) {
-            if (r.end <= start || r.start >= end) continue
+            if (r is ImageRun && text is Spanned) {
+                val at = text.getSpanStart(r.image)
+                if (at < start || at >= end) continue
+            } else if (r.end <= start || r.start >= end) continue
             if (r.topAligned > 0f) { topAligned = max(topAligned, r.topAligned); continue }
             above = max(above, r.above)
             below = max(below, r.below)
@@ -153,7 +201,7 @@ class CssLineBoxSpan(
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
         fun normalLine(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): FloatArray {
-            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
+            val face = resolveFace(ascent, descent, sizePx, typeface)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -190,7 +238,7 @@ class CssLineBoxSpan(
          */
         fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): IntArray {
             // The face's own metrics when it's a registered one ([registerWebFace]), not a face that shares its ascent.
-            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
+            val face = resolveFace(ascent, descent, sizePx, typeface)
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
@@ -225,6 +273,40 @@ class CssLineBoxSpan(
 
         /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
         private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
+
+        /**
+         * Resolves the face for [typeface] at [ascent]/[descent]/[sizePx]: web fonts by exact typeface, built-in
+         * generic faces ([DROID_SANS_MONO], [NOTO_SERIF]) only when the paint's hhea ascent and descent still fit their
+         * Android 10 `1900/500` metrics (another system monospace/serif font falls back to its own hhea rather than
+         * borrowing Droid Sans Mono's or Roboto's OS/2 typo line), else [geckoFace].
+         */
+        private fun resolveFace(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface?): GeckoFace? {
+            if (typeface != null) {
+                byTypeface[typeface]?.let { return it }
+                builtInFaces[typeface]?.let { face ->
+                    if (sizePx <= 0f) return null
+                    val up = ascent / sizePx
+                    val down = descent / sizePx
+                    return if (kotlin.math.abs(up - face.hheaAscent) < 0.003f && kotlin.math.abs(down - face.hheaDescent) < 0.003f) face else null
+                }
+            }
+            return geckoFace(ascent, descent, sizePx)
+        }
+
+        // Android 10's DroidSansMono.ttf (Typeface.MONOSPACE) and NotoSerif-Regular.ttf (Typeface.SERIF) share
+        // Roboto's hhea (1900/-500/0) but have different OS/2 typo lines: without per-typeface registration, geckoFace
+        // mistakes them for Roboto (1.31885 em) and makes monospace normal-line boxes 2 px too tall (#3994).
+        private val DROID_SANS_MONO = GeckoFace(1900f / 2048f, 1567f / 2048f, 492f / 2048f, 2191f / 2048f, useTypo = false, hheaDescent = 500f / 2048f)
+        private val NOTO_SERIF = GeckoFace(1900f / 2048f, 2189f / 2048f, 600f / 2048f, 2789f / 2048f, useTypo = false, hheaDescent = 500f / 2048f)
+
+        private val builtInFaces = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>()).apply {
+            put(Typeface.MONOSPACE, DROID_SANS_MONO)
+            put(Typeface.SERIF, NOTO_SERIF)
+        }
+
+        internal fun registerBuiltInFace(typeface: Typeface, monospace: Boolean) {
+            builtInFaces[typeface] = if (monospace) DROID_SANS_MONO else NOTO_SERIF
+        }
 
         // Two versions can have identical ascenders and descenders but different line gaps.
         // Weak keys also release discarded candidates and styles after a dashboard reset.

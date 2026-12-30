@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -45,6 +46,7 @@ internal class HaSwitchView(
     private val full: Boolean = false,
     /** `hui-entities-toggle`'s, in a card's header: as large as a row's, and not a theme's to size. */
     header: Boolean = false,
+    private val snappedTrack: Boolean = false,
 ) : View(ctx.context) {
     private val sized = !full && !header
 
@@ -68,10 +70,12 @@ internal class HaSwitchView(
      * The track's 1 css px border, which Gecko floors to whole device px (1 at 1.5): a crisp 1 px ring, not the 1.5 px
      * one that blends into the next row (device run, d-masonry-home: web 158 and 187 solid, Vitro 158 and half of 159).
      * Painted as a filled ring: a stroke of 1 px is a hairline to Skia, which leaves a tenth of it in the next row.
+     *
+     * Its width is `--wa-form-control-border-width`, which is `--wa-border-width-s`: 0 in visionOS, where a switch has no border.
      */
-    private val borderPx = kotlin.math.floor(ctx.dp).coerceAtLeast(1f)
+    private val borderPx = (ctx.cssVarSize("wa-form-control-border-width") ?: ctx.cssVarSize("wa-border-width-s") ?: 1f)
+        .let { css -> if (css <= 0f) 0f else floor(css * ctx.dp).coerceAtLeast(1f) }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val ring = android.graphics.Path()
     private val innerRect = RectF()
     private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
@@ -100,6 +104,10 @@ internal class HaSwitchView(
         // A switch is always a control: focusable from the start, so one built disabled (an unavailable entity) still
         // takes keyboard focus once it's enabled, when no layout pass runs VitroAccess's defaults again.
         isFocusable = true
+        ctx.onColors(this) {
+            colorsCache = null
+            invalidate()
+        }
     }
 
     /** ha-switch disabled (an unavailable entity): the control at `--ha-switch-disabled-opacity`, 0.3. */
@@ -157,7 +165,8 @@ internal class HaSwitchView(
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val h = minOf(height, ctx.px(heightCss)).toFloat()
+        // A full switch has no oversized thumb. Its row may have snapped the two edges independently.
+        val h = if (snappedTrack) height.toFloat() else minOf(height, ctx.px(heightCss)).toFloat()
         val trackTop = floor((height - h) / 2f)
         val p = progress
         val c = colors()
@@ -169,19 +178,16 @@ internal class HaSwitchView(
         val radius = h / 2f
         canvas.drawRoundRect(rect, radius, radius, fill)
         innerRect.set(borderPx, trackTop + borderPx, w - borderPx, trackTop + h - borderPx)
-        // Android 10 on: Skia draws the ring analytically. An even-odd path is rasterized into a mask on the RenderThread
-        // instead, and one made again at every draw is a new path to its mask cache each time.
-        if (h <= 2f * borderPx) {
+        // Android 10 and later draw the ring analytically. Older panels can reuse a path mask.
+        if (borderPx == 0f) {
+            // The theme has none.
+        } else if (h <= 2f * borderPx) {
             // Nothing but its border.
             canvas.drawRoundRect(rect, radius, radius, stroke)
         } else if (Platform.hasDoubleRoundRect) {
             Api29.ring(canvas, rect, radius, innerRect, radius - borderPx, stroke)
         } else {
-            ring.rewind()
-            ring.fillType = android.graphics.Path.FillType.EVEN_ODD
-            ring.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
-            ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
-            canvas.drawPath(ring, stroke)
+            SwitchRings.draw(canvas, rect, radius, innerRect, radius - borderPx, stroke)
         }
         val thumbR = ctx.dp * thumbCss / 2f
         val room = (h - 2f * thumbR) / 2f
@@ -230,7 +236,7 @@ internal class HaSwitchView(
         canvas.drawCircle(cx, cy, thumbR, thumb)
         // The thumb's own 1 px border, over its edge: the thumb's color unless a theme sets one of the two.
         val thumbBorder = HaMotion.lerpColor(c.offThumbBorder, c.onThumbBorder, p)
-        if (thumbBorder != thumb.color) {
+        if (thumbBorder != thumb.color && borderPx > 0f) {
             thumbRing.color = thumbBorder
             thumbRing.strokeWidth = borderPx
             canvas.drawCircle(cx, cy, thumbR - borderPx / 2f, thumbRing)
@@ -260,10 +266,45 @@ internal class HaSwitchView(
     private fun castShadows(): List<Cast> {
         val r = thumbCss / 2f
         val css = ctx.cssVar(SHADOW)
-        val own = css?.takeUnless { "var(" in it }?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor) }
-        if (own == null && css != null && "var(" !in css) UnreadCss.note(SHADOW, css)
+        val own = css?.takeUnless(CssVarCalls::contains)?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor, em = Float.NaN) }
+        if (own == null && css != null && !CssVarCalls.contains(css)) UnreadCss.note(SHADOW, css)
         if (own != null) return own.asReversed().map { Cast(it.dx, it.dy, (r + it.spread).coerceAtLeast(0f), it.blur / 2f, it.color, Color.alpha(it.color) / 255f, ctx.dp) }
         return (if (ctx.theme.dark) SHADOW_DARK else SHADOW_LIGHT).map { (blur, alpha) -> Cast(0f, 1f, r, blur / 2f, Color.BLACK, alpha, ctx.dp) }
+    }
+
+    /**
+     * HWUI's OpenGL path cache keys the mask by generation ID. Rewinding the ring for each row loses that
+     * identity. Keep a few complete geometries on the UI thread, and apply the current color at draw time.
+     */
+    private object SwitchRings {
+        private class Ring(outer: RectF, val radius: Float, inner: RectF, val innerRadius: Float) {
+            val bounds = RectF(outer)
+            val inset = RectF(inner)
+            private val path = Path().apply {
+                fillType = Path.FillType.EVEN_ODD
+                addRoundRect(outer, radius, radius, Path.Direction.CW)
+                addRoundRect(inner, innerRadius, innerRadius, Path.Direction.CW)
+            }
+
+            fun draw(canvas: Canvas, paint: Paint) = canvas.drawPath(path, paint)
+        }
+
+        // Room for the row, header and full switch in two themes, plus two custom sizes.
+        private val rings = arrayOfNulls<Ring>(8)
+        private var next = 0
+
+        fun draw(canvas: Canvas, outer: RectF, radius: Float, inner: RectF, innerRadius: Float, paint: Paint) {
+            for (ring in rings) {
+                if (ring == null) break
+                if (ring.radius == radius && ring.innerRadius == innerRadius && ring.bounds == outer && ring.inset == inner) {
+                    return ring.draw(canvas, paint)
+                }
+            }
+            val ring = Ring(outer, radius, inner, innerRadius)
+            rings[next] = ring
+            next = (next + 1) % rings.size
+            ring.draw(canvas, paint)
+        }
     }
 
     private object Api29 {
@@ -280,11 +321,12 @@ internal class HaSwitchView(
     private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
     private var colorsCache: Colors? = null
 
-    /** The colors for the card's theme, read once per theme. */
+    /** Resolve once per theme or template answer, never on each frame of a slide. */
     private fun colors(): Colors {
         val theme = ctx.theme
         colorsCache?.takeIf { colorsFor === theme }?.let { return it }
-        fun pick(switchVar: String, token: String): Int = ctx.cssVarColor(switchVar) ?: theme.color(token)
+        fun pick(switchVar: String, token: String): Int =
+            ctx.componentInk(switchVar) ?: ctx.colorOverride(token) ?: theme.color(token)
         return Colors(
             offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting"),
             offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal"),
@@ -408,6 +450,7 @@ internal class SwitchTouchTarget {
 
 /** Whether ([x], [y]) in the parent's coordinates is in the switch's touch target ([SwitchTouchTarget]). */
 internal fun HaSwitchView.inTarget(x: Float, y: Float): Boolean {
+    if (width <= 0 || height <= 0) return false
     val min = SwitchTouchTarget.MIN_TOUCH_DP * resources.displayMetrics.density
     val halfW = maxOf(width.toFloat(), min) / 2f
     val halfH = maxOf(height.toFloat(), min) / 2f

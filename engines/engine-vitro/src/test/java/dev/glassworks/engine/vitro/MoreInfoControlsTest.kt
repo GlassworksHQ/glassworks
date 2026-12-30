@@ -104,21 +104,25 @@ class MoreInfoControlsTest {
     }
 
     @Test
+    fun alarmCodeFormatMustBeNonemptyEvenWhenArmingRequiresACode() {
+        fun alarm(format: String) = EntityState(
+            "alarm_control_panel.home", "disarmed", mapOf("code_format" to format, "code_arm_required" to true),
+        )
+        for (mode in listOf("armed_home", "disarmed")) {
+            assertEquals(false, AlarmModes.needsCode(alarm(""), mode))
+            assertEquals(true, AlarmModes.needsCode(alarm("number"), mode))
+        }
+    }
+
+    @Test
     fun coverPillFillsFromTheTopAsItCloses() {
-        assertEquals(90f, VerticalCoverSliderView.fillBottom(70, 300f), 0.001f) // 70 % open fills the top 30 %
-        assertEquals(300f, VerticalCoverSliderView.fillBottom(0, 300f), 0.001f)
-        assertEquals(0f, VerticalCoverSliderView.fillBottom(100, 300f), 0.001f)
+        assertEquals(115.55f, VerticalCoverSliderView.fillBottom(70f, 300f, 1f), 0.001f)
+        assertEquals(300f, VerticalCoverSliderView.fillBottom(0f, 300f, 1f), 0.001f)
+        assertEquals(36.5f, VerticalCoverSliderView.fillBottom(100f, 300f, 1f), 0.001f)
         assertEquals(100, VerticalCoverSliderView.positionAt(0f, 300f))
         assertEquals(0, VerticalCoverSliderView.positionAt(300f, 300f))
         assertEquals(70, VerticalCoverSliderView.positionAt(90f, 300f))
         assertEquals(0, VerticalCoverSliderView.positionAt(500f, 300f))
-    }
-
-    @Test
-    fun coverHeaderReadsLikeHomeAssistant() {
-        assertEquals("Closed", VerticalCoverSliderView.stateText(0))
-        assertEquals("Open · 70%", VerticalCoverSliderView.stateText(70))
-        assertEquals("Open", VerticalCoverSliderView.stateText(100))
     }
 
     @Test

@@ -10,11 +10,12 @@
 // line's default ABI (`device.apk.abi`) before Kiln can read the device; once it can, a device that runs another of the
 // frame's ABIs (frame.json `abis`) gets that build from the same release, before anything is written (issue 700).
 import type { PanelShell } from '@glassworks/adb';
-import { apkPackage } from '@glassworks/app-adb';
-import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates } from '@glassworks/kiln-core';
+import { apkPackage, limitReads } from '@glassworks/app-adb';
+import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
+import { appFailure, InstallMeasurement, UsbDisconnectedError, usbFailure, type UsbInstallStage } from '../report/installs';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -37,7 +38,7 @@ export interface PickedApk { name: string; size: number; sha256: string; package
 /** What WebUSB says about a device that has no adb yet. */
 export interface UsbFacts { vendorId: number; productName?: string }
 
-export type UsbResult = { flow: 'install'; installed: UsbInstalled } | { flow: 'undo'; removed: UsbApp[] };
+export type UsbResult = { flow: 'install'; installed: UsbInstalled } | { flow: 'undo'; removed: UsbApp[]; restored?: string[]; left?: UsbUndoLeft[] };
 
 export interface UsbState {
   screen: UsbScreen;
@@ -69,6 +70,8 @@ export interface UsbState {
   /** each grant, read back from the device, once the recipe has them */
   granted?: { grants: UsbGrant[]; silentUpdates: UsbSilentUpdates };
   result?: UsbResult;
+  /** a command that changes the device has had no answer for a while: it may ask something, or the cable may be out */
+  slow?: boolean;
   error?: string;
   /** the device has a frame of its own: the error screen sends the person to its page */
   own?: OwnFrame;
@@ -105,6 +108,8 @@ export interface UsbDeps {
   progress?: DeviceProgress;
   /** How long one read over adb may stay silent (USB_READ_MS) */
   readMs?: number;
+  /** How long a command that changes the device goes without an answer before the page says so (app-adb SLOW_MS) */
+  slowMs?: number;
 }
 
 /** Whether the page is on and where its APK comes from (release/apk.ts `apkMode`). */
@@ -124,6 +129,7 @@ export class UsbSession {
    */
   private device?: Device;
   private picks = 0;
+  private activeStats?: InstallMeasurement;
   /** With the APK from the release: the ABI of the one `apk` holds, and the release it came from. */
   private releaseAbi?: string;
   private listed?: ListedRelease;
@@ -243,7 +249,10 @@ export class UsbSession {
   setFlow(flow: Flow) { this.set({ flow }); }
 
   /** Lets go of the device's USB link (a new session replaces this one, or the run ended). */
-  close() { this.release(); }
+  close() {
+    this.activeStats?.abandonCurrent('leftFlow');
+    this.release();
+  }
 
   private release() {
     const d = this.device;
@@ -286,30 +295,47 @@ export class UsbSession {
     await (this.state.flow === 'undo' ? this.undo() : this.install());
   }
 
+  private async checkedDevice(): Promise<Device> {
+    const device = this.device;
+    if (!device) throw new UsbDisconnectedError(t('usb.error.noPanel'));
+    const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
+    if (device !== this.device) throw new UsbDisconnectedError(t('usb.error.disconnected'));
+    if (wrong) {
+      const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
+      throw new OwnFrameRefused(
+        { frame: wrong.id, name: wrong.name, route, hardware: '' },
+        /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
+      );
+    }
+    return device;
+  }
+
   private async install(): Promise<void> {
-    await this.work(async () => {
-      const device = this.device;
-      if (!device) throw new Error(t('usb.error.noPanel'));
-      const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
-      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
-      if (wrong) {
-        const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
-        throw new OwnFrameRefused(
-          { frame: wrong.id, name: wrong.name, route, hardware: '' },
-          /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
-        );
-      }
-      if (this.d.release) await this.releaseFor(device);
+    await this.work(async (stats, setStage) => {
+      setStage('check');
+      const device = await this.checkedDevice();
+      if (stats.active && !stats.hasVersion) await stats.readUsbVersion(device);
+      if (this.d.release) await this.releaseFor(device, () => { setStage('download'); });
       const apk = this.apk;
-      if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
-      const plan = await this.d.frame.plan(device, apk);
-      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+      if (!apk || device !== this.device) throw new UsbDisconnectedError(t('usb.error.interrupted'));
+      setStage('plan');
+      const shell = this.limited(device);
+      const plan = await this.d.frame.plan(shell, apk);
+      if (device !== this.device) throw new UsbDisconnectedError(t('usb.error.disconnected'));
+      stats.usbDevice(plan.device);
       this.set({ plan, identified: plan.identified });
-      const installed = await this.d.frame.install(device, {
+      setStage('install');
+      this.d.progress?.set({ at: 'written' }); // from here on: the checks before it wrote nothing
+      const installed = await this.d.frame.install(shell, {
         apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
         ...(this.d.handOver ? { handoff: false } : {}),
-        onPhase: (p) => this.set({ phases: [...this.state.phases, p], ...(p.step === 'granted' ? { granted: { grants: p.grants, silentUpdates: p.silentUpdates } } : {}) }),
+        onPhase: (p) => {
+          const next = [...this.state.phases, p];
+          const at = appFailure(next);
+          stats.progress(at.phase, at.last);
+          this.set({ phases: next, ...(p.step === 'granted' ? { granted: { grants: p.grants, silentUpdates: p.silentUpdates } } : {}) });
+        },
       });
       return { flow: 'install', installed };
     });
@@ -319,7 +345,7 @@ export class UsbSession {
    * With the APK from the release: the build for the ABIs this device runs (`ro.product.cpu.abilist`, preferred
    * first), from the release the first screen downloaded from, when it isn't that ABI. Reads only, each read bounded.
    */
-  private async releaseFor(p: Device): Promise<void> {
+  private async releaseFor(p: Device, onDownload?: () => void): Promise<void> {
     const abis = (await within(p, 'getprop ro.product.cpu.abilist', this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out.split(',').map((a) => a.trim()).filter(Boolean);
     const ships = FRAMES.find((x) => x.id === this.d.frame.id)?.abis ?? [];
     const abi = apkAbi(abis, ships);
@@ -328,6 +354,7 @@ export class UsbSession {
       return; // the recipe reads the device itself, and says what it can't take
     }
     if (abi === this.releaseAbi && this.apk) return;
+    onDownload?.();
     this.log(`${cap(this.d.frame.the)} runs ${abis.join(', ')}: the release's ${abi} build`);
     const got = await releaseApk({ line: this.d.frame.apk.line, abi, ...(this.listed ? { from: this.listed } : {}) }, this.d.release!, (release) => this.set({ release }), { requireDigest: true }).catch((e: unknown) => {
       if (!(e instanceof NoRelease)) throw e;
@@ -343,16 +370,37 @@ export class UsbSession {
     this.releaseAbi = abi;
   }
 
-  private async undo(): Promise<void> {
-    await this.work(async () => ({ flow: 'undo', removed: (await this.d.frame.undo(this.device!, { onStep: this.log, sleep: this.d.sleep })).removed }));
+  /** The device for one run: its reads can't wait for ever, and a write that takes long says so on screen. */
+  private limited(p: Device): PanelShell {
+    return limitReads(p, { readMs: this.d.readMs ?? USB_READ_MS, slowMs: this.d.slowMs, onSlow: (slow) => { if (this.device === p) this.set({ slow }); } });
   }
 
-  private async work(run: () => Promise<UsbResult>): Promise<void> {
+  private async undo(): Promise<void> {
+    await this.work(async () => {
+      const device = await this.checkedDevice();
+      this.d.progress?.set({ at: 'written' });
+      const { removed, restored, left } = await this.d.frame.undo(this.limited(device), { onStep: this.log, sleep: this.d.sleep });
+      return { flow: 'undo', removed, ...(restored && restored.length > 0 ? { restored } : {}), ...(left && left.length > 0 ? { left } : {}) };
+    });
+  }
+
+  private async work(
+    run: (stats: InstallMeasurement, setStage: (stage: UsbInstallStage) => void) => Promise<UsbResult>,
+  ): Promise<void> {
     if (this.state.screen === 'working') return;
-    this.set({ screen: 'working', phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
-    this.d.progress?.set({ at: 'written' });
+    const stats = new InstallMeasurement();
+    let stage: UsbInstallStage = 'check';
+    if (this.state.flow === 'install') {
+      stats.begin(this.frame.id, false, 'connect', 'connected');
+      this.activeStats = stats;
+    }
+    this.set({ screen: 'working', slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     try {
-      const result = await run();
+      const result = await run(stats, (next) => {
+        stage = next;
+        stats.progress(next === 'download' ? 'download' : next === 'install' ? 'app' : 'connect', 'connected');
+      });
+      if (result.flow === 'install') stats.success();
       this.d.progress?.set(undefined);
       if (result.flow === 'install' && this.d.handOver && this.device) {
         // the standard flow has the device from here; this page, opened again, starts from its first screen
@@ -365,6 +413,11 @@ export class UsbSession {
       this.release();
       this.set({ screen: 'done', changed: undefined, result });
     } catch (e) {
+      if (stats.active && !stats.hasVersion && this.device && !(e instanceof OwnFrameRefused)) {
+        await stats.readUsbVersion(this.device);
+      }
+      const { phase, code, last } = usbFailure(stage, this.state.phases, e, this.state.release?.state === 'none');
+      stats.fail(phase, code, last);
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;
@@ -379,6 +432,8 @@ export class UsbSession {
       this.log('Stopped');
       this.log('', (e as Error).message);
       this.set({ screen: 'error', error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
+    } finally {
+      if (this.activeStats === stats) this.activeStats = undefined;
     }
   }
 }

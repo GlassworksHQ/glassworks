@@ -17,15 +17,15 @@
       "de": "del Mirror",
       "a": "al Mirror"
     },
-    "photoAlt": "lululemon Studio Mirror 1.1 con Glassworks en su pantalla vertical de 1080×1920.",
+    "photoAlt": "Primer plano de la placa del lululemon Studio Mirror 1.1 con el conector A53_UART de 1,8 V junto a M4_UART, con GND, RX, TX y el pad cuadrado de 1,8 V sin usar etiquetados.",
     "asks": {
       "fastboot": {
         "title": "Elige el dispositivo USB del Mirror",
-        "body": "Elige primero USB download gadget (Fastboot) para cargar el asistente de Kiln en la RAM y luego Mirror v1.1 (ADB) cuando termine de arrancar (~50 segundos)."
+        "body": "Primero elige USB download gadget para iniciar el asistente temporal de Kiln en memoria y después elige Mirror v1.1 cuando termine de arrancar (~50 segundos)."
       },
       "adb": {
-        "title": "Último clic",
-        "body": "El Mirror está iniciando Glassworks con su imagen de arranque modificada. Espera a que termine la animación de arranque de Glassworks y haz clic para conectarte."
+        "title": "Un último clic y ya estamos dentro",
+        "body": "Tu espejo está iniciando el software nuevo. Espera a que termine la pantalla de inicio de Glassworks y luego haz clic para conectar."
       },
       "connect": {
         "title": "Conéctate a tu Mirror",
@@ -36,32 +36,32 @@
       "total": "unos 10 minutos"
     },
     "recoveryNote": {
-      "title": "SOLO UART DE 1,8 V: nunca uses 3,3 V ni 5 V",
+      "title": "Usa solo UART de 1,8 V — nunca 3,3 V ni 5 V",
       "body": "El conector A53_UART de la placa NXP i.MX8M Mini usa estrictamente lógica de 1,8 V. Conecta TX, RX y GND con un adaptador USB-TTL de 1,8 V, además de un cable de datos USB a este ordenador."
     },
     "recoverySteps": [
       "**Abre la tapa trasera** y conecta un **adaptador USB-TTL de 1,8 V** (115200 8N1) a `A53_UART` (TX, RX, GND).",
       "**Conecta el cable de datos USB** del puerto USB del Mirror a este ordenador.",
-      "**Haz clic en Conectar abajo** y elige tu puerto serie USB-TTL.",
+      "**Haz clic en Conectar** y elige tu puerto serie USB-TTL.",
       "**Enciende el Mirror**: Kiln envía Intro para interrumpir el arranque automático y capturar `u-boot=>`. (Si pasa de U-Boot, apágalo y enciéndelo otra vez, o captura `u-boot=>` en un terminal y ciérralo antes de hacer clic en Conectar.)"
     ],
     "drivers": {
-      "win": "En Windows, asigna una vez WinUSB con Zadig a la interfaz «USB download gadget» cuando Fastboot se conecte. ADB usa el controlador WinUSB estándar de Android.",
-      "linux": "En Linux, asegúrate de que tu usuario esté en los grupos dialout/plugdev y añade reglas udev para NXP Fastboot y Mirror ADB."
+      "win": "Si USB download gadget no aparece o no se deja abrir al conectar Fastboot, usa Zadig para darle el controlador WinUSB una sola vez. ADB usa el controlador WinUSB estándar de Android.",
+      "linux": "Si tu espejo no aparece o no se deja abrir, comprueba que tu usuario está en los grupos dialout y plugdev y añade reglas udev para NXP Fastboot y Mirror ADB."
     },
     "undo": {
       "factory": {
         "title": "Restaurar el arranque original del Mirror",
-        "detail": "Restaura tu boot_b guardado y borra el entorno de U-Boot de 4 KiB en 0x400000 para que el U-Boot original vuelva a arrancar boot_a intacto. (Para recuperar los userdata de fábrica de antes de la instalación, restaura tu copia completa de la eMMC con ums 0 mmc 2.)",
-        "restored": "Tu Mirror se está reiniciando en el Mirror OS original mediante boot_a intacto."
+        "detail": "Elimina Glassworks y todos sus ajustes, borra el almacenamiento de apps del Mirror con todo lo que contiene y vuelve a poner el software de arranque de tu copia de seguridad. Después, las apps propias del Mirror empiezan de cero, sin tu Wi-Fi. Cada vez que deshaces, el almacenamiento se borra de nuevo.",
+        "restored": "Tu Mirror se está reiniciando en su propio sistema. Se borró su almacenamiento de apps, así que sus apps empiezan de cero. Si no se reinicia, desenchúfalo y vuelve a enchufarlo."
       },
       "keep": {
-        "title": "Reactivar las apps del Mirror y restaurar el arranque",
-        "detail": "Reactiva las 8 apps originales del Mirror, elimina Glassworks, restaura boot_b y borra el entorno de U-Boot de 4 KiB en 0x400000.",
-        "restored": "Tu Mirror se está reiniciando en el Mirror OS original con sus apps originales activadas."
+        "title": "Restaurar el arranque original del Mirror",
+        "detail": "Elimina Glassworks y todos sus ajustes, borra el almacenamiento de apps del Mirror con todo lo que contiene y vuelve a poner el software de arranque de tu copia de seguridad. Después, las apps propias del Mirror empiezan de cero, sin tu Wi-Fi. Cada vez que deshaces, el almacenamiento se borra de nuevo.",
+        "restored": "Tu Mirror se está reiniciando en su propio sistema. Se borró su almacenamiento de apps, así que sus apps empiezan de cero. Si no se reinicia, desenchúfalo y vuelve a enchufarlo."
       },
       "giveBack": {
-        "lede": "Deja el Mirror encendido y conectado por USB. Kiln reactiva las apps del Mirror y elimina Glassworks antes de restaurar boot_b y borrar el entorno de U-Boot.",
+        "lede": "Mantén tu espejo encendido y conectado por USB. Kiln quita Glassworks y vuelve a activar las apps propias del Mirror antes de restaurar tu copia de seguridad.",
         "giving": "Quitando Glassworks",
         "back": "Glassworks se ha eliminado y las apps del Mirror vuelven a estar activas",
         "stillOn": "Las apps del Mirror vuelven a estar activas, pero Glassworks sigue activo"
@@ -74,11 +74,11 @@
       },
       "missing": {
         "word": "Manual",
-        "line": "No se ha detectado el servicio de actualización root. Vuelve a ejecutar Kiln cuando quieras para activar las actualizaciones automáticas."
+        "line": "Las actualizaciones automáticas aún no están configuradas. Abre Kiln cuando quieras para activarlas."
       },
       "unknown": {
         "word": "No confirmado",
-        "line": "Kiln no ha podido comprobarlo. Consulta Ajustes → Dispositivo en el Mirror para ver su estado."
+        "line": "Kiln no pudo comprobarlo automáticamente — míralo en Ajustes → Dispositivo en tu espejo."
       }
     }
   },
@@ -87,6 +87,6 @@
       "Un adaptador serie USB-TTL de 1,8 V en A53_UART (con la tapa trasera abierta) y un cable de datos USB",
       "boot0, boot_a, vbmeta_a y super originales no se tocan; userdata se formatea una vez para el Keymaster por software"
     ],
-    "wayBack": "Kiln hace una copia de boot_a, boot_b, dtbo_a, vbmeta_a, misc y el entorno de U-Boot de 4 KiB antes de escribir nada, y Deshacer borra el entorno de U-Boot para volver al boot_a original."
+    "wayBack": "Kiln guarda una copia de seguridad del software de arranque de tu espejo antes de escribir nada, y Deshacer lo devuelve para que vuelva a arrancar su sistema original."
   }
 }

@@ -147,7 +147,7 @@
   },
   "install": {
     "compatibility": "Already on Shelly 2.8.7? We tested installation and Undo through Shelly 2.8.7 on the XL. No developer mode, firmware downgrade or factory reset required.",
-    "how": "Automatic browser install in Chrome or Edge over USB (about 3–5 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime. Verified through Shelly 2.8.7."
+    "how": "Automatic browser install in Chrome or Edge over USB (about 10 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in. Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup. Verified through Shelly 2.8.7."
   },
   "ratings": {
     "difficulty": {
@@ -156,7 +156,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores your stock Shelly software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original Shelly software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",

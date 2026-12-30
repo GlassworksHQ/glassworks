@@ -1,8 +1,7 @@
 # Branding
 
-This repository is [Glassworks](https://www.glassworks.dev), with the Aqara S1 Plus as its reference
-frame, so it follows the Glassworks brand. This page says where the brand lives and which assets each part of this repo
-uses. It doesn't restate the rules. When this page and glassworks.dev disagree, glassworks.dev wins.
+This page lists the brand assets each part of the repository uses. For the latest rules and downloads,
+see the [Glassworks brand guide](https://www.glassworks.dev/brand).
 
 ## Where to find it
 
@@ -31,6 +30,7 @@ image follows GitHub's theme.
 | [Glassworks Principles](principles.md) | **Principles banner** (`banner-principles-on-*.svg`), then a part badge under each part's heading | `docs/principles.md` |
 | The Glassworks core (`dev.glassworks.*`), including the pane API | **Core banner** (`banner-core-on-*.svg`) as the header, and the **core badge** (`badge-core-on-*.svg`) | `pane-api/src/main/java/dev/glassworks/README.md` |
 | A pane | **Pane badge** (`badge-pane-on-*.svg`) | The pane's README |
+| An official shard (`shards/<id>/`) | **Shard banner** (`banner-shard-<id>-on-*.svg`), then the **shard badge** (`badge-shard-on-*.svg`) and the MIT licence and status badges | Top of `shards/<id>/README.md`. glassworks.dev draws it from `shards/catalog.json`, the shard's `icon.svg`, and `site/src/lib/shard-banners.json` (see [Adding a shard banner](#adding-a-shard-banner)). Generic shard docs use `banner-shard-on-*.svg` |
 | [Clarity](perf.md), the perf test and grade every frame follows | **Core badge** (`badge-core-on-*.svg`) alone, under the title. No banner | `docs/perf.md`. Its tools in `tools/perf` stay plain, like every dev tool |
 | Vitro, the native dashboard renderer (`engines/engine-vitro`) | **Vitro banner** (`banner-vitro-on-*.svg`), then the **Vitro badge** (`badge-vitro-on-*.svg`) and the MPL-2.0 licence, status and roadmap badges | Top of [engines/engine-vitro/README.md](../engines/engine-vitro/README.md) |
 | The installer (`kiln/`, `frames/aqara-s1-plus/tools/install.sh`) | **Kiln badge** (`badge-kiln-on-*.svg`) | Kiln's README. The S1 installer is still S1-branded until it moves into Kiln |
@@ -86,6 +86,19 @@ The frame's README also carries its Clarity badge, `https://www.glassworks.dev/f
 and `-on-light.svg`. The site draws it at build time from the frame's published summary,
 `clarity/clarity.json` (beside its report, [docs/perf.md](perf.md#published-results); until a frame has one, it
 reads "not measured"), and `tools/check-brand-images.py` doesn't check it: that tool covers `/brand/` images only.
+
+## Adding a shard banner
+
+Every official shard in `shards/catalog.json` gets its own banner, drawn from `shards/catalog.json`,
+its `src/main/shard/icon.svg`, and a short tagline (at most 50 characters) in
+`site/src/lib/shard-banners.json`. It carries the panes' sky-to-violet light.
+
+1. Add the shard's tagline to `site/src/lib/shard-banners.json`.
+2. Run `npm run brand -w site` and commit the new SVGs in `site/public/brand/`. The site's build
+   fails if an official shard's banner isn't what its catalog entry and icon draw. Open a PR with
+   the SVGs before a README links them (`tools/check-brand-images.py`).
+3. Once that is merged and deployed, put the banner at the top of `shards/<id>/README.md`, with the
+   file name `banner-shard-<id>`.
 
 ## Credit for the work a frame stands on
 

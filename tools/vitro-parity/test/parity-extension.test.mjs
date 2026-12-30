@@ -337,7 +337,6 @@ test("an island page keeps what its card said when it couldn't be made, for its 
   ws.send(JSON.stringify({ type: 'cardDefined' }) + '\n');
   assert.equal(page.window.__vitroParityCardError, null);
   assert.equal(sent.length, 2);
-  // And the report reads it.
   // And the island's report (islandReport, injected once the run's control server is known) carries it.
   assert.match(SOURCE, /cardError: \(window\.__vitroParityCardError/);
 });
@@ -1144,3 +1143,43 @@ for (const mode of ['cover', 'material', 'full-cover', 'full-cover-fit']) {
     else assert.deepEqual(fills, [], 'only cover gets the pseudo-element tint');
   });
 }
+
+test('an island page with gw_control in its URL reports without any prior live HA page (#4901)', async () => {
+  const controlUrl = 'http://127.0.0.1:19444';
+  const { context, timers, stored, faces } = boot({
+    pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123',
+    search: `?gw_control=${encodeURIComponent(controlUrl)}`,
+    stored: {},
+  });
+  const posts = [];
+  context.fetch = (url, init) => { posts.push({ url, body: init?.body ? JSON.parse(init.body) : null }); return Promise.resolve({ ok: true }); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  const report = timers.find((x) => x.ms === 400);
+  assert.ok(report, 'islandReport starts immediately from the URL query without browser.storage.local');
+  assert.equal(timers.find((x) => x.ms === 300), undefined, 'island page must not start the HA probe loop');
+  assert.deepEqual(faces, [], 'island page must not load Inter from the control server');
+  assert.deepEqual(stored, {}, 'island page must not overwrite browser.storage.local');
+  await report.fn();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, `${controlUrl}/island/state`);
+  assert.equal(posts[0].body.id, 'abc123');
+  assert.equal(posts[0].body.state.settled, true);
+});
+
+test('an island page prefers gw_control from its URL over stale browser.storage.local (#4901)', async () => {
+  const fresh = 'http://127.0.0.1:19555';
+  const { context, timers } = boot({
+    pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/def456',
+    search: `?gw_control=${encodeURIComponent(fresh)}`,
+    stored: { gw_control: 'http://127.0.0.1:18444' },
+  });
+  const urls = [];
+  context.fetch = (url) => { urls.push(url); return Promise.resolve({ ok: true }); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  const report = timers.find((x) => x.ms === 400);
+  assert.ok(report);
+  await report.fn();
+  assert.deepEqual(urls, [`${fresh}/island/state`]);
+});

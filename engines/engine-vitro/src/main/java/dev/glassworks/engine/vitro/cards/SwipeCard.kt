@@ -10,6 +10,8 @@ import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -19,8 +21,13 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.SpillsPastEdges
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.shadowReachPx
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -122,9 +129,16 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     /** Autoplay has ended (until the card is attached again). */
     private var autoplayStopped = false
 
+    /** Slides currently marked hidden from this pager (outside `[0, width)`), to avoid redundant subtree walks. */
+    private val slideHidden = BooleanArray(slides.size)
+
+    /** Enclosing pagers or scrollers that currently hide this pager (pausing its autoplay). */
+    private var outerHiddenBy: MutableSet<View>? = null
+
     init {
         slides.forEach { addView(it) }
         index = clampIndex(initial)
+        clipChildren = false // dispatchDraw clips at the pager's edges (.swiper-container), not each slide's box
         setWillNotDraw(false)
     }
 
@@ -169,21 +183,148 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else h)
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Android's ViewGroup.getChildVisibleRect skips self-clipping when our parent has clipChildren=false
+        // (VitroView, HaGridLayout, ExactStackColumn), but always intersects mClipBounds. Setting clipBounds
+        // keeps getGlobalVisibleRect/getLocalVisibleRect accurate for off-screen cameras, charts, and marquees.
+        clipBounds = Rect(0, 0, w, h)
+    }
+
+    // Moving a stack leaves its children's own bounds unchanged. Find its cameras on layout,
+    // including after a card replaces children, so a drag never has to walk the slide tree.
+    private val nestedCameras = arrayOfNulls<MutableList<DashboardCamera>>(slides.size)
+
+    private fun collectCameras(i: Int, parent: ViewGroup) {
+        for (k in 0 until parent.childCount) {
+            val child = parent.getChildAt(k)
+            if (child is DashboardCamera) {
+                val cameras = nestedCameras[i] ?: ArrayList<DashboardCamera>().also { nestedCameras[i] = it }
+                cameras.add(child)
+            } else if (child is ViewGroup) collectCameras(i, child)
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for ((i, slide) in slides.withIndex()) {
+            nestedCameras[i]?.clear()
+            if (slide is ViewGroup) collectCameras(i, slide)
+        }
+        place()
+    }
 
     private fun step(): Float = slideW + gap
+
+    /** Distance to shift a wrapped copy during a `loop` drag/animation; 0 when no wrap copy is active. */
+    private fun loopWrapPx(): Float = if (loop && drag + animated != 0f && slides.size >= perView) slides.size * step() else 0f
+
+    /** A span in pager coordinates, including its loop copy, against the whole pager or its visible part. */
+    internal fun overlapsViewportX(left: Float, right: Float, viewport: Rect? = null): Boolean {
+        val start = viewport?.left ?: 0
+        val end = viewport?.right ?: width
+        if (left < end && right > start) return true
+        val round = loopWrapPx()
+        if (round <= 0f) return false
+        val shift = if (pageRtl(this)) -round else round
+        return left + shift < end && right + shift > start
+    }
+
+    /** Android clips the real child before drawTheOtherEnd paints its copy. Check the camera's own
+     * bounds against the part of the pager still visible inside any surrounding scroller. */
+    internal fun showsLoopCamera(camera: View, viewport: Rect): Boolean {
+        if (loopWrapPx() <= 0f || !getLocalVisibleRect(viewport)) return false
+        cameraBounds.set(0f, 0f, camera.width.toFloat(), camera.height.toFloat())
+        var child = camera
+        while (child !== this) {
+            val group = child.parent as? ViewGroup ?: return false
+            if (!child.matrix.isIdentity) child.matrix.mapRect(cameraBounds)
+            cameraBounds.offset((child.left - group.scrollX).toFloat(), (child.top - group.scrollY).toFloat())
+            if (group !== this) {
+                if (group.clipChildren && !cameraBounds.intersect(0f, 0f, group.width.toFloat(), group.height.toFloat())) return false
+                // The offset above already accounts for scroll. An inner pager clips in these
+                // local coordinates even though it lets its children paint past their own edges.
+                if (group.getClipBounds(cameraClip)) {
+                    val clip = cameraClip
+                    if (!cameraBounds.intersect(clip.left.toFloat(), clip.top.toFloat(), clip.right.toFloat(), clip.bottom.toFloat())) return false
+                }
+            }
+            child = group
+        }
+        return cameraBounds.top < viewport.bottom && cameraBounds.bottom > viewport.top &&
+            overlapsViewportX(cameraBounds.left, cameraBounds.right, viewport)
+    }
+
+    private val cameraBounds = RectF()
+    private val cameraClip = Rect()
+    private var hadLoopCopy = false
 
     private fun place() {
         val n = slides.size
         if (n == 0) return
+        val rtl = pageRtl(this)
+        val stepPx = step()
+        val hasLoopCopy = loopWrapPx() > 0f
+        val copyChanged = hasLoopCopy != hadLoopCopy
+        hadLoopCopy = hasLoopCopy
         val origin = (if (centered) (width - slideW) / 2f else 0f) + drag + animated
         for ((i, s) in slides.withIndex()) {
-            var x = origin + i * step() - shift(index)
+            var x = origin + i * stepPx - shift(index)
             // With `loop`, each slide sits where it can be seen, as one of Swiper's copies does: less than a step left of
             // the pager, or anywhere right of that.
-            if (loop && step() > 0f) x -= (ceil((x + step()) / (n * step())) - 1f) * n * step()
-            val left = if (pageRtl(this)) width - x.roundToInt() - s.measuredWidth else x.roundToInt()
-            s.layout(left, 0, left + s.measuredWidth, s.measuredHeight)
+            if (loop && stepPx > 0f) x -= (ceil((x + stepPx) / (n * stepPx)) - 1f) * n * stepPx
+            val left = if (rtl) width - x.roundToInt() - s.measuredWidth else x.roundToInt()
+            val right = left + s.measuredWidth
+            val moved = left != s.left
+            s.layout(left, 0, right, s.measuredHeight)
+            if (width > 0) {
+                val wasHidden = slideHidden[i]
+                updateSlideHidden(i, s.visibility == GONE || !overlapsViewportX(left.toFloat(), right.toFloat()))
+                // A camera in the second column can enter later than the slide, after its pause ends.
+                // The copy can appear or disappear between two frames that round to the same pixel.
+                if (copyChanged || (moved && (!wasHidden || !slideHidden[i]))) {
+                    nestedCameras[i]?.forEach { it.recheckVisibility() }
+                }
+            }
+        }
+    }
+
+    private fun updateSlideHidden(i: Int, hidden: Boolean) {
+        if (slideHidden[i] == hidden) return
+        slideHidden[i] = hidden
+        propagatePagerHidden(slides[i], hidden)
+        if (!hidden) invalidate()
+    }
+
+    private fun propagatePagerHidden(v: View, hidden: Boolean) {
+        if (v is CardSurface) v.setPagerHidden(this, hidden)
+        if (v is SwipeCardView) v.setOuterPagerHidden(this, hidden)
+        if (v is ViewGroup) for (k in 0 until v.childCount) propagatePagerHidden(v.getChildAt(k), hidden)
+    }
+
+    /** [card] (an `auto-entities` or `entity-filter` slide) replaced its children: pause them if its slide is off-screen. */
+    internal fun syncHiddenSlide(card: View) {
+        var child: View = card
+        var p = card.parent
+        while (p is View && p !== this) { child = p; p = p.parent }
+        val i = slides.indexOf(child)
+        if (i >= 0 && slideHidden[i]) propagatePagerHidden(card, true)
+    }
+
+    internal fun setOuterPagerHidden(owner: View, hidden: Boolean) {
+        val set = outerHiddenBy
+        val changed = if (hidden) (set ?: HashSet<View>(2).also { outerHiddenBy = it }).add(owner) else set?.remove(owner) == true
+        if (!changed) return
+        if (set != null && set.isEmpty()) outerHiddenBy = null
+        syncAutoplay()
+    }
+
+    private fun syncAutoplay() {
+        if (!isAttachedToWindow || autoplayMs == null || autoplayStopped) return
+        if (!isShown || outerHiddenBy != null) {
+            removeCallbacks(autoplay)
+            autoplayPosted = false
+        } else if (!autoplayPosted) {
+            scheduleAutoplay()
         }
     }
 
@@ -368,7 +509,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private fun scheduleAutoplay(turning: Long = 0) {
         removeCallbacks(autoplay)
         autoplayPosted = false
-        if (!isShown) return
+        if (!isShown || outerHiddenBy != null) return
         autoplayMs?.let {
             postDelayed(autoplay, (it + turning).coerceAtLeast(16))
             autoplayPosted = true
@@ -385,13 +526,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         super.onVisibilityChanged(changedView, visibility)
         // Shown again: the wait starts over (Swiper's autoplay isn't owed the turns it missed). Not on every change while
         // shown, which would push the next turn back.
-        if (!isAttachedToWindow || autoplayMs == null || autoplayStopped) return
-        if (!isShown) {
-            removeCallbacks(autoplay)
-            autoplayPosted = false
-        } else if (!autoplayPosted) {
-            scheduleAutoplay()
-        }
+        syncAutoplay()
     }
 
     override fun onDetachedFromWindow() {
@@ -447,9 +582,42 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 
+    /** How many px past its bounds [v] (or a descendant) can paint via shadow or spill; [Int.MAX_VALUE] when unbounded spill. */
+    private fun paintReachPx(v: View): Int {
+        var reach = 0
+        if (v is CardSurface) {
+            if (v.contentSpills) return Int.MAX_VALUE
+            reach = max(reach, v.shadowReachPx)
+        }
+        if (v is SpillsPastEdges) return Int.MAX_VALUE
+        if (v is ViewGroup) for (k in 0 until v.childCount) {
+            reach = max(reach, paintReachPx(v.getChildAt(k)))
+            if (reach == Int.MAX_VALUE) return Int.MAX_VALUE
+        }
+        return reach
+    }
+
+    /** Off-screen slides skip drawing once their painted area (box + shadow/spill) clears `[0, width)`. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        val i = slides.indexOf(child)
+        if (i >= 0 && slideHidden[i] && !ViewportCull.mustDraw(child)) {
+            val reach = paintReachPx(child)
+            if (reach == 0 || child.left - width >= reach || child.right <= -reach) return false
+        }
+        return super.drawChild(canvas, child, drawingTime)
+    }
+
+    /** `.swiper-container { overflow: hidden }`: what holds the card doesn't clip it (a section, #4386). */
     override fun dispatchDraw(canvas: Canvas) {
+        val saved = canvas.save()
+        canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
         drawTheOtherEnd(canvas)
+        drawPagination(canvas)
+        canvas.restoreToCount(saved)
+    }
+
+    private fun drawPagination(canvas: Canvas) {
         val count = pages()
         if (count == 0) return
         when (pagination) {

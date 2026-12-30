@@ -1,0 +1,41 @@
+{
+ "title": "Mushroom light card: red light (hue 0) clips indicator pill to slider corners",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.desk",
+  "show_color_control": true
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 255,
+     "hs_color": [
+      0,
+      100
+     ],
+     "rgb_color": [
+      255,
+      0,
+      0
+     ],
+     "friendly_name": "Desk Lamp"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}

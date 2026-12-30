@@ -22,6 +22,35 @@ if (!customElements.get('ha-card')) {
     '{margin-top:calc(var(--ha-space-2,8px) * -1);padding-top:0}' +
     ':host ::slotted(.card-content){padding:var(--ha-space-4,16px)}' +
     ':host ::slotted(.card-actions){border-top:1px solid var(--divider-color,#e8e8e8);padding:var(--ha-space-2,8px)}';
+  const vitroPendingHaCards = new Set();
+  let vitroHaCardModArmed = false;
+  const vitroRunHaCardFirstUpdated = (el) => {
+    if (el._vitroFirstUpdated || typeof el.firstUpdated !== 'function') return false;
+    el._vitroFirstUpdated = true;
+    // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
+    const host = el.parentNode && el.parentNode.host;
+    if (host && host.__vitroIslandCard) return true;
+    try {
+      Promise.resolve(el.firstUpdated(new Map())).then(() => {
+        if (typeof window.__vitroAfterCardMod === 'function') window.__vitroAfterCardMod();
+      }, () => {});
+    } catch (e) {}
+    return true;
+  };
+  const vitroFlushHaCards = (attempt) => {
+    let remaining = 0;
+    for (const el of Array.from(vitroPendingHaCards)) {
+      if (!el.isConnected) { vitroPendingHaCards.delete(el); continue; }
+      if (vitroRunHaCardFirstUpdated(el)) vitroPendingHaCards.delete(el);
+      else remaining++;
+    }
+    if (remaining > 0 && attempt < 4) setTimeout(() => vitroFlushHaCards(attempt + 1), attempt === 0 ? 50 : 200);
+  };
+  const vitroArmHaCardMod = () => {
+    if (vitroHaCardModArmed) return;
+    vitroHaCardModArmed = true;
+    customElements.whenDefined('card-mod').then(() => setTimeout(() => vitroFlushHaCards(0), 0));
+  };
   customElements.define('ha-card', class extends HTMLElement {
     static get observedAttributes() { return ['header', 'raised']; }
     constructor() {
@@ -38,21 +67,25 @@ if (!customElements.get('ha-card')) {
       // patches onto ha-card's class (patch/ha-card.ts): Lit calls it once, in a microtask after the first connect,
       // once the card that holds it has its config. This element calls it the same way, so card-mod (a Lovelace
       // resource like any other) styles a card a custom card makes inside the island (a stack's) as it does in HA.
-      // Without card-mod, there is none to call. Not the island's own card's ha-card: card-mod's patch returns at once
-      // for a card whose host sits in a hui-card, as every dashboard card does on HA's page, and its hui-card patch
-      // styles that card instead, from the card's own shadow root (vitroCardModHook). Styled from here, card-mod put its
-      // <card-mod> in ha-card itself, after the card's own children: mini-graph-card's last block (`ha-card >
-      // div:last-child { padding-bottom: 0 }`) kept 16 px of padding, and the island was 16 px taller than HA's card
-      // (device parity run, x-census-mini-graph-card-thresholds-extrema-style).
+      // Because resource modules load async, card-mod may arrive after an inner ha-card connects; keep unstyled
+      // ha-cards queued until card-mod defines and patches firstUpdated. Not the island's own card's ha-card:
+      // card-mod's patch returns at once for a card whose host sits in a hui-card, as every dashboard card does on
+      // HA's page, and its hui-card patch styles that card instead, from the card's own shadow root
+      // (vitroCardModHook). Styled from here, card-mod put its <card-mod> in ha-card itself, after the card's own
+      // children: mini-graph-card's last block (`ha-card > div:last-child { padding-bottom: 0 }`) kept 16 px of
+      // padding, and the island was 16 px taller than HA's card (device parity run,
+      // x-census-mini-graph-card-thresholds-extrema-style).
       if (this._vitroFirstUpdated) return;
-      this._vitroFirstUpdated = true;
       Promise.resolve().then(() => {
-        if (typeof this.firstUpdated !== 'function') return;
-        // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
-        const host = this.parentNode && this.parentNode.host;
-        if (host && host.__vitroIslandCard) return;
-        try { Promise.resolve(this.firstUpdated(new Map())).catch(() => {}); } catch (e) {}
+        if (!this.isConnected || this._vitroFirstUpdated) return;
+        if (!vitroRunHaCardFirstUpdated(this)) {
+          vitroPendingHaCards.add(this);
+          vitroArmHaCardMod();
+        }
       });
+    }
+    disconnectedCallback() {
+      vitroPendingHaCards.delete(this);
     }
     attributeChangedCallback(name, _old, v) { if (name === 'header') this.header = v; }
     // HA: the header, when set, as an h1 above the card's content; none without one.
@@ -635,7 +668,7 @@ class VitroHaSlider extends HTMLElement {
     this._thumb.style.setProperty('--position', this._pct(value) + '%');
     const s = this._slider;
     s.setAttribute('aria-disabled', this.disabled ? 'true' : 'false');
-    s.setAttribute('aria-readonly', this.disabled ? 'true' : 'false');
+    s.setAttribute('aria-readonly', this.disabled || this.readonly ? 'true' : 'false');
     s.setAttribute('aria-valuemin', String(this.min));
     s.setAttribute('aria-valuenow', String(value));
     s.setAttribute('aria-valuemax', String(this.max));
@@ -913,6 +946,8 @@ function vitroCreateCardElement(c, kind) {
   return el;
 }
 window.loadCardHelpers = () => Promise.resolve({
+  showEnterCodeDialog: (node, params) => window.__vitroCode?.(node, params, 'pin') ?? Promise.resolve(null),
+  showPromptDialog: (node, params) => window.__vitroCode?.(node, params, 'password') ?? Promise.resolve(null),
   createCardElement: (c) => vitroCreateCardElement(c, 'card'),
   createHuiElement: (c) => vitroCreateCardElement(c, 'element'),
   importMoreInfoControl: () => Promise.resolve(),

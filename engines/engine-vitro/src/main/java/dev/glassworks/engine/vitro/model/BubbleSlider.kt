@@ -88,12 +88,34 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
         val low = min(s)
         val high = max(s).let { if (it <= low) low + (if (domain == "climate") 1 else 100) else it }
         val v = stepped(low + clamp(percentage) / 100 * (high - low), step(s).takeIf { it > 0 } ?: 1.0).coerceIn(low, high)
+        return formatted(s, v)
+    }
+
+    /** components/slider/helpers.js: formatDisplayValueFromEntity reads the actual value without clamping or stepping. */
+    fun actual(s: EntityState, on: Boolean): Pair<BigDecimal, String>? {
+        val v = when (domain) {
+            "climate" -> if (on) s.number("temperature") else return null
+            "light" -> s.number("brightness")?.let { it * 100 / 255 }
+            "media_player" -> return volume(s)
+            "cover" -> s.number(position)
+            "fan" -> if (on) s.number("percentage") else null
+            else -> leading(s.state)
+        }
+        return formatted(s, v?.takeIf { it.isFinite() } ?: 0.0)
+    }
+
+    private fun formatted(s: EntityState, v: Double): Pair<BigDecimal, String> {
         val unit = when (domain) {
             "climate" -> if (celsius) "°C" else "°F"
             "light", "media_player", "cover", "fan" -> "%"
             else -> s.unit.orEmpty()
         }
-        val whole = unit == "%" && domain !in setOf("number", "input_number") || unit.isEmpty() && domain !in setOf("number", "input_number")
+        // formatValue rounds these four domains and the unitless fallback, even with a precision attribute.
+        val whole = when (domain) {
+            "light", "media_player", "cover", "fan" -> true
+            "number", "input_number" -> false
+            else -> unit.isEmpty()
+        }
         val decimals = if (whole || v == floor(v)) 0 else 1
         val given = if (whole || domain == "climate") null else s.number("precision")?.toInt()
         return BigDecimal(v.toString()).setScale(given ?: decimals, RoundingMode.HALF_UP) to unit.ifEmpty { if (whole) "%" else "" }
@@ -105,10 +127,34 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
     /** One service call: what it sends beside the entity. */
     class Call(val domain: String, val service: String, val data: JSONObject)
 
+    /** A mode change can narrow the thermostat's range while turn_on is pending. */
+    fun acceptsTemperature(s: EntityState, target: Call): Boolean {
+        val temperature = target.data.getDouble("temperature")
+        return temperature in min(s)..max(s) &&
+            temperature >= (s.number("min_temp") ?: Double.NEGATIVE_INFINITY) &&
+            temperature <= (s.number("max_temp") ?: Double.POSITIVE_INFINITY)
+    }
+
+    /** A delayed number must still fit the entity, even when the card overrides its limits or step. */
+    fun acceptsNumber(chosen: EntityState, current: EntityState, target: Call): Boolean {
+        if (chosen === current || (chosen.number("min") == current.number("min") &&
+            chosen.number("max") == current.number("max") && chosen.number("step") == current.number("step"))) return true
+        val value = target.data.getDouble("value")
+        val increment = current.number("step") ?: 1.0
+        if (value !in (current.number("min") ?: 0.0)..(current.number("max") ?: 100.0) ||
+            !increment.isFinite() || increment <= 0.0) return false
+        // Bubble's getAdjustedValue counts from zero. Compare decimals so 0.3 is on a 0.1 step.
+        return BigDecimal.valueOf(value).remainder(BigDecimal.valueOf(increment)).signum() == 0
+    }
+
+    /** The value after Bubble applies the device step. Several finger positions can give the same request. */
+    fun adjusted(s: EntityState, percentage: Double, low: Double = min(s), high: Double = max(s)): Double =
+        maxOf(low, minOf(high, stepped(low + if (high > low) percentage / 100 * (high - low) else -low, step(s))))
+
     /** `updateEntity`: the calls that take the entity to [percentage]. A climate that is off is turned on first. */
     fun calls(s: EntityState, percentage: Double, on: Boolean): List<Call> {
         val low = min(s); val high = max(s)
-        val value = maxOf(low, minOf(high, stepped(low + if (high > low) percentage / 100 * (high - low) else -low, step(s))))
+        val value = adjusted(s, percentage, low, high)
         val at = if (high > low) clamp((value - low) / (high - low) * 100) else 0.0
         val within = if (ranged) value else at
         fun call(service: String, vararg data: Pair<String, Any>) = Call(domain, service, JSONObject().apply { data.forEach { (k, v) -> put(k, v) } })

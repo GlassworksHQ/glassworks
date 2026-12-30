@@ -31,8 +31,10 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
+import dev.glassworks.engine.vitro.ui.headerBackground
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -488,28 +490,25 @@ class WebFallbackTest {
     }
 
     /**
-     * The Home panel's overview stays native. An admin opening an area gets HA's editor in place.
-     * HA's page going around the panel (its subviews, its root, the
+     * HA's page opened from the Home panel (a device's own page) and going around the panel (its subviews, its root, the
      * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun anAdminOpensAnAreaFromNativeHomeWithoutReloadingTheFrontend() {
+    @Test fun homeAssistantsPageGoingAroundTheHomePanelStaysItsPageAndIsNeverLoadedAgain() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
         val readies = host.messages("ready").size
-        p.load("$base/home")
-        awaitMain("the overview, or HA's frontend for it") { host.messages("ready").size > readies || pageFallback()?.loads?.isNotEmpty() == true }
+        p.load("$base/home/other-devices")
+        awaitMain("Other devices, or HA's frontend for it") { host.messages("ready").size > readies || pageFallback()?.loads?.isNotEmpty() == true }
         val vv = vitroView(p)
-        assertNull("the overview drawn natively: ${pageFallback()?.loads} ${vv.dashboard?.views?.firstOrNull()?.let { WebFallback.viewReason(it) }}", pageFallback())
-        assertEquals(View.VISIBLE, vv.visibility)
-        assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
-        // An area's view: HA's frontend, once.
-        p.load("$base/home/areas-lounge")
-        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        assertNull("an administrator's is native: ${pageFallback()?.loads}", pageFallback())
+        assertEquals("other-devices", vv.dashboard!!.views[vv.currentViewIndex].path)
+        val opened = "$base/config/devices/device/desk"
+        p.load(opened)
+        awaitMain("the device in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
         val fp = pageFallback()!!
-        assertEquals(listOf("$base/home/areas-lounge"), fp.loads.toList())
         assertEquals(View.GONE, vv.visibility)
         for (url in listOf("$base/home/overview", "$base/home/areas-lounge", "$base/home", "$base/home/media-players",
             "$base/home/other-devices", "$base/home/areas-attic", "$base/home/overview?edit=1")) {
@@ -519,7 +518,7 @@ class WebFallbackTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         Thread.sleep(300)
         idle()
-        assertEquals("loaded once, never again", listOf("$base/home/areas-lounge"), fp.loads.toList())
+        assertEquals("loaded once, never again", listOf(opened), fp.loads.toList())
         assertEquals("never restarted", 0, fp.restarts)
         assertEquals(View.GONE, vv.visibility)
     }
@@ -560,16 +559,34 @@ class WebFallbackTest {
         val view = vitroView(p).let { it.dashboard!!.views[it.currentViewIndex] }
         assertEquals("areas-lounge", view.path)
         assertEquals("Desk", view.sections.last().cards.first().raw.getString("heading"))
+        assertFalse(view.sections.last().cards.first().raw.has("tap_action"))
+        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vitroView(p), true).overflow)
+        assertNull(server.eventSubscriptionId("user_updated"))
     }
 
-    /** An admin starting on the same area gets HA's in-place editor once the views are known. */
-    @Test fun aColdStartOnAHomePanelViewHAsFrontendDrawsGoesThereOnceTheViewsAreKnown() {
-        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
-        val p = page(settings.copy(dashboard = "$base/home/areas-lounge"))
-        p.load("$base/home/areas-lounge")
-        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
-        assertEquals(listOf("$base/home/areas-lounge"), pageFallback()!!.loads.toList())
-        assertEquals(View.GONE, vitroView(p).visibility)
+    @Test fun roomVisitsReuseTheOverviewAndTheConnectionsUser() {
+        val url = "$base/home/overview"
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"empty","name":"Empty"},{"area_id":"hall","name":"Hall"}]""")
+        val p = page(settings.copy(dashboard = url))
+        p.load(url)
+        val vv = vitroView(p)
+        awaitMain("overview built") { vv.viewCache[0] != null }
+        val overview = vv.viewCache[0]
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        for (room in listOf("empty", "hall")) {
+            p.load("$base/home/areas-$room")
+            awaitMain("room built") { vv.dashboard?.views?.getOrNull(vv.currentViewIndex)?.path == "areas-$room" && vv.currentViewOnScreen }
+            assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
+            assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
+        }
+        p.load(url)
+        awaitMain("returned to overview") { vv.currentViewIndex == 0 && vv.currentViewOnScreen }
+        assertTrue(overview === vv.viewCache[0])
+        assertEquals(1, server.commands("auth/current_user").size)
+        assertEquals(1, server.commands("get_states").size)
+        assertNull(server.eventSubscriptionId("user_updated"))
     }
 
     /** Recovery mode from a cold start: the Home panel's recovery-mode view is HA's frontend's, as on a load once known. */
@@ -870,7 +887,7 @@ class WebFallbackTest {
 
     private val bubbleSubButtons = """{"title": "Bubble", "path": "bubble", "cards": [
         {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp",
-          "sub_button": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}]}]}"""
+          "sub_button": {"bottom": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}}]}]}"""
     private val bubblePlain = """{"title": "Plain", "path": "plain", "cards": [
         {"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp"}]}"""
 
@@ -991,12 +1008,12 @@ class WebFallbackTest {
         )
         val glass = theme("ha-card-background" to "transparent")
         assertEquals("the card itself is transparent", Color.TRANSPARENT, glass.cardBackgroundColor and 0xFF000000.toInt())
-        assertEquals("HA's dark --card-background-color", 0xFF1C1C1C.toInt(), vv.headerBackground(glass))
-        assertEquals(0xFFFFFFFF.toInt(), vv.headerBackground(theme("ha-card-background" to "rgba(0, 0, 0, 0)", dark = false)))
+        assertEquals("HA's dark --card-background-color", 0xFF1C1C1C.toInt(), headerBackground(glass))
+        assertEquals(0xFFFFFFFF.toInt(), headerBackground(theme("ha-card-background" to "rgba(0, 0, 0, 0)", dark = false)))
         // A theme's own header, or its sidebar, wins, as in HA.
-        assertEquals(0xFF123456.toInt(), vv.headerBackground(theme("ha-card-background" to "transparent", "app-header-background-color" to "#123456")))
-        assertEquals(0xFF654321.toInt(), vv.headerBackground(theme("sidebar-background-color" to "#654321")))
-        assertEquals(0xFF222233.toInt(), vv.headerBackground(theme("card-background-color" to "#222233")))
+        assertEquals(0xFF123456.toInt(), headerBackground(theme("ha-card-background" to "transparent", "app-header-background-color" to "#123456")))
+        assertEquals(0xFF654321.toInt(), headerBackground(theme("sidebar-background-color" to "#654321")))
+        assertEquals(0xFF222233.toInt(), headerBackground(theme("card-background-color" to "#222233")))
     }
 
     @Test fun aColdStartWithoutAnAnswerBuildsAfterTheWait() {
@@ -1571,7 +1588,7 @@ class WebFallbackTest {
         fun reason(row: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "entities", "entities": ["light.a", $row]}]}""",
         )))
-        for (t in listOf("climate-entity", "custom:multiple-entity-row")) {
+        for (t in listOf("climate-entity", "custom:template-entity-row")) {
             assertTrue(t, reason("""{"type": "$t", "name": "x", "entity": "light.b"}""")!!.startsWith("`entities` `entities[1].type: $t` isn't drawn natively"))
         }
         // In a conditional row too.
@@ -1933,6 +1950,9 @@ class WebFallbackTest {
         "energy-usage-graph", "energy-sankey", "water-sankey", "water-flow-sankey", "power-sources-graph", "power-sankey",
         // From 2026.12 on.
         "gas-sankey", "gas-flow-sankey",
+        // From 2027.1 on.
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
+        "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
         "entity-filter", "error", "home-summary", "shortcut", "discovered-devices", "repairs", "alert", "updates", "gauge",
         "history-graph", "horizontal-stack", "distribution", "humidifier", "iframe", "logbook", "map", "markdown", "clock",
         "date", "media-control", "picture-elements", "picture-entity", "picture-glance", "picture", "plant-status",
@@ -1987,6 +2007,8 @@ class WebFallbackTest {
         "energy-devices-detail-graph", "power-sources-graph",
         "energy-sources-table", "energy-grid-balance", "energy-sankey", "power-sankey",
         "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey" -> """{"type": "$type"}"""
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
+        "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph" -> """{"type": "$type", "resource": "heat"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""

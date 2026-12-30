@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
+import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -23,6 +24,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,15 +41,18 @@ import org.robolectric.shadows.ShadowLooper.idleMainLooper
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureElementsStyleTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val dp get() = activity.resources.displayMetrics.density
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
+    // A camera with no picture gives the elements a floor plan without fetching a file.
     private fun card(elements: String): PictureElementsCardView {
         val ctx = testContext(activity, store)
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card
@@ -251,7 +256,7 @@ class PictureElementsStyleTest {
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
         val opened = mutableListOf<String>()
         val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
             {"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "100px", "--mdc-icon-size": "60px"}}]}""")))
         activity.setContentView(card)
         idleMainLooper()
@@ -453,10 +458,10 @@ class PictureElementsStyleTest {
         val card = PictureElementsCardView(
             ctx,
             LovelaceParser.parseCard(JSONObject(
-                """{"type": "picture-elements", "image": "/x.png", "elements": [
+                """{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
                     {"type": "state-label", "entity": "sensor.t", "title": "Percent", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
                     {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}},
-                    {"type": "image", "image": "/overlay.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
+                    {"type": "image", "image_entity": "image.overlay", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
                     {"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "10px", "top": "130px", "width": "140px", "transform": "none"}}
                 ]}""",
             )),
@@ -490,6 +495,80 @@ class PictureElementsStyleTest {
         assertEquals("Percent", labelBox.getChildAt(0).contentDescription)
         val btnBox = floor.getChildAt(3) as ViewGroup
         assertNull("sized service-button ElementBox has no duplicate contentDescription", btnBox.contentDescription)
+    }
+
+    private fun checkHalfOpacity(element: View) {
+        val floor = element.parent as ViewGroup
+        val image = android.graphics.Bitmap.createBitmap(floor.width, floor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val x = element.left + element.width / 2
+        val y = element.top + element.height / 2
+        fun draw(color: Int): Int {
+            element.foreground = android.graphics.drawable.ColorDrawable(color)
+            image.eraseColor(Color.BLACK)
+            floor.draw(android.graphics.Canvas(image))
+            return Color.red(image.getPixel(x, y))
+        }
+        assertEquals("group opacity is applied once", 128f, (draw(Color.WHITE) - draw(Color.BLACK)).toFloat(), 1f)
+        image.recycle()
+    }
+
+    @Test
+    fun translucentOversizedStateIconRecordsNewTint() {
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        val card = card("""{"type":"state-icon","entity":"light.a","style":{"left":"50%","top":"50%","opacity":0.5,"--mdc-icon-size":"64px"}}""")
+        val icon = all(card).filterIsInstance<MdiIconView>().single()
+        val halo = icon.parent as View
+        assertTrue(icon.width > halo.width)
+        var drawn: Int? = null
+        icon.foreground = object : android.graphics.drawable.ColorDrawable() {
+            override fun draw(canvas: android.graphics.Canvas) {
+                if (canvas.isHardwareAccelerated) drawn = icon.tintColor
+            }
+        }
+        hardwareFrame(card)
+        val off = icon.tintColor
+        assertEquals(off, drawn)
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        hardwareFrame(card)
+        assertNotEquals(off, icon.tintColor)
+        assertEquals("the icon records its new tint inside the translucent badge", icon.tintColor, drawn)
+        checkHalfOpacity(halo)
+    }
+
+    @Test
+    fun translucentBadgeWithOverflowRecordsNewReading() {
+        fun reading(value: String) = store.putLocal(EntityState("sensor.t", value, mapOf("unit_of_measurement" to "%")))
+        reading("74")
+        val card = card("""{"type":"state-badge","entity":"sensor.t","name":null,"style":{"left":"50%","top":"50%","opacity":0.5}}""")
+        val badge = all(card).filterIsInstance<PictureStateBadge>().single()
+        assertTrue(badge.visualBottomPx > badge.height)
+        var drawn: String? = null
+        badge.foreground = object : android.graphics.drawable.ColorDrawable() {
+            override fun draw(canvas: android.graphics.Canvas) {
+                if (canvas.isHardwareAccelerated) drawn = badge.shown.first()
+            }
+        }
+        hardwareFrame(card)
+        assertEquals("74", drawn)
+        val node = View::class.java.getDeclaredField("mRenderNode").apply { isAccessible = true }
+        val recorded = (node.get(badge) as android.graphics.RenderNode).hasDisplayList()
+        // A late entity picture invalidates just the badge, without a layout pass.
+        drawn = null
+        badge.invalidate()
+        hardwareFrame(card, idle = false) {
+            assertTrue("a late picture needs a live badge or a freshly recorded floor",
+                recorded || (badge.parent as View).isInvalidated())
+        }
+        assertEquals("the badge drew after an invalidate without layout", "74", drawn)
+        reading("75")
+        hardwareFrame(card) {
+            // A display list created only on the second frame cannot update an inlined first frame.
+            assertTrue("the first frame must reference the badge or the floor must record again",
+                recorded || (badge.parent as View).isInvalidated())
+        }
+        assertEquals("75", badge.shown.first())
+        assertEquals("the new reading was drawn on the hardware canvas", "75", drawn)
+        checkHalfOpacity(badge)
     }
 
     @Test

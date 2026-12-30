@@ -8,12 +8,18 @@ import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.SecurityPanel
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import org.json.JSONObject
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
 internal enum class HeaderAction(val icon: String, val key: String) {
+    BACK("arrow-left", "ui.common.back"),
     NOTIFICATIONS("bell", "ui.notification_drawer.title"),
     SIDEBAR("menu", "ui.sidebar.sidebar_toggle"),
     OVERFLOW("dots-vertical", "ui.panel.lovelace.editor.menu.open"),
@@ -30,6 +36,14 @@ internal enum class HeaderAction(val icon: String, val key: String) {
     EDIT("pencil", "ui.panel.lovelace.menu.configure_ui"),
     EDIT_OVERVIEW("pencil", "ui.panel.lovelace.menu.edit_overview"),
     EDIT_AREA("pencil", "ui.panel.lovelace.menu.edit_area"),
+    /**
+     * The pencil of Security, and from 2027.1 of Lights, Climate and Maintenance (ha-home-summary-panel-base.ts). HA names
+     * it `editor.title` of the panel's translations, a file of its own that Vitro doesn't load: this word comes with the
+     * others, and content.js finds the button by its place.
+     */
+    EDIT_PANEL("pencil", "ui.common.edit"),
+    /** A device's button on Home's Other devices: the page's own event, with the device ([HeaderHandoff]). Not a toolbar button. */
+    ASSIGN_AREA("home-plus", "ui.panel.lovelace.strategy.home-other-devices.assign_area"),
     /** ha-sidebar's hold on its menu: HA's own sidebar editor (showEditSidebarDialog). Not a toolbar button. */
     EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 
@@ -41,9 +55,18 @@ internal data class HeaderActions(
     val overflow: List<HeaderAction> = emptyList(),
 ) {
     companion object {
+        /** What only an administrator may open, checked again as it's tapped. */
+        val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_PANEL, HeaderAction.ASSIGN_AREA)
         val addItems = listOf(HeaderAction.DEVICE, HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON)
 
         fun forView(owner: VitroView, narrow: Boolean): HeaderActions {
+            // These panels have a header of their own, with one action at most. The kiosk hides hui-root's actions, never this.
+            val drawn = owner.drawnDashboard()
+            if (drawn in StrategyPanels.SINGLE) {
+                val edits = drawn == SecurityPanel.PANEL || HaRelease.hasReported(HaChange.SUMMARY_PANEL_EDITORS, owner.session?.haConfig?.invoke() ?: JSONObject())
+                val admin = owner.session?.haUser?.invoke()?.optBoolean("is_admin") == true
+                return if (admin && edits) HeaderActions(listOf(HeaderAction.EDIT_PANEL)) else HeaderActions()
+            }
             if (owner.hideHeader) return HeaderActions()
             val config = owner.session?.haConfig?.invoke()
             val admin = owner.session?.haUser?.invoke()?.optBoolean("is_admin") == true
@@ -61,13 +84,13 @@ internal data class HeaderActions(
                 // ha-panel-home.ts:236-257 supplies extra actions and sets no-edit.
                 val path = owner.dashboard?.views?.getOrNull(owner.currentViewIndex)?.path
                 if (path.isNullOrEmpty() || path == "overview") primary += HeaderAction.EDIT_OVERVIEW
-                else if (path.startsWith("areas-")) primary += HeaderAction.EDIT_AREA
+                else if (admin && path.startsWith("areas-")) primary += HeaderAction.EDIT_AREA
             } else {
                 if (owner.header.yamlDashboard()) {
                     overflow += HeaderAction.REFRESH
                     overflow += HeaderAction.UNUSED
                 }
-                if (owner.header.yamlResources) overflow += HeaderAction.RELOAD
+                if (!owner.header.isEnergyPanel && owner.header.yamlResources) overflow += HeaderAction.RELOAD
                 if (admin && config?.optBoolean("recovery_mode") != true) {
                     // Edit is the only item with overflow_can_promote.
                     if (overflow.isEmpty()) buttons += HeaderAction.EDIT else overflow += HeaderAction.EDIT
@@ -80,7 +103,7 @@ internal data class HeaderActions(
 }
 
 /** Both the ordinary toolbar and the fixed subview row end in the same action items. */
-internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme) : LinearLayout(owner.context) {
+internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme, private val panel: Boolean = false) : MirrorLinearLayout(owner.context) {
     private var shown: HeaderActions? = null
     private var words = -1L
 
@@ -97,7 +120,7 @@ internal class HeaderButtons(private val owner: VitroView, private val theme: Re
                     HeaderAction.ADD -> HeaderActions.addItems
                     else -> emptyList()
                 }
-                addView(owner.headerButton(item, theme) { anchor ->
+                addView(owner.headerButton(item, theme, panel) { anchor ->
                     if (entries.isEmpty()) owner.header.invokeAction(item)
                     else owner.header.menu.show(anchor, entries, theme)
                 }, LayoutParams(side, side))
@@ -107,21 +130,25 @@ internal class HeaderButtons(private val owner: VitroView, private val theme: Re
     }
 }
 
-internal fun VitroView.headerButton(action: HeaderAction, theme: ResolvedTheme, click: (View) -> Unit) =
-    MdiIconView(context).apply {
-        setIcon("mdi:" + action.icon, theme.headerText())
-        glyphPx = 24f * dp
-        contentDescription = action.label
-        isFocusable = true
-        applyHaRipple(this, 24f * dp, theme.dark)
-        setOnClickListener(click)
-    }
+internal fun VitroView.headerButton(
+    action: HeaderAction,
+    theme: ResolvedTheme,
+    panel: Boolean = false,
+    click: (View) -> Unit,
+) = MdiIconView(context).apply {
+    val icon = if (action == HeaderAction.BACK && pageRtl(this@headerButton)) "arrow-right" else action.icon
+    setIcon("mdi:$icon", theme.headerText(panel))
+    glyphPx = 24f * dp
+    contentDescription = action.label
+    isFocusable = true
+    applyHaRipple(this, 24f * dp, theme.dark)
+    setOnClickListener(click)
+}
 
 // typography.globals.ts:11-33. The scale is in the default size, so an explicit size replaces it.
 internal fun ResolvedTheme.headerSize(title: Boolean): Float {
-    val scale = vars["ha-font-size-scale"]?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 1f
     val size = vars[if (title) "ha-font-size-xl" else "ha-font-size-m"]
     // ThemeResolver has already substituted var() in the theme's CSS expressions.
     return size?.let { MdCascade.length(it, 16f, 16f) }?.takeIf { it.isFinite() && it >= 0f }
-        ?: (if (title) 20f else 14f) * scale
+        ?: (if (title) 20f else 14f) * haFontScale
 }

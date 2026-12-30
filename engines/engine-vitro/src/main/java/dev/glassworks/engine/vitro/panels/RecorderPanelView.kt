@@ -13,10 +13,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.fixedTextSize
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.onPrimaryNormal
+import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -28,13 +33,20 @@ import dev.glassworks.engine.vitro.ui.EndRoom
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.toolbarBottomPadding
-import dev.glassworks.ui.Inter
+
+/** A recorder edge in CSS px, snapped at Gecko's actual scale (60/45 at 213 dpi). */
+internal fun VitroCardContext.recorderPx(css: Float): Int = GeckoSnap.snap(Math.round(css * 60), dp)
+
+internal val VitroCardContext.dateBarHeight: Int
+    get() = recorderPx(2 * RecorderPanelView.HEADER) - recorderPx(RecorderPanelView.HEADER)
 
 /** Shared navigation, date toolbar, source picker and empty state of ha-panel-history and ha-panel-logbook. */
 internal abstract class RecorderPanelView(
@@ -54,7 +66,7 @@ internal abstract class RecorderPanelView(
      */
     private val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
-) : LinearLayout(ctx.context) {
+) : NativePanelView(ctx) {
     internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
     private var saving = false
     private var deferredHandoff = false
@@ -78,7 +90,7 @@ internal abstract class RecorderPanelView(
     internal open val insetScroller: android.view.ViewGroup? get() = historyScroll
 
     /** Chrome views and loading state exposed internally for device parity (#2122). */
-    internal val isLoading: Boolean get() = loading
+    override val isLoading: Boolean get() = loading
     internal val toolbarChromeView: View get() = toolbarBarView
     internal val sourcesPaneView: View? get() = (main.getChildAt(0) as? SourcesPaneView)?.takeIf { it.isShown }
 
@@ -110,9 +122,9 @@ internal abstract class RecorderPanelView(
     private val showBack = query.back
     private var menuButton: View? = null
     private var toggle: (() -> Unit)? = null
-    internal val sidebarPath get() = if (query.isLogbook) "logbook" else "history"
+    override val sidebarPath get() = if (query.isLogbook) "logbook" else "history"
 
-    internal fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
+    override fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
         if (!showBack) menuButton?.visibility = if (docked) GONE else VISIBLE
         if (toggle == null) toggle = owner.sidebar::toggle
         val lp = layoutParams as FrameLayout.LayoutParams
@@ -139,9 +151,9 @@ internal abstract class RecorderPanelView(
     private fun applySafeArea() {
         val reserved = (layoutParams as? FrameLayout.LayoutParams)?.marginStart ?: 0
         val left = if (reserved == 0) safe.left else 0
-        appBar.layoutParams.height = ctx.px(HEADER) + safe.top
+        appBar.layoutParams.height = ctx.recorderPx(HEADER) + safe.top
         appBar.setPadding(0, safe.top, 0, 0)
-        appBarRow.setPadding(ctx.px(12f) + left, 0, ctx.px(12f) + safe.right, appBarRow.paddingBottom)
+        appBarRow.setPadding(ctx.recorderPx(12f) + left, 0, ctx.recorderPx(12f) + safe.right, appBarRow.paddingBottom)
         main.setPadding(left, 0, safe.right, 0)
         insetScroller?.let { s ->
             s.setPadding(s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom - scrollInset + safe.bottom)
@@ -154,7 +166,7 @@ internal abstract class RecorderPanelView(
     private val endRoom by lazy { insetScroller?.let { (it as? RoomyScrollView)?.endRoom ?: EndRoom(it) { scrollInset } } }
 
     /** What the app draws over the bottom edge ([dev.glassworks.engine.vitro.ui.BottomCover]): the last row scrolls clear of it. */
-    open fun applyBottomCover(area: android.graphics.Rect?) {
+    override fun applyBottomCover(area: android.graphics.Rect?) {
         endRoom?.cover(area)
     }
 
@@ -165,7 +177,7 @@ internal abstract class RecorderPanelView(
         orientation = VERTICAL
         setBackgroundColor(theme.backgroundColor)
         appBar = topBar()
-        addView(appBar, LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
+        addView(appBar, LayoutParams(MATCH_PARENT, ctx.recorderPx(HEADER)))
         // `.main`: the pane (wide, while shown), then `.content-column`: the toolbar over the results.
         main.orientation = HORIZONTAL
         addView(main, LayoutParams(MATCH_PARENT, 0, 1f))
@@ -173,11 +185,11 @@ internal abstract class RecorderPanelView(
         toolbar.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            setPadding(ctx.recorderPx(16f), 0, ctx.recorderPx(16f), 0)
             clipChildren = false
             clipToPadding = false
         }
-        rangeLabel = recorderText(ctx, CHIP_TEXT, theme.primaryTextColor)
+        rangeLabel = chipLabel(ctx)
         // HA's toolbar scrolls horizontally when the two controls cannot fit side by side.
         val bar = PageHorizontalScrollView(ctx.context).apply {
             isHorizontalScrollBarEnabled = false
@@ -195,7 +207,7 @@ internal abstract class RecorderPanelView(
             addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
         }
         toolbarBarView = barFrame
-        column.addView(barFrame, LayoutParams(MATCH_PARENT, ctx.px(56f)))
+        column.addView(barFrame, LayoutParams(MATCH_PARENT, ctx.dateBarHeight))
         // Logbook's virtualized list owns its scrolling. History scrolls the entire column of charts.
         val content = if (query.isLogbook) results else object : RoomyScrollView(ctx.context) { override val insetPx get() = scrollInset }.apply {
             isFillViewport = true
@@ -224,12 +236,12 @@ internal abstract class RecorderPanelView(
                 restored = kept, disabled = loading || saving, typeCount = selection.typeCount,
                 typeClasses = selection.typeClasses,
                 worker = worker, onFilters = { filters -> save(RecorderEdit.filters(query, filters)) })
-            main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+            main.addView(pane, 0, LayoutParams(ctx.recorderPx(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
         toolbar.removeAllViews()
         toolbarChip = if (wide && sourcesShown) null else sourcesChip().also {
-            toolbar.addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+            toolbar.addView(it, LayoutParams(WRAP_CONTENT, ctx.recorderPx(32f)).apply { marginEnd = ctx.recorderPx(16f) })
         }
         applyLoading()
         // 32 px step buttons plus the two separately snapped borders of ha-date-range-nav.
@@ -291,7 +303,7 @@ internal abstract class RecorderPanelView(
     private var detaching = false
 
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
-    fun stop() {
+    override fun stop() {
         sourcesGeneration++
         saving = false
         deferredHandoff = false
@@ -339,6 +351,7 @@ internal abstract class RecorderPanelView(
                 setTargets(added(type, id))
             }, onClose = ::closePicker)
             picker = view
+            (host as? VitroView)?.blockDashboardFocus(true)
             host.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
     }
@@ -347,6 +360,7 @@ internal abstract class RecorderPanelView(
         val p = picker ?: return
         picker = null
         val host = p.parent as? android.view.ViewGroup ?: return
+        if (host is VitroView) host.blockDashboardFocus(host.moreInfoOpen || host.sidebar.open || host.header.menu.open)
         // While the panel detaches its parent may be detaching every child: removing one then breaks that walk, so
         // the picker goes once it's done.
         if (!detaching) host.removeView(p)
@@ -433,7 +447,7 @@ internal abstract class RecorderPanelView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // The divider is inside the row. Gecko snaps a half-pixel top up.
-            setPadding(ctx.px(12f), 0, ctx.px(12f), toolbarBottomPadding(border))
+            setPadding(ctx.recorderPx(12f), 0, ctx.recorderPx(12f), toolbarBottomPadding(border))
         }
         appBarRow = row
         // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
@@ -443,17 +457,19 @@ internal abstract class RecorderPanelView(
             if (showBack) onBack() else toggle?.invoke() ?: toFrontend()
         }
         menuButton = lead
-        row.addView(lead, LayoutParams(ctx.px(48f), ctx.px(48f)))
-        val title = recorderText(ctx, 20f, fg).apply {
+        row.addView(lead, LayoutParams(ctx.recorderPx(48f), ctx.recorderPx(48f)))
+        val titleSize = ctx.pageSize(PageSize.XL)
+        val title = recorderText(ctx, titleSize, fg).apply {
             text = HaText.ui(if (query.isLogbook) "panel.logbook" else "panel.history")
             maxLines = 1
         }
         // ha-top-app-bar-fixed .title uses the fixed header height as its line height.
-        lineBox(ctx, title, 20f, HEADER / (20f * theme.fontScale), gecko = true)
+        lineBox(ctx, title, HEADER / theme.fontScale, 1f, gecko = true)
+        title.alignRecorderLine(ctx, chip = false)
         // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
-        row.addView(title, LayoutParams(0, ctx.px(HEADER), 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
+        row.addView(title, LayoutParams(0, ctx.recorderPx(HEADER), 1f).apply { marginStart = ctx.recorderPx(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
-            LayoutParams(ctx.px(48f), ctx.px(48f)))
+            LayoutParams(ctx.recorderPx(48f), ctx.recorderPx(48f)))
         bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // `--app-header-border-bottom`: the divider along its bottom edge.
         bar.addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, border, Gravity.BOTTOM))
@@ -511,33 +527,33 @@ internal abstract class RecorderPanelView(
         }
         val previous = if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left"
         pill.addView(iconButton(previous, theme.primaryTextColor, HaText.ui("ui.common.previous"), 20f) { step(false) },
-            LayoutParams(ctx.px(32f), ctx.px(32f)))
+            LayoutParams(ctx.recorderPx(32f), ctx.recorderPx(32f)))
         pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         val range = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+            setPadding(ctx.recorderPx(8f), 0, ctx.recorderPx(16f), 0)
             clipToPadding = false
             isClickable = true
             setOnClickListener { toFrontend() }
         }
-        range.addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
-        lineBox(ctx, rangeLabel, CHIP_TEXT, 20f / CHIP_TEXT)
+        range.addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar", theme.primaryTextColor) }, LayoutParams(ctx.recorderPx(18f), ctx.recorderPx(18f)))
         range.addView(rangeLabel)
         pill.addView(range, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         pill.addView(iconButton(nextChevron(this), theme.primaryTextColor, HaText.ui("ui.common.next"), 20f) { step(true) },
-            LayoutParams(ctx.px(32f), ctx.px(32f)))
+            LayoutParams(ctx.recorderPx(32f), ctx.recorderPx(32f)))
         return pill
     }
 
     /** `_formatRange(" – ")`: each end as `formatShortDateTimeWithConditionalYear`. */
     private fun showRange() {
         val now = ctx.now()
-        rangeLabel.text = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
+        val label = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
             HaFormat.formatShortDateTimeWithConditionalYear(query.endMs, now)
+        rangeLabel.setChipText(ctx, label)
         // As on the Sources chip, snap the following edge without shrinking the text's drawing box.
-        rangeLabel.layoutParams = sourceLabelParams(rangeLabel).apply { marginStart = ctx.px(8f) }
+        rangeLabel.layoutParams = sourceLabelParams(rangeLabel).apply { marginStart = ctx.recorderPx(8f) }
     }
 
     /** Previous or next: `shiftDateRange`, the URL replaced, the history asked for again. */
@@ -567,7 +583,9 @@ internal abstract class RecorderPanelView(
             setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
         }
         col.addView(MdiIconView(ctx.context).apply { setIcon(if (query.isLogbook) "mdi:text-box-outline" else "mdi:chart-box-outline", theme.secondaryTextColor) }, LayoutParams(ctx.px(64f), ctx.px(64f)))
-        val heading = recorderText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        val headingSize = ctx.pageSize(PageSize.XL)
+        val bodySize = ctx.pageSize(PageSize.M)
+        val heading = recorderText(ctx, headingSize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
             text = HaText.ui(when {
                 query.isLogbook -> "ui.panel.logbook.no_results_title"
                 hasTargets -> "ui.panel.history.no_results_title"
@@ -575,10 +593,10 @@ internal abstract class RecorderPanelView(
             })
             gravity = Gravity.CENTER
         }
-        lineBox(ctx, heading, 20f, 1.2f)
+        lineBox(ctx, heading, headingSize, 1.2f)
         heading.maxWidth = ctx.px(EMPTY_TEXT_MAX)
         col.addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
-        val description = recorderText(ctx, 14f, theme.secondaryTextColor).apply {
+        val description = recorderText(ctx, bodySize, theme.secondaryTextColor).apply {
             text = HaText.ui(when {
                 query.isLogbook -> "ui.panel.logbook.no_results"
                 hasTargets -> "ui.panel.history.no_results"
@@ -587,10 +605,10 @@ internal abstract class RecorderPanelView(
             gravity = Gravity.CENTER
         }
         // `p` sets no `line-height`: HA's 1.6 (`--ha-line-height-normal`), its lines 22.4 px unrounded (#3099).
-        lineBox(ctx, description, 14f, 1.6f, cumulative = true)
+        lineBox(ctx, description, bodySize, 1.6f, cumulative = true)
         description.maxWidth = ctx.px(EMPTY_TEXT_MAX)
         col.addView(description, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
-        val change = recorderText(ctx, 14f, onPrimaryNormal(ctx), Inter.MEDIUM).apply {
+        val change = recorderText(ctx, bodySize, onPrimaryNormal(ctx), ctx.pageWeight(PageWeight.MEDIUM)).apply {
             text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.change_sources" else "ui.panel.history.change_sources")
             isClickable = true
             // `_openSources`: the pane on a wide screen (already open: `highlight()`), HA's sheet on a narrow one.
@@ -599,11 +617,11 @@ internal abstract class RecorderPanelView(
                 if (!wide) toFrontend() else if (open != null) highlight.over(open, main.getChildAt(1)) else showSources(true)
             }
         }
-        lineBox(ctx, change, 14f, 1.2f)
+        lineBox(ctx, change, bodySize, 1.2f)
         // HA's `ha-button appearance="plain"`: its label centered in the button's 40 px.
         change.gravity = Gravity.CENTER
         col.addView(change, LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { topMargin = ctx.px(16f) })
-        val descriptionLine = 1.6f * 14f * ctx.dp * theme.fontScale
+        val descriptionLine = 1.6f * description.textSize
         results.addView(object : FrameLayout(ctx.context) {
             // `:host` centers `.content` (flex) at its exact height, the description's lines unrounded, and GeckoView
             // draws what's in it from that top, on the nearest device px. Centered at the whole-px height instead, the
@@ -621,10 +639,10 @@ internal abstract class RecorderPanelView(
                 // Snap from the ends of the column. Only the button follows the unrounded description (#3138).
                 val dp = ctx.dp
                 val titleTop = GeckoSnap.au(exactTop + col.paddingTop + ctx.px(64f) + ctx.px(16f), dp)
-                val titleLine = GeckoSnap.au(1.2f * 20f * dp * theme.fontScale, dp)
+                val titleLine = GeckoSnap.au(1.2f * heading.textSize, dp)
                 heading.baselineAt(GeckoSnap.snap(titleTop + GeckoSnap.baselineInLine(heading.paint, titleLine, dp), dp) - top)
                 val buttonTop = GeckoSnap.au(exactTop + exact - col.paddingBottom - change.height, dp)
-                val buttonLine = GeckoSnap.au(1.2f * 14f * dp * theme.fontScale, dp)
+                val buttonLine = GeckoSnap.au(1.2f * change.textSize, dp)
                 change.baselineAt(GeckoSnap.centeredBaseline(buttonTop, GeckoSnap.au(change.height.toFloat(), dp), buttonLine, change.paint, dp) - top)
             }
         }.apply {
@@ -662,7 +680,7 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     val chip = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        setPadding(ctx.recorderPx(8f), 0, ctx.recorderPx(16f), 0)
         clipToPadding = false
         // HA paints the outline over the active background (15% primary), including at the edge.
         background = GradientDrawable().apply {
@@ -676,10 +694,9 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
         isClickable = true
         setOnClickListener { onClick() }
     }
-    chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
-    val text = recorderText(ctx, RecorderPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
-    lineBox(ctx, text, RecorderPanelView.CHIP_TEXT, 20f / RecorderPanelView.CHIP_TEXT)
-    chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.px(8f) })
+    chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.recorderPx(18f), ctx.recorderPx(18f)))
+    val text = chipLabel(ctx).apply { setChipText(ctx, label) }
+    chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.recorderPx(8f) })
     if (count == 0) return chip
     return MirrorFrameLayout(ctx.context).apply {
         clipChildren = false
@@ -691,8 +708,42 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     }
 }
 
+private const val CHIP_LINE = 17.5f
+
+private fun chipLabel(ctx: VitroCardContext) =
+    recorderText(ctx, ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT), ctx.theme.primaryTextColor).apply {
+        alignRecorderLine(ctx, chip = true)
+    }
+
+/**
+ * Gecko centers the label above a one-CSS-pixel border, snapped down to whole device pixels.
+ * Keep both 56px bars in app units until the baseline is rounded, as for their outer edges.
+ */
+private fun TextView.alignRecorderLine(ctx: VitroCardContext, chip: Boolean) {
+    val dp = ctx.dp
+    val per = GeckoSnap.perPx(dp)
+    val bar = Math.round(RecorderPanelView.HEADER * 60)
+    val border = (60 / per).coerceAtLeast(1) * per
+    val line = if (chip) Math.round(CHIP_LINE * ctx.theme.vitroFontScale * 60) else bar
+    val top = (if (chip) bar else 0) + (bar - border - line) / 2
+    val above = GeckoSnap.baselineInLine(paint, line, dp, scale = 60f / per / dp)
+    val target = GeckoSnap.snap(top + above, dp)
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        // Both chip containers center in the second bar. Keep any extra margin from the Sources pane.
+        val box = parent as? View ?: return@addOnLayoutChangeListener
+        val offset = if (chip) ctx.recorderPx(RecorderPanelView.HEADER) + (ctx.dateBarHeight - box.height) / 2 else 0
+        baselineAt(target - offset)
+    }
+}
+
+/** Assist chips use 0.875rem on a 1.25rem line. Each replacement needs its own line-height span. */
+private fun TextView.setChipText(ctx: VitroCardContext, label: String) {
+    text = label
+    lineBox(ctx, this, ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT), CHIP_LINE / RecorderPanelView.CHIP_TEXT, gecko = true)
+}
+
 /** The source names, date range and other recorder labels inherit HA's page direction, even for Latin names. */
-internal fun recorderText(ctx: VitroCardContext, size: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
+internal fun recorderText(ctx: VitroCardContext, size: Float, color: Int, weight: Int = ctx.pageWeight(PageWeight.NORMAL)): TextView =
     cssText(ctx, size, color, weight).apply { (this as? GeckoCutText)?.pageParagraph = true }
 
 /** Gecko snaps the end of an inline label to the nearest pixel. TextView rounds its
@@ -704,8 +755,10 @@ internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
     }
 }
 
-internal fun filterBadge(ctx: VitroCardContext, count: Int) =
-    cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
+internal fun filterBadge(ctx: VitroCardContext, count: Int): TextView {
+    val size = ctx.pageSize(PageSize.XS)
+    val color = ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE
+    return cssText(ctx, size, color, ctx.pageWeight(PageWeight.NORMAL)).apply {
         text = count.toString()
         // This is an unsigned decimal run in either layout direction. An RTL paragraph
         // gives it a different fractional origin even with centered gravity.
@@ -719,9 +772,10 @@ internal fun filterBadge(ctx: VitroCardContext, count: Int) =
         val left = maxOf(padding, Math.round((minWidth - digits) / 2f))
         val right = maxOf(padding, minWidth - kotlin.math.ceil(digits).toInt() - left)
         setPadding(left, 0, right, 0)
-        lineBox(ctx, this, 10f, 1.6f, gecko = true)
+        lineBox(ctx, this, size, 1.6f, gecko = true)
         background = GradientDrawable().apply {
             cornerRadius = 16f * ctx.dp
             setColor(ctx.theme.primaryColor)
         }
     }
+}

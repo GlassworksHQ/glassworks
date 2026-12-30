@@ -15,8 +15,10 @@ import org.json.JSONObject
  *   `integration`, as HA's `hassConnected` sends it, so a domain the dashboard doesn't follow (an update's More Info)
  *   has its state words before anything shows it (#1749). On HA 2026.12 that's at most 57 components, 824 keys, about
  *   63 KB in English for an install that loaded them all. While it's out, the per-domain path doesn't ask for words
- *   again: the domains it would have asked wait for its answer, and those it lacked (or all of them, if HA refused it)
- *   are asked for then, one by one.
+ *   again: the domains it would have asked wait for its answer. Once it succeeds, both the domains present in the
+ *   answer and the components HA already listed as loaded when the request went out ([loadedComponents]) are marked
+ *   answered, so loaded domains without `entity_component` keys are not asked a second time, while components not yet
+ *   loaded (when panel and HA boot together) keep the fallback until `component_loaded` or a per-domain ask fetches them.
  * - **Per domain and integration** ([load]): the icons (HA loads those lazily, per domain), and the words of an
  *   integration's entities (once the user's language is known) or a domain the connect request didn't cover. Each is
  *   asked once per connection.
@@ -34,6 +36,9 @@ internal class DisplayRequests(
     private val apply: (write: () -> Unit) -> Unit,
     private val settle: (gen: Int) -> Unit,
     private val wordsIn: (gen: Int) -> Unit,
+    /** `components` array from connection [gen]'s initial `get_config`, or null when unavailable. */
+    private val loadedComponents: (gen: Int) -> JSONArray? = { null },
+    private val onComponentsSettled: () -> Unit = {},
 ) {
     private val lock = Any()
 
@@ -159,9 +164,14 @@ internal class DisplayRequests(
             if (gen != transport.generation) return@request
             // Words in a language the user has left since: that language's request is on its way.
             val result = if (res.optBoolean("success", false) && language == HaLocale.current.language) res.optJSONObject("result") else null
-            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) } }
-            // What it lacked is asked for (and counted) before the waiting sheets are told: an answer that was the last
-            // one out isn't any more, so they're told now, not after those words' round trip (#1826).
+            result?.let { r ->
+                // Initial `get_config` was sent before this request on the same ordered socket, so its components are
+                // already known here and guaranteed to be a subset of what HA had loaded when answering this request.
+                val loaded = topLevelComponents(loadedComponents(gen))
+                val covered = if (loaded.isEmpty()) domainsOf(r) else domainsOf(r) + loaded
+                apply { HaDisplay.applyTranslations(r, true, covered) }
+            }
+            // What it lacked (or all deferred domains if HA refused it) is asked for before telling waiting sheets (#1826).
             componentWordsIn(gen, seq)
             if (result != null) wordsIn(gen)
             settle(gen)
@@ -279,17 +289,28 @@ internal class DisplayRequests(
     /** The burst whose last event was [event] is over: its components' words, in one request of each category. */
     private fun componentsLoaded(gen: Int, event: Int) {
         val names = synchronized(lock) {
-            if (event != loadedEvents) return
-            // Before this connection's connect request is out (the user's language not known yet), it asks for them with
-            // the rest; a connection that has ended since has another's (and [ask] sends nothing on it).
-            loaded.toList().also { loaded.clear() }.takeIf { allWordsGen == gen } ?: return
+            if (event != loadedEvents || gen != transport.generation) return
+            if (allWordsGen == gen) loaded.toList().also { loaded.clear() } else emptyList()
         }
+        onComponentsSettled()
+        if (names.isEmpty()) return
         // Asked again even if Vitro has them: an answer before the component loaded had none of its words.
         ask(gen, "frontend/get_translations", "entity_component", names) { HaDisplay.applyTranslations(it, true, names) }
         // An integration's `entity` words once since it loaded (`pw:`, [loadIntegrationWords]'s too): a registry update
         // that came first, as HA sends them, has had them asked for already (#1824).
         val keyed = displayCount.reserve(gen, HaDisplay.keyedPlatforms().let { k -> names.filter { it in k } }.map { "pw:$it" }).map { it.substring(3) }
         ask(gen, "frontend/get_translations", "entity", keyed) { HaDisplay.applyTranslations(it, false, keyed) }
+    }
+
+    /** Top-level component names from `get_config.components` (platform entries like `hue.light` are skipped). */
+    private fun topLevelComponents(arr: JSONArray?): Set<String> {
+        if (arr == null || arr.length() == 0) return emptySet()
+        val out = HashSet<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val c = arr.optString(i)
+            if (c.isNotEmpty() && '.' !in c) out += c
+        }
+        return out
     }
 
     /** The domains whose `entity_component` words [result] holds (`component.<domain>.entity_component.…`). */

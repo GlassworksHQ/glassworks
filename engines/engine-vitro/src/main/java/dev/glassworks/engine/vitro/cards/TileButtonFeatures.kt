@@ -10,6 +10,9 @@ import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.CardScope
+import dev.glassworks.engine.vitro.ui.OpenWindows
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -46,18 +49,32 @@ internal fun TileCardView.buildButtonFeature(cfg: JSONObject, entityId: String):
         if (asking || group.at(0).busy || !ready()) return
         if (domain != "script") return run()
         asking = true
+        ctx.scope.taps?.waits()
         val home = HaConfirmDialog.home
+        val forms = ctx.session.scriptForms
+        val request = forms.begin(entityId, data, OpenWindows.beside(ctx.context))
         // By its registry name, which a renamed script keeps, and as Home Assistant has it now: a script reloaded since the
         // last press may need a field more. One that HA doesn't list runs, as there; without an answer it doesn't.
         ScriptServices.service(ctx, entityId, fresh = true) { _, service, read ->
             asking = false
+            ctx.scope.taps?.ended()
             val fields = service?.optJSONObject("fields")
             fun missing(field: String) = fields?.optJSONObject(field)?.opt("required") == true && (data as? JSONObject)?.has(field) != true
-            when {
-                // Another Home Assistant or sign-in since, or the script went: the press was for the last one's.
-                home != HaConfirmDialog.home || !isAttachedToWindow || !ready() -> Unit
-                !read || fields?.keys()?.asSequence()?.any(::missing) == true -> ctx.openMoreInfo(entityId)
-                else -> run()
+            val needsForm = !read || fields?.keys()?.asSequence()?.any(::missing) == true
+            val active = home == HaConfirmDialog.home && isAttachedToWindow && ready()
+            if (!active || !needsForm) {
+                forms.discard(request)
+                if (active) run()
+                return@service
+            }
+            forms.finish(request, fields.takeIf { read }) { values ->
+                val open = forms.open
+                if (values == null || open == null || ctx.scope.lookOnly) {
+                    values?.clear()
+                    ctx.openMoreInfo(entityId)
+                } else {
+                    ctx.scope.telling(CardScope.Opens.MORE_INFO) { id: String -> open(id, values) }(entityId)
+                }
             }
         }
     }
@@ -107,10 +124,12 @@ internal fun TileCardView.buildTimerPresetsFeature(cfg: JSONObject, entityId: St
         featureBinders += show
     }
     renewingSubscription {
-        ctx.session.entityRegistryEntries.watch(entityId) { entry ->
-            presets = MoreInfoTimerView.presetsOf(entry?.optJSONObject("options")?.optJSONObject("timer")?.optJSONArray("presets"))
-            show(ctx.store[entityId])
-            refreshFeatureLayout?.invoke()
+        ctx.whileShown.hold {
+            ctx.session.entityRegistryEntries.watch(entityId) { entry ->
+                presets = MoreInfoTimerView.presetsOf(entry?.optJSONObject("options")?.optJSONObject("timer")?.optJSONArray("presets"))
+                show(ctx.store[entityId])
+                refreshFeatureLayout?.invoke()
+            }
         }
     }
     return view

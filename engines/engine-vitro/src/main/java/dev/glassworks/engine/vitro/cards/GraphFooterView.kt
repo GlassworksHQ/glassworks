@@ -39,13 +39,18 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     private val since202612: Boolean get() = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig())
 
     /** The color the line and fill take: `--accent-color`, or the card's state color when its `color` asks for it. */
-    var color: Int = ctx.theme.accentColor
-        set(v) {
-            field = v
-            linePaint.color = CardSurface.withAlpha(v, 0.8f)
-            fillPaint.color = CardSurface.withAlpha(v, 0.1f)
-            invalidate()
+    internal var seriesColor: Int? = null
+        set(value) {
+            field = value
+            paintSeries()
         }
+
+    private fun paintSeries() {
+        val color = seriesColor ?: ctx.liveColor("accent-color")
+        linePaint.color = inkOpacity(color, 0.8f)
+        fillPaint.color = inkOpacity(color, 0.1f)
+        invalidate()
+    }
 
     private val dp = ctx.dp
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -58,8 +63,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
 
     /** HA's `.info` line (secondary text) for a completed history with nothing to plot. */
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.theme.secondaryTextColor
-        textSize = 14f * dp
+        color = ctx.secondaryInk
+        textSize = ctx.pageCssPx(PageSize.M) * dp
         textAlign = Paint.Align.CENTER
     }
 
@@ -88,6 +93,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     /** The states drawn. Read on the graph thread only (merging the stream changes them there). */
     private var history: List<HistoryState>? = null
     private var unsubscribe: (() -> Unit)? = null
+    private var stopWaitingForHistory: (() -> Unit)? = null
     private var line: Path? = null
     private var fill: Path? = null
     /** The width [line] was built for (-1: none yet). */
@@ -98,7 +104,11 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     init {
         // The graph is drawn in onDraw, under the alert (a child) while there's one.
         setWillNotDraw(false)
-        color = ctx.theme.accentColor
+        paintSeries()
+        ctx.onColors(this) {
+            infoPaint.color = ctx.secondaryInk
+            paintSeries()
+        }
         setGuardedClickListener { entityId?.let(ctx.openMoreInfo) }
     }
 
@@ -115,6 +125,9 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
             if (name != null) info.contentDescription = "$name history"
         }
     }
+
+    /** Whether it's a fifth of its width tall: its graph, not an error's alert. */
+    internal val showsGraph: Boolean get() = alert == null
 
     /** CSS px: the footer's height is a fifth of its width (`hui-graph-base`'s `width / 5`), or its error alert's. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -135,6 +148,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
 
     override fun onDetachedFromWindow() {
         redraw.cancel()
+        stopWaitingForHistory?.invoke()
+        stopWaitingForHistory = null
         unsubscribe?.invoke()
         unsubscribe = null
         stream = null
@@ -167,6 +182,17 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         // hui-graph-header-footer never clears `_error`, and subscribes again only without one (`updated`): once HA has
         // refused the history, the alert stays, and the view doesn't ask again (not after a detach and reattach either).
         if (error != null) return
+        // hui-graph-header-footer waits for History. During startup it can appear in the next get_config.
+        if (!HaLogbook.loaded(ctx.haConfig(), "history")) {
+            if (stopWaitingForHistory == null) {
+                stopWaitingForHistory = ctx.watchConfig { config ->
+                    if (HaLogbook.loaded(config, "history")) ctx.main.post { if (isAttachedToWindow) subscribe() }
+                }
+            }
+            if (!HaLogbook.loaded(ctx.haConfig(), "history")) return
+        }
+        stopWaitingForHistory?.invoke()
+        stopWaitingForHistory = null
         scheduleRedraw()
         val s = HaGraph.Stream(hoursToShow)
         stream = s

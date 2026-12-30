@@ -886,6 +886,35 @@ if (!customElements.get('ha-card')) {
     '{margin-top:calc(var(--ha-space-2,8px) * -1);padding-top:0}' +
     ':host ::slotted(.card-content){padding:var(--ha-space-4,16px)}' +
     ':host ::slotted(.card-actions){border-top:1px solid var(--divider-color,#e8e8e8);padding:var(--ha-space-2,8px)}';
+  const vitroPendingHaCards = new Set();
+  let vitroHaCardModArmed = false;
+  const vitroRunHaCardFirstUpdated = (el) => {
+    if (el._vitroFirstUpdated || typeof el.firstUpdated !== 'function') return false;
+    el._vitroFirstUpdated = true;
+    // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
+    const host = el.parentNode && el.parentNode.host;
+    if (host && host.__vitroIslandCard) return true;
+    try {
+      Promise.resolve(el.firstUpdated(new Map())).then(() => {
+        if (typeof window.__vitroAfterCardMod === 'function') window.__vitroAfterCardMod();
+      }, () => {});
+    } catch (e) {}
+    return true;
+  };
+  const vitroFlushHaCards = (attempt) => {
+    let remaining = 0;
+    for (const el of Array.from(vitroPendingHaCards)) {
+      if (!el.isConnected) { vitroPendingHaCards.delete(el); continue; }
+      if (vitroRunHaCardFirstUpdated(el)) vitroPendingHaCards.delete(el);
+      else remaining++;
+    }
+    if (remaining > 0 && attempt < 4) setTimeout(() => vitroFlushHaCards(attempt + 1), attempt === 0 ? 50 : 200);
+  };
+  const vitroArmHaCardMod = () => {
+    if (vitroHaCardModArmed) return;
+    vitroHaCardModArmed = true;
+    customElements.whenDefined('card-mod').then(() => setTimeout(() => vitroFlushHaCards(0), 0));
+  };
   customElements.define('ha-card', class extends HTMLElement {
     static get observedAttributes() { return ['header', 'raised']; }
     constructor() {
@@ -902,21 +931,25 @@ if (!customElements.get('ha-card')) {
       // patches onto ha-card's class (patch/ha-card.ts): Lit calls it once, in a microtask after the first connect,
       // once the card that holds it has its config. This element calls it the same way, so card-mod (a Lovelace
       // resource like any other) styles a card a custom card makes inside the island (a stack's) as it does in HA.
-      // Without card-mod, there is none to call. Not the island's own card's ha-card: card-mod's patch returns at once
-      // for a card whose host sits in a hui-card, as every dashboard card does on HA's page, and its hui-card patch
-      // styles that card instead, from the card's own shadow root (vitroCardModHook). Styled from here, card-mod put its
-      // <card-mod> in ha-card itself, after the card's own children: mini-graph-card's last block (`ha-card >
-      // div:last-child { padding-bottom: 0 }`) kept 16 px of padding, and the island was 16 px taller than HA's card
-      // (device parity run, x-census-mini-graph-card-thresholds-extrema-style).
+      // Because resource modules load async, card-mod may arrive after an inner ha-card connects; keep unstyled
+      // ha-cards queued until card-mod defines and patches firstUpdated. Not the island's own card's ha-card:
+      // card-mod's patch returns at once for a card whose host sits in a hui-card, as every dashboard card does on
+      // HA's page, and its hui-card patch styles that card instead, from the card's own shadow root
+      // (vitroCardModHook). Styled from here, card-mod put its <card-mod> in ha-card itself, after the card's own
+      // children: mini-graph-card's last block (`ha-card > div:last-child { padding-bottom: 0 }`) kept 16 px of
+      // padding, and the island was 16 px taller than HA's card (device parity run,
+      // x-census-mini-graph-card-thresholds-extrema-style).
       if (this._vitroFirstUpdated) return;
-      this._vitroFirstUpdated = true;
       Promise.resolve().then(() => {
-        if (typeof this.firstUpdated !== 'function') return;
-        // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
-        const host = this.parentNode && this.parentNode.host;
-        if (host && host.__vitroIslandCard) return;
-        try { Promise.resolve(this.firstUpdated(new Map())).catch(() => {}); } catch (e) {}
+        if (!this.isConnected || this._vitroFirstUpdated) return;
+        if (!vitroRunHaCardFirstUpdated(this)) {
+          vitroPendingHaCards.add(this);
+          vitroArmHaCardMod();
+        }
       });
+    }
+    disconnectedCallback() {
+      vitroPendingHaCards.delete(this);
     }
     attributeChangedCallback(name, _old, v) { if (name === 'header') this.header = v; }
     // HA: the header, when set, as an h1 above the card's content; none without one.
@@ -1499,7 +1532,7 @@ class VitroHaSlider extends HTMLElement {
     this._thumb.style.setProperty('--position', this._pct(value) + '%');
     const s = this._slider;
     s.setAttribute('aria-disabled', this.disabled ? 'true' : 'false');
-    s.setAttribute('aria-readonly', this.disabled ? 'true' : 'false');
+    s.setAttribute('aria-readonly', this.disabled || this.readonly ? 'true' : 'false');
     s.setAttribute('aria-valuemin', String(this.min));
     s.setAttribute('aria-valuenow', String(value));
     s.setAttribute('aria-valuemax', String(this.max));
@@ -1777,6 +1810,8 @@ function vitroCreateCardElement(c, kind) {
   return el;
 }
 window.loadCardHelpers = () => Promise.resolve({
+  showEnterCodeDialog: (node, params) => window.__vitroCode?.(node, params, 'pin') ?? Promise.resolve(null),
+  showPromptDialog: (node, params) => window.__vitroCode?.(node, params, 'password') ?? Promise.resolve(null),
   createCardElement: (c) => vitroCreateCardElement(c, 'card'),
   createHuiElement: (c) => vitroCreateCardElement(c, 'element'),
   importMoreInfoControl: () => Promise.resolve(),
@@ -1964,7 +1999,7 @@ function vitroWatchFrontend(card, env) {
 //
 // HA's computeStateDisplay formats the state of a numeric entity whose device class is `duration` and whose unit is
 // `min`, `h` or `d` with formatDuration (common/datetime/format_duration.ts, frontend 20261125.1): the value, rounded
-// to the entity's display precision, is split into that unit and the next smaller one and written by
+// according to the server release, is split into that unit and the next smaller one and written by
 // Intl.DurationFormat in its narrow style, the larger unit always shown. Where the browser has no
 // Intl.DurationFormat (older Gecko), HA's own fallback writes the same thing with Intl.NumberFormat's units and
 // Intl.ListFormat; this is that fallback, unchanged. A value DurationFormat refuses (not a number) throws, and the
@@ -2031,34 +2066,29 @@ function vitroCreateDurationFormat(language, options, intl) {
 
 const vitroDurationFormats = new Map();
 
-// HA's formatDuration: [duration] (a state string) in [unit] (`min`, `h` or `d`), rounded to [precision] when the
-// entity has one, for [locale] (HA's FrontendLocaleData; only its language counts).
-function vitroFormatDuration(locale, duration, unit, precision, intl) {
+// January counts whole sub-units first. Earlier releases round to the display precision and split the remainder.
+function vitroFormatDuration(locale, duration, unit, precision, intl, split = false) {
   const raw = parseFloat(duration);
-  const value = precision !== undefined && precision !== null ? Math.round(raw * 10 ** precision) / 10 ** precision : raw;
-  let input;
-  let display;
+  const radix = unit === 'd' ? 24 : 60;
+  let whole, rest;
+  if (split) {
+    const value = precision === 0 ? Math.round(raw) : raw;
+    const total = Math.floor(Math.round(Math.abs(value) * radix * 1e6) / 1e6);
+    const sign = value < 0 ? -1 : 1;
+    const magnitude = Math.floor(total / radix);
+    whole = sign * magnitude;
+    rest = sign * (total - magnitude * radix);
+  } else {
+    const value = precision != null ? Math.round(raw * 10 ** precision) / 10 ** precision : raw;
+    whole = Math.floor(value);
+    rest = Math.floor((value - whole) * radix);
+  }
+  let input, display;
   switch (unit) {
-    case 'd': {
-      const days = Math.floor(value);
-      input = { days, hours: Math.floor((value - days) * 24) };
-      display = 'daysDisplay';
-      break;
-    }
-    case 'h': {
-      const hours = Math.floor(value);
-      input = { hours, minutes: Math.floor((value - hours) * 60) };
-      display = 'hoursDisplay';
-      break;
-    }
-    case 'min': {
-      const minutes = Math.floor(value);
-      input = { minutes, seconds: Math.floor((value - minutes) * 60) };
-      display = 'minutesDisplay';
-      break;
-    }
-    default:
-      throw new Error('Invalid duration unit');
+    case 'd': input = { days: whole, hours: rest }; display = 'daysDisplay'; break;
+    case 'h': input = { hours: whole, minutes: rest }; display = 'hoursDisplay'; break;
+    case 'min': input = { minutes: whole, seconds: rest }; display = 'minutesDisplay'; break;
+    default: throw new Error('Invalid duration unit');
   }
   const language = (locale && locale.language) || 'en';
   // One formatter per language and unit, as HA memoizes one per locale.
@@ -2089,7 +2119,7 @@ const VITRO_BASE = "";
 const VITRO_PATH = location.pathname;
 const VITRO_SEARCH = location.search;
 const VITRO_PAGE = VITRO_PATH + VITRO_SEARCH;
-const VITRO_POPUP_HASHES = new Set(JSON.parse("[]"));
+const VITRO_POPUP_HASHES = new Set(JSON.parse("[]").map(vitroDecodePercent));
 // A path on Home Assistant, as a card means it: this page's own addresses without the capability.
 function vitroHaPath(p) {
   return VITRO_BASE && typeof p === 'string' && (p === VITRO_BASE || p.startsWith(VITRO_BASE + '/')) ? (p.slice(VITRO_BASE.length) || '/') : p;
@@ -2152,11 +2182,15 @@ function vitroLeaksIsland(raw) {
   return false;
 }
 const rawStates = {};
+let splitDuration = "false" === "true";
 let haConfig = {"version":"2026.11.0","components":["light"]};
 const haUser = {"id":"made-up-user","name":"Wall","is_admin":true,"is_owner":false};
 const haLocale = {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"};
 let accessToken = "made-up-token";
 const wsPending = new Map();
+// A dialog can close without a reply when a page is kept for reuse. Bound the callbacks it can retain.
+const pendingDomActions = new Map();
+const MAX_PENDING_DOM_ACTIONS = 4;
 // Lines waiting for the bridge: { line, id } (id: the call's, when it is one).
 const outQueue = [];
 // A call that can't go out within this long is rejected and leaves the queue: never sent much later, when the
@@ -2578,7 +2612,8 @@ function vitroStateParts(stateObj, state) {
     // through to the number with its unit (format-duration.js).
     if (attributes.device_class === 'duration' && attributes.unit_of_measurement && VITRO_DURATION_UNITS.includes(attributes.unit_of_measurement)) {
       try {
-        return [{ type: 'value', value: vitroFormatDuration(haLocale, str, attributes.unit_of_measurement, entry ? entry.display_precision : undefined) }];
+        return [{ type: 'value', value: globalThis.vitroFormatDuration(haLocale, str, attributes.unit_of_measurement,
+          entry ? entry.display_precision : undefined, undefined, splitDuration) }];
       } catch (e) {}
     }
     const options = vitroNumberOptions(str, attributes, entry);
@@ -2741,6 +2776,15 @@ function vitroAttributeName(stateObj, attr) {
 }
 
 function vitroCallWS(msg) {
+  const request = sendCallWS(msg);
+  if (collecting && msg?.type === 'call_service') collecting.push(request.then(() => true, () => false));
+  return request;
+}
+function sendCallWS(msg) {
+  // Reads may wait for a new bridge. A service call could overtake a newer command from another card.
+  if (msg?.type === 'call_service' && sock?.readyState !== WebSocket.OPEN) {
+    return Promise.reject(new Error('Not connected'));
+  }
   return new Promise((resolve, reject) => {
     const id = wsId++;
     const entry = { resolve, reject, sent: false };
@@ -3019,6 +3063,7 @@ const hassBase = {
   hassUrl: (path) => path ? new URL(path, location.origin).href : location.origin,
   // HA's own call_service over the bridge: the promise settles with Home Assistant's answer.
   callService(domain, service, data, target, notifyOnError, returnResponse) {
+    if (data?.code instanceof AlarmRequest) return data.code.call(domain, service, data.entity_id);
     const msg = { type: 'call_service', domain, service, service_data: data || {} };
     if (target) msg.target = target;
     if (returnResponse) msg.return_response = true;
@@ -3154,6 +3199,7 @@ function connectBridge() {
         }
         // A user not known (yet) for this sign-in: the anonymous panel, never the previous account.
         const user = (m.user && typeof m.user === 'object') ? m.user : ANON_USER;
+        if (user.id !== hassBase.user.id) discardActions();
         if (JSON.stringify(user) !== JSON.stringify(hassBase.user)) {
           hassBase.user = user;
           changed = true;
@@ -3161,10 +3207,13 @@ function connectBridge() {
         if (changed && cardEl) feedCard();
         const waiter = typeof m.rid === 'number' ? tokenWaiters.get(m.rid) : undefined;
         if (waiter) { tokenWaiters.delete(m.rid); waiter(); }
+      } else if (m.type === 'frame') {
+        vitroWaitForFrame(m);
       } else if (m.type === 'conn') {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
         const epoch = typeof m.epoch === 'number' ? m.epoch : connEpoch;
+        if (!up || epoch !== connEpoch) discardActions();
         if (replayOnConn) {
           replayOnConn = false;
           // HA's connection changed while this page had no bridge: as HA's client, a subscription that started and
@@ -3285,12 +3334,13 @@ function connectBridge() {
       } else if (m.type === 'config' && m.config && typeof m.config === 'object') {
         // HA's config as the panel has it now (a page made before it arrived had none): hass.config follows it.
         haConfig = m.config;
+        splitDuration = m.splitDuration;
         hassBase.config = haConfig;
         if (Object.keys(haConfig).length) configArrived();
         if (cardEl) feedCard();
       } else if (m.type === 'popUpHashes' && Array.isArray(m.hashes)) {
         VITRO_POPUP_HASHES.clear();
-        for (const h of m.hashes) if (typeof h === 'string') VITRO_POPUP_HASHES.add(h);
+        for (const h of m.hashes) if (typeof h === 'string') VITRO_POPUP_HASHES.add(vitroDecodePercent(h));
       } else if (m.type === 'snapshot' && m.states) {
         // A (re)connect: the whole store, replacing what the island had. Not `complete` while HA hasn't answered for
         // the card's entities yet: the card isn't made with states the store doesn't have yet, and the panel sends
@@ -3360,6 +3410,16 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'codeResult') {
+        if (pendingCode && pendingCode.id === m.id) settleCode(m.result);
+      } else if (m.type === 'discardActions') {
+        discardActions();
+      } else if (m.type === 'domConfirmation') {
+        const pending = pendingDomActions.get(m.id);
+        if (!pending) continue;
+        pendingDomActions.delete(m.id);
+        const { node } = pending;
+        if (m.ok === true && node.isConnected !== false) pending.run();
       } else if (m.type === 'wsReply') {
         const entry = wsPending.get(m.id);
         if (!entry) continue;
@@ -3370,6 +3430,7 @@ function connectBridge() {
     }
   };
   sock.onclose = () => {
+    discardActions();
     // A call that went out on this socket gets no answer now: reject it (never resend, HA may have run it).
     for (const [id, entry] of wsPending) {
       if (entry.sent) { wsPending.delete(id); entry.reject(new Error('Connection lost')); }
@@ -3500,6 +3561,12 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // How long the page waits for its states before it says so (it keeps waiting), and for HA's config.
 const STATES_NOTICE_MS = 8000;
 const CONFIG_WAIT_MS = 3000;
+const VITRO_HAS_CARD_MOD = "false" === "true";
+const CARD_MOD_WAIT_MS = 1000;
+const SCRIPT_LOAD_WAIT_MS = 4000;
+const scriptsSettled = () => (!document || !document.readyState || document.readyState === 'complete'
+  ? Promise.resolve()
+  : new Promise((done) => window.addEventListener('load', done, { once: true })));
 
 // An honest notice in the card's place while the panel's states don't reach it: never a blank card, never a card
 // drawn with no states. HA's own words for it when the page has them.
@@ -3515,8 +3582,15 @@ function showWaiting() {
 
 async function boot() {
   connectBridge();
+  const cardReady = customElements.whenDefined(tag);
+  // With async resource modules, boot() starts before scripts finish downloading: wait for the card's element,
+  // page load, or a bounded cap so a slow card bundle doesn't flash the missing-element error card prematurely
+  // while a hanging sibling module never blocks a missing card forever.
+  if (!customElements.get(tag) && document && document.readyState && document.readyState !== 'complete') {
+    try { await Promise.race([cardReady, scriptsSettled(), sleep(SCRIPT_LOAD_WAIT_MS)]); } catch (e) {}
+  }
   // The card's script, and HA's strings for its localize (a card reads them on its first render).
-  try { await Promise.race([Promise.all([customElements.whenDefined(tag), stringsReady]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
+  try { await Promise.race([Promise.all([cardReady, stringsReady]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
   // HA's createCardElement: a custom element that isn't defined in time, or a setConfig that throws, is HA's error
   // card ("Custom element doesn't exist: <tag>.", or what setConfig threw). The island says so, and its card becomes
   // that error card natively, instead of an empty page (#885: a card type its script no longer defines).
@@ -3540,6 +3614,19 @@ async function boot() {
     }
   }
   await Promise.race([untilConfig(), sleep(CONFIG_WAIT_MS)]);
+  // When card-mod is among the page's resources, give its async script a short window to define and patch
+  // ha-card before creating the card so nested ha-cards style on first connect; a missing or hanging card-mod
+  // never blocks the card, and a late arrival still styles existing ha-cards via island-shims.js.
+  if (VITRO_HAS_CARD_MOD && !customElements.get('card-mod')) {
+    try {
+      await Promise.race([customElements.whenDefined('card-mod'), sleep(CARD_MOD_WAIT_MS)]);
+      const HaCard = customElements.get('ha-card');
+      if (customElements.get('card-mod') && HaCard && typeof HaCard.prototype.firstUpdated !== 'function') {
+        await sleep(0);
+      }
+    } catch (e) {}
+  }
+  window.__vitroAfterCardMod = vitroAfterUpdate;
   const el = document.createElement(tag);
   try {
     if (typeof el.setConfig === 'function') el.setConfig(cfg);
@@ -3627,7 +3714,7 @@ function linkTarget(ev) {
         // A fragment of this very document: route to Vitro only when it matches a Bubble Card pop-up on the view;
         // any other fragment (including `#`) stays with the browser, while `<a href="">` / `<a href="?">` with no `#`
         // is cancelled without navigating so it cannot reload the island (#3506).
-        if (u.hash) return VITRO_POPUP_HASHES.has(u.hash) ? u.hash : null;
+        if (u.hash) return VITRO_POPUP_HASHES.has(vitroDecodePercent(u.hash)) ? u.hash : null;
         return String(el.href).includes('#') ? null : '';
       }
       return u.search + u.hash;
@@ -3651,14 +3738,214 @@ function cleanAction(action) {
   return action;
 }
 
+// Neither a challenge nor an answer can wait for a replacement socket. Only the current
+// document owns the callback. Clear it before calling card code, which can ask again.
+let pendingCode, approvedPress, codeVisit = {};
+function settleCode(result) {
+  const pending = pendingCode;
+  pendingCode = undefined;
+  if (!pending) return;
+  if (result === 'cancelled') {
+    try { sendIfOpen({ type: 'cancelCode', id: pending.id }); } catch {}
+  }
+  pending.done(result, pending.id);
+}
+function discardActions() {
+  pendingDomActions.clear();
+  codeVisit = {};
+  for (const [id, pending] of wsPending) {
+    if (pending.receipt) { wsPending.delete(id); pending.reject(); }
+  }
+  settleCode('cancelled');
+}
+function requestCode(request, done) {
+  settleCode('cancelled');
+  const id = wsId++;
+  pendingCode = { id, done };
+  try {
+    if (haConnected && Number.isSafeInteger(connEpoch) &&
+        sendIfOpen({ type: 'code', ...request, epoch: connEpoch, id })) return;
+  } catch {}
+  settleCode('cancelled');
+}
+
+// Mushroom awaits the helper and passes its result straight to callService. Bind that
+// one call to the card instead of ever putting a person's alarm code on this socket.
+class AlarmRequest {
+  constructor(node) {
+    this.node = node;
+    this.entity = node._config?.entity;
+    this.visit = codeVisit;
+  }
+  toJSON() { throw new Error('Invalid alarm request'); }
+  async call(domain, service, entity) {
+    if (this.visit !== codeVisit || !this.node.isConnected || domain !== 'alarm_control_panel' ||
+        !entity || entity !== this.entity || entity !== this.node._config?.entity) throw new Error('Invalid alarm request');
+    this.visit = null;
+    const result = await new Promise(done => requestCode({ kind: 'alarm', entity, service }, done));
+    if (result !== 'accepted') throw new Error('Alarm action cancelled');
+  }
+}
+
+// button-card 7.1.1 keeps its evaluated action here until its synchronous callback.
+// It compares the original type strictly, emits its own failure and deletes protect
+// before firing hass-action. Hold success for the panel that actually runs the action.
+window.__vitroCode = async (node, params, kind) => {
+  let config;
+  function cancel() {
+    try { if (node._protectedAction === config) params.cancel?.(); } catch {}
+    return null;
+  }
+  try {
+    if (node.localName === 'mushroom-alarm-control-panel-card' && kind === 'pin' && !params.submit) {
+      return node.isConnected && haConnected ? new AlarmRequest(node) : null;
+    }
+    config = node._protectedAction;
+    if (node.localName !== 'button-card' || !node.isConnected || !config) return cancel();
+    const answer = kind === 'pin' ? params.submit : params.confirm;
+    const protect = config.tap_action.protect;
+    const value = protect[kind];
+    if (typeof answer !== 'function' || !(typeof value === 'string' && value.length || Number.isFinite(value))) return cancel();
+    return new Promise(resolve => {
+      requestCode({ kind, expected: String(value) }, (result, id) => {
+        try {
+          if (!node.isConnected || node._protectedAction !== config || config.tap_action.protect !== protect ||
+              protect[kind] !== value) return resolve(cancel());
+          if (result === 'mismatch') answer(null);
+          else if (result === 'approved') {
+            const success = protect.success_message;
+            delete protect.success_message;
+            approvedPress = { config, node, success, id };
+            try { answer(value); } finally { approvedPress = undefined; }
+          } else cancel();
+        } catch { cancel(); }
+        resolve(null);
+      });
+    });
+  } catch { return cancel(); }
+};
+
+function keepAction(id, node, run) {
+  pendingDomActions.set(id, { node, run });
+  if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
+    pendingDomActions.delete(pendingDomActions.keys().next().value);
+  }
+}
+
+// button-card's custom handler returns a promise for the sequence (including its delays),
+// but starts each service without awaiting it. Include those answers in the success notice.
+const sequences = new WeakMap();
+let collecting;
+function fireCustomAction(node, action, approved) {
+  const event = new Event('ll-custom', { bubbles: true, composed: true });
+  event.detail = action;
+  const custom = action.buttonCardCustomAction;
+  const visit = codeVisit;
+  function notifySuccess() {
+    if (approved?.success && visit === codeVisit && node.isConnected) {
+      sendIfOpen({ type: 'toast', message: approved.success });
+    }
+  }
+  if (approved && typeof custom?.callback === 'function') {
+    const sequence = { visit, calls: [] };
+    let called = false;
+    const callback = async ev => {
+      if (called || visit !== codeVisit) return;
+      called = true;
+      // A wait_completion can last forever. Only the latest run can report or release this slot.
+      sequences.set(node, sequence);
+      try {
+        const outer = collecting;
+        let result;
+        try {
+          collecting = sequence.calls;
+          result = custom.callback(ev);
+        } finally { collecting = outer; }
+        await result;
+        const accepted = (await Promise.all(sequence.calls)).every(Boolean);
+        if (accepted && sequences.get(node) === sequence) notifySuccess();
+      } catch {
+        // The card failed. Its exception can contain the source of a template.
+      } finally {
+        if (sequences.get(node) === sequence) sequences.delete(node);
+      }
+    };
+    event.detail = { ...action, buttonCardCustomAction: { ...custom, callback } };
+  }
+  node.dispatchEvent(event);
+  if (!custom) notifySuccess();
+}
+
 // HA's handleAction for a `hass-action` event: the card says which gesture, its config says what it does.
-function runAction(config, gesture) {
-  if (!config) return;
-  let action = config[(gesture || 'tap') + '_action'] || (gesture === 'tap' || !gesture ? { action: 'more-info' } : null);
+function runAction(config, gesture, node) {
+  if (!config || !['tap', 'hold', 'double_tap'].includes(gesture)) return;
+  let action = config[gesture + '_action'] || (gesture === 'tap' ? { action: 'more-info' } : null);
   if (!action) return;
-  const entity = action.entity || config.entity;
+  let approved;
+  if (node?.localName === 'button-card') {
+    try {
+      if (approvedPress?.config === config && approvedPress.node === node) {
+        approved = approvedPress;
+        approvedPress = undefined;
+        sequences.delete(node);
+      } else {
+        // Like button-card's _buildActionConfig, use the evaluated values. A template
+        // can exempt this user by returning an empty PIN or no protection at all.
+        const p = action.protect;
+        if (p?.pin || p?.password) return;
+        const sequence = sequences.get(node);
+        if (sequence && !('protect' in action)) {
+          if (sequence.visit !== codeVisit) return;
+          if (['toggle', 'call-service', 'perform-action'].includes(action.action)) {
+            const receipt = wsId++;
+            const sent = sendIfOpen({ type: 'action', action, entity: config.entity || '', receipt });
+            sequence.calls.push(new Promise(resolve => {
+              if (!sent) return resolve(false);
+              wsPending.set(receipt, { sent: true, receipt: true, resolve: () => resolve(true), reject: () => resolve(false) });
+            }));
+            return;
+          }
+        }
+      }
+    } catch { return; }
+  }
+  if (action.action === 'fire-dom-event') {
+    if (!node) return;
+    if (!action.confirmation) {
+      const outer = collecting;
+      try {
+        collecting = 'protect' in action ? undefined : sequences.get(node)?.calls;
+        return fireCustomAction(node, action, approved);
+      } finally { collecting = outer; }
+    }
+    if (!haConnected) return;
+    const id = wsId++;
+    const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
+    if (sendIfOpen({ type: 'action', id, action: ask, protectedId: approved?.id })) {
+      keepAction(id, node, () => fireCustomAction(node, action, approved));
+    }
+    return;
+  }
+  if (approved) {
+    action = cleanAction(action);
+    if (action && !action.protect && haConnected) {
+      sendIfOpen({ type: 'action', action, entity: config.entity || '', protectedId: approved.id, success: approved.success });
+    }
+    return;
+  }
+  if (action.action === 'toggle') {
+    // Only more-info can override the card's entity. Both toggle paths use the same state and domain rules.
+    if (typeof config.entity === 'string' && config.entity) {
+      sendIfOpen({ type: 'action', action: { action: 'toggle', confirmation: action.confirmation }, entity: config.entity });
+    }
+    return;
+  }
+  if (!['more-info', 'navigate', 'url', 'assist', 'call-service', 'perform-action'].includes(action.action)) return;
+  // A gesture has no caller to receive a rejection. Drop its confirmation request in the same gap.
+  if ((action.action === 'call-service' || action.action === 'perform-action') && sock?.readyState !== WebSocket.OPEN) return;
+  const entity = (action.action === 'more-info' && action.entity) || config.entity;
   // A confirmation is asked natively, as for native cards: Cancel sends nothing.
-  if (action.confirmation && action.action !== 'none') {
+  if (action.confirmation) {
     action = cleanAction(action);
     if (!action) return;
     sendBridge({ type: 'action', action, entity: entity || '' });
@@ -3667,7 +3954,6 @@ function runAction(config, gesture) {
   switch (action.action) {
     case 'more-info': moreInfo(entity); break;
     case 'navigate': navigateTo(action.navigation_path, action.navigation_replace === true); break;
-    case 'toggle': if (entity) hassBase.callService('homeassistant', 'toggle', { entity_id: entity }); break;
     case 'call-service':
     case 'perform-action': {
       const svc = String(action.perform_action || action.service || '');
@@ -3689,20 +3975,36 @@ function runAction(config, gesture) {
 
 function wireEvents() {
   // HA's fireEvent bubbles and is composed, so window hears what any card or nested card sends.
+  window.addEventListener('pagehide', () => discardActions());
+  // Mushroom menu-chip and back-chip use HA's drawer event and the dashboard window's history.
+  window.addEventListener('hass-toggle-menu', () => { sendIfOpen({ type: 'pageControl', control: 'menu' }); });
+  if (window.history) window.history.back = () => { sendIfOpen({ type: 'pageControl', control: 'back' }); };
+  window.addEventListener('hass-notification', (ev) => {
+    const { message, duration, dismissable, action } = ev.detail || {};
+    if (typeof message !== 'string') return;
+    const toast = { type: 'toast', message, duration, dismissable };
+    const node = ev.composedPath?.()[0] ?? ev.target;
+    if (node && typeof action?.text === 'string' && typeof action.action === 'function') {
+      toast.id = wsId++;
+      toast.button = action.text;
+    }
+    if (sendIfOpen(toast) && toast.id) keepAction(toast.id, node, () => action.action());
+  });
   window.addEventListener('hass-more-info', (ev) => {
     const id = ev && ev.detail && ev.detail.entityId;
     if (id) sendBridge({ type: 'moreInfo', entity_id: id });
   });
   window.addEventListener('hass-action', (ev) => {
     const d = (ev && ev.detail) || {};
-    runAction(d.config, d.action);
+    runAction(d.config, d.action, ev?.composedPath?.()[0] ?? ev?.target);
   });
   // HA's navigate() and Bubble Card's addHash(): history.pushState/replaceState, then `location-changed` on window.
   window.addEventListener('location-changed', (ev) => {
     const detailPath = ev && ev.detail && ev.detail.path;
     const samePage = location.pathname === VITRO_PATH && location.search === VITRO_SEARCH;
     // Leave a card's own non-pop-up hash (e.g. tab state or TOC anchor) untouched when path & query didn't change.
-    if (!detailPath && samePage && (!location.hash || !VITRO_POPUP_HASHES.has(location.hash))) return;
+    const popUp = !detailPath && location.hash && VITRO_POPUP_HASHES.has(vitroDecodePercent(location.hash));
+    if (!detailPath && samePage && !popUp) return;
     let p;
     if (detailPath) {
       p = detailPath;
@@ -3714,7 +4016,7 @@ function wireEvents() {
     }
     // The page keeps its own address: the one its requests name as their Referer, which holds the capability.
     // Pop-up hashes are also cleared so tapping the same pop-up trigger a second time still works.
-    if (!samePage || (!detailPath && VITRO_POPUP_HASHES.has(location.hash))) {
+    if (!samePage || popUp) {
       try { history.replaceState(history.state, '', VITRO_PAGE); } catch (e) {}
     }
     navigateTo(vitroHaPath(p), Boolean(ev && ev.detail && ev.detail.replace));
@@ -3819,6 +4121,35 @@ function vitroAfterUpdate() {
     vitroReportCover();
     if (cardUpdate !== seen) vitroAfterUpdate();
   }));
+}
+// Acknowledge a restored surface or late-script growth only after the visible document draws the requested frames at its size.
+let cancelFrameWait;
+function vitroWaitForFrame(m) {
+  if (cancelFrameWait) cancelFrameWait();
+  const dpr = window.devicePixelRatio || 1;
+  const tol = Math.max(1, dpr) + 0.01;
+  const need = m.frames === 1 ? 1 : 2;
+  const matches = () => document.visibilityState !== 'hidden' && (!m.height || Math.abs(window.innerHeight * dpr - m.height) <= tol);
+  const done = () => {
+    if (cancelFrameWait !== cancel || !matches()) return;
+    cancel();
+    sendIfOpen({ type: 'frame', id: m.id });
+  };
+  const check = () => {
+    if (!matches()) return;
+    if (need === 1) vitroNextFrame(done);
+    else vitroNextFrame(() => vitroNextFrame(done));
+  };
+  const cancel = cancelFrameWait = () => {
+    clearTimeout(timer);
+    window.removeEventListener('resize', check);
+    document.removeEventListener('visibilitychange', check);
+    cancelFrameWait = null;
+  };
+  const timer = setTimeout(cancel, 5000);
+  window.addEventListener('resize', check);
+  document.addEventListener('visibilitychange', check);
+  check();
 }
 function vitroNextFrame(fn) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());

@@ -19,28 +19,29 @@ import android.text.style.StrikethroughSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.view.View
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
-import java.util.Locale
 import kotlin.math.roundToInt
 
-/** One paragraph, heading, list item ([bulleted], [checkboxed]), or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
+/** One paragraph, heading, list item ([bulleted], [checkboxed]), table or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
 internal class TodoTextBlock(
     val text: CharSequence,
     val gapCss: Float,
     val bulleted: Boolean = false,
     val alertType: String? = null,
     val checkboxed: Boolean = false,
+    val table: MdNode? = null,
 )
 
 /**
  * A to-do item's description as HA draws it: `ha-markdown-element` in `.description`, cut at three lines. Its text parts
  * are drawn: paragraphs, headings (bold, at the description's size), lists, quotes and code, with bold, italic, struck
- * out and linked words. Tables, pictures and rules are left out.
+ * out and linked words. The Markdown renderer draws tables and pictures. Rules are left out.
  */
-internal class TodoMarkdown(private val ctx: VitroCardContext) {
+internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeCss: Float = ctx.pageCssPx(PageSize.S)) {
     private val blocks = ArrayList<TodoTextBlock>()
     private var sb = SpannableStringBuilder()
 
@@ -63,7 +64,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     private fun flush(indent: Int, marker: String?) {
         while (sb.isNotEmpty() && sb.last() == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty()) { hasCheckbox = false; return }
-        if (indent > 0) span(TodoMarkerSpan((indent * INDENT_CSS * ctx.dp).roundToInt(), marker, ctx.theme.secondaryTextColor), 0)
+        if (indent > 0) span(TodoMarkerSpan((indent * INDENT_CSS * ctx.dp).roundToInt(), marker, ctx.secondaryInk), 0)
         blocks += TodoTextBlock(sb, gap, marker == BULLET, checkboxed = hasCheckbox)
         gap = 0f
         hasCheckbox = false
@@ -90,17 +91,22 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     blocks += TodoTextBlock(content, gap, alertType = alertType)
                     gap = 0f
                 } else {
-                    margin(MARGIN_CSS); block(c, indent + 1, null); margin(MARGIN_CSS)
+                    margin(sizeCss); block(c, indent + 1, null); margin(sizeCss)
                 }
             }
             "ul", "ol" -> {
                 end()
-                if (indent == 0) margin(MARGIN_CSS)
+                if (indent == 0) margin(sizeCss)
                 var n = c.attrs["start"]?.toIntOrNull() ?: 1
                 for (li in c.elementChildren()) if (li.tag == "li") block(li, indent + 1, if (c.tag == "ol") "${n++}." else BULLET)
-                if (indent == 0) margin(MARGIN_CSS)
+                if (indent == 0) margin(sizeCss)
             }
-            "table", "hr" -> end()
+            "table" -> {
+                end()
+                blocks += TodoTextBlock("", gap, table = c)
+                gap = 0f
+            }
+            "hr" -> end()
             else -> inlineNode(c, bold = false, italic = false)
         }
         end()
@@ -116,7 +122,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     val space = ch == ' ' || ch == '\n' || ch == '\t'
                     if (!space) sb.append(ch) else if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' ')
                 }
-                if (bold || italic) span(MdTypefaceSpan(VitroFonts.typeface(ctx.context, if (bold) Inter.BOLD else Inter.REGULAR, SIZE_CSS, italic)), from)
+                if (bold || italic) {
+                    val font = PageFont.of(if (bold) Inter.BOLD else Inter.REGULAR, italic)
+                    span(MdTypefaceSpan(ctx, font, sizeCss), from)
+                }
             }
             c.tag == "br" -> sb.append('\n')
             c.tag == "input" && c.attrs["type"]?.equals("checkbox", ignoreCase = true) == true -> {
@@ -125,15 +134,20 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                 span(MdCheckboxSpan("checked" in c.attrs, ctx.dp, ctx.theme.dark), from)
                 hasCheckbox = true
             }
-            c.tag == "img" || c.tag == "input" || c.tag == "svg" -> Unit
+            c.tag == "img" -> {
+                // Cache only the sanitized node. Two rows with the same description need their own spans and loads.
+                if (c.attrs["src"].isNullOrBlank()) sb.append(c.attrs["alt"].orEmpty())
+                else { sb.append('\uFFFC'); span(c, from) }
+            }
+            c.tag == "input" || c.tag == "svg" -> Unit
             else -> {
                 inline(c, bold || c.tag == "b" || c.tag == "strong", italic || c.tag == "i" || c.tag == "em")
                 when (c.tag) {
                     "del", "s" -> span(StrikethroughSpan(), from)
                     "code" -> span(TypefaceSpan("monospace"), from)
                     "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
-                        homePathOf(href, ctx.haBase)?.let { span(MdLinkSpan(it, ctx.navigate), from) }
-                        span(ForegroundColorSpan(ctx.theme.color("primary-color")), from)
+                        ctx.markdownPath(href)?.let { span(ctx.markdownLink(it), from) }
+                        span(ForegroundColorSpan(ctx.liveColor("primary-color")), from)
                         span(UnderlineSpan(), from)
                     }
                 }
@@ -150,8 +164,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     private fun gitHubAlert(quote: MdNode): Pair<String, CharSequence>? {
         val firstElem = quote.elementChildren().firstOrNull() ?: return null
         val firstNode = firstElem.children.firstOrNull()?.takeIf { it.isText } ?: return null
-        val m = GITHUB_ALERT.find(firstNode.text) ?: return null
-        val alertType = ALERT_TYPES[m.groupValues[2].lowercase(Locale.ROOT)] ?: return null
+        val (alertType, marker) = MarkdownAlerts.marker(firstNode.text) ?: return null
         val saved = sb
         val savedHasCheckbox = hasCheckbox
         sb = SpannableStringBuilder()
@@ -198,7 +211,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     for (n in nodes) {
                         if (firstChild && n === firstNode) {
                             firstChild = false
-                            val rest = if (n.text.contains('\n')) n.text.substringAfter('\n') else n.text.removeRange(m.range)
+                            val rest = if (n.text.contains('\n')) n.text.substringAfter('\n') else n.text.removeRange(marker)
                             if (rest.isNotBlank()) inlineNode(MdNode(MdNode.TEXT, text = rest), bold = false, italic = false)
                             continue
                         }
@@ -220,21 +233,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     }
 
     companion object {
-        private const val SIZE_CSS = 12f
-        private val GITHUB_ALERT = Regex("""(\[!(caution|important|note|tip|warning)])(?:\s|\\n)?""", RegexOption.IGNORE_CASE)
-        private val ALERT_TYPES = mapOf(
-            "caution" to "error",
-            "important" to "info",
-            "note" to "info",
-            "tip" to "success",
-            "warning" to "warning",
-        )
-
         /** The most of a description that's read, far past what three lines hold. */
         const val MAX_CHARS = 4_000
 
-        /** A list's and a quote's `margin-block: 1em`, and their 40 px of indent, by the browser's own style. */
-        private const val MARGIN_CSS = 12f
+        /** Lists and quotes indent by 40px even when their 1em margins grow. */
         private const val INDENT_CSS = 40f
 
         /** Whether [s] reads the same as Markdown: one line, none of its marks and nothing it would link. */
@@ -251,6 +253,59 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
 }
 
 private const val BULLET = "•"
+
+// The to-do card uses ha-markdown-element directly, without ha-markdown's padded cells and borders.
+private val descriptionSheets by lazy {
+    val description = MdSheet.parse(
+        """
+        a { color: var(--primary-color) }
+        p { margin: 0 }
+        """.trimIndent(),
+    )
+    listOf(MdCascade.UA to 0, description to 2)
+}
+
+internal fun VitroCardContext.descriptionStyle(node: MdNode, size: Float, line: Float) {
+    val parent = MdStyle().apply {
+        fontSize = size / dp
+        lineHeight = line / dp
+        lineHeightFactor = line / size
+        color = secondaryInk
+        custom = markdownVars()
+    }
+    MdCascade.apply(node, parent, descriptionSheets, theme.vars, pageRtl())
+}
+
+internal val TextView.hasInlineImages: Boolean get() = tag == MarkdownRenderer.IMAGE_TAG
+
+/** Replace the cached image markers with view-owned spans, keeping links and list markers around them. */
+internal fun TextView.bindTodoImages(
+    ctx: VitroCardContext, body: CharSequence, line: Float, above: Float, rendererForRow: () -> MarkdownRenderer,
+): Boolean {
+    if (body !is Spanned) return false
+    val nodes = body.getSpans(0, body.length, MdNode::class.java)
+    if (nodes.isEmpty()) return false
+    val renderer = rendererForRow()
+    val text = SpannableStringBuilder(body)
+    val runs = ArrayList<CssLineBoxSpan.Run>()
+    val images = ArrayList<MdImageSpan>()
+    for (node in nodes.sortedBy { body.getSpanStart(it) }) {
+        val start = text.getSpanStart(node)
+        text.removeSpan(node)
+        ctx.descriptionStyle(node, textSize, line)
+        val image = renderer.imageSpan(node, start, runs, 1f)
+        if (image == null) text.replace(start, start + 1, node.attrs["alt"].orEmpty())
+        else {
+            text.setSpan(image, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            images += image
+        }
+    }
+    val strut = CssLineBoxSpan.Run(0, 0, above, line - above)
+    text.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    this.text = text
+    renderer.attachImages(this, images)
+    return true
+}
 
 /** A list item's or a quote's indent, with the item's bullet or number before its first line, on either side. */
 private class TodoMarkerSpan(private val margin: Int, private val marker: String?, private val color: Int) : LeadingMarginSpan {
@@ -278,12 +333,15 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
 
 /**
  * Disabled inline checkbox drawn for a GFM task list item (`- [ ]` / `- [x]`) in Markdown cards and to-do descriptions (#3773).
- * Sized and colored to match GeckoView's disabled `<input type="checkbox">` (14 × 14 CSS px, 3 px inline margins).
+ * Gecko centers a whole-pixel square in the 14 CSS px control (Theme::CheckBoxRadioRect).
+ * Its baseline is the bottom content edge, one CSS px above the bottom border (nsCheckboxRadioFrame).
  */
-internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, private val dark: Boolean) : ReplacementSpan() {
-    private val boxPx = 14f * dp
-    private val startMarginPx = 3f * dp
-    private val endMarginPx = 3f * dp
+internal class MdCheckboxSpan(
+    val checked: Boolean, private val dp: Float, private val dark: Boolean,
+    // To-do uses ha-markdown-element directly, retaining forms.css's 4px start and 3px end margins.
+    private val leftCss: Float = if (pageRtl()) 3f else 4f,
+    private val rightCss: Float = if (pageRtl()) 4f else 3f,
+) : ReplacementSpan() {
     private val boxRect = RectF()
     private val checkPath = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -294,13 +352,19 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
     }
 
     override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-        (startMarginPx + boxPx + endMarginPx).roundToInt()
+        ((leftCss + SIZE + rightCss) * dp).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val left = x + startMarginPx
-        val boxTop = y - boxPx + 2.5f * dp
+        // Gecko snaps the control edges before centering the square inside them.
+        val startX = (x + leftCss * dp).roundToInt()
+        val endX = (x + (leftCss + SIZE) * dp).roundToInt()
+        val startY = (y - (SIZE - BORDER) * dp).roundToInt()
+        val endY = (y + BORDER * dp).roundToInt()
+        val boxPx = minOf(endX - startX, endY - startY).toFloat()
+        val left = (startX + endX - boxPx) / 2
+        val boxTop = (startY + endY - boxPx) / 2
         boxRect.set(left, boxTop, left + boxPx, boxTop + boxPx)
-        val r = 2.5f * dp
+        val r = 4f * dp
         if (checked) {
             fill.color = if (dark) 0xFF363638.toInt() else 0xFF9E9E9E.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
@@ -315,12 +379,17 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
             fill.color = if (dark) 0xFF222128.toInt() else 0xFFEEEEEE.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
             stroke.color = if (dark) 0xFF37373B.toInt() else 0xFFB0B0B0.toInt()
-            stroke.strokeWidth = 1f * dp
-            canvas.drawRoundRect(boxRect, r, r, stroke)
+            stroke.strokeWidth = (BORDER * dp).toInt().coerceAtLeast(1).toFloat()
+            val inset = stroke.strokeWidth / 2
+            boxRect.inset(inset, inset)
+            canvas.drawRoundRect(boxRect, r - inset, r - inset, stroke)
         }
     }
 
     companion object {
+        const val SIZE = 14f
+        const val BORDER = 1f
+
         /** Localized TalkBack description announcing each drawn checkbox's checked state, or null when none are present. */
         fun describe(text: CharSequence): String? {
             val sp = text as? Spanned ?: return null
@@ -351,6 +420,7 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
  * more follows. [lineCss] is a line's height, and [bulletCss] what a bullet adds over an item's first line: GeckoView's
  * bullet font reaches higher there than the text's ([MdListSymbol.markerRun]). GitHub alerts (`ha-alert`) are flex
  * containers, so they show unclipped while text lines remain and hide once three text lines precede them.
+ * Tables have their own formatting context. Gecko still shows a table after a third complete line.
  */
 internal class TodoDescription(
     allBlocks: List<TodoTextBlock>,
@@ -359,22 +429,25 @@ internal class TodoDescription(
     private val bulletCss: Float,
     private val dp: Float,
     make: () -> TodoText,
+    makeTable: (MdNode) -> View,
     makeAlert: (String, CharSequence) -> HaAlert,
 ) {
     private val totalBlocks = allBlocks.size
     private val blocks: List<TodoTextBlock> = buildList {
         var textBlocks = 0
         for (b in allBlocks) {
-            if (textBlocks >= MAX_LINES || size >= MAX_BLOCKS) break
+            if (size >= MAX_BLOCKS || textBlocks >= MAX_LINES && b.table == null) break
             add(b)
-            if (b.alertType == null) textBlocks++
+            if (b.alertType == null && b.table == null) textBlocks++
         }
     }
 
-    /** The views: `TodoText` for text blocks and `HaAlert` for GitHub alerts. */
+    /** Text and inline images, table grids, and GitHub alerts in source order. */
     val views: List<View> = blocks.map { b ->
         val alert = b.alertType
-        if (alert != null) {
+        if (b.table != null) {
+            makeTable(b.table)
+        } else if (alert != null) {
             makeAlert(alert, b.text)
         } else {
             make().apply {
@@ -397,17 +470,17 @@ internal class TodoDescription(
     /** Everything under the summary but the due line, CSS px. */
     fun heightCss(scale: Float): Float = visible.sumOf { i ->
         val v = views[i]
-        val h = if (v is TodoText) {
+        val h = if (v is TodoText && !v.hasInlineImages) {
             linesOf(v) * lineCss * scale
         } else {
-            // Measure HaAlert unconstrained so a tall alert on a narrow card isn't capped by pass 1's row height.
+            // A table, alert or loaded picture can be taller than the first pass allowed for this row.
             if (v.measuredWidth > 0) {
                 v.measure(
                     View.MeasureSpec.makeMeasureSpec(v.measuredWidth, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 )
             }
-            v.measuredHeight / dp
+            MdStack.exactOf(v).toFloat() / dp
         }
         (h + gapCss(i)).toDouble()
     }.toFloat() + bottomCss
@@ -432,14 +505,15 @@ internal class TodoDescription(
         var left = MAX_LINES
         var changed = false
         for ((i, v) in views.withIndex()) {
-            if (left == 0) {
+            if (left == 0 && blocks[i].table == null) {
                 if (v.visibility != View.GONE) { v.visibility = View.GONE; changed = true }
                 continue
             }
+            if (v.visibility == View.GONE) { v.visibility = View.VISIBLE; changed = true }
             if (v is TodoText) {
                 if (v.clampLines != left) { v.clampLines = left; changed = true }
                 left = (left - linesOf(v)).coerceAtLeast(0)
-                val more = left == 0 && i < totalBlocks - 1
+                val more = left == 0 && i < totalBlocks - 1 && blocks.getOrNull(i + 1)?.table == null
                 if (v.moreFollows != more) { v.moreFollows = more; changed = true }
             }
         }

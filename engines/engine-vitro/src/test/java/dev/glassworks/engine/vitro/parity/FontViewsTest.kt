@@ -40,11 +40,12 @@ class FontViewsTest {
         val cases = ParityCase.loadAll(root)
         // A dashboard with no stylesheets, left on screen in its own activity.
         val first = Robolectric.buildActivity(Activity::class.java).setup().get()
-        ParityRenderer(first, frame, root, shared).render(cases.first { it.id == "tile-light" }, null)
+        val plain = cases.first { it.id == "tile-light" }
+        ParityRenderer(first, frame, root, shared).render(plain, ParityReference.find(root, frame, plain))
         // Then a card in a web font, in a second activity: it must get its font, not time out.
         val second = Robolectric.buildActivity(Activity::class.java).setup().get()
         val case = cases.first { it.id == "font-cardmod" }
-        val render = ParityRenderer(second, frame, root, shared).render(case, null)
+        val render = ParityRenderer(second, frame, root, shared).render(case, ParityReference.find(root, frame, case))
         val texts = ParityViews.all(render.root).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotBlank() }.toList()
         assertTrue("the card has text", texts.isNotEmpty())
         val pacifico = (WebFonts.lookup("Pacifico", 400, false) as? WebFonts.Lookup.Ready)?.typeface
@@ -62,7 +63,7 @@ class FontViewsTest {
         val shared = ParityShared.load(root)
         val case = ParityCase.loadAll(root).first { it.id == "font-theme-web" }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val render = ParityRenderer(activity, frame, root, shared).render(case, null)
+        val render = ParityRenderer(activity, frame, root, shared).render(case, ParityReference.find(root, frame, case))
         val text = ParityViews.all(render.root).filterIsInstance<TextView>().first { it.isShown && it.text.isNotBlank() }
         // Another view renders with another theme: the global body font moves, a card's own context doesn't.
         VitroFonts.family = "serif"
@@ -72,13 +73,15 @@ class FontViewsTest {
     @Test
     fun aViewBackOnScreenAfterAnotherDashboardTookTheFontsRebuilds() {
         Inter.load = { File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes() }
+        val fontBefore = dev.glassworks.engine.vitro.fontWorkLeft()
         WebFonts.reset()
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "s1" }
         val shared = ParityShared.load(root)
         val cases = ParityCase.loadAll(root)
         val first = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val a = ParityRenderer(first, frame, root, shared).render(cases.first { it.id == "font-cardmod" }, null)
+        val card = cases.first { it.id == "font-cardmod" }
+        val a = ParityRenderer(first, frame, root, shared).render(card, ParityReference.find(root, frame, card))
         val before = a.slotViews.first()
         // A leaves the screen; another dashboard (another server, its own stylesheet) takes the font loader meanwhile.
         // It draws in built-in fonts only, so no font notice reaches A: the loader just stops being A's.
@@ -98,17 +101,6 @@ class FontViewsTest {
         // through this test's main looper: one still on its way when the test ends is never run (the next test gets a
         // new looper), and the process-wide count (WebFonts.pending) then holds every later render's wait until it
         // times out (the font and harness tests after this one, CI on #1584).
-        settleFonts()
-    }
-
-    /** Runs the main looper until the font loader has no work out, so none of it outlives this test. */
-    private fun settleFonts() {
-        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        val end = System.nanoTime() + 10_000_000_000L
-        while (WebFonts.pending.get() > 0) {
-            check(System.nanoTime() < end) { "font work still out after 10 s: ${WebFonts.describe()}" }
-            Thread.sleep(5)
-            looper.idle()
-        }
+        dev.glassworks.engine.vitro.awaitWebFontJobs(fontBefore)
     }
 }

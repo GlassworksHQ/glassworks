@@ -1,5 +1,7 @@
 // The SONOFF NSPanel Pro (Gen 2) for Kiln's wizard, over its RockUSB Loader (legacy LOADER U-Boot + Android 11 boot v2).
-import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import {
+  RSCE_LOGOS, compareBootImages, isMagiskPatched, isWholeBootImage, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceLogos, type PatchInput, type PatchResult,
+} from '@glassworks/bootpatch';
 import {
   BackupRefused, RockUsbLoader, copyAName,
   type AppResult, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe, type RockUsbLayout,
@@ -36,10 +38,21 @@ export interface Gen2RecipeOptions {
   patch?: (input: PatchInput) => Promise<PatchResult>;
   busybox?: (magiskApk: Uint8Array) => Promise<Uint8Array>;
   isPatched?: (boot: Uint8Array) => Promise<boolean>;
-  splash?: (boot: Uint8Array, bmp: Uint8Array) => Promise<Uint8Array>;
+  splash?: (boot: Uint8Array, bmp: Uint8Array, names: readonly string[]) => Promise<Uint8Array>;
 }
 
 type Loader = RockUsbLoader & LoaderDevice;
+
+/**
+ * The splash logos to replace: both of Rockchip's, or `logo.bmp` alone when the image has no `logo_kernel.bmp`
+ * (SONOFF 4.10.0 dropped it; whether the kernel then keeps U-Boot's logo up is untested). Without `logo.bmp`, both,
+ * so the swap refuses.
+ */
+export function splashLogos(boot: Uint8Array): readonly string[] {
+  let present: Set<string>;
+  try { present = new Set(readBootRsce(boot).entries.map((e) => e.path)); } catch { return RSCE_LOGOS; }
+  return present.has('logo.bmp') ? RSCE_LOGOS.filter((n) => present.has(n)) : RSCE_LOGOS;
+}
 
 export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOptions, AppResult, Loader> {
   const layout = o.layout ?? GEN2_LAYOUT;
@@ -84,6 +97,8 @@ export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOp
       idPrefix: 'sonoff-gen2-backup',
       db: 'sonoff-gen2-backups',
       isPatched,
+      compareBoot: compareBootImages,
+      isWholeBoot: isWholeBootImage,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
       async checkUndo(fb, files) {
         const want = files.get(copyA);
@@ -121,8 +136,9 @@ export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOp
       let boot = backup.get('boot');
       if (!boot || boot.length === 0) throw new Error('The boot backup is missing or empty; refusing to patch.');
       if (branding && (await has('gen2-splash'))) {
-        boot = await (o.splash ?? replaceBootRsceLogos)(boot, await asset('gen2-splash'));
-        log('splash: logo.bmp and logo_kernel.bmp replaced in the boot image\'s resources');
+        const names = splashLogos(boot);
+        boot = await (o.splash ?? replaceBootRsceLogos)(boot, await asset('gen2-splash'), names);
+        log(`splash: ${names.join(' and ')} replaced in the boot image's resources`);
       }
       const patched = await (o.patch ?? patchBoot)({ boot, magiskApk, overlay, abi: 'arm64-v8a', preinitDevice: 'cache' });
       patched.log.forEach((l) => { log(l); });

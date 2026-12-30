@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -29,16 +30,29 @@ internal interface LaysOutInDefiniteHeight {
  * (#4353). In masonry a stack's height is its cards'.
  */
 internal interface HaStack {
-    var heightIsDefinite: Boolean
+    /** Null for a column or a row that isn't one of HA's stacks: a percentage in it counts for nothing. */
+    var heightIsDefinite: Boolean?
 
     companion object {
-        /** Whether [v]'s nearest layout of cards is such a stack, with nothing but wrappers and a conditional card between them. */
+        /**
+         * Whether the slot HA gives [v] has a definite height, so that a `height: 100%` in it counts. Measured in GeckoView
+         * (#5378): a section's cell, a grid card's cell and a horizontal stack stretch the element they hold, in every
+         * view, and a conditional card hands that on. A vertical stack hands on its own height, which is `100%` and not
+         * stretched: definite in a section, a panel view or a grid card's cell, but not in a horizontal stack in masonry.
+         */
         fun holdsInDefiniteHeight(v: View): Boolean {
             var parent = v.parent
+            var inColumn = false
             while (parent is ViewGroup) {
-                when {
-                    parent is HaStack && parent.heightIsDefinite -> return true
-                    parent is CardSurface || parent is GridCardLayout -> return false
+                when (parent) {
+                    is GridCardLayout, is HaGridLayout -> return true
+                    is ConditionalColumn, is TitledColumn -> Unit
+                    is HaStack -> when (parent.heightIsDefinite) {
+                        true -> return true
+                        null -> return false
+                        false -> if (parent is HorizontalStackRow && !inColumn) return true else inColumn = true
+                    }
+                    is CardSurface -> return false
                 }
                 parent = parent.parent
             }
@@ -92,10 +106,14 @@ class GridCardLayout(
     /** The rows' heights the last measure settled on (px), for tests. */
     internal val rowHeights: List<Int> get() = rowHeight.toList()
 
-    /** A cell's params: they carry its card's exact-top fraction ([ExactOrigin.ofY]) and its height before the row stretched it. */
+    /** A cell's params: they carry its card's exact-top fraction ([ExactOrigin.ofY]), exact stretched row height, and its height before the row stretched it. */
     class CellParams(width: Int, height: Int) : ViewGroup.MarginLayoutParams(width, height), ExactOrigin.CarrierY {
         override var originFractionY = 0f
+        override var exactHeightPx = Float.NaN
         internal val own = OwnHeight()
+
+        /** The height it's laid out at without a measure for it, a px more than its own; -1 for the one it measured. */
+        internal var laidHeight = -1
     }
 
     override fun checkLayoutParams(p: ViewGroup.LayoutParams?) = p is CellParams
@@ -109,38 +127,47 @@ class GridCardLayout(
         private set
     override var fractionOnly = false
 
-    /** The cards given a new fraction without a measure: [onLayout] lays their readers out again. */
-    private val layOutAgain = ArrayList<View>(0)
+    /** The cards given a new fraction or cell height without a measure: [onLayout] lays their readers out again. */
+    private val layOutOrigin = ArrayList<View>(0)
+    private val layOutHeight = ArrayList<View>(0)
 
     private fun shown(): List<View> = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
 
     private fun own(v: View) = (v.layoutParams as CellParams).own
 
-    /** Gives [v] the exact-top fraction [f]. True when it has to be measured again for it. */
-    private fun aim(v: View, f: Float): Boolean {
+    /** Gives [v] the exact-top fraction [f] and (when [setHeight]) exact cell height [height]. True when it has to be measured again. */
+    private fun aim(v: View, f: Float, height: Float = Float.NaN, setHeight: Boolean = true): Boolean {
         val lp = v.layoutParams as CellParams
-        if (lp.originFractionY == f) return false
+        val moved = lp.originFractionY != f
+        val resized = setHeight && lp.exactHeightPx != height && !(lp.exactHeightPx.isNaN() && height.isNaN())
+        if (!moved && !resized) return false
         lp.originFractionY = f
-        if (readsFractionInMeasure(v)) {
+        if (setHeight) lp.exactHeightPx = height
+        if (moved && readsFractionInMeasure(v)) {
             ExactOrigin.remeasureY(v)
             return true
         }
-        if (ExactOrigin.relayoutY(v) && v.isLaidOut && v !in layOutAgain) layOutAgain += v
+        if (v.isLaidOut) {
+            if (moved) {
+                if (ExactOrigin.relayoutY(v) && v !in layOutOrigin) layOutOrigin += v
+            } else if (v !in layOutOrigin && v !in layOutHeight) {
+                layOutHeight += v
+            }
+        }
         return false
     }
 
     /** Each row's exact height, device px, from its [cards]' own ([OwnHeight.tallest]), or null when one can't be told. */
-    private fun exactRows(cards: List<View>, n: Int): DoubleArray? {
-        if (cards.isEmpty()) return DoubleArray(0) // a square grid has no `::before` cell to be as tall as either
-        val rows = cards.chunked(n)
+    private fun exactRows(cards: List<View>, n: Int, count: Int): DoubleArray? {
         if (!square) {
+            val rows = cards.chunked(n)
             val each = DoubleArray(rows.size) { r -> OwnHeight.tallest(rows[r].map(::own)) }
             return each.takeIf { it.none(Double::isNaN) }
         }
         // `1fr` rows: all as tall as the tallest card, or as a column is wide (the `::before`). Of a width nobody knows,
         // only that a card is taller than it by a px.
-        val all = OwnHeight.tallest(cards.map(::own), exactTrack, track.toDouble())
-        return if (all.isNaN()) null else DoubleArray(rows.size) { all }
+        val all = OwnHeight.tallest(cards.map(::own), exactTrack.coerceAtLeast(0.0), track.toDouble())
+        return if (all.isNaN()) null else DoubleArray(count) { all }
     }
 
     /** [exactTrack] of [n] columns in a grid [width] px wide. GeckoView's tracks are whole app units. */
@@ -163,11 +190,13 @@ class GridCardLayout(
         exactTrack = exactTrackIn(specWidth, n)
         // Empty tracks affect the width, but only occupied columns need coordinates.
         val cards = shown()
-        val occupied = min(n, cards.size)
+        // The square grid's ::before shares cell one with the first card and stays when every card hides.
+        val cells = if (square) max(1, cards.size) else cards.size
+        val occupied = min(n, cells)
         colLeft = IntArray(occupied) { (it * (track + gap)).roundToInt() }
         colRight = IntArray(occupied) { (it * (track + gap) + track).roundToInt() }
 
-        val rows = if (cards.isEmpty()) 0 else 1 + (cards.size - 1) / n
+        val rows = if (cells == 0) 0 else 1 + (cells - 1) / n
         val childHeightSpec = getChildMeasureSpec(heightMeasureSpec, padY, LayoutParams.WRAP_CONTENT)
         fun measureOwn(i: Int) {
             val v = cards[i]
@@ -182,7 +211,7 @@ class GridCardLayout(
         for (r in 0 until rows) {
             val inRow = r * n until min(cards.size, (r + 1) * n)
             for (i in inRow) {
-                if (r == 0 || !square) aim(cards[i], if (at.isNaN()) fy else ExactOrigin.fraction(fy + paddingTop + at))
+                if (r == 0 || !square) aim(cards[i], if (at.isNaN()) fy else ExactOrigin.fraction(fy + paddingTop + at), setHeight = false)
                 measureOwn(i)
             }
             at += OwnHeight.tallest(inRow.map { own(cards[it]) }) + gap
@@ -191,13 +220,16 @@ class GridCardLayout(
         val available = MeasureSpec.getSize(heightMeasureSpec) - padY
         val heights = IntArray(rows)
         var content = 0
+        // Each row's exact height while none is stretched past it.
+        var rowExact: DoubleArray? = null
         var settled = false
         for (pass in 0..cards.size) {
-            val exact = if (settled) break else exactRows(cards, n)
+            val exact = if (settled) break else exactRows(cards, n, rows)
             val total = exact?.let { it.sum() + gap * (rows - 1).coerceAtLeast(0) } ?: Double.NaN
             exactHeightPx = (padY + total).toFloat()
             settled = true
             if (exact == null) {
+                rowExact = null
                 content = wholeRows(cards, n, heights)
                 if (heightMode == MeasureSpec.EXACTLY && rows > 0 && available > content) {
                     // The free height in equal shares, the remainder to the first rows so the rows fill it exactly.
@@ -205,17 +237,19 @@ class GridCardLayout(
                     for (r in 0 until rows) heights[r] += free / rows + (if (r < free % rows) 1 else 0)
                     content = available
                 }
-                for (i in cards.indices) if (aim(cards[i], fy)) { measureOwn(i); settled = false }
+                for (i in cards.indices) if (aim(cards[i], fy, Float.NaN)) { measureOwn(i); settled = false }
                 continue
             }
             // Stretched past its own height, each row gets the same share of what's free.
             val share = if (heightMode == MeasureSpec.EXACTLY && rows > 0 && available - total >= 1) (available - total) / rows else 0.0
+            rowExact = exact.takeIf { share == 0.0 }
             var top = 0.0
             for (r in 0 until rows) {
                 val f = ExactOrigin.fraction(fy + paddingTop + top)
-                heights[r] = ExactOrigin.snap(fy, top + exact[r] + share) - ExactOrigin.snap(fy, top)
-                for (i in r * n until min(cards.size, (r + 1) * n)) if (aim(cards[i], f)) { measureOwn(i); settled = false }
-                top += exact[r] + share + gap
+                val height = exact[r] + share
+                heights[r] = ExactOrigin.snap(fy, top + height) - ExactOrigin.snap(fy, top)
+                for (i in r * n until min(cards.size, (r + 1) * n)) if (aim(cards[i], f, height.toFloat())) { measureOwn(i); settled = false }
+                top += height + gap
             }
             content = ExactOrigin.snap(fy, total + share * rows)
         }
@@ -224,6 +258,12 @@ class GridCardLayout(
             val c = i % n
             val w = colRight[c] - colLeft[c]
             val h = heights[i / n]
+            // One that sets its row's height, a px less than the cell only because the cell's edges are rounded, is laid out at
+            // the cell and not measured again for a px of its own, as in a section ([HaGridLayout], #3305).
+            val rounded = h == v.measuredHeight + 1 && v.measuredWidth == w && v is ExactHeight && rowExact?.let { abs(it[i / n] - own(v).exact) < 0.01 } == true &&
+                !readsFractionInMeasure(v) && !holdsDefiniteHeight(v)
+            (v.layoutParams as CellParams).laidHeight = if (rounded) h else -1
+            if (rounded) return@forEachIndexed
             // A card already at its cell's size is done, unless it lays out differently at a height that's given.
             if (v.measuredWidth != w || v.measuredHeight != h || holdsDefiniteHeight(v)) {
                 v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
@@ -259,10 +299,16 @@ class GridCardLayout(
             val c = i % n
             if (c == 0 && row > 0) top += rowHeight[row - 1] + gap
             val left = if (rtl) innerRight - colRight[c] else paddingLeft + colLeft[c]
-            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            val laid = (v.layoutParams as CellParams).laidHeight
+            v.layout(left, top, left + v.measuredWidth, top + if (laid >= 0) laid else v.measuredHeight)
         }
-        for (v in layOutAgain) ExactOrigin.layOutReaders(v)
-        layOutAgain.clear()
+        for (i in layOutOrigin.indices) ExactOrigin.layOutReaders(layOutOrigin[i], heightOnly = false)
+        for (i in layOutHeight.indices) {
+            val v = layOutHeight[i]
+            if (v !in layOutOrigin) ExactOrigin.layOutReaders(v, heightOnly = true)
+        }
+        layOutOrigin.clear()
+        layOutHeight.clear()
     }
 
     companion object {

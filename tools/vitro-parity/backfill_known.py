@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gives every check in device-known.json that names no issue ("" or "pending") its issue, from the open "Vitro parity"
+"""Gives every check in device-known.json that names no issue ("") its issue, from the open "Vitro parity"
 issues' markers.
 
 What it touches: reads the open issues through `gh issue list` (or a saved list of them, --issues-file) and the corpus

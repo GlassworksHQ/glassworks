@@ -39,9 +39,11 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
+import dev.glassworks.frame.friendlyName
 import dev.glassworks.platform.WifiLink
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
@@ -57,18 +59,26 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.engine.Drawing
+import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.NetworkLamp
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.WifiSettings
+import dev.glassworks.settings.settingsText
 import dev.glassworks.setup.SetupState
+import dev.glassworks.update.FrameUpdateModel
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.update.UpdateModel
 import java.io.File
 import java.io.IOException
 import java.net.NetworkInterface
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * An app's Manage page (#33): the core's [ManageServer] on port 8099 with the QR-code pages ([SignInServer])
@@ -109,6 +119,9 @@ open class AppManage(
 
     private val host = Host()
 
+    private val adbBanner = AdbRequestBanner(app, touch = runtime.frame.input == Input.TOUCH)
+    private val adbCoverSeq = AtomicInteger(0)
+
     /**
      * The computers let in over USB adb (#435), where the app can answer "Allow USB debugging?" itself: a
      * privileged app such as the Mirror's. Null elsewhere, and the Security page has no such card. A part that can't
@@ -119,32 +132,39 @@ open class AppManage(
         else AdbComputers(File(dir, "adb-computers.json"), allow = { UsbDebugging.allow(it.base64) }, event = ::adbEvent,
             // following is volatile and read without Requests' lock on purpose: the reader holds that lock while it calls
             // onHeard, which takes AdbComputers' own, so locking here (inside Allow) would invert the order.
-            listening = { adbRequests?.following == true }, letIn = { coverQuestion(log = false) })
+            listening = { adbRequests?.following == true }, letIn = { clearAdbBanner(); coverQuestion(log = false) })
     }
 
     /** The app's own kind ([Own.usb]), where the framework kind isn't available. */
     private val rootAdb: UsbComputers? = if (adb != null) null else own.usb?.let { make -> orWithout(ADB_CARD, ::partFailed) { make(app, dir, ::adbEvent) } }
 
     /**
-     * On no-touch frames backed by the root frame agent (e.g. Mirror 1.1), watches for a newly asking ADB computer
-     * (over USB or Network ADB) and covers Android's "Allow USB debugging?" dialog with the dashboard right away
-     * without dismissing or denying the pending connection.
+     * On frames backed by the root frame agent, watches for a newly asking ADB computer (over USB or Network ADB),
+     * covers Android's "Allow USB debugging?" dialog with the dashboard right away without dismissing or denying
+     * the pending connection, and shows a quiet notice pointing to Manage → Security.
      */
     private val rootAdbWatcher: RootAdbCoverWatcher? =
-        if (rootAdb != null && runtime.frame.input == Input.NONE) {
-            val token: () -> String? = (rootAdb as? AgentAdbComputers)?.let { c -> { c.askingToken() } }
-                ?: { rootAdb.asking()?.fingerprint }
-            RootAdbCoverWatcher(token, onAsked = { coverQuestion(log = true) })
-        } else null
+        rootAdb?.let { c ->
+            val token: () -> String? = (c as? AgentAdbComputers)?.let { a -> { a.askingToken() } }
+                ?: { c.asking()?.fingerprint }
+            RootAdbCoverWatcher(
+                askingToken = token,
+                onAsked = { coverQuestion(log = true, banner = c.asking()) },
+                onCleared = ::clearAdbBanner,
+            )
+        }
 
     private val adbRequests: UsbDebugging.Requests? = adb?.let { c ->
         orWithout(ADB_CARD, ::partFailed) {
             UsbDebugging.Requests(onHeard = { h ->
                 when (h) {
                     is UsbDebugging.Heard.Asked -> AdbKey.parse(h.key)?.let(c::asked)
-                    UsbDebugging.Heard.LetInByImage -> c.letInByImage()
+                    UsbDebugging.Heard.LetInByImage -> {
+                        c.letInByImage()
+                        clearAdbBanner()
+                    }
                     is UsbDebugging.Heard.Refused -> c.refused(h.got, h.waiting)
-                    UsbDebugging.Heard.QuestionShown -> coverQuestion(log = true)
+                    UsbDebugging.Heard.QuestionShown -> coverQuestion(log = true, banner = c.asking())
                 }
             }, onError = { Log.w(TAG, it) })
         }
@@ -166,7 +186,7 @@ open class AppManage(
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
-        qrPaths = setOf("/signin", SignInServer.CONTINUE, "/callback") + own.qrPaths,
+        qrPaths = setOf("/signin", SignInServer.CONTINUE, "/callback", dev.glassworks.auth.PanelApproval.PATH) + own.qrPaths,
         qr = { req -> qr(signIn, req) },
         ownHosts = ::ownHosts,
         event = ::event,
@@ -174,17 +194,20 @@ open class AppManage(
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
         pin = runtime.pinLock(app),
+        clients = ClientStore(File(dir, "clients.json")),
+        idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
+        oauthKey = OAuthKey(File(dir, "oauth.key")),
     )
 
     /**
-     * On a screen that takes no tap, Android's "Allow USB debugging?" would stay over the dashboard with nobody able to
-     * answer it: the app's home screen goes back over it, and the Security page is where it's answered (#435). A
-     * screen with touch keeps Android's dialog. A moment's wait lets the dialog come up first. Off the main thread, which
-     * can be busy for seconds while the dashboard starts (20 s on an API 23 emulator, 2026-11-18). [log]: say so in the
-     * Log, once per question; the cover after a computer is let in is silent.
+     * Covers Android's "Allow USB debugging?" dialog with the dashboard so approvals go through Manage → Security
+     * instead of a raw system dialog over the wall panel (#435). A moment's wait lets Android's dialog come up first.
+     * Off the main thread, which can be busy for seconds while the dashboard starts (20 s on an API 23 emulator,
+     * 2026-11-18). [log]: say so in the Log, once per question; the cover after a computer is let in is silent.
+     * When [banner] is non-null, shows a quiet Glassworks notice pointing to Manage → Security right after covering.
      */
-    private fun coverQuestion(log: Boolean) {
-        if (runtime.frame.input != Input.NONE) return
+    private fun coverQuestion(log: Boolean, banner: AdbKey? = null) {
+        val seq = adbCoverSeq.incrementAndGet()
         Thread({
             try {
                 Thread.sleep(COVER_DELAY_MS)
@@ -194,7 +217,13 @@ open class AppManage(
             val problem = UsbDebugging.cover(app)
             if (problem != null) event("Couldn't put the dashboard back over Android's USB debugging question: $problem")
             else if (log) event("Put the dashboard back over Android's USB debugging question: answer it under Security")
+            if (banner != null && adbCoverSeq.get() == seq) adbBanner.show(banner)
         }, "glassworks-adb-cover").apply { isDaemon = true; start() }
+    }
+
+    private fun clearAdbBanner() {
+        adbCoverSeq.incrementAndGet()
+        adbBanner.show(null)
     }
 
     /** A part of the page that couldn't load: in the logcat and the page's Log, which is still up. */
@@ -246,6 +275,7 @@ open class AppManage(
         tail.stop()
         adbRequests?.stop()
         rootAdbWatcher?.stop()
+        clearAdbBanner()
     }
 
     override fun stop() {
@@ -254,6 +284,7 @@ open class AppManage(
     }
 
     private inner class Host : ManageHost {
+        private val buildCommit: String by lazy { BuildCommit.read(app) }
         override val actions: PanelActions = Actions()
 
         override val name = PageShell.PRODUCT_NAME
@@ -268,8 +299,22 @@ open class AppManage(
                 // Links in a new tab here: nothing opens on the panel.
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
             val panes = model.sections.filter { it.id in model.panes }
+            val dm = app.resources.displayMetrics
+            val real = android.graphics.Point().also { pt ->
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    app.getSystemService(android.view.WindowManager::class.java)?.defaultDisplay?.getRealSize(pt)
+                }
+            }
+            val widthPx = if (real.x > 0 && real.y > 0) real.x else dm.widthPixels
+            val heightPx = if (real.x > 0 && real.y > 0) real.y else dm.heightPixels
+            val display = if (widthPx > 0 && heightPx > 0) {
+                PanelDisplay(widthPx, heightPx, dm.density, dm.densityDpi)
+            } else {
+                null
+            }
             return PanelStatus(
-                name = name,
+                name = givenPanelName(prefs.nameInHome, runtime.frame.friendlyName()) ?: name, // [name] is for any browser, this one for a signed-in page
                 frame = model.frame,
                 version = version,
                 // The app's, as the line it sits on is the app's: the device's is in the diagnostics (#263).
@@ -279,6 +324,7 @@ open class AppManage(
                 // The panes the panel's rail lists, no more: one the frame can't run has no section, so it isn't shown (#23).
                 panes = panes.map { paneRow(it.id, it, own.paneLinks(it.id)) },
                 sections = model.sections,
+                apiRows = model.apiRows,
                 // After the About section's own items (the version, the licences).
                 about = listOf(
                     manageText("manage.about.frame") to runtime.frame.hardware.let { "${it.manufacturer} ${it.model}" },
@@ -288,6 +334,10 @@ open class AppManage(
                     manageText("manage.about.source") to "github.com/GlassworksHQ/glassworks",
                 ),
                 legacy = runtime.engine.lockedDown,
+                theme = prefs.ownTheme,
+                aspect = if (dm.heightPixels > 0) dm.widthPixels / dm.heightPixels.toFloat() else PanelStatus.WIDE,
+                gitCommit = buildCommit.ifEmpty { runtime.build.testBuild },
+                display = display,
             )
         }
 
@@ -303,6 +353,24 @@ open class AppManage(
         override fun update(): PanelUpdate? = runtime.updates?.let { u ->
             val m = u.model
             PanelUpdate(m.latestOffer?.version?.toString()?.takeIf { m.updateAvailable }, m.currentPhase != UpdateModel.Phase.IDLE, tap = u.silentUpdates?.silent == false)
+        }
+
+        override fun frameUpdate(): PanelUpdate? = runtime.updates?.frame?.takeIf { it.installs }?.let { f ->
+            val v = f.offer?.takeIf { it.bundle != null && f.installed.olderThan(it.version) }?.version?.toString()
+            PanelUpdate(v, f.busy)
+        }
+
+        override fun shardDiagnostics(): List<ShardDiagnostic> = runtime.extensions?.diagnostics(app).orEmpty()
+
+        override fun engineDiagnostics(): EngineDiagnostic {
+            val drawing = runCatching { runtime.engine.drawing() }.getOrNull()
+            return EngineDiagnostic(
+                name = runtime.engine.name,
+                vitroEnabled = prefs.vitroEnabled,
+                vitroActive = drawing != null,
+                sentinelDisabled = prefs.vitroTurnedOff != null,
+                drawing = drawing,
+            )
         }
 
         override fun diagnostics(): String = buildString {
@@ -375,19 +443,11 @@ open class AppManage(
 
     private fun haTile(): Tile {
         val base = prefs.haBase
-        val host = base?.substringAfter("://")?.substringBefore('/')?.substringBefore(':') ?: manageText("manage.ha.noAddress")
-        val connected = runtime.homeAssistantConnected()
-        val value = when {
-            connected -> manageText("manage.connected")
-            prefs.haSeen -> manageText("manage.disconnected")
-            else -> manageText("manage.ha.notAdded")
-        }
-        // The dashboard's own sign-in is the QR flow: offer it here while the panel has none.
-        return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, manageText("manage.ha.dashboard"), if (connected) Tile.Tone.WORKING else Tile.Tone.OFF, href = "/signin")
-        else Tile("Home Assistant", value, host, if (connected) Tile.Tone.OK else if (prefs.haSeen) Tile.Tone.PROBLEM else Tile.Tone.OFF)
+        return haTile(base, connected = runtime.homeAssistantConnected(), seen = prefs.haSeen, signInMissing = !HaAuth.signedIn && base != null)
     }
 
     private fun wifiTile(): Tile {
+        if (NetworkLamp.wired(app)) return wiredTile(PanelAddress.now(app))
         val link = try {
             WifiLink.of(app)
         } catch (e: RuntimeException) {
@@ -420,7 +480,8 @@ open class AppManage(
             return null
         }
 
-        override fun reloadDashboard() = toActivity("reload")
+        // Keep this on the authenticated action. A plain ESPHome reload never authorizes a token retry.
+        override fun reloadDashboard() = if (HaAuth.reloadDeniedPanel()) null else toActivity("reload")
 
         // After the page's answer has gone out: the restart ends this process, and the HTTP worker with it.
         override fun restartApp() = toActivity("restart", ACTION_DELAY_MS)
@@ -457,6 +518,36 @@ open class AppManage(
             u.onCommand(UpdateManager.CMD_INSTALL)
             return null
         }
+
+        override val canInstallFrameUpdate: Boolean get() {
+            val u = runtime.updates ?: return false
+            val f = u.frame ?: return false
+            return f.installs && f.offer?.let { it.bundle != null && f.installed.olderThan(it.version) } == true && !u.busy()
+        }
+
+        override fun installFrameUpdate(): String? {
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
+            val f = u.frame ?: return FrameUpdateModel.NOT_HERE.shown
+            if (!f.installs) return FrameUpdateModel.NOT_HERE.shown
+            val done = CountDownLatch(1)
+            val why = AtomicReference<String?>()
+            u.installFrame { err -> why.set(err); done.countDown() }
+            if (!done.await(FRAME_INSTALL_WAIT_MS, TimeUnit.MILLISECONDS)) return ManageFleet.PENDING
+            return why.get()
+        }
+
+        override val canControlSetup: Boolean get() = true
+
+        override fun openSetup(): String? {
+            prefs.armLanSetupFully()
+            return null
+        }
+
+        override fun closeSetup(): String? {
+            prefs.closeLanSetup()
+            runtime.lanSetup?.close()
+            return null
+        }
     }
 
     /**
@@ -468,10 +559,10 @@ open class AppManage(
     fun setUp(): Boolean =
         HaAuth.signedIn || SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped)
 
-    /** The panel's IP addresses now, `localhost`, its ESPHome name and its Android host name, as `.local`. */
+    /** The panel's IP addresses now, `localhost`, loopback literals, its ESPHome name and its Android host name, alone and as `.local`. */
     private fun ownHosts(): Set<String> {
-        val out = hashSetOf("localhost")
-        runtime.device?.nodeName?.let { out += "$it.local" }
+        val out = hashSetOf("localhost", "127.0.0.1", "::1")
+        runtime.device?.nodeName?.lowercase()?.takeIf { it.isNotEmpty() }?.let { out += it; out += "$it.local" }
         runCatching {
             for (i in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) for (a in i.inetAddresses.toList()) {
                 a.hostAddress?.let { out += it.substringBefore('%').lowercase() }
@@ -483,7 +574,7 @@ open class AppManage(
 
     private fun qr(signIn: SignInServer, req: HttpRequest): HttpResponse {
         // A browser signed in to Manage may replace the panel's Home Assistant sign-in; nobody else on the network may.
-        val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers, manage = server.signedIn(req)))
+        val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers, manage = server.signedIn(req), body = req.body))
         return HttpResponse(r.status, r.headers, r.body)
     }
 
@@ -501,12 +592,44 @@ open class AppManage(
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
 
+        /** How long [Actions.installFrameUpdate] waits for the update thread to accept or refuse the start before returning [ManageFleet.PENDING]. */
+        private const val FRAME_INSTALL_WAIT_MS = 5_000L
+
         /** A tile's line in the diagnostics file, which people post: never the Wi-Fi network's name. */
         fun tileLine(t: Tile) = "${t.label}: ${t.inFile ?: t.value} (${t.detail})"
 
+        /**
+         * Home Assistant at [base]: a connection that was there and is lost is a problem, whether or not the dashboard has its sign-in
+         * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel before.
+         */
+        fun haTile(base: String?, connected: Boolean, seen: Boolean, signInMissing: Boolean): Tile {
+            val host = base?.let(TypedAddress::shown) ?: manageText("manage.ha.noAddress")
+            val value = when {
+                connected -> manageText("manage.connected")
+                seen -> manageText("manage.disconnected")
+                else -> manageText("manage.ha.notAdded")
+            }
+            val tone = when {
+                connected -> if (signInMissing) Tile.Tone.WORKING else Tile.Tone.OK
+                seen -> Tile.Tone.PROBLEM
+                else -> Tile.Tone.OFF
+            }
+            val trouble = manageText("manage.overview.reconnecting")
+            if (!signInMissing) return Tile("Home Assistant", value, host, tone, trouble = trouble)
+            // The dashboard's own sign-in is the QR flow: offer it here while the panel has none. Elsewhere, only that it's missing.
+            val signIn = manageText("manage.ha.dashboard")
+            return Tile("Home Assistant", value, signIn, tone, href = "/signin", trouble = trouble, note = signIn.substringBeforeLast(" · "))
+        }
+
         fun wifiTile(link: WifiLink) = Tile(
             manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
-            listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let(NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+        )
+
+        /** Overview tile when traffic goes over Ethernet (even if Wi-Fi is disconnected). */
+        fun wiredTile(ipv4: String? = null) = Tile(
+            settingsText("settings.wifi.network"), settingsText("settings.wifi.wired"),
+            ipv4.orEmpty(), Tile.Tone.OK, inFile = manageText("manage.connected"),
         )
 
         internal fun memoryTile(total: Long, available: Long): Tile {

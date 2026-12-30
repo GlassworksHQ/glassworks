@@ -1,0 +1,48 @@
+{
+ "title": "Mushroom light card: HSV color slider on a Hebrew RTL page",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.desk",
+  "show_color_control": true
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 220,
+     "hs_color": [
+      210,
+      100
+     ],
+     "rgb_color": [
+      0,
+      128,
+      255
+     ],
+     "friendly_name": "מנורת שולחן"
+    }
+   }
+  },
+  "entities": [],
+  "devices": [],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

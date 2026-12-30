@@ -29,6 +29,37 @@ class ManagePageMockups {
         File(out, "$name.html").writeBytes(r.body)
     }
 
+    /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */
+    @Test
+    fun mcpSignIn() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        f.shardDiagnosticsList = listOf(ShardDiagnostic("mcp", "MCP Server", "1.1.0", enabled = true, running = true,
+            snapshot = ShardDiagnostic.Snapshot(1, "ok", "listening", mapOf("listening" to "true", "port" to "8100", "sign_in" to "oauth"))))
+        val s = f.status
+        f.status = PanelStatus(name = s.name, frame = s.frame, version = s.version, uptimeMs = s.uptimeMs, haBase = s.haBase, tiles = s.tiles, panes = s.panes, about = s.about,
+            sections = s.sections + SettingsSection("shard_mcp", "MCP Server", listOf(
+                SettingsItem.Note { "Endpoint: http://192.0.2.40:8100/mcp" },
+                SettingsItem.Note { "Apps sign in through your browser. See and revoke them in Manage → Security." },
+            )))
+        val b = f.Browser().also { it.signInWithHa() }
+        val csrf = b.csrf()
+        save("20-mcp-page", b.get("/shard_mcp"))
+        val form = mapOf("csrf" to csrf, "from" to "mcp", "service" to "mcp", "name" to "Backup script", "scope.diagnostics" to "1")
+        save("21-mcp-token", b.post("/security/clients/create", form))
+        val app = org.json.JSONObject(b.postJson(ManageOAuth.REGISTER, """{"client_name":"T3 Code","redirect_uris":["http://127.0.0.1:41000/callback"]}""").text())
+        fun ask() = b.get(ManageOAuth.AUTHORIZE + "?response_type=code&code_challenge_method=S256&code_challenge=" + HaSignIn.challenge("v".repeat(50)) +
+            "&scope=diagnostics%20settings%20actions%20screen&redirect_uri=http%3A%2F%2F127.0.0.1%3A41000%2Fcallback&client_id=" + app.getString("client_id")).headers["Location"]!!
+        val page = ask()
+        save("22-mcp-connect", b.get(page))
+        save("23-mcp-connected", b.post(ManageOAuth.APPROVE, mapOf("csrf" to csrf, "request" to page.substringAfter("request="), "answer" to "connect", "scope.diagnostics" to "1")))
+        save("24-mcp-security", b.get("/security"))
+        // An action after Home Assistant ended the sign-in: Continue, in place (no sign-out first).
+        b.post(ManageServer.HA_FORGET, mapOf("csrf" to csrf))
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        save("25-continue", b.post("/action/reboot", mapOf("csrf" to csrf)))
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
@@ -36,7 +67,7 @@ class ManagePageMockups {
         val signIn = SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
         val f = ManageFixture(qrPages = { req ->
             // The QR flow's done page, as /callback draws it after a sign-in.
-            val r = if (req.path == "/callback") SignInServer.page(200, "OK", "Panel signed in", "It's loading your dashboard now. You can close this page.",
+            val r = if (req.path == "/callback") SignInServer.page(200, "Panel signed in", "It's loading your dashboard now. You can close this page.",
                 Look.DONE, tile = SignInServer.haTile(ha, dot = true), footHtml = SignInServer.MANAGE_FOOT)
             else signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers))
             HttpResponse(r.status, r.headers, r.body)
@@ -72,9 +103,17 @@ class ManagePageMockups {
         save("06-log", b.get("/log"))
         save("06b-log-warnings", b.get("/log?level=warning"))
         save("07-security", b.get("/security"))
-        b.post("/action/reboot", mapOf("csrf" to b.csrf()))
-        save("07b-reboot-code", b.get("/confirm/reboot"))
-        // #33: the Security section's rows (the app's CoreSettings has the same), then the reset's question and its code.
+        save("07b-reboot-confirm", b.post("/action/reboot", mapOf("csrf" to b.csrf())))
+        val codeBrowser = f.Browser(remote = "192.0.2.78").apply {
+            get("/")
+            f.now += 31_000
+            post("/manage/code", mapOf("next" to "/"))
+            post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+            f.now += 31_000
+        }
+        codeBrowser.post("/action/reboot", mapOf("csrf" to codeBrowser.csrf()))
+        save("07b-reboot-code", codeBrowser.get("/confirm/reboot"))
+        // #33: the Security section's rows (the app's CoreSettings has the same), then the reset's question and its code (for an offline code session).
         val security = SettingsSection(ManagePages.SECURITY, "Security", listOf(
             SettingsItem.Action(dev.glassworks.settings.CoreSettings.SETUP_OVER_NETWORK, { "Open until 10:12. Open http://192.0.2.40:8099/setup on a computer on this network." }, "Allow", needsCode = true) { d -> d(null) },
             SettingsItem.Action(dev.glassworks.settings.CoreSettings.CLOSE_SETUP, { "Open until 10:12. Closing it ends setup on any computer that paired." }, "Close", needsCode = true) { d -> d(null) },
@@ -85,11 +124,11 @@ class ManagePageMockups {
         f.statusFn = { f.status.copy(sections = f.status.sections + security) }
         save("07c-security-actions", b.get("/security"))
         f.now += 31_000
-        fun reset(extra: Map<String, String> = emptyMap()) = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to security.id,
+        fun reset(browser: ManageFixture.Browser, extra: Map<String, String> = emptyMap()) = browser.post("/settings", mapOf("csrf" to browser.csrf(), "section" to security.id,
             "key" to dev.glassworks.pane.SettingsChange.changeable(security).first { it.second === security.items[2] }.first, "value" to SettingsItem.Action.RUN) + extra)
-        val question = reset()
+        val question = reset(codeBrowser)
         save("07d-reset-question", question)
-        save("07e-reset-code", reset(mapOf("answer" to question.answer()!!)))
+        save("07e-reset-code", reset(codeBrowser, mapOf("answer" to question.answer()!!)))
         f.statusFn = null
         save("08-about", b.get("/about"))
         save("09-wall-base", b.get("/wall-base"))
@@ -103,6 +142,10 @@ class ManagePageMockups {
         val remote = b.get(ManageRemote.PATH)
         save("14-remote", remote)
         File(System.getProperty("s1.mockupDir")!!, "manage/14-remote.csp").writeText(remote.headers.getValue("Content-Security-Policy"))
+        // The Overview for someone who may watch; overview-shots.mjs runs its script against a fake panel.
+        val live = b.get("/")
+        save("17-overview-live", live)
+        File(System.getProperty("s1.mockupDir")!!, "manage/17-overview-live.csp").writeText(live.headers.getValue("Content-Security-Policy"))
         // The QR flow and back: the done page offers Manage; signed in, every QR page's header leads back.
         save("10-qr-done", anon.get("/callback"))
         save("10b-qr-done-signed-in", b.get("/callback"))
@@ -129,7 +172,33 @@ class ManagePageMockups {
             ),
             sections = f.status.sections + SettingsSection("time-zone", "Time zone", listOf(SettingsItem.Note { NOT_RUNNING }), master = on),
         )
+        // Each pane with its switch, as on a real panel.
+        val plain = f.status
+        val panes = f.status.panes.map { it.copy(sectionId = it.sectionId ?: it.id) }
+        f.status = f.status.copy(panes = panes, sections = panes.map { p ->
+            val old = f.status.sections.firstOrNull { it.id == p.sectionId }
+            SettingsSection(p.sectionId!!, p.title, old?.items.orEmpty(), master = SettingsItem.Switch(p.title, p.state.detail, { p.state.kind != PaneState.Kind.OFF && p.id != "wall-base" }) { _, d -> d(null) },
+                unavailable = { p.state.detail.takeIf { p.id == "wall-base" } })
+        } + f.status.sections.filter { s -> panes.none { it.sectionId == s.id } })
         save("11-overview-panes-on-off", b.get("/"))
+        // #4449: something's wrong, and in German with the texts the catalogs have.
+        val fine = f.status
+        f.status = fine.copy(panes = fine.panes.map { if (it.id == "radio") it.copy(state = PaneState(PaneState.Kind.PROBLEM, "Zigbee coordinator (TCP) · ZHA disconnected")) else it })
+        save("15-overview-problem", b.get("/"))
+        // The radio's switch asks first: the question over the page, with the sidebar beside it.
+        f.status = fine.copy(sections = fine.sections.map { if (it.id == "radio") SettingsSection("radio", it.title, it.items, master = SettingsItem.Switch(it.title, "", { true },
+            confirm = { SettingsItem.Confirm("Turn the radio off?", "Zigbee devices stop responding until it's on again.", "Turn off") }) { _, d -> d(null) }) else it })
+        save("16-ask-from-overview", b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "radio", "key" to dev.glassworks.pane.SettingsChange.MASTER, "value" to "off", "from" to "overview")))
+        f.status = fine.copy(panes = fine.panes.map { if (it.id == "radio") it.copy(state = PaneState(PaneState.Kind.PROBLEM, "Zigbee coordinator (TCP) · ZHA disconnected")) else it })
+        dev.glassworks.i18n.Language.setProfile("de")
+        try {
+            save("15b-overview-problem-de", b.get("/"))
+            f.status = fine
+            save("15c-overview-de", b.get("/"))
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+        f.status = plain
         save("11b-pane-off", b.get("/sendspin"))
         save("11c-pane-switch-only", b.get("/time-zone"))
 

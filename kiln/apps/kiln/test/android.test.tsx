@@ -10,8 +10,31 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { registry } from '../src/wizard/registry';
-import { android, ANDROID_BASE, ANDROID_DEMOS, AndroidActivity, type AndroidDemo, androidDemo, androidMode, AndroidSession, AndroidWizard, keptAndroid, SCREEN_LOCK_HELP, SCREEN_LOCK_LINE } from './android-frame';
+import { usbDemo } from '../src/device/usbDemo';
+import { android, androidSim, ANDROID_BASE, ANDROID_DEMOS, AndroidActivity, type AndroidDemo, androidDemo, androidMode, AndroidSession, AndroidWizard, keptAndroid, SCREEN_LOCK_HELP, SCREEN_LOCK_LINE } from './android-frame';
 import { Screens } from '../src/device/UsbPage';
+import { UsbSession } from '../src/device/usbSession';
+import { kilnFrame as amazonFireTablet } from '@glassworks/amazon-fire-tablet-installer/kiln';
+import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
+
+it.each([android, apolosign, amazonFireTablet])('$id Undo checks the frame before removing a shared home app', async (frame) => {
+  const tablet = new FakeAndroid({ installed: 700 });
+  const run = tablet.run.bind(tablet);
+  tablet.run = async (cmd) => cmd === 'getprop ro.glassworks.frame.id'
+    ? { code: 0, out: 'lululemon-mirror-1.1' } : run(cmd);
+  const s = new UsbSession({ frame, findUsb: async () => ({ vendorId: 0x18d1 }), connect: async () => tablet }, true);
+  s.setFlow('undo');
+  await s.find();
+  if (s.state.screen === 'brand') {
+    s.pickBrand('other');
+    s.chooseBrand();
+  } else s.toSteps();
+  expect(s.state.screen).toBe('debug');
+  await s.connect();
+  expect(tablet.installed).toBe(700);
+  expect(s.state.own?.frame).toBe('lululemon-mirror-1.1');
+  expect(tablet.cmds.some((c) => /uninstall|remove-active-admin|appops set/.test(c))).toBe(false);
+});
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
@@ -123,7 +146,7 @@ describe('the screens', () => {
   });
 
   it('5: a tested device: its frame card, its page, and the setup page on the network', async () => {
-    await show('done', 'You\'re all set');
+    await show('done', 'You’re all set');
     expect(screen.getByText('Glassworks is now the home screen on your Pixel Tablet.')).toBeTruthy();
     // The Pixel Tablet has a published Clarity result (frames/google-pixel-tablet/clarity, Clarity v1): no "not measured" tag.
     expect(screen.queryByText('Clarity · not measured yet')).toBeNull();
@@ -137,31 +160,31 @@ describe('the screens', () => {
 
   it('5: Done says what Kiln did with silent updates, in its own block (issue 422)', async () => {
     const block = () => document.querySelector('.su')?.textContent;
-    await show('done', 'You\'re all set');
+    await show('done', 'You’re all set');
     expect(block()).toBe('Silent updatesOnUpdates from Home Assistant install with nobody at the tablet. Kiln allowed “Install unknown apps” for Glassworks only. Undo takes it back.');
     expect(document.querySelector('.grants')).toBeNull(); // the block replaces the grants list's row
     cleanup();
-    await show('done-old', 'You\'re all set');
+    await show('done-old', 'You’re all set');
     expect(block()).toBe('Silent updatesA tap eachAndroid 9 asks for a tap on each update. Updates still come from Home Assistant; someone taps Install on the tablet. Only a device owner skips the tap.');
     cleanup();
-    await show('done-refused', 'You\'re all set');
+    await show('done-refused', 'You’re all set');
     expect(block()).toBe('Silent updatesThis tablet said noThis tablet\'s software keeps “Install unknown apps” off. Updates still come from Home Assistant, with a tap on the tablet.');
     expect(document.querySelector('.warnbox')).toBeNull(); // said once, in the block
   });
 
   it('5: a tablet with a PIN: Done says someone has to unlock it, and how to turn the lock off (#522)', async () => {
     const lock = () => document.querySelector('[aria-label="Screen lock"]');
-    await show('done-lock', 'You\'re all set');
+    await show('done-lock', 'You’re all set');
     expect(lock()?.textContent).toBe(`Screen lockOn${SCREEN_LOCK_LINE} How to change it`);
     expect(screen.getByText('How to change it').getAttribute('href')).toBe(SCREEN_LOCK_HELP);
     expect(embers()).toEqual(['Open setup']);
     cleanup();
-    await show('done', 'You\'re all set');
+    await show('done', 'You’re all set');
     expect(lock()).toBeNull(); // none or swipe: nothing to say
   });
 
   it('5: an unknown device: "untested device" and a way to report it', async () => {
-    await show('done-untested', 'You\'re all set');
+    await show('done-untested', 'You’re all set');
     expect(screen.getByText('Glassworks is installed on your Teclast P20HD.')).toBeTruthy();
     expect(screen.getByText('Untested device')).toBeTruthy();
     // the report sheet (test/report-form.test.tsx), not a bare link to GitHub
@@ -173,6 +196,49 @@ describe('the screens', () => {
     expect(document.querySelector('.lede')?.textContent).toMatch(/Install via USB/); // the refusal says why itself, in the lede
     expect(rail()).toContain('Install:bad');
     expect(embers()).toEqual(['Try again']);
+  });
+
+  it.each([
+    ['undo-done-play', 'No supported Glassworks APK found', 0],
+    ['undo-done-mixed', 'Glassworks APK removed', 1],
+  ] as const)('%s tells the owner how to remove the Play app', async (demo, title, count) => {
+    const s = await show(demo, title);
+    expect(s.state.result).toMatchObject({ flow: 'undo', removed: expect.any(Array), left: [{ what: 'google-play', why: 'manual' }] });
+    expect(s.state.result?.flow === 'undo' && s.state.result.removed.length).toBe(count);
+    const result = count ? 'Android opens the home screen it had, or asks which one to use.' : 'Nothing was changed.';
+    expect(document.querySelector('.lede')?.textContent).toBe(`${result} Unplug it when you like.`);
+    expect(document.querySelector('.note')?.textContent).toContain('The Google Play version is still installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+  });
+
+  it.each([true, false])('reports both APKs removed, Play check failed: %s', async (unknown) => {
+    const frame = { ...android, undo: async () => ({
+      removed: [...android.apps],
+      left: unknown ? [{ what: 'google-play', why: 'unknown' as const }] : [],
+    }) };
+    const s = await usbDemo(frame, androidSim, 'undo-done', true);
+    render(<Screens session={s} />);
+    expect(heading()).toBe('Both Glassworks APKs removed');
+    expect(document.querySelector('.lede')?.textContent).toBe('Android opens the home screen it had, or asks which one to use. Unplug it when you like.');
+    if (unknown) expect(document.querySelector('.note')?.textContent).toContain('Kiln couldn’t check whether the Google Play version is installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+    else expect(document.body.textContent).not.toContain('Google Play');
+  });
+
+  it('one app removed and the other unchecked: says what it removed and what it could not check', async () => {
+    const frame = { ...android, undo: async () => ({
+      removed: [android.apps[0]!], left: [{ what: 'glassworks-apk', why: 'unknown' as const }, { what: 'google-play', why: 'unknown' as const }],
+    }) };
+    const s = await usbDemo(frame, androidSim, 'undo-done', true);
+    render(<Screens session={s} />);
+    expect(heading()).toBe('Glassworks APK removed');
+    expect(document.body.textContent).not.toContain('Nothing was changed');
+    const note = document.querySelector('.note')?.textContent;
+    expect(note).toBe('Kiln couldn’t check whether another Glassworks app is still installed. Kiln couldn’t check whether the Google Play version is installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+    expect(document.body.textContent).not.toContain('a setting');
+  });
+
+  it('scopes the empty result to the APKs Kiln checked', async () => {
+    await show('undo-done-empty', 'No supported Glassworks APK found');
+    expect(document.body.textContent).toContain('Nothing was changed.');
   });
 
   it('undo: the app removed, its device admin first', async () => {
@@ -222,7 +288,7 @@ describe('the screens', () => {
   });
 
   it('Undo from Done removes what it installed', async () => {
-    const s = await show('done', 'You\'re all set');
+    const s = await show('done', 'You’re all set');
     fireEvent.click(screen.getByText('Undo'));
     await until(() => heading() === 'Glassworks is off the tablet');
     expect(s.state.result).toMatchObject({ flow: 'undo', removed: [{ package: 'dev.glassworks.generic_android' }] });
@@ -375,7 +441,7 @@ describe('the session', () => {
     expect(document.querySelector('input[type=file]')).toBeTruthy();
     await act(() => s.pickApk('generic.apk', fakeGenericApk()));
     await act(async () => { fireEvent.click(screen.getByText('Try again')); });
-    await until(() => heading() === 'You\'re all set');
+    await until(() => heading() === 'You’re all set');
     expect(connect).toHaveBeenCalledTimes(1);
   });
 

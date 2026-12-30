@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -41,19 +42,97 @@ import java.io.File
 class DeviceChromeReportTest {
     @Test
     fun theOverflowTriggerGetsOneTouchInScreenPixelsEvenWhileOpening() {
-        val actions = mutableListOf<Int>()
-        val tap = HeaderOverflowTap { event ->
-            assertEquals(InputDevice.SOURCE_TOUCHSCREEN, event.source)
-            assertEquals(1048f, event.x, 0f)
-            assertEquals(62f, event.y, 0f)
-            actions += event.action
-        }
+        val events = mutableListOf<String>()
+        val tap = HeaderOverflowTap(
+            send = { event ->
+                assertEquals(InputDevice.SOURCE_TOUCHSCREEN, event.source)
+                assertEquals(1048f, event.x, 0f)
+                assertEquals(62f, event.y, 0f)
+                events += MotionEvent.actionToString(event.action)
+            },
+            sleep = { ms -> events += "sleep:$ms" },
+        )
         val probe = JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5}""")
         tap.web(probe)
-        assertTrue(actions.isEmpty())
+        assertTrue(events.isEmpty())
         probe.put("overflowTap", JSONObject("""{"x":692,"y":28}"""))
         repeat(2) { tap.web(probe) }
-        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), actions)
+        assertEquals(
+            listOf("ACTION_DOWN", "sleep:${HeaderOverflowTap.HOLD_MS}", "ACTION_UP"),
+            events,
+        )
+    }
+
+    @Test
+    fun aStuckActivePressRecoversOnceWithTouchCancelAndNeverRetaps() {
+        val events = mutableListOf<String>()
+        val reasons = mutableListOf<String>()
+        var clock = 1_000L
+        val tap = HeaderOverflowTap(
+            send = { event ->
+                assertEquals(InputDevice.SOURCE_TOUCHSCREEN, event.source)
+                assertEquals(1048f, event.x, 0f)
+                assertEquals(62f, event.y, 0f)
+                events += MotionEvent.actionToString(event.action)
+            },
+            sleep = { ms -> events += "sleep:$ms" },
+            now = { clock },
+            onRecover = { reasons += it },
+        )
+        // Initial tap when the menu is closed.
+        tap.web(JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":692,"y":28},"overflowReason":"menu closed"}"""))
+        assertEquals(listOf("ACTION_DOWN", "sleep:${HeaderOverflowTap.HOLD_MS}", "ACTION_UP"), events)
+        events.clear()
+
+        // Menu is open, button stays :active: wait RECOVER_AFTER_MS before recovering.
+        val stuckActive = JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowReason":"still :active"}""")
+        tap.web(stuckActive)
+        clock += HeaderOverflowTap.RECOVER_AFTER_MS - 1
+        tap.web(stuckActive)
+        assertTrue("does not recover before RECOVER_AFTER_MS", events.isEmpty())
+
+        // Past RECOVER_AFTER_MS: sends one ACTION_DOWN + sleep + ACTION_CANCEL (never ACTION_UP).
+        clock += 1
+        tap.web(stuckActive)
+        assertEquals(
+            listOf("ACTION_DOWN", "sleep:${HeaderOverflowTap.HOLD_MS}", "ACTION_CANCEL"),
+            events,
+        )
+        assertEquals(listOf("still :active"), reasons)
+
+        // Subsequent stuck polls never trigger a second recovery.
+        events.clear()
+        clock += 10_000L
+        tap.web(stuckActive)
+        tap.web(JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowReason":"fill not clear (rgb(32, 32, 32))"}"""))
+        assertTrue("recovery runs at most once", events.isEmpty())
+    }
+
+    @Test
+    fun nonPressReasonsResetStuckTimerAndTransientFadeDoesNotRecover() {
+        val events = mutableListOf<String>()
+        var clock = 500L
+        val tap = HeaderOverflowTap(
+            send = { event -> events += MotionEvent.actionToString(event.action) },
+            sleep = {},
+            now = { clock },
+        )
+        tap.web(JSONObject("""{"viewX":0,"viewY":0,"dpr":1.5,"overflowTap":{"x":400,"y":28},"overflowReason":"menu closed"}"""))
+        events.clear()
+
+        // A transient fade that clears (or switches to not selected) resets the timer and never recovers early.
+        tap.web(JSONObject("""{"overflowReason":"fill not clear (rgba(32, 32, 32, 0.3))"}"""))
+        clock += 1_000L
+        tap.web(JSONObject("""{"overflowReason":"not selected"}"""))
+        clock += 1_000L
+        tap.web(JSONObject("""{"overflowReason":"fill not clear (rgb(32, 32, 32))"}"""))
+        clock += HeaderOverflowTap.RECOVER_AFTER_MS - 1
+        tap.web(JSONObject("""{"overflowReason":"fill not clear (rgb(32, 32, 32))"}"""))
+        assertTrue("timer restarted after non-press reason", events.isEmpty())
+
+        clock += 1
+        tap.web(JSONObject("""{"overflowReason":"fill not clear (rgb(32, 32, 32))"}"""))
+        assertEquals(listOf("ACTION_DOWN", "ACTION_CANCEL"), events)
     }
 
     @get:Rule
@@ -86,7 +165,8 @@ class DeviceChromeReportTest {
         emitWebOverflow: Boolean = false,
         emitVitroOverflow: Boolean = false,
         knownEntries: Map<String, JSONObject> = emptyMap(),
-    ) {
+        updateKnown: Boolean = false,
+    ): File {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
         val knownFile = File(tmp.newFolder(), "device-known.json").apply {
@@ -173,7 +253,7 @@ class DeviceChromeReportTest {
             System.setProperty("vitro.device.dir", dir.absolutePath)
             System.setProperty("vitro.device.report", outDir.absolutePath)
             System.setProperty("vitro.device.known", knownFile.absolutePath)
-            System.clearProperty("vitro.device.updateKnown")
+            System.setProperty("vitro.device.updateKnown", updateKnown.toString())
             System.clearProperty("vitro.device.pruneKnown")
             System.clearProperty("vitro.device.affected")
             DeviceParityReportTest().report()
@@ -184,6 +264,7 @@ class DeviceChromeReportTest {
             val key = "${card.getString("width")}/${card.getString("case")}"
             assertEquals("$viewport/$caseId", key)
             assertEquals("match", card.getString("verdict"))
+            return knownFile
         } finally {
             saved.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
         }
@@ -328,13 +409,12 @@ class DeviceChromeReportTest {
     fun isolatedKnownDoesNotTouchRepoBaselineUnderUpdateKnown() {
         val repoKnown = File(dev.glassworks.testing.RepoFiles.root, "engines/engine-vitro/src/test/parity/device-known.json")
         val before = repoKnown.readText()
-        val prev = System.getProperty("vitro.device.updateKnown")
-        try {
-            System.setProperty("vitro.device.updateKnown", "true")
-            runReport()
-        } finally {
-            if (prev == null) System.clearProperty("vitro.device.updateKnown") else System.setProperty("vitro.device.updateKnown", prev)
-        }
+        val key = "compact/chrome-sidebar-docked-dark"
+        val updated = runReport(
+            knownEntries = mapOf(key to JSONObject().put("ink", "#2211")),
+            updateKnown = true,
+        )
+        assertFalse("the matching screen should lose its temporary exception", JSONObject(updated.readText()).has(key))
         assertEquals("synthetic report must never rewrite repo device-known.json", before, repoKnown.readText())
     }
 }

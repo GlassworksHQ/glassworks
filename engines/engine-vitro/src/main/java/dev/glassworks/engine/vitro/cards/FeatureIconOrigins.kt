@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.ui.Inter
 
 /** A feature's icon, CSS px. */
 private const val ICON_CSS = 20f
@@ -39,7 +38,7 @@ private fun View.exactRowTop(card: View): Double {
         card is ThermostatCardView -> laid
         card is AreaCardView -> laid + ExactOrigin.fraction(card.containerOverPx.toDouble())
         card !is TileCardView || !card.isTile -> Double.NaN
-        featureRowsToBottom(card) == 0 -> laid
+        featureHeightToBottomCss(card) == 0f -> laid
         else -> laid + ExactOrigin.fraction(-card.containerMarginPx.toDouble())
     }
 }
@@ -70,8 +69,8 @@ internal class FeatureIconInsets(private val ctx: VitroCardContext, private val 
     private var inline = 0.0
     private val paint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f, fontFamily = family)
-            textSize = 14f * ctx.dp
+            typeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), 14f, fontFamily = family)
+            textSize = ctx.pageCssPx(PageSize.M) * ctx.dp
         }
     }
 

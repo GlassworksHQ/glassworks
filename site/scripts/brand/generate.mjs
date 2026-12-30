@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { measure, text } from "./text.mjs";
 import { BH, BW, PART, VITRO_EDGE, cellGuides, markBody, markIcon, partBanner, partMark, vitroBody } from "./banner.mjs";
 import { frameBanner } from "./frame.mjs";
+import { genericShardBanner, shardBanner } from "./shard.mjs";
 import { statusMarker } from "./status.mjs";
 import { existsSync, readdirSync } from "node:fs";
 import {
@@ -61,6 +62,13 @@ const frames = readdirSync(FRAMES, { withFileTypes: true })
   .filter((f) => f.tagline)
   .sort((a, b) => a.id.localeCompare(b.id));
 const infoBadges = readJson("src/lib/info-badges.json");
+const shardCatalog = JSON.parse(readFileSync(join(root, "../shards/catalog.json"), "utf8")).shards;
+const shardTaglines = readJson("src/lib/shard-banners.json");
+const officialShards = shardCatalog.map((s) => ({
+  ...s,
+  tagline: shardTaglines[s.id],
+  icon: readFileSync(join(root, "../shards", s.id, "src/main/shard/icon.svg"), "utf8"),
+}));
 
 const EMBER = "#f43f5e";
 
@@ -133,8 +141,6 @@ const LIT_STOPS = ["#38bdf8", "#a78bfa"];
 const EMBER_STOPS = ["#fdba74", "#f43f5e"];
 const grad = (id, [a, b]) =>
   `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
-
-/** The mark's plates on its 120 × 120 canvas. ink: a colour, or a class name for themed files. */
 
 const plainSvg = (w, h, label, defs, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${label}" viewBox="0 0 ${w.toFixed(2)} ${h.toFixed(2)}" width="${Math.round(w)}" height="${Math.round(h)}"><title>${label}</title>${defs ? `<defs>${defs}</defs>` : ""}${body}</svg>\n`;
@@ -591,11 +597,13 @@ for (const t of Object.values(THEMES)) {
   write(`banner-glassworks-${on}.svg`, glassworksBanner(t));
   write(`banner-core-${on}.svg`, coreBanner(t));
   write(`banner-pane-${on}.svg`, paneBanner(t));
+  write(`banner-shard-${on}.svg`, genericShardBanner(t));
   write(`banner-kiln-${on}.svg`, kilnBanner(t));
   write(`banner-vitro-${on}.svg`, vitroBanner(t));
   write(`banner-principles-${on}.svg`, principlesBanner(t));
   for (const lib of libraries) write(`banner-library-${lib.name}-${on}.svg`, libraryBanner(t, lib));
   for (const f of frames) write(`banner-frame-${f.id}-${on}.svg`, frameBanner(t, f));
+  for (const sh of officialShards) write(`banner-shard-${sh.id}-${on}.svg`, shardBanner(t, sh, sh.tagline, sh.icon));
 }
 
 // A frame that was removed, or lost its tagline, keeps its old banner files: READMEs may still link them.

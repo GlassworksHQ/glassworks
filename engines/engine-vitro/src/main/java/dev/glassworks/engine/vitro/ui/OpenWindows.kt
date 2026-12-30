@@ -41,6 +41,7 @@ internal object OpenWindows {
     ) {
         internal var over: Any? = null
         private var hidden = false
+        private var detached = false
         /**
          * Out of sight, with something nobody has sent yet: its card closes it as it goes. The panel's return to its start page
          * closes one on another view; on the start page it waits for somebody.
@@ -48,11 +49,42 @@ internal object OpenWindows {
         internal val keepsText: Boolean get() = hidden && unsaved()
 
         /** However it went. A dialog leaves the screen with its window, where a hidden one still is: `isShowing` is false for both. */
-        internal val gone: Boolean get() = if (dialog != null) dialog.window?.peekDecorView()?.parent == null else !showing()
+        internal val gone: Boolean get() = if (dialog != null) detached || dialog.window?.peekDecorView()?.parent == null else !showing()
+
+        /** A visible modal dialog window (not a tooltip or dropdown popup) covering the dashboard. */
+        internal val isModalDialog: Boolean get() = dialog != null && !hidden && !gone
+
+        internal var ownerRef: WeakReference<VitroView>? = null
+
+        internal fun attachModalWatcher() {
+            val d = dialog ?: return
+            val decor = d.window?.peekDecorView() ?: return
+            decor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    detached = false
+                    ownerRef?.get()?.updateCamerasCovered()
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    detached = true
+                    v.removeOnAttachStateChangeListener(this)
+                    open.removeAll { it.gone }
+                    ownerRef?.get()?.updateCamerasCovered()
+                }
+            })
+            // If dismissed before the first traversal attaches the decor view, onViewDetachedFromWindow never fires.
+            if (!decor.isAttachedToWindow) {
+                ownerRef?.get()?.post {
+                    open.removeAll { it.gone }
+                    ownerRef?.get()?.updateCamerasCovered()
+                }
+            }
+        }
 
         internal fun end() {
             close()
+            if (dialog != null) detached = true
             dialog?.dismiss()
+            ownerRef?.get()?.updateCamerasCovered()
         }
 
         internal fun hide(hide: Boolean) {
@@ -61,6 +93,7 @@ internal object OpenWindows {
             // Its keyboard is a window of its own, over the photos and the black.
             if (hide) dialog?.window?.decorView?.hideKeyboard()
             dialog?.run { if (hide) hide() else show() }
+            ownerRef?.get()?.updateCamerasCovered()
         }
     }
 
@@ -70,12 +103,22 @@ internal object OpenWindows {
     private val visits = WeakHashMap<VitroView, Int>()
     /** The views in use beside a page, with that page. */
     private val inUse = WeakHashMap<VitroView, WeakReference<VitroView>>()
+    private val overSaver = WeakHashMap<VitroView, WeakReference<SaverTaps>>()
 
     fun add(window: Window) {
         open.removeAll { it.gone }
         window.over = spot(window.context, window.anchor)
+        val owner = ownerOf(window.context, window.anchor)
+        window.ownerRef = owner?.let(::WeakReference)
         open += window
+        if (owner != null && window.isModalDialog) {
+            window.attachModalWatcher()
+            owner.updateCamerasCovered()
+        }
     }
+
+    /** True while any visible modal dialog registered for [owner] covers its dashboard. */
+    fun hasModalDialog(owner: VitroView): Boolean = mine(owner).any { it.isModalDialog }
 
     /** [page]'s dashboard came into sight or went out of it, or shows another view. */
     fun follow(page: VitroView) {
@@ -103,10 +146,14 @@ internal object OpenWindows {
     /** People use [view], beside [page] and made on a [BesideContext], until [letGo]. */
     fun use(view: VitroView, page: VitroView) { inUse[view] = WeakReference(page) }
 
+    /** [view] is over the screensaver, until [letGo]: a card that wants to open a window there closes that instead. */
+    fun tapped(view: VitroView, taps: SaverTaps) { overSaver[view] = WeakReference(taps) }
+
     /** [view], beside a page, goes: its windows do too, and one that was still looking something up never opens. */
     fun letGo(view: VitroView) {
         endAll(view)
         inUse.remove(view)
+        overSaver.remove(view)
     }
 
     /** New cards now would take something of [owner]'s away from somebody: a menu that's open, or text that waits hidden. */
@@ -116,7 +163,10 @@ internal object OpenWindows {
     fun canOpen(context: Context, anchor: View? = null): Boolean {
         if (anchor != null && !shows(anchor)) return false
         val owner = ownerOf(context, anchor) ?: return true
-        val page = if (isPage(owner)) owner else inUse[owner]?.get() ?: return false
+        val page = if (isPage(owner)) owner else inUse[owner]?.get() ?: run {
+            overSaver[owner]?.get()?.wake()
+            return false
+        }
         return inSight(owner) && page.activityShown && !page.cover.covered && !page.cover.dark
     }
 
@@ -154,7 +204,10 @@ internal object OpenWindows {
     /** What's in a dialog of its own (a time's menu in the to-do editor) belongs to the view it was made for, by its [context]. */
     private fun ownerOf(context: Context, anchor: View?): VitroView? =
         anchor?.let { a -> generateSequence(a.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? }
-            ?: wraps(context).firstNotNullOfOrNull { (it as? BesideContext)?.view?.get() } ?: activityOf(context)?.let { pages[it]?.get() }
+            ?: beside(context) ?: activityOf(context)?.let { pages[it]?.get() }
+
+    /** The view beside the page that [context] was made for ([BesideContext]); null for the page's own. */
+    fun beside(context: Context): VitroView? = wraps(context).firstNotNullOfOrNull { (it as? BesideContext)?.view?.get() }
 
     /** The activity [context] is, or wraps (a card's font context wraps the page's). */
     fun activityOf(context: Context): Activity? = wraps(context).firstNotNullOfOrNull { it as? Activity }

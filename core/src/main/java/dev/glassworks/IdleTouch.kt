@@ -9,7 +9,7 @@ import android.view.MotionEvent
 /**
  * Which way a gesture goes while a screensaver may be up. A touch anywhere wakes the dashboard: the screensaver
  * ([consume]) takes the gesture and goes. Except one that begins on something a layer draws over the screensaver without
- * interrupting it (a live badge, [IdleInterruption.takesTouchOverIdle]): that gesture is the layer's, from its first
+ * interrupting it (a live badge, [IdleInterruption.takesTouchOverIdle]; a button of the dashboard view there): that gesture is the layer's, from its first
  * touch to its last, and the screensaver stays. Main thread.
  */
 internal class IdleTouch(

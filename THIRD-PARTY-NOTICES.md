@@ -220,6 +220,14 @@ carry it.
   `ClockWeatherCardParts.kt`, `ClockWeatherListGrid.kt` and `ClockWeatherCardModel.kt`, which stay under MIT; its
   translations, flattened, in
   `dev/glassworks/engine/vitro/cwc/locales.json` (Java resources).
+- **Horizon Card** (the default sun and moon graph, layout, labels and time handling in Vitro's `Horizon*.kt`
+  and `dev/glassworks/engine/vitro/horizon/labels.json`). Adapted in Kotlin from
+  [v1.5.3](https://github.com/rejuvenate/lovelace-horizon-card/tree/v1.5.3/src), including its SunCalc3 date handling.
+  MIT, Copyright (c) 2021 AitorDB and (c) 2023 rejuvenate/lovelace-horizon-card. See `LICENSES/MIT-horizon-card.txt`.
+- **SunCalc3** (the solar events and solar and lunar positions in Vitro's `HorizonSky.kt`). Adapted from
+  [2.0.5](https://registry.npmjs.org/suncalc3/-/suncalc3-2.0.5.tgz), `suncalc.js`. BSD-2-Clause,
+  Copyright (c) 2014, Vladimir Agafonkin. The source also credits Vladimir Agafonkin (2011–2015) and
+  Robert Gester (2022). See `LICENSES/BSD-2-Clause-suncalc3.txt`.
 - **mini-media-player** (its config, state and commands, its stylesheets' layout, and its own words in `src/translations.ts`,
   for Vitro's native `custom:mini-media-player`). MIT, Copyright (c) 2018-2019 Karl Kihlström. Ported from
   https://github.com/kalkih/mini-media-player at tag `v1.16.12` to Kotlin in
@@ -247,6 +255,10 @@ carry it.
   `custom:slider-entity-row`). MIT, Copyright (c) 2019 Thomas Lovén. Ported from
   https://github.com/thomasloven/lovelace-slider-entity-row at tag `v17.5.0` in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SliderRowModel.kt`, which stays under MIT.
+- **multiple-entity-row** (what each of its values, headers and formats says, for Vitro's native
+  `custom:multiple-entity-row`). MIT, Copyright (c) 2019 Ben Tomlin. Ported from
+  https://github.com/benct/lovelace-multiple-entity-row at tag `v4.13.1` in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/MultiEntityRowModel.kt`, which stays under MIT.
 - **swipe-card** and the **Swiper** pagination it shows (the pager's sizing and its bullets, for Vitro's native
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
@@ -394,6 +406,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
     `e1d6480102fed30739fead0faee463101f892c8f` (SHA-256
     `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`)
   - Used by the app's own screens: voice overlay, timers, settings menu, setup and loading screens.
+- `assets/manage/inter.woff2`: a subset of the same **Inter** (Latin letters, figures and signs; both axes; no hinting), made
+  from `res/font/inter.ttf` by `tools/branding/subset-inter.py`. The panel's Manage page and QR-code pages load it. OFL-1.1,
+  the same copyright, which stays in the file.
 - `assets/setup/`: the setup page the panel serves at `/setup` (#34), a build of Kiln's setup steps
   (`kiln/apps/kiln/lan/`). This project's code is MIT. It bundles:
   - **React** and **React DOM** 19.3.0, **scheduler** 0.28.0: MIT, "Copyright (c) Meta Platforms, Inc.
@@ -450,6 +465,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
   - Copyright: Home Assistant contributors
   - Upstream: https://github.com/home-assistant/frontend (tag `20261125.1`)
+- `dev/glassworks/engine/vitro/theme/ha-element-vars.json` (a Java resource in APKs with Vitro) records the
+  **Home Assistant frontend** CSS variables that a theme sets on a view or card in light and dark mode.
+  `tools/vitro-parity/ha-element-vars.mjs` records the declarations for each supported frontend.
+  - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
+  - Copyright: Home Assistant contributors
+  - Upstream: https://github.com/home-assistant/frontend (tags `20260930.5`, `20261028.8`, `20261125.5`)
 - `dev/glassworks/engine/vitro/ui/HaBrandIcons.kt` (in APKs that carry the Vitro engine): the **Home Assistant
   frontend**'s five icon paths that its `ha-icon` draws in place of Material Design Icons' (`home-assistant`,
   `music-assistant`, `esphome`, `matter`, `mqtt`), the path data of `src/resources/*-logo-svg.ts` at frontend
@@ -483,7 +504,7 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   Kotlin Programming Language contributors): `shardStudio` (#941) runs the version the author's build uses, from Maven Central,
   to reload a shard. Nothing we publish contains it.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
-  `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
+  `HttpsTrustTest` and `NoHomeTest`, unit tests only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
   is the public certificate chain `raw.githubusercontent.com` served on 2026-11-16, a test fixture.
 - `panes/assist/src/test/resources/mww_clip.wav` (a unit test fixture, not in the APK): speech
   synthesised with Piper's `en_US-kristin-medium` voice (https://huggingface.co/rhasspy/piper-voices,
@@ -640,6 +661,18 @@ The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, pu
 The serial-to-TCP bridge for the NSPanel Pro 120's Zigbee coordinator mode, built by
 [`frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh`](frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh)
 and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
+
+### Rockchip `rkbin` PX30 MaskROM RAM helpers (`px30_ddr_333MHz_v2.12.bin`, `px30_usbplug_v1.42.bin`)
+
+- Licence: Rockchip Electronics binary licence (`LicenseRef-Rockchip-rkbin`, Copyright © 2017-2023,
+  Rockchip Electronics Co., Ltd.; permits use, copying, and unmodified distribution).
+- Source: https://github.com/rockchip-linux/rkbin at commit
+  `3e288fe814e059dd06833495f845cab04ac20a5c`:
+  - `bin/rk33/px30_ddr_333MHz_v2.12.bin` (sha256 `285a87e7…cb7e`)
+  - `bin/rk33/px30_usbplug_v1.42.bin` (sha256 `3886c155…b362`)
+- Pinned by SHA-256 in [`kiln/assets.lock.json`](kiln/assets.lock.json) for the Dahua VTH5341G-W
+  MaskROM RAM handoff into stock U-Boot Loader; neither binary is vendored in this repository or
+  written to device flash.
 
 - `frames/sonoff-nspanel-pro-120/tools/serial-bridge/glassworks_serial_bridge.c`: this project, MIT.
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
@@ -848,6 +881,19 @@ renders above:
 - **Pagefind** 1.6.0 (MIT, "Copyright (c) Pagefind", https://github.com/Pagefind/pagefind): the docs'
   search. It builds the index after `next build`, and its browser script, WebAssembly and index are
   served under `/_next/static/pagefind/`.
+- **MiniJinja for JavaScript** (`minijinja-js`) 3.1.0 (Apache-2.0, Armin Ronacher,
+  https://github.com/mitsuhiko/minijinja, [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt), no NOTICE file):
+  fills in the templates of a dashboard pasted into the Vitro checker, in a worker in the visitor's browser. Its
+  script and WebAssembly file are served from the site, and only load for a dashboard with templates. The worker gives
+  the module a memory limit before it runs. The package doesn't
+  list the crates in the WebAssembly file. From its `Cargo.lock` and the names in the file, they are:
+  - MiniJinja and minijinja-contrib 3.1.0 (Apache-2.0)
+  - serde 1.0.228, serde_json 1.0.140, itoa 1.0.18, percent-encoding 2.3.1, indexmap 2.9.0, hashbrown 0.15.3, equivalent
+    1.0.2, unicase 2.8.1, v_htmlescape 0.15.8, js-sys 0.3.106, wasm-bindgen 0.2.129, console_error_panic_hook 0.1.7 and
+    cfg-if 1.0.0 (MIT OR Apache-2.0)
+  - zmij 1.0.23, textwrap 0.16.2 and smawk 0.3.2 (MIT)
+  - unicode-ident 1.0.18 ((MIT OR Apache-2.0) AND Unicode-3.0, [`LICENSES/Unicode-3.0.txt`](LICENSES/Unicode-3.0.txt))
+  - the Rust standard library with its dlmalloc 0.2.14 and hashbrown 0.17.1 (MIT OR Apache-2.0)
 - The docs are rendered from the repo's Markdown at build time with **unified** 11.0.5,
   **remark-parse** 11.0.0, **remark-gfm** 4.0.1, **remark-rehype** 11.1.2, **rehype-raw** 7.0.0,
   **rehype-sanitize** 6.0.0, **rehype-slug** 6.0.0, **rehype-stringify** 10.0.1,
@@ -948,14 +994,14 @@ These two are examples for shard authors, and aren't in the app or in a release 
   they draw made-up fixtures: the album art and person picture they show
   (`engines/engine-vitro/src/test/parity/fixtures/images/`) are drawn by `tools/vitro-parity/fixture_images.py`
   (this project's, MIT).
-- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.2.json`, and for the cases
+- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.4.json`, and for the cases
   that keep HA 2026.11's references `hacore-2026.11.3.json`, test data in the repo): the `entity_component`, `entity`
   and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew, Persian, Russian and
   Spanish translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
-  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.2 wheel on PyPI (SHA-256 `ba1da4da…870ef6e6`) and
+  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.4 wheel on PyPI (SHA-256 `6ae7df2b…4eaff586`) and
   the 2026.11.3 wheel (SHA-256 `1812e29d…fd97348d`).
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/core (tags `2026.12.2` and `2026.11.3`). **Distributed in the source tree** under
+  https://github.com/home-assistant/core (tags `2026.12.4` and `2026.11.3`). **Distributed in the source tree** under
   Apache-2.0 with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the
   frontend's `frontend/get_translations` and `frontend/get_icons` with it.
 - **Home Assistant frontend's English, German, French and Russian UI strings**
@@ -985,7 +1031,10 @@ These two are examples for shard authors, and aren't in the app or in a release 
   licence. It is used only to draw test references, in CI and on developers' machines, and is never redistributed:
   not committed, not in an APK, the bundle or a web page.
 - **Jinja2** (BSD-3-Clause, Copyright Pallets, host only): the parity harness's fake HA renders templates with
-  the jinja2 already installed on the computer that captures the references. Nothing of it is in the repo.
+  the jinja2 already installed on the computer that captures the references. `tools/test` compares
+  the site's filled-in templates with it. Nothing of it is in the repo.
+- **PyYAML** (MIT, Copyright Kirill Simonov, Ingy döt Net, host only): the dashboard skill's scripts and their tests read
+  YAML with the PyYAML installed on the computer that runs them. Nothing of it is in the repo.
 - **Home Assistant core's icon data** (the `icons.json` of the integrations Clarity's fake Home
   Assistant loads, from `home-assistant/core` 2026.11.0, commit `74cf5a49…`): Apache-2.0
   ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
@@ -1036,6 +1085,15 @@ These two are examples for shard authors, and aren't in the app or in a release 
 | libstdc++, libgcc_s | GPL-3.0-or-later WITH GCC-exception-3.1 | installer, radio bundle | The Ubuntu GCC cross source packages: `gcc-11-cross` for the static copies in `otbr-agent`/`ot-ctl`, and those named in `sisdk/NOTICE.txt` for `sisdk/lib/`. All are on https://launchpad.net/ubuntu |
 
 Questions about source: open an issue at https://github.com/GlassworksHQ/glassworks/issues.
+
+## Gather
+
+Gather uses the same bundled Inter subset as Manage (Copyright 2020 The Inter Project Authors,
+[SIL Open Font License 1.1](LICENSES/OFL-1.1.txt)).
+
+The frame catalog uses React and React DOM 19.3.0 and scheduler 0.28.0 (MIT, Copyright (c)
+Meta Platforms, Inc. and affiliates). See [React](https://github.com/facebook/react) and the
+[MIT license](LICENSES/MIT.txt).
 
 ## Gather development tools
 

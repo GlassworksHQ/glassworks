@@ -1,0 +1,377 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.MoreInfoBody
+import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.energy.CompareMode
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyInfo
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.StatisticValue
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.TimeZone
+
+/**
+ * Fractional CSS row and baseline geometry for #4767 (Energy Sources table at 1x, 4/3x, 1.5x, 2x)
+ * and #4678 (More Info Activity rows at 213 dpi, 1.5x, 2.4x).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h900dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ExactRowsGeometryTest {
+    private val now = 1_794_499_680_000L
+    private val nowSec = now / 1000.0
+    private val savedZone = TimeZone.getDefault()
+
+    @Before fun setChicago() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    @After fun restoreZone() {
+        TimeZone.setDefault(savedZone)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private class CarrierFrameLayout(activity: Activity) : FrameLayout(activity) {
+        class Params(w: Int, h: Int, override var originFractionY: Float) : LayoutParams(w, h), ExactOrigin.CarrierY
+    }
+
+    private fun ctx(activity: Activity, subscribe: (((JSONObject, Boolean) -> Unit) -> Unit)? = null): VitroCardContext {
+        val store = EntityStore().apply {
+            putLocal(EntityState("sensor.grid_in", "1", mapOf("friendly_name" to "Grid low tariff", "unit_of_measurement" to "kWh")))
+            putLocal(EntityState("sensor.grid_out", "1", mapOf("friendly_name" to "Grid export", "unit_of_measurement" to "kWh")))
+            putLocal(EntityState("sensor.solar", "1", mapOf("friendly_name" to "Roof solar", "unit_of_measurement" to "kWh")))
+            putLocal(EntityState("event.front_doorbell", "2026-11-12T15:43:00+00:00", mapOf("friendly_name" to "Front Doorbell Press", "event_type" to "pressed")))
+        }
+        return VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark = true), resources = emptyList(),
+            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD") },
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = { _, _ -> },
+            subscribeWsFresh = { _, onEvent, _ -> subscribe?.invoke(onEvent); ({}) },
+            now = { now },
+        )
+    }
+
+    private fun tableData(comparing: Boolean = false): EnergyData {
+        val sources = JSONArray()
+            .put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.solar"))
+            .put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.grid_in").put("stat_energy_to", "sensor.grid_out"))
+        val stats = mapOf(
+            "sensor.solar" to listOf(StatisticValue(0L, 3600_000L, 4.2)),
+            "sensor.grid_in" to listOf(StatisticValue(0L, 3600_000L, 3.1)),
+            "sensor.grid_out" to listOf(StatisticValue(0L, 3600_000L, 0.8)),
+        )
+        val prev = if (comparing) stats.mapValues { (_, v) -> listOf(StatisticValue(0L, 3600_000L, v[0].change!! / 2.0)) } else null
+        return EnergyData(
+            start = 0L, end = 3600_000L, prefs = EnergyPrefs.parse(JSONObject().put("energy_sources", sources)),
+            info = EnergyInfo(JSONObject()), stats = stats, statsMetadata = emptyMap(),
+            compareMode = if (comparing) CompareMode.PREVIOUS else CompareMode.NONE, statsCompare = prev,
+        )
+    }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun baselineIn(tv: TextView, ancestor: View): Int = GeckoSnap.topIn(tv, ancestor) + tv.drawnBaseline
+
+    private fun place(view: View, widthPx: Int) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    @Test fun wideEnergyChartKeepsItsTitleInsetAndCappedHeightAboveTotals() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = ctx(controller.get())
+                val config = LovelaceParser.parseCard(JSONObject("{type:'energy-usage-graph',title:'Electricity'}"))
+                val card = EnergyGraphCardView(c, config, EnergyGraphCardView.Kind.USAGE)
+                place(card, Math.round(800f * c.dp))
+                val chart = all(card).filterIsInstance<ChartView>().single()
+                val border = CardSurface.borderPx(1f, c.dp)
+                // GeckoView uses 45 app units per device pixel at 213 dpi. The chart starts
+                // below 20 CSS px of padding and one 28.8 px line, and ends 350 px later.
+                val scale = 60.0 / Math.round(60f / c.dp)
+                assertEquals("CSS height at $dpi", 350f, chart.heightCss, 0f)
+                assertEquals("chart top at $dpi", border + Math.round(48.8 * c.dp).toInt(), GeckoSnap.topIn(chart, card))
+                assertEquals("chart height at $dpi", Math.round(350 * scale).toInt(), chart.height)
+            }
+        }
+    }
+
+    @Test fun energySourcesTableAt1xHalfOriginMatchesGeckoBaselinesWithoutTwoPixelDrift() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val c = ctx(activity)
+            val dp = c.dp
+            assertEquals(1f, dp, 0.001f)
+            val card = EnergySourcesTableCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"energy-sources-table","title":"Totals"}""")))
+            val host = CarrierFrameLayout(activity)
+            val lp = CarrierFrameLayout.Params(MATCH_PARENT, WRAP_CONTENT, -0.5f)
+            host.addView(card, lp)
+            card.show(tableData())
+            place(host, 600)
+
+            val border = CardSurface.borderPx(1f, dp)
+            // Title (20 + 28.8 = 48.8) + header (56) + 5 rows (solar, solar total, grid in, grid out, grid total), plus 2 borders.
+            assertEquals(border * 2 + 48.8 + 56.0 + 5 * 52.0, ExactHeight.of(card, card.measuredHeight), 0.01)
+
+            val texts = all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+            val source = texts.first { it.text.toString() == "Source" }
+            val roof = texts.first { it.text.toString() == "Roof solar" }
+            val total = texts.first { it.text.toString() == "Grid total" }
+
+            fun expectedBaseline(exactTop: Double, boxH: Double, tv: TextView): Int {
+                val topAu = GeckoSnap.au(exactTop.toFloat(), dp)
+                val boxAu = GeckoSnap.au(boxH.toFloat(), dp)
+                return GeckoSnap.centeredBaseline(topAu, boxAu, GeckoSnap.lineAu(tv.paint, dp), tv.paint, dp)
+            }
+            val tableTop = -0.5 + border + 48.8
+            assertEquals("Source baseline at 1x, -0.5 origin", expectedBaseline(tableTop, 56.0 - border, source), baselineIn(source, card))
+            assertEquals("Roof solar baseline at 1x, -0.5 origin", expectedBaseline(tableTop + 56.0, 52.0 - border, roof), baselineIn(roof, card))
+            // Grid total is last row: top border (over=true), no bottom border (under=false).
+            assertEquals("Grid total baseline at 1x, -0.5 origin", expectedBaseline(tableTop + 56.0 + 4 * 52.0 + border, 52.0 - border, total), baselineIn(total, card))
+
+            // Changing originFractionY via layOutFromOriginY updates row baselines cleanly.
+            lp.originFractionY = 0f
+            card.layOutFromOriginY()
+            val wholeTop = border + 48.8
+            assertEquals("Source baseline at 1x, 0 origin", expectedBaseline(wholeTop, 56.0 - border, source), baselineIn(source, card))
+            assertEquals("Roof solar baseline at 1x, 0 origin", expectedBaseline(wholeTop + 56.0, 52.0 - border, roof), baselineIn(roof, card))
+        }
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-hdpi")
+    fun energySourcesTableAt15xComparingCentersBothLinesExactly() {
+        verifyEnergyTableDensity(comparing = true)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-213dpi")
+    fun energySourcesTableAt213dpiCentersRowsExactly() {
+        verifyEnergyTableDensity(comparing = false)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-xhdpi")
+    fun energySourcesTableAt2xCentersRowsExactly() {
+        verifyEnergyTableDensity(comparing = false)
+    }
+
+    private fun verifyEnergyTableDensity(comparing: Boolean) {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val c = ctx(activity)
+            val dp = c.dp
+            val card = EnergySourcesTableCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"energy-sources-table","title":"Totals"}""")))
+            val host = CarrierFrameLayout(activity)
+            host.addView(card, CarrierFrameLayout.Params(MATCH_PARENT, WRAP_CONTENT, 0f))
+            card.show(tableData(comparing = comparing))
+            place(host, (600 * dp).toInt())
+
+            val border = CardSurface.borderPx(1f, dp)
+            val texts = all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+            val source = texts.first { it.text.toString() == "Source" }
+            val roof = texts.first { it.text.toString() == "Roof solar" }
+
+            val tableTop = border + (20.0 + 24.0 * 1.2) * dp
+            val headerRow = source.parent as View
+            val headerExact = ExactHeight.of(headerRow, headerRow.measuredHeight)
+            assertTrue("header reports exact height", !headerExact.isNaN())
+            assertEquals(
+                GeckoSnap.centeredBaseline(GeckoSnap.au(tableTop.toFloat(), dp), GeckoSnap.au((headerExact - border).toFloat(), dp), GeckoSnap.lineAu(source.paint, dp), source.paint, dp),
+                baselineIn(source, card),
+            )
+            val row0Top = tableTop + headerExact
+            assertEquals(
+                GeckoSnap.centeredBaseline(GeckoSnap.au(row0Top.toFloat(), dp), GeckoSnap.au((52.0 * dp - border).toFloat(), dp), GeckoSnap.lineAu(roof.paint, dp), roof.paint, dp),
+                baselineIn(roof, card),
+            )
+        }
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-213dpi")
+    fun moreInfoActivityAt213dpiMatchesGeckoBaselinesForDateValueAndTime() {
+        verifyMoreInfoActivityDensity()
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-hdpi")
+    fun moreInfoActivityAt15xMatchesGeckoBaselinesForDateValueAndTime() {
+        verifyMoreInfoActivityDensity()
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-384dpi")
+    fun moreInfoActivityAt24xMatchesGeckoBaselinesForDateValueAndTime() {
+        verifyMoreInfoActivityDensity()
+    }
+
+    @Test fun activityKeepsTheInlineTrackAndTheValueInsideItAcrossDensities() {
+        val panelScales = listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560).map { it / 160f }
+        for (dp in panelScales + listOf(1.33f, 4f / 3f)) {
+            val dpi = Math.round(dp * 160)
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                var emit: ((JSONObject, Boolean) -> Unit)? = null
+                // App zoom also allows scales between Android's integer densities.
+                activity.resources.displayMetrics.density = dp
+                val c = ctx(activity) { emit = it }
+                assertEquals(dp, c.dp, 0.001f)
+                val logbook = MoreInfoLogbookView(c, "sensor.laundry", false, { _, _ -> }, {})
+                val body = MoreInfoBody(c)
+                body.addView(logbook, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                activity.setContentView(body)
+                val events = JSONArray()
+                val thai = "พร้อมใช้งาน"
+                // The stream sends oldest first. The list puts the newest entry at the top.
+                for (minutesAgo in 6 downTo 1) {
+                    events.put(JSONObject().put("entity_id", "sensor.laundry")
+                        .put("state", if (minutesAgo == 1) thai else "Waiting for the rinse cycle to start")
+                        .put("when", nowSec - minutesAgo * 60))
+                }
+                emit!!.invoke(JSONObject().put("events", events), true)
+                ShadowLooper.idleMainLooper()
+                place(body, Math.round(500f * dp))
+
+                // HA: 32 + 8 heading, 8 + 8 + 22.4 date, then six 40px tracks including dividers.
+                assertEquals("uncapped at $dp", Math.round(318.4f * dp), logbook.measuredHeight)
+                // Thai uses a taller fallback font. Its single line still fits the 40px track.
+                val first = logbook.rows.first().first
+                val fallback = all(first).filterIsInstance<TextView>().single { it.text.toString() == thai }
+                assertEquals("Thai lines at $dp", 1, fallback.lineCount)
+                assertEquals("Thai row at $dp", Math.round(118.4f * dp) - Math.round(78.4f * dp), first.height)
+                val third = logbook.rows[2].first
+                assertEquals("third row at $dp", Math.round(158.4f * dp), GeckoSnap.topIn(third, logbook))
+                assertEquals("third row end at $dp", Math.round(198.4f * dp), GeckoSnap.topIn(third, logbook) + third.height)
+                val value = all(third).filterIsInstance<TextView>().first()
+                // On S1 the sheet ends 9.6 CSS px into the third row. The preceding blank leading
+                // belongs to the line box, outside the actual text run.
+                val top = GeckoSnap.topIn(value, logbook) + value.totalPaddingTop
+                assertTrue("third value at $dp starts at $top", top >= Math.round(168f * dp))
+
+                logbook.setHeightCap(true)
+                place(body, Math.round(500f * dp))
+                assertEquals("capped at $dp", Math.round(290f * dp), logbook.measuredHeight)
+                val viewport = all(logbook).filterIsInstance<ScrollView>().single()
+                assertEquals("scroll edge at $dp", logbook.height, GeckoSnap.topIn(viewport, logbook) + viewport.height)
+
+                // A narrow column still stacks full 1.6em lines, with the divider inside the track.
+                place(body, Math.round(282f * dp))
+                assertTrue("value wraps at $dp, width=${value.width}", value.lineCount > 1)
+                val wrapped = value.lineCount * 22.4f * dp + CardSurface.borderPx(1f, dp)
+                assertEquals("wrapped value at $dp", wrapped, third.height.toFloat(), 1f)
+            }
+        }
+    }
+
+    private fun verifyMoreInfoActivityDensity() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            var emit: ((JSONObject, Boolean) -> Unit)? = null
+            val c = ctx(activity) { emit = it }
+            val dp = c.dp
+            val logbook = MoreInfoLogbookView(c, "event.front_doorbell", capped = false, onEntry = { _, _ -> }, onShowMore = {})
+            val body = MoreInfoBody(c)
+            body.addView(logbook, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            activity.setContentView(body)
+            val events = JSONArray()
+                .put(JSONObject().put("entity_id", "event.front_doorbell").put("state", "2026-11-12T15:43:00+00:00").put("when", nowSec - 1500))
+                .put(JSONObject().put("entity_id", "event.front_doorbell").put("state", "2026-11-12T10:08:00+00:00").put("when", nowSec - 21600))
+            emit!!.invoke(JSONObject().put("events", events).put("start_time", nowSec - 86_400).put("end_time", nowSec), false)
+            ShadowLooper.idleMainLooper()
+
+            val border = CardSurface.borderPx(1f, dp)
+            for (bodyStart in listOf(0f, 0.3f, -0.4f)) {
+                body.startAt(bodyStart / dp)
+                place(body, (500 * dp).toInt())
+
+                val exactListTop = ExactOrigin.fraction(bodyStart.toDouble()) + 40.0 * dp
+                val dateH = (16.0 + 14.0 * 1.6) * dp
+                val rowH = 40.0 * dp
+                assertEquals(40.0 * dp + dateH + 2 * rowH, ExactHeight.of(logbook, logbook.measuredHeight), 0.05)
+
+                val allViews = all(logbook).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+                val today = allViews.first { it.text.toString().startsWith("Today · ") }
+                val primaries = allViews.filter { it.text.toString().contains("detected", ignoreCase = true) }
+                assertEquals("two activity rows", 2, primaries.size)
+                val row0 = logbook.rows[0].first
+                val row1 = logbook.rows[1].first
+                val time0 = all(row0).filterIsInstance<TextView>().last()
+                val time1 = all(row1).filterIsInstance<TextView>().last()
+
+                // Today header baseline from exact list top.
+                val dateBaseline = GeckoSnap.snap(
+                    GeckoSnap.au((exactListTop + 16.0 * dp).toFloat(), dp) + GeckoSnap.baselineInLine(today.paint, GeckoSnap.lineAu(today.paint, dp), dp),
+                    dp,
+                )
+                assertEquals("Today baseline (start=$bodyStart)", dateBaseline, baselineIn(today, body))
+
+                // Row 0 (has bottom border) and Row 1 (last of day, no bottom border).
+                val row0Top = exactListTop + dateH
+                val row1Top = row0Top + rowH
+                assertEquals(
+                    "Row 0 primary (start=$bodyStart)",
+                    GeckoSnap.centeredBaseline(GeckoSnap.au(row0Top.toFloat(), dp), GeckoSnap.au((rowH - border).toFloat(), dp), GeckoSnap.lineAu(primaries[0].paint, dp), primaries[0].paint, dp),
+                    baselineIn(primaries[0], body),
+                )
+                assertEquals(
+                    "Row 0 time (start=$bodyStart)",
+                    GeckoSnap.centeredBaseline(GeckoSnap.au(row0Top.toFloat(), dp), GeckoSnap.au((rowH - border).toFloat(), dp), GeckoSnap.au(time0.textSize, dp), time0.paint, dp),
+                    baselineIn(time0, body),
+                )
+                assertEquals(
+                    "Row 1 primary (start=$bodyStart)",
+                    GeckoSnap.centeredBaseline(GeckoSnap.au(row1Top.toFloat(), dp), GeckoSnap.au(rowH.toFloat(), dp), GeckoSnap.lineAu(primaries[1].paint, dp), primaries[1].paint, dp),
+                    baselineIn(primaries[1], body),
+                )
+                assertEquals(
+                    "Row 1 time (start=$bodyStart)",
+                    GeckoSnap.centeredBaseline(GeckoSnap.au(row1Top.toFloat(), dp), GeckoSnap.au(rowH.toFloat(), dp), GeckoSnap.au(time1.textSize, dp), time1.paint, dp),
+                    baselineIn(time1, body),
+                )
+            }
+        }
+    }
+}

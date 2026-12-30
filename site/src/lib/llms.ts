@@ -1,4 +1,5 @@
 import { STAGE_TEXT } from "@glassworks/frame-card";
+import { agentGuides } from "./agentGuides";
 import { clarityFor, vitroFor } from "./clarity";
 import { SOURCES } from "./docs/sources";
 import { KILN, frames, installLink } from "./frames";
@@ -52,6 +53,21 @@ export function buildLlmsTxt(): string {
 - GitHub repository: ${links.s1}
 - Discord: ${links.discord}
 
+## For AI agents
+
+Guides to read when you need them. Each is one Markdown file that works by itself, with nothing to install and no clone of the repository.
+
+${agentGuides.map((g) => `- [${g.title}](${SITE}${g.url}): ${g.about}`).join("\n")}
+
+In short, for a panel: \`GET http://<panel>:8099/manage/api/hello\` needs no token and answers \`"glassworks": true\`. For the rest, \`POST http://<panel>:8099/manage/api/clients/enroll\` asks the owner for a token. They approve your code at \`http://<panel>:8099/security\`, and you collect the token from \`POST http://<panel>:8099/manage/api/clients/enroll/poll\`. Newer app versions explain this in an \`enroll\` object, in \`hello\` and in a \`401\`. Older ones don't, and the steps are the same.
+
+To check a dashboard for Vitro without a panel, you can use our server. **This sends the dashboard to us.** We check it and forget it, and don't store or log it. Ask its owner first, and take out passwords, tokens and private addresses. To keep it on your own computer, use the script in the Vitro guide.
+
+\`curl -sS --data-binary @dashboard.yaml ${SITE}/api/vitro/check\`
+
+- [Manage API](${SITE}/docs/manage-api): Every endpoint, scope and error code.
+- [MCP Server](${SITE}/docs/mcp): If the owner turned on the panel's MCP Server shard, connect an MCP client to \`http://<panel>:8100/mcp\`. It has its own sign-in, and a Manage API token doesn't work there.
+
 ## Why Glassworks (Architecture & Engineering)
 
 - [Why Glassworks (technical overview & comparison)](${SITE}/docs/why-glassworks): Side-by-side comparison vs. Companion App, Fully Kiosk, Kiosk Satellite (CC BY-NC-ND 4.0), and ESPHome LVGL, plus full architectural details.
@@ -67,7 +83,7 @@ export function buildLlmsTxt(): string {
 - **Zero HA plugins & native updates:** Each panel joins Home Assistant as one native ESPHome device and updates itself under Home Assistant's *Settings → Updates*.
 - **Feature parity without bloat (as of 1.2.0):** Native Lovelace rendering (**Vitro**, beta), on-device **microWakeWord** (plus custom model URLs), **Sendspin**, **AirPlay**, **Video/FCast**, **Manage** multi-panel settings copy, **Bluetooth proxy**, **camera motion presence**, **8 draft UI languages**, and opt-in **Shards (beta)** for **Photos** (Immich + HA media) and **Intercom** (encrypted panel-to-panel voice + SIP door stations with inbound H.264 video). Intentionally excluded: companion servers, user profiles/face recognition, and in-app dashboard editors.
 - **True OSI open source:** MPL-2.0 file-level core + ${libraries.length} standalone MIT libraries published on Maven Central and npm.
-- **Honest benchmarks:** Measured frames publish raw Clarity summaries and honest grades computed at build time (including a D for our own flagship Aqara S1 Plus).
+- **Repeatable benchmarks:** The site publishes raw Clarity summaries and calculates grades at build time using the same thresholds for every frame.
 
 ## Vitro (Beta)
 

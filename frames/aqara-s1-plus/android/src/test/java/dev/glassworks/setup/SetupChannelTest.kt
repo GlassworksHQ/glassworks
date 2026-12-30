@@ -1,5 +1,6 @@
 package dev.glassworks.setup
 
+import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupStep
 import org.json.JSONObject
@@ -38,6 +39,11 @@ class SetupChannelTest {
         var haError: String? = null
         val after = mutableListOf<String>()
         override fun state() = state
+        var visible: Int? = null
+        override fun state(firstDashboard: Int): ChannelState {
+            visible = firstDashboard
+            return state
+        }
         override fun setHa(url: String): SetupChannel.Change {
             calls += "set_ha $url"
             if (haError != null) return SetupChannel.Change(error = haError)
@@ -107,7 +113,7 @@ class SetupChannelTest {
         for (op in all) {
             val (r, after) = c.handle(JSONObject().put("id", 1).put("op", op).put("url", "http://192.0.2.66:8123").put("mode", "zigbee").toString())
             assertFalse(op, JSONObject(r).getBoolean("ok"))
-            assertTrue(r, "settings PIN" in JSONObject(r).getString("error"))
+            assertTrue(r, "locked with a PIN" in JSONObject(r).getString("error"))
             assertNull(op, after)
         }
         assertEquals(emptyList<String>(), f.calls)
@@ -152,6 +158,19 @@ class SetupChannelTest {
         val bare = ChannelState(null, ChannelState.Ha(null, "", false, null)).toJson()
         assertEquals(setOf("ha", "online"), bare.keyNames())
         assertEquals(setOf("url", "signedIn"), bare.getJSONObject("ha").keyNames())
+    }
+
+    /** Kiln tells a panel with IPv6 alone from an offline one by exactly this (#5224). An older Kiln reads only the link. */
+    @Test
+    fun aPanelWithoutIPv4IsOnlineAndHasNoSignInLink() {
+        val ha = "http://homeassistant.local:8123"
+        fun said(online: Boolean) =
+            ChannelState(null, ChannelState.Ha(null, ha, false, ChannelState.signinUrl(null, ha)), online = online).toJson()
+        for (online in listOf(true, false)) {
+            assertEquals(setOf("ha", "online"), said(online).keyNames())
+            assertEquals(online, said(online).get("online"))
+            assertEquals(setOf("url", "signedIn"), said(online).getJSONObject("ha").keyNames())
+        }
     }
 
     @Test
@@ -323,6 +342,20 @@ class SetupChannelTest {
     }
 
     @Test
+    fun bothNamesForSettingTheDashboardUrlKeepTheViewPath() {
+        val url = "https://homeassistant.local:8123/lovelace/0"
+        for (op in listOf("ha.set_url", "set_ha")) {
+            val fake = Fake(base)
+            val (line, after) = fake.channel().handle("""{"id":1,"op":"$op","url":"$url"}""")
+            assertTrue(line, JSONObject(line).getBoolean("ok"))
+            assertEquals(listOf("set_ha $url"), fake.calls)
+            assertTrue(fake.after.isEmpty())
+            requireNotNull(after).invoke()
+            assertEquals(listOf("reload $url"), fake.after)
+        }
+    }
+
+    @Test
     fun errorsAreOkFalseWithAReason() {
         val fake = Fake(base)
         val c = fake.channel()
@@ -330,7 +363,7 @@ class SetupChannelTest {
             assertEquals(3, it.getInt("id")); assertFalse(it.getBoolean("ok")); assertTrue(it.getString("error").contains("web address"))
             assertFalse(it.has("state"))
         }
-        fake.haError = "The panel didn't save the address; try again."
+        fake.haError = "Couldn't save that address. Try again."
         assertEquals(fake.haError, reply(c, """{"id":4,"op":"set_ha","url":"http://ha:8123"}""").getString("error"))
         fake.radioError = "Zigbee coordinator (TCP) needs the root helper (init service s1kiosk_radio is not installed)."
         reply(c, """{"id":5,"op":"set_radio","mode":"zigbee_tcp"}""").let {
@@ -535,6 +568,44 @@ class SetupChannelTest {
         }
         val r = JSONObject(SetupChannel(old).handle("""{"id":9,"op":"pairing.arm"}""").first)
         assertFalse(r.getBoolean("ok"))
+    }
+
+    @Test fun onlyAPairedPickerCanMoveThePreviewWindow() {
+        val fake = Fake(base)
+        val request = """{"id":1,"op":"state","firstDashboard":23}"""
+        reply(fake.channel { false }, request)
+        reply(fake.channel(wifiOnly = { true }), request)
+        assertNull(fake.visible)
+        reply(fake.channel(), request)
+        assertEquals(23, fake.visible)
+    }
+
+    @Test fun onlyBoundedCardKindsByPositionCrossThePairedChannel() {
+        val config = JSONObject("""{"views":[{"title":"Private view","cards":[
+            {"type":"picture-entity","entity":"camera.private","image":"https://homeassistant.local/private.jpg"},
+            {"type":"custom:private-graph","name":"Secret name","value":84729,"access_token":"not-for-kiln"},
+            {"type":"thermostat","entity":"climate.private"}]}]}""")
+        val ha = ChannelState.Ha(null, "", true, null, dashboards = listOf("Default", "Room", "Empty", "Strategy", "Denied"))
+        val fake = Fake(ChannelState(null, ha))
+        val channel = fake.channel()
+        val request = """{"id":1,"op":"state"}"""
+        val initial = reply(channel, request).getJSONObject("state")
+        assertFalse(initial.getJSONObject("ha").has("outlines"))
+        fake.state = fake.state.copy(ha = ha.copy(outlines = mapOf("Room" to DashboardOutline.of(config)!!)))
+        val event = JSONObject(channel.pushIfChanged()!!)
+        assertEquals("state", event.getString("event"))
+        initial.getJSONObject("ha").put("outlines", JSONObject("""{"1":["p","g","d"]}"""))
+        assertEquals(initial.toString(), event.getJSONObject("state").toString())
+        assertFalse(reply(fake.channel { false }, request).getJSONObject("state").getJSONObject("ha").has("outlines"))
+        val names = (1..30).map { "Room $it" }
+        val full = List(3) { "o2gdwm" }
+        val outlines = names.associateWith { full } + mapOf(
+            "Room 1" to listOf("private"), "Room 2" to listOf("ooooooo"), "Room 3" to List(4) { "e" })
+        fake.state = fake.state.copy(ha = ha.copy(dashboards = names, outlines = outlines))
+        val sent = reply(channel, request).getJSONObject("state").getJSONObject("ha").getJSONObject("outlines")
+        assertEquals(16, sent.length())
+        assertFalse(sent.has("0") || sent.has("1") || sent.has("2"))
+        assertTrue(sent.toString().length < 600)
     }
 
     @Test fun setupCarriesModeAndOnlyKnownOpeningViewResults() {

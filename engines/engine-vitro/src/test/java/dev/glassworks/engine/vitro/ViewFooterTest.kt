@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.SafeAreaHost
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarTabsView
 import dev.glassworks.engine.vitro.ui.ViewFooterLayout
+import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -102,6 +103,37 @@ class ViewFooterTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private inline fun <reified T : View> VitroView.find(): T = all(this).filterIsInstance<T>().first()
     private fun near(expected: Int, actual: Int, what: String) = assertTrue("$what: $actual, not $expected", abs(expected - actual) <= 1)
+
+    @Test
+    fun aHeaderAndFooterNeedNeitherCardsNorSections() {
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{
+            "header":{"card":{"type":"heading","heading":"Welcome"}},
+            "badges":["light.entry"],"footer":{"card":{"type":"tile","entity":"light.hall"}}
+        },{"cards":null},{"cards":[]},{"cards":[],"sections":[]},{"panel":true},{"type":"masonry"}]}"""))
+        assertEquals(listOf("sections", "sections", "masonry", "sections", "panel", "masonry"), dash.views.map { it.type })
+        val entry = dash.views.first()
+        assertEquals(listOf(CardRouter.Place.HEADER, CardRouter.Place.FOOTER), CardRouter.viewRoots(entry).map { it.place })
+        assertEquals(setOf("light.entry", "light.hall"), CardRouter.referencedEntities(entry))
+        for (id in CardRouter.referencedEntities(entry)) store.putLocal(EntityState(id, "on", emptyMap()))
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val vv = VitroView(activity, store, 0xff000000.toInt())
+                vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+                activity.setContentView(vv)
+                vv.setDashboard(dash, null)
+                draw(vv, (480 * dp).toInt(), (640 * dp).toInt())
+                val header = vv.find<ViewHeaderLayout>()
+                assertEquals(2, header.childCount)
+                assertTrue(header.getChildAt(0).height > 0)
+                assertTrue(vv.find<ViewFooterLayout>().card.height > 0)
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
 
     @Test
     @Config(qualifiers = "w390dp-h844dp-port-mdpi")
@@ -462,7 +494,7 @@ class ViewFooterTest {
         assertEquals("collapsed mushroom footer once off again", 56, footer.card.height)
 
         // Island fallback for collapsible mushroom card leaves initial fitHeightPx unset so island sizes itself.
-        val islandMush = JSONObject(mushCard.toString()).put("show_color_control", true)
+        val islandMush = JSONObject(mushCard.toString()).put("primary_info", "last-changed")
         val islandView = JSONObject()
             .put("sections", JSONArray().put(section(tile("light.l0"))))
             .put("footer", JSONObject().put("card", islandMush))

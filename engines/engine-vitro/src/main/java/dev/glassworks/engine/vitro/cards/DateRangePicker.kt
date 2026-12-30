@@ -111,12 +111,11 @@ internal class DateRangePicker(
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->
-            w.keepPanelFullscreen(ctx.context)
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
-        d.show()
+        d.showPanelDialog(ctx.context)
         dialog = d
         view = v
         v.enter()
@@ -140,9 +139,9 @@ internal class DateRangePicker(
         private val theme = ctx.theme
         private val line = CardSurface.borderPx(1f, ctx.dp)
         private val radius = (if (sheet) DialogCorners.plainSheet(theme) else DialogCorners.popover(theme)) * ctx.dp
-        private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, theme.plainCardColor, medium = true)
+        private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, medium = true)
         private val month = MonthGrid(ctx) { days.tap(it); render() }
-        private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM)
+        private val heading = pageText(ctx.pageSize(PageSize.M), theme.primaryTextColor, Inter.MEDIUM)
         private val surface: LinearLayout = LinearLayout(ctx.context)
         private val list = LinearLayout(ctx.context)
         private val drag = SheetDrag(this, surface, ctx.dp, ::close)
@@ -159,7 +158,7 @@ internal class DateRangePicker(
             surface.isClickable = true
             VitroAccess.notAControl(surface)
             surface.background = GradientDrawable().apply {
-                setColor(theme.plainCardColor)
+                setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = theme.plainCardColor) else theme.plainCardColor)
                 if (sheet) cornerRadii = FloatArray(8) { if (it < 4) radius else 0f }
                 else {
                     cornerRadius = radius
@@ -218,7 +217,7 @@ internal class DateRangePicker(
         private fun presetList(): View = list.apply {
             orientation = LinearLayout.VERTICAL
             presets.forEachIndexed { i, name ->
-                addView(pageText(14f, theme.primaryTextColor).apply {
+                addView(pageText(ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
                     text = name
                     gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -237,7 +236,7 @@ internal class DateRangePicker(
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
                 presets.forEachIndexed { i, name ->
-                    addView(pageText(12f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                    addView(pageText(ctx.pageSize(PageSize.S), theme.primaryTextColor, Inter.MEDIUM).apply {
                         text = name
                         gravity = Gravity.CENTER
                         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
@@ -281,7 +280,7 @@ internal class DateRangePicker(
 
         private fun render() {
             heading.text = HaFormat.formatDateMonthYear(noon(days.month.atDay(1)))
-            lineBox(ctx, heading, 14f, 1.6f, gecko = true)
+            lineBox(ctx, heading, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             month.show(days.month, monthWeeks(days.month, days.firstWeekday), days.browserToday, days.first, days.last, beside = true)
         }
 

@@ -59,7 +59,7 @@ It's its own Gradle module, `:glassworks-pane-api` in `pane-api/`, and the core 
 | `EntityRegistry` | Builds the device's entity list from the core's entities and every pane's, and refuses two entities with the same object id. |
 | `PaneDefinition` | What the core knows about a pane for the whole process, also while it isn't running: its on/off, setup steps, settings sections and adb extras. |
 | `PaneSwitch` | A pane's on/off (#67): a flag in the pane's own settings file. The shell runs the pane only while it is on. The settings switch, the setup card, the Home Assistant switch and the adb extra all come from it. |
-| `LocalRelays` | A pane that switches mains relays wired to the panel. The core fills the screen with a card for each while Home Assistant is unreachable (#3524). A new panel with relays only needs a pane that implements this. |
+| `LocalRelays` | A pane that switches mains relays wired to the panel. The core fills the screen with a lamp to tap for each while Home Assistant is unreachable (#3524). A new panel with relays only needs a pane that implements this. |
 | `RelayNames` | What the person calls those relays, kept on the panel: the store, the settings fields and the Home Assistant text entity for each, the same on every panel. A `LocalRelays` pane makes one and passes the names to its `LocalRelay`s. |
 | `SetupStep` | Something first-boot setup waits for from a pane: state plus setup channel requests. |
 | `PaneChoice` | A pane's card on setup's Panes step: a title, a line and a switch. |
@@ -67,7 +67,7 @@ It's its own Gradle module, `:glassworks-pane-api` in `pane-api/`, and the core 
 | `ScreenPolicy` | (`dev.glassworks.screen`) Wake on approach, idle off, the brightness curve up to its limit and the screen mode. It has no clock: Home Assistant sets the idle timeout and the limit at night (#473). It reads the frame's `PresenceSource` and `LightSource` and the app's `ScreenSettings`. One per process, on `GlassworksRuntime.screen`. |
 | `Platform` | (`dev.glassworks.platform`) What the running Android can do, as named queries (`hasNotificationChannels`, `hasWindowInsetsController`, …) and small shims. The only place that reads `Build.VERSION.SDK_INT`. |
 | `NotificationsPane` | (`dev.glassworks.notifications`) Notifications from Home Assistant: the `notify` action, Do not disturb, the rules for each priority, and a tapped button as the bus event `esphome.notification_action`. A core pane, on by default. The panel's overlay draws what its `NotificationsHub` holds. How to use it: [docs/notifications.md](../../../../../../docs/notifications.md). |
-| `VideoPane` | (`dev.glassworks.video`) A video or audio link from Home Assistant on the screen: the `play_media` and `stop_media` actions and the `video_status` sensor. Off by default. Phones cast to the same player over FCast (libs/urlcast) behind its own switch, `video_fcast`, also off by default. The overlay draws what its `VideoHub` holds, full screen for a picture and as the audio halo for audio; Media3 plays it. How to use it: [docs/video.md](../../../../../../docs/video.md). |
+| `VideoPane` | (`dev.glassworks.video`) A video or audio link from Home Assistant on the screen: the `play_media` and `stop_media` actions and the `video_status` sensor. Off by default. Phones cast to the same player over FCast (libs/urlcast) behind its own switch, `video_fcast`, also off by default. The overlay draws what its `VideoHub` holds, full screen for a picture or in a small pill with a control card for audio. Media3 plays it. How to use it: [docs/video.md](../../../../../../docs/video.md). |
 | `DiagnosticsPane` | (`dev.glassworks.diagnostics`) The panel's health as diagnostic entities: CPU, temperature, RAM, storage, Wi-Fi, uptime, the last restart reason. A core pane, so every frame has it. The entities are in [docs/esphome.md](../../../../../../docs/esphome.md#diagnostics). |
 | `BluetoothProxyPane` | (`dev.glassworks.bluetoothproxy`) The panel as an ESPHome Bluetooth proxy (#121). The work is in the [bluetooth-proxy library](../../../../../../libs/bluetooth-proxy/README.md); the pane gives it the device's server and adds two diagnostic entities. Its page is `BluetoothProxyPage`, drawn from a [`BluetoothProxyModel`](../../../../../../panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy/ProxyPhase.kt), the same in both apps. See [its README](../../../../../../panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy/README.md). |
 | `Catalog` | (`dev.glassworks.i18n`) A pane's texts by key, in the panel's language (`Language`): the HA profile's, else Android's, else English. ICU MessageFormat, CLDR plurals. See [Adding text](#adding-text). |
@@ -106,6 +106,7 @@ setup.
   2026-11-13): a report whose name the automation chose, like a notification's button id, goes out
   as a bus event, `ctx.fireEvent(HomeAssistantEvent("esphome.<name>", data))`. HA refuses event types
   an event entity didn't list up front, and a bus event needs no option in HA either.
+  A report that has to say which one of several things it's about, like the id of a dismissed timer, may go out as a bus event too (approved 2026-12-30).
 
 Settings for the whole house are HA's job: a scene or a script sets the same entity on every panel.
 
@@ -223,11 +224,11 @@ class MusicPane(ctx: PaneContext) : Pane {
 
 `PanelEvent` is an open interface. A pane handles the events it cares about and ignores the rest:
 a `when` statement (not an expression) may simply leave out the events it does not use, as
-`SendspinPane` does. A new event does not touch the panes that do not use it. A pane does not have
-to add entities: [`TimersPane.kt`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimersPane.kt) has none and only
+`SendspinPane` does. A new event does not touch the panes that do not use it.
+[`TimersPane.kt`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimersPane.kt), for one,
 reacts to `TimersChanged` and `TimerFinished`. The voice assistant
 ([`AssistPane.kt`](../../../../../../panes/assist/src/main/java/dev/glassworks/assist/AssistPane.kt)) is the pane that raises those: it calls
-`ctx.emit(PanelEvent.TimerFinished(name))`, and `SpeakerClaimed` while it listens and talks.
+`ctx.emit(PanelEvent.TimerFinished(name, id))`, and `SpeakerClaimed` while it listens and talks.
 
 **Who builds the pane.** The app does, once per device run. The panel's device (`PanelDevice`) hands the
 app a `DeviceHost`: the pane context, the device's thread, the speaker's players and chime player, the
@@ -242,7 +243,8 @@ is built the same way. The activity hands the app an `OverlayHost` (itself, open
 going back to the dashboard, closing the settings menu, the main thread), and the app returns its
 `PaneOverlay`s bottom first (`AppParts.overlays`). The activity adds them over the page, puts the ones that
 must never be covered above its menus, and tells each about screen changes, Back (topmost layer first) and
-its own end.
+its own end. A layer may build its view only when it first has something to show (`attach`), rather than
+during startup.
 
 These types live in the core (`:glassworks-core`):
 [`DeviceHost.kt`](../../../../../../core/src/main/java/dev/glassworks/device/DeviceHost.kt),
@@ -285,7 +287,7 @@ Assistant, which reconnects and lists the entities again. `entities()` must retu
 then on.
 
 To fire an ESPHome event, a pane calls `ctx.sendEvent(entity, type)` with an `EventEntity` from its
-current list. For an event whose name isn't known up front, `ctx.fireEvent(HomeAssistantEvent(...))`
+current list. For an event whose name isn't known up front, or one that has to carry an id, `ctx.fireEvent(HomeAssistantEvent(...))`
 fires it on HA's bus instead ([the exception above](#2-it-works-through-esphome-alone)). Keep the instances: the server only fires events for the entity objects it was given,
 so build the list once per state, not on every `entities()` call. A pane does not hold the API
 server for this. The core owns it, including its restarts.
@@ -403,9 +405,10 @@ starts and the channel still answers. `FramePanesTest` checks a frame's step and
 fake frame.
 
 **On the panel, panes are a group.** The setup screen's Panes step only chooses: one card per
-`setupChoice` in definition order, a title, a line under it and a switch. Continue calls every card's
+`setupChoice` in definition order, an icon, a title and a line under it, lit while it's on. Continue calls every card's
 `apply(on)` off the main thread, each within 30 s; it returns null or why not, in words. Then each
-pane that is on has its steps under Panes, in order. A step draws its own card: `title` names its row in the rail,
+pane that is on has its own steps, in order. A pane whose first step asks whether to use it at all (`asksItself`, the
+radio's) has no card on the panel, and its step always follows. A step draws its own card: `title` names it,
 and `screen(context, host)` returns a `SetupScreen` that fills a `SetupCard` (title, body, content,
 status, primary and secondary buttons) and calls `host.next()` when it is answered. The shell names
 no pane. `GlassworksRuntime.setupPanes` pairs each choice with its steps and leaves out a pane with
@@ -467,7 +470,7 @@ Manage asks for the panel's code before a change.
 **Order.** `settingsOrder` puts the core's Dashboard, Screen and Network first, then the panes'
 sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security, Labs
 and About: the Manage page's nav (#33). A section without items is left out. The panel's menu draws them
-in the same rail as setup (`ui/GroupedRail`): the panes' sections under a Panes group that opens while
+in its nav: the panes' sections under a Panes group that opens while
 one of them is picked. Panes whose `master` is off fold under "Off · N" at the end of the group
 (#212); the fold opens while one of them is picked. Every pane's row has a status chip after its name
 (#243): Running, On, Off, Can't run or Problem, from `paneState`, which the Manage page uses too. A
@@ -576,7 +579,7 @@ main thread on Android), so a change from the browser takes the panel's own path
 asks first on the panel asks here too, and the change runs only with that dialog's answer: a one-shot
 token for the same session and change, good for five minutes and dropped when that session signs out (#269). Either sign-in may change any item, a pane's `master`
 included (maintainer, 2026-11-15: the sign-in is the only extra layer). An `Action` is a button that
-posts `run`; one with a `confirm` asks first. One with `needsCode` (factory reset, setup over the network) then shows a code on the panel and runs only when that code comes back, as Reboot does; the panel's own menu, where the person already stands, asks only its `confirm`, and a page on another panel can't run any `Action`. A `Native` draws its `twin`'s rows (#269), and a `Link`
+posts `run`; one with a `confirm` asks first. One with `needsCode` (factory reset, setup over the network) re-verifies administrator status with Home Assistant for a Home Assistant session (no panel code needed) and shows a code on the panel only for offline panel-code sessions, as Reboot does; the panel's own menu, where the person already stands, asks only its `confirm`, and a page on another panel can't run any `Action` directly through `/manage/api/settings`. A `Native` draws its `twin`'s rows (#269), and a `Link`
 its `twin` under its title (#518). Only a `Link` to another app (Android's or Aqara's settings, the
 licences) says "On the panel". A pane's row (`manage.paneRow`) takes its name and on/off from its section: the title,
 `unavailable` for Can't run, the `master` switch (#67) for Off; its chip is `chipWord` and

@@ -14,6 +14,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -36,7 +37,7 @@ internal class HaRowSlider(
     /** Its steps count from 0 whatever its minimum, as Web Awesome's do (`clampAndRoundToStep`): 7, 10, 15 from 7 by 5. */
     private val stepsFromZero: Boolean = false,
     private val onCommit: (Double) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
@@ -54,10 +55,6 @@ internal class HaRowSlider(
 
     /** The number over the thumb while it's dragged, or has a keyboard's focus. */
     internal val tip = ThumbLabel(ctx, this)
-
-    init {
-        SliderAccess.install(this)
-    }
 
     /** Something is over the page: a finger still down under it brings no number back. */
     private var covered = false
@@ -156,9 +153,27 @@ internal class HaRowSlider(
 
     private val fraction: Float get() = if (hi > lo) ((value - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) else 0f
 
-    /** `#thumb`'s color: `--ha-slider-thumb-color`, else the primary color. */
-    private val thumb = ctx.cssVarColor("ha-slider-thumb-color") ?: ctx.theme.primaryColor
-    private val indicator = ctx.cssVarColor("ha-slider-indicator-color") ?: ctx.theme.primaryColor
+    private var thumb = 0
+    private var indicator = 0
+
+    // ha-slider sets three independent colors. Keep CSS resolution out of drag frames.
+    private fun updateColors() {
+        val primary = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+        thumb = ctx.componentInk("ha-slider-thumb-color") ?: primary
+        indicator = ctx.componentInk("ha-slider-indicator-color") ?: primary
+        trackPaint.color = ctx.componentInk("ha-slider-track-color")
+            ?: ctx.colorOverride("disabled-color") ?: ctx.theme.color("disabled-color")
+    }
+
+    init {
+        SliderAccess.install(this)
+        updateColors()
+        ctx.onColors(this) {
+            updateColors()
+            invalidate()
+        }
+    }
+
     private val trackCss = ctx.cssVarSize("ha-slider-track-size") ?: 4f
 
     override fun onDraw(canvas: Canvas) {
@@ -169,7 +184,6 @@ internal class HaRowSlider(
         val track = trackCss * ctx.dp
         val cy = height / 2f
         val radius = track / 2f
-        trackPaint.color = EntityRowControls.sliderTrack(ctx)
         fillPaint.color = indicator
         rect.set(left, cy - track / 2f, right, cy + track / 2f)
         val colors = gradient

@@ -1,0 +1,14 @@
+{
+  "wifi.title": "Wi-Fi invitados",
+  "wifi.scan": "Escanea el código con el móvil para conectarte",
+  "wifi.none": "Indica primero el nombre de la red en los ajustes del shard.",
+  "wifi.long": "El código QR no admite un nombre de red o una contraseña tan largos. Revisa ambos en los ajustes del shard.",
+  "wifi.network": "Nombre de red",
+  "wifi.password": "Contraseña",
+  "wifi.hidden": "Red oculta",
+  "wifi.hidden.detail": "Para redes que no difunden su nombre.",
+  "wifi.readable": "Mostrar contraseña",
+  "wifi.readable.detail": "Para quien tenga que escribirla. Cualquiera que se acerque al panel podrá verla.",
+  "wifi.try": "Ver en el panel",
+  "wifi.try.label": "Ver"
+}

@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "3cb160f880392a4005f24e8a5dfaa9212e12c0ce272a0f22db863ff2d6f4789e",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,6 +52,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Charging",
    "x": 408.16,
    "y": 92,
@@ -64,6 +71,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "45 minutes ago",
    "x": 423.81,
    "y": 142.19,
@@ -77,6 +90,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "87",
    "x": 888,
    "y": 143.98,
@@ -90,6 +109,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "%",
    "x": 903.73,
    "y": 143.98,

@@ -5,6 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
+import org.json.JSONObject
 
 /**
  * The commands HA's page sends to turn an entity on or off. No view in here: every card's context reads it, and one would
@@ -13,6 +16,18 @@ import dev.glassworks.engine.vitro.data.EntityState
 internal object ToggleCommands {
     /** HA's `STATES_OFF` (`common/const.ts`): a toggle turns these on, and every other state off. */
     val STATES_OFF = setOf("closed", "locked", "off")
+
+    /**
+     * Core 3ec1cf8f02, components/<domain>/services.py. Each registers toggle during setup. A feature
+     * check limits which entities can handle it. Avoid fetching every service description on connect.
+     */
+    private val coreToggle = setOf(
+        "alert", "automation", "climate", "cover", "fan", "homeassistant", "humidifier", "input_boolean",
+        "light", "media_player", "remote", "script", "siren", "switch", "valve",
+    )
+
+    fun usesToggle(domain: String, config: JSONObject): Boolean =
+        domain in coreToggle && HaRelease.hasReported(HaChange.CORE_TOGGLE, config)
 
     /** HA's `getToggleAction`: the domain's own on and off services, else `turn_on` / `turn_off`. */
     fun toggleAction(domain: String, on: Boolean): String {

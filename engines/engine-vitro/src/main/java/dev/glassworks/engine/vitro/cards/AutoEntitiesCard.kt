@@ -63,6 +63,16 @@ object AutoEntitiesFilter {
         fun isHiddenRow(): Boolean = passthrough?.text("type") in HIDDEN_TYPES
     }
 
+    /** main.ts:264-281 spreads options after the rule's sort and slice, before exclusions.
+     * An explicit entity replaces the match, just as if the resulting row had been written in entities. */
+    internal fun replacement(options: JSONObject?): Match? {
+        if (options == null || !options.has("entity")) return null
+        val id = options.opt("entity") as? String
+        if (id.isNullOrEmpty()) return Match("", null, options)
+        val rest = JSONObject(options.toString()).apply { remove("entity") }
+        return Match(id, rest.takeIf { it.length() > 0 })
+    }
+
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
     internal val RULE_KEYS =
         setOf("domain", "entity_id", "state", "name", "attributes", "group", "integration", "entity", "not", "or", "and", "options", "sort")
@@ -73,6 +83,8 @@ object AutoEntitiesFilter {
     /** Input length cap for regex/glob matching, matching `EntityFilterConfig.MAX_REGEX_INPUT`. */
     internal const val MAX_REGEX_INPUT = 4096
 
+    internal var onEvaluate: ((JSONObject) -> Unit)? = null
+
     /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
     fun evaluate(
         raw: JSONObject,
@@ -81,6 +93,7 @@ object AutoEntitiesFilter {
         now: () -> Long = VitroClock::now,
         formatState: (EntityState) -> String = HaStateDisplay::formatEntityState,
     ): List<Match> {
+        onEvaluate?.invoke(raw)
         val out = ArrayList<Match>()
         // Plain `entities:` first, as auto-entities lists them — passing through entries without `entity` (section/divider).
         raw.optJSONArray("entities")?.let { arr ->
@@ -114,7 +127,8 @@ object AutoEntitiesFilter {
             var ruleMatches = ordered.filter { matches(rule, it, lookup, now, formatState) }.map { Match(it.entityId, opts) }
             // A rule's own `sort` (and its `count`) applies to its matches before they join the others.
             rule.optJSONObject("sort")?.let { ruleMatches = sort(ruleMatches, it, lookup) }
-            out += ruleMatches
+            val replacement = replacement(opts)
+            if (replacement == null) out += ruleMatches else repeat(ruleMatches.size) { out += replacement }
         }
         // Include -> Exclude -> Global sort -> Unique -> Global pagination (`main.ts:360-390`).
         var result = out.filter { m ->
@@ -402,37 +416,7 @@ object AutoEntitiesFilter {
     internal fun jsParseFloat(v: Any?): Double = when (v) {
         null -> Double.NaN
         is Number -> v.toDouble()
-        else -> parseJsFloatString(v.toString())
-    }
-
-    private fun parseJsFloatString(s: String): Double {
-        val len = s.length
-        var i = 0
-        while (i < len && s[i].isWhitespace()) i++
-        if (i >= len) return Double.NaN
-        val start = i
-        if (s[i] == '+' || s[i] == '-') i++
-        if (i < len && s.regionMatches(i, Double.POSITIVE_INFINITY.toString(), 0, 8)) {
-            return if (s[start] == '-') Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
-        }
-        val numStart = i
-        var hasDigits = false
-        while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
-        if (i < len && s[i] == '.') {
-            i++
-            while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
-        }
-        if (!hasDigits) return Double.NaN
-        if (i < len && (s[i] == 'e' || s[i] == 'E')) {
-            val expStart = i
-            i++
-            if (i < len && (s[i] == '+' || s[i] == '-')) i++
-            var expDigits = false
-            while (i < len && s[i] in '0'..'9') { expDigits = true; i++ }
-            if (!expDigits) i = expStart
-        }
-        if (i == numStart) return Double.NaN
-        return s.substring(start, i).toDoubleOrNull() ?: Double.NaN
+        else -> HaFormat.jsParseFloat(v.toString())
     }
 
     /** `sort: { method, reverse, numeric, ignore_case, attribute, first, count }`, matching auto-entities `sort.ts` & `main.ts`. */
@@ -733,7 +717,8 @@ class AutoEntitiesCardView(
         }
         visibility = VISIBLE
         val innerConfig = AutoEntitiesFilter.innerCard(config.raw, matches)
-        WebFallback.matchedReason(innerConfig)?.let { ctx.matchedNeedFrontend(config, it) }
+        (WebFallback.matchedReason(innerConfig) ?: dev.glassworks.engine.vitro.ui.matchedIconColorReason(innerConfig, ctx))
+            ?.let { ctx.matchedNeedFrontend(config, it) }
         val inner = build(innerConfig)
         onInnerBuilt?.invoke(inner)
         addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))

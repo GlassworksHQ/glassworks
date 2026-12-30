@@ -16,6 +16,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.pocket.PocketParts
 import dev.glassworks.screen.PresenceRelay
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.auth.HaTokenClient
@@ -24,7 +25,6 @@ import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.update.UpdateManager
-import dev.glassworks.assist.OrbBakes
 
 /**
  * What the app's components hand each other while the process runs. The app owns the one instance;
@@ -48,9 +48,6 @@ interface Glassworks {
 
     /** The web engine that shows the dashboard. */
     val engine: Engine
-
-    /** The glass orb's shared layers: the timer-done stage and the critical alert bake them once. Main thread. */
-    val orbs: OrbBakes
 
     /** The panel's master volume ([dev.glassworks.audio.MasterVolume]): one for the process, made on first use. */
     fun volume(context: Context): dev.glassworks.audio.MasterVolume
@@ -78,10 +75,23 @@ interface Glassworks {
     fun panesStep(context: Context): PanesStep
 
     /**
-     * The device's own setup steps, after Panes, each a rail row of its own (#422's Silent updates). Made once. None by
-     * default.
+     * The device's own setup steps, after Panes (#422's Silent updates). Made once. None by default.
      */
     fun deviceSetupSteps(context: Context): List<SetupStep> = emptyList()
+
+    /**
+     * The official shards setup offers, and what came of the picked ones ([dev.glassworks.setup.ShardsStep]): one for the
+     * process. Null where the app has no shards (Google Play), or nobody could tap one.
+     */
+    fun setupShards(context: Context): dev.glassworks.setup.ShardsInSetup? = null
+
+    /**
+     * Setup changed something that only a start of the app applies (what draws the dashboard). The panel's setup screen
+     * restarts it once, at its very end. Any thread.
+     */
+    var restartAfterSetup: Boolean
+        get() = false
+        set(_) = Unit
 
     /**
      * Setup is over, on the panel or from a browser over the network: each of the device's own steps counts as
@@ -191,6 +201,13 @@ interface Glassworks {
 /** The app's Application: it owns the runtime. */
 interface GlassworksApp {
     val glassworks: Glassworks
+
+    /**
+     * Glassworks Pocket's activity and launcher entries, in an app that can be it: a fresh install of one may ask which it
+     * is (dev.glassworks.pocket.FirstRun). Asked before [glassworks] is made, so it must not make it. Null for every app
+     * that is only a wall panel.
+     */
+    val pocket: PocketParts? get() = null
 }
 
 val Context.glassworks: Glassworks get() = (applicationContext as GlassworksApp).glassworks

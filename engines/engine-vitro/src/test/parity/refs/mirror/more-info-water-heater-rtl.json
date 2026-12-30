@@ -1,0 +1,297 @@
+{
+ "case": "more-info-water-heater-rtl",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "d70f43a88b645f16dbc9d75a4eadb4164d403c2e96d32f990791d21a10344d74",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 720,
+  "height": 1240
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 720,
+   "h": 1232,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "דוד מים",
+   "x": 595.55,
+   "y": 22,
+   "w": 64.45,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "טמפרטורה נוכחית",
+   "x": 304.19,
+   "y": 92,
+   "w": 111.64,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "48 °C",
+   "x": 335.81,
+   "y": 112.8,
+   "w": 48.38,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יעד",
+   "x": 348.67,
+   "y": 593.88,
+   "w": 22.64,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "55",
+   "x": 318.86,
+   "y": 622.47,
+   "w": 63.52,
+   "h": 67,
+   "size": 57,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 382.38,
+   "y": 629.91,
+   "w": 18.77,
+   "h": 22,
+   "size": 18.81,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מצב",
+   "x": 376.75,
+   "y": 1168,
+   "w": 23.17,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "גז",
+   "x": 376.75,
+   "y": 1185,
+   "w": 10.81,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מצב לא בבית",
+   "x": 243.27,
+   "y": 1168,
+   "w": 71.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מופעל",
+   "x": 243.27,
+   "y": 1185,
+   "w": 38.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "water_heater.tank": {
+   "s": "gas",
+   "a": {
+    "friendly_name": "דוד מים",
+    "min_temp": 35,
+    "max_temp": 70,
+    "temperature": 55,
+    "current_temperature": 48,
+    "operation_list": [
+     "off",
+     "eco",
+     "gas",
+     "heat_pump"
+    ],
+    "away_mode": "on",
+    "supported_features": 15,
+    "target_temp_step": 5
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "water_heater"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "water_heater": {
+     "_": {
+      "default": "mdi:water-boiler",
+      "state": {
+       "off": "mdi:water-boiler-off"
+      },
+      "state_attributes": {
+       "operation_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "eco": "mdi:leaf",
+         "electric": "mdi:lightning-bolt",
+         "gas": "mdi:fire-circle",
+         "heat_pump": "mdi:heat-wave",
+         "high_demand": "mdi:finance",
+         "off": "mdi:power",
+         "performance": "mdi:rocket-launch"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.water_heater.entity_component._.state.eco": "חסכוני",
+    "component.water_heater.entity_component._.state.electric": "חשמלי",
+    "component.water_heater.entity_component._.state.gas": "גז",
+    "component.water_heater.entity_component._.state.heat_pump": "משאבת חום",
+    "component.water_heater.entity_component._.state.high_demand": "ביקוש גבוה",
+    "component.water_heater.entity_component._.state.off": "כבוי",
+    "component.water_heater.entity_component._.state.performance": "ביצועים",
+    "component.water_heater.entity_component._.state_attributes.away_mode.name": "מצב לא בבית",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.off": "כבוי",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.on": "מופעל",
+    "component.water_heater.entity_component._.state_attributes.current_operation.name": "פעולה נוכחית",
+    "component.water_heater.entity_component._.state_attributes.current_temperature.name": "טמפרטורה נוכחית",
+    "component.water_heater.entity_component._.state_attributes.max_temp.name": "טמפרטורת יעד מקסימלית",
+    "component.water_heater.entity_component._.state_attributes.min_temp.name": "טמפרטורת יעד מינימלית",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.name": "מצב פעולה",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.eco": "חסכוני",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.electric": "חשמלי",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.gas": "גז",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.heat_pump": "משאבת חום",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.high_demand": "ביקוש גבוה",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.off": "כבוי",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.performance": "ביצועים",
+    "component.water_heater.entity_component._.state_attributes.target_temp_high.name": "טמפרטורת יעד גבוהה",
+    "component.water_heater.entity_component._.state_attributes.target_temp_low.name": "טמפרטורת יעד נמוכה"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "water_heater.tank"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
+}

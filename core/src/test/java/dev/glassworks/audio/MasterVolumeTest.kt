@@ -56,6 +56,34 @@ class MasterVolumeTest {
         assertEquals("the level unmuting goes back to", 10 / 15f, volume.level, 0.001f)
     }
 
+    @Test fun soundsAreAudibleFromTenPercent() {
+        assertTrue(volume.audible)
+        volume.mute(true)
+        assertFalse(volume.audible)
+        volume.mute(false)
+        volume.set(2 / 15f)
+        assertTrue(volume.audible)
+        volume.set(1 / 15f)
+        assertFalse("6.7 %", volume.audible)
+        val end = volume.full(1_000)
+        assertTrue("a critical alert", volume.audible)
+        end()
+        assertFalse(volume.audible)
+    }
+
+    @Test fun onAFixedVolumeTheLevelSaysWhatIsAudible() {
+        stream.fixed = true
+        volume.set(0.1f)
+        assertTrue("the players scale themselves", volume.audible)
+        volume.set(0.02f)
+        assertFalse(volume.audible)
+        volume.set(0f)
+        assertFalse(volume.audible)
+        volume.set(0.5f)
+        volume.mute(true)
+        assertFalse(volume.audible)
+    }
+
     @Test fun settingTheLevelMovesTheStream() {
         volume.set(0.5f)
         assertEquals("7.5 rounds to 8 of 15", 8, stream.at)

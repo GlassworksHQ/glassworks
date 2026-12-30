@@ -15,7 +15,7 @@ import android.os.Handler
  * A finger on the ring or a held key takes the wait over ([hold]): its release sends these with its own value, and
  * letting go of nothing starts the second again ([restart]). [send] runs on [main] when the second is up.
  */
-internal class DialSteps(private val main: Handler, private val send: () -> Unit) {
+internal class DialSteps(private val main: Handler, private val waitMs: Long = WAIT_MS, private val send: () -> Unit) {
     /** The single target pressed for; null for none. */
     var target: Double? = null
         private set
@@ -31,8 +31,11 @@ internal class DialSteps(private val main: Handler, private val send: () -> Unit
     private val due = Runnable { send() }
 
     /** A press moved [end] of the range (null: the single target) to [value]. */
-    fun press(end: ClimateHandle?, value: Double) {
-        when (end) {
+    fun press(end: ClimateHandle?, value: Double, both: Boolean = false) {
+        if (both) {
+            low = value
+            high = value
+        } else when (end) {
             null -> target = value
             ClimateHandle.LOW -> low = value
             ClimateHandle.HIGH -> high = value
@@ -40,9 +43,18 @@ internal class DialSteps(private val main: Handler, private val send: () -> Unit
         restart()
     }
 
+    /** Drop the whole pending change if either edited end would now be clamped. */
+    fun discardOutside(min: Double, max: Double): Boolean {
+        if (!waiting) return false
+        fun outside(v: Double?) = v != null && v !in min..max
+        if (!outside(target) && !outside(low) && !outside(high)) return false
+        clear()
+        return true
+    }
+
     fun restart() {
         hold()
-        if (waiting) main.postDelayed(due, WAIT_MS)
+        if (waiting) main.postDelayed(due, waitMs)
     }
 
     fun hold() = main.removeCallbacks(due)

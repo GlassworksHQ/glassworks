@@ -13,6 +13,78 @@ import { demoFrame } from './s1-frame';
 
 afterEach(cleanup);
 
+it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines arrive for %i dashboards', async (count) => {
+  const session = demoSession(demoFrame, 'dashboard');
+  try {
+    await enterDemo(session, demoFrame, 'dashboard');
+    const state = session.store.state;
+    if (state.setup.phase !== 'ha') throw new Error('Expected the dashboard picker');
+    const setup = state.setup;
+    const dashboards = Array.from({ length: count }, (_, i) => `Room ${i + 1}`);
+    const dashboard = dashboards[0]!;
+    const view = (outlines?: Record<number, string[]>) => (
+      <SetUp session={session} frame={session.standard} s={{ ...state, setup: { ...setup,
+        ha: { ...setup.ha, dashboard, dashboards, outlines, compatibility: { [dashboard]: 0 } } } }} />
+    );
+    const { rerender } = render(view());
+    const last = screen.getByRole('radio', { name: name => name.startsWith(`Room ${count} `) });
+    const art = () => last.querySelector('svg')!;
+    const fallback = art().innerHTML;
+    fireEvent.click(last);
+    const save = vi.spyOn(session, 'saveHa').mockResolvedValue();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(setup.ha.url, `Room ${count}`, 'vitro'));
+    rerender(view({ [count - 1]: ['w2g', 'mo', 'dp'] }));
+    expect(art().innerHTML).not.toBe(fallback);
+    expect(art().getAttribute('aria-hidden')).toBe('true');
+    expect(art().querySelector('image, text, foreignObject')).toBeNull();
+    expect(last.getAttribute('aria-checked')).toBe('true');
+    expect(last.textContent).toContain(count === 1 ? 'Fully native' : 'Unchecked');
+    for (const invalid of [[], [''], ['unknown'], ['ooooooo'], ['d', 'g', 'w', 'p'], [null], 'o']) {
+      rerender(view({ [count - 1]: invalid as string[] }));
+      expect(art().querySelector('linearGradient')).toBeTruthy();
+    }
+  } finally {
+    session.close();
+  }
+});
+
+it('hints at the first visible item after fast scrolling and releases the observer on exit', async () => {
+  const session = demoSession(demoFrame, 'dashboard');
+  const hint = vi.spyOn(session, 'dashboardVisible').mockImplementation(() => {});
+  const disconnect = vi.fn();
+  const observed: Element[] = [];
+  let show!: (i: number, visible: boolean) => void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+      show = (i, isIntersecting) => callback([{ target: observed[i], isIntersecting }]);
+    }
+    observe(item: Element) { observed.push(item); }
+    disconnect = disconnect;
+  });
+  try {
+    await enterDemo(session, demoFrame, 'dashboard');
+    const state = session.store.state;
+    if (state.setup.phase !== 'ha') throw new Error('Expected the dashboard picker');
+    const dashboards = Array.from({ length: 30 }, (_, i) => `Room ${i + 1}`);
+    const { unmount } = render(<SetUp session={session} frame={session.standard}
+      s={{ ...state, setup: { ...state.setup, ha: { ...state.setup.ha, dashboards } } }} />);
+    expect(observed).toHaveLength(30);
+    expect(observed[24]?.textContent).toContain('Room 25');
+    show(0, true);
+    show(0, false);
+    show(29, true);
+    show(24, true);
+    await vi.waitFor(() => expect(hint).toHaveBeenCalledWith(24));
+    expect(hint).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    session.close();
+  }
+});
+
 it('shows compatibility, keeps the dashboard choice and installs selected shards', async () => {
   const session = demoSession(demoFrame, 'dashboard');
   try {
@@ -28,14 +100,14 @@ it('shows compatibility, keeps the dashboard choice and installs selected shards
     expect(screen.getByText(/needs the full Home Assistant/)).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /Tablet 1 card in browser/ }));
     expect(screen.getByText(/opens 1 card/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Browser Use/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Browser Standard/ }));
     expect(screen.queryByText('Fully native')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: 'Add shards' });
     expect(screen.getByRole('button', { name: 'Skip for now' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Photos/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Install and enable Photos' }));
-    await screen.findByText(/Installing and turning on/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Photos' }));
+    await screen.findByText(/Adding your shards/);
     await vi.waitFor(() => expect(session.store.state.setup.phase).toBe('radio'), { timeout: 3500 });
     await act(() => session.route('shards'));
     await screen.findByRole('button', { name: /^Intercom/ });
@@ -79,11 +151,11 @@ it('preserves unsaved dashboard and display mode across Back to Wi-Fi and return
       return <SetUp session={session} frame={session.standard} s={s} />;
     }
     render(<Screen />);
-    fireEvent.click(screen.getByRole('radio', { name: /Browser Use/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Browser Standard/ }));
     fireEvent.click(screen.getByRole('radio', { name: /^Tablet/ }));
     await act(() => session.route('wifi'));
     await act(() => session.route('home-assistant'));
-    expect((await screen.findByRole('radio', { name: /Browser Use/ })).getAttribute('aria-checked')).toBe('true');
+    expect((await screen.findByRole('radio', { name: /Browser Standard/ })).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: /^Tablet/ }).getAttribute('aria-checked')).toBe('true');
   } finally {
     session.close();

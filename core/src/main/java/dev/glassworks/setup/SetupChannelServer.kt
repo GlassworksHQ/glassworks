@@ -21,6 +21,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 private val T = Catalog("onboarding")
@@ -42,14 +43,25 @@ object SetupChannelServer {
 
     private var server: AdbSocketServer? = null
 
+    private val connections = AtomicInteger()
+
+    /** Somebody sets the panel up from a computer or a phone right now: Kiln over USB, or the setup page. Any thread. */
+    val inUse: Boolean get() = connections.get() > 0
+
+    private inline fun used(serve: () -> Unit) {
+        connections.incrementAndGet()
+        try { serve() } finally { connections.decrementAndGet() }
+    }
+
     fun start(context: Context, runtime: Glassworks) {
         if (server != null) return
         val app = context.applicationContext
-        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output ->
-            val backend = AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true }
-            channels(app, runtime, backend)({ true }).serve(input, output)
-        }.also { it.start() }
+        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output -> used { usb(app, runtime).serve(input, output) } }.also { it.start() }
     }
+
+    /** A connection over USB: Kiln's. Public for tests. */
+    fun usb(app: Context, runtime: Glassworks): SetupChannel =
+        channels(app, runtime, AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true })({ true })
 
     /**
      * Makes a channel per connection, over the panes' steps as setup takes them (Glassworks.setupSteps). [mayChange]
@@ -73,7 +85,7 @@ object SetupChannelServer {
         val prefs = KioskPrefs(app)
         return { input, output, mayChange ->
             val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
-            channels(app, runtime, backend, prefs::lanSetupLimited)(mayChange).serve(input, output)
+            used { channels(app, runtime, backend, prefs::lanSetupLimited)(mayChange).serve(input, output) }
         }
     }
 
@@ -96,10 +108,13 @@ object SetupChannelServer {
 
         init { HaAuth.init(ctx) }
 
-        override fun state(): ChannelState {
+        override fun state() = snapshot(null)
+        override fun state(firstDashboard: Int) = snapshot(firstDashboard)
+
+        private fun snapshot(firstDashboard: Int?): ChannelState {
             val ip = dev.glassworks.platform.PanelAddress.now(ctx)
             val haUrl = prefs.haBase.orEmpty()
-            val choices = dashboard.choices(check = paired())
+            val choices = dashboard.choices(check = paired(), firstDashboard = firstDashboard)
             return ChannelState(
                 ip = ip,
                 online = dev.glassworks.platform.NetworkUp.now(ctx),
@@ -113,6 +128,7 @@ object SetupChannelServer {
                     dashboard = choices?.dashboard,
                     engine = choices?.engine,
                     compatibility = choices?.compatibility.orEmpty(),
+                    outlines = choices?.outlines.orEmpty(),
                 ),
                 shards = extensions?.offers(ctx).orEmpty(),
             )
@@ -129,7 +145,7 @@ object SetupChannelServer {
             val started = InstallerGlue.onMain { ImprovController.scanFromInstaller { got.set(it); done.countDown() } } == true
             if (!started) return emptyList()
             done.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS)
-            return got.get().map { WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") }
+            return got.get().map(WifiNetwork::of)
         }
 
         /** Joins as an installer's join, so the panel's Wi-Fi step shows the progress and the outcome. */
@@ -150,10 +166,8 @@ object SetupChannelServer {
 
         /**
          * As the `url` intent extra (MainActivity.applyIntent): saves the dashboard URL setting, then
-         * reloads the dashboard, or restarts the process when what the engine starts with changed: the
-         * secure-context hosts, or the dashboard's origin (KioskPrefs.engineStart; the legacy engine holds
-         * pages to it for the life of the process, #198). The setting is saved first so the reply already has
-         * it; the reload/restart runs after the reply.
+         * loads it, which restarts the app where its engine takes an address only at its start (#198). The setting is saved
+         * first so the reply already has it; the rest runs after the reply.
          *
          * With a settings PIN, the setup page gets this far only once someone past it allowed it ([KioskPrefs.lanSetupLimited]),
          * so the PIN goes with the new address as from the settings, under the same conditions. Over USB nobody was asked for it:
@@ -163,18 +177,18 @@ object SetupChannelServer {
             val pin = runtime.pinLock(ctx).takeIf { via == ImprovDone.Via.SETUP_PAGE && it.isSet }
             val base = prefs.baseOf(url)
             if (pin != null) dev.glassworks.settings.PinLock.homeProblem(base)?.let { return SetupChannel.Change(error = it) }
-            val restart = InstallerGlue.onMain {
+            val moved = InstallerGlue.onMain {
                 val before = prefs.engineStart()
                 prefs.urlSetting = url
                 pin?.trustHome(base)
                 prefs.engineStart() != before
             } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))
-            Log.i(TAG, "Home Assistant address set from the installer: $url${if (restart) " (restarting: the engine starts with it)" else ""}")
+            Log.i(TAG, "Home Assistant address set from the installer: $url")
             return SetupChannel.Change(afterReply = {
-                InstallerGlue.post(if (restart) 300L else 0L) {
+                InstallerGlue.post(if (moved) 300L else 0L) {
                     val sink = runtime.commandSink
                     if (sink == null) Log.i(TAG, "dashboard not running; it loads the new address when it starts")
-                    else sink(if (restart) Intent().putExtra("restart", true) else Intent().putExtra("url", url))
+                    else sink(Intent().putExtra("url", prefs.urlSetting)) // as it is by now: another may have come since
                 }
             })
         }
@@ -194,12 +208,18 @@ object SetupChannelServer {
             restart.installing()
             host.installAndEnable(ctx, ids) { error ->
                 result.set(error)
+                if (error == null) SetupPrefs(ctx).extrasAnswered = true
                 val changed = error == null || !host.offers(ctx).map { it.id }.containsAll(ids)
                 restart.installed(changed)
                 done.countDown()
             }
             if (!done.await(INSTALL_WAIT_SECONDS, TimeUnit.SECONDS)) return T("onboarding.shards.pending")
             return result.get()
+        }
+
+        override fun panesAnswered() {
+            // Kiln offers the shards just before the panes. The setup page over the network doesn't.
+            if (extensions != null) SetupPrefs(ctx).extrasAnswered = true
         }
 
         override fun disconnected() = restart.close()

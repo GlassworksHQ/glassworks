@@ -88,12 +88,12 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // baseline 33 down, put the title a px high and everything under it 1.2 px high
             // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
             // stays whole ([CssBlockText], #1440).
-            header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+            header = cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = config.title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
             }
             column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
@@ -113,7 +113,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             bindHaActions(ctx, config.raw, config.entity, defaultTap = "none", defaultHold = "none")
             isClickable = true
             isFocusable = true
-            applyCardRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(ctx.theme.secondaryTextColor) }
+            applyCardRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(ctx.secondaryInk) }
             VitroAccess.role(this, A11yRole.BUTTON)
         }
 
@@ -128,6 +128,16 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             } else {
                 markdownCss = css
                 markdownSheet = MdSheet.parse(css)
+            }
+        }
+        if (ctx.scope.colors != null) {
+            var inherited = ctx.markdownVars()
+            ctx.onColors(host) {
+                val now = ctx.markdownVars()
+                if (inherited != now) {
+                    inherited = now
+                    rerender()
+                }
             }
         }
         val rawContent = config.raw.optString("content", "")
@@ -298,6 +308,12 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             """.trimIndent(),
         )
     }
+}
+
+/** A live answer replaces the build-time variables, including when it withdraws one. */
+internal fun VitroCardContext.markdownVars(): Map<String, String?> {
+    scope.colors?.let { return buildMap { it.current().copyLocalInto(this) } }
+    return if (cardVars.isEmpty()) emptyMap() else cardVars.mapValues { (_, v) -> v.takeUnless { it.equals("initial", true) } }
 }
 
 internal object MarkdownCardSpec : CardSpec(

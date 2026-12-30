@@ -1,0 +1,38 @@
+{
+ "title": "More Info of an unavailable humidifier with a reported target and disabled menus (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "humidifier.bedroom",
+ "expect": {
+  "humidifier.bedroom": "unavailable"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "humidifier.bedroom": {
+    "state": "unavailable",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "humidity": 50,
+     "current_humidity": 41,
+     "action": "off",
+     "supported_features": 1,
+     "available_modes": [
+      "sleep",
+      "normal",
+      "auto"
+     ],
+     "mode": "auto"
+    }
+   }
+  }
+ }
+}

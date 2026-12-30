@@ -39,11 +39,12 @@ import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
 import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
-import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, batchSlots, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { EDITOR_ONLY, probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
+import { panelRebuildNote } from './lib/panelrebuild.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { screenCompare } from './lib/casekeys.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
@@ -84,6 +85,7 @@ function parse(argv) {
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
     o[name] = v;
   }
+  if (o['web-cache'] && CANVAS.density !== 1.5) fail(`--web-cache: the stored pictures are 1.5x, this run is ${CANVAS.density}x`);
   if (o['web-cache-mode'] && !['read', 'write', 'read-write'].includes(o['web-cache-mode'])) {
     fail(`--web-cache-mode ${o['web-cache-mode']}: read, write, or read-write`);
   }
@@ -439,6 +441,8 @@ async function main() {
    * broken one fails the run once the summary is written ([brokenHoldFailure]).
    */
   const configHolds = {};
+  /** The draws whose HA panel was rebuilt once (lib/panelrebuild.mjs, #5191), a note each. */
+  const panelRebuilds = [];
   /** The screens drawn once more because Vitro left them empty: id -> { cases, again } (lib/redraw.mjs, emptiedNote). */
   const emptied = {};
   /**
@@ -512,14 +516,7 @@ async function main() {
     return s ? s.stop().catch(() => null) : null;
   };
   /** Sets the slots screen [b] plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to. */
-  const expectations = (b) => {
-    const c0 = byId.get(b.cases[0]);
-    const widthCount = b.onlyWidth ? 1 : WIDTHS.length;
-    const expect = b.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
-    b.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
-    b.expectBefore = b.transition ? (c0.view_config ? -1 : b.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
-    return b;
-  };
+  const expectations = (b) => Object.assign(b, batchSlots(b, byId.get(b.cases[0]), (id) => refOf(id)?.slots?.length ?? 1, slotsBefore));
   /** Screen [b]'s key in the web render cache, once its [expectations] are set and the fake serves its release. */
   const webKeyOf = (b, globalHash = webGlobalHash) => webScreenKey({
     batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash, emulatorImage,
@@ -550,7 +547,7 @@ async function main() {
         const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
-          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
+          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab, ...(current.more_info_tab === 'details-yaml' ? { editorOnly: EDITOR_ONLY } : {}) } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.
@@ -562,7 +559,7 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
-        const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const chromeOpts = current?.chrome ? { chrome: b.chromeAction === false ? { ...current.chrome, action: undefined } : current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
         const compareOpts = b.energyCompare && current?.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {};
@@ -570,7 +567,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(current?.marquee_ms ? { marqueeMs: current.marquee_ms } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -768,6 +765,8 @@ async function main() {
           ...(current.card_tap ? { cardTap: current.card_tap } : {}),
           // Its charts zoomed (`card_zoom`): the page's by its probe, Vitro's once they're drawn.
           ...(current.card_zoom ? { cardZoom: true } : {}),
+          // Bubble marquee held partway through its scroll (`marquee_ms`, #4025).
+          ...(current.marquee_ms ? { marqueeMs: current.marquee_ms } : {}),
           // The comparison the energy cards show, asked for once they have drawn (EnergyCompareStep), and HA's kept choices.
           ...(current.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {}),
           ...(current.storage ? { storage: current.storage } : {}),
@@ -885,11 +884,16 @@ async function main() {
             console.warn(hold.line);
             configHolds[r.batch] = { ...r.dump.configHold, cases: views.get(r.batch)?.cases || [] };
           }
+          const rebuilt = panelRebuildNote(r.batch, views.get(r.batch)?.cases || [], r.dump.panelRebuild);
+          if (rebuilt) {
+            console.warn(`::warning title=Vitro device parity::${rebuilt}`);
+            panelRebuilds.push(rebuilt);
+          }
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
           batch.textsLate = textsMissing(r.dump);
-          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount };
+          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount, missingStrategyText: r.dump.missingStrategyText };
           const dpr = r.dump.dpr ?? CANVAS.density;
           const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
           if (bottom > r.screen.h && batch.cases.length > 1) {
@@ -982,6 +986,12 @@ async function main() {
           };
           if (emptied[batch.id] && r.ready && r.dump?.slots?.length) emptied[batch.id].again = false;
           if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
+          if (step === 'missing-strategy-text') {
+            const why = "Home Assistant's panel still has a blank heading or button after a redraw";
+            for (const id of batch.cases) failures[id] = { why, batch: batch.id, log: '' };
+            current = null;
+            return send(res, 200, {});
+          }
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
             Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
@@ -1277,6 +1287,7 @@ async function main() {
     skipped, failures, frontend, unsettled, screenMs: done,
     ...(heapFailure ? { heapError: heapFailure.message } : {}),
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
+    ...(panelRebuilds.length ? { panelRebuilds } : {}),
     ...(Object.keys(emptied).length ? { emptied: Object.entries(emptied).map(([id, e]) => emptiedNote(id, e, true)) } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),

@@ -35,6 +35,8 @@ internal class ChartZoomTouch(
     private val taps: Taps = Taps(),
     private val place: Int = 0,
     private val drag: ChartDrag? = null,
+    /** The least a pinch leaves, percent. */
+    private val least: () -> Double = { 0.0 },
     /** A tap that isn't the second of two, at once. */
     private val onTap: (Float, Float) -> Unit = { _, _ -> },
 ) {
@@ -98,7 +100,7 @@ internal class ChartZoomTouch(
             MotionEvent.ACTION_MOVE -> move(ev)
             MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) mode = if (along != null && ev.getPointerId(ev.actionIndex) != first) Mode.DRAG else Mode.SPENT
             MotionEvent.ACTION_UP -> {
-                if (mode == Mode.MAYBE && ev.eventTime - ev.downTime < ViewConfiguration.getLongPressTimeout()) tap(ev)
+                if (mode == Mode.MAYBE && ev.eventTime - ev.downTime < maxOf(PRESS_MS, ViewConfiguration.getLongPressTimeout().toLong())) tap(ev)
                 end()
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -142,7 +144,7 @@ internal class ChartZoomTouch(
                 // Fingers on top of each other say nothing of a scale.
                 if (now > slop && distance > slop && width > 0f) {
                     val middle = (ev.getX(0) + ev.getX(1)) / 2
-                    change(zoom().pinched((now / distance).toDouble(), ((middle - left) / width).toDouble().coerceIn(0.0, 1.0)))
+                    change(zoom().pinched((now / distance).toDouble(), ((middle - left) / width).toDouble().coerceIn(0.0, 1.0), least()))
                 }
                 distance = now
             }
@@ -183,6 +185,13 @@ internal class ChartZoomTouch(
     private companion object {
         /** `DOUBLE_TAP_TIME`, from the first tap's release. */
         const val DOUBLE_TAP_MS = 300L
+
+        /**
+         * A finger down this long presses, and doesn't tap: GeckoView's (`ui.click_hold_context_menus.delay`), which still clicks for a slow
+         * tap that Android's own time, 400 on newer versions, takes for a press. Somebody who has set a longer one there (its accessibility
+         * settings) keeps it.
+         */
+        const val PRESS_MS = 500L
 
         /** How much further sideways than up or down a finger goes before it's the chart's. */
         const val SIDEWAYS = 1.5f

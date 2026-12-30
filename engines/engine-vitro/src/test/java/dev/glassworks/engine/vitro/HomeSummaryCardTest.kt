@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -48,9 +49,16 @@ class HomeSummaryCardTest {
 
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) = store.putLocal(EntityState(id, state, mapOf(*attrs)))
 
-    private fun render(vararg cards: JSONObject): VitroView {
+    private fun render(
+        vararg cards: JSONObject, version: String = "2026.12.0", navigate: (String) -> Unit = {},
+        prefs: JSONObject? = null,
+    ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) })
+        val config = JSONObject().put("version", version)
+        if (prefs != null) config.put("components", JSONArray().put("energy"))
+        vv.useTestSession(haConfig = { config }, navigate = navigate, callWs = { msg, answer ->
+            if (msg.optString("type") == "energy/get_prefs") answer(true, prefs, null) else answer(false, null, null)
+        })
         val section = JSONObject().put("type", "grid").put("cards", JSONArray().also { a -> cards.forEach(a::put) })
         val view = JSONObject().put("type", "sections").put("sections", JSONArray().put(section))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
@@ -74,6 +82,66 @@ class HomeSummaryCardTest {
     private fun lines(card: View) = all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
 
     private fun summary(kind: String) = JSONObject().put("type", "home-summary").put("summary", kind)
+
+    @Test fun januaryCountsZeroAndLeavesOutHiddenSensors() {
+        HaDisplay.applyAreas(JSONArray("""[
+            {"area_id":"porch","name":"Porch","temperature_entity_id":"sensor.cold"},
+            {"area_id":"den","name":"Den","temperature_entity_id":"sensor.warm"}
+        ]"""))
+        put("sensor.cold", "0")
+        put("sensor.warm", "20")
+        val climate = summary("climate")
+        val hidden = summary("climate").put("hidden_entities", JSONArray().put("sensor.warm"))
+        val old = render(climate, hidden)
+        assertEquals(listOf("20.0°", "20.0°"), cards(old).map { lines(it).last() })
+        val now = render(climate, hidden, version = "2027.1.0b1")
+        assertEquals(listOf("0.0 - 20.0°", "0.0°"), cards(now).map { lines(it).last() })
+    }
+
+    @Test fun januaryHiddenAlertsStaySubscribedAndTheNextTapHitsTheVisibleCard() {
+        fun link(key: String) = summary(key).put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/$key"))
+        val alerts = link("alerts").put("hide_empty", true)
+            .put("alert_entities", JSONArray("""[{"entity":"binary_sensor.smoke"},{"entity":"binary_sensor.door","severity":"warning"}]"""))
+        put("binary_sensor.door", "on")
+        val taps = mutableListOf<String>()
+        val vv = render(alerts, link("light"), version = "2027.1.0", navigate = { taps += it })
+        val (alarm, light) = cards(vv)
+        assertEquals(View.GONE, alarm.visibility)
+        fun position(view: View) = IntArray(2).also(view::getLocationInWindow)
+        val slot = position(light)
+        val origin = position(vv)
+        fun tapFirst() {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, now, action, slot[0] - origin[0] + 24f, slot[1] - origin[1] + 24f, 0)
+                vv.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            ShadowLooper.idleMainLooper()
+        }
+        put("binary_sensor.smoke", "on", "device_class" to "smoke")
+        draw(vv)
+        assertEquals(View.VISIBLE, alarm.visibility)
+        assertEquals("1 active alert", lines(alarm).last())
+        assertEquals(slot.toList(), position(alarm).toList())
+        tapFirst()
+        put("binary_sensor.smoke", "off", "device_class" to "smoke")
+        draw(vv)
+        assertEquals(View.GONE, alarm.visibility)
+        assertEquals(slot.toList(), position(light).toList())
+        tapFirst()
+        assertEquals(listOf("alerts", "light"), taps.map { it.substringAfterLast('/') })
+    }
+
+    @Test fun januaryMaintenanceDoesNotCountMobileAppHomeStorageOrHiddenBatteries() {
+        val ids = listOf("sensor.phone", "sensor.home", "sensor.hidden", "sensor.remote")
+        ids.forEach { put(it, "10", "device_class" to "battery") }
+        HaDisplay.applyRegistry(JSONObject("""{"entity_categories":{},"entities":[{"ei":"sensor.phone","pl":"mobile_app"}]}"""))
+        val card = summary("maintenance").put("hidden_entities", JSONArray().put("sensor.hidden"))
+        val prefs = JSONObject("""{"sources":[{"type":"storage","stat_soc":"sensor.home"}]}""")
+        val vv = render(card, version = "2027.1.0", prefs = prefs)
+        assertEquals("1 low battery", lines(cards(vv).single()).last())
+    }
 
     @Test fun theLightsSummarySaysHowManyAreOnAndFollowsThem() {
         put("light.kitchen", "on"); put("light.hall", "off")
@@ -254,6 +322,36 @@ class HomeSummaryCardTest {
         ShadowLooper.idleMainLooper()
         assertEquals(before[0] + 1, security.rendersRun)
         assertEquals("a lock isn't climate's or an unset summary's", before.drop(1), listOf(climate, energy).map { it.rendersRun })
+    }
+
+    /** #4654: the maintenance summary follows its batteries, problems and charging sensors, also as one joins or leaves them, and no other sensor of the home. */
+    @Test fun theMaintenanceSummaryWakesOnlyForWhatItCanShow() {
+        HaDisplay.applyRegistry(JSONObject().put("entity_categories", JSONObject().put("1", "diagnostic")).put("entities", JSONArray()
+            .put(JSONObject().put("ei", "sensor.battery").put("di", "phone"))
+            .put(JSONObject().put("ei", "binary_sensor.charging").put("di", "phone").put("ec", 1))))
+        put("sensor.battery", "50", "device_class" to "battery"); put("binary_sensor.charging", "off", "device_class" to "battery_charging")
+        put("sensor.power", "1", "device_class" to "power"); put("binary_sensor.motion", "off", "device_class" to "motion"); put("sensor.plain", "1")
+        val vv = render(summary("maintenance"))
+        val card = cards(vv).single()
+        fun after(what: String, renders: Int, line: String, change: () -> Unit) {
+            val before = card.rendersRun
+            change()
+            ShadowLooper.idleMainLooper()
+            assertEquals(what, renders, card.rendersRun - before)
+            assertEquals(what, listOf("Maintenance", line), lines(card))
+        }
+        after("none of them can show", 0, "All good") {
+            for (i in 1..50) { put("sensor.power", "$i", "device_class" to "power"); put("sensor.plain", "$i"); ShadowLooper.idleMainLooper() }
+            put("binary_sensor.motion", "on", "device_class" to "motion")
+        }
+        after("a battery", 1, "1 low battery") { put("sensor.battery", "5", "device_class" to "battery") }
+        after("its device charges", 1, "All good") { put("binary_sensor.charging", "on", "device_class" to "battery_charging") }
+        after("the charging sensor is gone", 1, "1 low battery") { store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("binary_sensor.charging"))) }
+        after("a new problem", 1, "1 low battery, 1 problem") { put("binary_sensor.leak", "on", "device_class" to "problem") }
+        after("one that becomes a battery", 1, "2 low batteries, 1 problem") { put("sensor.plain", "3", "device_class" to "battery") }
+        after("and is none any more", 1, "1 low battery, 1 problem") { put("sensor.plain", "3") }
+        after("then nothing of it counts", 0, "1 low battery, 1 problem") { put("sensor.plain", "4") }
+        after("the battery is gone", 1, "1 problem") { store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("sensor.battery"))) }
     }
 
     @Test fun itsLinesGrowWithTheFontScale() {

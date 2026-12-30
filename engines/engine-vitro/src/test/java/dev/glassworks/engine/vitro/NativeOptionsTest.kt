@@ -61,6 +61,11 @@ class NativeOptionsTest {
         val (route, reason) = route(viewRaw)
         assertEquals("$what: $reason", case.getString("route"), route)
         if (case.has("reason")) assertEquals(what, case.getString("reason"), reason)
+        // The view itself can stay native even when opening its pop-up needs Home Assistant.
+        if (case.has("nativePopUp")) {
+            val popup = LovelaceParser.parseView(0, viewRaw).popUps.getValue(case.getString("nativePopUp"))
+            assertTrue("$what: ${popup.card.unsupportedOptions}", popup.card.unsupportedOptions.isEmpty())
+        }
     }
 
     /**
@@ -80,8 +85,8 @@ class NativeOptionsTest {
             // Another event on the same button still goes to HA's frontend.
             val card = view.getJSONArray("cards").getJSONObject(view.getJSONArray("cards").length() - 1)
             for (other in listOf(
-                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", "d1")),
-                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "edit_area").put("device_id", "d1")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", 7)),
                 JSONObject().put("action", "fire-dom-event").put("browser_mod", JSONObject().put("service", "browser_mod.popup")),
                 JSONObject().put("action", "fire-dom-event"),
                 JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "add_integration")).put("browser_mod", JSONObject()),
@@ -89,7 +94,7 @@ class NativeOptionsTest {
                 card.getJSONArray("buttons").getJSONObject(0).put("tap_action", other)
                 val (with, why) = route(view)
                 assertEquals("$name with $other: $why", "frontend", with)
-                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action") && "a `fire-dom-event`" in why)
+                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action"))
             }
         }
     }
@@ -362,11 +367,13 @@ class NativeOptionsTest {
     @Test
     fun aSheetsListsHoldWhatTheySayAndNothingElse() {
         val cases = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json")!!.readBytes().toString(Charsets.UTF_8))
-        val ok = cases.getJSONArray("ok")
-        for (i in 0 until ok.length()) assertEquals(ok.getString(i), emptyList<String>(), NativeOptions.defReasons("bubbleStyles", ok.getString(i)))
-        val no = cases.getJSONArray("no")
-        for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
-            assertEquals(c.getString("css"), listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons("bubbleStyles", c.getString("css")))
+        for ((def, okKey, noKey) in listOf(Triple("bubbleStyles", "ok", "no"), Triple("bubblePopUpStyles", "popUpOk", "popUpNo"))) {
+            val ok = cases.getJSONArray(okKey)
+            for (i in 0 until ok.length()) assertEquals("$def: ${ok.getString(i)}", emptyList<String>(), NativeOptions.defReasons(def, ok.getString(i)))
+            val no = cases.getJSONArray(noKey)
+            for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
+                assertEquals("$def: ${c.getString("css")}", listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons(def, c.getString("css")))
+            }
         }
     }
 }

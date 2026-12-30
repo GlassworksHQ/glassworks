@@ -6,13 +6,18 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.iconLinePx
+import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -51,9 +56,6 @@ open class ErrorCardView(ctx: VitroCardContext, val config: CardConfig?, val mes
     }
 }
 
-/** HA's `--ha-font-weight-bold` (Vitro's HA tokens, MarkdownCss). */
-private const val BOLD = 700
-
 /**
  * hui-error-card's `severity`: `error` (a card HA can't make) or `warning` (hui-warning, a card whose entity is
  * missing). Each has its icon (`ERROR_ICONS`) and its color, the icon's and the 12% wash's.
@@ -79,8 +81,8 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  */
 internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
-        textSize = ctx.scaledSp(FONT)
-        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(ctx.pageSize(PageSize.M)))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
     }
 
@@ -123,9 +125,13 @@ internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ct
         super.onDetachedFromWindow()
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        mirrorChildren(this)
+    }
+
     private companion object {
-        /** HA's `--ha-font-size-m` and `--ha-line-height-normal`. */
-        const val FONT = 14f
+        /** HA's `--ha-line-height-normal`. */
         const val LINE = 1.6f
     }
 }
@@ -165,19 +171,31 @@ internal fun errorCardContent(
     val showTitle = showsErrorTitle(ctx)
     addView(MdiIconView(ctx.context).apply { setIcon(severity.icon, color) },
         LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { if (showTitle) marginEnd = ctx.px(8f) })
-    val titleView = if (showTitle) {
-        // hui-error-card's `.title`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (hui-error-card.ts:117-121).
-        GeckoCutText(ctx.context).apply {
-            val size = ctx.scaledSp(14f)
-            textSize = size
-            setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, BOLD, size)
-            includeFontPadding = false
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }.also { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
-    } else {
-        null
+    // Each block slotted into hui-warning has its own non-wrapping line (mini-graph-card's
+    // heading and one block per missing series). Ordinary titles still have just one line.
+    fun titleLine() = GeckoCutText(ctx.context).apply {
+        val size = ctx.scaledSp(ctx.pageSize(PageSize.M))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
+        setTextColor(ctx.theme.primaryTextColor)
+        cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        pageParagraph = true
+    }
+    val titleView = when {
+        !showTitle -> null
+        title != null && '\n' in title -> {
+            val lines = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+            val height = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp * 1.6f
+            title.lines().forEachIndexed { i, line ->
+                val row = titleLine().apply { text = line; gravity = Gravity.CENTER_VERTICAL }
+                lines.addView(row, MATCH_PARENT, ((i + 1) * height).roundToInt() - (i * height).roundToInt())
+            }
+            addView(lines, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            null
+        }
+        else -> titleLine().also { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
     }
     fun applyLocalizedTitle() {
         val resolved = title ?: ErrorCardView.localizedTitle(severity)
@@ -190,6 +208,14 @@ internal fun errorCardContent(
 }
 
 /**
+ * Outer fill for [filledErrorCard] that carries its header's exact CSS height so `hui-card-features` can give an
+ * error feature its natural height (~56 CSS px) instead of capping it at `--feature-height` (42 px).
+ */
+internal class ErrorCardFill(ctx: VitroCardContext, private val header: ErrorCardRow) : FrameLayout(ctx.context), ExactHeight {
+    override val exactHeightPx: Float get() = header.exactHeightPx
+}
+
+/**
  * hui-error-card as tall as its slot (`:host, ha-card { height: 100% }`): its header ([errorCardContent]) at the top, as
  * ha-card is a block box, and its fill and wash (`ha-card::after`, `inset: 0`) over the whole slot. A slot in a sections
  * grid may be taller than the header: a card with `rows: 3`, a tile with features.
@@ -199,9 +225,9 @@ internal fun filledErrorCard(
     severity: HaErrorSeverity = HaErrorSeverity.ERROR,
     title: String? = null,
     over: Int? = null,
-): FrameLayout {
+): ErrorCardFill {
     val header = errorCardContent(ctx, severity, title, over)
-    return FrameLayout(ctx.context).apply {
+    return ErrorCardFill(ctx, header).apply {
         background = header.background
         header.background = null
         foreground = header.foreground

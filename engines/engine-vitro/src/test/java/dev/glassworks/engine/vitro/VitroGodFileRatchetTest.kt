@@ -51,7 +51,7 @@ class VitroGodFileRatchetTest {
 
     @Test
     fun uiAndCardsClassesTakeFewConstructorParameters() {
-        val wide = Constructors.wide(mainClasses().filter { it.packageName.endsWith(".ui") || it.packageName.endsWith(".cards") })
+        val wide = Constructors.wide(vitroMainClasses().filter { it.packageName.endsWith(".ui") || it.packageName.endsWith(".cards") })
         val unlisted = wide.filterKeys { it !in WIDE_CONSTRUCTORS }
         assertTrue(
             "constructors with more than $MAX_PARAMS parameters in ui/ or cards/ (give the class collaborators or a value class, " +
@@ -221,23 +221,6 @@ class VitroGodFileRatchetTest {
         }
     }
 
-    /** Every top-level and nested class compiled from the engine's main sources (the folder or jar its classes load from). */
-    private fun mainClasses(): List<Class<*>> {
-        val url = requireNotNull(VitroSession::class.java.protectionDomain?.codeSource?.location) { "no location for the engine's classes" }
-        val location = File(url.toURI())
-        val names = if (location.isDirectory) {
-            location.walkTopDown().filter { it.isFile && it.extension == "class" }.map { it.relativeTo(location).invariantSeparatorsPath }.toList()
-        } else {
-            JarFile(location).use { jar -> jar.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.toList() }
-        }
-        val loader = VitroSession::class.java.classLoader
-        val classes = names.filter { it.startsWith(PKG_PATH) }
-            .map { it.removeSuffix(".class").replace('/', '.') }
-            .map { Class.forName(it, false, loader) }
-        assertTrue("found the engine's compiled classes in $location (${classes.size})", classes.size > 300)
-        return classes
-    }
-
     private companion object {
         const val PKG = "dev.glassworks.engine.vitro."
         const val PKG_PATH = "dev/glassworks/engine/vitro/"
@@ -253,7 +236,7 @@ class VitroGodFileRatchetTest {
          * when a split takes its file down (the test says to what), and remove it once the file is within [MAX_LINES].
          */
         val CEILINGS: Map<String, Int> = mapOf(
-            "cards/MoreInfoSheet.kt" to 1515,
+            "cards/MoreInfoSheet.kt" to 1264,
             "cards/MarkdownRenderer.kt" to 1739,
             "VitroEngine.kt" to 1886,
             "cards/ThermostatDial.kt" to 1441, // lowered from 1479: ClimateTargets and RingTouch moved out (#3642, #3706)
@@ -268,7 +251,7 @@ class VitroGodFileRatchetTest {
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
             "cards/MoreInfoControls.kt" to 1009,
             // HA 2026.12's cover dialog (#1494), which landed over the line.
-            "cards/MoreInfoCover.kt" to 1130,
+            "cards/MoreInfoCover.kt" to 1083,
             "cards/MoreInfoCoverDrawing.kt" to 864,
             "ui/CardSurface.kt" to 1192,
             "cards/MediaControlCard.kt" to 1160,
@@ -278,7 +261,6 @@ class VitroGodFileRatchetTest {
             "ui/MdiIcons.kt" to 978, // lowered from 1006: MdiIconView moved to MdiIconView.kt
             "data/HaBootstrapMetadata.kt" to 950, // lowered from 965: the registry refetch debounce moved to RegistryBursts.kt
             "data/EntityStore.kt" to 891, // new: #1519 (HA's delivered states, revertLocal) took it from 785 to 841
-            "cards/HaChart.kt" to 906, // lowered from 958: the time axis moved to TimeAxis.kt (#3873)
             "island/VitroIslandServer.kt" to 914,
             "cards/EntityRowView.kt" to 892,
             "compat/CardCompat.kt" to 870,
@@ -300,7 +282,23 @@ class VitroGodFileRatchetTest {
             "viewBackStack" to "the views Back returns to; VitroViewRouting.kt and VitroViewBuilders.kt push and pop it",
             "periodicChecks" to "the cards' `time` and `user` visibility re-checks; VitroPeriodicChecks.kt adds them",
             "checkBoundaries" to "the off-minute seconds of those checks; VitroPeriodicChecks.kt adds them",
-            "guessedStates" to "entities a build guessed without their state; VitroViewRouting.kt reads them",
         )
     }
+}
+
+/** Every top-level and nested class compiled from the engine's main sources (the folder or jar its classes load from). */
+internal fun vitroMainClasses(): List<Class<*>> {
+    val url = requireNotNull(VitroSession::class.java.protectionDomain?.codeSource?.location) { "no location for the engine's classes" }
+    val location = File(url.toURI())
+    val names = if (location.isDirectory) {
+        location.walkTopDown().filter { it.isFile && it.extension == "class" }.map { it.relativeTo(location).invariantSeparatorsPath }.toList()
+    } else {
+        JarFile(location).use { jar -> jar.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.toList() }
+    }
+    val loader = VitroSession::class.java.classLoader
+    val classes = names.filter { it.startsWith("dev/glassworks/engine/vitro/") }
+        .map { it.removeSuffix(".class").replace('/', '.') }
+        .map { Class.forName(it, false, loader) }
+    assertTrue("found the engine's compiled classes in $location (${classes.size})", classes.size > 300)
+    return classes
 }

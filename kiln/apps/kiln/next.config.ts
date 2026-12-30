@@ -6,7 +6,11 @@ import type { NextConfig } from 'next';
 // root is the repo.
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
+const rawBetaBase = process.env.NEXT_PUBLIC_KILN_BETA_BASE ?? '';
+const betaBase = /^\/beta\/[1-9]\d{0,8}$/.test(rawBetaBase) ? rawBetaBase : undefined;
+
 const config: NextConfig = {
+  ...(betaBase ? { basePath: betaBase } : {}),
   turbopack: {
     root: repo,
     rules: {
@@ -32,6 +36,10 @@ const config: NextConfig = {
   // The same caching as kiln/vercel.json: the manifest is always fresh, a blob for five minutes.
   async headers() {
     return [
+      ...(process.env.NEXT_PUBLIC_KILN_BETA ? [{ source: '/:path*', headers: [
+        { key: 'X-Kiln-Beta', value: process.env.NEXT_PUBLIC_KILN_BETA },
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+      ] }] : []),
       { source: '/assets/manifest.json', headers: [{ key: 'cache-control', value: 'no-cache' }] },
       { source: '/assets/blobs/:path*', headers: [{ key: 'cache-control', value: 'public, max-age=300' }] },
     ];

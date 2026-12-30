@@ -14,6 +14,8 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.ButtonChip
+import dev.glassworks.engine.vitro.cards.DrawnText
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
@@ -29,6 +31,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.After
@@ -253,7 +256,7 @@ class EntityRowViewTest {
     }
 
     /** The letters the device run's dump reads of a row's [t], as VitroDump reads them ([ShownChars]), in row px. */
-    private fun shownLetters(t: EntityRowView.DrawnText): String {
+    private fun shownLetters(t: DrawnText): String {
         val clipRight = t.left + t.clipWidth
         val edge = ShownChars.rightEdge(clipRight, t.exact?.clipRightPx)
         val l = t.layout
@@ -338,11 +341,56 @@ class EntityRowViewTest {
         assertEquals("Kitchen Pendant", shownLetters(t))
     }
 
-    private fun pictureUrl(): String {
+    private fun pictureUrl(sizeCss: Int = 40): String {
         val url = FakeHaServer.BASE + "/local/restart-picture.png"
         val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
-        VitroImageCache.putBitmap(url, picture, VitroImageCache.generation)
+        // As a badge picture is kept: in full color, for its size.
+        val side = Math.round(sizeCss * activity.resources.displayMetrics.density)
+        val key = VitroImageCache.accessKey(url, false) + "#argb8888" + VitroImageCache.boxKey(url, PictureBox(side, side, fills = true, most = 720, small = true))
+        VitroImageCache.putBitmap(key, picture, VitroImageCache.generation)
         return url
+    }
+
+    @Test fun buttonStripsUseLocalPicturesUnlessAnIconIsSpecifiedAndClearThemOnChange() {
+        val picture = pictureUrl(18)
+        put("sensor.a", "1")
+        put("person.sam", "home", "entity_picture_local" to picture, "entity_picture" to "/local/other.png")
+        val strip = """{"type":"buttons","entities":["person.sam",{"entity":"person.sam","icon":"mdi:star"}]}"""
+        val (card, _) = render("""{"type":"entities","header":$strip,"entities":["sensor.a",$strip],"footer":$strip}""")
+        showWindow(activity.window.decorView)
+        idle()
+        val chips = all(card).filterIsInstance<ButtonChip>()
+        fun portraits() = chips.map { chip -> pixels(chip).any { it == Color.MAGENTA } }
+        assertEquals(List(3) { listOf(true, false) }.flatten(), portraits())
+        put("person.sam", "away")
+        idle()
+        assertEquals(List(6) { false }, portraits())
+        put("person.sam", "home", "entity_picture" to picture)
+        idle()
+        assertEquals(List(3) { listOf(true, false) }.flatten(), portraits())
+    }
+
+    @Test fun explicitButtonImageWinsOverTheIconAndNeedsAStateButNoEntityPicture() {
+        val picture = pictureUrl(18)
+        put("sensor.a", "1")
+        put("person.sam", "home", "entity_picture" to picture)
+        put("person.pat", "away")
+        val (card, _) = render(
+            """{"type":"entities","entities":["sensor.a",{"type":"buttons","entities":[
+                {"entity":"person.pat","image":"$picture","icon":"mdi:star"},
+                {"entity":"person.sam","image":""},
+                {"entity":"person.missing","image":"$picture"},
+                {"entity":"person.pat","image":"$picture"}
+            ]}]}""",
+        )
+        showWindow(activity.window.decorView)
+        idle()
+        val chips = all(card).filterIsInstance<ButtonChip>()
+        fun portraits() = chips.map { chip -> pixels(chip).any { it == Color.MAGENTA } }
+        assertEquals(listOf(true, false, false, true), portraits())
+        put("person.missing", "home")
+        idle()
+        assertEquals(listOf(true, false, true, true), portraits())
     }
 
     private fun assertPictureBounds(row: View) {
@@ -399,11 +447,11 @@ class EntityRowViewTest {
     }
 
     @Test fun unplacedPictureStaysCenteredAroundTheIcon() {
-        val row = EntityRowLayout(activity, endPadPx = 12, fontScale = 1f, badgeInsetAu = 0).apply {
+        val row = EntityRowLayout(activity, endPadPx = 12, bodyCssPx = 14f, badgeInsetAu = 0).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(12, 0, 12, 0)
             addView(MdiIconView(activity), 36, 36)
-            setPicture(ctx(), pictureUrl(), corners = 12f)
+            setPicture(ctx(), pictureUrl(), entityId = "sensor.timestamp")
         }
         idle()
         // Only LinearLayout has run. No fractional column has called placeAt yet.
@@ -1013,7 +1061,7 @@ class EntityRowViewTest {
     }
 
     /** What a row's name layout shows, without direction marks or Android's U+FEFF padding. */
-    private fun letters(t: EntityRowView.DrawnText) = t.layout.text.toString().filter { it != '\u200E' && it != '\u200F' && it != '\uFEFF' }
+    private fun letters(t: DrawnText) = t.layout.text.toString().filter { it != '\u200E' && it != '\u200F' && it != '\uFEFF' }
 
     /**
      * #3035 review: a right-to-left name whose logical first letter doesn't fit before the "…" but whose visual first one

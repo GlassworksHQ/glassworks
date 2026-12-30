@@ -13,16 +13,17 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.PageParagraph
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.PausableTimer
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -49,13 +50,17 @@ internal class MoreInfoHistoryView(
     private val entityId: String,
     private val onShowMore: (String) -> Unit,
     private val onGraph: (View) -> Unit = {},
-) : LinearLayout(ctx.context) {
+) : CssColumn(ctx.context), RecorderSection {
     private val theme = ctx.theme
+    private val bodySize = ctx.pageSize(PageSize.M)
+    private val smallSize = ctx.pageSize(PageSize.S)
+    private val header = RecorderHeading(ctx)
+    private val body = LinearLayout(ctx.context)
     private val aggregate: TextView
     private val charts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     /** A tap on a chart shows its values (#3790). */
     private val taps = ChartTaps(ctx)
-    private val info = cssText(ctx, 14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
+    private val info = cssText(ctx, bodySize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply { gravity = Gravity.CENTER }
     private var statistics: JSONObject? = null
     private var metadata: JSONObject? = null
     private var stream: HaGraph.Stream? = null
@@ -65,6 +70,22 @@ internal class MoreInfoHistoryView(
     private var generation = 0
     private var prepareGeneration = 0
     private var started = false
+
+    // Preparation continues while the panel moves. Only the latest result may resize it afterwards.
+    private var pendingChart: (() -> Unit)? = null
+    internal var opening = false
+        set(value) {
+            field = value
+            if (value) return
+            val draw = pendingChart
+            pendingChart = null
+            if (started && isAttachedToWindow) draw?.invoke()
+        }
+
+    private fun whenStill(draw: () -> Unit) {
+        if (opening) pendingChart = draw else draw()
+    }
+
     /** True once the history/statistics query settled with an explicit empty message ("No history found."). */
     internal var settledEmpty = false
 
@@ -122,7 +143,7 @@ internal class MoreInfoHistoryView(
         val side = px(24f)
         // .header: History (and the aggregate note) at the inline start, Show more at the end, centred on each other:
         // from the right in a right-to-left page.
-        val header = MirrorLinearLayout(ctx.context).apply {
+        header.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
@@ -134,30 +155,44 @@ internal class MoreInfoHistoryView(
                 mirrorChildren(this)
             }
         }.apply { orientation = VERTICAL }
-        val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
-        line(h2, HaText.ui("ui.dialogs.more_info_control.history"), 20f, 1.6f)
+        val headingSize = ctx.pageSize(PageSize.XL)
+        val h2 = cssText(ctx, headingSize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        line(h2, HaText.ui("ui.dialogs.more_info_control.history"), headingSize, 1.6f)
         titles.addView(h2, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        aggregate = cssText(ctx, 12f, theme.secondaryTextColor)
-        line(aggregate, HaText.ui("ui.dialogs.more_info_control.aggregate"), 12f, 1.6f)
+        aggregate = cssText(ctx, smallSize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
+        line(aggregate, HaText.ui("ui.dialogs.more_info_control.aggregate"), smallSize, 1.6f)
         aggregate.visibility = GONE
         titles.addView(aggregate, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         header.addView(titles, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(ctx.now())) }
+        val href = showMoreHref(entityId, ctx.now())
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(href) }
         header.addView(showMore, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // HA's history section sets no `direction`: its texts read in the page's (#3027).
         listOf(h2, aggregate).forEach { (it as? GeckoCutText)?.pageParagraph = true }
-        addView(header, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(8f) })
+        addView(header, ctx.cssRow(ViewGroup.LayoutParams.MATCH_PARENT, bottom = 8f))
 
-        val body = LinearLayout(ctx.context).apply {
+        body.apply {
             orientation = VERTICAL
             setPadding(side, 0, side, 0)
         }
         // Until data comes: HA's "Loading history…" on state-history-charts' 60 px line.
-        line(info, HaText.ui("ui.components.history_charts.loading_history"), 14f, 1.6f)
+        line(info, HaText.ui("ui.components.history_charts.loading_history"), bodySize, 1.6f)
         body.addView(info, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(60f)))
         body.addView(charts, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(body, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
+
+    // historyEntry adds 8 CSS px above the first line chart. Timelines and statistics have no such inset.
+    private fun chartInset() = if (kinds.firstOrNull()?.startsWith("line:") == true) 8f * ctx.dp else 0f
+
+    override fun exactOf(c: View): Double {
+        val height = super.exactOf(c)
+        if (c !== body) return height
+        val inset = chartInset()
+        return height + inset - Math.round(inset)
+    }
+
+    override fun placeContent(fraction: Float) = header.placeBelow(body, fraction, chartInset())
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -172,6 +207,7 @@ internal class MoreInfoHistoryView(
     /** Stops every request and timer: the dialog closed, or showed something else. */
     fun stop() {
         started = false
+        pendingChart = null
         taps.close()
         settledEmpty = false
         historyMode = false
@@ -303,7 +339,7 @@ internal class MoreInfoHistoryView(
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 taps.close()
                 empty()
-                line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, 14f, 1.6f)
+                line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, bodySize, 1.6f)
                 info.visibility = VISIBLE
             }
         })
@@ -353,32 +389,36 @@ internal class MoreInfoHistoryView(
             maxYAxis = null,
             fitYData = false,
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
+            noiseIsFlat = HaRelease.has(HaChange.CHART_NOISE_FLAT, ctx.haConfig()),
         )
         val w = chartWidthCss().toFloat()
         val gen = ++prepareGeneration
         val dp = ctx.dp
         GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp) }) { out ->
             if (gen != prepareGeneration) return@run
-            taps.begin()
-            if (out.lines.isEmpty()) {
-                taps.close()
-                empty()
-                settledEmpty = true
-                line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
-                info.visibility = VISIBLE
-                return@run
+            whenStill {
+                if (gen != prepareGeneration) return@whenStill
+                taps.begin()
+                if (out.lines.isEmpty()) {
+                    taps.close()
+                    empty()
+                    settledEmpty = true
+                    line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), bodySize, 1.6f)
+                    info.visibility = VISIBLE
+                    return@whenStill
+                }
+                settledEmpty = false
+                info.visibility = GONE
+                val height = defaultHistoryChartHeight(w.toDouble())
+                place(listOf("statistics")) { host, _ ->
+                    charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                val host = shown.single()
+                host.draw(height) { z, cw, ch, pan -> HaLineChart.scene(out.spec(height, z).moved(pan), cw, ctx, ch) }
+                host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
+                taps.done()
+                onGraph(host.chart)
             }
-            settledEmpty = false
-            info.visibility = GONE
-            val height = defaultHistoryChartHeight(w.toDouble())
-            place(listOf("statistics")) { host, _ ->
-                charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            val host = shown.single()
-            host.draw(height) { z, cw, ch, pan -> HaLineChart.scene(out.spec(height, z).moved(pan), cw, ctx, ch) }
-            host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
-            taps.done()
-            onGraph(host.chart)
         }
     }
 
@@ -394,7 +434,7 @@ internal class MoreInfoHistoryView(
             taps.close()
             empty()
             settledEmpty = true
-            line(info, HaText.ui("ui.components.history_charts.no_history_found"), 14f, 1.6f)
+            line(info, HaText.ui("ui.components.history_charts.no_history_found"), bodySize, 1.6f)
             info.visibility = VISIBLE
             return
         }
@@ -428,7 +468,9 @@ internal class MoreInfoHistoryView(
                 !started || stateHistory == null -> Unit
                 // Another width meanwhile: these are sampled for the old one, and as high as it asks.
                 chartWidthCss() != width -> render()
-                else -> place(Content(history, specs, start, end))
+                else -> whenStill {
+                    if (chartWidthCss() != width) render() else place(Content(history, specs, start, end))
+                }
             }
         }
     }
@@ -472,7 +514,7 @@ internal class MoreInfoHistoryView(
             shown[0].says(taps, "timeline") { TimelineWords(ctx, rows, bars, showNames = false) }
         }
         for ((i, spec) in specs.withIndex()) {
-            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
+            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, noiseIsFlat = spec.noiseIsFlat)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
             host.draw(padded.heightCss) { z, w, h, pan -> HaLineChart.scene(padded.at(z, pan = pan), w, ctx, h) }
             host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }
@@ -498,6 +540,7 @@ internal class MoreInfoHistoryView(
     private fun zoomOf(kind: String) = shown.getOrNull(kinds.indexOf(kind))?.zoom ?: ChartZoom.WHOLE
 
     private fun empty() {
+        pendingChart = null
         charts.removeAllViews()
         axisWidths.clear()
         content = null
@@ -510,7 +553,7 @@ internal class MoreInfoHistoryView(
     /** Sets [tv]'s text as one CSS line box ([lineHeight] × [sizeCss]), as HA's text sits in its line. */
     private fun line(tv: TextView, text: String, sizeCss: Float, lineHeight: Float) {
         tv.text = text
-        lineBox(ctx, tv, sizeCss, lineHeight)
+        lineBox(ctx, tv, sizeCss, lineHeight, gecko = true)
     }
 
     companion object {
@@ -543,21 +586,51 @@ internal class MoreInfoHistoryView(
             return "/history?entity_id=" + enc(entityId) + "&start_date=" + enc(HaGraph.isoString(cal.timeInMillis)) + "&back=1"
         }
     }
-
-    private fun showMoreHref(nowMs: Long): String = showMoreHref(entityId, nowMs)
 }
 
 /** Both recorder headers use HA's link decoration. Android's default underline covers two rows at hdpi. */
 internal fun moreInfoShowMoreLink(ctx: VitroCardContext, open: () -> Unit): TextView =
     GeckoUnderlineText(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
         setTextColor(ctx.theme.primaryColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, ctx.pageWeight(PageWeight.NORMAL))
         includeFontPadding = false
         transformationMethod = PageParagraph
         underlineAll = true
         text = HaText.ui("ui.dialogs.more_info_control.show_more")
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         isFocusable = true
         setOnGuardedClick { open() }
     }
+
+/** History and Activity use the same two-column header. Only History can have a second title line. */
+internal class RecorderHeading(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), ExactHeight {
+    override var exactHeightPx = Float.NaN
+        private set
+
+    /** Round the heading, gap and any inset on the first chart from the section's exact top. */
+    fun placeBelow(body: View, fraction: Float, inset: Float = 0f) {
+        val top = ExactOrigin.snap(fraction, exactHeightPx.toDouble() + 8f * ctx.dp + inset) - Math.round(inset)
+        if (body.top != top) body.offsetTopAndBottom(top - body.top)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        exactHeightPx = measuredHeight.toFloat()
+        val titles = getChildAt(0) as? ViewGroup
+        val heading = (titles?.getChildAt(0) ?: getChildAt(0)) as? TextView ?: return
+        val link = getChildAt(1) as? TextView ?: return
+        val note = titles?.getChildAt(1) as? TextView
+        val titleSize = heading.textSize + if (note?.visibility == VISIBLE) note.textSize else 0f
+        val line = maxOf(titleSize, link.textSize) * 1.6f
+        // At a narrow width the heading or the link can wrap. Keep its measured height then.
+        if (kotlin.math.abs(line - measuredHeight) <= 1f) exactHeightPx = line
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val link = getChildAt(1) as? TextView ?: return
+        val dp = ctx.dp
+        link.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(exactHeightPx, dp), GeckoSnap.lineAu(link.paint, dp), link.paint, dp))
+    }
+}

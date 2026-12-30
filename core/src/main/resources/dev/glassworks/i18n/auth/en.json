@@ -1,4 +1,19 @@
 {
+  "auth.add.checking": "Checking whether Home Assistant can add this panel.",
+  "auth.add.title": "Add this panel?",
+  "auth.add.body": "Add {panel} to {home} in Home Assistant to see this panel’s sensors and controls.",
+  "auth.add.working": "Adding this panel",
+  "auth.add.wait": "Home Assistant is connecting to the panel. Keep this page open.",
+  "auth.add.done": "Panel added",
+  "auth.add.success": "{panel} is now in {home}. Continue on the panel.",
+  "auth.add.later.body": "You can add this panel later. Continue on the panel.",
+  "auth.add.manual": "Continue on the panel",
+  "auth.add.unconfirmed": "Couldn’t confirm the panel",
+  "auth.add.steps": "If this panel isn’t listed in Home Assistant, follow the three steps on the panel.",
+  "auth.add.different": "A different device was added",
+  "auth.add.remove": "Remove “{entry}” from ESPHome in Home Assistant. It isn’t this panel.",
+  "auth.add.yes": "Add this panel",
+  "auth.add.later": "Do this later",
   "auth.page.landing.title": "Sign in to this panel",
   "auth.page.landing.body": "This lets the panel show your Home Assistant dashboard.",
   "auth.page.landing.foot": "You sign in directly on Home Assistant. The panel never sees your password.",
@@ -84,5 +99,10 @@
   "auth.store.cant_store": "The panel can't store the sign-in right now",
   "auth.store.cant_remove": "The sign-in can't be removed right now",
   "auth.store.cant_store_pending": "The pending sign-ins can't be stored right now",
-  "auth.thread.no_address": "Home Assistant's address isn't known yet"
+  "auth.thread.no_address": "Home Assistant's address isn't known yet",
+  "auth.denied.title": "Not allowed",
+  "auth.denied.body": "Home Assistant isn't allowing this account right now.",
+  "auth.denied.reason": "Home Assistant isn't allowing this account: {reason}",
+  "auth.denied.retry": "Try again",
+  "auth.denied.switch_account": "Use another account"
 }

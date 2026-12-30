@@ -54,6 +54,10 @@ data class CompatReport(
 
 /** Builds [CompatReport]s by walking a dashboard the way `VitroView` builds it. */
 object CompatChecker {
+    /** A panel can build a card directly, without a Lovelace view or its resources. */
+    internal fun checkPanelCard(panel: String, card: CardConfig): CompatReport =
+        CompatReport(listOf(CompatEntry(panel, CardCompat.check(card))))
+
     fun check(dashboard: DashboardConfig, scripts: IslandScripts = IslandScripts.ANY): CompatReport {
         WebFallback.dashboardReason(dashboard)?.let { return CompatReport(emptyList(), listOf("the dashboard" to it)) }
         val views = dashboard.views.map { check(it, scripts) }
@@ -131,7 +135,7 @@ object CompatChecker {
                 if (v.isNative && card.type == WebFallback.AUTO_ENTITIES && AutoEntitiesConfig.generatedParam(card.raw) != null) {
                     v.copy(notes = v.notes + WebFallback.MATCHED_ROWS_NOTE)
                 } else v
-            }
+            }.let { v -> if (v.isNative && NamedIcons.own(card).isNotEmpty()) v.copy(notes = v.notes + NamedIcons.NOTE) else v }
             if (!islandsOnly || !verdict.isNative) out += CompatEntry(here, verdict)
             if (!verdict.isNative) return
         }

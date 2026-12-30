@@ -9,12 +9,12 @@
   "bluetooth-proxy.connect": "Ascolta e connetti",
   "bluetooth-proxy.connectDetail": "Include anche serrature e altri dispositivi a cui Home Assistant deve connettersi. Fino a {slots} contemporaneamente.",
   "bluetooth-proxy.connections": "Connessioni",
-  "bluetooth-proxy.detail": "Per sensori BLE",
+  "bluetooth-proxy.detail": "Riceve i sensori vicini",
   "bluetooth-proxy.devices": "Dispositivi e Consenti",
   "bluetooth-proxy.enable": "Attiva il Bluetooth per ascoltare",
   "bluetooth-proxy.enableDetail": "Il proxy usa il Bluetooth del pannello. L’attivazione non associa alcun dispositivo.",
   "bluetooth-proxy.footnote": "Home Assistant rileva automaticamente il proxy nella sezione Bluetooth. Gli indirizzi vengono inviati solo a Home Assistant. Il pannello non li conserva né li registra.",
-  "bluetooth-proxy.fromDevices": "Da {count} dispositivi",
+  "bluetooth-proxy.fromDevices": "{count, plural, one {Da # dispositivo} other {Da # dispositivi}}",
   "bluetooth-proxy.inUse": "In uso ora",
   "bluetooth-proxy.key": "In attesa della chiave del pannello",
   "bluetooth-proxy.keyDetail": "In attesa di Home Assistant: serve la chiave di crittografia del pannello. A partire dalla versione 2026.11, Home Assistant la imposta quando aggiunge il pannello.",
@@ -30,7 +30,7 @@
   "bluetooth-proxy.locationOff": "Posizione disattivata",
   "bluetooth-proxy.missingPermission": "Nessun permesso",
   "bluetooth-proxy.mode": "Modalità",
-  "bluetooth-proxy.nearby": " · {count} dispositivi vicini",
+  "bluetooth-proxy.nearby": " · {count, plural, one {# dispositivo vicino} other {# dispositivi vicini}}",
   "bluetooth-proxy.noBle": "non ha Bluetooth LE",
   "bluetooth-proxy.noBleNote": "Home Assistant può comunque usare altri proxy Bluetooth, come un ESP32 vicino ai sensori.",
   "bluetooth-proxy.noDevices": "Nessuno per ora",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "Nessun Bluetooth LE",
   "bluetooth-proxy.unused": "Nessuno in uso",
   "bluetooth-proxy.waiting": "In attesa di Home Assistant",
-  "bluetooth-proxy.waitingDetail": "In attesa di Home Assistant. La radio rimane inattiva finché Home Assistant non si mette in ascolto."
+  "bluetooth-proxy.waitingDetail": "In attesa di Home Assistant. La radio rimane inattiva finché Home Assistant non si mette in ascolto.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

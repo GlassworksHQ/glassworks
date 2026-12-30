@@ -4,22 +4,25 @@
 // the rest of Kiln (docs/design/kiln): one idea per screen, one ember button, the log one click away. What the device
 // is called and what only it needs said come from the frame (DeviceFrame `the`, `short`, `words`).
 import { Outcome } from '../components/Outcome';
+import { StoppedInstall } from '../report/CheckDetails';
 import { fmtSize, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { BuiltOn, Credit, stepCredits } from '../components/Credit';
+import { FilePick } from '../components/FilePick';
 import { Recovery } from '../recovery/Recovery';
 import type { RailMark, RailStep } from '../wizard/state';
 import type { ImageSession, ImageState, WorkStep } from './imageSession';
 import { Choose, ConfirmCommunity, DoneCommunity, Download, DownloadButton, FileRow, ImageRelease, WayBack, Whose } from './choice/ChoiceScreens';
 import { ReleaseApk, TestOnly } from './ReleaseApk';
+import { isBetaRelease } from '../release/apk';
 import type { AppSession, AppState } from './appSession';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { ImageKeep, KeyOutcome, keyHeld } from './KeepScreens';
 import { lines, rich as frameRich } from './rich';
 import { totalTime, word } from './words';
 import { InPlaceNotice, ReceiveScreen, RestorePointScreen, type InPlaceWords } from './InPlaceScreens';
-import { Foot, StartOverDialog } from '../components/Nav';
+import { Foot, NavContext, StartOverDialog } from '../components/Nav';
 import { BrowserAsk, ClockGlyph, Details, DriverNote, Hands, Instructions, Note, Problem, Progress, Wait, rowsAt, useForward, type ProgressRow } from '../components/Kit';
 import type { FlowActionSpec } from '../components/Shell';
 import { ManagePageRow } from '../wizard/screens';
@@ -55,9 +58,12 @@ function inPlaceAt(s: ImageState, done: number): number {
 export function imageRail(s: ImageState, f: Pick<DeviceFrame, 'short' | 'id'>, community = false, inPlace = false): RailStep[] {
   // the way back has its own short rail: a restore isn't an install's step
   if (s.screen === 'undo') {
-    const undo = [t('image.rail.restorePoint'), t('image.rail.fastboot'), t('image.rail.restore'), t('wizard.rail.done')];
-    const at = ({ start: 0, fastboot: 1, working: 2, error: 2, done: 3 } as const)[s.undo?.at ?? 'start'];
-    return undo.map((name, i): RailStep => ({ name, mark: i < at || s.undo?.at === 'done' ? 'done' : i > at ? 'todo' : s.undo?.at === 'error' ? 'bad' : 'now' }));
+    const step = s.undo?.at ?? 'start';
+    const last = step === 'startup' || step === 'restart-error' ? t('image.undo.startup.check') : t('wizard.rail.done');
+    const undo = [t('image.rail.restorePoint'), t('image.rail.fastboot'), t('image.rail.restore'), last];
+    const at = ({ start: 0, fastboot: 1, working: 2, error: 2, 'restart-error': 3, startup: 3, done: 3 } as const)[step];
+    const failed = step === 'error' || step === 'restart-error';
+    return undo.map((name, i): RailStep => ({ name, mark: i < at || step === 'done' ? 'done' : i > at ? 'todo' : failed ? 'bad' : 'now' }));
   }
   const names = [...imageSteps(f, false, inPlace), ...(community ? [] : [t('wizard.rail.setUp')]), t('wizard.rail.done')];
   const at = inPlace ? inPlaceAt(s, names.length)
@@ -124,10 +130,12 @@ function ApkInput({ d, m, ms }: { d: DeviceFrame; m: AppSession; ms: AppState })
       {ms.release && <ReleaseApk m={m} ms={ms} />}
       {!ms.release && (
         <div className="fields">
-          <label className="field"><span>{d.words['image.apkLabel']}</span>
-            <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-              onChange={(e) => { const x = e.target.files?.[0]; if (x) void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-          </label>
+          <FilePick
+            label={d.words['image.apkLabel']}
+            accept=".apk,application/vnd.android.package-archive"
+            fileName={ms.apk?.name}
+            onFile={(x) => { void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }}
+          />
         </div>
       )}
       {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ? tx(ms.apk.error) : `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
@@ -228,6 +236,7 @@ export function InPlaceStart({ f, s, m, ms, d = f.frame }: P) {
       <InPlaceNotice words={inPlaceWordsOf(d)} />
       <YourWifi d={d} f={f} s={s} />
       <ApkInput d={d} m={m} ms={ms} />
+      {isBetaRelease(ms.release) && <p className="small">{t('release.beta')}</p>}
       {blocked && <Note tone="bad">{tx(blocked)}</Note>}
       <Foot>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => f.toFastboot()}>{t('common.continue')}</button>
@@ -253,13 +262,16 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
       {f.recipe.release && <p className="small"><ImageRelease r={f.recipe} link /></p>}
       <ImageCredit f={d} />
       {ms.release && <ReleaseApk m={m} ms={ms} />}
+      {isBetaRelease(ms.release) && <p className="small">{t('release.beta')}</p>}
       {/* Home Assistant and the Wi-Fi are set-up's, after the first start, as on every frame */}
       {!ms.release && (
         <div className="fields">
-          <label className="field"><span>{d.words['image.apkLabel']}</span>
-            <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-              onChange={(e) => { const x = e.target.files?.[0]; if (x) void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-          </label>
+          <FilePick
+            label={d.words['image.apkLabel']}
+            accept=".apk,application/vnd.android.package-archive"
+            fileName={ms.apk?.name}
+            onFile={(x) => { void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }}
+          />
         </div>
       )}
       {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ? tx(ms.apk.error) : `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
@@ -276,14 +288,18 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
 /** Fastboot by hand: the drawing, the numbered steps to tick off, what to watch for, then the browser's list. */
 function ByHandFastboot({ d, cover }: { d: DeviceFrame; cover?: string }) {
   const t = useKilnT();
+  const { uplight } = useContext(NavContext);
   const note = word(d, 'fastboot.byHandNote');
+  const steps = <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />;
   return (
     <>
-      {/* the drawing beside the steps on a computer, so the steps stay in the first screen; above them on a phone */}
-      <div className="howto">
-        <div className="howto-art"><Recovery data={d.recovery} /></div>
-        <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />
-      </div>
+      {/* On Uplight, RecoveryStage renders the drawing on the fixed lit line in the stage column. */}
+      {uplight ? steps : (
+        <div className="howto">
+          <div className="howto-art"><Recovery data={d.recovery} /></div>
+          {steps}
+        </div>
+      )}
       {note && <Note tone="info">{note}</Note>}
       {cover && <Note tone="turn" title={t('image.fastboot.coverOff')}>{cover}</Note>}
     </>
@@ -325,7 +341,7 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
       <Foot busy={s.connecting}>
         {/* Glassworks goes through the keep step, which reads Home Assistant's key and then restarts the device (PR 603); an
             in-place reinstall restarts straight away, after the frame's check of whether the device's own Wi-Fi is gone */}
-        {!s.restarted && !again ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => (f.recipe.community || f.inPlace ? void f.restartToFastboot() : f.toKeep())}>{d.words['fastboot.overUsb']}</button> : <span />}
+        {!s.restarted && !again ? <button type="button" className="link foot-alt" disabled={s.connecting} onClick={() => { if (f.recipe.community || f.inPlace) void f.restartToFastboot(); else f.toKeep(); }}>{d.words['fastboot.overUsb']}</button> : <span />}
         <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>{t('common.connect')}</button>
       </Foot>
     </section>
@@ -593,6 +609,7 @@ export function ImageError({ f, s, d = f.frame }: P) {
       {/* Back to the download, when the step that stopped can start over from it; Start over and the restore point are the rail's */}
       <Foot back={!s.wifiOnFailed && !f.inPlace && f.tryAgainLands() !== 'image' ? { run: () => f.retry() } : undefined} backLabel={t('image.error.backToDownload')}>
         <span className="links">
+          {!restoreOnly && !s.undo && !f.recipe.community && <StoppedInstall frame={f.frame.id} log={s.log} />}
           {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <button type="button" className="btn ghost" onClick={() => f.retryWithoutFill()}>{t('image.error.noFill')}</button>}
           {s.wifiOnFailed && <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.connectAdb()}>{t('image.error.connectAgain')}</button>}
         </span>
@@ -655,11 +672,28 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const tx = useText();
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
+  if (u.at === 'startup' || u.at === 'restart-error') {
+    const failed = u.at === 'restart-error';
+    return (
+      <section className="card" aria-labelledby="h">
+        <h2 id="h">{failed ? t('image.undo.startup.failed') : t('image.undo.startup.check')}</h2>
+        <p className="lede">{cap(t('image.undo.startup.written', { the: d.the }))} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
+        <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
+        {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
+        <Foot back={null} busy={s.connecting}>
+          {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => { void f.undoFlash(); }}>{t('common.tryAgain')}</button>
+            : <Link className="btn ghost" href="/">{t('done.backToKiln')}</Link>}
+          <button type="button" className="btn ember" disabled={s.connecting} onClick={() => { f.confirmUndoStartup(); }}>{t('image.undo.startup.confirm')}</button>
+        </Foot>
+        <Log s={s} />
+      </section>
+    );
+  }
   if (u.at === 'done') {
     return (
       <section className="card" aria-labelledby="h">
-        <Outcome>{cap(t('image.undo.done.title', { the: d.the }))}</Outcome>
-        <p className="lede">{t('image.undo.done.lede', { the: d.the })}</p>
+        <Outcome>{t('image.undo.done.title')}</Outcome>
+        <p className="lede">{t('image.undo.startup.seen')}</p>
         {/* the restore's exception to read-back (AGENTS.md hard rule 1): checked before the write, not after it */}
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         <Foot back={null}>
@@ -688,7 +722,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     return (
       <Problem title={t('image.undo.error.title')} safeTone="info"
         safe={cap(t('image.undo.error.safe', { the: d.the }))}
-        fix={t('image.undo.error.fix')}
+        fix={t('image.undo.error.fix', { the: d.the })}
         details={<>{u.error && <pre className="raw">{u.error}</pre>}<pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
         <Foot back={null}><button type="button" className="btn ember" onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button></Foot>
       </Problem>
@@ -734,9 +768,12 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
       {!u.source && <Note tone="turn" title={t('image.undo.pick.title')}>{t('image.undo.pick.body')}</Note>}
       <div className="fields">
-        <label className="field"><span>{u.source ? t('image.undo.field.another') : t('image.undo.field')}</span>
-          <input className="input" type="file" accept=".zip,application/zip" onChange={(e) => { const x = e.target.files?.[0]; if (x) void f.pickRestoreZip(x); }} />
-        </label>
+        <FilePick
+          label={u.source ? t('image.undo.field.another') : t('image.undo.field')}
+          accept=".zip,application/zip"
+          fileName={u.fileName}
+          onFile={(x) => { void f.pickRestoreZip(x); }}
+        />
       </div>
       {u.error && <Note tone="bad">{tx(u.error)}</Note>}
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}

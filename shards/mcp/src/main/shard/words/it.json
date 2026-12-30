@@ -1,0 +1,15 @@
+{
+  "mcp.port.title": "Porta",
+  "mcp.port.detail": "Porta HTTP locale per Streamable HTTP (/mcp). La porta 8099 è riservata alla pagina Gestisci.",
+  "mcp.endpoint": "Endpoint: {url}",
+  "mcp.sessions": "{count, plural, =0 {Nessuna sessione MCP attiva} one {1 sessione MCP attiva} other {# sessioni MCP attive}}",
+  "mcp.disconnect.title": "Sessioni attive",
+  "mcp.disconnect.detail": "Chiude subito tutte le sessioni MCP. I client dovranno riconnettersi con un token valido.",
+  "mcp.disconnect.label": "Disconnetti tutti",
+  "mcp.disconnect.done": "Tutte le sessioni MCP sono state chiuse.",
+  "mcp.securityHint": "Le app accedono tramite il browser. Puoi vederle e revocarle in Gestisci → Sicurezza.",
+  "mcp.status.listening": "In ascolto sulla porta {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 sessione attiva} other {Porta {port} · # sessioni attive}}",
+  "mcp.status.portReserved": "La porta 8099 è riservata alla pagina Gestisci. Scegli un’altra porta.",
+  "mcp.status.bindFailed": "Impossibile aprire la porta {port}"
+}

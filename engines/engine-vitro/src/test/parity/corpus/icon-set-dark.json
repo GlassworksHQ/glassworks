@@ -1,0 +1,71 @@
+{
+ "title": "Icons of another set, named by the cards and by an entity, read out of the set's own script (#3350)",
+ "frames": [],
+ "dark": true,
+ "resources": [
+  {
+   "type": "module",
+   "url": "/local/vitro-harness-fixtures/icons/shapes.js"
+  }
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "heading",
+    "heading": "Hall",
+    "icon": "shapes:house"
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp",
+    "icon": "shapes:bar-wide"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "light.hall_lamp",
+      "icon": "shapes:house"
+     },
+     {
+      "entity": "sensor.hall_temperature"
+     }
+    ]
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Hall",
+    "icon": "shapes:drop",
+    "color": "amber"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.5",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "icon": "shapes:drop"
+    }
+   }
+  }
+ }
+}

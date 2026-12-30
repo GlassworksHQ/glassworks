@@ -2,6 +2,8 @@
 // a running install. Type-only imports: the picker reads this without loading the engine.
 import type { StandardSession } from '../standard/session';
 import type { Changed, Failure, SavedBackup, WizardState } from './state';
+import { kilnText } from '../i18n/kiln';
+import { detectClientOs, englishKilnT, failureAdvice, isLoaderCopyRefused, type TruthFrame } from './truth';
 
 export interface Entry {
   /** the frame's route base, its installer.json `route` */
@@ -9,6 +11,8 @@ export interface Entry {
   name: string;
   /** The frame's session: the wizard's install session (a Session), or a standard flow's after a frame's own install. */
   session: StandardSession;
+  /** Optional frame metadata for truthful failure log summaries without loading the engine. */
+  frame?: Partial<TruthFrame>;
   /** ?demo=… states; never in a production build */
   demo?: string;
   demoEntered?: boolean;
@@ -23,7 +27,7 @@ export interface Entry {
  * again, another route, a new session), so its details and log can still be read. Cleared when a new
  * run starts.
  */
-export interface LastFailure { name: string; when: Date; failure: Failure; log: string[] }
+export interface LastFailure { name: string; when: Date; failure: Failure; log: string[]; summary?: string }
 
 /**
  * The panel's history (WizardState.changed) for this browser tab, per frame base. A new session (Back
@@ -89,6 +93,46 @@ function rememberBackup(base: string, b: SavedBackup) {
 }
 
 /**
+ * Bases whose set-up is under way in this tab: a new session (Back, a reload) then asks whether the first panel it
+ * connects to is the one set-up was on. Which one it was isn't kept.
+ */
+const settingUp = new Set<string>();
+const setUpKey = (base: string) => `kiln:set-up:${base}`;
+
+function recallSetUp(base: string): boolean {
+  if (settingUp.has(base)) return true;
+  if (seen.has(base)) return false;
+  try { return sessionStorage.getItem(setUpKey(base)) === '1'; } catch { return false; }
+}
+
+function rememberSetUp(base: string, underWay: boolean) {
+  if (underWay) settingUp.add(base); else settingUp.delete(base);
+  try {
+    if (underWay) sessionStorage.setItem(setUpKey(base), '1'); else sessionStorage.removeItem(setUpKey(base));
+  } catch { /* this page load still has `settingUp` */ }
+}
+
+/** The newer version of the app a set-up under way kept, by base: Done names it after Back or a reload too. */
+const keptNewer = new Map<string, string>();
+const keptNewerKey = (base: string) => `kiln:kept-newer:${base}`;
+
+function recallKeptNewer(base: string): string | undefined {
+  if (keptNewer.has(base) || seen.has(base)) return keptNewer.get(base);
+  try {
+    const version = sessionStorage.getItem(keptNewerKey(base)) ?? undefined;
+    if (version !== undefined) keptNewer.set(base, version);
+  } catch { /* storage off: nothing kept */ }
+  return keptNewer.get(base);
+}
+
+function rememberKeptNewer(base: string, version: string | undefined) {
+  if (version === undefined) keptNewer.delete(base); else keptNewer.set(base, version);
+  try {
+    if (version === undefined) sessionStorage.removeItem(keptNewerKey(base)); else sessionStorage.setItem(keptNewerKey(base), version);
+  } catch { /* this page load still has `keptNewer` */ }
+}
+
+/**
  * A frame whose session isn't this wizard's InstallFlow (a page with its own session, until issue 621 moves
  * it onto this one): what the picker and LeaveGuard need of it. It is kept beside `current`, one per
  * frame base, so it outlives route changes too, and two frames' sessions never close each other.
@@ -113,7 +157,9 @@ const notify = () => { for (const l of listeners) l(); };
 
 function keep(e: Entry, s: WizardState) {
   if (s.screen !== 'error' || !s.failure) return;
-  lastFailure = { name: e.name, when: new Date(), failure: s.failure, log: s.log };
+  const advice = failureAdvice(s, detectClientOs(), e.frame, englishKilnT, (x) => x, e.session.canUndo);
+  const failure = isLoaderCopyRefused(s.failure) ? { ...s.failure, title: kilnText('failure.loaderCopy.title') } : s.failure;
+  lastFailure = { name: e.name, when: new Date(), failure, log: s.log, summary: advice.announceBody };
 }
 
 function watch(e: Entry) {
@@ -122,6 +168,10 @@ function watch(e: Entry) {
   unwatch = e.session.store.subscribe(() => {
     const s = e.session.store.state;
     if (s.changed !== prev.changed) remember(e.base, s.changed);
+    // from the first start after an install, or the first step a panel is on, until Done
+    if (s.screen === 'setup' && s.setup !== prev.setup && (s.setup.phase !== 'waiting' || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
+    if (s.screen === 'setup' && e.session.keptNewer !== recallKeptNewer(e.base)) rememberKeptNewer(e.base, e.session.keptNewer);
+    if (s.screen === 'done' && prev.screen !== 'done') { rememberSetUp(e.base, false); rememberKeptNewer(e.base, undefined); }
     if (s.backup && s.backup !== prev.backup) rememberBackup(e.base, s.backup);
     if (prev.screen === 'error' && s.screen !== 'error') { keep(e, prev); notify(); }
     if (s.screen === 'firing' && prev.screen !== 'firing' && lastFailure) { lastFailure = undefined; notify(); }
@@ -135,9 +185,11 @@ export const registry = {
    * Makes `e` the current session (a new install, or the first visit), and closes the one it replaces. `quiet`: called
    * while a component renders (FrameWizard's snapshot, on a frame's first visit), so the other listeners (LeaveGuard,
    * the picker) hear of it right after that render instead of during it, which React refuses ("Cannot update a
-   * component while rendering a different component").
+   * component while rendering a different component"). `underWay`: its install ended before a reload, set-up is next.
+   * `keptNewer`: the newer version of the app that install left there. Given as undefined, it left none: one kept for an
+   * earlier device goes.
    */
-  set(e: Entry, o: { quiet?: boolean } = {}): Entry {
+  set(e: Entry, o: { quiet?: boolean; underWay?: boolean; keptNewer?: string } = {}): Entry {
     if (current && current.session !== e.session) {
       keep(current, current.session.store.state);
       current.session.close();
@@ -145,12 +197,30 @@ export const registry = {
     current = e;
     const earlier = recall(e.base);
     const saved = recallBackup(e.base);
+    const underWay = o.underWay || recallSetUp(e.base);
+    // before it is watched: what the session finds itself replaces it
+    if ('keptNewer' in o) rememberKeptNewer(e.base, o.keptNewer);
+    if (underWay) e.session.keptNewer ??= recallKeptNewer(e.base);
     seen.add(e.base);
     watch(e); // first, so `history` keeps what the session starts from
+    if (underWay) { rememberSetUp(e.base, true); e.session.goOnFromEarlier(); }
     if (earlier) e.session.store.dispatch({ type: 'changed', by: earlier });
     if (saved && !e.session.store.state.backup) e.session.store.dispatch({ type: 'backup', backup: saved });
     if (o.quiet) queueMicrotask(notify); else notify();
     return e;
+  },
+  /** Another panel is set up from here on: nothing this tab knows of the one before goes along, its backup least of all. */
+  startOver(base: string): void {
+    if (current?.base === base) { unwatch?.(); unwatch = undefined; current.session.close(); }
+    remember(base, undefined);
+    rememberSetUp(base, false);
+    rememberKeptNewer(base, undefined);
+    backups.delete(base);
+    try {
+      sessionStorage.removeItem(backupKey(base));
+      // the frame pages' own: which app, whose credits, set-up still to do
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith(`kiln:standard:${base}:`)) sessionStorage.removeItem(k);
+    } catch { /* nothing kept there */ }
   },
   /** Another frame's session, by its base. */
   activity: (base: string): Activity | undefined => activities.get(base),
@@ -173,17 +243,18 @@ export const registry = {
     unwatch?.(); unwatch = undefined; current = undefined; lastFailure = undefined; seen.clear();
     activities.clear(); activityList = [];
     for (const base of history.keys()) remember(base, undefined);
-    backups.clear();
-    try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
+    backups.clear(); settingUp.clear(); keptNewer.clear();
+    try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up|kept-newer):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
   },
 };
 
-/** The stopped run as a text file: what happened, then the technical log. */
+/** The stopped run as a text file: what happened plus the advice the screen gave, then the technical log. */
 export function failureLog(f: LastFailure): string {
+  const detail = f.summary ?? (f.failure.happened || f.failure.body);
   return [
     `Kiln, ${f.name}`,
     `Stopped ${f.when.toISOString()}: ${f.failure.title}.`,
-    f.failure.body,
+    detail,
     ...(f.failure.raw ? [`Error: ${f.failure.raw}`] : []),
     '',
     'Technical log:',

@@ -73,7 +73,7 @@ export function openGather(o: { url: string; frame: string; key: string; resumed
   const say = () => {
     if (done) return;
     const now = progress();
-    if (now && now.snapshot.frame !== o.frame) o.onState('paused');
+    if (now ? now.snapshot.frame !== o.frame : accepted) o.onState('paused');
     else if (accepted) o.onState('sharing');
     else o.onState(resumed ? 'reconnecting' : 'connecting');
   };

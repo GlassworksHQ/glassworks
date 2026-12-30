@@ -11,8 +11,44 @@ import android.view.View
 import android.view.ViewTreeObserver
 import dev.glassworks.engine.vitro.cards.PictureFallback
 
-/** How a picture's load ended: with [bitmap], or without one, and then whether anything [answered] (a 404 does, a lost connection doesn't). */
-internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true)
+/**
+ * How a picture's load ended: with [bitmap], or without one, and then whether anything [answered] (a 404 does, a lost connection
+ * doesn't). [refused]: there's no such picture, an answer that isn't one, where a browser's `<img>` has its `error`. Not a load
+ * that was given up, that a new sign-in cut off, or of an SVG that sends its view to Home Assistant's frontend.
+ */
+internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true, val refused: Boolean = false,
+    val body: ByteArray? = null, val failedDepth: Boolean? = null,
+)
+
+/** Deliver a cache hit on the revealing frame when requested. A worker's answer always goes through the main queue. */
+internal class PictureDelivery(
+    private val main: Handler, name: String, private val shape: ShapeFirst?, private val snapshot: SnapshotFetch?,
+    private val done: (LoadedPicture) -> Unit,
+) : (LoadedPicture?) -> Unit {
+    private val load = ImageLoads.start("image", name)
+    val generation = VitroImageCache.generation
+
+    override fun invoke(got: LoadedPicture?) {
+        main.post { finish(got) }
+    }
+
+    fun cached(hit: Bitmap, reveal: Boolean) {
+        if (reveal) finish(LoadedPicture(hit)) else invoke(LoadedPicture(hit))
+    }
+
+    private fun finish(got: LoadedPicture?) {
+        try {
+            // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
+            shape?.over(got ?: LoadedPicture(null))
+            if (got != null && generation == VitroImageCache.generation) done(got) else {
+                if (snapshot != null) got?.bitmap?.recycle()
+                done(LoadedPicture(null))
+            }
+        } finally {
+            ImageLoads.end(load)
+        }
+    }
+}
 
 /**
  * The pictures of a page that got no answer (#4126), asked for once more when Home Assistant's connection is back: those
@@ -36,7 +72,7 @@ internal class PicturesAgain(private val session: VitroSession) {
     fun add(ask: PictureAsk, since: Long) {
         // A card that asks again by itself has one waiting already; one whose picture keeps changing leaves old ones.
         val own = waiting.filter { it.view === ask.view }
-        (own.filter { it.url == ask.url } + own.dropLast(MOST_IN_A_VIEW - 1)).forEach { waiting -= it; it.forget() }
+        (own.filter { it.url == ask.url && it.box == ask.box } + own.dropLast(MOST_IN_A_VIEW - 1)).forEach { waiting -= it; it.forget() }
         waiting += ask
         schedule()
         if (unwatch == null) unwatch = session.watchConnection { up -> session.main.post { heard(up) } }
@@ -103,10 +139,21 @@ internal class PicturesAgain(private val session: VitroSession) {
     }
 }
 
+/** One changing picture on a view. Other pictures on that view, such as a player's placeholder, wait independently. */
+class PictureSlot {
+    internal var current: PictureAsk? = null
+
+    fun clear() {
+        current?.cancel()
+        current = null
+    }
+}
+
 /**
  * One picture for [view]: fetched once the view is on screen, as HA's page never loads a hidden card's images, and again
  * when it got no answer ([PicturesAgain]). It waits on its view and goes with it: a view that leaves the page takes the
- * wait along, and goes on with it when it's back. [done] hears once, and a second time only with a picture. Main thread.
+ * wait along, and goes on with it when it's back. [done] hears once, and a second time only with a picture; [refused], before it,
+ * when there is none to be had ([LoadedPicture.refused]). Main thread.
  */
 internal class PictureAsk(
     val url: String,
@@ -115,6 +162,10 @@ internal class PictureAsk(
     private val main: Handler,
     private val fetch: (done: (LoadedPicture) -> Unit) -> Unit,
     private val done: (Bitmap?) -> Unit,
+    /** The size it's asked at: one address at two sizes is two pictures. */
+    val box: PictureBox? = null,
+    private val refused: () -> Unit = {},
+    private val slot: PictureSlot? = null,
 ) : View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
     /** Waits for the first frame that shows [view] ([observer]), for the connection after [since], or for nothing. */
     private enum class Wait { NONE, SHOWN, CONNECTION }
@@ -127,6 +178,19 @@ internal class PictureAsk(
 
     /** The cache's generation it was asked under: a sign-in change since ends it, nothing is asked with old credentials. */
     private val generation = VitroImageCache.generation
+
+    init {
+        slot?.clear()
+        slot?.current = this
+    }
+
+    private val current get() = slot == null || slot.current === this
+
+    /** A shared fetch already under way can finish, but can't show its result or start another wait. */
+    fun cancel() {
+        if (wait == Wait.CONNECTION) pictures.remove(this)
+        stopWaiting()
+    }
 
     /**
      * A view not attached yet decides on the next turn of the main loop (the build attaches a card in the turn that
@@ -142,7 +206,11 @@ internal class PictureAsk(
     }
 
     private fun decide() {
-        if (generation != VitroImageCache.generation && told) return end()
+        if (!current) return end()
+        if (generation != VitroImageCache.generation && told) {
+            slot?.current = null
+            return end()
+        }
         if (view.isAttachedToWindow && !view.isShown) {
             waitFor(Wait.SHOWN)
             observer = view.viewTreeObserver.also { it.addOnPreDrawListener(this) }
@@ -154,15 +222,18 @@ internal class PictureAsk(
         since = pictures.epoch
         fetch { got ->
             end()
+            if (!current) return@fetch
+            if (got.refused) refused()
             if (got.bitmap != null || !told) {
                 told = true
                 done(got.bitmap)
             }
+            if (!current) return@fetch // done may have replaced the picture
             if (got.bitmap == null && !got.answered && generation == VitroImageCache.generation) {
                 waitFor(Wait.CONNECTION)
                 // A view that left meanwhile asks when it's back.
                 if (view.isAttachedToWindow) pictures.add(this, since)
-            }
+            } else slot?.current = null
         }
     }
 
@@ -170,7 +241,10 @@ internal class PictureAsk(
     fun release() = PictureFallback.loaded(url)
 
     /** Another ask took its place. */
-    fun forget() = stopWaiting()
+    fun forget() {
+        stopWaiting()
+        if (current) slot?.current = null
+    }
 
     private fun end() { ended?.invoke(); ended = null }
 
@@ -187,7 +261,7 @@ internal class PictureAsk(
     }
 
     override fun onPreDraw(): Boolean {
-        if (view.isShown) {
+        if (wait == Wait.SHOWN && view.isShown) {
             stopWaiting()
             load()
         }

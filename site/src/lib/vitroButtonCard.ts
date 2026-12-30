@@ -3,7 +3,8 @@
 // style Vitro doesn't draw goes to a web island; the rest is drawn natively. Dashboard templates
 // (`button_card_templates`) are merged first, as button-card merges them.
 import manifest from "../../public/vitro-compat.json";
-import { stripCssComments } from "./vitroCss";
+import { hasCssVar, stripCssComments } from "./vitroCss";
+import { shadowKind } from "./vitroCssShadow";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -73,7 +74,20 @@ function jsPaths(v: unknown, path: string, out: string[]) {
   if (typeof v === "string") {
     if (isJs(v)) out.push(path || "(value)");
   } else if (Array.isArray(v)) v.forEach((x, i) => jsPaths(x, `${path}[${i}]`, out));
-  else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (path || k !== "variables") jsPaths(x, path ? `${path}.${k}` : k, out);
+  else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
+    if (!path) {
+      if (k === "variables" || k === "triggers_update") continue;
+      if (isObj(x) && x.action === "none" && /^(?:icon_)?(?:tap|hold|double_tap|press|release)_action$/.test(k)) {
+        // _partialActionEval still reads hold timing even when the action is disabled.
+        if (k === "hold_action" || k === "icon_hold_action") {
+          jsPaths(x.repeat, `${k}.repeat`, out);
+          jsPaths(x.repeat_limit, `${k}.repeat_limit`, out);
+        }
+        continue;
+      }
+    }
+    jsPaths(x, path ? `${path}.${k}` : k, out);
+  }
 }
 
 const TAG = /<[a-zA-Z/!]/;
@@ -92,9 +106,10 @@ const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).som
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
-const isBox = (s: string, auto = false) => {
+const EXTRA_RADIUS = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$/i;
+const isBox = (s: string, auto = false, cardRadius = false) => {
   const p = s.trim().split(/\s+/);
-  return p.length >= 1 && p.length <= 4 && p.every((x) => isLength(x, auto));
+  return p.length >= 1 && p.length <= 4 && p.every((x) => isLength(x, auto) || (cardRadius && EXTRA_RADIUS.test(x)));
 };
 const ALIGN = new Set(["start", "end", "center", "stretch", "normal", "left", "right", "self-start", "self-end", "flex-start", "flex-end", "baseline", "auto"]);
 
@@ -143,7 +158,7 @@ function problem(part: string, name: string, value: string): string | null {
   const allowed = STYLE_PROPS[part];
   if (!allowed) return `the \`${part}\` style part`;
   if (!allowed.includes(n)) return `\`${n}\``;
-  if (v.includes("var(")) return null;
+  if (hasCssVar(value)) return null;
   const bad = (() => {
     switch (n) {
       case "border":
@@ -159,7 +174,7 @@ function problem(part: string, name: string, value: string): string | null {
       case "background-repeat":
         return !["repeat", "no-repeat", "repeat-x", "repeat-y"].includes(v);
       case "box-shadow":
-        return v.includes("inset");
+        return shadowKind(v) === "browser";
       case "transform":
         return v !== "none" && !/^translate(x|y)?\([^)]*\)$/.test(v);
       case "animation":
@@ -178,8 +193,11 @@ function problem(part: string, name: string, value: string): string | null {
       case "padding-right":
       case "padding-bottom":
       case "padding-left":
-      case "border-radius":
         return !isBox(v);
+      case "border-radius": {
+        const axes = part === "card" ? v.split("/") : [v];
+        return axes.length > 2 || axes.some((axis) => !isBox(axis, false, part === "card"));
+      }
       case "margin":
       case "margin-top":
       case "margin-right":
@@ -263,7 +281,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);
-  if (isObj(raw.variables) && Object.values(raw.variables).some((v) => isObj(v) && v.force_eval === true)) out.push("variables with `force_eval`");
+  if (isObj(raw.variables) && Object.values(raw.variables).some((v) => isObj(v) && !!v.force_eval)) out.push("variables with `force_eval`");
   for (const key of BC.unsupportedOptions) {
     if (!(key in raw)) continue;
     const v = raw[key];

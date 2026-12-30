@@ -40,10 +40,7 @@ class HaPageStorageTest {
     fun reportsAreKeptInTheOrderTheyCame() {
         repeat(50) { HaPageStorage.putLater(app, ha, """{"n":"$it"}""") }
         HaPageStorage.putLater(app, ha, """{"n":"last"}""")
-        val deadline = System.currentTimeMillis() + 5_000
-        while (HaPageStorage.of(app).items(ha)?.optString("n") != "last" && System.currentTimeMillis() < deadline) Thread.sleep(10)
-        // An earlier report never lands after the last one.
-        Thread.sleep(200)
+        finishPageWrites()
         assertEquals("last", HaPageStorage.of(app).items(ha)!!.getString("n"))
     }
 
@@ -63,7 +60,7 @@ class HaPageStorageTest {
         assertNull(s.items(ha))
         // A report after the reset, as the page goes away or on its 5 s check, keeps nothing.
         HaPageStorage.putLater(app, ha, """{"late":"1"}""")
-        Thread.sleep(300)
+        finishPageWrites()
         assertNull(s.items(ha))
         assertTrue(app.getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE).all.isEmpty())
     }
@@ -110,14 +107,50 @@ class HaPageStorageTest {
         s.put(ha, """{"period":"today","dockedSidebar":"\"docked\""}""", at = 100)
         HaPageStorage.putLater(app, ha, """{"period":"this_year","dockedSidebar":"\"docked\""}""")
         HaPageStorage.changeLater(app, ha, "dockedSidebar", "\"auto\"")
-        val deadline = System.currentTimeMillis() + 5_000
-        while (s.items(ha)?.optString("dockedSidebar") != "\"auto\"" && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        finishPageWrites()
         assertEquals(listOf("this_year", "\"auto\""), listOf("period", "dockedSidebar").map { s.items(ha)!!.getString(it) })
         // Without a report nobody knows how old its first one's items are.
         s.clear(); HaPageStorage.closed = false
         assertTrue(s.change(ha, "dockedSidebar", "\"auto\"", at = 700))
         s.put(ha, """{"period":"this_year","dockedSidebar":"\"auto\""}""", at = 800)
         assertEquals(listOf<Long?>(null, 700), listOf("period", "dockedSidebar").map { s.changedAt(ha, it) })
+    }
+
+    /** #5411: the page writes nothing of a choice made on the panel, so its reports still have the older one. */
+    @Test
+    fun aChoiceMadeOnThePanelOutlivesThePagesOlderOne() {
+        val s = HaPageStorage.of(app)
+        fun kept() = s.items(ha)!!.optString("deSelectedCalendars", "none")
+        s.put(ha, """{"deSelectedCalendars":"[]","tab":"1"}""", at = 100)
+        s.change(ha, "deSelectedCalendars", "[\"calendar.work\"]", at = 200)
+        s.put(ha, """{"deSelectedCalendars":"[]","tab":"2"}""", at = 300)
+        s.put(ha, """{"deSelectedCalendars":"[]","tab":"3"}""", at = 400)
+        assertEquals("[\"calendar.work\"]", kept())
+        assertEquals("the rest is the page's", "3", s.items(ha)!!.getString("tab"))
+        assertEquals(200L, s.changedAt(ha, "deSelectedCalendars"))
+        // A second choice on the panel is still over the same older one.
+        s.change(ha, "deSelectedCalendars", "[\"calendar.home\"]", at = 450)
+        s.put(ha, """{"deSelectedCalendars":"[]"}""", at = 460)
+        assertEquals("[\"calendar.home\"]", kept())
+        // Changed on the page: the newer one counts, and from then on the page's.
+        s.put(ha, """{"deSelectedCalendars":"[\"calendar.family\"]"}""", at = 500)
+        assertEquals("[\"calendar.family\"]", kept())
+        s.put(ha, """{"deSelectedCalendars":"[]"}""", at = 600)
+        assertEquals("[]", kept())
+    }
+
+    @Test
+    fun aChoiceMadeBeforeThePageEverRanOutlivesItsFirstReport() {
+        val s = HaPageStorage.of(app)
+        s.change(ha, "selectedTodoEntity", "\"todo.garden\"", at = 100)
+        s.put(ha, """{"selectedTodoEntity":"\"todo.shopping\""}""", at = 200)
+        assertEquals("\"todo.garden\"", s.items(ha)!!.getString("selectedTodoEntity"))
+        s.put(ha, "{}", at = 300)
+        assertFalse("removed on the page", s.items(ha)!!.has("selectedTodoEntity"))
+        // A page without the item isn't one that removed it.
+        s.change(ha, "selectedTodoEntity", "\"todo.garden\"", at = 400)
+        s.put(ha, "{}", at = 500)
+        assertEquals("\"todo.garden\"", s.items(ha)!!.getString("selectedTodoEntity"))
     }
 
     @Test

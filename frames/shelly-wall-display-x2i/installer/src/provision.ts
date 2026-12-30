@@ -1,6 +1,6 @@
 // Glassworks on the Wall Display X2i over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, VENDOR_ADMIN, VENDOR_APPS, X2I_APP } from './app';
 
@@ -27,7 +27,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   const r = new Steps(p, onStep);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, X2I_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }) });
   o.onPhase?.({ step: 'home' });
   r.step('Shelly\'s launcher');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -65,21 +65,37 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, X2I_APP);
   await compileInBackground(r, X2I_APP);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 export const LAST_MS = 15_000;
 
-export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms)), lastMs = LAST_MS):
-  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; adbDropped?: boolean }> {
+export interface UnprovisionOptions {
+  /**
+   * Queue a detached on-device `svc power reboot loader` in the same shell command as `pm enable cloud.shelly.stargate`.
+   * Verified on real X2i silicon (2026-12-25):
+   * 1. Survives Stargate immediately setting `adb_enabled=0` on 2.8.6+ so Kiln never loses the reboot trigger.
+   * 2. `svc power reboot loader` runs Android's ShutdownThread, flushing PackageManagerService's 10 s debounced
+   *    `package-restrictions.xml` synchronously before entering RockUSB Loader (`2207:330d`). An immediate `reboot:loader`
+   *    bypasses shutdown and leaves Stargate `DISABLED_USER` + Device Owner on stock boot (stuck on FallbackHome).
+   */
+  rebootToLoader?: boolean;
+}
+
+export async function unprovision(
+  p: PanelShell,
+  on: StepFn = () => {},
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms)),
+  lastMs = LAST_MS,
+  options: UnprovisionOptions = {},
+): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; adbDropped?: boolean; inRecovery?: boolean }> {
   const r = new Steps(p, on);
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, X2I_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   let removed = /Success/.test(await r.try(`pm uninstall ${X2I_APP.package}`));
   if (!removed) {
-    // A retry after an earlier partial Undo finds the package already uninstalled; treat an empty `pm path` as removed.
-    const pathOut = await r.try(`pm path ${X2I_APP.package}`);
-    if (!pathOut.includes('package:')) {
+    // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+    if (!(await isInstalled(p, X2I_APP.package))) {
       removed = true;
     } else {
       const disOut = await r.try(`pm disable-user --user 0 ${X2I_APP.package}`);
@@ -110,6 +126,26 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
       clearTimeout(timer);
     }
   };
+  const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
+  if (options.rebootToLoader) {
+    const cmd = `pm enable cloud.shelly.stargate && (nohup sh -c 'sleep 1; ${dpmVendor} >/dev/null 2>&1; sync; svc power reboot loader || reboot loader' >/dev/null 2>&1 </dev/null &)`;
+    const enableRes = await runBounded(cmd);
+    if (enableRes === 'timeout') {
+      throw new Error('Timed out waiting to re-enable Shelly\'s launcher; reconnect and try again.');
+    }
+    const enabled = enableRes.out.includes('Package cloud.shelly.stargate new state: enabled');
+    r.detail(`${enabled ? 'enabled  ' : 'skip/err '} cloud.shelly.stargate`);
+    if (!enabled) throw new Error('Shelly\'s launcher could not be re-enabled; reconnect and try again.');
+    r.step('Restart into recovery mode');
+    r.detail('queued graceful shutdown into RockUSB Loader (svc power reboot loader)');
+    return {
+      app: removed ? 'removed' : 'disabled',
+      note: removed
+        ? 'Glassworks is removed, Shelly\'s launcher is back on, and the panel is restarting into recovery mode.'
+        : 'Glassworks is turned off, Shelly\'s launcher is back on, and the panel is restarting into recovery mode.',
+      inRecovery: true,
+    };
+  }
   // Enable Stargate first and require explicit confirmation: a timeout before confirmation cannot prove Stargate was re-enabled.
   const enableRes = await runBounded('pm enable cloud.shelly.stargate');
   if (enableRes === 'timeout') {
@@ -120,7 +156,6 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
   if (!enabled) throw new Error('Shelly\'s launcher could not be re-enabled; reconnect and try again.');
 
   // Restore Stargate Device Owner next. If Stargate already started and disabled USB debugging, treat a timeout/disconnect here as adbDropped.
-  const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
   let adbDropped = false;
   try {
     const dpmRes = await runBounded(dpmVendor);

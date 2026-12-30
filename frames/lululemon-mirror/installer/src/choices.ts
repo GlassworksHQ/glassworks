@@ -18,7 +18,11 @@ const onRefract = <F extends { name: string }>(f: F) => ({ ...f, refract: `glass
 const SYSTEM = onRefract(GLASS_PANES.system);
 const USERDATA = onRefract(GLASS_PANES_USERDATA);
 const panes = GLASS_PANES.project;
-/** The release both replace options flash: on their cards and download screens. */
+/**
+ * The release both replace options flash: on their cards and download screens. The Mirror refuses the video firmware in
+ * it (not signed for the Mirror), so both lose hardware video decoding and say so in `advice.trade`; the stock software
+ * keeps it (#687). Their warnings before the write say it too (design/installer.json `confirm.lede`, `community.ifVendor`).
+ */
 const RELEASE = { name: GLASS_PANES.tag, href: GLASS_PANES.release };
 
 export const GLASSWORKS_IMAGE: ImageRecipe = {
@@ -28,8 +32,8 @@ export const GLASSWORKS_IMAGE: ImageRecipe = {
   by: { name: 'GlassworksHQ', href: 'https://github.com/GlassworksHQ' },
   project: { name: 'glassworks.dev', href: 'https://www.glassworks.dev' },
   licence: 'MPL-2.0 and MIT',
-  summary: 'Replaces lululemon’s system with the Lemon Glass Panes image, then puts your Home Assistant dashboard on the glass.',
-  advice: { tag: 'alternative', trade: 'Faster, but there’s no way back to lululemon’s software afterward.' },
+  summary: 'Replaces lululemon’s system with Lemon Glass Panes (by git-nimrod) and adds Glassworks.',
+  advice: { tag: 'alternative', trade: 'Loses hardware video decoding, and can’t go back to lululemon’s software. Video uses slower software decoding. You can only switch to plain Lemon Glass Panes later.' },
   support: { name: 'Glassworks on GitHub', href: 'https://github.com/GlassworksHQ/glassworks/issues' },
   release: RELEASE,
   files: [SYSTEM],
@@ -59,8 +63,8 @@ export const GLASSWORKS_IN_PLACE: ImageRecipe = {
   by: { name: 'GlassworksHQ', href: 'https://github.com/GlassworksHQ' },
   project: { name: 'glassworks.dev', href: 'https://www.glassworks.dev' },
   licence: 'MPL-2.0 and MIT',
-  summary: 'Keeps lululemon’s system, with a restore point to go back to, and puts your Home Assistant dashboard on the glass.',
-  advice: { tag: 'recommended', trade: 'Slower, but it keeps lululemon’s software, so you can always go back.' },
+  summary: 'Keeps lululemon’s system and changes only what Glassworks needs. App data starts fresh.',
+  advice: { tag: 'recommended', trade: 'Saves a restore point before it changes lululemon’s system. Undo puts it back.' },
   support: { name: 'Glassworks on GitHub', href: 'https://github.com/GlassworksHQ/glassworks/issues' },
   files: [],
   steps: [
@@ -90,6 +94,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
   project: { name: 'git-nimrod/glass-panes', href: panes.href },
   licence: 'MIT; the image’s parts keep their own',
   summary: 'Replaces everything on the Mirror with Android 6.0.1 as its release has it, with its own Mirror Kiosk app.',
+  advice: { tag: 'alternative', trade: 'Loses hardware video decoding. Video uses slower software decoding.' },
   support: { name: 'Lemon Glass Panes on GitHub', href: `${panes.href}/issues` },
   vendor: 'Its vendor files belong to Qualcomm and Quectel.',
   release: RELEASE,

@@ -59,6 +59,14 @@ object ScreenReadiness {
     fun allThere(slots: Int, known: Int, heldMs: Long, loaded: Boolean): Boolean =
         known > 0 && slots == known && loaded && heldMs >= KNOWN_HOLD_MS
 
+    /**
+     * SizedPicture can first ask for an image in onLayoutChange. Even with every slot present, zero before
+     * the build's first layout says nothing about that request. Check again after a committed frame, within
+     * the same half-budget as other picture loads (#5032, entities-picture-header-oversized).
+     */
+    fun picturesReady(built: Boolean, waitedMs: Long, timeoutMs: Long, pending: () -> Int, frame: () -> Boolean): Boolean =
+        waitedMs >= timeoutMs / 2 || (built && pending() == 0 && frame() && pending() == 0)
+
     /** What to do with a poll of the screen ([poll]): capture it, ask again, or leave it to HA's frontend. */
     enum class Poll { CAPTURE, WAIT, FRONTEND }
 
@@ -245,6 +253,8 @@ object ScreenReadiness {
         dialogPending: Int,
         dialogOpenElapsedMs: Long,
         dialogSwitchExhausted: Boolean,
+        /** What was missing, where the page can say it (an entity's details, [dialogSwitchExhausted]). */
+        problem: String? = null,
     ): String? {
         if (!dialogOpen || moreInfoTab == null || slots > 0 || dialogPending > 0) return null
         val tabName = moreInfoTab.replaceFirstChar { it.uppercaseChar() }
@@ -254,7 +264,7 @@ object ScreenReadiness {
             } else null
         }
         return if (dialogSwitchExhausted) {
-            if (engine == "web") "HA couldn't switch to the $tabName tab" else "Vitro couldn't switch to the $tabName tab"
+            (if (engine == "web") "HA couldn't switch to the $tabName tab" else "Vitro couldn't switch to the $tabName tab") + problem?.let { ": $it" }.orEmpty()
         } else null
     }
 }

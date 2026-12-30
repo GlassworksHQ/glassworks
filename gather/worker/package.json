@@ -10,7 +10,7 @@
     "test:live": "node ../test/live.mjs",
     "check": "node ../checks/build.mjs && node ../device-build.mjs && node catalog.mjs && wrangler deploy --dry-run",
     "check:pilot": "node ../checks/build.mjs && node ../device-build.mjs && node catalog.mjs && wrangler deploy --dry-run --env pilot",
-    "test:checks": "node ../checks/build.mjs && node --test ../test/check-ui.test.mjs && cd ../.. && node_modules/.bin/vitest run gather/checks/checks.test.mjs",
+    "test:checks": "node ../checks/build.mjs && node --test ../test/check-ui.test.mjs ../test/cli.test.mjs ../test/bench-cli.test.mjs && cd ../.. && node_modules/.bin/vitest run gather/checks/checks.test.mjs",
     "preflight": "node preflight.mjs",
     "deploy:hosted": "node preflight.mjs && node ../checks/build.mjs && node ../device-build.mjs && node catalog.mjs && wrangler deploy --domain gather.glassworks.dev"
   },

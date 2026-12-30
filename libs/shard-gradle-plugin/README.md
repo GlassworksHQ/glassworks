@@ -5,8 +5,8 @@
   Builds an Android library module into a signed <code>.gwp</code> Glassworks shard.
 </p>
 
-> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> Nothing is on Maven Central or the Gradle Plugin Portal yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); published on Maven
+> Central as `dev.glassworks:shard-gradle-plugin:0.1.0`.
 
 A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
 inside Glassworks. This plugin builds one. [Writing a shard](../../docs/shards-authoring.md) walks through it end to
@@ -56,8 +56,7 @@ dependencies {
    `en.json` required. **Assets**, the files a shard reads at run time with `ShardContext.assets`, come from
    `src/main/shard/assets` (optional, 16 MB in all): each path's folders and name are letters, digits, `.`, `_` and
    `-`, none starting with `.` or `-`, at most 8 deep and 200 characters.
-4. **The manifest** comes from `shard { }`. `apiVersion` defaults to the newest the plugin knows, and `minApp` to
-   1.2.0.
+4. **The manifest** comes from `shard { }`. `apiVersion` defaults to the newest the plugin knows.
 5. **The signature:** your key signs every file. On first use the plugin makes one at
    `~/.gradle/glassworks/shard-signing.key`, outside every repository, and prints its fingerprint. Back it up: updates
    to a shard must be signed with the same key. To use another, set the Gradle property `glassworks.shard.key` or the

@@ -63,7 +63,7 @@ class ConditionsLikeHaTest {
     private fun shown(visibility: Any, host: Any?, release: String): Boolean {
         val config = JSONObject().put("version", "$release.0")
         return VisibilityCondition.allHold(
-            visibilityOf(JSONObject().put("visibility", visibility).put("entity", host)), now, states::get, 1024, 600, "robin",
+            visibilityOf(JSONObject().put("visibility", visibility).put("entity", host)), now, states::get, 1024f, 600f, "robin",
             anErrorHides = !HaRelease.has(HaChange.CONDITION_ERROR_SIBLINGS, config),
             aStrayHides = !HaRelease.has(HaChange.CONDITION_LIST_LEFTOVERS, config),
         )

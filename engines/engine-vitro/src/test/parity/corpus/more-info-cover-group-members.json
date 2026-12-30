@@ -91,5 +91,8 @@
     "name": "Living Room"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow"
+ ]
 }

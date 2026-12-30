@@ -64,11 +64,11 @@ val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogRes
     catalog.set(rootProject.layout.projectDirectory.file("shards/catalog.json"))
 }
 
-// The official shards compiled into the Google Play build (#2483): Photos, Intercom, Gestures and Now Playing from their own folders, built as
+// The official shards compiled into the Google Play build (#2483): Photos, Intercom, Gestures, Now Playing and MCP Server from their own folders, built as
 // the app's own code (src/play/.../BuiltInShards.kt names them). Their words and assets go in as resources, with an
 // index of the languages and asset paths each has; Intercom's native libraries (shards/intercom/native/build.sh's
 // output, 16 KB-aligned) go in as the app's. The GitHub builds install the same shards as signed packages instead.
-val builtInShards = listOf("photos", "intercom", "gestures", "nowplaying")
+val builtInShards = listOf("photos", "intercom", "gestures", "nowplaying", "mcp")
 coreSources.getByName("play").kotlin.srcDirs(builtInShards.map { rootProject.file("shards/$it/src/main/kotlin") })
 
 abstract class BuiltInShardFiles : DefaultTask() {
@@ -191,6 +191,9 @@ if (providers.gradleProperty("helloMockups").isPresent) {
 val frameMockups = fileTree(rootProject.file("frames")) { include("*/android/src/test/**/*.kt") }
 tasks.withType<Test>().configureEach {
     inputs.files(frameMockups).withPropertyName("frameMockups").withPathSensitivity(PathSensitivity.RELATIVE)
+    // A worker keeps what its test classes drew, and AudioHaloTest's bitmaps ran out of Gradle's 512 MB default when
+    // they came after enough others: one more test class anywhere in the module could tip it over.
+    maxHeapSize = "1g"
 }
 
 dependencies {
@@ -219,6 +222,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.80") // made-up certificates (NoHomeTest)
 
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")

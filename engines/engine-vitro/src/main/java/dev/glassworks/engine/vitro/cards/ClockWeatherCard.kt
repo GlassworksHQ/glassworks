@@ -179,12 +179,12 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         column = col
         model.title?.let { t ->
             // `h1.card-header { padding-bottom: 0 }`, then the content 8 px up with no top padding.
-            col.addView(cssBlockText(ctx.headerText(), 24f, text).apply {
+            col.addView(cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor(text)).apply {
                 tag = CARD_TITLE
                 this.text = t
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
                 exacts.setLines(this, 1.2f * textSize)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -599,7 +599,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             if (size != timeSize) {
                 timeSize = size
                 clockSize = size
-                timeView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+                timeView.pageTextSize(ctx, size)
                 lined(timeView, size, 1f, HEADER_INK)
             }
             // The rows' edges where Gecko rounds them: at their exact running sum (two ~22.6 px icon lines, 2 px gaps and

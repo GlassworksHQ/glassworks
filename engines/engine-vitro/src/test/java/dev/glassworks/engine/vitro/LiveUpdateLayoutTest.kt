@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardColumn
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -155,6 +157,45 @@ class LiveUpdateLayoutTest {
             local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
+    }
+
+    @Test
+    fun aLocalMeasureCanChangeBothHeightsBeforeALayoutOnlyPass() {
+        val column = CardColumn(activity, 0, 0)
+        val host = Host(activity)
+        var changed = false
+        val row = object : View(activity), ExactHeight {
+            override var exactHeightPx = 40.1f
+            override var mainHeightPx = 40
+
+            override fun onMeasure(w: Int, h: Int) {
+                if (changed) {
+                    exactHeightPx = 40.7f
+                    mainHeightPx = 39
+                }
+                setMeasuredDimension(100, 40)
+            }
+        }
+        host.addView(row, 100, 40)
+        column.addView(host, 100, 40)
+        val next = object : View(activity), ExactHeight { override val exactHeightPx = 10f }
+        val plain = View(activity)
+        column.addView(next, 100, 10)
+        column.addView(plain, 100, 10)
+        activity.setContentView(column)
+        idle()
+        assertEquals(40 to 50, next.top to plain.top)
+
+        host.relayout.run {
+            changed = true
+            row.requestLayout()
+        }
+        assertEquals(40, host.measuredHeight)
+        assertEquals(40.7f, row.exactHeightPx, 0f)
+        assertFalse(column.isLayoutRequested)
+        // A different left edge triggers onLayout without a new column measure.
+        column.layout(1, 0, 1 + column.width, column.height)
+        assertEquals(41 to 49, next.top to plain.top)
     }
 
     @Test

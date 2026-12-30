@@ -2,14 +2,16 @@
 auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
-auth|refresh_token|String|null
+auth|refresh_token|String|-
+auth|retired_web_context:|String|-
+auth|web_context:|String|null
 homes|homes|String|null
 homes|sign_ins|-|-
 homes|spaces_gone|String|null
+homes|web_context:|String|null
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
-kiosk|assist_look|String|null
 kiosk|auto_brightness|Boolean|true
 kiosk|base_backend|String|"auto"
 kiosk|base_layout|String|""
@@ -27,6 +29,7 @@ kiosk|camera_sensitivity|Int|5
 kiosk|camera_stream_password|String|null
 kiosk|camera_stream_user|String|null
 kiosk|camera_use|String|null
+kiosk|clock_seen_at|Long|0
 kiosk|corner_hint_armed|Boolean|false
 kiosk|corner_hint_checked|Boolean|false
 kiosk|corner_hint_done|Boolean|false
@@ -34,6 +37,7 @@ kiosk|custom_word|String|null
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
+kiosk|dim_brightness|Float|0.05
 kiosk|dock_seen|Boolean|false
 kiosk|ha_seen|Boolean|false
 kiosk|ha_url|String|""
@@ -49,6 +53,7 @@ kiosk|lan_setup_settings_until|Long|0
 kiosk|lan_setup_until|Long|0
 kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0
+kiosk|manual_brightness_migrated|Boolean|false
 kiosk|master_level|Float|-1.0
 kiosk|max_brightness|Float|1.0
 kiosk|mic_gain|Float|1.0
@@ -57,6 +62,8 @@ kiosk|min_brightness|Float|0.1
 kiosk|music_airplay|Boolean|false
 kiosk|music_card|Boolean|false
 kiosk|music_sendspin|Boolean|true
+kiosk|name_in_home|String|null
+kiosk|name_in_home_base|String|null
 kiosk|notifications_dnd|Boolean|false
 kiosk|notifications_enabled|Boolean|true
 kiosk|onvif_stream|Boolean|false
@@ -83,6 +90,7 @@ kiosk|screen_rotation|String|null
 kiosk|screensaver|String|""
 kiosk|screensaver_dashboard|String|""
 kiosk|screensaver_sec|Int|60
+kiosk|screensaver_stays_on_approach|Boolean|false
 kiosk|screensaver_view|String|""
 kiosk|screensaver_view_at|String|null
 kiosk|screensaver_view_clear|Boolean|true
@@ -125,6 +133,7 @@ kiosk|wake_sound|Boolean|true
 kiosk|wake_sound_url|String|null
 kiosk|wake_threshold|Float|0.5
 kiosk|wake_word|String|null
+kiosk|wake_word_2|String|null
 kiosk|wall_base_enabled|Boolean|true
 kiosk|wifi_seen|Boolean|false
 kiosk|zoom|Float|0.0
@@ -138,6 +147,12 @@ sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
 setup|dashboard_answered|Boolean|false
+setup|extras_answered|Boolean|false
+setup|extras_outcome|String|null
+setup|first_run|String|null
+setup|opening|String|null
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
+setup|welcome_glass_try|Boolean|false
+setup|welcomed|Boolean|false
 timers|anchor|String|null

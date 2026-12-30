@@ -112,6 +112,7 @@ class PrefsPinTest {
         val panes = PanePrefs(ctx)
         kiosk.setHaUrl("http://192.0.2.10:8123", "manual")
         kiosk.updateChannel = dev.glassworks.update.UpdateChannel.BETA // #605
+        panes.voice.setWakeWords("okay_nabu", "hey_jarvis") // both words in one edit (#5422)
         kiosk.screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT // #1420
         kiosk.saverViewAt = dev.glassworks.screen.SaverView.At.TOP
         kiosk.saverViewWidth = dev.glassworks.screen.SaverView.Width.LARGE
@@ -121,14 +122,22 @@ class PrefsPinTest {
         kiosk.wouldUse("http://192.0.2.66:8123") // another Home Assistant, before the panel offers it
         kiosk.auth = StoredAuth("http://192.0.2.10:8123", "http://192.0.2.20/", "pin-token")
         kiosk.auth
+        kiosk.heardNameInHome("Pin panel", "http://192.0.2.10:8123") // what Home Assistant calls the panel (#5463)
+        kiosk.nameInHome
         kiosk.carryOverRefreshToken("pin-token") // a switch's hand-over (#584): the same file and keys as the sign-in
         kiosk.auth = null
+        exerciseSignOut(ctx)
         kiosk.noiseKeyStore.save(ByteArray(32))
         kiosk.noiseKeyStore.save(null)
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
+        dev.glassworks.welcome.WelcomeSeen.run { seen(ctx); due(ctx) { false } } // #1878
+        dev.glassworks.welcome.GlassTry.failed(ctx)
+        // The end of setup across the restart it needs (#1878): the light the stack had, taken once.
+        dev.glassworks.setup.SetupPrefs(ctx).run { extrasOutcome = "[]"; markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }
+        kiosk.clockSeenAt = 1_700_000_000_000L // the clock when Home Assistant last answered, for the offline screen's time
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
         kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
         kiosk.turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
@@ -173,6 +182,19 @@ class PrefsPinTest {
         ss.putRecord(SsPairingRecord("pin-server", ByteArray(32), 1L), emptySet())
         ss.touchRecord("pin-server", 2L)
         ss.removeRecord("pin-server")
+    }
+
+    /**
+     * A deliberate sign-out gives the home another browser context (#4803). Once: the next one would name its key after this
+     * one's random id. The copy of the page's storage goes on a thread of its own, at any time, so it isn't recorded.
+     */
+    private fun exerciseSignOut(ctx: Context) {
+        val app = RuntimeEnvironment.getApplication()
+        KioskPrefs(object : ContextWrapper(ctx) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                (if (name == "ha_page_storage") app else ctx).getSharedPreferences(name, mode)
+        }).storeAuth(null, retire = true)
     }
 
     /** Prefs that live in a view or a driver rather than in a prefs class. */
@@ -286,10 +308,11 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.heardNameInHome", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
-            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
-            "KioskPrefs.checkCornerHint",
+            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening",
+            "KioskPrefs.checkCornerHint", "KioskPrefs.setClockSeenAt",
+            "VoicePrefs.setWakeWords",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",

@@ -19,7 +19,10 @@ import kotlin.math.abs
  * TextView alone rounds its own box up (22.4 + 14.4 px at 1.5x: 55 px, not 34 + 22). A line that isn't one box of its
  * line height (wrapped, or resized by card-mod) lays the column out as a [LinearLayout] does.
  */
-internal class CssLinesColumn(context: Context) : LinearLayout(context) {
+internal open class CssLinesColumn(context: Context) : TileLabelColumn(context) {
+    /** Remeasure the lines when a stack changes their origin without changing their width. */
+    class FromOrigin(context: Context) : CssLinesColumn(context), dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+
     private val lineHeights = HashMap<View, Float>()
 
     /** The gravity last set: [LinearLayout.getGravity] is API 24, and the legacy build runs on API 23. */
@@ -44,8 +47,7 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
     private fun height(v: View): Float? = lineHeights[v]?.let { px -> px * ((v as? TextView)?.lineCount?.coerceAtLeast(1) ?: 1) }
 
     /** Before the measure: a text above another is one line. */
-    private fun startLines() {
-        val origin = originPx?.invoke() ?: return
+    private fun startLines(origin: Float) {
         var top = 0f
         for (i in 0 until childCount) {
             val c = getChildAt(i)
@@ -71,8 +73,15 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        startLines()
+        val before = originPx?.invoke()
+        if (before != null) startLines(before)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Wrapping can change the centered block's top. Its width and breaks stay the same.
+        val after = originPx?.invoke()
+        if (after != null && after != before) {
+            startLines(after)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val ls = lines() ?: return
         setMeasuredDimension(measuredWidth, paddingTop + paddingBottom + Math.round(ls.sumOf { it.second.toDouble() }).toInt())

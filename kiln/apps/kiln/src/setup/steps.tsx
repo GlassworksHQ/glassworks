@@ -2,6 +2,7 @@
 // Assistant. Kiln's wizard shows them over USB, the panel's own page over the LAN or the panel's setup
 // hotspot (#34, issue 197); `steps` is the wizard's Session or the page's controller.
 import { DEFAULT_PANEL } from '@glassworks/frames/words';
+import { validHaUrl } from '@glassworks/setup-channel';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { useEffect, useState } from 'react';
@@ -12,6 +13,8 @@ import { copy } from '../components/copy';
 import { Foot } from '../components/Nav';
 import { Note, Progress, rowsAt } from '../components/Kit';
 import { cap, useText } from '../i18n/I18n';
+import { madeFrom } from '../i18n/made';
+import { rich } from '../i18n/rich';
 import { useSetupT } from '../i18n/setup';
 
 /** A step's props: a button's work is running (`busy`), what runs it, and the step's state. */
@@ -148,7 +151,12 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   const suggested = setup.ha.url || setup.ha.discovered || 'http://homeassistant.local:8123';
   // kept in the session as it is typed, so another set-up step and back doesn't lose it
   const [typed, setTyped] = useState<string | undefined>(() => steps.haAddress);
+  const uses = setup.ha.url || setup.ha.discovered;
+  const host = uses && validHaUrl(uses) ? new URL(uses).host : undefined;
   const url = typed ?? suggested; // follows what the panel finds until the person types
+  const edit = (value: string) => { setTyped(value); steps.haAddress = value; };
+  const message = setup.error ? madeFrom(setup.error) : undefined;
+  const address = message?.key === 'ha.error.serverAddress' ? message.args?.address : undefined;
   const dashboards = setup.ha.dashboards;
   const showDashboard = setup.ha.signedIn && !!dashboards && dashboards.length > 1;
   const currentDashboard = setup.ha.dashboard ?? dashboards?.[0] ?? 'Default';
@@ -158,9 +166,10 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{setup.ha.signedIn ? t('ha.signedIn.title') : t('ha.title')}</h2>
-      <p className="lede">{setup.ha.discovered ? t('ha.found', { host: new URL(setup.ha.discovered).host }) : t('ha.notFound')}</p>
-      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => { setTyped(e.target.value); steps.haAddress = e.target.value; }} inputMode="url" autoComplete="off" /></label>
-      {setup.ha.signedIn && <p className="status ok">{cap(t('ha.signedIn.body', { the }))}</p>}
+      {setup.ha.signedIn
+        ? host && <p className="lede">{t('ha.signedIn.lede', { host })}</p>
+        : <p className="lede">{setup.ha.discovered ? t('ha.found', { host: new URL(setup.ha.discovered).host }) : t('ha.notFound')}</p>}
+      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => { edit(e.target.value); }} inputMode="url" autoComplete="off" /></label>
       {showDashboard && (
         <label className="field">
           <span>{t('ha.dashboard')}</span>
@@ -170,8 +179,10 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
           <span className="small">{t('ha.dashboard.hint')}</span>
         </label>
       )}
-      {setup.note && !setup.ha.signedIn && <p className="status" role="status">{tx(setup.note)}</p>}
-      {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
+      {setup.note && !setup.error && <p className="status" role="status">{tx(setup.note)}</p>}
+      {setup.error && <p className="status err" role="alert">{typeof address === 'string'
+        ? <span>{rich(t, 'ha.error.serverAddress', { address: <button type="button" className="link" onClick={() => { edit(address); }}>{address}</button> })}</span>
+        : tx(setup.error)}</p>}
       {/* One way on: Sign in until the panel is signed in, Continue after. */}
       {setup.ha.signedIn ? (
         <Foot>

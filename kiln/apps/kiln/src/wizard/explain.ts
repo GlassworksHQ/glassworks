@@ -1,7 +1,9 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
-// the one most likely fix. Matched on the engine's messages, first match wins.
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+// the one most likely fix. Prefer the failed check to a guess based on an error's wording.
+import { BackupRefused, BootMismatchError, BootUnreadableError, PendingReset, StorageNotErased, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
+import { KeyBlocked } from '../device/usbKey';
+import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
 
 interface Rule {
@@ -47,11 +49,19 @@ export function usbRefusalText(r: UsbRefusal, the: string, shown = false): strin
 
 // built when asked for, so each text is made (made.ts) when a screen may show it
 const rules = (): Rule[] => [
+  { test: (e) => e instanceof KeyBlocked, title: t('explain.keyBlocked.title'), fix: t('explain.keyBlocked.fix') },
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
-  // undo's checkRestorable, before any write; the reason is in `raw`, under More help. First, because
-  // its words ("install") match the disconnect rule's /stall/.
+  // undo's erase of the app storage: nothing is restored yet, and another run starts over with it
+  { test: (e) => e instanceof StorageNotErased && e.started, title: t('explain.storage.title'), fix: t('explain.storage.fix') },
+  { test: (e) => e instanceof StorageNotErased && e.why === 'copy', title: t('explain.storageCopy.title'), fix: t('explain.storageCopy.fix') },
+  { test: (e) => e instanceof StorageNotErased && e.why === 'flush', title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fixFlush') },
+  { test: (e) => e instanceof StorageNotErased, title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fix') },
+  // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help.
+  // First, because its words ("install") match the disconnect rule's /stall/.
+  { test: (e) => e instanceof BootMismatchError, title: t('explain.bootMismatch.title'), fix: t('explain.bootMismatch.fix') },
+  { test: (e) => e instanceof BootUnreadableError, title: t('explain.bootUnreadable.title'), fix: t('explain.bootUnreadable.fix') },
   { test: (e) => e instanceof BackupRefused, title: t('explain.backupRefused.title'), fix: t('explain.backupRefused.fix') },
   // the browser listed the panel but couldn't open it, or something else holds it: before the disconnect rule, which
   // a NetworkError would otherwise match
@@ -87,48 +97,133 @@ const cleanTips = (): [string, string][] => [
 
 /**
  * What this attempt wrote before it stopped: `verified`, a write was flashed and read back; `maybe`, a
- * write started and didn't finish; `none`. `installed`: the new software was already in place (the
+ * write started and didn't finish; `putBack`, what it wrote was put back and read back, so it left the panel
+ * as it was (WizardState.putBack); `none`. `installed`: the new software was already in place (the
  * setup step), so nothing more could break. `earlier`: an earlier step may have changed the panel
  * (WizardState.changed), so `none` isn't "nothing was written".
  */
-export type Written = 'none' | 'maybe' | 'verified';
+export type Written = 'none' | 'maybe' | 'verified' | 'putBack' | 'kept';
+
+export type FailureStop = InstallStop | { check?: undefined; loader: NonNullable<InstallStop['loader']> };
 
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
-export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1): Failure {
+export function explain(
+  e: unknown,
+  at: number,
+  written: Written,
+  installed = false,
+  earlier?: Changed,
+  pickAt = 1,
+  stop?: FailureStop,
+): Failure {
   const raw = e instanceof Error ? e.message : String(e);
-  // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
-  const rule = installed && named('NotFoundError')(e)
-    ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
-    : rules().find((r) => r.test(e, raw));
+  if (stop?.loader === 'unconfirmed') written = 'maybe';
   const known = earlier === 'written' || earlier === 'apps';
-  const before = written === 'none' && !installed && known;
-  const unsure = written === 'none' && !installed && earlier === 'unknown';
-  const changed = !installed && (written !== 'none' || known);
-  const said = e instanceof WipeRefused ? t('explain.said.wipeRefused')
+  const none = written === 'none' || written === 'putBack' || written === 'kept';
+  const before = none && !installed && known;
+  const unsure = none && !installed && earlier === 'unknown';
+  const changed = !installed && (!none || known);
+  if (e instanceof PendingReset) {
+    const own = e.kind === 'own-wipe';
+    const first = e.kind === 'clear-first';
+    const ask = e.kind === 'ask-first';
+    const title = own ? t('explain.pendingReset.own.title') : first ? t('explain.pendingReset.first.title') : ask ? t('explain.pendingReset.ask.title') : t('explain.pendingReset.other.title');
+    // what this try wrote is nothing: Kiln looks for a waiting request first. An earlier step may have changed something.
+    const so = !known && !unsure ? t('explain.said.unchanged') : unsure ? t('explain.said.unsure')
+      : earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.earlierApps');
+    const waiting = first || ask ? t('explain.pendingReset.first.said') : own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
+    // `first.said` says itself that this try changed nothing: before it only what an earlier step did
+    const said = (first || ask) && !known && !unsure ? waiting : t('explain.pendingReset.said', { so, waiting }, ['so', 'waiting']);
+    const fix = own ? t('explain.pendingReset.own.fix') : first ? t('explain.pendingReset.first.fix') : ask ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
+    const tips: [string, string][] = own
+      ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
+      : first || ask ? []
+      : [[t('explain.tips.pendingReset.other.title'), t('explain.tips.pendingReset.other.body')]];
+    return {
+      title,
+      body: t('explain.body', { said, fix }, ['said', 'fix']),
+      happened: said,
+      fix,
+      wrote: changed,
+      tips,
+      raw,
+      at,
+      pendingReset: { kind: e.kind, command: e.command },
+    };
+  }
+  const interrupted = (e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.interrupted;
+  const loaderKept = stop?.loader === 'kept'
+    || written === 'kept'
+    || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept);
+  const recoveryOpen = !loaderKept && (
+    (e instanceof BootMismatchError && (e.interrupted || e.corrupt))
+    || e instanceof BootUnreadableError
+  );
+  const installStop = stop?.check ? stop : undefined;
+  const unconfirmedLoader = stop?.loader === 'unconfirmed';
+  const diagnosis = diagnose(e, installStop);
+  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed) && !(e instanceof StorageNotErased)
+    ? diagnosisAdvice(diagnosis) : undefined;
+  // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
+  const bootCheckStop: Failure['bootCheckStop'] = e instanceof BootMismatchError
+    ? { kind: 'mismatch', installedSha256: e.installedSha256, summary: e.summary, diffs: e.diffs, ...(interrupted ? { interrupted: true } : {}), ...(loaderKept ? { loaderKept: true } : {}) }
+    : e instanceof BootUnreadableError
+      ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}), ...(interrupted ? { interrupted: true } : {}), ...(loaderKept ? { loaderKept: true } : {}) }
+      : undefined;
+  const rule = unconfirmedLoader
+    ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
+    : installed && named('NotFoundError')(e)
+      ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
+      : precise ?? rules().find((r) => r.test(e, raw));
+  const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
+    : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
+    : changed ? t('explain.title.writing') : t('explain.title.other');
+  const said = stop?.loader === 'unconfirmed' ? t('diagnosis.unconfirmed')
+    : stop?.loader === 'kept' ? t('explain.said.installLoaderKept')
+    : loaderKept ? t('explain.said.loaderKept')
+    : recoveryOpen ? t('explain.said.recoveryOpen')
+    : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
+    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : t('explain.said.storageRefused'))
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
     : before ? (earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.earlierApps'))
     : unsure ? t('explain.said.unsure')
+    : written === 'putBack' && stop?.loader === 'restored' ? t('diagnosis.restored')
+    : written === 'putBack' ? t('explain.said.putBack')
     : t('explain.said.nothing');
-  // a refused backup: the way on is another backup or undo by hand, not this one again.
+  // a refused backup or boot comparison stop: the way on is another backup (or bound override), not this one blindly.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
-  const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed
-    ? rule!.fix
-    : before && named('NotFoundError')(e) && at === pickAt
-    ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])
-    : changed
-      ? t('explain.fix.undo')
-      : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+  const ruleFix = rule?.fix ?? '';
+  const keptNeedsReconnect = Boolean(
+    loaderKept && (stop?.loader === 'kept' || (!bootCheckStop && !(e instanceof BackupRefused) && !(e instanceof WipeRefused))),
+  );
+  const fix = bootCheckStop?.interrupted
+    ? t('explain.bootInterrupted.fix')
+    : keptNeedsReconnect
+      ? t('explain.fix.loaderKeptReconnect')
+      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased
+        ? ruleFix
+        : before && named('NotFoundError')(e) && at === pickAt
+          ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
+          : changed
+            ? t('explain.fix.undo')
+            : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+  const connectHelp = !precise && !unconfirmedLoader && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
-    title: rule?.title ?? (changed ? t('explain.title.writing') : t('explain.title.other')),
+    ...(diagnosis && { diagnosis }),
+    title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : rule?.title ?? fallbackTitle,
     body: t('explain.body', { said, fix }, ['said', 'fix']),
     happened: said,
     fix,
     wrote: changed,
-    tips: changed ? writtenTips() : cleanTips(),
+    tips: changed ? writtenTips() : precise && diagnosis?.check !== 'bootMismatch' ? [] : cleanTips(),
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
+    ...(connectHelp ? { connectHelp: true } : {}),
+    ...(loaderKept ? { loaderKept: true } : {}),
+    ...(recoveryOpen ? { recoveryOpen: true } : {}),
+    ...(bootCheckStop ? { bootCheckStop } : {}),
   };
 }

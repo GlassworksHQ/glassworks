@@ -67,7 +67,7 @@ internal object HomesMove {
         if (homes != null) {
             if (!homes.signInsReadable) return false
             val home = homes.current
-            val auth = home?.let { homes.signIn(it.id) }
+            val auth = home?.let { homes.signInAt(it, homes.reach(it)) } // a panel has the one address
             if (!homes.lend(home?.id)) return false
             val e = prefs.settingsFile.edit()
             fun put(key: String, value: String?) { if (value.isNullOrEmpty()) e.remove(key) else e.putString(key, value) }
@@ -78,6 +78,7 @@ internal object HomesMove {
             put(HA_URL_ID, home?.address?.id)
             e.putBoolean(HA_URL_CHOSEN, home?.address?.chosen == true)
             put(DASHBOARDS, home?.dashboards)
+            put(KioskPrefs.KEY_NAME_IN_HOME, null)
             put(KioskPrefs.KEY_HA_COLORS, home?.colors)
             put(KioskPrefs.KEY_HA_DARK, home?.dark?.let(KioskPrefs::darkText))
             if (!e.commit()) return false
@@ -96,7 +97,13 @@ internal object HomesMove {
         val same = auth?.let { homes.withSignIn(it.refreshToken) }
             ?: lent?.takeIf { OAuth.origin(it.base.orEmpty()) == OAuth.origin(now.base.orEmpty()) }
         val home = same ?: homes.add(now.address?.url.orEmpty(), now.address?.source.orEmpty(), signIn = auth) ?: return false
-        val changed = homes.change(home.id) { it.copy(dashboard = now.dashboard, addresses = now.addresses, colors = now.colors, dark = now.dark, dashboards = now.dashboards) }
+        val changed = homes.change(home.id) { previous ->
+            val address = now.address?.let { a ->
+                val kept = previous.address?.takeIf { it.url == a.url }
+                if (kept == null) a else a.copy(checked = kept.checked, plain = kept.plain)
+            }
+            previous.copy(dashboard = now.dashboard, address = address, colors = now.colors, dark = now.dark, dashboards = now.dashboards)
+        }
         // Signed in anew as a panel: the sign-in the home had is over at Home Assistant. With none, the home keeps its own: a
         // sign-out has ended it already ([signedOutAsPanel]), and a refusal may have been another house's Home Assistant's.
         if (!changed || !homes.signInsReadable) return false
@@ -106,12 +113,13 @@ internal object HomesMove {
 
     /**
      * Someone signed out of [auth] as a wall panel. The home the panel was given ([toPanel]) is signed out too, whether or not
-     * Home Assistant could be told. False when that couldn't be saved. An app that was never Pocket has none.
+     * Home Assistant could be told: it's the same sign-in, which the panel may have had for the home's other address, or a new
+     * one at the same Home Assistant. False when that couldn't be saved. An app that was never Pocket has none.
      */
     fun signedOutAsPanel(prefs: KioskPrefs, auth: StoredAuth): Boolean = synchronized(Homes.lock) {
         val homes = prefs.homesFile
         val lent = homes.takeIf { it.started }?.lent ?: return true
-        if (homes.signInsReadable && homes.signIn(lent.id)?.isFor(auth.haBase) != true) return true
+        if (homes.signInsReadable && homes.signIn(lent.id)?.let { it.refreshToken == auth.refreshToken || it.isFor(auth.haBase) } != true) return true
         runCatching { homes.keepSignIn(lent.id, null) }.isSuccess
     }
 
@@ -125,7 +133,10 @@ internal object HomesMove {
         if (address == null && dashboard.let { it == null || it.equals(KioskPrefs.AUTO, ignoreCase = true) } && auth == null) return null to null
         val home = Home(
             UUID.randomUUID().toString(), dashboard = dashboard ?: KioskPrefs.AUTO,
-            addresses = listOfNotNull((address ?: auth?.haBase?.takeIf { dashboard == null })?.let { HomeAddress(it, text(HA_URL_SOURCE, "").orEmpty(), text(HA_URL_ID).takeIf { address != null }, address != null && sp.getBoolean(HA_URL_CHOSEN, false)) }),
+            address = (address ?: auth?.haBase?.takeIf { dashboard == null })?.let {
+                HomeAddress(it, text(HA_URL_SOURCE, "").orEmpty(), text(HA_URL_ID).takeIf { address != null },
+                    address != null && sp.getBoolean(HA_URL_CHOSEN, false))
+            },
             vitro = sp.getBoolean(KioskPrefs.KEY_POCKET_VITRO_ENABLED, true).takeIf { sp.contains(KioskPrefs.KEY_POCKET_VITRO_ENABLED) },
             colors = text(KioskPrefs.KEY_HA_COLORS), dark = KioskPrefs.darkOf(text(KioskPrefs.KEY_HA_DARK)), dashboards = text(DASHBOARDS, "").orEmpty(),
             space = "", used = auth != null,

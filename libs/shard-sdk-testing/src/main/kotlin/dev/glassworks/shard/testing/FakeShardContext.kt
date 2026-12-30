@@ -89,6 +89,9 @@ public class FakeShardContext(
     /** The status lines the shard showed on the Shards page. */
     override val status: FakeShardStatus = FakeShardStatus()
 
+    /** Structured diagnostics the shard published ([dev.glassworks.shard.ShardDiagnostics]). */
+    override val diagnostics: FakeShardDiagnostics = FakeShardDiagnostics()
+
     /** The peer values other panels publish, by default none ([FakePeerDirectory.values]). */
     override val peers: FakePeerDirectory = FakePeerDirectory("$id-peer/")
 

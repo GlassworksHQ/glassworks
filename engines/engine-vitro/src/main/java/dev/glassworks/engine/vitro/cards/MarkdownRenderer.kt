@@ -43,6 +43,10 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -92,12 +96,6 @@ class LetterSpacingSpan(val em: Float?, val px: Float?) : MetricAffectingSpan() 
 class MdSizeSpan(val px: Float) : AbsoluteSizeSpan(px.roundToInt().coerceAtLeast(1), false) {
     override fun updateDrawState(ds: TextPaint) { ds.textSize = px }
     override fun updateMeasureState(ds: TextPaint) { ds.textSize = px }
-}
-
-/** A typeface for a run of text (weight, italic, monospace) where a StyleSpan could only fake bold. */
-class MdTypefaceSpan(val face: Typeface) : MetricAffectingSpan() {
-    override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
-    override fun updateMeasureState(textPaint: TextPaint) { textPaint.typeface = face }
 }
 
 /** A tiny [Drawable] that draws one 24x24 [MdiIcons] path scaled to its bounds. */
@@ -170,171 +168,6 @@ class MdIconSpan(
             val text = view.text as? Spanned ?: return
             for (icon in text.getSpans(0, text.length, MdIconSpan::class.java)) IconSets.await(view, icon.iconName)
         }
-    }
-}
-
-/** The picture of one Markdown `<img>`: a vector [svg] (data URI) or a loaded [bitmap], drawn stretched to its box. */
-class MdPicture(val svg: MdSvg?) {
-    var bitmap: Bitmap? = null
-
-    /** The image's own size in pixels when [bitmap] was decoded smaller (an embedded picture past the budget). */
-    var intrinsicWidth = 0
-    var intrinsicHeight = 0
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val rect = RectF()
-    private val matrix = Matrix()
-    private var bitmapShader: BitmapShader? = null
-    private var shaderBitmap: Bitmap? = null
-
-    val ready: Boolean get() = svg != null || bitmap != null
-
-    /** Draws into ([x], [y], [w], [h]) with corner [radius], like CSS `object-fit: fill`. */
-    fun draw(canvas: Canvas, context: Context, x: Float, y: Float, w: Float, h: Float, radius: Float) {
-        if (svg != null) {
-            canvas.save()
-            canvas.translate(x, y)
-            svg.draw(canvas, w, h, context)
-            canvas.restore()
-            return
-        }
-        val bmp = bitmap ?: return
-        rect.set(x, y, x + w, y + h)
-        // One shader per bitmap; each draw only moves it.
-        val shader = bitmapShader?.takeIf { shaderBitmap === bmp }
-            ?: BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { bitmapShader = it; shaderBitmap = bmp }
-        matrix.reset()
-        matrix.setScale(w / bmp.width, h / bmp.height)
-        matrix.postTranslate(x, y)
-        shader.setLocalMatrix(matrix)
-        paint.shader = shader
-        if (radius > 0f) canvas.drawRoundRect(rect, radius, radius, paint) else canvas.drawRect(rect, paint)
-    }
-}
-
-/**
- * An inline `<img>` [w]x[h] px, drawn once loaded (rounded by [radiusPx]). Baseline-aligned like the browser,
- * or at the line top for `vertical-align: top`.
- */
-class MdImageSpan(
-    val src: String,
-    var w: Int,
-    var h: Int,
-    private val radiusPx: Float,
-    val alignTop: Boolean,
-    val picture: MdPicture,
-    private val context: Context,
-) : ReplacementSpan() {
-    /**
-     * An `<img>` with no width or height: 0 x 0 until its picture loads, then its natural size (one CSS px per image
-     * pixel), at most [maxWidthPx] wide (`max-width: 100%`) with the height kept in proportion, as the browser lays
-     * it out. [run] is its line box, which grows with it.
-     */
-    var natural: Boolean = false
-    var run: CssLineBoxSpan.Run? = null
-
-    /** `visibility: hidden`: its room, nothing drawn. */
-    var hidden: Boolean = false
-
-    /** The combined `opacity` of the image and the inline elements around it: its picture drawn at that alpha. */
-    var opacity: Float = 1f
-
-    /** A natural image with one CSS dimension set (`<img width="100">`): the other follows the picture's shape. */
-    var fixedWidthCss: Float? = null
-    var fixedHeightCss: Float? = null
-
-    /** Takes the loaded picture's natural size; true when it changed (the text needs laying out again). */
-    fun applyNaturalSize(dp: Float, maxWidthPx: Int): Boolean {
-        val bmp = picture.bitmap ?: return false
-        val iw = picture.intrinsicWidth.takeIf { it > 0 } ?: bmp.width
-        val ih = picture.intrinsicHeight.takeIf { it > 0 } ?: bmp.height
-        val fw = fixedWidthCss
-        val fh = fixedHeightCss
-        var nw: Int
-        var nh: Int
-        when {
-            fw != null -> {
-                nw = (fw * dp).roundToInt().coerceAtLeast(1)
-                nh = (nw.toLong() * ih / iw.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-            }
-            fh != null -> {
-                nh = (fh * dp).roundToInt().coerceAtLeast(1)
-                nw = (nh.toLong() * iw / ih.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-            }
-            else -> {
-                nw = (iw * dp).roundToInt().coerceAtLeast(1)
-                nh = (ih * dp).roundToInt().coerceAtLeast(1)
-            }
-        }
-        if (maxWidthPx in 1 until nw) {
-            nh = (nh.toLong() * maxWidthPx / nw).toInt().coerceAtLeast(1)
-            nw = maxWidthPx
-        }
-        if (nw == w && nh == h) return false
-        w = nw
-        h = nh
-        run?.let { r -> if (alignTop) r.topAligned = nh.toFloat() else r.above = nh.toFloat() }
-        return true
-    }
-
-    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
-        if (fm != null && !alignTop) {
-            fm.ascent = minOf(fm.ascent, -h)
-            fm.top = minOf(fm.top, -h)
-        }
-        return w
-    }
-
-    override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (hidden) return
-        val t = if (alignTop) top.toFloat() else (y - h).toFloat()
-        if (opacity < 1f) {
-            val saved = canvas.saveLayerAlpha(x, t, x + w, t + h, (opacity.coerceIn(0f, 1f) * 255f).roundToInt())
-            picture.draw(canvas, context, x, t, w.toFloat(), h.toFloat(), radiusPx)
-            canvas.restoreToCount(saved)
-        } else {
-            picture.draw(canvas, context, x, t, w.toFloat(), h.toFloat(), radiusPx)
-        }
-    }
-}
-
-/** A block-level `<img>` (`display: block`): CSS width (px or %) and height, aspect from the picture otherwise. */
-class MdImageView(
-    context: Context,
-    private val picture: MdPicture,
-    private val cssWidth: CssLen?,
-    private val cssHeight: Float?,
-    private val radiusPx: Float,
-    private val dp: Float,
-) : View(context), MdExactHeight {
-    init { tag = MarkdownRenderer.IMAGE_TAG }
-
-    /** Its height at the last measure, unrounded: the CSS height, or the width over the picture's ratio. */
-    override var exactHeightPx = 0f
-        private set
-
-    private fun ratio(): Float? = picture.svg?.let { s ->
-        if (s.intrinsicWidth != null && s.intrinsicHeight != null && s.intrinsicHeight > 0f) s.intrinsicWidth / s.intrinsicHeight else s.ratio
-    } ?: picture.bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val mode = MeasureSpec.getMode(widthMeasureSpec)
-        val avail = MeasureSpec.getSize(widthMeasureSpec)
-        val r = ratio()
-        val hPx = cssHeight?.let { (it * dp).roundToInt() }
-        var w = cssWidth?.let { l -> if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() }
-            ?: if (hPx != null && r != null) (hPx * r).roundToInt() else null
-            ?: picture.svg?.intrinsicWidth?.let { (it * dp).roundToInt() }
-            // The image's own width (an embedded picture past the budget is drawn from a smaller bitmap).
-            ?: picture.bitmap?.let { ((picture.intrinsicWidth.takeIf { w -> w > 0 } ?: it.width) * dp).roundToInt() }
-            ?: (300 * dp).roundToInt()
-        if (mode != MeasureSpec.UNSPECIFIED) w = minOf(w, avail)
-        val h = hPx ?: if (r != null && r > 0f) (w / r).roundToInt() else (150 * dp).roundToInt()
-        exactHeightPx = cssHeight?.let { it * dp } ?: if (r != null && r > 0f) w / r else h.toFloat()
-        setMeasuredDimension(w, h)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        picture.draw(canvas, context, 0f, 0f, width.toFloat(), height.toFloat(), radiusPx)
     }
 }
 
@@ -872,8 +705,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             lineHeightFactor = (vars["ha-line-height-normal"] ?: "1.6").trim().toFloatOrNull() ?: 1.6f
             lineHeight = lineHeightFactor * fontSize
         }
-        color = ctx.theme.primaryTextColor
-        custom = emptyMap()
+        color = ctx.primaryInk
+        // Clock and Markdown inherit custom properties through the cards around them, before their own sheets.
+        custom = ctx.markdownVars()
     }
 
     /**
@@ -882,7 +716,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      * text views of the changed runs get their new text in place ([updateInPlace]); anything else is built again.
      */
     fun render(markdown: String, into: LinearLayout, parentStyle: MdStyle = defaultRootStyle(), sheet: MdSheet = MdSheet.EMPTY, breaks: Boolean = true) {
-        val root = MdHtml.fromMarkdown(markdown, breaks)
+        val root = MdHtml.fromMarkdown(markdown, breaks).also(MarkdownAlerts::convert)
         val rtl = rtl(into)
         MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars, rtl)
         val prev = last
@@ -893,6 +727,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             prev.parentStyle = parentStyle
             return
         }
+        clearPictures()
         into.removeAllViews()
         into.orientation = LinearLayout.VERTICAL
         into.clipChildren = false
@@ -918,6 +753,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
     private var last: Rendered? = null
     private var recording: MutableList<RunRecord>? = null
+    private val sizedPictures = ArrayList<SizedPicture>()
+
+    internal fun clearPictures() {
+        sizedPictures.forEach { it.clear() }
+        sizedPictures.clear()
+    }
 
     /**
      * Puts the new text of [root] into the views of [prev] when [root] differs from the last render only in the
@@ -1027,6 +868,19 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val s = node.style!!
         val m = s.margin
         return when {
+            node.tag == "ha-alert" -> {
+                val title = node.attrs["title"].orEmpty()
+                val body = MdColumn(ctx.context)
+                if (title.isNotEmpty()) {
+                    val label = MdCascade.alertTitle(s, title)
+                    inlineView(listOf(label), label.style!!)?.let { body.addView(it) }
+                    body.setPadding(0, ctx.px(2f), 0, 0)
+                }
+                fill(body, node)
+                val alert = HaAlert(ctx, node.attrs["alert-type"] ?: "info")
+                alert.bindSlot(body, title.isNotEmpty(), s.forceLtr)
+                Built(alert.apply { alpha = if (s.hidden) 0f else s.opacity }, m[0], m[2], m[3], m[1])
+            }
             s.display == "table" -> table(node)?.let { Built(it, m[0], m[2], m[3], m[1], shrinks = s.width == null) }
             node.tag == "img" -> blockImage(node)?.let {
                 val full = s.width?.let { w -> w.percentage != null && w.percentage >= 100f && w.value >= 0f } ?: false
@@ -1106,22 +960,23 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val ordered = parent?.tag == "ol"
         val marker = if (s.listStyleNone || !ordered) null else "${parent!!.children.filter { it.tag == "li" }.indexOf(node) + 1}."
         val frame = MdListFrame(content)
+        val rtl = !s.forceLtr && rtl(frame)
         if (!s.listStyleNone && !ordered) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
-            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl(frame))
-            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT, rtl = rtl(frame))
+            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl)
+            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT, rtl = rtl)
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
             val tv = textView(s, selfClips = false, cuts = false)
             val text = SpannableStringBuilder(marker)
-            tv.markdownParagraphs(text, emptyList(), "end", rtl(tv))
+            tv.markdownParagraphs(text, emptyList(), "end", rtl)
             text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt(), rtl = rtl(frame))
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, rtl = rtl)
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1137,7 +992,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     }
 
     /** A `<table>`: rows from its sections (or itself), each cell a block box. */
-    private fun table(node: MdNode): View {
+    internal fun table(node: MdNode): View {
         val s = node.style!!
         val trs = ArrayList<MdNode>()
         for (c in node.children) {
@@ -1172,7 +1027,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             }
         }.filter { it.isNotEmpty() }
         // A table whose cells are all hidden still has its own height, margins and background.
-        return MdTableView(ctx.context, s, rows, dp).apply { ownRtl = this@MarkdownRenderer.ownRtl; if (s.opacity < 1f) alpha = s.opacity }
+        return MdTableView(ctx.context, s, rows, dp).apply { ownRtl = if (s.forceLtr) false else this@MarkdownRenderer.ownRtl; if (s.opacity < 1f) alpha = s.opacity }
     }
 
     /**
@@ -1188,10 +1043,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     }
 
     /**
-     * Fetches [picture] once [owner] is on screen (a hidden card loads none, as on HA's page). An embedded raster
-     * fetches nothing: it is decoded off the main thread at once.
+     * Fetches [picture] at the size [box] draws it once [owner] is on screen (a hidden card loads none, as on HA's
+     * page). An embedded raster fetches nothing: it is decoded off the main thread at once.
      */
-    private fun load(src: String, picture: MdPicture, owner: View, done: () -> Unit) {
+    private fun load(src: String, picture: MdPicture, owner: View, box: () -> PictureBox?, done: () -> Unit) {
         if (isEmbeddedRaster(src)) {
             ctx.decodeEmbedded(src) { decoded ->
                 if (decoded != null) {
@@ -1203,8 +1058,17 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             }
             return
         }
-        ctx.loadImage(src, owner) { bmp -> if (bmp != null) { picture.bitmap = bmp; done() } }
+        val sized = SizedPicture(ctx, owner, box = box)
+        sizedPictures += sized
+        sized.load(src) { bmp ->
+            if (bmp != null && !bmp.isRecycled) {
+                picture.take(bmp)
+                done()
+            }
+        }
     }
+
+    private fun mostPx(): Int = maxOf(ctx.context.resources.displayWidthPx, ctx.context.resources.displayHeightPx)
 
     private fun isEmbeddedRaster(src: String): Boolean =
         src.startsWith("data:image/", ignoreCase = true) && src.substringBefore(',').endsWith(";base64", ignoreCase = true)
@@ -1215,7 +1079,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val src = node.attrs["src"]?.takeIf { it.isNotBlank() } ?: return null
         val picture = picture(src) ?: return null
         val view = MdImageView(ctx.context, picture, s.width, s.height?.takeIf { !it.relative }?.value, s.borderRadius * dp, dp)
-        if (!picture.ready) load(src, picture, view) { view.requestLayout(); view.invalidate() }
+        if (!picture.ready) load(src, picture, view, { view.pictureBox(mostPx()) }) { view.requestLayout(); view.invalidate() }
         if (s.opacity < 1f) view.alpha = s.opacity
         // Its room, nothing drawn; still shown as far as loading goes, so the picture (and its size) arrives.
         if (s.hidden) view.alpha = 0f
@@ -1231,7 +1095,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         else -> MdWrapText(ctx.context)
     }.apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
-        cssTypeface = typefaceFor(s)
+        pageFont(ctx, s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily)
         setTextColor(s.color)
         includeFontPadding = false
         setLineSpacing(0f, 1f)
@@ -1260,7 +1124,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
-        tv.markdownParagraphs(sb, runs, block.textAlign, rtl(tv))
+        tv.markdownParagraphs(sb, runs, block.textAlign, !block.forceLtr && rtl(tv))
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
@@ -1270,17 +1134,22 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         tv.text = sb
         MdIconSpan.await(tv)
         MdCheckboxSpan.describe(sb)?.let { tv.contentDescription = it }
-        images.forEach { span ->
-            if (!span.picture.ready) load(span.src, span.picture, tv) {
-                if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
-                    // The line grows to the picture: lay the text out again with the same spans.
-                    tv.text = tv.text
-                } else {
-                    tv.invalidate()
-                }
-            }
+        attachImages(tv, images)
+        // On every inline text view: an in-place update can give one its first link later (it only swaps the text).
+        tv.setOnTouchListener(MdLinkSpan.Touch())
+        return tv
+    }
+
+    internal fun attachImages(tv: TextView, images: List<MdImageSpan>) {
+        if (images.isEmpty()) return
+        tv.tag = IMAGE_TAG
+        // Read the same words, checkbox states and picture labels in a card, a table cell or a to-do row.
+        val spoken = SpannableStringBuilder(tv.text)
+        for (image in images.asReversed()) {
+            val at = spoken.getSpanStart(image)
+            if (at >= 0) spoken.replace(at, spoken.getSpanEnd(image), if (image.hidden) "" else image.alt)
         }
-        if (images.isNotEmpty()) tv.tag = IMAGE_TAG
+        tv.contentDescription = MdCheckboxSpan.describe(spoken) ?: spoken.toString()
         if (images.any { it.natural }) {
             // A natural-size picture follows the text's width: capped when the text gets narrower (or first gets a
             // width after the picture decoded), and back to its own size when there's room again.
@@ -1292,9 +1161,16 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 if (changed) tv.post(tv.guardedRunnable("update") { tv.text = tv.text })
             }
         }
-        // On every inline text view: an in-place update can give one its first link later (it only swaps the text).
-        tv.setOnTouchListener(MdLinkSpan.Touch())
-        return tv
+        images.forEach { span ->
+            if (!span.picture.ready) load(span.src, span.picture, tv, { span.pictureBox(tv, dp, mostPx()) }) {
+                if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
+                    // The line grows to the picture: lay the text out again with the same spans.
+                    tv.text = tv.text
+                } else {
+                    tv.invalidate()
+                }
+            }
+        }
     }
 
     private class InlineState(view: TextView) {
@@ -1303,6 +1179,41 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
         /** Text ranges of `visibility: hidden` content: painted invisible, so a link there takes no taps either. */
         val hidden = ArrayList<IntRange>()
+    }
+
+    /** The same inline object and growing line box for a Markdown card and a to-do description. */
+    internal fun imageSpan(n: MdNode, start: Int, runs: MutableList<CssLineBoxSpan.Run>, alphaMul: Float): MdImageSpan? {
+        val s = n.style!!
+        val src = n.attrs["src"]?.takeIf { it.isNotBlank() } ?: return null
+        val picture = picture(src) ?: return null
+        val svg = picture.svg
+        var w = s.width?.takeIf { !it.relative }?.value
+        var h = s.height?.takeIf { !it.relative }?.value
+        if (svg != null) {
+            val ratio = if (svg.intrinsicWidth != null && svg.intrinsicHeight != null && svg.intrinsicHeight > 0f) svg.intrinsicWidth / svg.intrinsicHeight else svg.ratio
+            if (w == null && h == null) { w = svg.intrinsicWidth ?: 300f; h = svg.intrinsicHeight ?: (w / ratio) }
+            else if (w == null) w = h!! * ratio
+            else if (h == null) h = w / ratio
+        }
+        // A bitmap missing a CSS size takes its natural size once loaded (MdImageSpan.natural): both from the
+        // picture, or the one not given from the picture's shape.
+        val natural = svg == null && (w == null || h == null)
+        val wpx = if (natural) 0 else (w!! * dp).roundToInt().coerceAtLeast(1)
+        val hpx = if (natural) 0 else (h!! * dp).roundToInt().coerceAtLeast(1)
+        val top = s.verticalAlign == "top"
+        val span = MdImageSpan(src, wpx, hpx, s.borderRadius * dp, top, picture, ctx.context, n.attrs["alt"].orEmpty())
+        span.hidden = s.hidden
+        // The inline ancestors' opacity reaches the picture, as it reaches the text around it.
+        span.opacity = alphaMul * s.opacity
+        val run = CssLineBoxSpan.ImageRun(start, span, hpx.toFloat(), top)
+        runs += run
+        if (natural) {
+            span.natural = true
+            span.run = run
+            span.fixedWidthCss = w
+            span.fixedHeightCss = h
+        }
+        return span
     }
 
     private fun inline(
@@ -1320,6 +1231,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             if (sb.length > start) {
                 styleRun(sb, start, s, alphaMul)
                 runs += lineBox(s, start, sb.length)
+                if (s.lineHeight < 0f) runs.addHebrewBoxes(n.text, sb, start, s.fontSize * dp)
                 if (s.hidden) st.hidden += start until sb.length
             }
             return
@@ -1334,8 +1246,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             "input" -> if (n.attrs["type"]?.equals("checkbox", ignoreCase = true) == true) {
                 val start = sb.length
                 sb.append('\uFEFF')
-                sb.setSpan(MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                runs += CssLineBoxSpan.Run(start, sb.length, 11.5f * dp, 2.5f * dp)
+                fun margin(side: Int) = s.margin[side].takeUnless { it.isNaN() } ?: 0f
+                val checkbox = MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark, margin(3), margin(1))
+                sb.setSpan(checkbox, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val above = MdCheckboxSpan.SIZE - MdCheckboxSpan.BORDER + margin(0)
+                val below = MdCheckboxSpan.BORDER + margin(2)
+                runs += CssLineBoxSpan.Run(start, sb.length, above * dp, below * dp)
                 st.lastSpace = false
             }
             "ha-icon" -> {
@@ -1355,41 +1271,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 }
             }
             "img" -> {
-                val src = n.attrs["src"]?.takeIf { it.isNotBlank() }
-                val picture = src?.let { picture(it) }
-                val svg = picture?.svg
-                var w = s.width?.takeIf { !it.relative }?.value
-                var h = s.height?.takeIf { !it.relative }?.value
-                if (svg != null) {
-                    val ratio = if (svg.intrinsicWidth != null && svg.intrinsicHeight != null && svg.intrinsicHeight > 0f) svg.intrinsicWidth / svg.intrinsicHeight else svg.ratio
-                    if (w == null && h == null) { w = svg.intrinsicWidth ?: 300f; h = svg.intrinsicHeight ?: (w / ratio) }
-                    else if (w == null) w = h!! * ratio
-                    else if (h == null) h = w / ratio
-                }
-                // A bitmap missing a CSS size takes its natural size once loaded (MdImageSpan.natural): both from the
-                // picture, or the one not given from the picture's shape.
-                val natural = src != null && picture != null && svg == null && (w == null || h == null)
-                if (src != null && picture != null && ((w != null && h != null) || natural)) {
-                    val wpx = if (natural) 0 else (w!! * dp).roundToInt().coerceAtLeast(1)
-                    val hpx = if (natural) 0 else (h!! * dp).roundToInt().coerceAtLeast(1)
-                    val top = s.verticalAlign == "top"
-                    val span = MdImageSpan(src, wpx, hpx, s.borderRadius * dp, top, picture, ctx.context)
-                    span.hidden = s.hidden
-                    // The inline ancestors' opacity reaches the picture, as it reaches the text around it.
-                    span.opacity = alphaMul * s.opacity
-                    val start = sb.length
+                val start = sb.length
+                val span = imageSpan(n, start, runs, alphaMul)
+                if (span != null) {
                     sb.append('\uFFFC')
                     sb.setSpan(span, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    val run = if (top) CssLineBoxSpan.Run(start, sb.length, 0f, 0f, hpx.toFloat())
-                    else CssLineBoxSpan.Run(start, sb.length, hpx.toFloat(), 0f)
-                    runs += run
                     if (s.hidden) st.hidden += start until sb.length
-                    if (natural) {
-                        span.natural = true
-                        span.run = run
-                        span.fixedWidthCss = w
-                        span.fixedHeightCss = h
-                    }
                     images += span
                     st.lastSpace = false
                 } else {
@@ -1409,16 +1296,16 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
                 if (code) sb.codePadding(s.padding[1] * dp)
                 // A link to a page of this Home Assistant navigates there in place, as HA's markdown does.
-                val href = if (n.tag == "a") n.attrs["href"]?.let { homePathOf(it.trim(), ctx.haBase) } else null
+                val href = if (n.tag == "a") n.attrs["href"]?.let { ctx.markdownPath(it.trim()) } else null
                 if (href != null && sb.length > start) {
                     // Only the visible parts: hidden text keeps its room but takes no tap (a descendant that is
                     // visible again does).
                     var from = start
                     for (h in st.hidden.filter { it.first >= start }.sortedBy { it.first }) {
-                        if (h.first > from) sb.setSpan(MdLinkSpan(href, ctx.navigate), from, h.first, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (h.first > from) sb.setSpan(ctx.markdownLink(href), from, h.first, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         from = maxOf(from, h.last + 1)
                     }
-                    if (sb.length > from) sb.setSpan(MdLinkSpan(href, ctx.navigate), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (sb.length > from) sb.setSpan(ctx.markdownLink(href), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 if (s.background != null && !s.hidden && sb.length > start) {
                     val metrics = if (code) fontMetrics(s, typefaceFor(s)) else null
@@ -1468,7 +1355,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val end = sb.length
         fun span(what: Any) = sb.setSpan(what, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         span(MdSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
-        span(MdTypefaceSpan(typefaceFor(s)))
+        span(MdTypefaceSpan(ctx, PageFont.of(s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily), s.fontSize))
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
         span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
         if (s.letterSpacing != 0f && s.fontSize > 0f) span(LetterSpacingSpan(s.letterSpacing / s.fontSize, null))
@@ -1485,7 +1372,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
         // GeckoView's split, unrounded: its ascent and descent in whole device px, the leading halved (#2648).
         val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh, tf)
-        return CssLineBoxSpan.Run(start, end, above, lh - above)
+        return CssLineBoxSpan.TextRun(start, end, above, lh - above, normal != null)
     }
 
     private fun fontMetrics(s: MdStyle, tf: Typeface): FloatArray {

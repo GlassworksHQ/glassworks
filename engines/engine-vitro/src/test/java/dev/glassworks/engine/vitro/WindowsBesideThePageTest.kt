@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
-import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.HaToken
@@ -54,6 +53,8 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp-port-mdpi")
 class WindowsBesideThePageTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val server = FakeHaServer()
     private lateinit var controller: ActivityController<Activity>
     private lateinit var activity: Activity
@@ -76,6 +77,9 @@ class WindowsBesideThePageTest {
         HaConfirmDialog.forget()
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         activity = controller.get()
+        // The to-do rows looked for here (TodoItemRow) are 2026.12's.
+        server.haVersion = "2026.12.4"
+        server.haConfig.put("version", server.haVersion)
         server.dashboardConfigs = mapOf("idle" to view("idle"), "wall-test" to view("living"), "web" to JSONObject("""{"strategy": {"type": "areas"}}"""))
         server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
@@ -85,6 +89,7 @@ class WindowsBesideThePageTest {
         server.initialEntities.put("lock.door", JSONObject("""{"s": "locked", "a": {"friendly_name": "Door", "code_format": "^\\d{4}${'$'}"}}"""))
         server.initialEntities.put("lock.gate", JSONObject("""{"s": "locked", "a": {"friendly_name": "Gate", "code_format": "^\\d{4}${'$'}"}}"""))
         server.initialEntities.put("todo.home", JSONObject("""{"s": "1", "a": {"friendly_name": "Home", "supported_features": 127}}"""))
+        server.todoItems.put(JSONObject().put("uid", "a").put("summary", "Milk").put("status", "needs_action"))
         val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
         engine = VitroEngine(
             fallback = frontend, settings = { settings }, enabled = { true },
@@ -112,14 +117,12 @@ class WindowsBesideThePageTest {
     private fun wait(what: String, cond: () -> Boolean) = awaitCondition(what, tick = { later(100) }, cond = cond)
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private val dashboard get() = (page.view as ViewGroup).getChildAt(0) as VitroView
-    private fun items(on: View) { all(on).filterIsInstance<TodoListCardView>().single().setItemsForTest(listOf(TodoItem("a", "Milk", false))); later(300) }
-    /** The services called up to now. The fake server hears of them on a thread of its own, so a marker goes after them first, on the same socket. */
-    private fun sent(): List<String> {
-        val markers = server.commands(MARKER).size
-        dashboard.session!!.callWs(JSONObject().put("type", MARKER)) { _, _, _ -> }
-        wait("what was sent") { server.commands(MARKER).size > markers }
-        return server.commands("call_service").map { it.getString("domain") + "." + it.getString("service") }
+    private fun items(on: View) {
+        wait("to-do items") { all(on).filterIsInstance<TodoItemRow>().isNotEmpty() }
     }
+    /** The services called up to now ([callsSent]). */
+    private fun sent(): List<String> =
+        server.callsSent(dashboard) { later(100) }.map { it.getString("domain") + "." + it.getString("service") }
 
     /** The view as Core keeps it over the photos, on top of the page; with [use] as a notification does. */
     private inner class Over(use: ViewBlock.Use? = null) {
@@ -256,6 +259,21 @@ class WindowsBesideThePageTest {
         over.handle.close(); root.removeView(over.shown); page.setCovered(false); later(700)
         assertEquals("nor does it come back", 0, dialogs().size)
         assertEquals(emptyList<String>(), sent())
+    }
+
+    @Test
+    fun aLateTodoAnswerStillLeavesTheRowShown() {
+        val prev = server.answerDelayMs
+        server.answerDelayMs = { if (it == "todo/item/subscribe") 150L else prev(it) }
+        val over = Over()
+        try {
+            Thread.sleep(200)
+            later(300)
+            assertTrue("a late server answer doesn't empty the card", all(over.shown!!).filterIsInstance<TodoItemRow>().isNotEmpty())
+        } finally {
+            server.answerDelayMs = prev
+            over.close()
+        }
     }
 
     private fun notification() = Over(ViewBlock.Use(onSheet = {}) {})
@@ -423,6 +441,4 @@ class WindowsBesideThePageTest {
         controller.destroy()
         assertEquals("the page's", 0, held())
     }
-
-    private companion object { const val MARKER = "test/marker" }
 }

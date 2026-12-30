@@ -28,6 +28,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,6 +42,8 @@ import org.robolectric.shadows.ShadowLooper.idleMainLooper
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureElementsTextTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val dp get() = activity.resources.displayMetrics.density
@@ -54,7 +57,7 @@ class PictureElementsTextTest {
 
     private fun card(elements: String, themeVars: Map<String, String> = emptyMap()): PictureElementsCardView {
         val theme = testTheme().let { it.copy(vars = it.vars + themeVars) }
-        val card = PictureElementsCardView(testContext(activity, store, theme = theme), LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(testContext(activity, store, theme = theme), LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card
@@ -170,10 +173,10 @@ class PictureElementsTextTest {
     fun otherTextCssStaysWithHasPage() {
         for (style in listOf(
             """"font-size": "1.5em"""", """"font-weight": "bolder"""", """"direction": "inherit"""", """"text-shadow": "1px 1px red, 2px 2px blue"""",
-            """"text-shadow": "1px 1px var(--x)"""", """"filter": "blur(2px)"""", """"pointer-events": "all"""", """"right": "10%"""",
-            """"font-family": "segment7"""", """"font-family": "Assistant, sans-serif"""", """"font-family": "cursive"""", """"border-color": "red"""", """"text-decoration": "underline"""",
+            """"text-shadow": "1px 1px var(--x)"""", """"filter": "blur(2px)"""", """"pointer-events": "all"""", """"border": "2px dashed red"""",
+            """"font-family": "var(--f)"""", """"font-family": "Arial !important"""", """"font-family": "initial"""", """"text-decoration": "underline"""",
         )) assertNotNull(style, reason(label(style)))
-        for (style in listOf(""""font-family": "Candara"""", """"font-family": "'Trebuchet MS', Arial, serif"""", """"font-weight": 400""", """"font-weight": "700"""", """"direction": "rtl"""", """"pointer-events": "none"""", """"z-index": "2"""", """"text-shadow": "1px 1px black"""")) assertNull(style, reason(label(style)))
+        for (style in listOf(""""font-family": "Candara"""", """"font-family": "'Trebuchet MS', Arial, serif"""", """"font-family": "segment7"""", """"font-family": "Assistant, sans-serif"""", """"font-family": "cursive"""", """"font-weight": 400""", """"font-weight": "700"""", """"direction": "rtl"""", """"pointer-events": "none"""", """"z-index": "2"""", """"text-shadow": "1px 1px black"""")) assertNull(style, reason(label(style)))
         val icon = """{"type": "state-icon", "entity": "light.a", "style": {"left": "50%", "top": "50%", "--iron-icon-width": "200%", "--iron-icon-height": "200%"}}"""
         assertNull(reason(icon))
     }

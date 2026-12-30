@@ -140,11 +140,15 @@ sealed class FuseQuery {
 object Fuse {
     /** `stripDiacritics`: NFD, combining marks out, and the letters NFD can't decompose mapped. */
     fun stripDiacritics(s: String): String {
+        if (s.all { it.code < 128 }) return s
         val decomposed = Normalizer.normalize(s, Normalizer.Form.NFD)
         val sb = StringBuilder(decomposed.length)
         for (c in decomposed) {
-            if (COMBINING.containsMatchIn(c.toString())) continue
-            sb.append(NON_DECOMPOSABLE[c] ?: c.toString())
+            if (c.code < 128) {
+                sb.append(c)
+            } else if (!COMBINING.containsMatchIn(c.toString())) {
+                sb.append(NON_DECOMPOSABLE[c] ?: c.toString())
+            }
         }
         return sb.toString()
     }

@@ -9,6 +9,38 @@ Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the v
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-30
+
+**Computers you approve for ADB in Manage are now also saved where the Mirror's own ADB service looks for them.**
+
+### Fixed
+- **Approved computers are saved in the right place.** The Mirror kept refusing computers you had approved in Manage, after
+  a reconnect or a restart. Its ADB service only looks in one place for allowed computers, and approvals never got there.
+  Now they do, including the ones you approved before this update. This is new, and so far we've only tried it on a
+  simulated Mirror. If your computer is still refused, please tell us.
+- **Mirror's own factory key no longer lets a computer in** while the ADB key check is on. On a Mirror where you removed
+  the installer's computer in Manage, that starts about when the dashboard appears after a restart. Running Kiln again
+  covers those first moments too.
+
+### Changed
+- **To allow a removed computer again, use Manage → Security.** Removing one keeps it from connecting again. A connection
+  that's already open stays until you disconnect it. Removing the computer you installed from with Kiln is different: it
+  ends every open ADB connection.
+
+## [1.1.8] - 2026-12-30
+
+**Glassworks lets go of the Mirror's storage before a restart, and its startup text shows in every language.**
+
+### Changed
+- **Restarts should be faster.** On the Shelly Wall Display XL, the same change cut about 4 seconds from shutting down.
+  We haven't measured it on the Mirror yet. (#4805)
+- **The frame agent also checks Android's ADB key folder** each time it starts and each time it saves an approval, and
+  repairs its permissions if they're wrong. (#2336)
+
+### Fixed
+- **"Glassworks is starting…" now shows in every language.** Mirrors set to a language other than English still showed
+  Android's own text. It changes from the second restart after this update. (#3329)
+
 ## [1.1.7] - 2026-12-15
 
 **Stops stock `co.mirror.elevator` from crash-looping after Glassworks disables it, eliminating idle `logd` CPU burn on Mirror 1.1.**

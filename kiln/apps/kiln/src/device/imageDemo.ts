@@ -15,12 +15,12 @@ import type { BluetoothLike } from './channels';
 
 export const IMAGE_DEMOS = ['flash-image', 'flash-release', 'flash-release-downloading', 'flash-release-none', 'flash-release-bad', 'flash-downloading', 'flash-download-error', 'flash-download-bad', 'flash-ready', 'flash-fastboot', 'flash-fastboot-wrong', 'flash-fastboot-denied', 'flash-confirm',
   'flash-working', 'flash-adb', 'flash-adb-wait', 'flash-adb-refused', 'flash-error-first-start', 'flash-setup', 'flash-setup-wifi', 'flash-setup-ha', 'flash-done', 'flash-done-chooser', 'flash-done-no-home', 'flash-error', 'flash-run',
-  'image-choose', 'image-choose-open', 'image-choose-panes', 'image-link', 'image-download', 'image-download-done', 'image-download-error', 'image-download-bad',
+  'image-choose', 'image-choose-replace', 'image-choose-open', 'image-choose-panes', 'image-link', 'image-download', 'image-download-done', 'image-download-error', 'image-download-bad',
   'image-fastboot', 'image-confirm', 'image-writing', 'image-done', 'image-error', 'image-back-glassworks', 'image-back-panes',
   'image-wifi', 'image-wifi-writing', 'image-adb', 'image-done-wifi', 'image-done-wifi-unconfirmed',
   ...['place-choose', 'place-start', 'place-fastboot', 'place-confirm', 'place-stage', 'place-join-wifi', 'place-joined', 'place-wifi-unreachable', 'place-receive-lan', 'place-receive-ble', 'place-lna-denied', 'place-receive-file', 'place-restore-point', 'place-restore-offered', 'place-restore-copied',
     'place-fastboot-again', 'place-working', 'place-connect', 'place-first-start', 'place-installing', 'place-done', 'place-error-bundle', 'place-error-lost', 'place-error-not-taken', 'place-error-write',
-    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-done', 'place-undo-refused', 'place-run', 'place-resume', 'place-resume-staged',
+    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-run', 'place-resume', 'place-resume-staged',
     'place-reinstall-no-bluetooth', 'place-reinstall-no-address'] as const] as const;
 export type ImageDemo = (typeof IMAGE_DEMOS)[number];
 
@@ -128,6 +128,11 @@ export async function imageDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim
   const done = { image, app, standard: () => standard };
   if (name.startsWith('place-')) return placeDemo({ frame, sim }, name, fast, deps, handOver);
   if (name === 'image-choose' || name === 'image-link') return done;
+  if (name === 'image-choose-replace') {
+    const first = frame.imageFlow.recipes[0];
+    if (first) image.pick(first.id);
+    return done;
+  }
   if (name === 'image-choose-open') { image.showCommunity(true); return done; }
   if (name === 'image-choose-panes') { image.showCommunity(true); image.pick(community.id); return done; }
   if (name.startsWith('image-')) return withCommunity(name, done, sim, community.id, frame.imageFlow.recipes[0]!.id);
@@ -234,6 +239,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
   let userdataWrites = 0;
   const fastboot = () => {
     const fb = device.fastboot();
+    if (undoing && name === 'place-undo-restart-error') return { ...fb, reboot: async () => { throw new Error('Fastboot refused the restart'); } };
     // place-working: the second session's system write, held at half way; place-error-write: it fails there
     // place-undo-working / -error: the way back's write, held at 40 %, or failing
     if (name === 'place-working' || name === 'place-undo-working') return { ...fb, flashBlob: async (p: string, b: Blob, on?: (x: number) => void) => { if (p === 'system' && (name === 'place-working' || undoing)) { on?.(name === 'place-working' ? 0.5 : 0.4); return held<void>(); } return fb.flashBlob(p, b, on); } };
@@ -341,6 +347,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     const restoring = image.undoFlash();
     if (name === 'place-undo-working') { await waitFor(() => image.state.undo?.at === 'working' && (image.state.undo?.x ?? 0) > 0); return done; }
     await restoring;
+    if (name === 'place-undo-done') image.confirmUndoStartup();
     return done;
   }
   if (name === 'place-first-start' || name === 'place-installing') { void image.connectAdb(); await waitFor(() => image.state.adbWaiting === true || image.state.work?.step === 'first-boot'); return done; }

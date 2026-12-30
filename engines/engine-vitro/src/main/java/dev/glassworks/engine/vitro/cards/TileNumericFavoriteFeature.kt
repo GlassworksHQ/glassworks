@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.floor
@@ -180,10 +181,12 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
 
     renewingSubscription {
         detached = false
-        val unsub = ctx.session.entityRegistryEntries.watch(entityId) { entry ->
-            if (!detached) {
-                registryEntry = entry
-                renderNow()
+        val unsub = ctx.whileShown.hold {
+            ctx.session.entityRegistryEntries.watch(entityId) { entry ->
+                if (!detached) {
+                    registryEntry = entry
+                    renderNow()
+                }
             }
         }
         ({
@@ -193,10 +196,12 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
         })
     }
 
-    featureBinders += { s ->
-        latestState = s
-        hasOptimistic = false
-        optimisticPosition = null
+    featureBinders += PendingFeature { s, colorsOnly ->
+        if (!colorsOnly) {
+            latestState = s
+            hasOptimistic = false
+            optimisticPosition = null
+        }
         renderNow()
     }
 

@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
-import android.graphics.Point
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,7 +19,6 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.screen.ScreenRotation
-import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingOverlay
 import sh.edm.s1kiosk.MainActivity
 
@@ -31,7 +29,7 @@ private val T = Catalog("s1")
  * Android does it by itself a few seconds in), credential-encrypted storage isn't available and Android
  * only considers direct-boot-aware HOME activities: MainActivity isn't one, so Aqara's FallbackHome
  * (which looks like Aqara's launcher) used to show for ~4 s. This direct-boot-aware HOME shows the
- * loading screen instead (dithered backdrop, "Starting up"), and once the user is unlocked starts the
+ * loading screen instead ("Starting up"), and once the user is unlocked starts the
  * real HOME, MainActivity, and finishes. Rules and the AOSP details: [BootSplash].
  *
  * Runs in its own process (":boot") and never touches credential-encrypted storage, prefs, or
@@ -53,6 +51,7 @@ class BootSplashActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         if (unlocked()) {
             advance() // after unlock this is never a HOME to stay on
             if (done) return
@@ -60,13 +59,7 @@ class BootSplashActivity : Activity() {
         val rotation = ScreenRotation.readForBoot(this).effective(autoRotate = false)
         rotation.activityOrientation?.let { if (requestedOrientation != it) requestedOrientation = it }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.setFormat(PixelFormat.RGBA_8888) // 8 bits per channel for the dithered backdrop
-        val real = Point().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealSize(it) }
-        val (long, short) = maxOf(real.x, real.y) to minOf(real.x, real.y)
-        when (rotation) {
-            ScreenRotation.PORTRAIT, ScreenRotation.PORTRAIT_FLIPPED -> Backdrop.prewarm(short, long)
-            else -> Backdrop.prewarm(long, short)
-        }
+        window.setFormat(PixelFormat.RGBA_8888) // 8 bits per channel for the boot frame's dithered light
         // The S1's boot frame, carried on (the user is still locked: no runtime, so the frame directly).
         // Elsewhere — or when rotated away from normal landscape — show the live stack, as MainActivity does.
         val bootRest = AqaraS1Plus.BOOT_REST.takeIf {

@@ -2,7 +2,7 @@
 // order of the writes against the backup, every write read back, Copy B never written, and the panel left booting its
 // own loader with the patched boot. Then undo, the same way back.
 import { isMagiskPatched } from '@glassworks/bootpatch';
-import { backupFile, backupZip, checkRestorable, InstallFlow } from '@glassworks/kiln-core';
+import { BackupRefused, backupFile, backupZip, checkRestorable, InstallFlow } from '@glassworks/kiln-core';
 import { describe, expect, it } from 'vitest';
 import { NSPANEL_APP } from '../src/app';
 import { kilnFrame } from '../src/kiln';
@@ -73,7 +73,15 @@ describe('the install', async () => {
         return files;
       };
       const flow = new InstallFlow(testRecipe(panel), w.deps, w.ui);
-      await expect(flow.bootFromFel(w.loader(), { forUndo })).rejects.toThrow(/out of space|does not match/);
+      const err = await flow.bootFromFel(w.loader(), { forUndo }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BackupRefused);
+      if (failure === 'save') {
+        expect((err as Error).message).toBe('Could not save the loader in browser storage. Nothing was written.');
+        expect(((err as Error).cause as Error)?.message).toBe('out of space');
+        expect(w.r.logs.some((l) => l.includes('out of space'))).toBe(true);
+      } else {
+        expect((err as Error).message).toBe('The saved loader does not match the panel. Nothing was written.');
+      }
       expect(w.r.usb.every(e => e.kind === 'read')).toBe(true);
     }
   });

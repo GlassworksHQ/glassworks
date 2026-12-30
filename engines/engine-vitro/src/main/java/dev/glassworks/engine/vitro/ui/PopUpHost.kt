@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.FrontendLinks
+import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -20,10 +21,8 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
  * The Bubble Card pop-up open over the view on screen, at most one (#3362). The page's address says which: the view's
@@ -36,7 +35,10 @@ internal class PopUpHost(private val owner: VitroView) {
     /** The page's address becomes the one given. */
     var onAddress: ((String) -> Unit)? = null
 
-    private class Open(val view: Int, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards)
+    private class Open(
+        val view: Int, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards,
+        val config: BubblePopUp, val resources: List<LovelaceResource>, val icons: List<IconWebCard>,
+    )
 
     private var open: Open? = null
 
@@ -52,20 +54,42 @@ internal class PopUpHost(private val owner: VitroView) {
     /** The cards of the open pop-up, which follow the screen as the view's do. */
     val content: View? get() = open?.cards?.view
 
+    /** The settings can arrive after the pop-up that requested them has opened. */
+    fun openCardReason(view: ViewConfig): String? {
+        val current = open?.takeIf { it.view == view.index && showing } ?: return null
+        return newerCardReason(current.config)
+    }
+
+    private fun newerCardReason(popUp: BubblePopUp) =
+        NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke(), owner.session?.energyResources)
+
     /** The view the open pop-up is over, by its index. */
     val over: Int? get() = open?.view
 
     /** The hash the address of view [index] keeps while its pop-up is open or about to be. */
-    fun hashOn(index: Int): String = asked?.takeIf { it.first == index }?.second.orEmpty()
+    fun hashOn(index: Int): String = if (asked?.first == index) pageUrl?.let(FrontendLinks::fragmentOf).orEmpty() else ""
 
     /** [url] as Back's history keeps it: a page left with its pop-up open comes back without it. */
     fun plain(url: String): String = if (open == null) url else FrontendLinks.withoutFragment(url)
 
     /** The pop-up of [view] that [url]'s fragment names, or null. */
-    private fun named(view: ViewConfig, url: String?): BubblePopUp? = url?.let(FrontendLinks::fragmentOf)?.let { BubblePopUps.of(view)[it] }
+    private fun named(view: ViewConfig, url: String?): BubblePopUp? {
+        val hash = url?.let(FrontendLinks::fragmentOf) ?: return null
+        val popUps = BubblePopUps.of(view)
+        return popUps[hash] ?: popUps.values.lastOrNull { FrontendLinks.matchesPopUpHash(hash, it.hash) }
+    }
+
+    // The view can predate get_config. Check the current release and theme even for a link on the same view.
+    private fun drawable(view: ViewConfig, url: String?) = named(view, url)?.takeIf { reason(view, it) == null }
 
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
-    fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
+    fun draws(view: ViewConfig, url: String?): Boolean = drawable(view, url) != null
+
+    /** Use the same native pop-ups for plain links as for a navigation action on this view. */
+    fun linkHashes(view: ViewConfig): Set<String> =
+        FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList)) {
+            BubblePopUps.of(view).values.mapNotNullTo(LinkedHashSet()) { if (reason(view, it) == null) it.hash else null }
+        }
 
     /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
     private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
@@ -74,21 +98,31 @@ internal class PopUpHost(private val owner: VitroView) {
     fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
-        NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
-        bubblePopUpReason(themeOf(view))?.let { return it }
+        newerCardReason(popUp)?.let { return it }
+        // Keep an open pop-up's route until its config or resources change.
+        val iconRoute = route(popUp, scripts)
+        iconRoute.fallback?.let { return it.reason }
+        bubblePopUpReason(owner.viewTheme(view), popUp)?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp, scripts)).also { themedIn[popUp] = it }).second
+        val viewThemed = owner.bubbleWebCards(view)
+        val popThemed = owner.bubbleWebCards(view, inside)
+        val viewIcons = if (owner.viewCache[view.index] != null && owner.dashboard?.views?.getOrNull(view.index) === view)
+            owner.viewCache.builtIconWeb[view.index].orEmpty() else owner.iconSetRoute(view, scripts).islands
+        val viewIconIslands = viewIcons.count { ic -> viewThemed.none { it.card === ic.card } }
+        val popIconIslands = iconRoute.islands.count { ic -> popThemed.none { it.card === ic.card } }
         return owner.webCardReason(
             IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
-            owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
+            viewThemed.size + popThemed.size, scripts, viewIconIslands + popIconIslands,
         )?.reason
     }
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
-    fun ask(view: ViewConfig, url: String?) {
+    fun ask(view: ViewConfig, url: String?): Boolean {
         pageUrl = url
-        asked = named(view, url)?.takeIf { reason(view, it) == null }?.let { view.index to it.hash }
+        asked = drawable(view, url)?.let { view.index to it.hash }
         open?.let { if (asked != it.view to it.hash) drop(it) }
+        return asked != null
     }
 
     /** The address moved to [url] on [view], already on screen: a link to a pop-up opens it, and closes it when it's the one open. */
@@ -100,7 +134,7 @@ internal class PopUpHost(private val owner: VitroView) {
             return
         }
         pageUrl = url
-        asked = named(view, url)?.let { view.index to it.hash }
+        asked = drawable(view, url)?.let { view.index to it.hash }
         if (asked == null) was?.let(::dismiss) else {
             was?.let(::drop)
             show(view)
@@ -184,23 +218,20 @@ internal class PopUpHost(private val owner: VitroView) {
         }
     }
 
-    /** The theme the last pop-up was drawn with, and what it was made of: working one out takes a wall panel several frames' time. */
-    private class Themed(val catalog: ThemeCatalog, val from: List<Any?>, val theme: ResolvedTheme)
-    private var themed: Themed? = null
-
-    private fun themeOf(view: ViewConfig): ResolvedTheme {
-        val name = view.theme ?: owner.userThemeName
-        val from = listOf(owner.darkMode, name, view.background)
-        themed?.takeIf { it.catalog === owner.themeCatalog && it.from == from }?.let { return it.theme }
-        return ThemeResolver.resolve(owner.themeCatalog, owner.darkMode, name, view.background).also { themed = Themed(owner.themeCatalog, from, it) }
-    }
+    private fun route(popUp: BubblePopUp, scripts: IslandScripts, previous: Open? = open): IconSetRoute =
+        previous?.takeIf { it.config === popUp && it.resources === owner.resourcesList }
+            ?.let { IconSetRoute(null, it.icons) } ?: owner.iconSetPopUpRoute(popUp, scripts)
 
     /** What the cards of [popUp] and its own parts are drawn with. */
-    private fun context(view: ViewConfig, popUp: BubblePopUp): VitroCardContext? {
-        val theme = themeOf(view)
+    private fun context(view: ViewConfig, popUp: BubblePopUp, iconWeb: List<IconWebCard> = emptyList()): VitroCardContext? {
+        val theme = owner.viewTheme(view)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-        val hashes = FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList))
-        return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
+        val hashes = linkHashes(view)
+        val build = if (iconWeb.isEmpty()) base.scope.build else base.scope.build.copy(iconWebCards = iconWeb.map { it.card })
+        // Bubble 3.4.3 keeps the shell in its card's shadow root (pop-up/create.js:479 and
+        // helpers.js:1885), or the original stack. Its own CSS grid adds no hui-grid-section.
+        val scope = base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old, build = build)
+        return VitroCardContext(base.session, if (popUp.inGridSection) scope.inGridSection() else scope)
     }
 
     /** Keys and TalkBack stay off the pop-up while a dialog is [over] it, and off the dashboard while it's open. */
@@ -216,7 +247,10 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun show(view: ViewConfig) {
         focusBefore = if (owner.isInTouchMode) null else owner.findFocus()
         put(view, slides = true) { sheet, cards ->
-            sheet.open(cards::finish)
+            sheet.open {
+                cards.finish()
+                owner.recheckPopUpCameras()
+            }
             // As a dialog's: a keyboard lands in it, and TalkBack says its title.
             if (owner.openSheet == null) sheet.closeButton.requestFocus()
         }
@@ -227,21 +261,23 @@ internal class PopUpHost(private val owner: VitroView) {
         val y = old.sheet.scrollOffset
         val at = owner.indexOfChild(old.sheet)
         remove(old, keepIslands = true)
-        put(view, slides = false, at) { sheet, _ -> sheet.scrollOffset = y }
+        put(view, slides = false, at, old) { sheet, _ -> sheet.scrollOffset = y }
         owner.closePooledIslands()
     }
 
     /** [slides]: it opens now, and what a tap has no time to make comes after the slide ([PopUpCards]). [at]: its place among the page's layers, else on top but for an open More Info. */
-    private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, then: (BubblePopUpSheet, PopUpCards) -> Unit) {
+    private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, previous: Open? = null, then: (BubblePopUpSheet, PopUpCards) -> Unit) {
         val began = SystemClock.uptimeMillis()
         val popUp = asked?.second?.let { BubblePopUps.of(view)[it] } ?: return
-        val ctx = context(view, popUp) ?: return
+        val icons = route(popUp, IslandScripts.of(owner.resourcesList), previous).islands
+        val ctx = context(view, popUp, icons) ?: return
         // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
         val built = owner.runGuarded("build") {
-            val cards = PopUpCards.of(owner, popUp, ctx)
+            val look = BubbleLook.of(ctx, popUp.card)
+            val cards = PopUpCards.of(owner, popUp, ctx, look)
             lateinit var made: Open
-            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset })
-            made = Open(view.index, popUp.hash, sheet, cards)
+            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset }, look = look)
+            made = Open(view.index, popUp.hash, sheet, cards, popUp, owner.resourcesList, icons)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
             owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = owner.sidebar.inset })

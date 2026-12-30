@@ -22,4 +22,11 @@ object PanelCover {
      */
     fun covered(screenOn: Boolean, windowFocus: Boolean, panelLayer: Boolean): Boolean =
         panelLayer || (screenOn && !windowFocus)
+
+    /**
+     * [covered]'s `windowFocus`, for an activity whose window [has] it or is [due] it: Android resumes an activity a moment
+     * before its window gets the focus back. That counts as having it for someone [arriving], or the dashboard would show
+     * before the screensaver they're to find.
+     */
+    fun focus(has: Boolean, due: Boolean, arriving: Boolean): Boolean = has || due && arriving
 }

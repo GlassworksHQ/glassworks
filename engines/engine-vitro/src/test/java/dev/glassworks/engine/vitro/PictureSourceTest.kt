@@ -11,18 +11,27 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
+import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.GlanceBar
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.GeneratedDashboards
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -31,6 +40,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
 
 /**
  * What hui-picture-entity-card and hui-picture-glance-card hand to hui-image, and what it draws of it (frontend
@@ -51,8 +61,18 @@ class PictureSourceTest {
 
     private fun put(id: String, state: String, attrs: Map<String, Any?> = emptyMap()) = store.putLocal(EntityState(id, state, attrs))
 
-    private fun card(json: String) = PictureCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(json)))
-        .also { activity.setContentView(it) }
+    // The two proxy tests inspect the URL. Let those requests finish with a local 404.
+    private val proxy = lazy { HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { start() } }
+
+    @get:Rule val pictures = PictureLoads(awaitPictures = true) {
+        if (proxy.isInitialized()) proxy.value.stop(0)
+    }
+
+    private fun card(json: String, imageProxy: Boolean = false, version: String = "2026.12.0"): PictureCardView {
+        val base = if (imageProxy) "http://127.0.0.1:${proxy.value.address.port}" else FakeHaServer.BASE
+        val ctx = testContext(activity, store, session = testSession(store, haBase = base, haConfig = { JSONObject().put("version", version) }))
+        return PictureCardView(ctx, LovelaceParser.parseCard(JSONObject(json))).also { activity.setContentView(it) }
+    }
 
     private fun image(card: PictureCardView) = (0 until card.childCount).map { card.getChildAt(it) }.filterIsInstance<ImageView>().first()
 
@@ -67,6 +87,39 @@ class PictureSourceTest {
     }
 
     private fun reason(json: String) = WebFallback.cardReason(LovelaceParser.parseCard(JSONObject(json)))
+
+    @Test @Config(qualifiers = "night")
+    fun originalOverviewInitialsTakeThePageColorsEvenWithAutoAndADifferentViewTheme() {
+        val states = JSONArray()
+        for (id in listOf("person.sky", "person.river")) {
+            put(id, "home")
+            states.put(JSONObject().put("entity_id", id).put("attributes", JSONObject().put("friendly_name", "Sky")))
+        }
+        val inputs = GeneratedDashboards.inputsOf(states, null, null, null, null, ui = { _, _ -> "" })
+        val raw = OriginalStatesStrategy.generateView(JSONObject(), inputs).getJSONArray("cards")
+        val grid = (0 until raw.length()).map { raw.getJSONObject(it) }.single { it.optString("type") == "grid" }
+        // Through the parser as on a panel: the grid, then its cards.
+        val config = LovelaceParser.parseCard(JSONObject(grid.toString())).childCards.first()
+        val page = VitroView(activity, store, Color.BLACK)
+        page.useTestSession()
+        page.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Sky":{"modes":{
+            "dark":{"sky":"#123456","light-primary-color":"var(--sky)","text-light-primary-color":"#00ff00"},
+            "light":{"light-primary-color":"#abcdef","text-light-primary-color":"var(--missing)","primary-text-color":"#ff0000"}
+        }},"Plain":{"card-background-color":"#445566"}}}""")))
+        fun check(dark: Boolean?, background: Int, stroke: Int, theme: String = "Sky") {
+            page.setUserTheme(theme, dark)
+            val ctx = page.cardContext(testTheme(), 0)!!
+            val picture = PictureCardView(ctx, config)
+            activity.setContentView(picture)
+            assertEquals(background, awaitColor(picture))
+            val bitmap = (image(picture).drawable as BitmapDrawable).bitmap
+            assertTrue("initials stroke", (0 until bitmap.height).any { y -> (0 until bitmap.width).any { x -> bitmap.getPixel(x, y) == stroke } })
+        }
+        check(null, Color.rgb(18, 52, 86), Color.GREEN)
+        check(false, Color.rgb(171, 205, 239), Color.RED)
+        // A theme that sets neither keeps Home Assistant's own on the page, #b3e5fc and #212121.
+        for (dark in listOf(null, false)) check(dark, Color.rgb(179, 229, 252), Color.rgb(33, 33, 33), "Plain")
+    }
 
     // ---- the camera (#3636)
 
@@ -116,11 +169,84 @@ class PictureSourceTest {
 
     // ---- an image entity (#3637)
 
+    private fun icons(v: View): List<MdiIconView> = when (v) {
+        is MdiIconView -> listOf(v)
+        is ViewGroup -> (0 until v.childCount).flatMap { icons(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test
+    fun januaryShowsImageOffUntilAnImageHasAUrlAndAgainIfItLosesIt() {
+        put("image.door", "unavailable")
+        val config = """{"type":"picture","image_entity":"image.door"}"""
+        assertTrue(!card(config, imageProxy = true).placeholderShownForTests)
+        val card = card(config, imageProxy = true, version = "2027.1.0")
+        assertTrue(card.placeholderShownForTests)
+        assertEquals("mdi:image-off-outline", icons(card).single().icon)
+        put("image.door", "new", mapOf("access_token" to "t1"))
+        idleMainLooper()
+        assertTrue(!card.placeholderShownForTests)
+        assertEquals("/api/image_proxy/image.door?token=t1&state=new", card.pictureForTests)
+        put("image.door", "unavailable")
+        idleMainLooper()
+        assertTrue(card.placeholderShownForTests)
+        assertNull(card.pictureForTests)
+    }
+
+    @Test
+    fun januaryGlanceReplacesTheMissingEntityWarningWhenTheEntityArrives() {
+        store.markSnapshot(emptySet())
+        val config = JSONObject().put("type", "picture-glance").put("image_entity", "image.door").put("entities", org.json.JSONArray())
+        val missing = card(config.toString(), imageProxy = true, version = "2027.1.0")
+        assertEquals(View.GONE, image(missing).visibility)
+        put("image.door", "unavailable")
+        idleMainLooper()
+        assertEquals(View.VISIBLE, image(missing).visibility)
+    }
+
+    @Test
+    fun januaryGlanceUsesItsFallbackUntilTheImageHasAUrl() {
+        store.markSnapshot(emptySet())
+        val config = JSONObject().put("type", "picture-glance").put("image_entity", "image.door").put("entities", org.json.JSONArray())
+        val fallback = card(config.put("image", png(Color.RED)).toString(), imageProxy = true, version = "2027.1.0")
+        assertEquals(Color.RED, awaitColor(fallback))
+        put("image.door", "unavailable")
+        idleMainLooper()
+        assertEquals(Color.RED, awaitColor(fallback))
+        put("image.door", "new", mapOf("access_token" to "t1"))
+        idleMainLooper()
+        assertEquals("/api/image_proxy/image.door?token=t1&state=new", fallback.pictureForTests)
+    }
+
+    @Test
+    fun januaryKeepsTheGlanceIconColorWhenTapIsDisabled() {
+        put("light.desk", "on")
+        put("light.wall", "on")
+        val card = card("""{"type":"picture-glance","image":"${png(Color.BLACK)}","entities":[
+            {"entity":"light.desk","tap_action":{"action":"none"}},
+            {"entity":"light.wall","tap_action":{"action":"none"},"hold_action":{"action":"none"}}]}""", version = "2027.1.0")
+        dev.glassworks.engine.vitro.ui.VitroAccess.install(card)
+        dev.glassworks.engine.vitro.ui.VitroAccess.applyDefaults(card)
+        val (deskIcon, wallIcon) = icons(card)
+        assertEquals(Color.WHITE, deskIcon.tintColor)
+        assertEquals(Color.WHITE, wallIcon.tintColor)
+        val deskButton = deskIcon.parent as View
+        val wallButton = wallIcon.parent as View
+        // Default hold_action (more-info) keeps the icon reachable for TalkBack/remote; no actions at all leaves it inert.
+        assertTrue(!deskButton.isClickable && deskButton.isLongClickable && deskButton.isFocusable)
+        assertTrue(!wallButton.isClickable && !wallButton.isLongClickable && !wallButton.isFocusable)
+        put("light.desk", "off")
+        put("light.wall", "off")
+        idleMainLooper()
+        assertEquals(0xffa9a9a9.toInt(), deskIcon.tintColor)
+        assertEquals(0xffa9a9a9.toInt(), wallIcon.tintColor)
+    }
+
     @Test
     fun anImageEntityShowsItsOwnPictureNotTheCardsImage() {
         for (type in listOf("picture-entity", "picture-glance")) {
             put("image.door", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
-            val card = card("""{"type": "$type", "entity": "image.door", "image": "${png(Color.RED)}", "entities": []}""")
+            val card = card("""{"type": "$type", "entity": "image.door", "image": "${png(Color.RED)}", "entities": []}""", imageProxy = true)
             idleMainLooper()
             assertEquals(type, "/api/image_proxy/image.door?token=t1&state=2026-12-22T00:00:00+00:00", card.pictureForTests)
             // A new picture keeps the token: its new state is what asks for it.
@@ -143,7 +269,7 @@ class PictureSourceTest {
     fun aGlanceOfAnImageEntityHaDoesntHaveShowsTheCardsImage() {
         // hui-image: `stateObj && computeDomain(...) === "image"`, else the image it was given.
         store.markSnapshot(emptySet())
-        val card = card("""{"type": "picture-glance", "entity": "image.gone", "image": "${png(Color.RED)}", "entities": []}""")
+        val card = card("""{"type": "picture-glance", "entity": "image.gone", "image": "${png(Color.RED)}", "entities": []}""", imageProxy = true)
         assertEquals(Color.RED, awaitColor(card))
         put("image.gone", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
         idleMainLooper()

@@ -1,3 +1,4 @@
+import type { PanelShell } from '@glassworks/adb';
 // A tiny stand-in APK: a zip with only an AndroidManifest.xml in binary XML, naming `pkg`. Enough for
 // apkPackage, the tests and Kiln's demos. Nothing in it would install.
 
@@ -161,6 +162,36 @@ export function fakeApk(pkg = 'sh.edm.s1kiosk', o: { utf8?: boolean; libs?: Reco
   return zip([['AndroidManifest.xml', axml(pkg, !!o.utf8, o)], ['classes.dex', new TextEncoder().encode('dex\n035\0')], ...libs, ...(o.extraEntries ?? [])]);
 }
 
+/** [apk] with an APK signature block that names [cert] (v2, or v3), or several signers: only what Kiln reads of it, no signature. */
+export function signedBy(apk: Uint8Array, cert: Uint8Array | Uint8Array[], id = 0x7109871a): Uint8Array {
+  const lp = (...parts: Uint8Array[]) => {
+    const n = parts.reduce((x, p) => x + p.length, 0);
+    const out = new Uint8Array(4 + n);
+    new DataView(out.buffer).setUint32(0, n, true);
+    let at = 4;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  };
+  const value = lp(...(Array.isArray(cert) ? cert : [cert]).map((c) => lp(lp(lp(), lp(lp(c))))));
+  const size = 12 + value.length + 24;
+  const block = new Uint8Array(size + 8);
+  const v = new DataView(block.buffer);
+  v.setBigUint64(0, BigInt(size), true);
+  v.setBigUint64(8, BigInt(4 + value.length), true);
+  v.setUint32(16, id, true);
+  block.set(value, 20);
+  v.setBigUint64(size - 16, BigInt(size), true);
+  block.set(new TextEncoder().encode('APK Sig Block 42'), size - 8);
+  const end = apk.length - 22;
+  const cd = new DataView(apk.buffer, apk.byteOffset).getUint32(end + 16, true);
+  const out = new Uint8Array(apk.length + block.length);
+  out.set(apk.subarray(0, cd));
+  out.set(block, cd);
+  out.set(apk.subarray(cd), cd + block.length);
+  new DataView(out.buffer).setUint32(end + block.length + 16, cd + block.length, true);
+  return out;
+}
+
 /**
  * The app's secret hand-over socket (core SecretHandover, `@glassworks_api_key`), simulated for a PanelShell fake:
  * answer `run` with `shell(cmd)` first and `openStream` with `open`. `key` and `signIn` (base64) are what the app
@@ -222,3 +253,43 @@ export class FakeKeySocket {
     };
   }
 }
+
+/**
+ * [p] with a newer app on it: Android refuses the APK that comes, as a downgrade. `signature`: the installed app's key as
+ * `dumpsys package` prints it (nothing: it doesn't say). `state`: it is turned off, or not installed for the main user;
+ * `stuck`: and stays that way, whatever is asked. `installs`: Android takes the APK after all, and `state` stays as it is. `cmds`: everything that was asked.
+ */
+export function withNewer<T extends PanelShell>(p: T, pkg: string, o: { signature?: string; version?: string; state?: 'off' | 'missing'; stuck?: boolean; installs?: boolean } = {}): T & { cmds: string[] } {
+  const run = p.run.bind(p), cmds: string[] = [];
+  let { state } = o;
+  return Object.assign(p, {
+    cmds,
+    run: async (cmd: string, signal?: AbortSignal) => {
+      cmds.push(cmd);
+      if (cmd.startsWith('pm install ') && !cmd.includes('keyboard') && !o.installs) return { out: 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]\n', code: 1 };
+      if (cmd === `pm list packages -e --user 0 ${pkg}`) return { out: state ? '' : `package:${pkg}\n`, code: 0 };
+      // a filter matches any package that contains it
+      if (cmd === `pm list packages --user 0 ${pkg}`) return { out: state === 'missing' ? `package:${pkg}.other\n` : `package:${pkg}.other\npackage:${pkg}\n`, code: 0 };
+      if (cmd === `pm enable --user 0 ${pkg}`) {
+        if (state === 'missing' || o.stuck) return { out: 'Exception occurred while executing \'enable\':\n', code: 255 };
+        state = undefined;
+        return { out: `Package ${pkg} new state: enabled\n`, code: 0 };
+      }
+      if (cmd === `pm install-existing --user 0 ${pkg}`) {
+        if (o.stuck) return { out: 'Failure\n', code: 1 };
+        state = undefined;
+        return { out: `Package ${pkg} installed for user: 0\n`, code: 0 };
+      }
+      if (state && (cmd.startsWith('cmd package set-home-activity ') || cmd.startsWith('dpm set-')) && cmd.includes(`${pkg}/`)) return { out: 'Error: Component is disabled or unknown\n', code: 1 };
+      if (cmd === `dumpsys package ${pkg}`) {
+        const was = (await run(cmd, signal)).out.trimEnd().replaceAll(/^\s*(?:versionName|versionCode|signatures)=.*\n?/gm, '');
+        return { out: `${was.includes(`Package [${pkg}]`) ? was : `Packages:\n  Package [${pkg}] (5a1b2c):`}\n    versionCode=99900 minSdk=23 targetSdk=33\n    versionName=${o.version ?? '9.9.9'}\n    signatures=PackageSignatures{8f2a1c0 [${o.signature ?? ''}]}\n`, code: 0 };
+      }
+      return run(cmd, signal);
+    },
+  });
+}
+
+/** What `pm list packages` says of an app that is installed and turned on for the main user; undefined for any other command. */
+export const appIsOn = (cmd: string, pkg: string): { out: string; code: number } | undefined =>
+  (cmd === `pm list packages -e --user 0 ${pkg}` ? { out: `package:${pkg}\n`, code: 0 } : undefined);

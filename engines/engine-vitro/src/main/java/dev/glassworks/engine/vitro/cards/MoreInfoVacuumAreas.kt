@@ -16,10 +16,13 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -39,19 +42,22 @@ import kotlin.math.roundToInt
 internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val icon = MdiIconView(ctx.context)
     private val next = MdiIconView(ctx.context)
-    private val label = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+    // more-info-vacuum fixes the button text to the left even when its paragraph reads from the right.
+    private val label = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor).apply {
+        followPageParagraph()
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.4f / 12f)
+        setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.cleaning")
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
     }
-    private val value = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val value = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
+        followPageParagraph()
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(VALUE_LETTER_SPACING_EM)
+        setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.by_area")
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
     }
 
     init {
@@ -62,8 +68,8 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
-            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
+            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.pageSize(PageSize.S), 1.4f)))
+            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.pageSize(PageSize.M), 1.4f)))
         }
         addView(content, LayoutParams(0, MATCH_PARENT, 1f))
         addView(next, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
@@ -102,11 +108,15 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
  * areas edits configuration: an admin's "Configure" and the header's mapping button open HA's own dialog.
  */
 internal object VacuumCleanAreas {
-    fun open(host: MoreInfoHost, entityId: String) {
+    fun open(
+        host: MoreInfoHost,
+        entityId: String,
+        initialPicked: List<String> = emptyList(),
+        initialEntry: JSONObject? = null,
+    ) {
         val ctx = host.ctx
-        // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
-        val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
-        val view = VacuumCleanAreasView(ctx, entityId, configure) { host.closeChild() }
+        val configure = { host.inFrontend(entityId, MoreInfoKind.SEGMENT_MAPPING.key, "More Info: mapping a vacuum's segments to areas") }
+        val view = VacuumCleanAreasView(ctx, entityId, !host.bottomSheet, configure, initialPicked, initialEntry) { host.closeChild() }
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas"),
             content = view,
@@ -114,6 +124,10 @@ internal object VacuumCleanAreas {
             headerAction = view.headerAction,
             bind = { view.refresh() },
             release = view::release,
+            rebuild = {
+                if (view.keepForFonts) view.refreshFonts()
+                else open(host, entityId, view.pickedAreas(), view.loadedEntry())
+            },
         ))
     }
 }
@@ -121,19 +135,32 @@ internal object VacuumCleanAreas {
 internal class VacuumCleanAreasView(
     private val ctx: VitroCardContext,
     private val entityId: String,
+    wide: Boolean,
     private val configure: () -> Unit,
+    initialPicked: List<String> = emptyList(),
+    initialEntry: JSONObject? = null,
     private val started: () -> Unit,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val admin: Boolean = runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
-    private val picked = ArrayList<String>()
+    private val picked = ArrayList<String>(initialPicked)
     private val cards = LinkedHashMap<String, AreaPickCard>()
     private var released = false
-    private var entry: JSONObject? = null
-    private var entryAnswered = false
+    private var entry: JSONObject? = initialEntry
+    private var entryAnswered = initialEntry != null
 
     /** `_submitting`: the call is on its way, so "Start cleaning" is off. */
     private var submitting = false
+
+    internal val keepForFonts: Boolean get() = submitting || failed || entry == null
+    internal fun pickedAreas(): List<String> = picked.toList()
+    internal fun loadedEntry(): JSONObject? = entry
+
+    internal fun refreshFonts() {
+        // Recompute normal line heights and floor icon alignment from the loaded entry.
+        // Keep the outstanding command, its picks, and any loading/error state.
+        if (submitting) render() else refreshMoreInfoFontsInPlace(ctx, this)
+    }
 
     /** `_error`: a message takes the areas' place, for as long as the view is open. */
     private var failed = false
@@ -144,7 +171,7 @@ internal class VacuumCleanAreasView(
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), ctx.px(17f), ctx.px(16f), ctx.px(16f))
         background = android.graphics.drawable.LayerDrawable(arrayOf(
-            GradientDrawable().apply { setColor(dialogSurface(theme)) },
+            GradientDrawable().apply { setColor(dialogSurface(theme, wide)) },
             GradientDrawable().apply { setColor(theme.dividerColor) },
         )).apply { setLayerHeight(1, ctx.px(1f)); setLayerGravity(1, Gravity.TOP) }
         visibility = GONE
@@ -168,14 +195,18 @@ internal class VacuumCleanAreasView(
     init {
         orientation = VERTICAL
         footer.addView(startButton, LayoutParams(WRAP_CONTENT, ctx.px(40f)))
-        showLoading()
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
-            ctx.main.post {
-                if (released) return@post
-                entryAnswered = true
-                if (!ok) return@post showError(VacuumAreas.errorMessage(error) ?: "Failed to load areas")
-                entry = result as? JSONObject
-                render()
+        if (entryAnswered) {
+            render()
+        } else {
+            showLoading()
+            ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
+                ctx.main.post {
+                    if (released) return@post
+                    entryAnswered = true
+                    if (!ok) return@post showError(VacuumAreas.errorMessage(error) ?: "Failed to load areas")
+                    entry = result as? JSONObject
+                    render()
+                }
             }
         }
     }
@@ -243,11 +274,11 @@ internal class VacuumCleanAreasView(
         sections.forEachIndexed { i, section ->
             content.addView(sectionView(section, labels, i), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
-        val hint = cssBlockText(ctx, 12f, theme.secondaryTextColor).apply {
+        val hint = cssBlockText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
             // The hint has a normal line box on every line, including a translated hint that wraps.
-            normalLines(this, 12f)
+            normalLines(this, ctx.pageSize(PageSize.S))
         }
         content.addView(hint, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -281,7 +312,7 @@ internal class VacuumCleanAreasView(
     private fun sectionView(section: VacuumAreas.Section, label: Boolean, index: Int): View = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         if (label) {
-            val header = LinearLayout(ctx.context).apply {
+            val header = MirrorLinearLayout(ctx.context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
@@ -290,7 +321,8 @@ internal class VacuumCleanAreasView(
                 header.addView(MdiIconView(ctx.context).apply { setIcon(VacuumAreas.floorIcon(f), theme.secondaryTextColor) },
                     LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(8f) })
             }
-            val name = cssText(ctx, 14f, theme.secondaryTextColor, Inter.MEDIUM).apply {
+            val name = cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.MEDIUM).apply {
+                followPageParagraph()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")
@@ -324,17 +356,17 @@ internal class VacuumCleanAreasView(
             setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
         }
         empty.addView(MdiIconView(ctx.context).apply { setIcon("mdi:texture-box", theme.secondaryTextColor) }, LayoutParams(ctx.px(48f), ctx.px(48f)))
-        val title = cssBlockText(ctx, 16f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        val title = cssBlockText(ctx, ctx.pageSize(PageSize.L), theme.primaryTextColor, Inter.MEDIUM).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.no_areas_header")
             // HA's `<p class="empty-title">` and `<p>`: `line-height: normal` lines (#2908).
-            normalLines(this, 16f)
+            normalLines(this, ctx.pageSize(PageSize.L))
         }
         empty.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f); bottomMargin = ctx.px(8f) })
-        val text = cssBlockText(ctx, 14f, theme.secondaryTextColor).apply {
+        val text = cssBlockText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui(if (admin) "ui.dialogs.more_info_control.vacuum.no_areas_text" else "ui.dialogs.more_info_control.vacuum.no_areas_text_non_admin")
-            normalLines(this, 14f)
+            normalLines(this, ctx.pageSize(PageSize.M))
         }
         empty.addView(text, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
         if (admin) {
@@ -443,11 +475,11 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
     private val radius = theme.cardBorderRadiusDp * ctx.dp
     private val iconView = MdiIconView(ctx.context)
     private val iconName = icon
-    private val nameView = cssBlockText(ctx, 14f, theme.primaryTextColor).apply {
+    private val nameView = cssBlockText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         text = name
     }
-    private val badge = cssText(ctx, 10f, theme.color("text-primary-color"), Inter.MEDIUM).apply {
+    private val badge = cssText(ctx, ctx.pageSize(PageSize.XS), theme.color("text-primary-color"), Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.primaryColor) }
         visibility = GONE
@@ -468,7 +500,7 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
             addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         nameView.minHeight = ctx.px(32f)
-        lineBox(ctx, nameView, 14f, 1.2f, cumulative = true)
+        lineBox(ctx, nameView, ctx.pageSize(PageSize.M), 1.2f, cumulative = true)
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         // Absolutely placed: 6 px inside the border, independent of the 12 px padding.
         addView(badge, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.TOP or Gravity.END).apply {

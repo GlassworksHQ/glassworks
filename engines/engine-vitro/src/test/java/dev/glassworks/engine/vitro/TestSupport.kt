@@ -14,12 +14,18 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.ui.ImagePool
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPausedLooper
+import org.robolectric.util.ReflectionHelpers
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -151,26 +157,45 @@ fun View.isInvalidated(): Boolean = privateFlags.getInt(this) and pflagInvalidat
  * `(String) -> HaSocket` shape both [HaDashboardClient] and `VitroEngine` take. Addresses are RFC 5737.
  */
 /**
- * Serves no HA frontend files (HaFrontend) for each test, and puts back the fetch that was there after it. HA's
- * frontend files are fetched over HTTP, not through [FakeHaServer]'s socket: without this a test's clients would go to
- * the network for them (192.0.2.10 only times out, on the one thread every frontend read shares). A test that serves
- * them sets [dev.glassworks.engine.vitro.data.HaFrontend.fetch] itself, after this has run.
+ * Serves no HA frontend files (HaFrontend) or web fonts (WebFonts) for each test, and puts back the fetchers that
+ * were there after it. Both are fetched over HTTP, not through [FakeHaServer]'s socket: without this a test's clients
+ * would go to the network for them (192.0.2.10 only times out, on the shared frontend/font workers, and a late font
+ * result posted as a test ends is dropped with Robolectric's looper, leaving [dev.glassworks.engine.vitro.fonts.WebFonts.pending]
+ * stuck for every later parity render, #4889). A test that serves them sets [dev.glassworks.engine.vitro.data.HaFrontend.fetch]
+ * or [dev.glassworks.engine.vitro.fonts.WebFonts.fetcher] itself, after this has run.
  */
 class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
     private var saved: ((String) -> ByteArray?)? = null
+    private var savedFonts: dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher? = null
+    private var fontBefore = 0
 
     override fun before() {
+        // First, so that nothing is stubbed if it fails. An earlier test's job that lands during this one isn't counted.
+        fontBefore = fontWorkLeft()
         saved = dev.glassworks.engine.vitro.data.HaFrontend.fetch
         dev.glassworks.engine.vitro.data.HaFrontend.fetch = { null }
+        savedFonts = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
+        dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ -> null }
     }
 
     override fun after() {
-        // A read the test's clients queued may still be waiting on the shared thread: retire it first (reset drops the
-        // owner, so a queued read skips its fetch) and let the thread drain while the stub is in, or it would reach
-        // the network with the fetch put back.
-        dev.glassworks.engine.vitro.data.HaFrontend.reset()
-        dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
-        saved?.let { dev.glassworks.engine.vitro.data.HaFrontend.fetch = it }
+        try {
+            // A read the test's clients queued may still be waiting on the shared thread: retire it first (reset drops the
+            // owner, so a queued read skips its fetch) and let the thread drain while the stub is in, or it would reach
+            // the network with the fetch put back.
+            dev.glassworks.engine.vitro.data.HaFrontend.reset()
+            dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
+            // WebFonts is the same: FakeHaServer carries a `type: css` resource, so a VitroView test starts stylesheet
+            // jobs on the shared font worker. Drain this test's own jobs while the stub is still in and before
+            // Robolectric discards its main looper (#4889).
+            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+            if (dev.glassworks.engine.vitro.fonts.WebFonts.pending.get() > fontBefore) {
+                awaitWebFontJobs(fontBefore)
+            }
+        } finally {
+            saved?.let { dev.glassworks.engine.vitro.data.HaFrontend.fetch = it }
+            savedFonts?.let { dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = it }
+        }
     }
 }
 
@@ -208,10 +233,12 @@ class FakeHaServer {
 
     /** Tokens `auth` accepts. Empty means every token is `auth_invalid`. */
     @Volatile var acceptedTokens: Set<String> = setOf(TOKEN)
+    /** The release `auth_ok` names, unless [haConfig] has one: Home Assistant gives the same in both ([release]). */
     @Volatile var haVersion: String = "2026.11.0"
+    private val release get() = haConfig.optString("version").ifEmpty { haVersion }
 
     /** What a new connection hears first. Null sends nothing (the client waits for a greeting). */
-    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", haVersion) }
+    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", release) }
 
     /** Makes [connect] throw, like an unreachable host. */
     @Volatile var refuseConnections: Boolean = false
@@ -285,6 +312,9 @@ class FakeHaServer {
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
+    @Volatile var failTemplate = false
+
+    val todoItems = org.json.JSONArray()
 
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
@@ -296,6 +326,9 @@ class FakeHaServer {
      * nothing reaches the panel and nothing says so.
      */
     @Volatile var answerPings: Boolean = true
+
+    /** Every calendar's events (`calendar/event/subscribe`). Null: this server knows no calendars. */
+    @Volatile var calendarEvents: org.json.JSONArray? = null
 
     /**
      * `auth/current_user`'s answer, the signed-in user: an administrator unless a test says otherwise; null refuses it
@@ -436,8 +469,13 @@ class FakeHaServer {
     /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set. */
     @Volatile var failSystemDataKeys: Set<String> = emptySet()
 
+    /** `frontend/subscribe_system_data` keys that are refused (`home_assistant_error`) while set. */
+    @Volatile var refuseSystemDataFeeds: Set<String> = emptySet()
+
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
+    /** `config/device_registry/list` answers with success and no list. */
+    @Volatile var nullDeviceRegistry: Boolean = false
     @Volatile var failGetConfig: Boolean = false
 
     /** `get_states` fails (`unknown_error`) while set. */
@@ -454,6 +492,8 @@ class FakeHaServer {
 
     /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
     @Volatile var floorRegistryError: String = "unknown_command"
+
+    @Volatile var energyPrefs: JSONObject? = null
 
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
@@ -559,13 +599,28 @@ class FakeHaServer {
         sock.close()
     }
 
-    /** Closes every connection and refuses new ones, so reader threads wind down after a test. */
-    fun shutdown() {
+    /**
+     * Closes every connection and refuses new ones, so reader threads wind down after a test. Fails for a page or client that
+     * is still connected: it would try again for as long as the process lives, and each try posts to the main thread that
+     * later tests share (#4387). Gives sockets a short grace period ([graceMs]) so a client whose `close()` ran while its
+     * reader thread was still inside [connect] can finish closing the socket in its `finally` (#4897). [onGrace] runs as
+     * it starts to wait.
+     */
+    fun shutdown(graceMs: Long = 1_000, onGrace: () -> Unit = {}) {
         val open = synchronized(socketsLock) {
             refuseConnections = true
             sockets.toList()
         }
+        if (open.any { !it.closed } && graceMs > 0) {
+            onGrace()
+            val deadline = System.nanoTime() + graceMs * 1_000_000L
+            while (open.any { !it.closed } && System.nanoTime() < deadline) {
+                Thread.sleep(5)
+            }
+        }
+        val held = open.filter { !it.closed }.map { it.n }
         open.forEach { it.close() }
+        if (held.isNotEmpty()) throw AssertionError("connection(s) $held still open as the test ends: close the page (or client) before the server")
     }
 
     /** Connection [n] (1 for the first). */
@@ -638,7 +693,7 @@ class FakeHaServer {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
                     mark("socket ${sock.n} auth_ok")
-                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", haVersion))
+                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", release))
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
                 }
@@ -718,24 +773,32 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
+            "calendar/event/subscribe" -> calendarEvents?.let {
+                ok(sock, id, JSONObject.NULL)
+                sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
+            } ?: fail(sock, id, "unknown_command")
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
-                event(sock, id, JSONObject().put("items", org.json.JSONArray()))
+                event(sock, id, JSONObject().put("items", todoItems))
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
-            "render_template" -> {
+            "render_template" -> if (failTemplate) fail(sock, id, "template_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("result", templateResult))
             }
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
+            "energy/get_prefs" -> energyPrefs?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "energy/info" -> ok(sock, id, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", org.json.JSONArray()))
+            "recorder/get_statistics_metadata" -> ok(sock, id, org.json.JSONArray())
+            "recorder/statistics_during_period" -> ok(sock, id, JSONObject())
             "frontend/get_system_data" -> {
                 val key = m.optString("key")
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
                 else ok(sock, id, JSONObject().put("value", systemData[key] ?: JSONObject.NULL))
             }
-            "frontend/subscribe_system_data" -> {
+            "frontend/subscribe_system_data" -> if (m.optString("key") in refuseSystemDataFeeds) fail(sock, id, "home_assistant_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
             }
@@ -745,7 +808,7 @@ class FakeHaServer {
                 assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             }
             "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "config/device_registry/list" -> if (nullDeviceRegistry) ok(sock, id, JSONObject.NULL) else deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             "config/entity_registry/get" -> if (services != null) fail(sock, id, "not_found") else fail(sock, id, "unknown_command")
             "get_services" -> services?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
@@ -786,6 +849,9 @@ class RecordingHost : PageHost {
     }
     override var hasAssistPane = false
     override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
+    /** Each name with the origin it came from. */
+    val ownDeviceNames = CopyOnWriteArrayList<Pair<String?, String>>()
+    override fun onOwnDevice(name: String?, home: String) { ownDeviceNames += name to home }
     var typeInstead: (() -> Unit)? = null
     override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
         this.typeInstead = typeInstead
@@ -846,6 +912,12 @@ class RecordingEngine(
     class Opened(val activity: Activity, val host: PageHost, val background: Int)
 
     @Volatile override var started: EngineSettings? = null
+
+    /** What it answers when it's asked to take on a new address, and how often it was. */
+    var takesAddress = true
+    var readdressed = 0
+    override fun readdress(context: android.content.Context, done: (Boolean) -> Unit) { readdressed++; done(takesAddress) }
+
     val opens = CopyOnWriteArrayList<Opened>()
     val pages = CopyOnWriteArrayList<RecordingPage>()
 
@@ -910,6 +982,18 @@ fun PageHost.readyPage(url: String) {
 }
 
 /**
+ * The services [view]'s page has called up to now. The client sends on a thread of its own, after the tap has returned, so a
+ * marker goes out behind them on the same socket first. That also makes "none" mean none, not none yet.
+ */
+fun FakeHaServer.callsSent(view: dev.glassworks.engine.vitro.ui.VitroView, tick: () -> Unit): List<JSONObject> {
+    val marker = "test/marker"
+    val before = commands(marker).size
+    view.session!!.callWs(JSONObject().put("type", marker)) { _, _, _ -> }
+    awaitCondition("what was sent", tick = tick) { commands(marker).size > before }
+    return commands("call_service")
+}
+
+/**
  * Runs the main looper on past the hand-off's fade (#1892): coming back from HA's frontend, the native view fades in over
  * HA's page, which goes once it's in ([HandoffCurtain.FADE_MS]).
  */
@@ -935,6 +1019,7 @@ class RecordingSurfaceView(activity: Activity, private val sized: Boolean) : and
 
 class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, private val helper: Boolean = false) : Page {
     override val view: View = FrameLayout(activity)
+    override var canReuseDocument = true
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
     var reloads = 0
@@ -951,6 +1036,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
     /** The last [setActive], or true (a new page is active). */
     val active: Boolean get() = actives.lastOrNull() ?: true
 
+    var surfaceFill: Int? = null
+    override fun setSurfaceColor(color: Int?) { surfaceFill = color }
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
     override fun load(url: String) {
@@ -964,7 +1051,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
 
     /** What [capture] answers (null: no picture). */
     var picture: android.graphics.Bitmap? = null
-    override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
+    var captures = 0
+    override fun capture(done: (android.graphics.Bitmap?) -> Unit) { captures++; done(picture) }
 }
 
 /**
@@ -972,18 +1060,73 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
  * discards this test's queue. Waiting for a message leaves the virtual minute timer alone.
  */
 internal fun withGraphWork(test: () -> Unit) {
+    val before = graphWorkLeft()
     try {
         test()
     } finally {
         val main = ShadowLooper.getShadowMainLooper() as ShadowPausedLooper
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (GraphWork.pending.get() > 0) {
+        while (GraphWork.pending.get() > before) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0) break
             main.poll(TimeUnit.NANOSECONDS.toMillis(remaining).coerceAtLeast(1))
             main.idle()
         }
-        assertEquals("Unfinished graph work at test teardown", 0, GraphWork.pending.get())
+        assertTrue("Unfinished graph work at test teardown: ${GraphWork.pending.get()} jobs, $before before the test", GraphWork.pending.get() <= before)
+    }
+}
+
+/**
+ * The graph jobs earlier tests left behind for good, for [awaitGraphWork]: taken as a test starts. [GraphWork.pending] is one
+ * count for the whole test process, and Robolectric drops what a test left on its looper, a job's last step too: then the
+ * count stays up for all the tests after it, and one that waits for 0 waits forever (#4577).
+ *
+ * A slow job isn't a lost one, however long it takes: every thread that runs them is asked to get through what it has, and what
+ * they hand to the main looper lands, until nothing more comes. What's still counted then never will be counted down.
+ */
+internal fun graphWorkLeft(): Int {
+    val main = ShadowLooper.getShadowMainLooper()
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (GraphWork.pending.get() > graphJobsLost) {
+        if (System.nanoTime() > until) fail("an earlier test's graph jobs have been starting new ones for 30 s")
+        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1, until)
+        getThrough(GraphWork.lines, 1, until)
+        getThrough(GraphWork.labels, 1, until)
+        getThrough(ImagePool.executor, ImagePool.THREADS, until)
+        if (main.isIdle) { graphJobsLost = GraphWork.pending.get(); break }
+        main.idle()
+    }
+    return GraphWork.pending.get()
+}
+
+/** Waits until [on], [threads] threads that take their jobs in order, is done with all it had: each of them holds an empty job at once then. */
+private fun getThrough(on: Executor, threads: Int, until: Long) {
+    val all = CountDownLatch(threads)
+    // Only the caller can release a worker. Otherwise a worker that times out could take a second
+    // place at the barrier while another thread is still busy with an earlier test.
+    val release = CountDownLatch(1)
+    try {
+        repeat(threads) { on.execute { all.countDown(); release.await() } }
+        val remaining = until - System.nanoTime()
+        if (remaining <= 0 || !all.await(remaining, TimeUnit.NANOSECONDS)) {
+            fail("an earlier test's graph or picture jobs have not finished within 30 s")
+        }
+    } finally {
+        release.countDown()
+    }
+}
+
+/** Those known to be lost, so that only the first test after one asks the threads. */
+@Volatile internal var graphJobsLost = 0
+
+/** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after 30 s. */
+internal fun awaitGraphWork(before: Int) {
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (true) {
+        ShadowLooper.idleMainLooper()
+        if (GraphWork.pending.get() <= before) return
+        if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after 30 s, $before before the test")
+        Thread.sleep(2)
     }
 }
 
@@ -1004,6 +1147,53 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
         "every picture load this test started has finished (${dev.glassworks.engine.vitro.ui.ImageLoads.describe()})", before,
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
     )
+}
+
+/**
+ * The font jobs earlier tests left behind for good, for [awaitWebFontJobs] and `ParityRenderer`: taken as a test or
+ * render starts. [dev.glassworks.engine.vitro.fonts.WebFonts.pending] is one count for the whole test process, and
+ * Robolectric drops what a test left on its looper, a font job's last step too: then the count stays up for all tests
+ * after it, and one that waits for 0 times out (#4889).
+ *
+ * A slow job isn't a lost one: both single-thread font workers (`executor` and `checkExecutor`) finish what they have,
+ * and what they hand to the main looper lands, until nothing more comes. What's still counted then never will be
+ * counted down.
+ */
+internal fun fontWorkLeft(): Int {
+    val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+    if (count.get() < fontJobsLost) fontJobsLost = count.get().coerceAtLeast(0)
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (count.get() > fontJobsLost) {
+        val main = ShadowLooper.getShadowMainLooper() // only here: a test without Robolectric has none, and no font jobs
+        if (System.nanoTime() > until) fail("an earlier test's font jobs have been starting new ones for 30 s")
+        getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.executor, 1, until)
+        getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.checkExecutor, 1, until)
+        if (main.isIdle) { fontJobsLost = count.get().coerceAtLeast(0); break }
+        main.idle()
+    }
+    return count.get()
+}
+
+/** Those known to be lost, so that only the first test or render after one asks the font workers. */
+@Volatile internal var fontJobsLost = 0
+
+/**
+ * Runs the main looper until every [dev.glassworks.engine.vitro.fonts.WebFonts] job started since [before] has
+ * finished on the main thread, so none is dropped when Robolectric tears down this test's looper (#4889).
+ */
+internal fun awaitWebFontJobs(before: Int, timeoutMs: Long = 10_000) {
+    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+    while (true) {
+        ShadowLooper.idleMainLooper()
+        if (dev.glassworks.engine.vitro.fonts.WebFonts.pending.get() <= before) return
+        if (System.nanoTime() > until) {
+            fail(
+                "${dev.glassworks.engine.vitro.fonts.WebFonts.pending.get()} font job(s) still pending after $timeoutMs ms, " +
+                    "$before before the test (${dev.glassworks.engine.vitro.fonts.WebFonts.describe()})",
+            )
+        }
+        Thread.sleep(5)
+    }
 }
 
 /**

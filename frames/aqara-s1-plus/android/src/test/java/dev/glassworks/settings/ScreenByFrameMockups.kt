@@ -94,6 +94,10 @@ class ScreenByFrameMockups {
         settingsApp(frame)
         val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
         val prefs = KioskPrefs(app)
+        if (frame.sleepMode == dev.glassworks.frame.SleepMode.BACKLIGHT_OFF) {
+            runtime.screen.start(app)
+            runtime.screen.setManualBrightness(0.05f)
+        }
         val model = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = true, fullScreen = {}, blueprints = ::card, context = app)
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         o.show(model)
@@ -115,6 +119,7 @@ class ScreenByFrameMockups {
         val browser = f.Browser().also { it.signInWithHa() }
         File(Mockup.dir!!, "manage").mkdirs()
         File(Mockup.dir!!, "manage/screen-$name.html").writeBytes(browser.get("/screen").body)
+        runtime.screen.stop()
     }
 
     @Test fun s1() {
@@ -132,6 +137,20 @@ class ScreenByFrameMockups {
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
         KioskPrefs(app).apply { autoBrightness = false; manualBrightness = 0.65f }
         shoot("s1-manual-brightness", AqaraS1Plus(), Mockup.W, Mockup.H)
+    }
+
+    /** Sleep mode (#5399): each choice, and Dim down at its lowest step. */
+    @Test fun s1SleepModes() {
+        assumeTrue(Mockup.dir != null)
+        sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
+        sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
+        features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
+        val prefs = KioskPrefs(app)
+        for ((name, mode, level) in listOf(Triple("none", "always", 0.05f), Triple("off", "presence", 0.05f), Triple("dim", "dim", 0.05f), Triple("dim-black", "dim", 0f))) {
+            prefs.screenMode = mode
+            prefs.dimBrightness = level
+            shoot("s1-sleep-$name", AqaraS1Plus(), Mockup.W, Mockup.H)
+        }
     }
 
     @Test fun pixelTablet() {
@@ -166,5 +185,9 @@ class ScreenByFrameMockups {
         assumeTrue(Mockup.dir != null)
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_CAMERA_ANY)
         shoot("mirror", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
+        for ((name, mode) in listOf("off" to "presence", "dim" to "dim")) {
+            KioskPrefs(app).screenMode = mode
+            shoot("mirror-sleep-$name", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
+        }
     }
 }

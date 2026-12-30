@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -25,7 +26,7 @@ internal class SliderTouch(
     private val view: View,
     private val dp: Float,
     /** The finger slides, now at this x. */
-    private val slide: (Float) -> Unit,
+    private val slide: SliderTouch.(Float) -> Unit,
     /** It lifted here: the value to keep and send. */
     private val drop: (Float) -> Unit,
     /** A slide ended with nothing to send. */
@@ -45,6 +46,24 @@ internal class SliderTouch(
     /** The finger is moving the slider. */
     var sliding = false
         private set
+
+    var bubble: SliderBubble? = null
+        private set
+
+    /** HA's horizontal tooltip follows the physical pointer, even on inverted and right-to-left tracks. */
+    fun showValue(ctx: VitroCardContext, x: Float, text: String, track: SliderBubble.Track) {
+        val tip = bubble ?: SliderBubble(ctx, view, horizontal = true).also {
+            bubble = it
+            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) {
+                    stop()
+                    bubble?.remove()
+                }
+            })
+        }
+        tip.show(text, (x / view.width.coerceAtLeast(1)).coerceIn(0f, 1f), track)
+    }
 
     /** Takes one event of the view's touch. */
     fun on(event: MotionEvent) {
@@ -105,6 +124,7 @@ internal class SliderTouch(
     }
 
     private fun release() {
+        bubble?.hide()
         finger = -1
         sliding = false
         view.parent?.requestDisallowInterceptTouchEvent(false)

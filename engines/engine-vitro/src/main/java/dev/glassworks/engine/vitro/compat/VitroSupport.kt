@@ -67,6 +67,9 @@ object VitroSupport {
         "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+        // From 2027.1 on ([NewerCards]).
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
+        "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
         "energy-devices-graph", "power-sources-graph", "energy-sources-table", "energy-grid-balance",
         "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
@@ -80,7 +83,7 @@ object VitroSupport {
         "custom:mushroom-entity-card", "custom:mushroom-light-card", "custom:mushroom-title-card",
         "custom:mushroom-chips-card", "custom:mushroom-template-card", "custom:mushroom-climate-card",
         "custom:mushroom-fan-card", "custom:mushroom-cover-card", "custom:mushroom-person-card", "custom:bubble-card",
-        "custom:mini-graph-card", "custom:clock-weather-card", "custom:modern-circular-gauge", "custom:bar-card",
+        "custom:mini-graph-card", "custom:clock-weather-card", "custom:horizon-card", "custom:modern-circular-gauge", "custom:bar-card",
         "custom:mushroom-media-player-card", "custom:mushroom-lock-card", "custom:mushroom-alarm-control-panel-card",
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
         "custom:mushroom-select-card", "custom:mini-media-player", "custom:auto-entities", "custom:stack-in-card",
@@ -98,6 +101,7 @@ object VitroSupport {
             type == "custom:mini-graph-card" -> setOf("mini-graph-card-bundle.js", "mini-graph-card.js")
             type == "custom:mini-media-player" -> setOf("mini-media-player-bundle.js", "mini-media-player.js")
             type == "custom:weather-card" -> setOf("weather-card.js")
+            type == "custom:horizon-card" -> setOf("lovelace-horizon-card.js")
             type == "custom:mod-card" -> setOf("card-mod.js")
             type == "custom:gap-card" || type == "custom:layout-break" -> setOf("layout-card.js")
             else -> setOf(type.removePrefix("custom:") + ".js")
@@ -134,7 +138,8 @@ object VitroSupport {
      */
     val ENTITIES_ROW_TYPES: Set<String> = setOf(
         "divider", "section", "button", "call-service", "perform-action", "text", "weblink", "cast", "buttons", "conditional",
-        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row", "custom:mushroom-template-card",
+        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row", "custom:multiple-entity-row",
+        "custom:mushroom-template-card",
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -407,9 +412,11 @@ object VitroSupport {
     val CARD_VARIABLE_READERS = mapOf(
         "ha-card-header-font-family" to setOf(
             "alarm-panel", "entities", "glance", "history-graph", "iframe", "logbook", "markdown", "shopping-list", "statistics-graph", "todo-list",
-            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-heat-graph", "energy-resource-graph", "energy-devices-detail-graph",
             "energy-devices-graph", "power-sources-graph", "energy-distribution", "energy-sources-table",
             "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
+            "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
+            "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
             "custom:bar-card", "custom:clock-weather-card",
         ),
         "ha-switch-" to setOf("entities"),
@@ -449,6 +456,56 @@ object VitroSupport {
         "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
         "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
         "text-overflow", "-webkit-line-clamp", "-webkit-box-orient",
+    )
+
+    /**
+     * What the clock doesn't draw on its date (`.date-container`, `.date`, `.date-line`), with the words that change nothing
+     * there. The date takes the text's own styles, `opacity`, `text-align` and the container's `margin-top` (#5377).
+     */
+    val CLOCK_DATE_UNDRAWN: Map<String, Set<String>> = mapOf(
+        "text-transform" to setOf("none"),
+        "text-decoration" to setOf("none"),
+        "text-decoration-line" to setOf("none"),
+        "visibility" to setOf("visible"),
+        "display" to setOf("block", "flow-root"),
+        "width" to setOf("100%", "auto"),
+        "max-width" to setOf("100%", "none"),
+        "height" to setOf("auto"),
+        "background" to setOf("none", "transparent"),
+        "background-color" to setOf("transparent"),
+        "margin" to setOf("0", "0px", "auto"),
+        "margin-top" to setOf("0", "0px"),
+        "margin-right" to setOf("0", "0px", "auto"),
+        "margin-bottom" to setOf("0", "0px"),
+        "margin-left" to setOf("0", "0px", "auto"),
+        "margin-block" to setOf("0", "0px"),
+        "margin-block-start" to setOf("0", "0px"),
+        "margin-block-end" to setOf("0", "0px"),
+        "margin-inline" to setOf("0", "0px", "auto"),
+        "margin-inline-start" to setOf("0", "0px", "auto"),
+        "margin-inline-end" to setOf("0", "0px", "auto"),
+        "padding" to setOf("0", "0px"),
+        "padding-top" to setOf("0", "0px"),
+        "padding-right" to setOf("0", "0px"),
+        "padding-bottom" to setOf("0", "0px"),
+        "padding-left" to setOf("0", "0px"),
+        "padding-block" to setOf("0", "0px"),
+        "padding-block-start" to setOf("0", "0px"),
+        "padding-block-end" to setOf("0", "0px"),
+        "padding-inline" to setOf("0", "0px"),
+        "padding-inline-start" to setOf("0", "0px"),
+        "padding-inline-end" to setOf("0", "0px"),
+        "border" to setOf("none", "hidden", "0", "0px"),
+        "border-top" to setOf("none", "hidden", "0", "0px"),
+        "border-right" to setOf("none", "hidden", "0", "0px"),
+        "border-bottom" to setOf("none", "hidden", "0", "0px"),
+        "border-left" to setOf("none", "hidden", "0", "0px"),
+        // A width or a color alone draws no border: the style does.
+        "border-style" to setOf("none", "hidden"),
+        "border-top-style" to setOf("none", "hidden"),
+        "border-right-style" to setOf("none", "hidden"),
+        "border-bottom-style" to setOf("none", "hidden"),
+        "border-left-style" to setOf("none", "hidden"),
     )
 
     /** `display` values the Markdown renderer lays out (`-webkit-box` as a block, which a line clamp needs). */
@@ -572,7 +629,6 @@ object VitroSupport {
         "summary" to "collapsible sections",
         "input" to "checkboxes",
         "area" to "image maps",
-        "ha-alert" to "HA's alert boxes",
         "ha-qr-code" to "QR codes",
         "ha-svg-icon" to "raw SVG icons",
     )

@@ -19,9 +19,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
-import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -110,7 +111,7 @@ internal val LEGACY_TILT_SLATS: FloatArray = FloatArray(SLAT_COUNT * 2).also { o
 internal class CoverTiltPositionSlider(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     // Hard-stop CSS linear-gradient slats sample per pixel center without edge anti-aliasing.
     private val slatPaint = Paint().apply { style = Paint.Style.FILL }
@@ -174,6 +175,7 @@ internal class CoverTiltPositionSlider(
         ctx.dp,
         slide = { x ->
             shownPosition = xToPosition(x, width.toFloat())
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(shownPosition, "%"), SliderBubble.Track.CURSOR)
             invalidate()
         },
         drop = { x ->
@@ -266,16 +268,20 @@ internal class CoverTiltPositionSlider(
         round.clip(canvas, ctx.featureCorners(), ctx.dp)
 
         // 1. Track background: `--control-slider-background` at 20%.
-        trackPaint.color = CardSurface.withAlpha(accentColor, 0.20f)
+        trackPaint.color = inkOpacity(accentColor, 0.20f)
         canvas.drawRect(bounds, trackPaint)
 
         // 2. Slats overlay: `--control-slider-color` at 60%.
         // 2026.12: `linear-gradient(to left, ...)` in LTR and `to right` in RTL.
         // 2026.10 / 2026.11: `linear-gradient(to right, ...)` regardless of direction.
-        slatPaint.color = CardSurface.withAlpha(accentColor, 0.60f)
+        slatPaint.color = inkOpacity(accentColor, 0.60f)
         val rightToLeftGradient = flipModernDirection && !pageRtl(this)
         val origin = trackStart.toFloat()
-        val span = (if (exactWidth.isNaN()) w.toDouble() else exactWidth).toFloat()
+        val track = if (exactWidth.isNaN()) w else exactWidth.toFloat()
+        // At 1x WebRender scales the gradient line from a whole CSS-pixel source rectangle to the
+        // fractional destination (nsCSSGradientRenderer::BuildWebRenderDisplayItems). Only the stops move.
+        val source = track.roundToInt()
+        val span = if (ctx.dp == 1f && source > 0) track * (track / source) else track
         var i = 0
         while (i + 1 < slats.size) {
             val s0 = slats[i]

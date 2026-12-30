@@ -60,7 +60,7 @@ internal object CardModUnset {
      * works them out. A name the sheet sets somewhere, or a card may set itself, isn't missing.
      */
     fun inSheet(sheet: String, has: (String) -> Boolean): String {
-        if ("var(" !in sheet || "{{" in sheet || "{%" in sheet) return sheet
+        if (!CssVarCalls.contains(sheet) || "{{" in sheet || "{%" in sheet) return sheet
         val own = SHEET_NAME.findAll(sheet).mapTo(HashSet()) { it.groupValues[1] }
         return SHEET_LINE.replace(sheet) { m ->
             val (space, name, colon, value) = m.destructured
@@ -70,12 +70,51 @@ internal object CardModUnset {
         }
     }
 
+    private val BG_KEYWORDS = setOf(
+        "none", "transparent", "inherit", "initial", "unset", "revert", "revert-layer", "currentcolor",
+        "left", "right", "top", "bottom", "center", "cover", "contain", "auto",
+        "repeat", "repeat-x", "repeat-y", "space", "round", "no-repeat",
+        "scroll", "fixed", "local", "border-box", "padding-box", "content-box", "text",
+    )
+    private val SYSTEM_COLORS = setOf(
+        "accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface", "buttontext",
+        "canvas", "canvastext", "field", "fieldtext", "graytext", "highlight", "highlighttext",
+        "linktext", "mark", "marktext", "selecteditem", "selecteditemtext", "visitedtext",
+        "activeborder", "activecaption", "appworkspace", "background", "buttonhighlight", "buttonshadow",
+        "captiontext", "inactiveborder", "inactivecaption", "inactivecaptiontext", "infobackground",
+        "infotext", "menu", "menutext", "scrollbar", "threeddarkshadow", "threedface", "threedhighlight",
+        "threedlightshadow", "threedshadow", "window", "windowframe", "windowtext",
+    )
+    private val BG_IMAGE_FN = Regex("""^(?:url|image|image-set|-webkit-image-set|cross-fade|element|paint|(?:repeating-)?(?:linear|radial|conic)-gradient)\(""")
+    private val BG_LENGTH = Regex("""[+-]?(?:0*\.?0+|\d*\.?\d+(?:%|px|r?em|pt|pc|cm|mm|in|q|[sld]?v[whib]|vmin|vmax|ch|ex|cap|ic|r?lh|cq[whib]|cqmin|cqmax))""")
+
     /**
-     * [vars] without the defaults Vitro gives names Home Assistant's page declares nowhere ([ThemeDefaults.ownNames], such as
-     * `--ha-card-background`), where neither the theme nor a card around sets them: a [css] that names one finds nothing.
+     * True only when [result] after `var()` substitution on `background` or `background-color` is certainly
+     * invalid CSS (or a single non-color, non-function `background` token whose shorthand resets the fill to
+     * transparent). Multi-part shorthands with functions or valid keywords stay with the usual parser.
      */
-    fun declaredVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
-        val filled = ThemeDefaults.ownNames.filter { it in css && it !in theme.themeDeclared && it in vars && vars[it] == theme.vars[it] }
-        return if (filled.isEmpty()) vars else vars - filled.toSet()
+    fun certainlyInvalidBackground(name: String, result: String): Boolean {
+        val lower = result.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return true
+        if (CssVarCalls.contains(result) || lower in RESET || lower == "inherit" || lower == "revert-layer" || lower == "currentcolor") return false
+        val tokens = ThemeResolver.splitTopLevelSpaces(lower)
+        if (name == "background-color") {
+            return tokens.size != 1 || BG_IMAGE_FN.containsMatchIn(tokens[0]) ||
+                ('(' !in tokens[0] && CssColors.parse(tokens[0]) == null && tokens[0] !in SYSTEM_COLORS)
+        }
+        if (tokens.size == 1) return tokens[0] != "none" && '(' !in tokens[0] && CssColors.parse(tokens[0]) == null && tokens[0] !in SYSTEM_COLORS
+        for (layer in CssBackground.splitTopLevel(lower, ',')) {
+            val parts = ThemeResolver.splitTopLevelSpaces(layer.trim())
+            if (parts.isEmpty()) return true
+            for (raw in parts) {
+                if (raw == "/") { if (parts.size == 1) return true; continue }
+                for (part in CssBackground.splitTopLevel(raw, '/')) {
+                    if (part.isEmpty() || '(' in part) continue
+                    if (part in BG_KEYWORDS || part in SYSTEM_COLORS || CssColors.parse(part) != null || BG_LENGTH.matches(part)) continue
+                    return true
+                }
+            }
+        }
+        return false
     }
 }

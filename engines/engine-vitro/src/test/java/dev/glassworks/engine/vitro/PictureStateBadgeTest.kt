@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -23,6 +24,8 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -40,6 +43,8 @@ import kotlin.math.ceil
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class)
 class PictureStateBadgeTest {
+    @get:Rule val pictures = PictureLoads(awaitPictures = true)
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private var now = NOW
@@ -53,7 +58,7 @@ class PictureStateBadgeTest {
 
     private fun badges(elements: String): List<PictureStateBadge> {
         val ctx = testContext(activity, store, session = testSession(store, now = { now }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return all(card).filterIsInstance<PictureStateBadge>()
@@ -82,6 +87,40 @@ class PictureStateBadgeTest {
         val dp = activity.resources.displayMetrics.density
         assertEquals(ceil(63 * dp).toInt(), badge.measuredWidth)
         assertEquals(true, badge.measuredHeight > ceil((56.7f + 12.6f) * dp).toInt())
+    }
+
+    /** HA's badge is 1.5em of `--ha-font-size-m`, and its ring, label and name em of that. Only a long value has a variable of its own (#4804). */
+    @Test
+    fun theWholeBadgeFollowsThePagesTextSize() {
+        store.putLocal(EntityState("sensor.t", "21.5", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C")))
+        store.putLocal(EntityState("sensor.long", "1234.5", mapOf("friendly_name" to "Hall north wall", "unit_of_measurement" to "kilowatt")))
+        val settings = listOf(
+            Triple(emptyMap(), 1f, 10f), Triple(mapOf("ha-font-size-scale" to "1.25"), 1.25f, 12.5f),
+            Triple(mapOf("ha-font-size-m" to "20px"), 20f / 14f, 10f), Triple(mapOf("ha-font-size-xs" to "14px"), 1f, 14f),
+        )
+        for (dpi in listOf(160, 213, 240, 320, 420)) for ((vars, em, xs) in settings) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val ctx = testContext(controller.get(), store, theme = testTheme().copy(vars = vars), session = testSession(store, now = { now }))
+                for ((id, value) in listOf("sensor.t" to 18.9f * em, "sensor.long" to xs)) {
+                    val at = "$id, $dpi dpi, $vars"
+                    val badge = PictureStateBadge(ctx, JSONObject("""{"type": "state-badge", "entity": "$id"}""")).also { it.bind(store[id], gone = false) }
+                    badge.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
+                    badge.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(badge.width, badge.height, android.graphics.Bitmap.Config.ARGB_8888)))
+                    assertEquals(at, 63f * em * ctx.dp, badge.width.toFloat(), 1f)
+                    val label = if (id == "sensor.long") 10.5f * 0.9f else 10.5f
+                    assertEquals(at, listOf(12.6f * em, value, label * em).map { Math.round(it * ctx.dp * 100) }, badge.textPaints.map { Math.round(it.textSize * 100) })
+                    val lines = badge.nameLines.size
+                    assertEquals(at, if (id == "sensor.long") 2 else 1, lines)
+                    val name = badge.nameLayout!!
+                    assertEquals("$at: the name's text", 12.6f * em * ctx.dp, name.paint.textSize, 0.05f)
+                    // The browser's `line-height: normal`, which is taller than Android's line.
+                    val line = name.paint.let { p -> p.fontMetrics.let { CssLineBoxSpan.normalLine(-it.ascent, it.descent, p.textSize, p.typeface) } }[0]
+                    assertEquals("$at: the ring, 1em and the name's lines", (56.7f + 12.6f) * em * ctx.dp + lines * line, badge.height.toFloat(), 1.01f)
+                }
+            }
+        }
     }
 
     @Test
@@ -199,7 +238,7 @@ class PictureStateBadgeTest {
         dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.moon_phase", "pl": "moon"}]}"""))
         store.putLocal(EntityState("sensor.moon_phase", "full_moon", mapOf("friendly_name" to "Moon")))
         store.putLocal(EntityState("person.sam", "Work", mapOf("friendly_name" to "Sam")))
-        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to "/api/image/ana.png")))
+        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")))
         val (moon, sam, ana) = badges("""
             {"type": "state-badge", "entity": "sensor.moon_phase"},
             {"type": "state-badge", "entity": "person.sam"},
@@ -221,12 +260,48 @@ class PictureStateBadgeTest {
         VitroClock.freeze(now)
         idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("25", badge.shown[2])
+        val parent = badge.parent as View
+        parent.visibility = View.GONE
+        now = NOW + 8_000L
+        VitroClock.freeze(now)
+        idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick in a hidden view", "25", badge.shown[2])
+        parent.visibility = View.VISIBLE
+        assertEquals("catch up before the next draw", "22", badge.shown[2])
         activity.setContentView(View(activity))
         now = NOW + 10_000L
         VitroClock.freeze(now)
         idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals("no tick once detached", "25", badge.shown[2])
+        assertEquals("no tick once detached", "22", badge.shown[2])
     }
+
+    /** The badge stays visible to Android under the screensaver and far down the page: its card says when it waits. */
+    private fun timerRestsWhile(wait: (PictureElementsCardView, Boolean) -> Unit) {
+        VitroClock.freeze(now)
+        val finishes = java.time.Instant.ofEpochMilli(NOW + 30_000L).toString()
+        store.putLocal(EntityState("timer.tea", "active", mapOf("friendly_name" to "Tea", "remaining" to "0:00:30", "finishes_at" to finishes)))
+        val badge = badges("""{"type": "state-badge", "entity": "timer.tea"}""").single()
+        val card = generateSequence(badge.parent) { it.parent }.filterIsInstance<PictureElementsCardView>().first()
+        assertEquals("30", badge.shown[2])
+        wait(card, true)
+        now = NOW + 8_000L
+        VitroClock.freeze(now)
+        idleMainLooper(8, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick while it waits", "30", badge.shown[2])
+        assertTrue(org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime.isZero)
+        wait(card, false)
+        assertEquals("right before the next draw", "22", badge.shown[2])
+        now = NOW + 9_000L
+        VitroClock.freeze(now)
+        idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("and it goes on", "21", badge.shown[2])
+    }
+
+    @Test
+    fun aTimerRestsUnderTheScreensaver() = timerRestsWhile { card, waits -> dev.glassworks.engine.vitro.ui.setWaiting(card, waits) }
+
+    @Test
+    fun aTimerRestsWhileItsCardIsScrolledFarAway() = timerRestsWhile { card, waits -> card.setCulled(waits) }
 
     @Test
     fun aUnitBadgeReadsLeftToRightOnARightToLeftPage() {

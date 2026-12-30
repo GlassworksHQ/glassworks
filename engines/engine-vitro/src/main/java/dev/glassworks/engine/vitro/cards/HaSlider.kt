@@ -14,8 +14,10 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -57,7 +59,7 @@ internal class HaHorizontalSliderView(
      */
     private val inverted: Boolean = false,
     private val onCommit: (Float) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -82,11 +84,24 @@ internal class HaHorizontalSliderView(
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
-     * A Mushroom gradient track (the color-temperature and color controls): drawn across the whole slider, with a
-     * white indicator at the value instead of a fill. Null: the plain fill.
+     * A Mushroom gradient track (the color-temperature and color controls): drawn across the whole slider, with
+     * Mushroom's indicator pill ([drawMushroomIndicator]) at the value instead of a fill. Null: the plain fill.
      */
     var trackGradient: IntArray? = null
         set(v) { field = v; gradientShader = null; invalidate() }
+
+    /** Optional normalized stop positions for [trackGradient]; null spaces stops evenly. */
+    var trackGradientPositions: FloatArray? = null
+        set(v) { field = v; gradientShader = null; invalidate() }
+
+    /** Whether [drawMushroomIndicator] is drawn on a gradient track (false when a color-temp light has no value). */
+    var showIndicator: Boolean = true
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** `--main-color` of Mushroom's indicator bar while active (`--secondary-text-color` in `shared/slider.ts`). */
+    var indicatorColor: Int = ctx.theme.secondaryTextColor
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     private var gradientShader: android.graphics.Shader? = null
     private var gradientWidth = 0f
 
@@ -154,7 +169,7 @@ internal class HaHorizontalSliderView(
     private var exact: Double? = null
 
     /** The scale's value the slider shows or is heading to; null without one. */
-    private fun scaleValue(): Double? = exact ?: scale?.takeIf { active }?.valueAt(shown(targetFraction))
+    private fun scaleValue(): Double? = if (dragging) scale?.valueAt(value) else exact
 
     /** Where the scale counts its steps from: [scaleValue], or the range's start. */
     private fun SliderScale.at(): Double = bounded(exact ?: valueAt(shown(targetFraction)))
@@ -256,14 +271,14 @@ internal class HaHorizontalSliderView(
      * a drag is when it's let go (HA's `keyup`); TalkBack's steps are sent at once.
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { scale?.let { it.steps(it.at()) } ?: 100 }, step = { 1 },
+        min = { scale?.firstIndex ?: 0 }, max = { scale?.let { it.firstIndex + it.steps(it.at()) } ?: 100 }, step = { 1 },
         mirrored = { mirrored },
         scrollsByStep = { scale != null },
-        value = { scale?.let { it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
+        value = { scale?.let { it.firstIndex + it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            exact = scale?.moved(scaleValue(), v)
+            exact = scale?.let { it.moved(scaleValue(), v - it.firstIndex) }
             fraction = shown(exact?.let { scale?.fractionOf(it) } ?: (v / 100f))
             targetFraction = fraction
             active = fraction > 0f || keepBar
@@ -320,10 +335,15 @@ internal class HaHorizontalSliderView(
         this, ctx.dp,
         slide = { x ->
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            if (haGeometry) {
+                val text = scale?.dragText(value) ?: HaFormat.formatNumberWithUnit((value * 100f).roundToInt(), "%")
+                showValue(ctx, x, text, if (showHandle) SliderBubble.Track.START_HANDLE else SliderBubble.Track.START)
+            }
             onSliding?.invoke(shown(fraction))
         },
         drop = { x ->
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            exact = scale?.valueAt(value)
             onSliding?.invoke(null)
             onCommit(shown(fraction))
             // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
@@ -335,6 +355,7 @@ internal class HaHorizontalSliderView(
         tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
     )
     private val dragging: Boolean get() = touch.sliding
+    internal val bubble: SliderBubble? get() = touch.bubble
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -349,12 +370,37 @@ internal class HaHorizontalSliderView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
+        val gradient = trackGradient
+        if (mushroom && gradient != null) {
+            val shownActive = active && isEnabled
+            canvas.save()
+            // RoundClip.fill cuts both the track fill and the indicator drawn on top to the 12 px corners
+            // (outline on API 23–27 hardware canvases with no clipPath; clipPath on API 28+ and software).
+            if (shownActive) {
+                if (gradientShader == null || gradientWidth != w) {
+                    gradientShader = LinearGradient(0f, 0f, w, 0f, gradient, trackGradientPositions, Shader.TileMode.CLAMP)
+                    gradientWidth = w
+                }
+                fillPaint.shader = gradientShader
+                round.fill(canvas, ctx.mushroomControlCorners(), ctx.dp, fillPaint)
+                fillPaint.shader = null
+            } else {
+                trackPaint.color = CardSurface.withAlpha(inactiveColor, 0.20f)
+                round.fill(canvas, ctx.mushroomControlCorners(), ctx.dp, trackPaint)
+            }
+            if (showIndicator) {
+                drawMushroomIndicator(canvas, w, h, if (shownActive) indicatorColor else inactiveColor)
+            }
+            canvas.restore()
+            return
+        }
         canvas.save()
         round.clip(canvas, if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS, ctx.dp)
         // Right to left: everything below drawn mirrored ([mirrored]).
         if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
-        trackPaint.color = CardSurface.withAlpha(trackColor ?: if (active) accentColor else inactiveColor, 0.20f)
+        val track = trackColor ?: if (active) accentColor else inactiveColor
+        trackPaint.color = if (haGeometry) inkOpacity(track, 0.20f) else CardSurface.withAlpha(track, 0.20f)
         canvas.drawRect(bounds, trackPaint)
         if (haGeometry) {
             if (active) {
@@ -386,27 +432,10 @@ internal class HaHorizontalSliderView(
             return
         }
         val fillW = (w * fraction).coerceIn(0f, w)
-        val gradient = trackGradient
         if (mushroom && tiltStripes) {
             val color = if (active) accentColor else inactiveColor
             if (isEnabled) drawTiltStripes(canvas, w, h, color)
             drawMushroomIndicator(canvas, w, h, color)
-        } else if (mushroom && gradient != null) {
-            if (gradientShader == null || gradientWidth != w) {
-                gradientShader = android.graphics.LinearGradient(0f, 0f, w, 0f, gradient, null, android.graphics.Shader.TileMode.CLAMP)
-                gradientWidth = w
-            }
-            fillPaint.shader = gradientShader
-            canvas.drawRect(bounds, fillPaint)
-            fillPaint.shader = null
-            if (active) {
-                // .slider-track-indicator: a 4 px white bar at the value, half the height.
-                val iw = 4f * ctx.dp
-                // Kept an indicator's width inside each end; a track too narrow for that (under 8 dp) centers it.
-                val x = if (w >= 2f * iw) (w * fraction).coerceIn(iw, w - iw) else w / 2f
-                handleRect.set(x - iw / 2f, h / 4f, x + iw / 2f, h * 3f / 4f)
-                canvas.drawRoundRect(handleRect, iw / 2f, iw / 2f, handlePaint)
-            }
         } else if (mushroom) {
             // .slider-track-active: the color itself (the inactive one while off) over the 20% track.
             fillPaint.color = if (active) accentColor else inactiveColor
@@ -487,7 +516,7 @@ internal class HaHorizontalSliderView(
 internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
     private val round = RoundClip(this)
@@ -507,9 +536,9 @@ internal class HaColorTempBarView(
 
     /**
      * [kelvin] (null: no cursor) between the light's [minKelvin] and [maxKelvin]; [active] is HA's `stateActive`,
-     * [disabled] the light being unavailable.
+     * [disabled] the light being unavailable, [dimInactive] whether HA 2026.11+'s `.inactive` track dimming applies.
      */
-    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean) {
+    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean, dimInactive: Boolean = true) {
         isEnabled = !disabled
         val apply = {
             val before = if (hasValue) kelvinAt(fraction) else null
@@ -517,7 +546,7 @@ internal class HaColorTempBarView(
             maxK = maxKelvin.coerceAtLeast(minKelvin + 1)
             hasValue = kelvin != null
             if (kelvin != null) fraction = ((kelvin - minK).toFloat() / (maxK - minK)).coerceIn(0f, 1f)
-            inactive = !active && !disabled
+            inactive = dimInactive && !active && !disabled
             invalidate()
             // A new value from HA: TalkBack reads it, as it would a SeekBar's.
             if (hasValue && kelvinAt(fraction) != before) dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
@@ -605,7 +634,10 @@ internal class HaColorTempBarView(
 
     private val touch = SliderTouch(
         this, ctx.dp,
-        slide = ::dragTo,
+        slide = { x ->
+            dragTo(x)
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(kelvinAt(fraction), "K"), SliderBubble.Track.CURSOR)
+        },
         drop = { x ->
             dragTo(x)
             onCommit(kelvinAt(fraction))

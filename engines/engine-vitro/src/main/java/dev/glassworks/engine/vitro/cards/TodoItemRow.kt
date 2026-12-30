@@ -143,11 +143,12 @@ internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): 
     text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
     if (modern) {
         // HA's p.empty has a 1em margin above and below, and 16px 32px padding.
-        val inset = 16f + 14f * ctx.theme.fontScale
+        val bodySize = ctx.pageSize(PageSize.M)
+        val inset = 16f + ctx.pageCssPx(PageSize.M)
         val topAfterListPadding = inset - TODO_LIST_TOP
         setPadding(ctx.px(32f), ctx.px(topAfterListPadding), ctx.px(32f), ctx.px(inset))
         cssWrap()
-        lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
+        lineBox(ctx, this, bodySize, 1.6f, cumulative = true, gecko = true)
     } else {
         // The same box, on Material's 21 px lines. Its places are the page's own (GeckoView, frontend 20261028.8): the text's
         // line 38 px down the card, which has 16 px of padding, and the next header 31 px under the last line.
@@ -209,6 +210,17 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
         private set
     private val blockTop get() = middle - lines * title.textSize * 1.6f / 2
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // A weighted LinearLayout child can shrink past its longest word. HA's h2 is a flex item:
+        // let it push the menu into the end padding before breaking a word, but keep breaks between words.
+        if (title.lineCount <= 1) return
+        val minimum = PlantReadingsRow.minContent(title).toInt()
+        if (minimum > title.measuredWidth) {
+            title.measure(MeasureSpec.makeMeasureSpec(minimum, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        }
+    }
+
     fun updateLines(): Boolean {
         val count = title.lineCount.coerceAtLeast(1)
         if (count == lines) return false
@@ -242,7 +254,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
     private val bounds = Rect()
     private val strike = if (completed && oldLinePx == null) Paint() else null
 
-    private fun blockHeight(v: View): Float = if (v is TextView) v.lineCount * linePx(v) else v.measuredHeight.toFloat()
+    private fun blockHeight(v: View): Float = if (v is TextView && !v.hasInlineImages) v.lineCount * linePx(v) else MdStack.exactOf(v).toFloat()
 
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
@@ -269,7 +281,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         // wrapRows has just measured the breaks. Give the second measure the fractional
         // first baseline too, so e.g. 640.65 + 28.8 snaps to 669, not 641 + 29.
         if (summary.lineCount == 0) return
-        lines { view, top -> if (view is TextView) snapLines(view, top) }
+        lines { view, top -> if (view is TextView && !view.hasInlineImages) snapLines(view, top) }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -280,8 +292,13 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
             box.topRemainder = top - box.top
         }
         lines { view, lineTop ->
-            if (view is TextView) {
-                place(view, (lineTop + above(view)).roundToInt() - view.baseline)
+            if (view is TextView && !view.hasInlineImages) {
+                // Restore Gecko's app-unit precision before snapping. After several fractional rows,
+                // a half pixel can land just below the tie in Float (834.5 at M20 and 1.5x).
+                val baseline = lineTop + above(view)
+                val dp = resources.displayMetrics.density
+                val snapped = if (oldLinePx == null) GeckoSnap.snap(GeckoSnap.au(baseline, dp), dp) else baseline.roundToInt()
+                place(view, snapped - view.baseline)
                 // Flex centers the clock on the entire time block, including any wrapped lines.
                 if (view === due) clock?.let {
                     val timeHeight = view.lineCount * linePx(view)
@@ -303,11 +320,13 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         super.dispatchDraw(canvas)
         val ink = strike ?: return
         val layout = summary.layout ?: return
-        // .completed .summary uses text-decoration: line-through. In the 1.5x Roboto crop
-        // GeckoView draws a solid pixel 5 px above the baseline at 21 px, while Android's
-        // strike flag straddles two pixels higher up. Snap the rule to the pixel grid.
-        val thickness = (summary.textSize / 20f).roundToInt().coerceAtLeast(1)
-        val rise = (summary.textSize / 4f).roundToInt()
+        // Gecko's SnapLineToPixels keeps the center of the strike when rounding its thickness.
+        // Roboto's OS/2 table gives a thickness of 102 and an offset of 512 in a 2048-unit em.
+        val dp = resources.displayMetrics.density
+        val em = summary.textSize / dp * 60f / GeckoSnap.perPx(dp)
+        val raw = em * (102f / 2048f)
+        val thickness = raw.roundToInt().coerceAtLeast(1)
+        val rise = (em / 4f + (thickness - raw) / 2f).roundToInt()
         ink.color = summary.currentTextColor
         summary.getDrawingRect(bounds)
         offsetDescendantRectToMyCoords(summary, bounds)

@@ -89,12 +89,13 @@ the allowlist. [`releases.json`](releases.json) admits them by **release line** 
 }
 ```
 
-`GET /glassworks/<tag>/<name>` is served when a line's `tag` pattern matches the tag and the name is
+`GET /glassworks/<tag>/<name>` is served when a line's `tag` pattern matches the tag (or the same tag with a `-beta.N`
+pre-release suffix, `N >= 1` with no leading zeros) and the name is
 one of that line's assets with `{version}` replaced by the tag's version, or such an APK's `.sha256`.
 So `https://refract.glassworks.dev/glassworks/v0.4.4/s1-kiosk-0.4.4.apk` is the S1 app 0.4.4, and
 `…/glassworks/generic-android-v0.2.0/glassworks-generic-android-arm64-v8a-0.2.0.apk.sha256` its
 published hash. Anything else is a 404, and GitHub isn't asked: another repository, another line's
-file, a tag no line has, a pre-release tag, a release's other files (the frame bundle), any `/`, `%`
+file, a tag no line has, any other pre-release tag (`-rc`, `-alpha`, `-beta` without a number), a release's other files (the frame bundle), any `/`, `%`
 or leading dot in a tag or name. The GitHub URL is always
 `https://github.com/GlassworksHQ/glassworks/releases/download/<tag>/<name>`.
 
@@ -149,6 +150,9 @@ the file is sent whole. It counts on `SMALL_FILES` for the rate limit, as a rele
 - **The size.** GitHub's `Content-Length` (for 200) or the total in `Content-Range` (for 206 and
   416) must equal the pinned `size`. If not, the release changed, and Refract answers 502 without
   sending a byte. A release line's file has no pinned size: GitHub must give one, at most 256 MiB.
+- **The range.** A 206 must cover the requested interval, clipped to the file. If GitHub sends a
+  `Content-Length`, it must match. Refract rejects an unsolicited partial file or a contradictory
+  range with 502 before streaming.
 - **The time.** GitHub must answer with headers within 30 s (`UPSTREAM_TIMEOUT_MS`, and 30 s if
   that's missing or not a number), or it's a 502. The body may take as long as it needs.
 - **If-Range.** An ETag is passed to GitHub. If GitHub still sends a range of a newer copy than the

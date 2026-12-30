@@ -268,10 +268,24 @@ class OnDrawFramesTest {
     private fun cover(state: String, vararg attrs: Pair<String, Any?>) =
         EntityState("cover.shade", state, mapOf("supported_features" to 255, "friendly_name" to "Shade") + attrs)
 
+    @Test fun coverFrameUsesTheSameSurfaceAsItsSheet() {
+        fun drawing(wide: Boolean, sheet: String): Bitmap {
+            val vars = mapOf("ha-dialog-surface-backdrop-filter" to "blur(6px)", "ha-dialog-surface-background" to "#ff0000",
+                "ha-bottom-sheet-surface-background" to sheet)
+            val theme = ThemeResolver.resolve(ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(vars))), true, "t")
+            val v = CoverControlView(testContext(activity, theme = theme), wide)
+            v.bind(cover("open", "device_class" to "shade", "current_position" to 60), CoverMode.POSITION, null)
+            return shot(place(v, 300)).also { root.removeView(v) }
+        }
+        val dialog = drawing(true, "#0000ff")
+        assertTrue(dialog.sameAs(drawing(false, "#ff0000")))
+        assertTrue(!dialog.sameAs(drawing(false, "#0000ff")))
+    }
+
     @Test
     fun coverFrames() {
         val c = ctx()
-        val v = CoverControlView(c)
+        val v = CoverControlView(c, wide = true)
         v.bind(cover("open", "device_class" to "shade", "current_position" to 60), CoverMode.POSITION, null)
         place(v, 300)
         frames("cover-shade-rest", v, listOf(0L, 200L))
@@ -282,14 +296,14 @@ class OnDrawFramesTest {
         assertRepeatable("cover-shade-moving", v)
         // A blind in tilt: the gauge handle.
         root.removeAllViews()
-        val blind = CoverControlView(c)
+        val blind = CoverControlView(c, wide = true)
         blind.bind(cover("open", "device_class" to "blind", "current_position" to 40, "current_tilt_position" to 30), CoverMode.TILT, null)
         place(blind, 300)
         blind.bind(cover("closing", "device_class" to "blind", "current_position" to 40, "current_tilt_position" to 80), CoverMode.TILT, null)
         assertMoves("cover-blind-tilt", frames("cover-blind-tilt", blind, steps))
         // A garage door, left to right.
         root.removeAllViews()
-        val garage = CoverControlView(c)
+        val garage = CoverControlView(c, wide = true)
         garage.bind(cover("closing", "device_class" to "garage", "current_position" to 70), CoverMode.POSITION, null)
         place(garage, 300)
         assertMoves("cover-garage", frames("cover-garage", garage, steps))
@@ -299,13 +313,13 @@ class OnDrawFramesTest {
     fun coverStillWithoutAnimationsDrawsAsAFreshOne() {
         animations(false)
         val c = ctx()
-        val v = CoverControlView(c)
+        val v = CoverControlView(c, wide = true)
         v.bind(cover("opening", "device_class" to "shade", "current_position" to 60), CoverMode.POSITION, null)
         place(v, 300)
         assertStill("cover-still", frames("cover-still", v, steps))
         v.bind(cover("closing", "device_class" to "shade", "current_position" to 25), CoverMode.POSITION, CoverRequest(CoverMode.POSITION, 10.0))
         val warm = frames("cover-still-changed", v, listOf(0L, 300L)).last()
-        val fresh = CoverControlView(c)
+        val fresh = CoverControlView(c, wide = true)
         fresh.bind(cover("closing", "device_class" to "shade", "current_position" to 25), CoverMode.POSITION, CoverRequest(CoverMode.POSITION, 10.0))
         root.addView(fresh, FrameLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
         relayout(fresh)

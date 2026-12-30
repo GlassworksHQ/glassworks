@@ -1,0 +1,111 @@
+{
+ "title": "Masonry view: buttons, gauges and lights over each other, whose heights are a fraction of a pixel of their column's width (#4446)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "device_viewports": [
+  "phone",
+  "narrow"
+ ],
+ "view_config": {
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "button",
+    "entity": "light.porch"
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.tank"
+   },
+   {
+    "type": "light",
+    "entity": "light.desk"
+   },
+   {
+    "type": "button",
+    "entity": "light.hall"
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.tank"
+   },
+   {
+    "type": "light",
+    "entity": "light.hall"
+   },
+   {
+    "type": "button",
+    "entity": "light.desk"
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.tank"
+   },
+   {
+    "type": "light",
+    "entity": "light.porch"
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.porch"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Desk",
+     "supported_features": 0
+    }
+   },
+   "sensor.tank": {
+    "state": "65",
+    "last_changed": "-20m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Tank"
+    }
+   }
+  }
+ }
+}

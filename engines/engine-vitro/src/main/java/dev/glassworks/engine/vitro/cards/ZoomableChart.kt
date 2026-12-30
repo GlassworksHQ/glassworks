@@ -33,14 +33,25 @@ import dev.glassworks.engine.vitro.ui.plainCardColor
 internal class ZoomableChart(
     private val ctx: VitroCardContext, private val grows: Boolean = false, zoom: ChartZoom = ChartZoom.WHOLE,
     private val onZoomed: (ChartZoom) -> Unit = {}, private val onSettled: () -> Unit = {},
+    private val chartDp: Float = ctx.dp,
 ) : FrameLayout(ctx.context) {
-    val chart = ChartView(ctx.context, ctx.dp)
+    val chart = ChartView(ctx.context, chartDp)
 
     var zoom: ChartZoom = zoom
         private set
 
     /** Asked each time: the chart may be there before Home Assistant has said its release. */
     private val hasSlider get() = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
+
+    /** It draws bars: Home Assistant 2027.1 shows at least a quarter of them (`_hasBarSeries`). */
+    var bars = false
+        set(value) {
+            field = value
+            slider?.minRange = minRange
+            zoom = zoom.widened(least)
+        }
+    private val least get() = if (bars && HaRelease.has(HaChange.CHART_BAR_ZOOM, ctx.haConfig())) ChartZoom.MIN_BARS else 0.0
+    private val minRange get() = maxOf(least, ChartZoom.MIN_RANGE)
     private var naturalCss = 0f
     private var scene: ((ChartZoom, Float, Float) -> ChartScene)? = null
     private var slider: ChartZoomSlider? = null
@@ -56,6 +67,19 @@ internal class ZoomableChart(
 
     init {
         addView(chart, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (ctx.scope.colors != null) {
+            var text = ctx.primaryInk
+            var divider = ctx.liveColor("divider-color")
+            ctx.onColors(this) {
+                val nextText = ctx.primaryInk
+                val nextDivider = ctx.liveColor("divider-color")
+                if (text != nextText || divider != nextDivider) {
+                    text = nextText
+                    divider = nextDivider
+                    if (scene == null) chart.redraw() else again()
+                }
+            }
+        }
     }
 
     /** Its height without a slider, and its scene for a window, a width and a height, CSS px. */
@@ -113,11 +137,11 @@ internal class ZoomableChart(
         listens = true
         val touch = ChartZoomTouch(chart, pansNow = { !hasSlider }, plot = {
             val p = chart.builtScene?.plot
-            if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
+            if (p == null) 0f to 0f else p.left * chartDp to p.width() * chartDp
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
-        }, onEnd = { touched = false; settleLater() }, drag = drag, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched = false; settleLater() }, drag = drag, least = { least }, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
             touch.onTouch(ev)
@@ -175,7 +199,7 @@ internal class ZoomableChart(
     private fun move(z: ChartZoom, anew: Boolean) {
         val parts = apart ?: return
         val below = below
-        val over = stretch ?: ChartStretch(ctx, chart::widestLayer).also {
+        val over = stretch ?: ChartStretch(context, chartDp, chart::widestLayer).also {
             stretch = it
             addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
@@ -274,6 +298,7 @@ internal class ZoomableChart(
         button?.visibility = if (zoom.isZoomed) VISIBLE else GONE
         if (shows && slider == null) slider = ChartZoomSlider(ctx, ::change, { held = false; change(ChartZoom.WHOLE) }, ::hold).also {
             it.visibility = GONE
+            it.minRange = minRange
             addView(it, LayoutParams(MATCH_PARENT, ctx.px(ChartZoomSlider.HEIGHT), Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(RESET + 4f); bottomMargin = ctx.px(BOTTOM) })
         }
         slider?.zoom = zoom
@@ -306,19 +331,25 @@ internal class ZoomableChart(
     }
 
     /** `.slider-reset`: 24 px at the slider's left on any page, the finger's room up to the slider and a little over it. */
-    private fun smallReset() = reset(18f, ctx.theme.secondaryTextColor, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(3f); bottomMargin = ctx.px(BOTTOM + 3f) }).apply {
+    private fun smallReset() = reset(18f, ctx.secondaryInk, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(3f); bottomMargin = ctx.px(BOTTOM + 3f) }).apply {
+        ctx.onColors(this) { (getChildAt(0) as MdiIconView).tintColor = ctx.secondaryInk }
         layoutParams = LayoutParams(ctx.px(RESET + 4f), ctx.px(ROOM), Gravity.BOTTOM or Gravity.LEFT)
     }
 
     /** `.zoom-reset` before 2026.11: at the top of the chart's inline end, 32 px, or 22 on a timeline. */
     private fun resetButton(): View {
         val size = ctx.px(if (grows) 22f else 32f)
-        return reset(if (grows) 16f else 24f, ctx.theme.primaryColor, LayoutParams(0, 0, Gravity.CENTER)).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = ctx.px(4f).toFloat()
-                setColor(ctx.theme.plainCardColor)
-                setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
+        return reset(if (grows) 16f else 24f, ctx.liveColor("primary-color"), LayoutParams(0, 0, Gravity.CENTER)).apply {
+            fun paint() {
+                (getChildAt(0) as MdiIconView).tintColor = ctx.liveColor("primary-color")
+                background = GradientDrawable().apply {
+                    cornerRadius = ctx.px(4f).toFloat()
+                    setColor(ctx.localFill("card-background-color", ctx.theme.plainCardColor))
+                    setStroke(ctx.px(1f).coerceAtLeast(1), ctx.liveColor("divider-color"))
+                }
             }
+            paint()
+            ctx.onColors(this) { paint() }
             val end = if (pageRtl()) Gravity.LEFT else Gravity.RIGHT
             layoutParams = LayoutParams(size, size, Gravity.TOP or end).apply { setMargins(ctx.px(4f), ctx.px(if (grows) 0f else 16f), ctx.px(4f), 0) }
         }

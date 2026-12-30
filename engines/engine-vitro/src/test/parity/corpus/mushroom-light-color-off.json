@@ -1,0 +1,34 @@
+{
+ "title": "Mushroom light card: off color temperature slider draws flat inactive track",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "off"
+ },
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.desk",
+  "show_color_temp_control": true,
+  "show_color_control": true
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2700,
+     "max_color_temp_kelvin": 6500,
+     "friendly_name": "Desk Lamp"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}

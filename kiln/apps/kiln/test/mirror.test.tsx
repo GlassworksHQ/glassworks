@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { APP_DEMOS, appDemo, type AppDemo } from '../src/device/demo';
+import { KeyStorageError } from '@glassworks/adb';
 import { DevicePage, AppFlow, keyedConnect } from '../src/device/DevicePage';
 import { AppSession, deviceMode, deviceOpen } from '../src/device/appSession';
 import { registry } from '../src/wizard/registry';
@@ -45,7 +46,7 @@ describe('the switch', () => {
 
   it('without it, the page opens on the choice, for everyone (the locked page: device-locked.test.tsx)', async () => {
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     expect(screen.queryByText(/doesn.t install from Kiln yet/)).toBeNull();
     expect(screen.queryByText('Test only')).toBeNull();
   });
@@ -53,12 +54,12 @@ describe('the switch', () => {
   it('with it, the choice starts on the recommended way (on the stock software), and the full image over fastboot is one click away', async () => {
     history.replaceState(null, '', '/lululemon-mirror?apk=local');
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     expect(screen.queryByText('Test only')).toBeNull(); // stable (frame.json): open to everyone, not a test page
-    expect(embers()).toEqual(['Continue with Glassworks on the stock software']);
-    fireEvent.click(screen.getByRole('radio', { name: 'Glassworks' }));
-    expect(embers()).toEqual(['Continue with Glassworks']);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue with Glassworks' }));
+    expect(embers()).toEqual(['Continue']);
+    fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' }));
+    expect(embers()).toEqual(['Continue']);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByText('Install Glassworks on the Mirror');
     expect(embers()).toEqual(['Download the system image']);
   });
@@ -131,7 +132,7 @@ describe('the test install', () => {
     const s = await appDemo(mirrorEntry, 'undo-pending', true);
     expect(s.state).toMatchObject({ screen: 'checks', report: { pendingHome: MIRROR_KIOSK } });
     render(<AppFlow session={s} />);
-    expect(screen.getByText('Give the home screen back')).toBeTruthy();
+    expect(screen.getByText('Restore home screen')).toBeTruthy();
   });
 
   it('Connect asks for the device inside the click, before anything is awaited', () => {
@@ -156,9 +157,9 @@ describe('the test install', () => {
     const connect = vi.fn(() => new Promise<never>(() => {}));
     const go = keyedConnect(async () => ({}) as never, connect);
     await expect(go()).rejects.toThrow(/finishing its one-time browser setup/); // clicked before the key was ready: says so
-    const broken = keyedConnect(async () => { throw new Error('indexedDB is not defined'); }, connect);
+    const broken = keyedConnect(async () => { throw new KeyStorageError(new Error('indexedDB is not defined')); }, connect);
     await new Promise((r) => setTimeout(r, 0)); // no unhandled rejection while nobody has clicked
-    await expect(broken()).rejects.toThrow(/indexedDB is not defined/);
+    await expect(broken()).rejects.toThrow(/^Allow this site.*won't let Kiln save its USB key\.$/);
     void go();
     expect(connect).toHaveBeenCalledTimes(1); // no await in front of the device request
   });
@@ -176,7 +177,7 @@ describe('the test install', () => {
     await s.undo();
     m.run = async () => { throw new Error('USB transfer failed'); };
     await s.again();
-    expect(s.state).toMatchObject({ screen: 'pick', flow: undefined, result: undefined, connectError: expect.stringMatching(/went away: USB transfer failed/) });
+    expect(s.state).toMatchObject({ screen: 'pick', flow: undefined, result: undefined, connectError: expect.stringMatching(/disconnected \(USB transfer failed\)/) });
   });
 
   it('reading the Mirror again twice reads it once, and never lands on a running install', async () => {
@@ -273,7 +274,7 @@ describe('every demo screen', () => {
 
   it('Done is the standard flow\'s; with a device admin\'s home app Android won\'t hide, it says to install over fastboot', async () => {
     await showApp('done');
-    await screen.findByText('The Mirror is on Wi-Fi at 192.0.2.50. Home Assistant finds it by itself.');
+    await screen.findByText('The Mirror is on Wi-Fi at 192.0.2.50 and ready to go. Home Assistant will spot it on its own.');
     expect(screen.queryByText(/device administrator/)).toBeNull();
     cleanup();
     await showApp('done-unconfirmed');

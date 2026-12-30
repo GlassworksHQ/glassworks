@@ -1,0 +1,127 @@
+{
+ "case": "home-area-admin-empty-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8e55bebfab690657bfd04cfabb32eba2bdd62d4010081ce07ef14d79b50d403e",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 0,
+   "w": 960,
+   "h": 480,
+   "type": "hui-empty-state-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "This is a blank canvas",
+   "x": 381.55,
+   "y": 220.8,
+   "w": 196.91,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Add your smart lights, switches, or sensors to this area to get started.",
+   "x": 264.8,
+   "y": 267.8,
+   "w": 430.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Add new device",
+   "x": 339.75,
+   "y": 315.19,
+   "w": 98.47,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Assign existing device",
+   "x": 500.22,
+   "y": 315.19,
+   "w": 140.02,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

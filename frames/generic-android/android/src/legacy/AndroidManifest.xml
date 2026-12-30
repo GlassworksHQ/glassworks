@@ -18,6 +18,7 @@
     <!-- No Glassworks Pocket (#1878) on Android 6-7: this build is for wall panels. -->
     <application>
         <activity android:name="dev.glassworks.pocket.PocketActivity" tools:node="remove" />
+        <activity android:name="dev.glassworks.pocket.setup.PocketSetupActivity" tools:node="remove" />
         <activity-alias android:name="dev.glassworks.generic.Pocket" tools:node="remove" />
     </application>
 </manifest>

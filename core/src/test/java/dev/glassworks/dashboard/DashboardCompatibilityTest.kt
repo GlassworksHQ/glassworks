@@ -16,7 +16,7 @@ class DashboardCompatibilityTest {
     private val dashboards = listOf(Dashboard("work-room", "Room"), Dashboard("other-room", "Room"))
     private val requests = mutableListOf<List<String>>()
     private lateinit var active: () -> Boolean
-    private lateinit var answer: (String, Int) -> Unit
+    private lateinit var answer: (String, DashboardCheck) -> Unit
     private var now = 0L
     private val checks = CompatibilityChecks({ session }, { now }) { _, paths, current, publish ->
         requests += paths
@@ -26,17 +26,36 @@ class DashboardCompatibilityTest {
 
     @Test fun pollingSharesOneRequestAndReturnsPartialAnswersWithPickerLabels() {
         repeat(3) { assertTrue(checks.results(dashboards).isEmpty()) }
-        answer("other-room", 2)
-        assertEquals(mapOf("Room (other-room)" to 2), checks.results(dashboards))
-        answer("work-room", 0)
-        assertEquals(mapOf("Room" to 0, "Room (other-room)" to 2), checks.results(dashboards))
-        assertEquals(mapOf("Room" to 2, "Room (work-room)" to 0), checks.results(dashboards.reversed()))
+        answer("other-room", DashboardCheck(2, null))
+        assertEquals(mapOf("Room (other-room)" to DashboardCheck(2, null)), checks.results(dashboards))
+        answer("work-room", DashboardCheck(0, listOf("g")))
+        assertEquals(mapOf("Room" to DashboardCheck(0, listOf("g")), "Room (other-room)" to DashboardCheck(2, null)), checks.results(dashboards))
+        assertEquals(mapOf("Room" to DashboardCheck(2, null), "Room (work-room)" to DashboardCheck(0, listOf("g"))), checks.results(dashboards.reversed()))
         assertEquals(setOf("work-room", "other-room"), requests.single().toSet())
+    }
+
+    @Test fun visibleDashboardsLeadTheBoundedWindowAndLateResultsStayInTheirBatch() {
+        val many = (30 downTo 1).map { Dashboard("dash-$it", "Room $it") }
+        checks.results(many)
+        assertEquals(many.take(16).map { it.urlPath }, requests.single())
+        val late = answer
+        answer("dash-30", DashboardCheck(null, listOf("g")))
+        assertEquals(listOf("g"), checks.results(many)["Room 30"]?.outline)
+        checks.results(many, firstDashboard = 24)
+        assertEquals("dash-7", requests.last().first())
+        assertTrue("dash-1" in requests.last())
+        assertFalse("dash-30" in requests.last())
+        late("dash-30", DashboardCheck(2, listOf("m")))
+        answer("dash-1", DashboardCheck(-1, listOf("d")))
+        assertEquals(mapOf("Room 1" to DashboardCheck(-1, listOf("d"))), checks.results(many))
+        assertEquals(2, requests.size)
+        checks.results(many, firstDashboard = 0)
+        assertEquals("dash-30", requests.last().first())
     }
 
     @Test fun reopeningAfterAnIdleMinuteChecksAgain() {
         checks.results(dashboards)
-        answer("other-room", 2)
+        answer("other-room", DashboardCheck(2, null))
         now = 61_000_000_000L
         assertTrue(checks.results(dashboards).isEmpty())
         assertEquals(2, requests.size)
@@ -45,13 +64,13 @@ class DashboardCompatibilityTest {
     @Test fun aReplacedSignInOrOriginCannotReuseAnAnswerOrPublishLate() {
         checks.results(dashboards)
         val late = answer
-        answer("work-room", 1)
+        answer("work-room", DashboardCheck(1, listOf("d")))
         session = first.copy(epoch = 2)
         assertFalse(active())
         assertTrue(checks.results(dashboards).isEmpty())
-        late("work-room", -1)
+        late("work-room", DashboardCheck(-1, listOf("p")))
         assertTrue(checks.results(dashboards).isEmpty())
-        answer("work-room", 0)
+        answer("work-room", DashboardCheck(0, listOf("g")))
         session = first.copy(auth = first.auth.copy(haBase = "http://192.0.2.2:8123"), epoch = 2)
         assertFalse(active())
         assertTrue(checks.results(dashboards).isEmpty())
@@ -66,5 +85,59 @@ class DashboardCompatibilityTest {
         assertTrue(requests.isEmpty())
         checks.results((1..100).map { Dashboard("dashboard-$it", "Room $it") })
         assertEquals(16, requests.single().size)
+    }
+
+    @Test fun resultsAndClearNeverDeadlockWithAHomeLockInEitherOrder() {
+        val fakeHomeLock = Any()
+        val list = listOf(Dashboard("work-room", "Room"))
+
+        // Order 1: results() calls request() -> fakeHomeLock while another thread holds fakeHomeLock and calls clear().
+        val inRequest = java.util.concurrent.CountDownLatch(1)
+        val clearEntering = java.util.concurrent.CountDownLatch(1)
+        val checks1 = CompatibilityChecks({ first }) { _, _, _, _ ->
+            inRequest.countDown()
+            assertTrue(clearEntering.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            synchronized(fakeHomeLock) {}
+        }
+        val t1Done = java.util.concurrent.CountDownLatch(1)
+        val t2Done = java.util.concurrent.CountDownLatch(1)
+        val t1 = Thread { checks1.results(list); t1Done.countDown() }.apply { isDaemon = true; start() }
+        val t2 = Thread {
+            assertTrue(inRequest.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            synchronized(fakeHomeLock) {
+                clearEntering.countDown()
+                checks1.clear()
+            }
+            t2Done.countDown()
+        }.apply { isDaemon = true; start() }
+        assertTrue("results() -> homeLock must not deadlock with homeLock -> clear()", t1Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("homeLock -> clear() must finish", t2Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        t1.join(2_000); t2.join(2_000)
+
+        // Order 2: clear() runs after releasing fakeHomeLock while another thread runs results() -> request() -> fakeHomeLock.
+        val holdingHome = java.util.concurrent.CountDownLatch(1)
+        val requestWaiting = java.util.concurrent.CountDownLatch(1)
+        val checks2 = CompatibilityChecks({ first }) { _, _, _, _ ->
+            requestWaiting.countDown()
+            synchronized(fakeHomeLock) {}
+        }
+        val t3Done = java.util.concurrent.CountDownLatch(1)
+        val t4Done = java.util.concurrent.CountDownLatch(1)
+        val t3 = Thread {
+            synchronized(fakeHomeLock) {
+                holdingHome.countDown()
+                assertTrue(requestWaiting.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            }
+            checks2.clear()
+            t3Done.countDown()
+        }.apply { isDaemon = true; start() }
+        val t4 = Thread {
+            assertTrue(holdingHome.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            checks2.results(list)
+            t4Done.countDown()
+        }.apply { isDaemon = true; start() }
+        assertTrue("releasing homeLock before clear() must not deadlock with results()", t3Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("results() must finish once homeLock is released", t4Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        t3.join(2_000); t4.join(2_000)
     }
 }

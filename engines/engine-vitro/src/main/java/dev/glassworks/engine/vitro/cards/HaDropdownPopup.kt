@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.HaDropdown.Placement
@@ -25,6 +26,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         open?.dismiss()
     }
 
+    /** Replace the list in place. Null returns to the same choices. */
+    fun replaceOptions(content: View?) {
+        (open?.contentView as? HaDropdown)?.replaceOptions(content)
+    }
+
     /** Marks option [index] of the open list as the selected one. */
     fun mark(index: Int) {
         (open?.contentView as? HaDropdown)?.mark(index)
@@ -36,16 +42,26 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     /** Keep the service value separate from the displayed label, including a mini-media-player null source. */
     fun <T> options(
         anchor: View, theme: ResolvedTheme, options: List<Pair<T, String>>, selected: T?,
-        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, pick: (T) -> Unit,
+        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, keepOpen: Boolean = false, pick: (T) -> Unit,
     ) = show(anchor, theme, placement, closed) { menu, window ->
         for ((value, label) in options) {
-            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor) { pick(value) }
+            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor, { pick(value) }, keepOpen)
         }
     }
 
     fun action(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
         show(anchor, theme, Placement.End) { menu, window ->
             menu.addItem(icon, label, danger = false).onPick(window, anchor, action)
+        }
+
+    /** A multi-select menu stays up while the user checks several rows. */
+    fun checks(anchor: View, theme: ResolvedTheme, rows: List<View>, footer: Action?) =
+        show(anchor, theme, Placement.Select) { menu, window ->
+            rows.forEach(menu::addCheck)
+            if (footer != null) {
+                menu.addDivider()
+                menu.addItem(footer.icon, footer.label).onPick(window, anchor, footer.run)
+            }
         }
 
     fun dangerAction(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
@@ -69,10 +85,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         menu.selectTrigger(theme.primaryTextColor)
     }
 
-    private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit) = setOnClickListener {
+    private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit, keepOpen: Boolean = false) = setOnClickListener {
         // A stale click from a dismissed sheet must never act on a newly opened list.
         if (!window.isShowing) return@setOnClickListener
-        window.dismiss()
+        if (!keepOpen) window.dismiss()
         // The popup is in a different window from the card or sheet that owns this callback.
         anchor.sheetGuarded("menu") { action() }
     }
@@ -82,10 +98,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         populate: (HaDropdown, PopupWindow) -> Unit,
     ) {
         if (open != null || !OpenWindows.canOpen(anchor.context, anchor)) return
-        val window = PopupWindow(anchor.context).apply { asksForInput(anchor.context) }
+        val window = PopupWindow(anchor.context)
         val menu = HaDropdown(anchor, theme, placement = placement) { window.dismiss() }
         populate(menu, window)
         window.contentView = menu
+        window.asksForInput(anchor.context)
         window.width = MATCH_PARENT
         window.height = MATCH_PARENT
         window.isFocusable = true
@@ -96,7 +113,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             menu.restoreTrigger()
             closed()
         }
-        window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
+        window.showForPanel(anchor.context) { showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0) }
         open = window
         OpenWindows.add(OpenWindows.Window(anchor.context, anchor, menu = true, showing = { open === window }, close = ::dismiss))
         anchor.addOnAttachStateChangeListener(this)

@@ -31,5 +31,5 @@ tasks.named("test") { dependsOn("expedite") }
 // ParityTableTest reads the README's parity table, so a README edit reruns the tests.
 tasks.named<Test>("test") { inputs.file("README.md").withPropertyName("readme").withPathSensitivity(PathSensitivity.NONE) }
 
-// EspHomeKeepaliveTest, EspHomeActionsCameraTest, EspHomeHaEventTest and EspHomeCapsTimeTest run the real
+// EspHomeKeepaliveTest, EspHomeActionsCameraTest, EspHomeHaEventTest, EspHomeCapsTimeTest and EspHomeTimesTest run the real
 // aioesphomeapi client when ESPHOME_PYTHON is set (see the tests).

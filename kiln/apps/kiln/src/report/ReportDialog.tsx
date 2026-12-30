@@ -10,6 +10,8 @@ import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, L
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { BackButton } from '../components/Nav';
+import d from '../components/DialogSheet.module.css';
 import { useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { ENGLISH } from '../i18n/made';
@@ -66,6 +68,7 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
   return {
     async open() {
       try {
+        // Main Kiln's /api/report holds credentials; same-origin beta previews call it directly.
         const j = await timed('/api/report', { cache: 'no-store' }, async (res) => (res.ok ? ((await res.json()) as { token?: unknown }) : {}), ms);
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }
@@ -158,7 +161,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>
           <CopyReport {...previewOf(f)} />
-          <button type="button" className="link" onClick={() => setStage('preview')}>{t('common.back')}</button>
+          <BackButton go={{ run: () => { setStage('preview'); } }} label={t('common.back')} />
         </div>
       </>
     );
@@ -275,20 +278,26 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
   );
 }
 
-/**
- * The optional "How can we reach you?", on both reports: free-form, so we can follow up. It shows on GitHub as typed, in
- * a code block (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
- * gives the private way: copy the report and email it.
- */
-export function ContactField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
+/** Both report paths accept free-form contact details. Explain the audience for the selected destination. */
+export function ContactField({ value, onChange, error, audience = 'public', disabled }: {
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+  error?: string;
+  audience?: 'public' | 'private';
+  disabled?: boolean;
+}) {
   const id = useId();
   const t = useKilnT();
   return (
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
       <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
-      <span id={`${id}-why`} className="small">{rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}</span>
+      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <span id={`${id}-why`} className="small">
+        {audience === 'private'
+          ? t('handoff.contactWhy')
+          : rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}
+      </span>
       {error && <span className="status err" role="alert">{error}</span>}
     </div>
   );
@@ -308,7 +317,7 @@ export function ReportButton({ prefill, children, transport }: { prefill: Report
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         {/* the person's part first: what Kiln read is already there */}
-        <Dialog.Content className="sheet report" onOpenAutoFocus={(e) => {
+        <Dialog.Content className={`sheet report ${d.sheet}`} onOpenAutoFocus={(e) => {
           const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-first]');
           if (first) { e.preventDefault(); first.focus(); }
         }}>

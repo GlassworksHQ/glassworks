@@ -13,6 +13,15 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.frame.Input
+import dev.glassworks.shard.OverlayOptions
+import dev.glassworks.shard.Shard
+import dev.glassworks.shard.ShardContext
+import dev.glassworks.shards.RunningShard
+import dev.glassworks.shards.ShardCatalog
+import dev.glassworks.shards.ShardOverlays
+import dev.glassworks.shards.ShardPane
+import dev.glassworks.shards.ShardSecrets
+import dev.glassworks.shards.ShardServices
 import dev.glassworks.notifications.NotificationCenter
 import dev.glassworks.notifications.NotificationOutputs
 import dev.glassworks.notifications.NotificationStore
@@ -34,7 +43,10 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
 import dev.glassworks.KioskPrefs
 import dev.glassworks.theme.Themes
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.OverlayStage
+import org.junit.Rule
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 
@@ -42,6 +54,7 @@ import java.util.concurrent.CompletableFuture
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class NotificationOverlayTest {
+    @get:Rule val frames = FreshFrames()
     private val hub = NotificationsHub()
     private val reports = mutableListOf<ActionReport>()
     private val pages = mutableListOf<String?>()
@@ -123,7 +136,7 @@ class NotificationOverlayTest {
             Mockup.idle()
             center.handle("The leak sensor turned on.", "Water under the sink", """{"priority":"critical"}""")
             assertEquals(Themes.INK_DARK, ink("Water under the sink"))
-            assertTrue("in a red that reads on the light ground", Themes.contrast(ink("Critical"), Themes.DUNE.light.ground) >= 4.5)
+            assertEquals("only the dot is rose", ink("Water under the sink"), ink("Critical"))
         } finally { prefs.overlayTheme = before }
     }
 
@@ -133,6 +146,248 @@ class NotificationOverlayTest {
         click("×")
         assertTrue(hub.state.list.isEmpty())
         assertTrue(reports.isEmpty())
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun theNewestCardLeavesTheDashboardUsableAndDismissesBySwipeOrTalkBack() {
+        center.handle("m", "First", "")
+        center.handle("m", "Second", "")
+        val one = """{"actions":[{"action":"lock","title":"Lock"}]}"""
+        center.handle("m", "Third", one)
+        layout()
+        assertTrue(shownText().containsAll(listOf("Third", "Dismiss", "Lock", "2 more")))
+        assertFalse(shownText().any { it in listOf("First", "Second", "×") })
+        assertFalse(tap(overlay, 20f, 200f))
+        gesture(shown("Third"), dx = 180f)
+        assertTrue(shownText().containsAll(listOf("Second", "1 more")))
+        val card = views(overlay).single { it.javaClass.simpleName == "NotificationCard" }
+        assertTrue(card.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS, null))
+        assertEquals("First", hub.state.list.single().notification.title)
+        assertTrue(reports.isEmpty())
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun aSquareCardAvoidsTheTimerAndTheOpenPillsWaitForRoom() {
+        fun square() = Mockup.layout(overlay.rootView, 480, 480)
+        center.handle("m", "Washer", """{"live_update":true,"tag":"washer"}""")
+        center.handle("m", "Door", "")
+        overlay.keepClear = android.graphics.RectF(180f, 12f, 300f, 58f)
+        square()
+        fun card() = bounds(views(overlay).single { it.javaClass.simpleName == "NotificationCard" })
+        assertEquals(android.graphics.Rect(12, 66, 468, card().bottom), card())
+        assertFalse(views(overlay).any { it.contentDescription == "Washer" && it.isShown })
+        overlay.keepClear = null
+        square()
+        assertEquals(12, card().top)
+        hub.dismiss(hub.state.cards.single().id)
+        square()
+        assertTrue(views(overlay).any { it.contentDescription == "Washer" && it.isShown })
+    }
+
+    /** Two timers from other rooms on a small square panel (#5424): nothing on the dashboard's title, and both can be read. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the plain mode's letters are 1 px wide
+    fun twoBadgesOnASquarePanelLeaveTheTitleFree() {
+        fun send(title: String, tag: String, extra: String) =
+            center.handle("", title, """{"live_update":true,"tag":"$tag","critical_text":"$extra"}""")
+        fun pill(title: String): View {
+            Mockup.layout(overlay.rootView, 480, 480)
+            return views(overlay).single { it.isShown && it.contentDescription?.startsWith(title) == true }
+        }
+        fun name(title: String) = (pill(title) as ViewGroup).getChildAt(0) as TextView
+        send("Paused · Rice", "b", "4:33")
+        send("Pasta\u00a0· Kitchen", "a", "7:32")
+        assertEquals("the room goes first", listOf("PASTA", "PAUSED · RICE"), listOf("Pasta", "Paused").map { name(it).text.toString() })
+        for (n in listOf("Pasta", "Paused")) assertEquals("$n is not cut", 0, name(n).layout.getEllipsisCount(0))
+        assertEquals("a screen reader still says it", "Pasta\u00a0· Kitchen, 7:32", pill("Pasta").contentDescription)
+        assertEquals(bounds(pill("Pasta")).top, bounds(pill("Paused")).top)
+        assertTrue("${bounds(pill("Pasta"))}", bounds(pill("Pasta")).left >= 96 && bounds(pill("Paused")).right <= 384)
+
+        send("Pausiert · Kartoffelgratin mit Bergkäse", "b", "1:12:33")
+        send("Kartoffelgratin mit Bergkäse\u00a0· Arbeitszimmer im Dachgeschoss", "a", "1:11:53")
+        val (one, two) = listOf(pill("Kartoffel"), pill("Pausiert")).map(::bounds)
+        assertTrue("one above the other: $one $two", two.top >= one.bottom + 6)
+        assertTrue("$one $two", minOf(one.left, two.left) >= 96 && maxOf(one.right, two.right) <= 384)
+        assertTrue("enough of the name to know the timer", name("Pausiert").layout.getEllipsisStart(0) >= "PAUSIERT · KAR".length)
+        pill("Pausiert").performClick()
+        Mockup.layout(overlay.rootView, 480, 480)
+        val card = bounds(views(overlay).single { it.javaClass.simpleName == "ExpandedCard" })
+        assertTrue("the card is below both: $card", card.top >= two.bottom + 6 && card.bottom <= 480)
+    }
+
+    @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun shardsAndNotificationsOnAWidePanel() = shardAndNotification(1440, 720)
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun shardsAndNotificationsOnASquarePanel() = shardAndNotification(480, 480)
+
+    @Test @Config(qualifiers = "w480dp-h900dp-port-mdpi")
+    fun shardsAndNotificationsUpright() = shardAndNotification(480, 900)
+
+    private fun shardAndNotification(w: Int, h: Int) {
+        val app = RuntimeEnvironment.getApplication()
+        val layer = FrameLayout(overlay.context)
+        val root = overlay.parent as FrameLayout
+        root.addView(layer, 0, FrameLayout.LayoutParams(-1, -1))
+        val cards = ShardOverlays().apply { attach(layer, { false }, {}) }
+        overlay.onOccupied = cards::keepClear
+        lateinit var panel: ShardContext
+        val shard = object : Shard {
+            override fun start(context: ShardContext) { panel = context }
+            override fun stop() {}
+        }
+        val prefs = app.getSharedPreferences("corner", 0)
+        val pane = ShardPane(
+            RunningShard("hello", shard, javaClass.classLoader!!, null, "Hello", emptyList()),
+            ShardCatalog("hello", emptyMap()), prefs, app.filesDir,
+            ShardSecrets("hello", prefs, dev.glassworks.secrets.SecretStore { null }),
+            ShardServices(app, { error("unused") }, {}, {}, { _, _ -> }, {}, {}, overlays = cards),
+        )
+        pane.start()
+        try {
+            for (notesFirst in listOf(true, false)) {
+                fun place() = repeat(2) { Mockup.layout(root, w, h) }
+                fun notifyDoor() {
+                    center.handle("On the porch", "Parcel", "")
+                    place()
+                }
+                if (notesFirst) notifyDoor()
+                val card = panel.overlays.showText("Greeting", "Welcome", OverlayOptions(5000))
+                place()
+                if (!notesFirst) notifyDoor()
+                val note = bounds(views(overlay).single { it.javaClass.simpleName == "NotificationCard" })
+                val surface = views(layer).single { it is dev.glassworks.ui.QuietCard }
+                val edge = if (h == 480) 12 else 16
+                assertEquals(w - edge, note.right)
+                assertEquals(edge, note.top)
+                assertTrue(surface.isShown)
+                assertEquals(note.bottom + 8, surface.top)
+                assertEquals(w - edge, surface.right)
+                assertEquals(if (h == 480) 456 else 360, surface.width)
+                assertEquals(note.left, surface.left)
+                hub.dismiss(hub.state.cards.single().id)
+                place()
+                assertEquals(edge, surface.top)
+                card.dismiss()
+            }
+        } finally {
+            pane.stop()
+            cards.detach(layer)
+        }
+    }
+
+    @Test fun heldCountsNeverIncludeTheFrontCardOrQueuedViews() {
+        center.handle("m", "First", "")
+        center.handle("m", "Second", "")
+        center.handle("m", "Third", "")
+        val (a, b, c) = hub.state.cards
+        val held = c.copy(held = true)
+        overlay.update(NotificationsHub.State(cards = listOf(a, b), list = listOf(a, b, held)))
+        assertTrue(shownText().contains("2 more"))
+        val queued = b.copy(notification = b.notification.copy(url = "http://homeassistant.local/garage"))
+        overlay.update(NotificationsHub.State(cards = listOf(a), list = listOf(a, queued, held)))
+        assertTrue(shownText().contains("1 more"))
+        overlay.update(NotificationsHub.State(cards = listOf(a, b), list = listOf(a, b, held), doNotDisturb = true))
+        assertTrue(shownText().contains("  ·  1 held"))
+        overlay.update(NotificationsHub.State(cards = listOf(a), list = listOf(a, held)))
+        assertTrue(shownText().contains("1 more"))
+        t += 16_000
+        overlay.update(NotificationsHub.State(cards = listOf(a), list = listOf(a, held)))
+        assertTrue(shownText().contains("2 notifications"))
+    }
+
+    @Test fun selectingAnOlderCardAndClosingTheDrawerFromOutside() {
+        center.handle("m", "First", "")
+        center.handle("m", "Second", "")
+        overlay.openList()
+        layout()
+        assertTrue(tap(overlay, 50f, 50f))
+        assertFalse(overlay.listOpen)
+        overlay.openList()
+        layout()
+        gesture(shown("First"))
+        assertFalse(overlay.listOpen)
+        assertTrue(shownText().containsAll(listOf("First", "1 more")))
+        center.handle("m", "Third", "")
+        assertTrue(shownText().containsAll(listOf("Third", "2 more")))
+    }
+
+    @Test fun aPressCannotAnswerTheReplacementOrTapThroughTheClosingCard() {
+        val action = """{"tag":"door","actions":[{"action":"lock","title":"Lock"}]}"""
+        center.handle("m", "First", action)
+        layout()
+        gesture(shown("Lock")) { center.handle("m", "Second", action) }
+        assertTrue(reports.isEmpty())
+        assertTrue(shownText().contains("Second"))
+        val b = bounds(shown("Dismiss"))
+        shown("Dismiss").performClick()
+        assertTrue(tap(overlay, b.exactCenterX(), b.exactCenterY()))
+        pass(300)
+        assertFalse(tap(overlay, b.exactCenterX(), b.exactCenterY()))
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun onlyTheSurfacesThatFitClearOfTheDockStayVisible() {
+        center.handle("m", "Door", "")
+        fun place(top: Float) {
+            overlay.keepClear = android.graphics.RectF(0f, top, 480f, 480f)
+            Mockup.layout(overlay.rootView, 480, 480)
+        }
+        place(180f)
+        val card = views(overlay).single { it.javaClass.simpleName == "NotificationCard" }
+        assertTrue(card.isShown && bounds(card).bottom <= 172)
+        place(80f)
+        assertFalse(card.isShown)
+        assertTrue(bounds(shown("1 notification")).bottom <= 72)
+        place(30f)
+        assertFalse(views(overlay).any { it is TextView && it.isShown })
+        place(80f)
+        overlay.update(hub.state.copy(doNotDisturb = true))
+        place(80f)
+        assertTrue(bounds(shown("Do not disturb")).bottom <= 72)
+        place(245f)
+        assertTrue(views(overlay).any { it is TextView && it.text == "Door" && it.isShown })
+    }
+
+    @Test fun anOpenActivityLetsTheFirstTapReachTheTimerAndNotifications() {
+        live("Washer", "washer", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        overlay.keepClear = android.graphics.RectF(0f, 0f, 150f, 100f)
+        layout()
+        assertFalse(tap(overlay, 70f, 60f))
+        assertTrue(expanded)
+        center.handle("m", "First", "")
+        center.handle("m", "Door", """{"tag":"door","sticky":true,"actions":[{"action":"lock","title":"Lock"}]}""")
+        pass(300)
+        layout()
+        gesture(shown("Lock"))
+        assertEquals(listOf(ActionReport("lock", "door")), reports)
+        assertTrue(expanded)
+        gesture(shown("1 more"))
+        assertTrue(overlay.listOpen)
+    }
+
+    @Test fun anOpenActivityLetsTheFirstTapReachDoNotDisturb() {
+        live("Washer", "washer")
+        gesture(badge("Washer")!!)
+        overlay.update(hub.state.copy(doNotDisturb = true))
+        layout()
+        gesture(shown("Do not disturb"))
+        assertTrue(overlay.listOpen)
+    }
+
+    @Test fun openActivityStaysBelowItsPillAndClosesWithATapBesideIt() {
+        live("Washer", "washer", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        val pill = bounds(badge("Washer")!!)
+        val card = bounds(shown("Rinsing").parent.parent.parent as View)
+        assertTrue(card.top > pill.bottom && card.contains(pill.centerX(), card.centerY()))
+        assertTrue(tap(overlay, 30f, 400f))
+        assertFalse(expanded)
+        gesture(badge("Washer")!!)
+        assertTrue(badge("Washer")!!.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS, null))
+        assertTrue(hub.state.live.isEmpty())
+        assertEquals(1, hub.state.list.size)
     }
 
     @Test
@@ -146,10 +401,12 @@ class NotificationOverlayTest {
     @Test
     fun aPageOpensAndBackNowReturns() {
         center.handle("Someone is at the door", "Doorbell", """{"url":"/dashboard-door/0","timeout":90}""")
+        assertTrue(overlay.interruptsIdle)
         assertEquals(listOf<String?>("http://homeassistant.local:8123/dashboard-door/0"), pages)
         click("Back now")
         assertEquals(listOf("http://homeassistant.local:8123/dashboard-door/0", null), pages)
         assertNull(hub.state.page)
+        assertFalse(overlay.interruptsIdle)
     }
 
     /** #230: the open view keeps the screen; its one button says Next while another waits, and opens it. */
@@ -254,7 +511,7 @@ class NotificationOverlayTest {
         assertEquals(emptyList<View>(), clickableShown())
         overlay.input = Input.TOUCH
         overlay.update(hub.state)
-        assertTrue("with touch: the front card's button and its close", shownText().containsAll(listOf("Open the gate", "×")))
+        assertTrue("with touch: the front card's button and its close", shownText().containsAll(listOf("Open the gate", "Dismiss")))
     }
 
     /**
@@ -266,22 +523,31 @@ class NotificationOverlayTest {
         overlay.input = Input.NONE
         center.handle("Done. 1 h 32 min.", "Washing machine", "")
         center.handle("Put the green bin out tonight.", "Bin day", """{"priority":"low"}""")
-        assertTrue(shownText().containsAll(listOf("Washing machine", "Bin day")))
-        assertFalse("two cards in view: no pill", shownText().any { it.contains("Show all") })
+        assertTrue(shownText().contains("Bin day"))
+        assertTrue(overlay.interruptsIdle)
+        assertFalse(shownText().contains("Washing machine"))
+        assertFalse("two notifications: no pill", shownText().any { it.contains("Show all") })
         t = (Delivery.FOLD_NORMAL_S + 1) * 1000L
         overlay.update(hub.state)
         assertEquals("both folded; the list keeps them", 2, hub.state.list.size)
+        assertFalse("the screensaver can return", overlay.interruptsIdle)
         val shown = shownText()
         assertFalse(shown.toString(), shown.any { it.contains("notification") || it.contains("Show all") })
         assertEquals(emptyList<View>(), clickableShown())
         overlay.input = Input.TOUCH
         overlay.update(hub.state)
         assertTrue("with touch the pill counts them", shownText().contains("2 notifications"))
+        assertFalse("the count alone leaves the screensaver alone", overlay.interruptsIdle)
+        overlay.openList()
+        assertTrue(overlay.interruptsIdle)
+        overlay.closeList()
+        assertFalse(overlay.interruptsIdle)
     }
 
     /** Without touch the critical stage has no buttons, Dismiss included: Home Assistant clears it, or its timeout. */
     @Test
     fun withoutTouchTheCriticalStageHasNoButtons() {
+        val ordinary = overlay.elevation
         center.handle("The kitchen smoke alarm went off.", "Smoke in the kitchen",
             """{"priority":"critical","tag":"smoke","actions":[{"action":"silence","title":"Silence"}]}""")
         assertTrue("with touch", shownText().containsAll(listOf("Silence", "Dismiss")))
@@ -289,6 +555,7 @@ class NotificationOverlayTest {
         overlay.update(hub.state)
         val shown = shownText()
         assertTrue(shown.contains("Smoke in the kitchen"))
+        assertEquals("setup stays accessible without touch", ordinary, overlay.elevation, 0f)
         assertFalse(shown.toString(), shown.any { it == "Silence" || it == "Dismiss" })
         assertEquals(emptyList<View>(), clickableShown())
     }
@@ -500,10 +767,10 @@ class NotificationOverlayTest {
         assertTrue("recycled when the overlay goes", pictures[1].isRecycled)
     }
 
-    /** The S1 run's finding B (2026-11-16): a queued half view after a half view keeps the dimmed picture behind it. */
+    /** The S1 run's finding B (2026-11-16): a queued half view after a half view keeps the picture at its original brightness. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun aQueuedHalfViewKeepsThePictureAndTheScrim() {
+    fun aQueuedHalfViewKeepsTheUndimmedPicture() {
         val events = halfHooks()
         overlay.capturePage = { done ->
             events += "capture"
@@ -520,7 +787,7 @@ class NotificationOverlayTest {
         val drawn = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
         behind.draw(Canvas(drawn))
         val left = drawn.getPixel(200, 300)
-        assertTrue("the picture, dimmed: ${Integer.toHexString(left)}", Color.red(left) in 120..180 && Color.green(left) < 30 && Color.alpha(left) == 255)
+        assertEquals(Color.RED, left)
         assertEquals("the dialog lets the page show", 0, Color.alpha(drawn.getPixel(1000, 300)))
     }
 
@@ -560,7 +827,9 @@ class NotificationOverlayTest {
     @Test
     fun theCriticalStageAlwaysHasDismiss() {
         center.handle("Under the sink", "Water leak", """{"priority":"critical","actions":[{"action":"close_valve","title":"Close the valve"}]}""")
+        assertTrue(overlay.interruptsIdle)
         click("Dismiss")
+        assertFalse(overlay.interruptsIdle)
         assertTrue(hub.state.cards.isEmpty())
         assertTrue("dismissing isn't a button press", reports.isEmpty())
     }
@@ -616,44 +885,177 @@ class NotificationOverlayTest {
         assertEquals(300, list().scrollY)
     }
 
-    /**
-     * S1 run 2026-11-14: the critical stage stood still. Its orb now runs the timer-done stage's motion
-     * (a ripple every 1.5 s, the core pulsing) while the stage is shown, and stops on Dismiss.
-     */
-    @Test
-    fun theCriticalStageAnimatesUntilDismissed() {
-        val orb = overlay.criticalOrb
-        assertFalse("nothing critical: no loop", orb.running)
+    private val stage get() = views(overlay).filterIsInstance<OverlayStage>().single()
+    private val dot get() = (Mockup.label(stage, "Critical").parent as ViewGroup).getChildAt(0)
+    private val announcement get() = views(stage).single { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
+
+    @Test fun aCriticalAlertClosesTheListAndKeepsItClosedUntilAnswered() {
+        center.handle("On the porch", "Parcel", "")
+        overlay.openList()
+        layout()
+        val listRow = shown("Do not disturb")
         center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
-        assertTrue(orb.running)
-        val scales = (1..6).map {
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
-            orb.coreScale
-        }
-        assertTrue("frames are drawn (${orb.frames})", orb.frames > 5)
-        assertTrue("the core pulses: $scales", scales.toSet().size > 1)
-        click("Dismiss")
-        assertFalse("dismissed: the loop stops", orb.running)
-        val after = orb.frames
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_000))
-        assertEquals("no frames after", after, orb.frames)
+        layout()
+        pass(400)
+        assertFalse(overlay.listOpen)
+        assertFalse(listRow.isAttachedToWindow)
+        assertEquals("Critical. Water leak. Under the sink", announcement.contentDescription)
+        overlay.openList()
+        assertFalse(overlay.listOpen)
+        gesture(shown("Dismiss"))
+        assertEquals("Parcel", hub.state.list.single().notification.title)
+        overlay.openList()
+        assertTrue(overlay.listOpen)
     }
 
-    /** Verifier on #228: with the screen off the critical orb doesn't tick; it resumes when the screen is on. */
-    @Test
-    fun theCriticalOrbRestsWhileTheScreenIsOff() {
+    @Test @Config(sdk = [23, 34])
+    fun turningOffAnimationsFinishesEntryAndStopsThePulse() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
+        layout()
+        try {
+            pass(64)
+            assertTrue(stage.content.alpha > 0f && stage.content.alpha < 1f)
+            assertNull(announcement.contentDescription)
+            animationScale(0f)
+            pass(80)
+            assertEquals(1f, stage.content.alpha, 0f)
+            assertEquals("Critical. Water leak. Under the sink", announcement.contentDescription)
+            animationScale(1f)
+            pass(450)
+            assertEquals(1f, dot.alpha, 0f)
+            overlay.update(hub.state)
+            pass(350)
+            assertTrue(dot.alpha < 1f)
+            animationScale(0f)
+            pass(100)
+            assertEquals(1f, dot.alpha, 0f)
+            animationScale(1f)
+            pass(450)
+            assertEquals(1f, dot.alpha, 0f)
+        } finally { animationScale(1f) }
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun onlyTheDotPulsesAndItRestsInTheDark() {
         var screen = false
         overlay.screenOn = { screen }
         center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
-        val orb = overlay.criticalOrb
-        assertFalse("the screen is off: no ticks", orb.running)
-        val frames = orb.frames
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2_000))
-        assertEquals(frames, orb.frames)
+        layout()
+        assertEquals(OverlayStage.Veil.FULL, stage.veilKind)
+        assertEquals(1f, dot.alpha, 0f)
         screen = true
-        overlay.update(hub.state)   // MainActivity does this when the screen state changes
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
-        assertTrue("the screen is on: it moves", orb.frames > frames + 5)
+        overlay.update(hub.state)
+        pass(400)
+        val first = dot.alpha
+        pass(450)
+        assertNotEquals(first, dot.alpha)
+        assertEquals(1f, stage.content.alpha, 0f)
+        screen = false
+        overlay.update(hub.state)
+        pass(400)
+        assertEquals(1f, dot.alpha, 0f)
+        screen = true
+        overlay.update(hub.state)
+        pass(350)
+        assertTrue(dot.alpha < 1f)
+        overlay.dispatchWindowVisibilityChanged(View.INVISIBLE)
+        pass(300)
+        assertEquals(1f, dot.alpha, 0f)
+        overlay.dispatchWindowVisibilityChanged(View.VISIBLE)
+        pass(300)
+        assertTrue(dot.alpha < 1f)
+        click("Dismiss")
+        assertFalse(stage.isShown)
+        assertEquals(0, stage.content.childCount)
+        assertEquals(0, stage.lampBytes)
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun reducedMotionAndTheSameAnnouncementNextTime() {
+        animationScale(0f)
+        try {
+            repeat(2) {
+                center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
+                layout()
+                val words = announcement
+                assertEquals("Critical. Water leak. Under the sink", words.contentDescription)
+                assertEquals(1f, stage.content.alpha, 0f)
+                pass(500)
+                assertEquals(1f, dot.alpha, 0f)
+                click("Dismiss")
+                assertNull(words.contentDescription)
+                assertFalse(stage.isShown)
+            }
+        } finally { animationScale(1f) }
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun criticalDismissStillWorksWhenOfflineSetupCoversTheDashboard() {
+        val root = overlay.parent as FrameLayout
+        val ordinary = overlay.elevation
+        val cover = View(root.context).apply {
+            elevation = 22 * resources.displayMetrics.density // offline relays over Wi-Fi setup
+            isClickable = true
+        }
+        center.handle("Kitchen", "Water leak", """{"priority":"critical"}""")
+        layout()
+        pass(400)
+        root.addView(cover, FrameLayout.LayoutParams(-1, -1))
+        layout()
+        val b = bounds(shown("Dismiss"))
+        assertTrue(tap(root, b.exactCenterX(), b.exactCenterY()))
+        assertTrue("the alert received the tap", hub.state.cards.isEmpty())
+        assertEquals("ordinary notifications stay behind setup", ordinary, overlay.elevation, 0f)
+    }
+
+    @Test fun aPressOnOneAlertCannotAnswerAnotherOrPassThroughTheClosingStage() {
+        center.handle("Kitchen", "Water leak", """{"priority":"critical"}""")
+        layout()
+        pass(400)
+        assertTrue(tap(overlay, 4f, 4f))
+        assertEquals(1, hub.state.cards.size)
+        gesture(shown("Dismiss")) {
+            center.handle("Hall", "Smoke", """{"priority":"critical","actions":[{"action":"mute","title":"Mute"}]}""")
+            layout()
+        }
+        assertEquals(2, hub.state.cards.size)
+        click("Mute")
+        assertEquals("Water leak", hub.state.cards.single().notification.title)
+        assertEquals(1, reports.size)
+        val dismiss = shown("Dismiss")
+        val b = bounds(dismiss)
+        dismiss.performClick()
+        assertTrue(hub.state.cards.isEmpty())
+        assertTrue("a second tap stays here", tap(overlay, b.exactCenterX(), b.exactCenterY()))
+        assertFalse(overlay.isShown)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun longWordsShrinkThenScrollAndANonTouchScreenShowsEveryPage() {
+        val title = "Wasser unter der Spüle und hinter der Geschirrspülmaschine"
+        val message = "Das Wasser läuft bis zum Kühlschrank. ".repeat(24)
+        val e = NotificationStore({ 0L }).post(Notification(title, message, priority = Priority.CRITICAL), false).entry
+        val state = NotificationsHub.State(cards = listOf(e), list = listOf(e))
+        fun square() = Mockup.layout(overlay, 480, 480)
+        fun body() = Mockup.label(overlay, title).parent.parent as android.widget.ScrollView
+        hub.publish(state)
+        square()
+        Mockup.assertFullText(Mockup.label(overlay, title))
+        Mockup.assertFullText(Mockup.label(overlay, message))
+        assertTrue(body().canScrollVertically(1))
+        assertTrue(bounds(shown("Dismiss")).bottom <= 480)
+        body().scrollTo(0, 300)
+        overlay.update(state)
+        square()
+        assertEquals(300, body().scrollY)
+        overlay.input = Input.NONE
+        overlay.update(state)
+        square()
+        assertEquals(0, body().scrollY)
+        pass(8500)
+        assertTrue(body().scrollY > 0)
     }
 
     // ------------------------------------------------------------------ live activities
@@ -769,6 +1171,103 @@ class NotificationOverlayTest {
         assertTrue(expanded)
     }
 
+    @Test fun liftingTheFirstFingerDoesNotTurnTheSecondIntoASwipe() {
+        fun fingers(v: View) {
+            fun send(action: Int, vararg ids: Int) {
+                val props = Array(ids.size) { MotionEvent.PointerProperties().apply { id = ids[it] } }
+                val coords = Array(ids.size) { MotionEvent.PointerCoords().apply { x = 5f + ids[it] * 150f; y = 5f } }
+                val e = MotionEvent.obtain(0, 10, action, ids.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+                v.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0)
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0, 1)
+            send(MotionEvent.ACTION_POINTER_UP, 0, 1)
+            send(MotionEvent.ACTION_MOVE, 1)
+            send(MotionEvent.ACTION_UP, 1)
+            pass(300)
+        }
+        live("Washer", "washer")
+        fingers(badge("Washer")!!)
+        assertFalse(expanded)
+        assertEquals(1, hub.state.live.size)
+        center.handle("m", "Door", "")
+        layout()
+        fingers(views(overlay).single { it.javaClass.simpleName == "NotificationCard" })
+        assertEquals(1, hub.state.cards.size)
+    }
+
+    @Test fun shortDragsFollowTheFingerAndReturnUnlessMotionIsOff() {
+        live("Washer", "washer")
+        center.handle("m", "Door", "")
+        layout()
+        pass(300)
+        val card = views(overlay).single { it.javaClass.simpleName == "NotificationCard" }
+        val washer = badge("Washer")!!
+        try {
+            for (scale in listOf(1f, 0f)) {
+                animationScale(scale)
+                for (v in listOf(card, washer)) {
+                    fun send(action: Int, x: Float) {
+                        val e = MotionEvent.obtain(0, 10, action, x, 5f, 0)
+                        v.dispatchTouchEvent(e)
+                        e.recycle()
+                    }
+                    send(MotionEvent.ACTION_DOWN, 5f)
+                    send(MotionEvent.ACTION_MOVE, 45f)
+                    assertEquals(40f * scale, v.translationX, 0f)
+                    send(MotionEvent.ACTION_UP, 45f)
+                    pass(300)
+                    assertEquals(0f, v.translationX, 0f)
+                }
+            }
+        } finally { animationScale(1f) }
+    }
+
+    @Test @Config(sdk = [23, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dismissedPillsKeepMovingAlongTheSwipeAndGuardTheOldSpotEvenWithMotionOff() {
+        // Step through the fade instead of letting Robolectric finish it at the first idle.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        fun swipe(tag: String, dx: Float, dy: Float, animate: Boolean) {
+            animationScale(if (animate) 1f else 0f)
+            live(tag, tag)
+            pass(300)
+            val pill = badge(tag)!!
+            val b = bounds(pill)
+            fun send(action: Int, x: Float, y: Float) {
+                val e = MotionEvent.obtain(0, 10, action, b.exactCenterX() + x, b.exactCenterY() + y, 0)
+                overlay.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0f, 0f)
+            send(MotionEvent.ACTION_MOVE, dx, dy)
+            if (animate) {
+                assertEquals(dx, pill.translationX, .1f)
+                assertEquals(dy, pill.translationY, .1f)
+            }
+            send(MotionEvent.ACTION_UP, dx, dy)
+            assertTrue(hub.state.live.isEmpty())
+            if (animate) {
+                repeat(6) { pass(16) }
+                val moved = pill.translationX * dx + pill.translationY * dy
+                assertTrue("the pill keeps moving: $tag at ${pill.translationX}, ${pill.translationY}, alpha ${pill.alpha}", moved > dx * dx + dy * dy)
+                assertTrue("the pill fades as it moves: ${pill.alpha}", pill.alpha in 0.01f..0.99f)
+            } else assertFalse(pill.isAttachedToWindow)
+            assertTrue(tap(overlay, b.exactCenterX(), b.exactCenterY()))
+            pass(200)
+            assertFalse(pill.isAttachedToWindow)
+            assertFalse(tap(overlay, b.exactCenterX(), b.exactCenterY()))
+        }
+        try {
+            swipe("washer", -150f, 0f, true)
+            swipe("dryer", 150f, 0f, true)
+            swipe("car", 0f, -55f, true)
+            swipe("oven", 150f, 0f, false)
+        } finally { animationScale(1f) }
+    }
+
     @Test
     fun aSwipeSidewaysOrUpHidesABadgeAndAShortOneSpringsBack() {
         live("Washer", "washer")
@@ -816,11 +1315,11 @@ class NotificationOverlayTest {
         assertEquals("a dock at the side is in nobody's way", alone, bounds(badge("Washer")!!))
         overlay.keepClear = null
         center.handle("m", "Door", "")
-        // What the 400 dp card and its margin leave of 960 dp, at 1.5 px a dp.
-        assertEquals("centred in what the card leaves", (960 - 416) * 1.5f / 2, bounds(badge("Washer")!!).exactCenterX(), 1f)
+        // What the 360 dp card and its margin leave of 960 dp, at 1.5 px a dp.
+        assertEquals("centred in what the card leaves", (960 - 376) * 1.5f / 2, bounds(badge("Washer")!!).exactCenterX(), 1f)
         for (title in listOf("Dryer", "Car", "Parcel")) live(title, title.lowercase())
         val row = views(overlay).filter { it.isShown && it.contentDescription != null && it.contentDescription != "Close" }.map(::bounds).toList()
-        assertTrue("$row", row.first().left >= 24 && row.last().right <= (960 - 416) * 1.5f)
+        assertTrue("$row", row.first().left >= 24 && row.last().right <= (960 - 376) * 1.5f)
     }
 
     @Test
@@ -938,6 +1437,21 @@ class NotificationOverlayTest {
         overlay.keepClear = null
         layout()
         assertEquals(alone, card())
+    }
+
+    @Test fun theLiveClockResumesAfterTheTimerBoardSqueezesTheCardToTheLeft() {
+        live("Washer", "washer", ""","chronometer":true,"when":0,"when_relative":true""")
+        center.handle("m", "Door", "")
+        assertNotNull(badge("Washer"))
+        overlay.keepClear = android.graphics.RectF(760f, 15f, 1440f, 705f)
+        assertNull(badge("Washer"))
+        t += 60_000
+        pass(2_000)
+        overlay.keepClear = null
+        val back = badge("Washer")!!.contentDescription
+        t += 1_000
+        pass(1_100)
+        assertNotEquals(back, badge("Washer")!!.contentDescription)
     }
 
     @Test

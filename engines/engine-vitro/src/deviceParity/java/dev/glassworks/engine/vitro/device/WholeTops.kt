@@ -51,8 +51,9 @@ internal class WholeTops(private val page: View, private val web: Web) : ViewTre
         }
     }
 
-    /** The height each card was given here: the view's own passes lay it out at theirs again. */
-    private val given = WeakHashMap<View, Int>()
+    /** A card's minimum width can carry it past its slot. Remember both widths across layout passes. */
+    private data class Size(val slotWidth: Int, val cardWidth: Int, val height: Int)
+    private val given = WeakHashMap<View, Size>()
 
     /** Aligns the cards now and after each layout pass, until [stop]. */
     fun start() {
@@ -69,31 +70,54 @@ internal class WholeTops(private val page: View, private val web: Web) : ViewTre
         slots.forEachIndexed { i, (card, _) -> if (web.whole(i)) align(card) }
     }
 
-    /** Lays [card] out from a whole px. */
+    /** Lays [card] out from a whole px on both axes, matching devicepage.mjs `align`. */
     fun align(card: View) {
-        val lp = card.layoutParams as? ExactOrigin.CarrierY ?: return
-        if (lp.originFractionY == 0f && card.height == (given[card] ?: card.height)) return
-        lp.originFractionY = 0f
-        val marked = readsFractionInMeasure(card)
-        if (marked) ExactOrigin.remeasureY(card)
+        val cx = card.layoutParams as? ExactOrigin.Carrier
+        val cy = card.layoutParams as? ExactOrigin.CarrierY
+        if (cx == null && cy == null) return
+        val xChanged = cx != null && cx.originFraction != 0f
+        val yChanged = cy != null && cy.originFractionY != 0f
+        val width = exactWidth(card)
+        val wChanged = width != card.width
+        if (!xChanged && !yChanged && given[card] == Size(width, card.width, card.height)) return
+        if (cx != null) cx.originFraction = 0f
+        if (cy != null) cy.originFractionY = 0f
+        val markedX = xChanged || wChanged
+        if (markedX) ExactOrigin.relayout(card)
+        val markedY = yChanged && readsFractionInMeasure(card)
+        if (markedY) ExactOrigin.remeasureY(card)
         val (exact, own) = exactHeight(card)
         var height = ExactOrigin.roundHalfUp(exact)
-        if (marked || card.height != height) {
+        if (markedX || markedY || card.height != height) {
             // As the view measures it: at its own height, or at its slot's or its stretched row's. Always one that was
             // marked for layout: a mark left on a view stops the next layout request in it on its way up (#3511).
-            fun measure(spec: Int) = card.measure(MeasureSpec.makeMeasureSpec(card.width, MeasureSpec.EXACTLY), spec)
+            fun measure(spec: Int) = card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), spec)
             if (own) {
                 measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                height = max(height, card.measuredHeight)
+                height = if (wChanged) {
+                    val measured = ExactHeight.of(card, card.measuredHeight)
+                    if (measured.isNaN()) card.measuredHeight else ExactOrigin.roundHalfUp(measured)
+                } else {
+                    max(height, card.measuredHeight)
+                }
             }
             // A px that's only its own height rounded isn't measured again for, unless what's in it reads the fraction.
-            val rounding = own && card is ExactHeight && card.measuredHeight == height - 1 && !readsFractionInMeasure(card)
+            val rounding = own && card is ExactHeight && card.measuredHeight == height - 1 && !markedX && !readsFractionInMeasure(card)
             if (!own || card.measuredHeight != height && !rounding) measure(MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            card.layout(card.left, card.top, card.right, card.top + height)
+            // As in HaGridLayout, measure at the slot width but lay out at the card's own width.
+            card.layout(card.left, card.top, card.left + card.measuredWidth, card.top + height)
         }
         // What reads the fraction only as it lays out: a tile's icon and lines.
         ExactOrigin.layOutReaders(card)
-        given[card] = height
+        given[card] = Size(width, card.width, card.height)
+    }
+
+    /** What [card] is as wide as from a whole px: its grid cell's exact width rounded from 0, else its laid width. */
+    private fun exactWidth(card: View): Int {
+        val lp = card.layoutParams as? HaGridLayout.LayoutParams ?: return card.width
+        val css = lp.exactWidthCss
+        if (css.isNaN() || css <= 0f) return card.width
+        return ExactOrigin.roundHalfUp(css.toDouble() * card.resources.displayMetrics.density)
     }
 
     /** What [card] is as tall as in HA, device px, and whether that's its own height: else its slot's, or its row's that stretched it. */

@@ -12,6 +12,13 @@ describe('run', () => {
     expect(await run(spawner, 'pm path sh.edm.s1kiosk')).toEqual({ out: 'package:/data/app/base.apk\n', code: 0 });
   });
 
+  it('has no exit code (-1) when the stream ends before the command says one: that is no answer, not a failed command', async () => {
+    const ends = (text: string): Spawner => ({ spawn: async () => ({ output: output(text), kill: () => {} }) });
+    expect(await run(ends(''), 'pm path sh.edm.s1kiosk')).toEqual({ out: '', code: -1 });
+    expect(await run(ends('package:/data/app/ba'), 'pm path sh.edm.s1kiosk')).toEqual({ out: 'package:/data/app/ba', code: -1 });
+    expect(await run(ends('done\n__S1RC='), 'true')).toMatchObject({ code: -1 }); // cut off in the marker itself
+  });
+
   it('rejects at once when the signal aborts while the socket is still opening, and closes it if it opens later', async () => {
     let opened!: (p: { output: ReadableStream<Uint8Array>; kill(): void }) => void;
     const spawner: Spawner = { spawn: () => new Promise((resolve) => { opened = resolve; }) }; // createSocket that never answers

@@ -18,12 +18,15 @@ import { kilnText, useKilnT } from '../i18n/kiln';
 import { useBench, type BenchDetails } from '../report/progress';
 import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
+import { StatsChoice } from '../report/StatsChoice';
 import { browserLine, whereLine } from '../report/problem';
 
 /** A flow's own action (Start over, Restore the original system): under the rail, and in the phone's Steps sheet. */
 export interface FlowActionSpec { label: string; icon?: 'restart' | 'restore'; run(): void }
 import { rich } from '../i18n/rich';
 import type { RailStep } from '../wizard/state';
+import d from './DialogSheet.module.css';
+import u from './UplightShell.module.css';
 
 export type Chip = { kind: 'ok' | 'work' | 'bad'; text: string };
 
@@ -81,28 +84,32 @@ export function backOf(steps: readonly RailStep[]): { back?: Go; locked?: boolea
   return prev.go ? { back: prev.go } : { locked: !!prev.lock };
 }
 
-function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
+function Rail({ steps, onGo, onRun, readOnly }: { steps: RailStep[]; onGo?: () => void; onRun?: (run: () => void) => void; readOnly?: boolean }) {
   const t = useKilnT();
   const tx = useText();
+  const deferGo = (go: Go): Go => (onRun && 'run' in go ? { run: () => { onRun(go.run); } } : go);
   return (
-    <ol className="steps">
-      {steps.map((s) => (
-        <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${s.mark === 'done' && s.go ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
-          <span className="mk" />
-          {s.mark === 'done' && s.go
-            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={t('shell.rail.backTo', { step: tx(s.name) })}>{tx(s.name)}</GoControl>
-            : <span className="step-name">{tx(s.name)}</span>}
-          {s.sub && (
-            <ol className="sub">
-              {s.sub.map((x) => (
-                <li key={x.name} className={x.mark} aria-current={x.mark === 'now' ? 'step' : undefined}>
-                  {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
-                </li>
-              ))}
-            </ol>
-          )}
-        </li>
-      ))}
+    <ol className={readOnly ? 'steps read-only' : 'steps'}>
+      {steps.map((s) => {
+        const linked = !!s.go && (readOnly || s.mark === 'done');
+        return (
+          <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${linked ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
+            <span className="mk" />
+            {linked && s.go
+              ? <GoControl go={deferGo(s.go)} className="step-go" onDone={onGo} aria-label={readOnly ? tx(s.name) : t('shell.rail.backTo', { step: tx(s.name) })}>{tx(s.name)}</GoControl>
+              : <span className="step-name">{tx(s.name)}</span>}
+            {s.sub && (
+              <ol className="sub">
+                {s.sub.map((x) => (
+                  <li key={x.name} className={x.mark} aria-current={x.mark === 'now' ? 'step' : undefined}>
+                    {x.mark === 'done' && x.go ? <GoControl go={deferGo(x.go)} onDone={onGo}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -128,7 +135,7 @@ function benchState(stopped: boolean, complete: boolean, turn: boolean): string 
   return stopped ? t('shell.stopped') : complete ? t('shell.complete') : turn ? t('wizard.yourTurn') : t('shell.inProgress');
 }
 
-export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, children }: {
+export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, stage, howto, readOnly, children }: {
   bench?: BenchDetails;
   diagnostic?: Diagnostic;
   steps: RailStep[];
@@ -143,11 +150,17 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   actions?: readonly FlowActionSpec[];
   /** This screen's Back in place of the rail's; `null`: none. */
   back?: Go | null;
+  /** When set, renders Kiln's Uplight layout (top horizontal step rail + two-column ground with stage in the light). */
+  stage?: ReactNode;
+  /** Marks the Uplight two-column layout as a physical procedure container (`.howto`) linking steps to the recovery diagram. */
+  howto?: boolean;
+  /** Reading guide mode: omits telemetry, ADB key controls, live bench announcements, and allows rail jump links. */
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const t = useKilnT();
   const steps = useMemo(() => withSubLinks(given, href), [given, href]);
-  const now = Math.max(0, steps.findIndex((s) => s.mark !== 'done'));
+  const now = Math.max(0, steps.findIndex((s) => (readOnly ? s.mark === 'now' : s.mark !== 'done')));
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
   const cur = steps.at(now);
@@ -160,18 +173,31 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const name = allDone ? kilnText('shell.done') : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
   const curName = tx(name);
   // Remote Bench reads the step and state in English (tools/remote-bench/view.ts compares `Stopped`)
-  useBench(name, benchState(!!error || cur?.mark === 'bad' || chip?.kind === 'bad', allDone, cur?.mark === 'turn'), diagnostic, bench, at, steps.length);
+  useBench(name, benchState(!!error || cur?.mark === 'bad' || chip?.kind === 'bad', allDone, cur?.mark === 'turn'), diagnostic, bench, at, steps.length, !readOnly);
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);
+  // a read-only guide jump from the Steps sheet runs in onCloseAutoFocus, after Radix Dialog releases its focus trap
+  const afterJump = useRef<(() => void) | undefined>(undefined);
   // set when the sheet closes for a step or a flow action: focus then goes to that step or the action's own dialog,
   // not back to Steps (which would close the action's dialog). Close and Escape leave it unset, so focus returns.
   const handOff = useRef(false);
+  const runAfterJump = () => {
+    const run = afterJump.current;
+    if (!run) return;
+    afterJump.current = undefined;
+    run();
+  };
   useEffect(() => {
-    if (sheet || !after.current) return;
-    const a = after.current;
-    after.current = undefined;
-    a.run();
+    if (sheet) return;
+    if (after.current) {
+      const a = after.current;
+      after.current = undefined;
+      a.run();
+    }
+    if (!afterJump.current) return;
+    const id = setTimeout(runAfterJump, 0);
+    return () => { clearTimeout(id); };
   }, [sheet]);
   const phone = usePhone();
   // a new screen under a click: the button that was clicked is gone, so focus goes to the new heading (not on first load)
@@ -203,17 +229,127 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     const b = backOf(steps);
     return { ...(b.back ? { back: b.back } : {}), ...(b.locked && lock ? { lock } : {}) };
   }, [steps, back, lock]);
+  const locked = !!lock && steps.some((s) => s.mark === 'done' && s.lock);
+  const activeSub = cur?.sub;
+  const brandLink = (
+    <Link className="brand" href="/" aria-label={t('shell.home')}>
+      <Mark width={stage !== undefined ? 28 : 26} />
+      <span className="wide">Glassworks <b>Kiln</b></span>
+      <span className="narrow">Kiln</span>
+    </Link>
+  );
+
+  if (stage !== undefined) {
+    const srOnlyBadge = badge && badge.kind === 'bad' && !error ? badge.text : undefined;
+    return (
+      <LinkContext.Provider value={Link}>
+        <div className={u.page}>
+          <header className={u.top}>
+            <div className={u.topBrand}>{brandLink}</div>
+
+            <nav className={`rail ${u.topRailNav}`} aria-label={t('shell.steps')}>
+              <ol className={`steps ${u.topRail}${activeSub ? ` ${u.hasSub}` : ''}`}>
+                {steps.map((s) => {
+                  const isCurrent = !s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad');
+                  const doneCurrent = allDone && s === steps[steps.length - 1];
+                  const linked = !!s.go && (readOnly || s.mark === 'done');
+                  return (
+                    <li
+                      key={s.name}
+                      className={`${s.mark}${linked ? ' can-go' : ''}`}
+                      aria-current={isCurrent || doneCurrent ? 'step' : undefined}
+                    >
+                      {linked && s.go ? (
+                        <GoControl go={s.go} className={`step-go ${u.railLink}`} aria-label={readOnly ? tx(s.name) : t('shell.rail.backTo', { step: tx(s.name) })}>
+                          {tx(s.name)}
+                        </GoControl>
+                      ) : (
+                        <span className="step-name">{tx(s.name)}</span>
+                      )}
+                      {s.sub && (
+                        <ol className={`sub ${u.subTrail}`}>
+                          {s.sub.map((x) => (
+                            <li key={x.name} className={x.mark === 'done' ? u.done : x.mark === 'now' ? u.now : undefined} aria-current={x.mark === 'now' ? 'step' : undefined}>
+                              {x.mark === 'done' && x.go ? <GoControl go={x.go}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+
+            <span className={u.topEnd}>
+              {srOnlyBadge && <span className="visually-hidden">{srOnlyBadge}</span>}
+              <LanguagePicker />
+              <Dialog.Root open={sheet} onOpenChange={setSheet}>
+                <Dialog.Trigger
+                  className={u.phoneStepBtn}
+                  aria-label={readOnly
+                    ? `${t('shell.steps')}: ${curName}`
+                    : allDone
+                      ? t('shell.stepsTrigger.done')
+                      : t('shell.stepsTrigger', { status: t('shell.stepOf', { at, count: steps.length }), current: curName })}
+                >
+                  {readOnly ? t('shell.steps') : allDone ? t('shell.done') : t('shell.stepOf', { at, count: steps.length })}
+                </Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="overlay" />
+                  <Dialog.Content
+                    className={`sheet steps-sheet ${d.sheet}`}
+                    onCloseAutoFocus={(e) => {
+                      if (handOff.current) e.preventDefault();
+                      handOff.current = false;
+                      runAfterJump();
+                    }}
+                  >
+                    <Dialog.Title asChild><h3>{t('shell.steps')}</h3></Dialog.Title>
+                    <Dialog.Description className="visually-hidden">{t('shell.steps.description')}</Dialog.Description>
+                    <Rail
+                      steps={steps}
+                      readOnly={readOnly}
+                      onRun={readOnly ? (run) => { afterJump.current = run; } : undefined}
+                      onGo={() => { handOff.current = true; setSheet(false); }}
+                    />
+                    <RailFoot steps={steps} lock={lock} actions={actions} run={(a) => { after.current = a; handOff.current = true; setSheet(false); }} />
+                    <Dialog.Close className="btn ghost">{t('shell.close')}</Dialog.Close>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </span>
+          </header>
+
+          <div className={`${u.layout}${howto ? ' howto' : ''}`}>
+            <main className={u.col} ref={main}>
+              <NavContext.Provider value={{ ...nav, report: readOnly ? undefined : reportUnder, uplight: true, outcomeLabels: { complete: t('shell.complete'), stopped: t('shell.stopped') } }}>{children}</NavContext.Provider>
+              {!readOnly && (
+                <div className={u.utilityFoot}>
+                  {locked && lock && <p className={`rail-note ${u.lockLine}`}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</p>}
+                  {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
+                  {report}
+                  <AdbKeyControl />
+                  <StatsChoice />
+                </div>
+              )}
+            </main>
+            <aside className={u.stageCol}>
+              {stage}
+            </aside>
+          </div>
+        </div>
+      </LinkContext.Provider>
+    );
+  }
+
   return (
     <LinkContext.Provider value={Link}>
     <div className="app">
       <div className="pline" aria-hidden="true"><i style={{ width: `${allDone ? 100 : ((now + 0.5) / steps.length) * 100}%` }} /></div>
       <header className="top">
         {/* client-side, so a running install keeps going while the picker shows (wizard/registry.ts) */}
-        <Link className="brand" href="/" aria-label={t('shell.home')}>
-          <Mark />
-          <span className="wide">Glassworks <b>Kiln</b></span>
-          <span className="narrow">Kiln</span>
-        </Link>
+        {brandLink}
         <span className="top-end">
           <LanguagePicker />
           {badge && <span className={`chip ${badge.kind}`}><span className="dot" />{badge.text}</span>}
@@ -264,6 +400,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
             </div>
           )}
           <div className="report-under phone-only">{reportUnder}<AdbKeyControl /></div>
+          <StatsChoice />
         </main>
       </div>
     </div>

@@ -148,15 +148,6 @@
   background: color-mix(in srgb, var(--amber) 16%, transparent);
 }
 
-.chip .word {
-  font-size: 11px;
-  color: var(--fg);
-}
-
-.cardText .word {
-  font-size: 11px;
-}
-
 /* ---------- the panel ---------- */
 
 .section {

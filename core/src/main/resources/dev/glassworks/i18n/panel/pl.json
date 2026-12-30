@@ -1,10 +1,13 @@
 {
+  "assist.muted": "Mikrofon wyciszony",
   "panel.close": "Zamknij",
   "panel.relays.one": "Przekaźnik",
   "panel.relays.title": "Przekaźniki",
   "panel.relays.relay": "Przekaźnik {n}",
   "panel.relays.unknown": "Nie można teraz odczytać",
-  "panel.relays.badge": "Tryb offline",
+  "panel.offline.now": "Offline",
+  "panel.offline.since": "Offline od {time}",
+  "panel.offline.returns": "Twój dashboard wróci sam.",
   "panel.relays.on": "Wł.",
   "panel.relays.off": "Wył.",
   "panel.relays.turn_on": "Dotknij, aby włączyć",
@@ -19,10 +22,9 @@
   "panel.service.notification": "Dotknij, aby otworzyć ustawienia panelu · działa usługa ekranu, czujników i panelu",
   "panel.service.panel_settings": "Ustawienia panelu",
   "panel.no_wifi_settings": "To urządzenie nie ma ustawień Wi-Fi",
+  "panel.wifi_settings_forget": "Użycie systemowych ustawień Wi-Fi na tym urządzeniu spowodowałoby usunięcie zapisanych sieci. Aby połączyć się z inną siecią, prześlij jej dane przez Bluetooth lub za pomocą Kiln.",
   "panel.find.preview": "Podgląd: nic nie zostało zapisane.",
   "panel.find.starting": "Glassworks wciąż się uruchamia. Spróbuj ponownie za chwilę.",
-  "panel.find.found": "Znaleziono Home Assistant pod adresem {url}",
-  "panel.find.none": "Pod adresem {url} nie odpowiedział żaden Home Assistant.",
   "panel.dock.docked": "W stacji",
   "panel.dock.on_its_dock": "W swojej stacji dokującej",
   "panel.dock.not_docked": "Poza stacją dokującą",
@@ -39,5 +41,8 @@
   "panel.http.too_many": "Za dużo otwartych połączeń. Spróbuj ponownie za chwilę.",
   "panel.http.busy": "Panel jest zajęty. Spróbuj ponownie za chwilę.",
   "panel.screensaver.name": "Wygaszacz ekranu",
-  "panel.screensaver.close": "zamknąć"
+  "panel.screensaver.close": "zamknąć",
+  "panel.find.not_saved": "Panel nie mógł tego zapisać. Spróbuj ponownie.",
+  "panel.find.not_one": "To nie wygląda na adres. Spróbuj na przykład 192.168.1.20.",
+  "panel.find.no_local_names": "Ten Android nie potrafi znaleźć nazw z końcówką .local. Wpisz zamiast tego liczby, na przykład 192.168.1.20."
 }

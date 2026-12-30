@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.KioskPrefs
 import dev.glassworks.PanelExtensions
+import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.screen.SaverView
 
@@ -21,11 +22,17 @@ import dev.glassworks.screen.SaverView
  * screensaver stays as it is and the Screen page says why ([SaverView.problem]). Main thread.
  */
 internal class IdleView(private val prefs: KioskPrefs, private val page: PanelExtensions.Page) {
+    /** The view on screen now. */
+    private var target: ViewBlock.TapTarget? = null
+
+    /** Whether a button of the view is here, in the window's px: that tap is its own, and the screensaver stays. */
+    fun takesTap(x: Float, y: Float): Boolean = target?.takesTap(x, y) == true
+
     /** Opens the view over what's in [layer], until what this returns is closed; null when none is set. */
     fun open(layer: FrameLayout): AutoCloseable? {
         val dp = layer.resources.displayMetrics.density
         val screen = (layer.rootView.width.takeIf { it > 0 } ?: layer.resources.displayMetrics.widthPixels) / dp
-        val block = SaverView.block(prefs, screen.toInt()) ?: return null
+        val block = SaverView.block(prefs, screen.toInt())?.copy(taps = ViewBlock.Taps { layer.performClick() }) ?: return null
         val at = prefs.saverViewAt
         return object : AutoCloseable {
             private var closed = false
@@ -58,6 +65,7 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
                     later.removeCallbacks(drift)
                     shown?.let(layer::removeView)
                     shown = null
+                    target = view as? ViewBlock.TapTarget
                     if (view != null) {
                         shown = view
                         // TalkBack stops at the view too, and its double tap closes the screensaver there as anywhere.
@@ -78,6 +86,7 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
                 later.removeCallbacks(retry)
                 later.removeCallbacks(drift)
                 shown?.let(layer::removeView)
+                target = null
                 opened?.close()
             }
         }.also { it.ask() }

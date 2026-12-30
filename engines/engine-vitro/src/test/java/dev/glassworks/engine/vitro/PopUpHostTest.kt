@@ -14,6 +14,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -114,6 +115,16 @@ class PopUpHostTest {
         }
     }
 
+    @Test fun popUpTilesInheritTheSectionOfTheirHost() {
+        for (type in listOf("masonry", "sections")) for (popUp in listOf(new(tile("Inside")), old(tile("Inside")))) {
+            show(dashboard(popUp, type))
+            follow("#kitchen")
+            val inside = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
+            assertEquals("$type: $popUp", type == "sections", inside.cardContext.scope.inGridSection)
+            follow("#kitchen")
+        }
+    }
+
     @Test fun itsLinkOpensItAndItsOwnCardsShow() {
         for (popUp in listOf(new(tile("Inside")), old(tile("Inside")))) {
             show(dashboard(popUp))
@@ -158,13 +169,25 @@ class PopUpHostTest {
     }
 
     /** A finger from [from] to [to] in [ms], let go [held] ms after its last move. */
-    private fun swipe(from: Float, to: Float, ms: Long, held: Long = 0) {
-        val x = sheet().shell.let { (it.left + it.right) / 2f }
+    private fun swipe(from: Float, to: Float, ms: Long, held: Long = 0, x: Float = sheet().shell.let { (it.left + it.right) / 2f }) {
         fun send(action: Int, y: Float, at: Long) = MotionEvent.obtain(1_000, 1_000 + at, action, x, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
         send(MotionEvent.ACTION_DOWN, from, 0)
         for (i in 1..10) send(MotionEvent.ACTION_MOVE, from + (to - from) * i / 10, ms * i / 10)
         send(MotionEvent.ACTION_UP, to, ms + held)
         settle()
+    }
+
+    @Test fun aVerticalTouchOnAnInlineSliderNeverStartsTheSheetsSwipe() {
+        val opts = """"entity":"light.kitchen","sub_button":[{"entity":"light.desk","sub_button_type":"slider","always_visible":true}],"slide_to_close":"header","""
+        show(dashboard(new(tile("Inside"), options = opts)))
+        follow("#kitchen")
+        val slider = ParityViews.all(sheet()).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleSliderFrame>().single()
+        val bounds = android.graphics.Rect()
+        slider.getDrawingRect(bounds)
+        vv.offsetDescendantRectToMyCoords(slider, bounds)
+        swipe(bounds.exactCenterY(), bounds.exactCenterY() + 230f, ms = 200, x = bounds.exactCenterX())
+        assertTrue("the slider kept the gesture", vv.popUps.sheet != null)
+        assertEquals(0f, sheet().shell.translationY)
     }
 
     @Test fun aSwipeDownClosesItWhereBubbleLetsIt() {
@@ -328,6 +351,17 @@ class PopUpHostTest {
         version = "2027.1.0"
         assertFalse(vv.popUps.draws(view, "$url#kitchen"))
         assertNull(view.webFallback)
+    }
+
+    @Test fun aLinkOnACachedViewChecksTheReleaseAgainWhenTapped() {
+        vv.resourcesList = LovelaceResourceList(emptyList(), bubbleModules = false)
+        show(dashboard(new(tile("Inside"), """{"type": "heat-pump"}""")))
+        val view = vv.dashboard!!.views.first()
+        assertTrue("#kitchen" in vv.popUps.linkHashes(view))
+        version = "2027.1.0"
+        follow("#kitchen")
+        assertNull("the newer card needs the frontend", vv.popUps.sheet)
+        assertEquals("", vv.popUps.hashOn(0))
     }
 
     /** One Vitro can't draw whole goes to HA's frontend for its visit; the view stays Vitro's. */
@@ -557,8 +591,9 @@ class PopUpHostTest {
     }
 
     @Test fun cardsThatMayHideThemselvesWaitLikeAnyOther() {
-        val rows = (0..5).joinToString { """{"type": "custom:auto-entities", "show_empty": false, "content": "Card $it", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""" }
+        val rows = (0..5).joinToString { """{"type": "custom:auto-entities", "show_empty": false, "card": {"type": "entities", "title": "Card $it"}, "filter": {"include": [{"domain": "light"}]}}""" }
         show(dashboard(new(rows)))
+        assertTrue(vv.popUps.draws(vv.dashboard!!.views.first(), "$url#kitchen"))
         slowCards(30, "custom:auto-entities")
         tapLink()
         assertTrue("$made", made.size <= 1)

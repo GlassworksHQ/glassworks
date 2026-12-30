@@ -63,6 +63,8 @@ class NativeBaresip : Sip {
             11 -> SipEvent.Video(id ?: return, Media.parse(text))
             12 -> SipEvent.VideoSize(id ?: return, text?.toIntOrNull() ?: return, extra?.toIntOrNull() ?: return)
             13 -> SipEvent.CameraRefused(id ?: return)
+            14 -> SipEvent.VideoStats(id ?: return, text?.toLongOrNull() ?: return, extra?.toLongOrNull() ?: 0L)
+            15 -> SipEvent.VideoFrameDisplayed(id ?: return)
             else -> return
         }
         listener(e)

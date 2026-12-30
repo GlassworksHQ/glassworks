@@ -42,6 +42,7 @@
   ]
  },
  "fixture": {
+  "oracle_patch": "#4287",
   "states": {
    "media_player.media_player_playing": {
     "state": "unavailable",

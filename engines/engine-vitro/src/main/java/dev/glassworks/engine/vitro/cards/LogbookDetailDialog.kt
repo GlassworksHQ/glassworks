@@ -14,7 +14,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.lang.ref.WeakReference
@@ -38,7 +40,7 @@ internal class LogbookDetailDialog(
     private var snapshot: (() -> Unit)? = null
     private val load = LogbookDetailLoad(ctx, entry, users) { render() }
     private val names = HaConfirmDialog.ServiceNames.of(ctx.haBase)
-    private val words = LogbookDetailWords(entry, { ctx.store[it] }, ::action)
+    private val words = LogbookDetailWords(entry, { ctx.store[it] }, ::action, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig()))
 
     /** The dialog's content, for tests. */
     internal var view: LogbookDetailView? = null
@@ -63,7 +65,6 @@ internal class LogbookDetailDialog(
             d.setContentView(v)
             d.setOnCancelListener { close() }
             d.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(MATCH_PARENT, MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -75,7 +76,7 @@ internal class LogbookDetailDialog(
             // The action's name is asked for with the rest, so its line seldom reads "light.turn_on" first.
             if (entry.contextEventType == "call_service") entry.contextDomain?.let(::nameActions)
             render()
-            d.show()
+            d.showPanelDialog(ctx.context)
             OpenWindows.add(OpenWindows.Window(ctx.context, dialog = d, close = ::gone))
             v.playEnter()
         }
@@ -141,8 +142,8 @@ internal class LogbookDetailDialog(
 
     /** HA's page has every entity's state and name; one that isn't here yet is asked for, and the rows are drawn again with it. */
     private fun follow(ids: List<String>) {
-        ids.forEach(ctx.watchEntity)
-        if (snapshot != null || ids.all(ctx.store::isAnswered)) return
+        ids.forEach(ctx::watchEntity)
+        if (snapshot != null || ids.all(ctx.store::isSettled)) return
         snapshot = ctx.store.subscribeSnapshot {
             ctx.main.post {
                 snapshot?.invoke() ?: return@post
@@ -173,7 +174,7 @@ internal class LogbookDetailDialog(
         /** The detail that is open now (parity captures). */
         internal val open: LogbookDetailDialog? get() = shown?.get()?.takeIf { it.isOpen }
 
-        /** The page of [context] is going away (`dispose`): its detail goes at once, one on its way out too. Main thread. */
+        /** The page of [context] is going away (`close`): its detail goes at once, one on its way out too. Main thread. */
         fun closeFor(context: Context) {
             val d = shown?.get() ?: return
             var c: Context? = d.ctx.context

@@ -97,43 +97,51 @@ function setup(o: { search?: string; fail?: 'route' | 'hash' | 'flash' | 'change
 describe('the choice', () => {
   it('opens on Glassworks\' own installs, the recommended way first and picked, the alternative after it; the community images are one quiet click away', async () => {
     await show('image-choose');
-    expect(screen.getByRole('heading').textContent).toBe('Choose what to install on the Mirror');
+    expect(screen.getByRole('heading').textContent).toBe('How would you like to set up the Mirror?');
     // the frame's advice (maintainer, 2026-11-25): in place keeps lululemon's software, the full image is faster
-    expect(radios()).toEqual(['Glassworks on the stock software', 'Glassworks']);
-    expect(screen.getByRole('radio', { name: 'Glassworks on the stock software' }).getAttribute('aria-checked')).toBe('true');
-    expect(card('Glassworks on the stock software').querySelector('.pill')!.textContent).toBe('Recommended');
-    expect(card('Glassworks').querySelector('.pill')!.textContent).toBe('Alternative');
-    expect(card('Glassworks on the stock software').textContent).toContain('Slower, but it keeps lululemon’s software, so you can always go back.');
-    expect(card('Glassworks').textContent).toContain('Faster, but there’s no way back to lululemon’s software afterward.');
-    expect(screen.getByRole('radio', { name: 'Glassworks' }).getAttribute('aria-describedby')).toContain('image-glassworks-trade');
-    expect(embers()).toEqual(['Continue with Glassworks on the stock software']);
-    expect(screen.getByRole('radio', { name: 'Glassworks' }).querySelector('a')).toBeNull(); // no link inside the radio
-    expect(card('Glassworks').querySelector('a')!.textContent).toBe('glassworks.dev');
+    expect(radios()).toEqual(['On its own system', 'A whole new system']);
+    expect(screen.getByRole('radio', { name: 'On its own system' }).getAttribute('aria-checked')).toBe('true');
+    expect(card('On its own system').querySelector('.pill')?.textContent).toBe('Recommended');
+    expect(card('A whole new system').querySelector('.pill')).toBeNull();
+    expect(card('On its own system').textContent).toContain('Saves a restore point before it changes lululemon’s system. Undo puts it back.');
+    expect(card('A whole new system').textContent).toContain('Loses hardware video decoding, and can’t go back to lululemon’s software. Video uses slower software decoding. You can only switch to plain Lemon Glass Panes later.');
+    expect(card('On its own system').textContent).not.toContain('hardware video decoding'); // the stock software keeps it (#687)
+    expect(screen.getByRole('radio', { name: 'A whole new system' }).getAttribute('aria-describedby')).toContain('image-glassworks-trade');
+    expect(embers()).toEqual(['Continue']);
+    expect(screen.getByRole('radio', { name: 'A whole new system' }).querySelector('a')).toBeNull(); // no link inside the radio
+    expect(card('A whole new system').querySelector('a')?.textContent).toBe('glassworks.dev');
     // which image release goes on, on each card that flashes one; the stock install keeps lululemon's system
-    expect(card('Glassworks').textContent).toContain(`Image release ${GLASS_PANES.tag}`);
-    expect(card('Glassworks on the stock software').textContent).not.toContain('Image release');
+    expect(card('A whole new system').textContent).toContain(`Image release ${GLASS_PANES.tag}`);
+    expect(card('On its own system').textContent).not.toContain('Image release');
     expect(rail()).toEqual(['Mirror', 'Choose', 'Prepare', 'Fastboot', 'Copy', 'Install', 'Set up', 'Done']);
-    const more = screen.getByRole('button', { name: 'Show community images (1)' });
+    const more = screen.getByRole('button', { name: 'Show community image (1)' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
-    expect(radios()).toEqual(['Glassworks on the stock software', 'Glassworks', 'Lemon Glass Panes']);
-    expect(screen.getByRole('radio', { name: 'Glassworks on the stock software' }).getAttribute('aria-checked')).toBe('true');
-    expect(card('Lemon Glass Panes').textContent).toMatch(/Community image.*Its project, on GitHub/);
+    expect(radios()).toEqual(['On its own system', 'A whole new system', 'Lemon Glass Panes']);
+    expect(screen.getByRole('radio', { name: 'On its own system' }).getAttribute('aria-checked')).toBe('true');
+    expect(card('Lemon Glass Panes').textContent).toMatch(/Community image.*Loses hardware video decoding\..*Its project, on GitHub/);
+  });
+
+  it.each(['flash-confirm', 'image-confirm'] as const)('%s warns that hardware video decoding is lost before anything is written', async (d) => {
+    await show(d); // image-confirm is also where `?image=glass-panes` leads, which skips the choice
+    expect(document.body.textContent).toContain('With this image, the Mirror loses hardware video decoding');
   });
 
   it('each choice says how long it usually takes, from the frame\'s words, and only where the frame gives a time', async () => {
     await show('image-choose');
     const words = mirrorFrame.words as unknown as Record<string, string | undefined>;
     const time = (name: string) => card(name).querySelector('[id$="-time"]')?.textContent;
+    const labelOf = (r: (typeof mirrorFrame.imageFlow.recipes)[number]) => (r.community ? r.name : r.mode === 'in-place' ? 'On its own system' : 'A whole new system');
     for (const r of mirrorFrame.imageFlow.recipes.filter((x) => !x.community)) {
       const want = words[`time.total.${r.id}`];
-      expect(time(r.name), r.id).toBe(want ? `Usually ${want}` : undefined);
+      const title = labelOf(r);
+      expect(time(title), r.id).toBe(want ? `Usually ${want}` : undefined);
       // read with the card's summary
-      if (want) expect(screen.getByRole('radio', { name: r.name }).getAttribute('aria-describedby')).toContain(`image-${r.id}-time`);
+      if (want) expect(screen.getByRole('radio', { name: title }).getAttribute('aria-describedby')).toContain(`image-${r.id}-time`);
     }
     // every Mirror choice has its total (maintainer, 2026-11-25)
-    expect(time('Glassworks on the stock software')).toBe(`Usually ${words['time.total.glassworks-in-place']}`);
-    expect(time('Glassworks')).toBe('Usually about 10 minutes');
+    expect(time('On its own system')).toBe(`Usually ${words['time.total.glassworks-in-place']}`);
+    expect(time('A whole new system')).toBe('Usually about 10 minutes');
   });
 
   it('a community image says how long it takes too, once the community images are shown', async () => {
@@ -143,10 +151,11 @@ describe('the choice', () => {
 
   it('hiding the community images again goes back to the recommended way', async () => {
     await show('image-choose-panes');
-    expect(embers()).toEqual(['Continue with Lemon Glass Panes']);
+    expect(embers()).toEqual(['Continue']);
     fireEvent.click(screen.getByRole('button', { name: 'Hide community images' }));
-    expect(radios()).toEqual(['Glassworks on the stock software', 'Glassworks']);
-    expect(embers()).toEqual(['Continue with Glassworks on the stock software']);
+    expect(radios()).toEqual(['On its own system', 'A whole new system']);
+    expect(screen.getByRole('radio', { name: 'On its own system' }).getAttribute('aria-checked')).toBe('true');
+    expect(embers()).toEqual(['Continue']);
   });
 
   it('choosing downloads nothing; Continue goes to the picked image\'s first screen', () => {
@@ -280,7 +289,7 @@ describe('Lemon Glass Panes', () => {
   it.each(['image-download-error', 'image-download-bad'] as const)('%s: Kiln\'s bug, Try again and Report this, nothing to pick by hand', async (d) => {
     const flash = await show(d);
     const alert = screen.getByRole('alert').textContent!;
-    expect(alert).toMatch(/Nothing was written to the Mirror — this is a problem on Kiln's side\./);
+    expect(alert).toMatch(/Nothing was written to the Mirror\. This is on Kiln's side, not yours\./);
     if (d === 'image-download-bad') expect(alert).toMatch(/This download doesn’t match the published release, so Kiln discarded it\./);
     else expect(alert).toMatch(/^Kiln couldn’t download this file\. /);
     expect(alert).not.toMatch(/proxy|Refract|SHA-256/); // the plumbing stays in the technical log (#672)
@@ -293,7 +302,7 @@ describe('Lemon Glass Panes', () => {
     fireEvent.click(summary);
     fireEvent.click(screen.getByText('Preview'));
     const preview = document.querySelector('.report-preview')?.textContent;
-    expect(preview).toContain(bad ? 'failed verification' : 'download failed');
+    expect(preview).toContain(bad ? "didn't pass its check" : 'download stopped');
     expect(preview).not.toMatch(/proxy|Refract|SHA-256/);
     fireEvent.click(screen.getByText('Edit report'));
     fireEvent.click(screen.getByText('Not now'));
@@ -353,8 +362,8 @@ describe('Glassworks\' Done', () => {
     // the page leaves Done for the install's first screen
     cleanup();
     render(<ImageFlow image={flash} app={app} />);
-    expect(radios()).toEqual(['Glassworks on the stock software', 'Glassworks', 'Lemon Glass Panes']);
-    expect(embers()).toEqual(['Continue with Lemon Glass Panes']);
+    expect(radios()).toEqual(['On its own system', 'A whole new system', 'Lemon Glass Panes']);
+    expect(embers()).toEqual(['Continue']);
   });
 });
 

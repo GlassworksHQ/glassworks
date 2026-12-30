@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -37,13 +38,31 @@ class CoreCardCommandsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = mutableListOf<String>()
+    private val notices = mutableListOf<String>()
     private val opened = mutableListOf<String>()
     private val lookups = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
     private var registryChanged: ((JSONObject) -> Unit)? = null
 
+    private var socket: Any? = Any()
+    private val listeners = mutableSetOf<(Boolean) -> Unit>()
+    private var submitted: String? = null
+    private var pinned: Any? = null
+
+    private fun record(domain: String, service: String, data: JSONObject?) {
+        if (domain == "alarm_control_panel") submitted = data?.remove("code") as? String
+        calls += "$domain.$service ${data ?: ""}".trim()
+    }
+
     private fun ctx() = testContext(activity, store, session = testSession(
-        store,
-        callService = { d, s, data, _ -> calls += "$d.$s ${data ?: ""}".trim() },
+        store, connection = { socket }, haConnected = { socket != null },
+        watchConnection = { onChange -> listeners.add(onChange); { listeners.remove(onChange) } },
+        callService = { d, s, data, _ -> record(d, s, data) },
+        callServiceWithOutcome = { d, s, data, _, connection, done ->
+            pinned = connection
+            record(d, s, data)
+            done(ServiceCallOutcome.UNKNOWN)
+        },
+        showToast = { notices.add(it.message) },
         openMoreInfo = { opened += it },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") lookups += done else done(false, null, null) },
         subscribeWs = { msg, onEvent, _ -> if (msg.optString("event_type") == "entity_registry_updated") registryChanged = onEvent; ({ }) },
@@ -73,17 +92,259 @@ class CoreCardCommandsTest {
         idleMainLooper()
     }
 
+    @Test fun anUnknownPanelCanDisarmWithItsCode() {
+        val card = alarm("unknown")
+        answer(null)
+        key(card, "1")!!.performClick()
+        disarm(card)
+        assertEquals("alarm_control_panel.alarm_disarm", calls.single().substringBefore(' '))
+        assertTrue(submitted == "1" && pinned === socket)
+    }
+
+    @Test fun losingTheReportedModeDoesNotEraseAnEntryOrConfirmDisarm() {
+        val card = alarm("disarmed")
+        answer(null)
+        val field = all(card).filterIsInstance<EditText>().single()
+        key(card, "1")!!.performClick()
+        for (state in listOf("unknown", "triggered", "unknown")) {
+            store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to "number")))
+            idleMainLooper()
+            assertEquals(1, field.length())
+        }
+        key(card, "2")!!.performClick()
+        assertTrue(calls.isEmpty())
+        disarm(card)
+        assertEquals("alarm_control_panel.alarm_disarm", calls.single().substringBefore(' '))
+        assertTrue(submitted == "12" && pinned === socket)
+        assertEquals(0, field.length())
+        assertEquals("unknown", store["alarm_control_panel.home"]?.state)
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun anUnknownPanelsCodeExpiresWhenTheAlarmDisarmsOrBecomesUnavailable() {
+        val card = alarm("unknown")
+        answer(null)
+        val field = all(card).filterIsInstance<EditText>().single()
+        for (state in listOf("disarmed", "unavailable")) {
+            key(card, "1")!!.performClick()
+            assertEquals(1, field.length())
+            store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to "number", "supported_features" to 3)))
+            idleMainLooper()
+            assertEquals(0, field.length())
+            if (state == "disarmed") {
+                assertTrue(notices.isEmpty())
+                store.putLocal(EntityState("alarm_control_panel.home", "unknown", mapOf("code_format" to "number")))
+                idleMainLooper()
+            }
+        }
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+        val label = HaText.ui("ui.card.alarm_control_panel.disarm")
+        assertTrue(!all(card).filterIsInstance<TextView>().single { it.text == label }.isEnabled)
+        assertTrue(calls.isEmpty())
+    }
+
     @Test
     fun aLongCodeReachesTheCallWhole() {
         val card = alarm()
         answer(null)
         val code = "12345678901234"
         for (c in code) key(card, c.toString())!!.performClick()
+        val input = all(card).filterIsInstance<EditText>().single()
+        assertEquals(code.length, input.length())
         disarm(card)
+        assertEquals(0, input.length())
         val (service, data) = calls.single().split(' ', limit = 2)
         assertEquals("alarm_control_panel.alarm_disarm", service)
-        assertEquals(code, JSONObject(data).getString("code"))
+        assertEquals("alarm_control_panel.home", JSONObject(data).getString("entity_id"))
+        assertTrue(submitted == code)
+        assertTrue(pinned === socket)
         assertTrue("the code is gone once it's sent", all(card).filterIsInstance<TextView>().none { "•" in it.text })
+    }
+
+    private fun alarmFormat(name: String) {
+        store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to name, "supported_features" to 3)))
+        idleMainLooper()
+    }
+
+    @Test fun hidingTheAlarmForgetsADeletedTextCode() = checkDeletedCode("text", submit = false)
+    @Test fun submittingTheAlarmForgetsADeletedTextCode() = checkDeletedCode("text", submit = true)
+    @Test fun hidingTheKeypadForgetsADeletedCode() = checkDeletedCode("number", submit = false)
+    @Test fun submittingTheKeypadForgetsADeletedCode() = checkDeletedCode("number", submit = true)
+
+    private fun checkDeletedCode(format: String, submit: Boolean) {
+        val card = alarm(format = "text")
+        answer(null)
+        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
+        input.text.append("1234")
+        input.text.clear()
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertTrue("Undo restores the deletion while editing", input.text.isNotEmpty())
+        input.text.clear()
+        // A change of format also has to discard the old undo history.
+        if (format == "number") alarmFormat(format)
+        assertTrue(input.text.isEmpty())
+        if (submit) {
+            disarm(card)
+            assertTrue(submitted == null)
+            assertEquals("""alarm_control_panel.alarm_disarm {"entity_id":"alarm_control_panel.home"}""", calls.single())
+        } else {
+            card.visibility = View.GONE
+            card.visibility = View.VISIBLE
+        }
+        if (format == "number") alarmFormat("text")
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertTrue("Undo cannot restore the previous code", input.text.isEmpty())
+    }
+
+    @Test
+    fun switchingFormatsForgetsTheEntryAndUndoHistoryInBothDirections() {
+        val card = alarm()
+        answer(null)
+        val input = all(card).filterIsInstance<EditText>().single()
+        key(card, "1")!!.performClick()
+        alarmFormat("text")
+        assertTrue(input.text.isEmpty())
+        assertFalse(input.isSaveEnabled)
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertTrue(input.text.isEmpty())
+        input.text.append("x")
+        alarmFormat("number")
+        assertTrue(input.text.isEmpty())
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertTrue(input.text.isEmpty())
+        key(card, "3")!!.performClick()
+        val dots = all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "•" }
+        assertEquals(dots.text.toString(), dots.createAccessibilityNodeInfo().text.toString())
+        disarm(card)
+        assertTrue(submitted == "3")
+    }
+
+    @Test fun aDisconnectWipesBothFormatsBeforeAnotherAction() {
+        for (format in listOf("number", "text")) {
+            val card = alarm(format = format)
+            answer(null)
+            val input = all(card).filterIsInstance<EditText>().single()
+            input.text.append("1")
+            socket = null
+            listeners.toList().forEach { it(false) }
+            idleMainLooper()
+            assertTrue(input.text.isEmpty())
+            socket = Any()
+            listeners.toList().forEach { it(true) }
+            idleMainLooper()
+            input.onTextContextMenuItem(android.R.id.undo)
+            assertTrue(input.text.isEmpty())
+            disarm(card)
+            assertTrue(submitted == null)
+            assertTrue(pinned === socket)
+        }
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun clearingOrDetachingForgetsTheEntryAndUndoHistory() {
+        val card = alarm()
+        answer(null)
+        val input = all(card).filterIsInstance<EditText>().single()
+        key(card, "1")!!.performClick()
+        key(card, HaText.ui("ui.card.alarm_control_panel.clear_code"))!!.performClick()
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertTrue(input.text.isEmpty())
+        key(card, "1")!!.performClick()
+        activity.setContentView(View(activity))
+        idleMainLooper()
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertTrue(input.text.isEmpty())
+        assertTrue(listeners.isEmpty())
+        disarm(card)
+        assertTrue(calls.isEmpty())
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun disarmStaysValidThroughAnEntryDelayButNotAfterSomeoneElseDisarms() {
+        val card = alarm(state = "pending")
+        answer(null)
+        fun change(state: String) {
+            store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to "number")))
+        }
+        key(card, "1")!!.performClick()
+        change("triggered")
+        disarm(card)
+        assertEquals(1, calls.size)
+        assertTrue(submitted == "1")
+        key(card, "1")!!.performClick()
+        change("disarmed")
+        disarm(card)
+        assertEquals(1, calls.size)
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun reconnectBeforeTheMainThreadHearsItCannotSend() {
+        val card = alarm()
+        answer(null)
+        key(card, "1")!!.performClick()
+        socket = Any()
+        disarm(card)
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+        assertTrue(calls.isEmpty())
+        assertTrue(all(card).filterIsInstance<EditText>().single().text.isEmpty())
+    }
+
+    @Test fun staleFormatCannotSubmitBeforeTheStoreUpdateIsDrawn() {
+        val card = alarm()
+        answer(null)
+        key(card, "1")!!.performClick()
+        store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to "text")))
+        disarm(card)
+        assertTrue(calls.isEmpty())
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+    }
+
+    @Test fun disarmingAJustUnavailablePanelReportsFailure() {
+        val card = alarm()
+        answer(null)
+        key(card, "1")!!.performClick()
+        store.putLocal(EntityState("alarm_control_panel.home", "unavailable", mapOf("code_format" to "number")))
+        disarm(card)
+        assertTrue(calls.isEmpty())
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+        assertTrue(all(card).filterIsInstance<EditText>().single().text.isEmpty())
+    }
+
+    private fun armAwayAfterStateChange(state: String) {
+        val card = alarm(state = "disarmed")
+        answer(null)
+        val label = AlarmPanelCardView.actionLabel("arm_away")
+        val arm = all(card).filterIsInstance<TextView>().single { it.text.toString() == label }
+        store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to "number")))
+        arm.performClick()
+        idleMainLooper()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun armWhileAlreadyArmingReportsFailure() {
+        armAwayAfterStateChange("arming")
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_arm_away"))
+    }
+
+    @Test fun armAwayWhenAlreadyArmedAwayNeedsNoWarning() {
+        armAwayAfterStateChange("armed_away")
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun anUnrelatedRefreshKeepsTheEntryAndAnUnknownResultDoesNotRetry() {
+        val card = alarm(format = "text")
+        answer(null)
+        val input = all(card).filterIsInstance<EditText>().single()
+        input.text.append("x")
+        store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to "text", "friendly_name" to "Hall")))
+        idleMainLooper()
+        assertTrue(input.text.isNotEmpty())
+        disarm(card)
+        idleMainLooper(2, TimeUnit.SECONDS)
+        assertTrue(submitted == "x")
+        assertEquals(1, calls.size)
+        assertEquals("armed_away", store["alarm_control_panel.home"]?.state)
+        assertTrue(input.text.isEmpty())
     }
 
     @Test
@@ -92,7 +353,7 @@ class CoreCardCommandsTest {
         answer(null)
         all(card).filterIsInstance<EditText>().single().text.append("abc\n")
         disarm(card)
-        assertEquals("abc", JSONObject(calls.single().substringAfter(' ')).getString("code"))
+        assertTrue(submitted == "abc")
     }
 
     @Test
@@ -102,6 +363,7 @@ class CoreCardCommandsTest {
         answer("1234")
         assertEquals(null, key(card, "1"))
         disarm(card)
+        assertTrue(submitted == null)
         assertEquals("""alarm_control_panel.alarm_disarm {"entity_id":"alarm_control_panel.home"}""", calls.single())
     }
 
@@ -172,7 +434,7 @@ class CoreCardCommandsTest {
             val cards = List(2) { AlarmPanelCardView(ctx, config) }
             show(android.widget.LinearLayout(activity).apply { cards.forEach { addView(it, android.widget.LinearLayout.LayoutParams(300, 900)) } })
             repeat(2) { answer(code) }
-            assertEquals("default code: $code", listOf(code == null, code == null), cards.map { key(it, "1") != null })
+            assertEquals("keypad visibility", listOf(code == null, code == null), cards.map { key(it, "1") != null })
         }
     }
 

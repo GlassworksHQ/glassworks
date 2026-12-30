@@ -19,12 +19,12 @@
     "photoAlt": "Scheda dell’S1 Plus senza coperchio posteriore. Il pulsante di ripristino è cerchiato a destra della tacca della schermatura, sotto la finestrella rotonda del sensore.",
     "asks": {
       "fastboot": {
-        "title": "Un clic per continuare",
-        "body": "Il pannello si è riavviato nel programma di installazione temporaneo di Kiln."
+        "title": "Un clic veloce per continuare",
+        "body": "Il tuo pannello è pronto per il passaggio successivo nell’installer temporaneo di Kiln."
       },
       "adb": {
-        "title": "Un ultimo clic",
-        "body": "Il pannello sta avviando il nuovo software. Attendi la fine dell’avvio senza toccare lo schermo."
+        "title": "Un ultimo clic e ci siamo",
+        "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
       },
       "connect": {
         "title": "Collegati al pannello",
@@ -41,13 +41,13 @@
       "**Scollega il pannello** per spegnerlo.",
       "**Rimuovi le 9 viti** del coperchio posteriore.",
       "**Solleva e rimuovi il coperchio posteriore.**",
-      "**Trova il pulsante di ripristino** sulla scheda, a destra della tacca sulla schermatura metallica, sotto la finestrella rotonda del sensore. Non confonderlo con il pulsante di reset sulla scocca.",
+      "**Trova il pulsante di ripristino** a destra della tacca dello schermo metallico, appena sotto la finestrella rotonda del sensore. Non il pulsante di reset sulla scocca.",
       "**Tieni premuto il pulsante e collega il cavo USB-C** di questo computer.",
-      "**Rilascia il pulsante dopo circa 2 secondi.** È normale che lo schermo resti nero."
+      "**Rilascia dopo 2 secondi.** Uno schermo scuro è normale."
     ],
     "drivers": {
-      "win": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca USB Device (1f3a:efe8). Se non compare o non si apre, usa Zadig per assegnargli il driver WinUSB (basta una volta), poi scollega e ricollega il pannello.",
-      "linux": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca USB Device (1f3a:efe8). Se non compare o non si apre, aggiungi una regola udev per 1f3a:efe8 e 1f3a:1010 (basta una volta), poi scollega e ricollega il pannello."
+      "win": "Se USB Device (1f3a:efe8) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e ricollegalo.",
+      "linux": "Se USB Device (1f3a:efe8) non compare o non si apre, aggiungi una regola udev una volta sola per 1f3a:efe8 / 1f3a:1010, poi scollega il pannello e ricollegalo."
     },
     "undo": {
       "factory": {
@@ -58,10 +58,10 @@
       "keep": {
         "title": "Mantieni le tue impostazioni",
         "detail": "Ripristina il software e le app originali di Aqara e conserva le impostazioni Wi-Fi e del pannello.",
-        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara."
+        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara. Il debug USB è ancora attivo; quel ripristino disattiva anche questo."
       },
       "giveBack": {
-        "lede": "Lascia il pannello acceso e collegato. Kiln rimuove Glassworks e riattiva le app Aqara prima di ripristinare il backup.",
+        "lede": "Tieni acceso e collegato il tuo pannello. Kiln rimuove Glassworks e riattiva le app di Aqara prima di ripristinare il tuo backup.",
         "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato rimosso e le app di Aqara sono di nuovo attive",
         "stillOn": "Le app di Aqara sono di nuovo attive, ma Glassworks è ancora attivo"
@@ -74,11 +74,11 @@
       },
       "missing": {
         "word": "Un tocco per aggiornamento",
-        "line": "Ogni aggiornamento richiede un tocco sul pannello. Esegui di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
+        "line": "Ogni aggiornamento chiederà un tocco sul tuo pannello. Avvia di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
       },
       "unknown": {
         "word": "Non confermati",
-        "line": "Kiln non è riuscito a rileggere questa informazione: controlla lo stato in Impostazioni → Dispositivo sul pannello."
+        "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo pannello."
       }
     },
     "theForms": {
@@ -87,6 +87,13 @@
       "da": "dal pannello",
       "in": "nel pannello",
       "su": "sul pannello"
+    },
+    "recoveryNote": {
+      "title": "Kiln potrebbe non funzionare con il lotto 2023-W16",
+      "body": "Due pannelli S1 Plus cinesi (JYMKP01LM) marcati 1623 sulla scheda non sono comparsi via USB. Tutti gli altri lotti testati finora hanno funzionato.",
+      "link": {
+        "text": "Segui la segnalazione #971"
+      }
     }
   },
   "picker": {
@@ -94,6 +101,6 @@
       "Un cavo dati USB-C collegato direttamente a questo computer",
       "Un piccolo cacciavite per il coperchio posteriore"
     ],
-    "wayBack": "Kiln esegue il backup del pannello prima di scrivere qualsiasi dato. Con Annulla puoi ripristinare il software originale."
+    "wayBack": "Kiln salva un backup del tuo pannello prima di scrivere qualsiasi cosa, e Annulla ripristina il software originale."
   }
 }

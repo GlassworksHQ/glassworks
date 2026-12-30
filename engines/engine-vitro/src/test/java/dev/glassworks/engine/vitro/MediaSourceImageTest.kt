@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ImageLoads
+import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -367,6 +368,32 @@ class MediaSourceImageTest {
     }
 
     @Test
+    fun signedUrlsKeepTheLast64UsedWithoutEvictingAnUnansweredRequest() {
+        val requests = mutableListOf<String>()
+        val held = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+        val ctx = testContext(activity, session = testSession(callWs = { msg, done ->
+            val id = msg.getString("media_content_id").substringAfterLast('/')
+            requests += id
+            if (id == "held") held += done else done(true, JSONObject().put("url", "/media/$id"), null)
+        }))
+        val replies = mutableListOf<String?>()
+        fun resolve(id: String) = MediaSourceResolver.resolve(ctx, "media-source://media_source/local/$id") { replies += it }
+        resolve("held")
+        repeat(64) { resolve("$it") }
+        resolve("0")
+        resolve("64")
+        resolve("0")
+        resolve("1")
+        resolve("held")
+        held.single()(true, JSONObject().put("url", "/media/held"), null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(70, replies.size)
+        assertEquals(2, replies.count { it == "/media/held" })
+        assertEquals("recently used", 1, requests.count { it == "0" })
+        assertEquals("least recently used needs a new URL", 2, requests.count { it == "1" })
+    }
+
+    @Test
     fun mediaSourceImagesCacheAndJoinInFlightByUnsignedIdSessionEpochAndColorDepth() {
         val png = testPngBytes(12, 8)
         val httpCalls = AtomicInteger(0)
@@ -465,6 +492,21 @@ class MediaSourceImageTest {
         // 6. Signed URL never enters cache keys or diagnostic logs.
         assertFalse(sigSecret in ImageLoads.describe())
         assertNull(VitroImageCache.getBitmap("$base/media/floor.png?authSig=${sigSecret}_1"))
+
+        // A thumbnail and a full-size request for the same media ID must work in either order.
+        fun picture(ctx: VitroCardContext, cap: Int): Bitmap {
+            var got: Bitmap? = null
+            ctx.loadImage(mediaId, maxDim = cap) { got = it }
+            drainMain { got != null }
+            return requireNotNull(got)
+        }
+        val small = picture(ctx2, 3)
+        assertEquals(3, small.width)
+        assertTrue(small === picture(ctx2, 3))
+        assertTrue(bOtherSession === picture(ctx2, VitroCardContext.MAX_IMAGE_DIM))
+        val ctx3 = makeCtx()
+        assertEquals(3, picture(ctx3, 3).width)
+        assertEquals(12, picture(ctx3, VitroCardContext.MAX_IMAGE_DIM).width)
     }
 
     @Test

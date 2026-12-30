@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.PasswordDots
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,9 +55,17 @@ class InputRowsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = ArrayList<String>()
+    private val pendingReplies = ArrayList<(Boolean) -> Unit>()
+    private var deferReplies = false
+    private var serviceAccepted = true
     private val zone = TimeZone.getDefault()
 
-    @Before fun chicago() = at(TimeZone.getTimeZone("America/Chicago"))
+    @Before fun chicago() {
+        at(TimeZone.getTimeZone("America/Chicago"))
+        pendingReplies.clear()
+        deferReplies = false
+        serviceAccepted = true
+    }
     @After fun back() = at(zone)
 
     /** The panel's zone, and not the one Vitro kept from an earlier test. */
@@ -72,6 +81,11 @@ class InputRowsTest {
             callService = { d, s, data, _ ->
                 val rest = data?.keys()?.asSequence()?.filter { it != "entity_id" }?.sorted()?.joinToString { "$it=${data.get(it)}" }.orEmpty()
                 calls += "$d.$s($rest)"
+            },
+            callServiceThen = { d, s, data, _, done ->
+                val rest = data?.keys()?.asSequence()?.filter { it != "entity_id" }?.sorted()?.joinToString { "$it=${data.get(it)}" }.orEmpty()
+                calls += "$d.$s($rest)"
+                if (deferReplies) pendingReplies += done else done(serviceAccepted)
             },
             navigate = {}, openMoreInfo = { calls += "more-info($it)" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haConfig = { JSONObject() }, now = { NOW },
@@ -156,6 +170,18 @@ class InputRowsTest {
         assertFalse(field.showsInvalid)
     }
 
+    @Test fun aPasswordStandsAsDotsAndOtherTextAsItIs() {
+        put("text.pin", "", "min" to 0, "max" to 8, "mode" to "password")
+        val field = one<HaInputField>(card("text.pin"))
+        PasswordDots.check("a password", field.editor)
+        put("text.pin", "1234", "min" to 0, "max" to 8, "mode" to "text")
+        assertEquals("1234", PasswordDots.drawn(field.editor))
+        put("text.pin", "", "min" to 0, "max" to 9, "mode" to "password")
+        PasswordDots.check("a password again", field.editor)
+        val lines = HaInputField(ctx, multiline = true).apply { bind("", "", "PIN", disabled = false, rules = HaInputField.Rules(password = true)) }
+        PasswordDots.check("made for several lines", lines.editor)
+    }
+
     @Test fun aTextFieldKeepsItsInputsWidthInANarrowRow() {
         // hui-text-entity-row in rows 466.67, 290.67 and 116.67 px wide, the icon's 40 px off what's left.
         assertEquals(427, InputRows.textWidth(467, 427, 204))
@@ -223,7 +249,7 @@ class InputRowsTest {
         fields.time.type(0, "2")
         pick(fields, 24)
         assertEquals(
-            listOf("input_datetime.set_datetime(date=2026-11-30, time=14:05:00)", "input_datetime.set_datetime(date=2026-11-24, time=13:05:00)"), calls,
+            listOf("input_datetime.set_datetime(date=2026-11-30, time=14:05:00)", "input_datetime.set_datetime(date=2026-11-24, time=14:05:00)"), calls,
         )
     }
 
@@ -259,7 +285,7 @@ class InputRowsTest {
         assertEquals(listOf("2", "30", "PM"), fields.time.texts)
         fields.time.type(0, "3")
         pick(fields, 1)
-        assertEquals("March 1 is before the clocks change", listOf("datetime.set_value(datetime=2026-03-14T20:30:00.000Z)", "datetime.set_value(datetime=2026-03-01T20:30:00.000Z)"), calls)
+        assertEquals("March 1 is before the clocks change", listOf("datetime.set_value(datetime=2026-03-14T20:30:00.000Z)", "datetime.set_value(datetime=2026-03-01T21:30:00.000Z)"), calls)
     }
 
     @Test fun aDatetimeWithoutAValueTakesTodayOrMidnightForTheOther() {
@@ -267,7 +293,7 @@ class InputRowsTest {
         val fields = one<DateTimeFields>(card("datetime.party"))
         assertEquals("" to listOf("", "", "AM"), fields.date.text to fields.time.texts)
         fields.time.type(0, "9")
-        pick(fields, 20)
+        pick(one(card("datetime.party")), 20)
         assertEquals(listOf("datetime.set_value(datetime=2026-11-12T15:00:00.000Z)", "datetime.set_value(datetime=2026-11-20T06:00:00.000Z)"), calls)
     }
 
@@ -695,6 +721,229 @@ class InputRowsTest {
         assertEquals("two lines, no slider under 225 px", 144, narrow.height)
         assertFalse(narrow.slider.isShown)
         assertTrue(narrow.controls.top >= narrow.mute.bottom)
+    }
+
+    @Test fun dateThenTimeAndTimeThenDateKeepPendingEditUntilStateOrRefusal() {
+        // 1. input_datetime: date picked first, then time changed before first state event arrives.
+        put("input_datetime.meeting", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val fields = one<DateTimeFields>(card("input_datetime.meeting"))
+        pick(fields, 3)
+        fields.time.type(0, "9")
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-03, time=08:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+            ),
+            calls,
+        )
+
+        // 2. input_datetime: time changed first, then date picked before first state event arrives.
+        calls.clear()
+        put("input_datetime.meeting2", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val fields2 = one<DateTimeFields>(card("input_datetime.meeting2"))
+        fields2.time.type(0, "9")
+        pick(fields2, 3)
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-02, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+            ),
+            calls,
+        )
+
+        // 3. datetime: date picked first, then time changed before first state event arrives (8:00 AM CST -> 9:00 AM CST).
+        calls.clear()
+        put("datetime.party", "2026-01-02T14:00:00+00:00")
+        val dtFields = one<DateTimeFields>(card("datetime.party"))
+        pick(dtFields, 3)
+        dtFields.time.type(0, "9")
+        assertEquals(
+            listOf(
+                "datetime.set_value(datetime=2026-01-03T14:00:00.000Z)",
+                "datetime.set_value(datetime=2026-01-03T15:00:00.000Z)",
+            ),
+            calls,
+        )
+
+        // 4. First state event (new date, old time) drops only the confirmed date; a third edit keeps pending time.
+        calls.clear()
+        put("input_datetime.three", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val three = one<DateTimeFields>(card("input_datetime.three"))
+        pick(three, 3)
+        three.time.type(0, "9")
+        idle()
+        put("input_datetime.three", "2026-01-03 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 3)
+        assertEquals("first state event keeps pending time visible", listOf("9", "00", "AM"), three.time.texts)
+        pick(three, 4)
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-03, time=08:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-04, time=09:00:00)",
+            ),
+            calls,
+        )
+
+        // 5. Reverse order: time then date, first state event (old date, new time) keeps pending date for third edit.
+        calls.clear()
+        put("input_datetime.three_rev", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val threeRev = one<DateTimeFields>(card("input_datetime.three_rev"))
+        threeRev.time.type(0, "9")
+        idle()
+        pick(threeRev, 3)
+        put("input_datetime.three_rev", "2026-01-02 09:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        threeRev.time.type(0, "10")
+        idle()
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-02, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=10:00:00)",
+            ),
+            calls,
+        )
+
+        // 6. Refused date edit must NOT carry over into the subsequent time edit, and refused time edit restores confirmed time.
+        calls.clear()
+        serviceAccepted = false
+        put("input_datetime.refused", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val refusedFields = one<DateTimeFields>(card("input_datetime.refused"))
+        pick(refusedFields, 3)
+        refusedFields.time.type(0, "9")
+        idle()
+        assertEquals("refused time edit restores confirmed time", listOf("8", "00", "AM"), refusedFields.time.texts)
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-03, time=08:00:00)",
+                "input_datetime.set_datetime(date=2026-01-02, time=09:00:00)",
+            ),
+            calls,
+        )
+    }
+
+    @Test fun renamedEntityRefreshesMetadataWithoutDroppingPendingOrTypedInput() {
+        deferReplies = true
+        pendingReplies.clear()
+
+        // 1. Text row: rename + limit update with a pending edit and again while actively typing.
+        put("input_text.renamed", "A", "friendly_name" to "Old Note", "min" to 0, "max" to 40)
+        val textCard = card("input_text.renamed")
+        val textField = one<HaInputField>(textCard)
+        textField.type("B")
+        idle()
+        assertEquals(listOf("input_text.set_value(value=B)"), calls)
+
+        // Rename entity (same state "A", new friendly_name and max limit): updates metadata, keeps pending "B".
+        put("input_text.renamed", "A", "friendly_name" to "New Note", "min" to 0, "max" to 3)
+        assertEquals("New Note", textField.editor.contentDescription?.toString())
+        assertTrue(all(textField).filterIsInstance<TextView>().any { it.text.toString() == "New Note" })
+        assertEquals("metadata refresh keeps pending value", "B", textField.text)
+
+        // Refusal of "B" still restores "A" and keeps the updated name and max limit.
+        pendingReplies.removeAt(0)(false)
+        idle()
+        assertEquals("A", textField.text)
+        assertEquals("New Note", textField.editor.contentDescription?.toString())
+        textField.editor.setText("12345")
+        assertEquals("updated max limit applies", "123", textField.text)
+
+        // Same-state rebind (e.g. dynamic name/language change) while typing refreshes name without clobbering draft.
+        var dynamicName = "First"
+        val rowCfg = dev.glassworks.engine.vitro.model.EntityRowConfig(entity = "input_text.renamed")
+        val textCtrl = InputRows.text(ctx, rowCfg, { dynamicName }, { 480 })
+        val directField = textCtrl.view as HaInputField
+        activity.setContentView(FrameLayout(activity).apply { addView(directField) })
+        val sameTextState = store["input_text.renamed"]!!
+        textCtrl.update(sameTextState)
+        assertTrue(directField.editor.requestFocus())
+        directField.editor.setText("ab")
+        dynamicName = "Second"
+        textCtrl.update(sameTextState)
+        assertEquals("Second", directField.editor.contentDescription?.toString())
+        assertEquals("same-state rebind keeps active draft", "ab", directField.text)
+
+        // 2. Date-time row: rename refreshes labels/a11y while preserving pending time and active typing.
+        calls.clear()
+        put("input_datetime.renamed", "2026-01-02 08:00:00", "friendly_name" to "Old Alarm", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val dtCard = card("input_datetime.renamed")
+        val dtFields = one<DateTimeFields>(dtCard)
+        dtFields.time.type(0, "9")
+        idle()
+        put("input_datetime.renamed", "2026-01-02 08:00:00", "friendly_name" to "New Alarm", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        assertTrue(all(dtFields.date).filterIsInstance<TextView>().any { it.text.toString() == "New Alarm" })
+        assertEquals("New Alarm, hh", dtFields.time.editors[0].contentDescription?.toString())
+        assertEquals("rename keeps pending time", listOf("9", "00", "AM"), dtFields.time.texts)
+        pick(dtFields, 3)
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-02, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+            ),
+            calls,
+        )
+
+        // Same-state rebind on dateTime refreshes name without clobbering active typing in time field.
+        var dtName = "Start"
+        val dtCtrl = InputRows.dateTime(ctx, dev.glassworks.engine.vitro.model.EntityRowConfig(entity = "input_datetime.renamed"), { dtName }, { 480 })
+        val directDt = dtCtrl.view as DateTimeFields
+        activity.setContentView(FrameLayout(activity).apply { addView(directDt) })
+        val sameDtState = store["input_datetime.renamed"]!!
+        dtCtrl.update(sameDtState)
+        assertTrue(directDt.time.editors[0].requestFocus())
+        directDt.time.editors[0].setText("11")
+        dtName = "Updated"
+        dtCtrl.update(sameDtState)
+        assertEquals("Updated, hh", directDt.time.editors[0].contentDescription?.toString())
+        assertEquals("same-state rebind keeps active time typing", "11", directDt.time.editors[0].text.toString())
+    }
+
+    @Test fun refusedTextEditRestoresConfirmedValueAndAllowsDeliberateRetry() {
+        for (entityId in listOf("input_text.note", "text.sign")) {
+            calls.clear()
+            deferReplies = true
+            pendingReplies.clear()
+            put(entityId, "A", "min" to 0, "max" to 40)
+            val field = one<HaInputField>(card(entityId))
+            assertEquals("A", field.text)
+
+            // Type B and press Done (followed by blur): sends once.
+            field.editor.requestFocus()
+            idle()
+            field.editor.setText("B")
+            field.editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+            idle()
+            val domain = entityId.substringBefore('.')
+            assertEquals("Done followed by blur sends once", listOf("$domain.set_value(value=B)"), calls)
+
+            // Refusal without a state event restores A and allows retrying B.
+            pendingReplies.removeAt(0)(false)
+            idle()
+            assertEquals("refusal restores confirmed text", "A", field.text)
+
+            field.type("B")
+            idle()
+            assertEquals("deliberate retry of B is sent", listOf("$domain.set_value(value=B)", "$domain.set_value(value=B)"), calls)
+
+            // If user starts a newer edit C while B's refusal arrives, C is not clobbered.
+            field.editor.requestFocus()
+            idle()
+            field.editor.setText("C")
+            pendingReplies.removeAt(0)(false)
+            idle()
+            assertEquals("refusal does not clobber active edit C", "C", field.text)
+            field.editor.clearFocus()
+            idle()
+            assertEquals(
+                listOf("$domain.set_value(value=B)", "$domain.set_value(value=B)", "$domain.set_value(value=C)"),
+                calls,
+            )
+
+            // Accepted with no state event settles back to A after OPTIMISTIC_SETTLE_MS.
+            pendingReplies.removeAt(0)(true)
+            idle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroCardContext.OPTIMISTIC_SETTLE_MS + 100L))
+            assertEquals("missing state event settles back to confirmed text", "A", field.text)
+        }
     }
 
     private companion object {

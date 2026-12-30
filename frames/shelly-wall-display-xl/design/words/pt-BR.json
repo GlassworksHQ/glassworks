@@ -22,12 +22,12 @@
     "photoAlt": "Detalhe do botão basculante no canto superior direito da moldura do Shelly Wall Display XL, com o LED branco aceso na extremidade superior do botão (Botão 1).",
     "asks": {
       "fastboot": {
-        "title": "Um clique para continuar",
-        "body": "O painel reiniciou no instalador temporário do Kiln."
+        "title": "Um clique rápido para seguir",
+        "body": "Seu painel está pronto para a próxima etapa no instalador temporário do Kiln."
       },
       "adb": {
-        "title": "Um último clique",
-        "body": "O painel está iniciando o novo software. Aguarde o fim da inicialização sem tocar na tela."
+        "title": "Um último clique e entramos",
+        "body": "Seu painel está iniciando o software novo. Deixe a tela quieta enquanto ele termina de ligar."
       },
       "connect": {
         "title": "Conecte-se ao seu painel",
@@ -38,18 +38,23 @@
       "total": "cerca de 10 minutos"
     },
     "recoveryNote": {
-      "title": "Use um cabo USB-C para USB-A e uma porta USB potente",
-      "body": "Evite cabos USB-C para USB-C. Eles podem causar uma queda de tensão no painel durante a instalação. Muitas portas USB de computador também são fracas demais quando o Android liga a tela. Se o painel ficar reiniciando nesse momento, conecte-o por um hub USB com alimentação própria de 5 V / 3 A ou coloque-o na base de parede energizada e deixe o USB-C conectado."
+      "title": "Use um cabo de dados USB-C para USB-A",
+      "body": "Evite cabos USB-C para USB-C. Se o painel reiniciar quando a tela ligar, use um hub USB com alimentação própria de 5 V / 3 A ou a base de parede energizada com o USB-C conectado."
+    },
+    "recoveryHelp": {
+      "title": "A tela mostrou o logotipo da Shelly ou um robô do Android (\"No command\")?",
+      "body": "O botão funcionou, mas o painel não detectou uma conexão de dados USB deste computador. Desconecte-o, retire-o da base de parede e tente outro cabo de dados USB-C para USB-A ou outra porta do computador."
     },
     "recoverySteps": [
       "**Desligue o painel**. Retire-o da base de parede e desconecte o cabo USB-C.",
       "**Mantenha pressionada a ponta de cima do botão superior da moldura**, ao lado do LED superior à direita da tela.",
-      "Sem soltar o botão, **conecte o cabo USB-C para USB-A** deste computador.",
+      "Sem soltar o botão, **conecte o cabo de dados USB-C para USB-A** deste computador.",
       "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar apagada."
     ],
     "drivers": {
-      "win": "Primeiro, tente localizar o painel. Clique em Conectar e procure Rockchip Loader (2207:350a). Se não aparecer ou não abrir, use o Zadig para instalar o driver WinUSB uma única vez. Depois, desconecte e reconecte o painel.",
-      "linux": "Primeiro, tente localizar o painel. Clique em Conectar e procure Rockchip Loader (2207:350a). Se não aparecer ou não abrir, adicione uma única vez uma regra udev para 2207:350a. Depois, desconecte e reconecte o painel."
+      "win": "Se Rockchip Loader (2207:350a) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e conecte de novo.",
+      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 350A, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, desconecte e reconecte o painel.",
+      "linux": "Se Rockchip Loader (2207:350a) não aparecer ou não abrir, adicione uma regra udev uma vez para 2207:350a, depois desconecte o painel e conecte de novo."
     },
     "undo": {
       "factory": {
@@ -63,10 +68,10 @@
         "restored": "Seu painel está reiniciando com o software e o iniciador originais da Shelly. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, use Restaurar configurações de fábrica nas configurações da Shelly."
       },
       "giveBack": {
-        "lede": "Deixe o painel ligado e conectado. O Kiln remove o Glassworks e reativa o iniciador da Shelly antes de restaurar seu backup.",
+        "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e reativa a tela inicial da Shelly antes de restaurar seu backup.",
         "giving": "Removendo o Glassworks",
         "back": "O Glassworks foi removido e o iniciador da Shelly foi reativado",
-        "stillOn": "O iniciador da Shelly foi reativado, mas o Glassworks continua ativo"
+        "stillOn": "O Glassworks continua ativo"
       }
     },
     "silent": {
@@ -76,11 +81,11 @@
       },
       "missing": {
         "word": "Um toque por atualização",
-        "line": "Cada atualização pede um toque no painel. Execute o Kiln de novo quando quiser para ativar as atualizações automáticas."
+        "line": "Cada atualização vai pedir um toque no painel. Rode o Kiln de novo quando quiser para ativar as atualizações automáticas."
       },
       "unknown": {
         "word": "Não confirmado",
-        "line": "O Kiln não conseguiu confirmar isso. Verifique o status em Configurações → Dispositivo no painel."
+        "line": "O Kiln não conseguiu checar isso sozinho — veja em Configurações → Dispositivo no seu painel."
       }
     },
     "theForms": {
@@ -92,9 +97,9 @@
   },
   "picker": {
     "needs": [
-      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C podem causar queda de tensão no painel), de preferência por um hub USB com alimentação própria de 5 V / 3 A",
+      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C podem cortar a energia do painel), de preferência em um hub USB alimentado de 5 V / 3 A",
       "Não é preciso abrir nada. O botão superior da moldura inicia a instalação."
     ],
-    "wayBack": "O Kiln faz um backup do painel antes de gravar algo, e Desfazer restaura o software original."
+    "wayBack": "O Kiln salva um backup do seu painel antes de gravar qualquer coisa, e Desfazer restaura o software original."
   }
 }

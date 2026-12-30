@@ -59,15 +59,19 @@ class StateTimesTipTest {
     private fun tip(): List<String> = shadowOf(activity.application).latestPopupWindow?.takeIf { it.isShowing }?.let { texts(it.contentView) }.orEmpty()
 
     @Test fun aTapOnTheTimeShowsBothAndAnotherHidesThem() {
-        for (id in listOf("sensor.a", "number.a")) {
-            store.putLocal(state(id, 7_200, 300))
+        for (id in listOf("sensor.a", "number.a", "weather.home")) {
+            fun reading(updated: Long): EntityState {
+                val reading = state(id, 7_200, updated)
+                return if (id == "weather.home") reading.copy(state = "sunny") else reading
+            }
+            store.putLocal(reading(300))
             val sheet = open(id)
             val time = all(sheet).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "2 hours ago" }
             assertEquals(emptyList<String>(), tip())
             time.performClick()
             assertEquals(id, listOf("Last changed:", "2 hours ago", "Last updated:", "5 minutes ago"), tip())
             // It follows the entity while it's up.
-            store.putLocal(state(id, 7_200, 60))
+            store.putLocal(reading(60))
             ShadowLooper.idleMainLooper()
             assertEquals("1 minute ago", tip().last())
             time.performClick()

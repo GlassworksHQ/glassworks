@@ -99,6 +99,9 @@ const MAX_RELEASE_BYTES = 256 * 1024 * 1024;
 const MAX_SUM_BYTES = 1024;
 /** A tag or asset name in a release path: no slash, no percent-encoding, no leading dot. */
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** SemVer core version without leading zeros, and an optional `-beta.N` (N >= 1, no leading zeros). */
+const CORE_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const BETA_SUFFIX = /-beta\.([1-9]\d*)$/;
 const SUM = /^[0-9a-f]{64}(\s|$)/i;
 /** The largest repository file Refract serves: it reads the whole file to check it. */
 const REPO_FILE_MAX = 64 * 1024;
@@ -129,7 +132,7 @@ const assetIds = new Map<string, number>();
 let refusedToken: string | undefined;
 
 const UA = 'glassworks-refract (+https://github.com/GlassworksHQ/glassworks)';
-const SINGLE_RANGE = /^bytes=(?:(\d+)-\d*|-\d+)$/;
+const SINGLE_RANGE = /^bytes=(?:(\d+)-(\d*)|-(\d+))$/;
 const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
 const ETAG = /^(W\/)?"[^"]*"$/;
 
@@ -172,8 +175,9 @@ export default {
 };
 
 /**
- * `<prefix>/<tag>/<name>` when releases.json admits it: a line whose tag pattern matches the tag, and the name one of
- * that line's assets for the tag's version, or such an APK's .sha256. Undefined for anything else.
+ * `<prefix>/<tag>/<name>` when releases.json admits it: a line whose tag pattern matches the tag (with an optional
+ * `-beta.N` pre-release suffix, N >= 1 without leading zeros), and the name one of that line's assets for the tag's
+ * version, or such an APK's .sha256. Undefined for anything else.
  */
 function releaseFile(id: string): { tag: string; name: string; sum: boolean } | undefined {
   const parts = id.split('/');
@@ -182,9 +186,13 @@ function releaseFile(id: string): { tag: string; name: string; sum: boolean } | 
   if (!SEGMENT.test(tag) || !SEGMENT.test(name)) return undefined;
   const sum = name.endsWith('.apk.sha256');
   const file = sum ? name.slice(0, -'.sha256'.length) : name;
+  const beta = BETA_SUFFIX.exec(tag);
+  const baseTag = beta ? tag.slice(0, beta.index) : tag;
   for (const l of LINES) {
-    const version = l.re.exec(tag)?.[1];
-    if (version !== undefined && l.assets.some((a) => a.replaceAll('{version}', version) === file)) return { tag, name, sum };
+    const core = l.re.exec(baseTag)?.[1];
+    if (core === undefined || !CORE_VERSION.test(core)) continue;
+    const version = beta ? `${core}${beta[0]}` : core;
+    if (l.assets.some((a) => a.replaceAll('{version}', version) === file)) return { tag, name, sum };
   }
   return undefined;
 }
@@ -299,7 +307,10 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
   // Range and If-Range mean something only on GET (RFC 9110 §14.2); HEAD describes the whole file.
   const range = req.method === 'GET' ? req.headers.get('Range') : null;
   const m = range === null ? null : SINGLE_RANGE.exec(range);
-  if (range !== null && !m) {
+  const start = Number(m?.[1] ?? 0);
+  const end = m?.[2] ? Number(m[2]) : Infinity;
+  const suffix = m?.[3] === undefined ? undefined : Number(m[3]);
+  if (range !== null && (!m || end < start || suffix === 0)) {
     // the size is known before GitHub is asked only when the allowlist pins it
     if (asset.size !== undefined) headers.set('Content-Range', `bytes */${asset.size}`);
     return text(416, 'one range only, as bytes=a-b, bytes=a- or bytes=-n', headers);
@@ -307,7 +318,7 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
   const ifRange = range === null ? null : req.headers.get('If-Range');
   // Only an ETag can be checked against GitHub's copy. With a date, the whole file is the safe answer.
   const partial = m !== null && (ifRange === null || ETAG.test(ifRange));
-  const resume = partial && Number(m?.[1] ?? 0) > 0;
+  const resume = partial && start > 0;
   const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
 
   if (req.method === 'GET' && !(await (resume ? env.RESUMES : env.FULL_DOWNLOADS).limit({ key: ip })).success) {
@@ -339,11 +350,13 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
     return tooMany(false, headers);
   }
 
-  const length = up.headers.get('Content-Length');
+  const rawLength = up.headers.get('Content-Length');
+  const length = rawLength !== null && /^\d+$/.test(rawLength) ? Number(rawLength) : undefined;
   const contentRange = up.headers.get('Content-Range');
+  const interval = CONTENT_RANGE.exec(contentRange ?? '');
   let total: number | undefined;
-  if (up.status === 200) total = length === null ? undefined : Number(length);
-  else if (up.status === 206) total = Number(CONTENT_RANGE.exec(contentRange ?? '')?.[3]);
+  if (up.status === 200) total = length;
+  else if (up.status === 206) total = Number(interval?.[3]);
   else if (up.status === 416) total = Number(/^bytes \*\/(\d+)$/.exec(contentRange ?? '')?.[1]);
   else return upstreamError(up, headers);
   if (asset.size !== undefined && total !== asset.size) {
@@ -353,6 +366,20 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
   if (total === undefined || !Number.isSafeInteger(total) || total > asset.max) {
     await up.body?.cancel();
     return text(502, `GitHub sends ${Number.isSafeInteger(total) ? total : 'an unknown number of'} bytes for ${asset.fileName}, and Refract serves at most ${asset.max}`, headers);
+  }
+  // After a stale If-Range the second request has no Range, even if the first one did.
+  const first = suffix === undefined ? start : Math.max(0, total - suffix);
+  const last = Math.min(end, total - 1);
+  let consistent = contentRange === null;
+  if (up.status === 206) {
+    consistent = ask.has('Range') && first <= last && Number(interval?.[1]) === first
+      && Number(interval?.[2]) === last && (rawLength === null || length === last - first + 1);
+  } else if (up.status === 416) {
+    consistent = ask.has('Range') && first >= total;
+  }
+  if (!consistent) {
+    await up.body?.cancel();
+    return text(502, 'GitHub answered with an inconsistent byte range', headers);
   }
   if (up.status === 416) {
     await up.body?.cancel();
@@ -569,8 +596,22 @@ function validRetryAfter(v: string | null, now = Date.now()): string | undefined
   if (!v) return undefined;
   const trimmed = v.trim();
   if (/^\d+$/.test(trimmed)) return Number(trimmed) > 0 ? trimmed : undefined;
-  const t = Date.parse(trimmed);
-  return !Number.isNaN(t) && t > now ? trimmed : undefined;
+  // RFC 9110 §5.6.7 also accepts the old RFC 850 and asctime forms. Normalize them
+  // before the round trip so Date.parse can't silently accept ISO dates or roll November 31 into December.
+  const old = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-(\w{3})-(\d\d) (\d\d:\d\d:\d\d) GMT$/.exec(trimmed);
+  let date = trimmed;
+  if (old?.[1]) {
+    const limit = new Date(now);
+    limit.setUTCFullYear(limit.getUTCFullYear() + 50);
+    const year = Math.floor((limit.getUTCFullYear() - Number(old[4])) / 100) * 100 + Number(old[4]);
+    date = `${old[1].slice(0, 3)}, ${old[2]} ${old[3]} ${year} ${old[5]} GMT`;
+    if (Date.parse(date) > limit.getTime()) return undefined;
+  } else {
+    const asc = /^(\w{3}) (\w{3}) ( \d|\d\d) (\d\d:\d\d:\d\d) (\d{4})$/.exec(trimmed);
+    if (asc?.[3]) date = `${asc[1]}, ${asc[3].replace(' ', '0')} ${asc[2]} ${asc[5]} ${asc[4]} GMT`;
+  }
+  const time = Date.parse(date);
+  return time > now && new Date(time).toUTCString() === date ? date : undefined;
 }
 
 /**

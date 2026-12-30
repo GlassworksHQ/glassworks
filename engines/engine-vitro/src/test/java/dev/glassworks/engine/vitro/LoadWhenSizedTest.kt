@@ -87,7 +87,7 @@ class LoadWhenSizedTest {
 
     @Test fun aPageTornDownWhileItWaitsNeverLoads() {
         val (view, surface) = surfacePage()
-        // The fallback dropped while HA's page waits (VitroEngine's dispose), then a late surface.
+        // The fallback dropped while HA's page waits (VitroEngine's close), then a late surface.
         root.removeView(view)
         sizeSurface(surface)
         frame()

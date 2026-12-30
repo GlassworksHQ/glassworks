@@ -1,0 +1,103 @@
+{
+ "title": "Hebrew masonry view with the first column on the right",
+ "frames": [],
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "view_config": {
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "entities",
+    "title": "סלון",
+    "entities": [
+     "light.salon_lamp",
+     "sensor.salon_temperature",
+     "light.kitchen_lamp"
+    ],
+    "show_header_toggle": false
+   },
+   {
+    "type": "tile",
+    "entity": "switch.kitchen_kettle"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.salon_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "מנורה",
+     "supported_features": 0
+    }
+   },
+   "sensor.salon_temperature": {
+    "state": "21.5",
+    "last_changed": "-12m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "טמפרטורה"
+    }
+   },
+   "light.kitchen_lamp": {
+    "state": "off",
+    "last_changed": "-95m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "תאורה",
+     "supported_features": 0
+    }
+   },
+   "switch.kitchen_kettle": {
+    "state": "on",
+    "last_changed": "-4m",
+    "attributes": {
+     "friendly_name": "קומקום"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.salon_lamp",
+    "pl": "template",
+    "en": "מנורה"
+   },
+   {
+    "ei": "sensor.salon_temperature",
+    "pl": "template",
+    "dp": 1,
+    "en": "טמפרטורה"
+   },
+   {
+    "ei": "light.kitchen_lamp",
+    "pl": "template",
+    "en": "תאורה"
+   },
+   {
+    "ei": "switch.kitchen_kettle",
+    "pl": "template",
+    "en": "קומקום"
+   }
+  ]
+ }
+}

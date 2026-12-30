@@ -42,9 +42,6 @@ public abstract class ShardExtension {
     /** The SDK `apiVersion` it needs. By default the newest this plugin knows; lower it to run on older panels. */
     public abstract val apiVersion: Property<Int>
 
-    /** The oldest Glassworks it runs on, `MAJOR.MINOR.PATCH`. By default 1.2.0, the first with shards. */
-    public abstract val minApp: Property<String>
-
     /** What it uses, any of `network`, `microphone`, `speaker` and `camera`. The install screen lists them. */
     public abstract val uses: ListProperty<String>
 

@@ -1,3 +1,4 @@
+import { fakeApk, signedBy, withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import { HOME, HOME_HOLD, PKG, VENDOR_APPS } from '../src/app';
 import { provision, unprovision } from '../src/provision';
@@ -34,7 +35,7 @@ describe('Gen 2 provision & unprovision', () => {
     const panel = new FakeGen2Android();
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
     const res = await unprovision(panel);
-    expect(res.app).toBe('removed');
+    expect(res).toMatchObject({ app: 'removed', launcher: 'enabled' });
     expect(panel.installed.has(PKG)).toBe(false);
     expect(panel.homeHold).toBe(true);
     expect(panel.disabled.size).toBe(0);
@@ -44,7 +45,8 @@ describe('Gen 2 provision & unprovision', () => {
     const panel = new FakeGen2Android({ ewelinkKillsAdb: true });
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
     const res = await unprovision(panel, () => {}, async () => {}, 25);
-    expect(res.app).toBe('removed');
+    expect(res).toMatchObject({ app: 'removed', launcher: 'unconfirmed' });
+    expect(res.note).not.toContain('is ready');
     expect(panel.disabled.size).toBe(0);
   });
 
@@ -59,9 +61,19 @@ describe('Gen 2 provision & unprovision', () => {
       },
     };
     const res = await unprovision(panel);
-    expect(res.app).toBe('disabled');
+    expect(res).toMatchObject({ app: 'disabled', launcher: 'enabled' });
     expect(base.disabled.has(PKG)).toBe(true);
     expect(base.disabled.has(VENDOR_APPS[0])).toBe(false);
+  });
+
+  it('does not claim a launcher change when Android keeps device admin', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const run = panel.run.bind(panel);
+    panel.run = async (cmd) => cmd.includes('remove_admin') ? { out: '', code: 1 } : run(cmd);
+    const res = await unprovision(panel, undefined, async () => {});
+    expect(res).toMatchObject({ app: 'running', adminRetained: true, launcher: 'not-tried' });
+    expect(panel.cmds.some(c => /^pm (enable|uninstall)/.test(c))).toBe(false);
   });
 
   it('unprovision reports running if uninstall and disable both fail', async () => {
@@ -76,7 +88,7 @@ describe('Gen 2 provision & unprovision', () => {
       },
     };
     const res = await unprovision(panel);
-    expect(res.app).toBe('running');
+    expect(res).toMatchObject({ app: 'running', launcher: 'not-tried' });
     expect(base.homeHold).toBe(false);
     expect(base.disabled.has(VENDOR_APPS[0])).toBe(true);
   });
@@ -91,7 +103,15 @@ describe('Gen 2 provision & unprovision', () => {
         return base.run(cmd);
       },
     };
-    await expect(unprovision(panel)).rejects.toThrow('SONOFF\'s app could not be re-enabled');
+    await expect(unprovision(panel)).rejects.toMatchObject({ app: 'removed', message: expect.stringContaining('could not be re-enabled') });
+  });
+
+  it('reports the disabled fallback even when enabling the launcher fails', async () => {
+    const base = new FakeGen2Android();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const run = base.run.bind(base);
+    base.run = async (cmd) => /^pm (enable|uninstall)/.test(cmd) ? { out: 'Failure', code: 1 } : run(cmd);
+    await expect(unprovision(base)).rejects.toMatchObject({ app: 'disabled' });
   });
 
   it('unprovision throws on USB disconnect during pm enable rather than treating it as success', async () => {
@@ -106,6 +126,33 @@ describe('Gen 2 provision & unprovision', () => {
       },
     };
     await expect(unprovision(panel)).rejects.toThrow('USB disconnected');
+  });
+
+  it('a second try finishes after USB dropped between removing Glassworks and enabling eWeLink', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const run = panel.run.bind(panel);
+    panel.run = async (cmd) => { if (cmd.startsWith('pm enable ')) throw new Error('USB disconnected'); return run(cmd); };
+    await expect(unprovision(panel, () => {}, async () => {})).rejects.toMatchObject({ app: 'removed' }); // Kiln: "Reconnect and try again"
+    expect(panel.installed.has(PKG)).toBe(false);
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
+
+    // reconnected. Android says no to turning off an app that isn't there
+    panel.run = async (cmd) => (cmd === `pm disable-user --user 0 ${PKG}`
+      ? { out: `Error: java.lang.IllegalArgumentException: Unknown package: ${PKG}\n`, code: 255 } : run(cmd));
+    const again = await unprovision(panel, () => {}, async () => {});
+    expect(again).toMatchObject({ app: 'removed', launcher: 'enabled' });
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(false);
+  });
+
+  it('a connection lost while Kiln looks for Glassworks is an error, never "removed"', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const run = panel.run.bind(panel);
+    // adb's stream ends without an exit code: kiln/packages/adb/src/run.ts answers -1
+    panel.run = async (cmd) => (/^pm (uninstall|path) /.test(cmd) ? { out: '', code: -1 } : run(cmd));
+    await expect(unprovision(panel, () => {}, async () => {})).rejects.toThrow(/Could not check whether .* is still installed/);
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
   });
 
   it('unprovision restores Zigbee NCP firmware before removing Glassworks when radio is in Thread or Router mode', async () => {
@@ -140,4 +187,23 @@ describe('Gen 2 provision & unprovision', () => {
     await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('frame agent is not running');
     expect(panel.installed.has(PKG)).toBe(true);
   });
+});
+
+it('a newer Glassworks stays, with its settings, and set-up goes on with it', async () => {
+  const panel = withNewer(new FakeGen2Android(), PKG);
+  panel.installed.add(PKG);
+  expect(await provision(panel, { apk: new Uint8Array([1, 2, 3]) })).toMatchObject({ keptNewer: '9.9.9' });
+  expect(panel.home).toBe(HOME);
+  expect(panel.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
+});
+
+it('with Glassworks the home screen already, an install that stops leaves no hold: the agent goes on repairing it', async () => {
+  const panel = withNewer(new FakeGen2Android(), PKG, { signature: 'dead' });
+  panel.installed.add(PKG);
+  panel.home = HOME;
+  panel.homeHold = true; // from an earlier run
+  const apk = signedBy(fakeApk(PKG), new Uint8Array([1, 2, 3]));
+  await expect(provision(panel, { apk })).rejects.toThrow(/^Install the build Glassworks 9\.9\.9 came from/);
+  expect(panel.homeHold).toBe(false);
+  expect(panel.home).toBe(HOME);
 });

@@ -115,7 +115,8 @@ class DeviceFrameTest {
         assertNull(DeviceFrame.of { otherPlatform[it].orEmpty() })
     }
 
-    @Test fun apolosignDigitalCalendarsGoByTheirFrame() {
+    /** By their frame in all but the name: that stays the model's, as it was before they had one (1.2.0). */
+    @Test fun apolosignDigitalCalendarsGoByTheirFrameAndKeepTheirName() {
         val pairs = listOf(
             "FA1569T" to "Apolosign Calendar",
             "FA1569T" to "FA1569T",
@@ -129,8 +130,10 @@ class DeviceFrameTest {
         )
         for ((dev, model) in pairs) {
             val frame = device("Electron", model, mapOf("ro.product.device" to dev, "ro.product.model" to model))
-            assertEquals("$dev/$model", "apolosign-calendar-a1b2c3", frame.nodeName(mac))
-            assertEquals("$dev/$model", "Apolosign Digital Calendar", frame.friendlyName())
+            val generic = device("Electron", model)
+            assertEquals("$dev/$model", if (model == dev) "${dev.lowercase()}-a1b2c3" else "apolosign-calendar-a1b2c3", frame.nodeName(mac))
+            assertEquals("$dev/$model", generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals("$dev/$model", model, frame.friendlyName())
             assertEquals("$dev/$model", "Apolosign", frame.hardware.manufacturer)
             assertEquals("$dev/$model", "Digital Calendar", frame.hardware.model)
             assertEquals("$dev/$model", "apolosign-calendar", frame.board)

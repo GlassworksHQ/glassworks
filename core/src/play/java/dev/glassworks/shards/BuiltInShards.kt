@@ -7,6 +7,7 @@ package dev.glassworks.shards
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.gestures.GesturesShard
 import dev.glassworks.shard.intercom.IntercomShard
+import dev.glassworks.shard.mcp.McpShard
 import dev.glassworks.shard.nowplaying.NowPlayingShard
 import dev.glassworks.shard.photos.PhotosShard
 
@@ -74,6 +75,14 @@ object BuiltInShards {
             packagePrefix = "dev.glassworks.shard.nowplaying.",
             libraries = emptyList(),
         ) { NowPlayingShard() },
+        BuiltIn(
+            id = "mcp",
+            name = "MCP Server",
+            version = "1.1.0",
+            uses = listOf("network"),
+            packagePrefix = "dev.glassworks.shard.mcp.",
+            libraries = emptyList(),
+        ) { McpShard() },
     )
 
     /** The built-in shard [id], or null. */

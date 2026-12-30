@@ -35,7 +35,7 @@ internal class ModeSelectFeature(
 )
 
 /** `OPERATION_MODES` (`data/water_heater.ts`). */
-private val WATER_HEATER_MODE_ORDER = listOf("electric", "gas", "heat_pump", "eco", "performance", "high_demand", "off")
+internal val WATER_HEATER_MODE_ORDER = listOf("electric", "gas", "heat_pump", "eco", "performance", "high_demand", "off")
 
 /** HA's four climate attribute mode features (#3342), the humidifier's modes and the water heater's by type. */
 internal val MODE_SELECT_FEATURES = mapOf(
@@ -66,7 +66,7 @@ internal val MODE_SELECT_FEATURES = mapOf(
 internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONObject?, entityId: String): View {
     val style = if (f.icons) cfg?.text("style") ?: f.defaultStyle else "dropdown"
     // `filterModes` keeps a configured mode only when the entity lists it (`includes`, strict), so a non-text one never shows.
-    val configured = cfg?.optJSONArray(f.configKey)?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }
+    val configured = cfg.configuredStringList(f.configKey)
 
     fun shown(s: EntityState?) = s != null && s.domain == f.domain && (f.bit == null || s.supports(f.bit))
     fun value(s: EntityState): String? =
@@ -108,7 +108,7 @@ internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONO
                 }
                 select.contentDescription = label(s)
                 val color = if (f.order != null) HaStateColor.of(ctx, s) ?: featureColor(s) else featureColor(s)
-                select.bind(value(s), color, s.state == "unavailable", background = disabledColor(ctx))
+                select.bind(value(s), color, s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
         return select

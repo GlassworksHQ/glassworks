@@ -13,13 +13,16 @@ import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.LogbookUsersFeed
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -41,11 +44,20 @@ internal class LogbookPanelView(
     private var entries = emptyList<LogbookEntry>()
     private class FilterInput(val entries: List<LogbookEntry>, val active: () -> Boolean)
     private var filterInput: FilterInput? = null
+    private var waitingForTop = false
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val details = LogbookDetails(ctx)
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true, details = details)
-    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA })
+    // The virtual list starts below two 56px bars. Carry the unsnapped remainder into its first item.
+    private val listOrigin = 2 * RecorderPanelView.HEADER * 60 / GeckoSnap.perPx(ctx.dp) - ctx.recorderPx(2 * RecorderPanelView.HEADER)
+    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA },
+        origin = if (wide) ({ listOrigin }) else null,
+        onTop = { top ->
+            // A ListView reports the first row during layout. Replace its rows after layout.
+            if (top && waitingForTop) ctx.main.post { if (waitingForTop) showLatest() }
+        },
+    )
     override val insetScroller: android.view.ViewGroup get() = timeline.list
 
     override fun onDetachedFromWindow() {
@@ -59,6 +71,7 @@ internal class LogbookPanelView(
         unsubscribe = null
         users.stop()
         filterInput = null
+        waitingForTop = false
         entries = emptyList()
         timeline.clear()
         results.removeAllViews()
@@ -73,7 +86,7 @@ internal class LogbookPanelView(
 
     override fun load() {
         // The dashboard may not have them, and the sources say their names and icons, also with nothing to list.
-        query.entityIds.filterNot(HaHistory::isExternal).forEach(ctx.watchEntity)
+        query.entityIds.filterNot(HaHistory::isExternal).forEach(ctx::watchEntity)
         val ids = sourceIds
         if (ids.isEmpty() && (query.targetCount > 0 || query.filters.filtersEntities)) return showEmpty(hasTargets = true)
         val gen = generation
@@ -112,7 +125,12 @@ internal class LogbookPanelView(
                 stream.feed.take(LogbookCardView.parseInOrder(events))
                 // Coalesce only within this connection. A late snapshot cannot displace a newer stream's rows.
                 if (stream.pending.getAndSet(stream.feed.entries) == null) ctx.main.post {
-                    if (active()) stream.pending.getAndSet(null)?.let { applyCauses(FilterInput(it, ::active)) }
+                    if (active()) stream.pending.getAndSet(null)?.let {
+                        // HA resumes live updates on reconnect, discarding the old stream's queue.
+                        if (filterInput?.let { !it.active() } == true) timeline.clear()
+                        filterInput = FilterInput(it, ::active)
+                        showLatest()
+                    }
                 }
             }
         }, { error ->
@@ -126,20 +144,25 @@ internal class LogbookPanelView(
 
     private fun refreshRows() {
         timeline.refresh()
-        filterInput?.takeIf { it.active() }?.let(::applyCauses)
+        if (query.filters.causes.isNotEmpty()) showLatest()
     }
 
-    /** ha-logbook filters the accumulated rows, so changes to the person list never resubscribe. */
-    private fun applyCauses(input: FilterInput) {
+    /** Each snapshot already includes all the messages HA queues while scrolled down. Keep only
+     * the latest and filter it with the current people when the newest row comes back into view. */
+    private fun showLatest() {
+        val input = filterInput?.takeIf { it.active() } ?: return
+        waitingForTop = !timeline.top
+        if (waitingForTop) return
         val causes = query.filters.causes
         if (causes.isEmpty()) return render(input.entries)
-        filterInput = input
         val people = users.users
         worker.execute {
             val visible = input.entries.filter { e -> HaLogbook.causeKey(e, people) { ctx.store[it] } in causes }
             ctx.main.post {
                 // A reconnect can retire this stream before its replacement has produced any rows.
-                if (input === filterInput && input.active() && people === users.users) render(visible)
+                if (input === filterInput && input.active() && people === users.users) {
+                    if (timeline.top) render(visible) else waitingForTop = true
+                }
             }
         }
     }
@@ -161,12 +184,12 @@ internal class LogbookPanelView(
 
     private fun message(label: String) {
         results.removeAllViews()
-        results.addView(cssText(ctx, 14f, theme.secondaryTextColor).apply {
+        results.addView(cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
             text = label
             gravity = Gravity.CENTER
             val pad = ctx.px(16f)
             setPadding(pad, pad, pad, pad)
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 

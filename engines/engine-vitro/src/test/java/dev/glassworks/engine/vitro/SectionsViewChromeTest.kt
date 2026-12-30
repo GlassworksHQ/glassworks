@@ -96,6 +96,19 @@ class SectionsViewChromeTest {
     private fun VitroView.grid(): HaGridLayout = all(this).filterIsInstance<HaGridLayout>().first()
     private fun near(expected: Int, actual: Int, what: String) = assertTrue("$what: $actual, not $expected", abs(expected - actual) <= 1)
 
+    @Test @Config(qualifiers = "w1215dp-h900dp-land-213dpi")
+    fun theToolbarAndBothSectionsGapsKeepTheirPixelsAtFourThirds() {
+        fun wide(id: String) = tile(id).put("grid_options", JSONObject().put("columns", "full"))
+        val view = JSONObject().put("sections", cards(section(wide("light.a"), wide("light.b"))))
+        val vv = render(view, w = 1620, h = 1200) { it.hideHeader = false }
+        val tiles = all(vv).filterIsInstance<TileCardView>()
+        val first = GeckoSnap.topIn(tiles.first(), vv)
+        val second = GeckoSnap.topIn(tiles.last(), vv)
+        // 56 CSS px for the toolbar, 24 above the section, then 8 between its cards.
+        assertEquals(107, first)
+        assertEquals(11, second - first - tiles.first().height)
+    }
+
     // #2566: the exposed dashboard behind dialog-code-text, without opening the dialog.
     private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int) {
         checkFrontDoor(width, height, columns, left, dark = true, edge = left)
@@ -135,7 +148,7 @@ class SectionsViewChromeTest {
         val texts = all(door).filterIsInstance<android.widget.TextView>()
         fun baseline(word: String): Int {
             val line = texts.first { it.text.toString() == word }
-            return GeckoSnap.topIn(line, door) + line.baseline
+            return GeckoSnap.topIn(line, door) + line.baseline + line.translationY.toInt()
         }
         // At y=36 GeckoView paints Front Door at baseline 82 and Locked at 108.
         val locked = texts.first { it.text.toString() == "Locked" } as GeckoCutText
@@ -417,6 +430,28 @@ class SectionsViewChromeTest {
         // `.wrapper.has-sidebar-tabs .content { padding-bottom: 56 + 12 px }`: the page scrolls the last card above the pill.
         val frame = vv.find<SectionsViewLayout>()
         assertEquals("the row gap, the content, the pill's room and the row gap", 24 + grid.height + 68 + 24, frame.height)
+    }
+
+    /** `ha-control-select` is a flex row: a right-to-left page has the content's tab at the right (#1893). */
+    @Test fun theTabsRunFromThePagesOwnSide() {
+        val before = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            for (dpi in listOf(160, 213, 240, 320, 420)) for (language in listOf("en", "he")) {
+                org.robolectric.RuntimeEnvironment.setQualifiers("w480dp-h480dp-port-${dpi}dpi")
+                dev.glassworks.engine.vitro.data.HaLocale.set(before.copy(language = language))
+                val side = 480 * dpi / 160
+                val vv = render(labelled(), w = side, h = side)
+                val tabs = vv.tabs()!!
+                val (devices, activity) = tabs.option("Devices") to tabs.option("Activity")
+                val (first, last) = if (language == "he") activity to devices else devices to activity
+                assertTrue("$language at $dpi dpi", first.right < last.left)
+                assertTrue("$language at $dpi dpi: the same room at both ends", kotlin.math.abs(first.left - (tabs.width - last.right)) <= 1)
+                activity.performClick()
+                assertTrue("$language at $dpi dpi: the tapped tab is chosen", tabs.sidebarChosen && activity.background != null)
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(before)
+        }
     }
 
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")

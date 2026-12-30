@@ -15,9 +15,10 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.SystemClock
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -25,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.setPaneTitle
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -35,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.setPanelTextSize
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.theme.Themes
@@ -80,6 +83,7 @@ internal class HandoffCurtain(
 
     /** True while the native view still covers HA's page on its way out: the page is loading behind it. */
     val covering: Boolean get() = step == Step.OPENING || step == Step.REVEALING
+    val returning: Boolean get() = step == Step.RETURNING
 
     /** The veil, while one is up (tests and mockups). */
     internal var veil: HandoffVeil? = null
@@ -381,7 +385,7 @@ internal class HandoffVeil(context: Context, look: HandoffLook, onCancel: () -> 
     }
 
     private fun line(sizeSp: Float, color: Int, topDp: Float) = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setPanelTextSize(sizeSp)
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, sizeSp)
         includeFontPadding = false
@@ -487,34 +491,97 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
 }
 
 /**
- * The surfaces under the native view (the islands' GeckoViews), hidden while the fallback shows a page and shown again
- * with the dashboard. Android 6 hides a SurfaceView only when it, or its window, goes invisible, not an ancestor (API
- * 24's onVisibilityAggregated does): on the legacy engine an island's card stayed drawn over Home Assistant's pages.
+ * Android 6 to 9 can keep a SurfaceView alive under a hidden parent, and a SurfaceView cannot fade
+ * with its parent during hand-off. Hide the surface itself while the other page is in front. Leave
+ * surfaces that were already hidden by unrelated code alone.
  */
 internal class IslandSurfaces {
-    private val hidden = ArrayList<android.view.SurfaceView>()
+    private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
+    private val loads = LinkedHashSet<IslandLoad>()
 
-    /** Hides every visible surface under [root]. */
+    /** True from right before Home Assistant's fallback page shows until its view is actually hidden. */
+    var fallbackVisible: Boolean = false
+        private set
+
+    fun prepare(page: View, hide: Boolean = false) {
+        page.setTag(R.id.vitro_island_surfaces, this)
+        if (hide) hide(page)
+    }
+    fun track(load: IslandLoad) { loads += load }
+    fun untrack(load: IslandLoad) { loads -= load }
+
+    fun fallbackShowing() {
+        if (fallbackVisible) return
+        fallbackVisible = true
+        if (loads.isEmpty()) return
+        loads.toList().forEach { it.fallbackChanged() }
+    }
+
+    fun fallbackHidden() {
+        if (!fallbackVisible) return
+        fallbackVisible = false
+        if (loads.isEmpty()) return
+        loads.toList().forEach { it.fallbackChanged() }
+    }
+
     fun hide(root: View) {
-        fun walk(v: View) {
-            if (v is android.view.SurfaceView) {
-                if (v.visibility == View.VISIBLE) { v.visibility = View.INVISIBLE; hidden += v }
-            } else if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        if (root is SurfaceView && (root.visibility == View.VISIBLE || IslandLoad.hidesSurface(root))) {
+            hidden.getOrPut(root) { watch(root) }
+            root.setTag(R.id.vitro_surface_curtain, this)
+            if (root.visibility == View.VISIBLE) {
+                root.visibility = View.INVISIBLE
+                IslandLoad.surfaceShown(root, false)
+            }
+        } else if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) hide(root.getChildAt(i))
+        }
+    }
+
+    // GeckoView.requestNewSurface posts a visibility toggle after a failed compositor resume. It can run
+    // after hide(). Wait for the replacement surface's callbacks to finish before hiding it again.
+    private fun watch(view: SurfaceView) = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            view.post {
+                if (hidden[view] === this && view.visibility == View.VISIBLE) view.visibility = View.INVISIBLE
             }
         }
-        walk(root)
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+        override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+    }.also { view.holder.addCallback(it) }
+
+    fun show() = release(restore = true)
+
+    /** Another server's surfaces, or a page that's gone. */
+    fun forget(clearFallback: Boolean = false) {
+        if (clearFallback) fallbackHidden()
+        release(restore = false)
     }
 
-    /** Shows again the surfaces [hide] hid. */
-    fun show() {
-        for (v in hidden) if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+    private fun release(restore: Boolean) {
+        if (hidden.isEmpty()) return
+        val entries = hidden.entries.toList()
         hidden.clear()
+        for ((view, callback) in entries) {
+            view.holder.removeCallback(callback)
+            if (view.getTag(R.id.vitro_surface_curtain) === this) view.setTag(R.id.vitro_surface_curtain, null)
+            if (restore && !IslandLoad.restoreSurface(view)) {
+                if (view.visibility == View.INVISIBLE) {
+                    // Mark shown before setVisibility: Android can invoke surfaceChanged synchronously inside it.
+                    IslandLoad.surfaceShown(view, true)
+                    view.visibility = View.VISIBLE
+                } else {
+                    IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+                }
+            }
+        }
     }
-
-    /** Forgets them: another server's, or a page that's gone. */
-    fun forget() = hidden.clear()
 
     /** How many it hides now (tests). */
     internal val count: Int get() = hidden.size
+    /** How many live island loads are tracked (tests). */
+    internal val trackedCount: Int get() = loads.size
+
+    companion object {
+        fun isHeld(surface: View): Boolean = surface.getTag(R.id.vitro_surface_curtain) != null
+    }
 }

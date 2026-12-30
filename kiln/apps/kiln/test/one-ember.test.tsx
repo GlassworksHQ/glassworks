@@ -37,7 +37,7 @@ describe('one ember action per screen', () => {
   it.each<[Demo, string]>([
     ['connect', 'Connect'],
     ['app', 'Install Glassworks'],
-    ['app-update', 'Update and continue'],
+    ['app-update', 'Update now'],
     ['radio-thread-old', 'Finish'],
     ['wifi', 'Continue'],
     ['wifi-new', 'Connect'],
@@ -49,11 +49,12 @@ describe('one ember action per screen', () => {
     ['undo-remove', 'Remove Glassworks'],
     ['undo-remove-factory', 'Remove Glassworks'],
     ['undo-still-on', 'Try again'],
-    ['undo-reset-no-usb', 'Continue to recovery mode'],
+    ['undo-reset-no-usb', 'Go to recovery'],
     ['undo-apps-back', 'Connect'],
+    ['undo-in-recovery', 'Connect'],
     ['undo-connect', 'Connect'],
     ['error', 'Try again'],
-    ['error-written', 'Undo with your backup'],
+    ['error-written', 'Undo install'],
   ])('%s: %s', async (which, action) => {
     await show(which);
     expect(embers()).toEqual([action]);
@@ -61,7 +62,7 @@ describe('one ember action per screen', () => {
 
   it('Done with a backup: the download is the one ember action', async () => {
     await show('done');
-    expect(embers()).toEqual(['Download ZIP']);
+    expect(embers()).toEqual(['Download backup']);
     expect(document.querySelector('[aria-labelledby="backup-h"] strong')!.textContent).toMatch(/^s1-backup-\d{8}-\d{6}\.zip/); // which backup: its name
     expect([...document.querySelectorAll('a')].find((a) => a.textContent === 'Back to Kiln')!.className).toMatch(/ghost/);
   });

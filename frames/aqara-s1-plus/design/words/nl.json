@@ -19,12 +19,12 @@
     "photoAlt": "De printplaat van de S1 Plus zonder achterkant. De herstelknop is omcirkeld: rechts van de uitsparing in de afschermplaat, onder het ronde sensorvenster.",
     "asks": {
       "fastboot": {
-        "title": "Eén klik om door te gaan",
-        "body": "Het paneel is opnieuw gestart in het tijdelijke installatieprogramma van Kiln."
+        "title": "Eén korte klik om door te gaan",
+        "body": "Je paneel is klaar voor de volgende stap in het tijdelijke installatieprogramma van Kiln."
       },
       "adb": {
-        "title": "Nog één klik",
-        "body": "Het paneel start zijn nieuwe software. Blijf even van het scherm af tot het klaar is met opstarten."
+        "title": "Nog één laatste klik",
+        "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {
         "title": "Verbind met je paneel",
@@ -41,13 +41,13 @@
       "**Haal de stekker van het paneel eruit**, zodat het uit staat.",
       "**Draai de 9 schroeven** van de achterkant los.",
       "**Haal de achterkant eraf.**",
-      "**Zoek de herstelknop** op de printplaat, rechts van de uitsparing in de metalen afschermplaat en onder het ronde sensorvenster. Het is niet de resetknop op de behuizing.",
+      "**Zoek de herstelknop** rechts van de uitsparing in het afschermplaatje, direct onder het ronde sensorvenster. Niet de resetknop op de behuizing.",
       "**Houd de knop ingedrukt en steek de USB-C-kabel** van deze computer erin.",
-      "**Laat na ongeveer 2 seconden los.** Het scherm blijft zwart, dat is normaal."
+      "**Laat na 2 seconden los.** Een donker scherm is normaal."
     ],
     "drivers": {
-      "win": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar USB Device (1f3a:efe8). Verschijnt het niet (of gaat het niet open), geef het dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",
-      "linux": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar USB Device (1f3a:efe8). Verschijnt het niet (of gaat het niet open), voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 en 1f3a:1010. Koppel de kabel daarna los en sluit hem weer aan."
+      "win": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal je paneel los en sluit het weer aan.",
+      "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en sluit het weer aan."
     },
     "undo": {
       "factory": {
@@ -58,10 +58,10 @@
       "keep": {
         "title": "Mijn instellingen bewaren",
         "detail": "Zet de originele software en apps van Aqara terug en bewaart je wifi en de instellingen van het paneel.",
-        "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara."
+        "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara. USB-foutopsporing staat nog aan; met Fabrieksinstellingen gaat die ook uit."
       },
       "giveBack": {
-        "lede": "Laat het paneel aan en aangesloten. Kiln verwijdert Glassworks en zet de apps van Aqara weer aan voordat het je back-up terugzet.",
+        "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks en zet de Aqara-apps weer aan voordat je back-up wordt teruggezet.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en de apps van Aqara staan weer aan",
         "stillOn": "De apps van Aqara staan weer aan, maar Glassworks is nog actief"
@@ -74,11 +74,18 @@
       },
       "missing": {
         "word": "Elke keer tikken",
-        "line": "Elke update vraagt om een tik op het paneel. Start Kiln wanneer je wilt opnieuw om automatische updates aan te zetten."
+        "line": "Elke update vraagt om een tik op je paneel. Start Kiln op elk moment opnieuw om automatische updates aan te zetten."
       },
       "unknown": {
         "word": "Niet bevestigd",
-        "line": "Kiln kon dit niet teruglezen. Kijk op het paneel bij Instellingen → Apparaat voor de status."
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
+      }
+    },
+    "recoveryNote": {
+      "title": "Kiln werkt mogelijk niet met batch 2023-W16",
+      "body": "Twee Chinese S1 Plus-panelen (JYMKP01LM) met 1623 op de printplaat verschenen niet via USB. Alle andere tot nu toe geteste batches werkten wel.",
+      "link": {
+        "text": "Volg issue #971"
       }
     }
   },
@@ -87,6 +94,6 @@
       "Een USB-C-datakabel, direct op deze computer aangesloten",
       "Een kleine schroevendraaier voor de achterkant"
     ],
-    "wayBack": "Kiln maakt een back-up van het paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+    "wayBack": "Kiln maakt een back-up van je paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
   }
 }

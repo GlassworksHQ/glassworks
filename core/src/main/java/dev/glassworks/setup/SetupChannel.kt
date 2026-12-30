@@ -4,6 +4,9 @@
 
 package dev.glassworks.setup
 
+import dev.glassworks.improv.ScannedNetwork
+import dev.glassworks.dashboard.CompatibilityChecks
+import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SetupOp
@@ -72,10 +75,11 @@ data class ChannelState(
         val dashboard: String? = null,
         val engine: String? = null,
         val compatibility: Map<String, Int> = emptyMap(),
+        val outlines: Map<String, List<String>> = emptyMap(),
     )
 
     /** The core's part of the `SetupState` shape of channel.ts; optional fields are left out when unknown. */
-    fun toJson(): JSONObject {
+    fun toJson(paired: Boolean = false): JSONObject {
         val o = JSONObject()
         ip?.let { o.put("ip", it) }
         o.put("online", online)
@@ -93,6 +97,16 @@ data class ChannelState(
             ha.dashboard?.let { put("dashboard", it) }
             ha.engine?.let { put("engine", it) }
             if (ha.compatibility.isNotEmpty()) put("compatibility", JSONObject(ha.compatibility))
+            if (paired && ha.signedIn && ha.outlines.isNotEmpty()) {
+                // Index into this same message's picker. No dashboard or card text in the preview field.
+                val outlines = JSONObject()
+                for ((index, label) in ha.dashboards.orEmpty().withIndex()) {
+                    val columns = ha.outlines[label] ?: continue
+                    if (DashboardOutline.valid(columns)) outlines.put(index.toString(), JSONArray(columns))
+                    if (outlines.length() == CompatibilityChecks.MAX_DASHBOARDS) break
+                }
+                if (outlines.length() > 0) put("outlines", outlines)
+            }
         })
         return o
     }
@@ -121,10 +135,26 @@ data class ChannelState(
 enum class DisplayEngine(val wire: String) { BROWSER("browser"), VITRO("vitro") }
 
 /** A network the panel sees: its name, its signal in dBm, and whether it asks for a password. */
-data class WifiNetwork(val ssid: String, val rssi: Int, val secure: Boolean) {
+data class WifiNetwork(
+    val ssid: String,
+    val rssi: Int,
+    val secure: Boolean,
+    /** How it's protected, as Improv says it ([ScannedNetwork.auth]: "WPA2/WPA3"); "" where nobody said. */
+    val auth: String = "",
+) {
+    private val kinds get() = auth.split('/')
+
+    /** It asks for a user name too (WPA Enterprise), which the panel can't send. */
+    val asksForUser: Boolean get() = kinds.any { it.endsWith("EAP") } && kinds.none { it == "WPA" || it == "WPA2" || it == "WPA3" }
+
+    /** [password] is shorter than any this network can have. */
+    fun tooShort(password: String): Boolean = password.length < 8 && kinds.any { it == "WPA" || it == "WPA2" }
+
     fun toJson(): JSONObject = JSONObject().put("ssid", ssid).put("rssi", rssi).put("secure", secure)
 
     companion object {
+        fun of(n: ScannedNetwork) = WifiNetwork(n.ssid, n.rssi, secure = n.auth != "NO", auth = n.auth)
+
         /** One entry per name, the strongest; strongest first. Hidden networks (no name) are left out. */
         fun list(seen: List<WifiNetwork>): List<WifiNetwork> =
             seen.filter { it.ssid.isNotEmpty() }.groupBy { it.ssid }.map { (_, same) -> same.maxBy { it.rssi } }.sortedByDescending { it.rssi }
@@ -149,6 +179,8 @@ class SetupChannel(
     interface Backend {
         /** The core's part of the state. */
         fun state(): ChannelState
+        /** An optional hint from a paired picker. Older clients simply ask for state. */
+        fun state(firstDashboard: Int): ChannelState = state()
         /**
          * Use [url] (already validated) as Home Assistant's address, as the `url` intent extra does.
          * Blocking. [Change.afterReply] runs once the reply is written (e.g. a process restart).
@@ -162,6 +194,9 @@ class SetupChannel(
         fun setDashboard(dashboard: String, engine: DisplayEngine?): Change = Change(error = "This panel can't choose a dashboard from here.")
 
         fun installShards(ids: List<String>): String? = T("onboarding.shards.unavailable")
+
+        /** `panes.set` went through: whoever set it had the shards before it on their screen, where the panel offers any. */
+        fun panesAnswered() {}
 
         /** A display mode change and new shards need one restart, after Kiln's last request. */
         fun disconnected() {}
@@ -201,9 +236,13 @@ class SetupChannel(
         steps.flatMap { s -> s.legacyOps.map { (old, name) -> old to "${s.id}.$name" } }
 
     /** The whole state: the core's, and each step's part under its id. */
-    private fun state(): JSONObject = backend.state().toJson().apply {
-        panes?.let { put(PANES, it.toJson()) }
-        steps.forEach { s -> s.channelState()?.let { put(s.id, it) } }
+    private fun state(firstDashboard: Int? = null): JSONObject {
+        val paired = mayChange() && !wifiOnly()
+        val snapshot = if (paired && firstDashboard != null) backend.state(firstDashboard) else backend.state()
+        return snapshot.toJson(paired).apply {
+            panes?.let { put(PANES, it.toJson()) }
+            steps.forEach { s -> s.channelState()?.let { put(s.id, it) } }
+        }
     }
 
     /** One request line → the reply line (without "\n") and what to run after writing it. */
@@ -215,7 +254,7 @@ class SetupChannel(
         val op = aliases[asked] ?: asked
         log("request ${id ?: "-"} $asked")
         return when (op) {
-            "state" -> reply(id, state = state()) to null
+            "state" -> reply(id, state = state((req.opt("firstDashboard") as? Int)?.takeIf { it >= 0 })) to null
             else -> when {
                 !mayChange() -> reply(id, error = NOT_PAIRED) to null
                 wifiOnly() && op != WIFI_SCAN && op != WIFI_JOIN -> reply(id, error = T("onboarding.pin")) to null
@@ -236,7 +275,7 @@ class SetupChannel(
             PANES_SET -> if (panes == null) reply(id, error = "Unknown request '$asked'.") to null else {
                 val on = req.optString("on", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 when (val err = panes.set(on)) {
-                    null -> reply(id, state = state())
+                    null -> { backend.panesAnswered(); reply(id, state = state()) }
                     else -> reply(id, error = err)
                 } to null
             }

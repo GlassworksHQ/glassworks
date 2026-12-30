@@ -6,8 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.island.IslandStrings
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -23,6 +25,10 @@ import dev.glassworks.engine.vitro.ui.viewport
  * theme, language, resources and user); and what it paints under its card.
  */
 internal object WebIslandPage {
+    /** The bridge message with Home Assistant's config (`hass.config`). */
+    internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
+        .put("splitDuration", HaRelease.has(HaChange.DURATION_SPLIT, config))
+
     /**
      * The island page's watch for HA frontend elements a card draws with but the page lacks (`frontend-watch.js`,
      * a resource next to this class's package), read once.
@@ -151,14 +157,16 @@ internal object WebIslandPage {
             when {
                 inlineJs != null -> "<script type=\"module\">\n${inlineJs.replace(SCRIPT_END, "<\\\\/$1")}\n</script>"
                 r.type == "css" -> """<link rel="stylesheet" href=${htmlAttr(src)}>"""
-                r.type == "module" -> """<script type="module" src=${htmlAttr(src)}></script>"""
+                // `async` matches HA's `load_resource.ts` (`script.async = true`) and `import(...)` on `/`:
+                // a slow or failing module must never block other modules or the island bridge module.
+                r.type == "module" -> """<script type="module" async src=${htmlAttr(src)}></script>"""
                 else -> """<script src=${htmlAttr(src)}></script>"""
             }
         }
         // `/` as it is (JSONObject.quote writes `\/`): the page's own addresses read plainly.
         val baseJson = JSONObject.quote(base).replace("\\/", "/").replace("<", "\\u003c")
         val cfgJson = islandConfig(config.raw, ctx.viewType).toString()
-        val haCfgJson = ctx.haConfig().toString()
+        val haCfg = ctx.haConfig()
         val haUserJson = islandUser(ctx.haUser())?.toString() ?: "null"
         // The user's language and formats, as HA's page holds them in `hass.locale` (HaLocale).
         // One read of the locale: its formats and its language (lang, dir) agree.
@@ -175,7 +183,8 @@ internal object WebIslandPage {
             val bridgeJs = islandBridgeJs(
                 mapOf(
                     "baseJson" to baseJson,
-                    "haCfgJson" to haCfgJson,
+                    "haCfgJson" to haCfg.toString(),
+                    "splitDuration" to HaRelease.has(HaChange.DURATION_SPLIT, haCfg).toString(),
                     "haUserJson" to haUserJson,
                     "haLocaleJson" to haLocaleJson,
                     "tokenJson" to tokenJson,
@@ -189,6 +198,7 @@ internal object WebIslandPage {
                     "layout" to (if (grid != null) "'grid'" else "null"),
                     "slotFixed" to (grid?.heightCss != null).toString(),
                     "fillViewport" to fillViewport.toString(),
+                    "hasCardMod" to IslandScripts.of(ctx.resources).cardMod.toString(),
                     "cardModStyle" to (cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"),
                     "slotId" to JSONObject.quote(slotId),
                     "overflowJs" to ISLAND_OVERFLOW_JS,
@@ -610,6 +620,42 @@ ${bridgeJs}</script>
     /** The view's background when it is one opaque color, which an inline island paints under its card; else null. */
     internal fun viewBackdrop(ctx: VitroCardContext): Int? =
         (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
+
+    /** A flat compositor clear is visible over a picture or gradient even after first paint. */
+    internal fun surfaceColor(card: WebIslandCardView, backdrop: Backdrop, fillViewport: Boolean): Int? {
+        if (fillViewport) return card.cardTheme.backgroundColor
+        val under = backdrop.color ?: return null
+        return if (card.seamless) under else coldColor(card, under)
+    }
+
+    /** With a picture or gradient below the card, leave the fill translucent over the actual dashboard. */
+    internal fun coldColor(card: WebIslandCardView, under: Int): Int {
+        val theme = card.cardTheme
+        fun composite(color: Int, base: Int) = ThemeResolver.over(color, base) ?: base
+        val mod = card.activeCardMod
+        val layers = mod.backgroundLayers ?: if (mod.backgroundColor == null && mod.backgroundGradient == null) theme.cardBackgroundLayers else null
+        // A shorthand with no color explicitly sets transparent. A lone background-image keeps its base.
+        val base = theme.cardBackgroundLayers?.let { it.color ?: 0 } ?: theme.cardBackgroundColor
+        val solid = composite(mod.backgroundColor ?: base, under)
+        if (layers != null) return layers.layers.asReversed().fold(solid) { below, layer ->
+            layer.stops.firstOrNull()?.let { composite(it.color, below) } ?: below
+        }
+        return mod.backgroundGradient?.colors?.firstOrNull()?.let { composite(it, solid) } ?: solid
+    }
+
+    /** The bridge message that restyles the island to [ctx]'s theme and optional stack-in-card rules. */
+    internal fun themeMessage(
+        ctx: VitroCardContext,
+        fillViewport: Boolean,
+        inheritedVars: Map<String, String>,
+        backdrop: Backdrop,
+        stackKeep: JSONObject?,
+    ): JSONObject = JSONObject()
+        .put("type", "theme")
+        .put("css", themeCss(ctx, fillViewport, inheritedVars, backdrop))
+        .put("dark", ctx.theme.dark)
+        .put("name", ctx.theme.name)
+        .put("stack", stackKeep ?: JSONObject.NULL)
 
     /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
     internal fun over(top: Int, under: Int): Int {

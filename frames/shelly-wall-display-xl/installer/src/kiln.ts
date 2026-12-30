@@ -21,6 +21,7 @@ const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: t
 export const code = {
   recipe: shellyXl,
   appId: XL_APP,
+  firmwareProps: ['ro.build.version.incremental'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
@@ -30,7 +31,13 @@ export const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
-  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
+  // glassworks_firstboot.sh disables Stargate before Glassworks is installed; only unprovision enables it again
+  launcherOffIfSkipped: design.brand,
+  rebootsToRecoveryOnRemoval: true,
+  // Queue `svc power reboot loader` atomically with `pm enable cloud.shelly.stargate` so (1) it survives Stargate
+  // turning USB debugging off on 2.8.5/2.8.6+ and (2) ShutdownThread flushes package-restrictions.xml before Loader.
+  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) =>
+    unprovision(p, on, undefined, undefined, { rebootToLoader: true }),
 };
 
 export const kilnFrame: KilnFrame = {

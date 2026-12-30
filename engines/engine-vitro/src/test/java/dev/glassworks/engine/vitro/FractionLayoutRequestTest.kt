@@ -130,6 +130,8 @@ class FractionLayoutRequestTest {
         idle()
         val warning = (stack.children.first() as TileCardView).missingWarning
         assertTrue("the warning: ${warning?.width} x ${warning?.height}", warning != null && warning.width == stack.children.first().width && warning.height > 0)
-        assertEquals("the stack holds the warning's height", 181, stack.height)
+        // Its 84.25 px, 12, a tile's 83 and the card's border: 181.25 px from 100.4, which GeckoView draws from 100 to 282.
+        assertEquals("the stack holds the warning's height", 182, stack.height)
+        assertEquals("and says how high it is, for what's under it", 181.25f, stack.exactHeightPx, 0.01f)
     }
 }

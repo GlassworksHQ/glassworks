@@ -31,6 +31,7 @@ import dev.glassworks.pane.PanelSignals
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
+import dev.glassworks.screen.DimLevel
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.secrets.SecretPrefs
@@ -46,12 +47,14 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.android.EspHomeMdns
 import dev.glassworks.Glassworks
 import dev.glassworks.KioskPrefs
+import dev.glassworks.PanelExtensions
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.OAuth
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
+import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.Chimes
@@ -178,7 +181,7 @@ class PanelDevice(
         const val ESPHOME_VERSION = "2026.10.2"
         /** Same flags as an ESPHome voice_assistant with a media player (Voice PE): no SPEAKER. */
         const val VOICE_FEATURES = VoiceFeature.VOICE_ASSISTANT or VoiceFeature.API_AUDIO or
-            VoiceFeature.TIMERS or VoiceFeature.ANNOUNCE or VoiceFeature.START_CONVERSATION
+            VoiceFeature.TIMERS or VoiceFeature.ANNOUNCE or VoiceFeature.START_CONVERSATION or VoiceFeature.WAKE_WORD_AUDIO
         private val MAC_RE = Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
     }
 
@@ -217,6 +220,12 @@ class PanelDevice(
 
     /** The node name it announces, or null before it has started. The Manage page allows it as a Host header (`<name>.local`). */
     val nodeName: String? get() = if (::identity.isInitialized) identity.name else null
+
+    /** Exactly the identity and port of the API server being advertised. */
+    internal fun advertised(address: String): dev.glassworks.auth.PanelFlow.Panel? = synchronized(lifecycle) {
+        val live = server?.takeUnless { stopped } ?: return null
+        dev.glassworks.auth.PanelFlow.Panel(address, live.localPort, identity.macAddress, identity.friendlyName)
+    }
     private lateinit var entities: List<ApiEntity>
     private lateinit var coreEntities: List<ApiEntity>
     private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)
@@ -238,11 +247,14 @@ class PanelDevice(
 
     /** The shards that are on, run like panes: started after them, stopped before them. */
     @Volatile private var shards: List<Pane> = emptyList()
+
+    /** The installed shards' own updates (#4415): an update entity each. */
+    @Volatile private var shardUpdates: PanelExtensions.Updates? = null
     /**
      * App updates from GitHub Releases (docs/releasing.md); the "App update" entity. runCatching:
      * the update thread may still report while [stop] has already shut [exec] down.
      */
-    private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onChange = { runCatching { exec.execute { server?.publishStates() } } })
+    private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onListed = { shardUpdates?.listed(it) }, onChange = { runCatching { exec.execute { server?.publishStates() } } })
     @Volatile private var announcing = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -253,7 +265,7 @@ class PanelDevice(
     private val screenListener: () -> Unit = { exec.execute { server?.publishStates() } }
     /** The master volume changed (here, on the Sound page, or by the volume keys): Home Assistant hears it. runCatching: after [stop]. */
     private val volumeListener: () -> Unit = { runCatching { exec.execute { applyVolume(); server?.publishStates() } } }
-    private val authListener: (Boolean) -> Unit = { exec.execute { server?.publishStates() } }
+    private val authListener: (Boolean) -> Unit = { exec.execute { checkDashboards(); server?.publishStates() } }
     private val dashboardsListener: (List<Dashboard>) -> Unit = { exec.execute { checkDashboards() } }
 
     /** Whether the device sits on a dock; none on a frame that never docks ([Dock.NO]). Started and stopped on the main thread. */
@@ -268,11 +280,11 @@ class PanelDevice(
     // "Dashboard" select (docs/onboarding.md step 5): built from [appliedDashboards]; a changed
     // option list rebuilds the entity set (debounced, like the wall base) so HA re-lists it.
     @Volatile private var appliedDashboards: List<Dashboard> = emptyList()
+    private var dashboardsSignIn: Long = HaAuth.signInGeneration
     private lateinit var dashboardRebuild: StableChange<List<String>>
 
     fun start() {
         exec.execute { startInternal() }
-        Chimes.prepare()
     }
 
     fun stop() {
@@ -304,6 +316,7 @@ class PanelDevice(
         mdns.stop()
         synchronized(lifecycle) { server.also { server = null } }?.stop()
         updates.stop()
+        shardUpdates?.stop()
         PanelSignals.removePlayer(SPEAKER_PLAYER, speakerPlaying)
         voicePlayer.release()
         mediaPlayer.release()
@@ -358,7 +371,7 @@ class PanelDevice(
         }
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
-        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
+        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) startPane(pane) } }
         // Shards after the panes, each guarded like one; their entities join the list once they've started.
         if (shards.isNotEmpty()) {
             shards.forEachPane("start") { shard -> unlessStopped { shard.start() } }
@@ -412,6 +425,10 @@ class PanelDevice(
         shards = runtime.extensions?.panes(
             paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant,
         ).orEmpty()
+        shardUpdates = runtime.extensions?.updates(ctx, PanelExtensions.UpdatesLink(
+            paneContext.publishStates, paneContext.entitiesChanged, check = { updates.onCommand(UpdateManager.CMD_CHECK) },
+            busy = updates::busy, restart = { S1Settings.restartLater(runtime, ctx) },
+        ))
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.
@@ -431,7 +448,7 @@ class PanelDevice(
     // ------------------------------------------------------------------ dashboard select
 
     private fun assemble(): List<ApiEntity> {
-        val own = EntityRegistry(panes).assemble(coreEntities + listOfNotNull(dockedEntity.takeIf { hasDockedEntity() }) + dashboardSelect(dashboardRebuild.applied()))
+        val own = EntityRegistry(panes).assemble(coreEntities + shardUpdates?.entities().orEmpty() + listOfNotNull(dockedEntity.takeIf { hasDockedEntity() }) + dashboardSelect(dashboardRebuild.applied()))
         if (shards.isEmpty()) return own
         // A shard's entities are in its own namespace (ShardEntities); one that still meets the panel's is left out,
         // with that shard's other entities, so a shard can never take the panel's entity list down.
@@ -492,16 +509,22 @@ class PanelDevice(
      * same options only updates the option → url_path mapping.
      */
     private fun checkDashboards() {
-        val list = Dashboards.latest ?: appliedDashboards
+        val gen = HaAuth.signInGeneration
+        if (gen != dashboardsSignIn) {
+            dashboardsSignIn = gen
+            appliedDashboards = emptyList()
+        }
+        val latest = Dashboards.latest
+        val list = latest ?: appliedDashboards
         val wanted = dashboardOptions(list)
         val now = android.os.SystemClock.elapsedRealtime()
         if (wanted == dashboardRebuild.applied()) {
-            if (list != appliedDashboards) adoptDashboards(list)
+            if (list != appliedDashboards) adoptDashboards(list, persist = latest != null && gen == HaAuth.signInGeneration)
             dashboardRebuild.offer(wanted, now)
             return
         }
         val due = dashboardRebuild.offer(wanted, now) ?: return
-        adoptDashboards(list)
+        adoptDashboards(list, persist = latest != null && gen == HaAuth.signInGeneration)
         dashboardRebuild.markApplied(due, now)
         EspHomeLog.i("Dashboard options changed (${due.size}); rebuilding the entity list")
         rebuildEntities()
@@ -513,9 +536,9 @@ class PanelDevice(
         server?.setEntities(entities)
     }
 
-    private fun adoptDashboards(list: List<Dashboard>) {
+    private fun adoptDashboards(list: List<Dashboard>, persist: Boolean) {
         appliedDashboards = list
-        prefs.dashboardsJson = DashboardOptions.toJson(list)
+        if (persist) prefs.dashboardsJson = DashboardOptions.toJson(list)
     }
 
     /**
@@ -607,6 +630,13 @@ class PanelDevice(
         server?.publishStates()
     }
 
+    private fun startPane(pane: Pane) {
+        // Begin preparing both sounds before Assist can hear its first wake word. It also sets every timer.
+        if (switches[pane.id]?.voiceAssistant == true) Chimes.prepare()
+        pane.start()
+        started += pane.id
+    }
+
     private fun isOn(pane: Pane) = switches[pane.id]?.on != false
 
     /** The voice assistant's features for Home Assistant: none while its pane ([PaneSwitch.voiceAssistant]) is off, or has no switch because it can't run here. */
@@ -624,7 +654,7 @@ class PanelDevice(
             if (on == (pane.id in started)) continue
             if (on) {
                 // Recorded only once start() returned: a pane that failed to start is tried again on the next change.
-                if (!unlessStopped { listOf(pane).forEachPane("start") { it.start(); started += pane.id } }) return changed
+                if (!unlessStopped { listOf(pane).forEachPane("start") { startPane(it) } }) return changed
             } else {
                 started -= pane.id
                 listOf(pane).forEachPane("stop") { it.stop() }
@@ -643,7 +673,7 @@ class PanelDevice(
     }
 
     /** The chime player, made on first use (from the ESPHome, voice or main thread). */
-    private fun chimes(): TtsPlayer = synchronized(this) { chimePlayer ?: TtsPlayer { volume.gain }.also { chimePlayer = it } }
+    private fun chimes(): TtsPlayer = synchronized(this) { chimePlayer ?: TtsPlayer({ volume.audible }) { volume.gain }.also { chimePlayer = it } }
 
     /** Home Assistant is connected and listening to the panel's states now. */
     fun homeAssistantConnected(): Boolean = server?.hasSubscriber == true
@@ -735,27 +765,34 @@ class PanelDevice(
             get = { screen.lux },
         ),
         SelectEntity(
-            "screen_mode", "Screen mode", "mdi:monitor-eye", options = listOf("presence", "always"),
+            "screen_mode", "Screen mode", "mdi:monitor-eye", options = listOf("presence", "dim", "always"),
             get = { prefs.screenMode },
             set = { mode ->
                 val changed = prefs.screenMode != mode
                 prefs.screenMode = mode
-                // Only a transition wakes the panel, and only a screen that is off, as the panel's own switch does: a
+                // Only a transition wakes the panel, and only a screen that is off or dimmed, as the panel's own row does: a
                 // screensaver stays up (#2929). Replaying "always" must respect a later screen-off.
                 if (changed && mode == "always") ui {
-                    if (prefs.screenMode == "always" && !screen.screenOn) screen.wake("screen mode")
+                    if (prefs.screenMode == "always" && (!screen.screenOn || screen.dimmed)) screen.wake("screen mode")
                 }
             },
         ),
         // On by default, with Max auto brightness: Home Assistant's night mode (the Panel night mode blueprint, #473) sets both.
-        // A timeout above 0 puts the screen mode back to presence, as the panel's own "Turn off when idle" row does:
-        // in "always" nothing would turn the screen off.
+        // A timeout above 0 takes the screen out of "always", where it would do nothing. A screen that dims goes on dimming.
         NumberEntity(
             "idle_timeout", "Idle timeout", "mdi:timer-outline", min = 0f, max = 3600f, step = 5f,
             unit = "s", mode = 1, deviceClass = "duration",
             get = { prefs.idleOffSec.toFloat() },
-            set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0) prefs.screenMode = "presence" },
+            set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0 && prefs.screenMode != "dim") prefs.screenMode = "presence" },
         ),
+        // *Dim to* on the Screen page, 0 as black there too. Off by default: it does something only on a panel that dims (#5399).
+        DimLevel(prefs, screen.visibleFloor).let { dim ->
+            NumberEntity(
+                "dim_to", name = "Dim to", icon = "mdi:brightness-4", disabledByDefault = true,
+                min = dim.min, max = DimLevel.MAX, step = DimLevel.STEP, unit = "%", mode = 2,
+                get = { dim.percent }, set = { dim.percent = it; ui { screen.refreshDim() } },
+            )
+        },
         NumberEntity(
             "max_brightness", "Max auto brightness", "mdi:brightness-percent", min = 5f, max = 100f, step = 5f,
             unit = "%", mode = 1,

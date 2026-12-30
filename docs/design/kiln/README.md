@@ -19,7 +19,8 @@ in `kiln/`. It's the reference for building Kiln's UI, and for the per-frame rec
 | [system.md](system.md) | Kiln's screens, round two: what people hit on a real install, the principles, and the component kit every screen is built from (progress, waits, instructions, the browser's list, notes, errors, the restore point's copy). Draft, built on a branch |
 | [community-images.md](community-images.md) | Community images (#579): the choice on a frame's page, the community install, its Done and the way back. Approved 2026-11-19 and built |
 | [lineageos.md](lineageos.md) | Kiln installs LineageOS, then Glassworks (#748): LineageOS's devices counted by install method, how Kiln knows the device, downloads and CORS, each step with its undo, the copy, the spike and the libraries. Design, post-v1 |
-| [recovery/player.js](recovery/player.js) | The recovery-mode player: draws any frame's device and animates its steps from data. Generated from `kiln/apps/kiln/src/recovery/player.ts` (see its header) |
+| [recovery/player.js](recovery/player.js) | Generated from Kiln’s recovery player. Draws a frame’s device and animates its steps. |
+| [recovery/demo.js](recovery/demo.js) | Adds the step labels for both prototype pages and calls the generated player. |
 | [recovery/aqara-s1-plus.json](recovery/aqara-s1-plus.json) | The S1 Plus's recovery data |
 | [recovery/index.html](recovery/index.html) | Preview: plays `?frame=<id>` from `<id>.json` in that folder |
 | `img/` | The screens and the recovery loop, rendered for the issue |
@@ -30,6 +31,13 @@ To view them, serve this folder (the pages load their JSON with `fetch`):
 cd docs/design/kiln && python3 -m http.server 8765
 # http://localhost:8765/sketch.html
 # http://localhost:8765/recovery/index.html?frame=aqara-s1-plus
+```
+
+To refresh the player, run this from the repository root after `npm ci`. Both pages load
+`demo.js` separately, so rebuilding the player preserves the step labels.
+
+```sh
+npx esbuild kiln/apps/kiln/src/recovery/player.ts --bundle --format=iife --global-name=KilnRecovery --target=chrome110 --legal-comments=none --outfile=docs/design/kiln/recovery/player.js
 ```
 
 ![The S1 Plus recovery loop](img/kiln-recovery-s1.gif)
@@ -74,7 +82,7 @@ prototype's input and adds only `photo`. Kiln's tests fail if the two differ oth
 | `cover.features` | What the back looks like: `ribs`, `plate`, `hole`, `clip`, `grille` (a speaker's holes), `recess` rectangles (`at`, `size`). A `recess` is the body's: the back has a hole there, and it stays when the back lifts off |
 | `stand` | Optional. A stand fixed to a side face the drawing shows: `edge` (`right` is `x = w`, `bottom` is `y = h`) and, for a bar, `depth`: mm out from that face. The side screws in that face hold it, and it comes off once they're out. Optional `tube`: a U of tube from that face (or the bar's ends), `inset` mm in from the corners and `z` mm down from the back, out to `reach` mm, `diameter` thick, its corners bent to `bend` mm; `closed` adds its top bar along the face, which the screws go through (the Mirror's matches its 3D model in `frame.json`) |
 | `board` | What's under the cover: `pcb`, `speaker`, `shield`, `chip`, `socket` rectangles, `window` circles, and `button` or `pad` (`at` only): a button or a bare contact next to the one to hold, drawn plain |
-| `uart` | Centre `at` in mm, three board `pins` in increasing x order (TX, RX, GND), header `label`, adapter logic `voltage` in volts and accessible wiring instructions `what`. Optional `supply` marks an unused pad before or after the signals. An unused parallel row can give its `adjacent.label` and signed y `offset` in mm. |
+| `uart` | Centre `at` in mm, three board `pins` in increasing x order (TX, RX, GND), header `label`, adapter logic `voltage` in volts and accessible wiring instructions `what`. Optional `supply` marks an unused pad before or after the signals; optional `square` (`"supply"` or a pin name) draws that pad square to match Pin 1 on the PCB. An unused parallel row can give its `adjacent.label` and signed y `offset` in mm. |
 | `button` | The button (or pad) to hold: `at` in mm, and `what` (a sentence for the photo's caption). Optional `bridge`: `to` (the second pad's `at`) and its two `labels`, for a frame held together with a jumper (the NSPanel's UBOOT to GND): the player holds both pads and draws the pair |
 | `port` | `edge` (`top`, `bottom`, `left`, `right`), `at` (mm along that edge), `kind`. Optional `inset`: mm in from that edge, for a socket on the exposed board rather than in the case's side |
 | `cord` | Optional. A power socket under the back: `at` in mm, `toward` (`right` or `bottom`), the face its cord runs out of, and `kind`. The `cord` move plugs it in |

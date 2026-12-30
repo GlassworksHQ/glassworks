@@ -62,7 +62,7 @@ internal class WeatherCardLines(
         put(state, top)
         if (!column) put(name, top + big)
         put(temp, tempTop)
-        // `.temp span { position: absolute; top: 1px }`, on the same 1.2.
+        // January's inline unit has vertical-align: top. Both it and the earlier absolute unit have top: 1px.
         put(unit, tempTop + GeckoSnap.au(dp, dp))
         if (metricShown) put(metric, tempTop + big + metricDown)
     }

@@ -1,104 +1,9 @@
 // The panel's own setup page (#34): pairing with the code on the panel's screen, then Kiln's setup steps
 // over the panel's WebSocket; pairing again when the panel ended the session (30 minutes without a change).
-import { NOT_PAIRED, type SetupState } from '@glassworks/setup-channel';
-import { describe, expect, it, vi } from 'vitest';
-import { cameBackFromSignIn, FULL_RAIL, LanSession, RAN_OUT, SIGN_IN_HERE, type ChannelStream } from '../src/lan/lanSession';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cameBackFromSignIn, DONE_MS, FULL_RAIL, LanSession, RAN_OUT, SIGN_IN_HERE } from '../src/lan/lanSession';
 import { JOIN_CHECK_MS, stillOnHotspot } from '../src/setup/channelSetup';
-
-const CODE = '482913';
-
-/** The panel as the page sees it: /setup/pair, /setup/done and the channel, with one browser's pairing. */
-function fakePanel({ open = true, online = undefined as boolean | undefined, radio = true } = {}) {
-  const st: SetupState = {
-    ip: '192.0.2.10',
-    online,
-    ha: { discovered: 'http://homeassistant.local:8123', url: '', signedIn: false, signinUrl: 'http://192.0.2.10:8099/signin' },
-    radio: { mode: 'off', status: 'Off', helper: true, answered: false, options: [{ id: 'off', label: 'Off', detail: '' }, { id: 'zigbee_tcp', label: 'Zigbee coordinator', detail: '' }] },
-  };
-  if (!radio) delete (st as Partial<SetupState>).radio; // a frame without one (the Mirror) leaves it out
-  const panel = {
-    st,
-    paired: false,
-    /** Every channel the page opens fails its first request (it opens, then nothing answers). */
-    channelDead: false,
-    /** Every request after this many fails, on this channel and any new one. */
-    deadAfter: undefined as number | undefined,
-    /** The panel refuses to end the session (a network error on /setup/done). */
-    doneFails: false,
-    /** /setup/done answers this instead of ending the session. */
-    doneAnswer: undefined as { status: number; body: Record<string, unknown> } | undefined,
-    closedChannels: 0,
-    /** wifi.join refuses with this, as a panel on a network does. */
-    joinRefused: undefined as string | undefined,
-    /** wifi.join is written, but no reply ever comes: the panel closed its hotspot as it joined. */
-    joinDrops: false,
-    /** The connection is gone when wifi.join is written: nothing reaches the panel. */
-    joinUnsent: false,
-    /** The panel closed its hotspot: nothing it gets is answered any more. */
-    gone: false,
-    /** set_ha answers only once this settles (a slow save). */
-    setHaGate: undefined as Promise<void> | undefined,
-    /** What wifi.join carried. */
-    joined: undefined as { ssid: string; password: string } | undefined,
-    sleep: async () => {},
-    shown: false,
-    calls: [] as string[],
-    asked: [] as string[],
-    async fetch(path: string, init?: { method: 'POST'; body?: string }) {
-      panel.calls.push(`${init?.method ?? 'GET'} ${path}${init?.body ? ` ${init.body}` : ''}`);
-      const reply = (status: number, body: Record<string, unknown>) => ({ status, json: async () => body });
-      if (path === '/setup/done') {
-        if (panel.doneFails) throw new TypeError('Failed to fetch');
-        if (panel.doneAnswer) return reply(panel.doneAnswer.status, panel.doneAnswer.body);
-        panel.paired = false;
-        return reply(200, { ok: true });
-      }
-      if (!init) return reply(200, { ok: true, paired: panel.paired, open });
-      if (!open) return reply(403, { ok: false, error: 'Home Assistant has added this panel, so pairing over the network is off.' });
-      if (!init.body) { panel.shown = true; return reply(200, { ok: true, shown: true }); }
-      if (!panel.shown) return reply(409, { ok: false, error: 'That code has run out. Show a new one.' });
-      if (init.body !== `code=${CODE}`) return reply(401, { ok: false, error: 'That\'s not the code. 4 tries left.' });
-      panel.paired = true;
-      panel.shown = false;
-      return reply(200, { ok: true, paired: true });
-    },
-    async openStream(): Promise<ChannelStream> {
-      // the channel carries the session the browser had when it opened (as the panel's cookie does)
-      const pairedAtOpen = panel.paired;
-      let cb: (c: Uint8Array) => void = () => {};
-      return {
-        onData: (f) => { cb = f; },
-        close: async () => { panel.closedChannels++; },
-        write: async (d) => {
-          if (panel.channelDead || (panel.deadAfter !== undefined && panel.asked.length >= panel.deadAfter)) throw new Error('the connection dropped');
-          for (const line of new TextDecoder().decode(d).split('\n').filter(Boolean)) {
-            const m = JSON.parse(line);
-            panel.asked.push(m.op);
-            if (panel.gone) continue;
-            let r: object;
-            if (m.op !== 'state' && !(pairedAtOpen && panel.paired)) r = { id: m.id, ok: false, error: NOT_PAIRED };
-            else if (m.op === 'wifi.scan') r = { id: m.id, ok: true, state: st, networks: [{ ssid: 'Example-Home', rssi: -48, secure: true }] };
-            else if (m.op === 'wifi.join') {
-              if (panel.joinUnsent) throw new Error('the connection dropped');
-              if (panel.joinDrops) { panel.joined = { ssid: m.ssid, password: m.password }; panel.gone = true; continue; }
-              if (panel.joinRefused) r = { id: m.id, ok: false, error: panel.joinRefused };
-              else { panel.joined = { ssid: m.ssid, password: m.password }; r = { id: m.id, ok: true, state: st }; }
-            } else {
-              if (m.op === 'set_ha') st.ha.url = m.url;
-              if (m.op === 'ha.set_dashboard') { st.ha.dashboard = m.dashboard; st.ha.engine = m.engine; }
-              if (m.op === 'set_radio') { st.radio.mode = m.mode; st.radio.answered = true; }
-              r = { id: m.id, ok: true, state: st };
-            }
-            const answer = () => cb(new TextEncoder().encode(`${JSON.stringify(r)}\n`));
-            if (m.op === 'set_ha' && panel.setHaGate) void panel.setHaGate.then(answer);
-            else queueMicrotask(answer);
-          }
-        },
-      };
-    },
-  };
-  return panel;
-}
+import { CODE, fakePanel } from './faults/lanPanel';
 
 describe('the panel\'s setup page', () => {
   it('takes the panel\'s touch from its state: a frame without touch is offered nothing on the panel (Mirror run, 2026-11-20)', async () => {
@@ -294,7 +199,7 @@ describe('the panel\'s setup page', () => {
     panel.channelDead = true;
     const lan = new LanSession(panel);
     await lan.start();
-    expect(lan.state.view).toMatchObject({ at: 'lost', again: 'start', error: expect.stringMatching(/Couldn't connect to the panel right now/) });
+    expect(lan.state.view).toMatchObject({ at: 'lost', again: 'start', error: expect.stringMatching(/Couldn't connect to your panel right now/) });
     expect(panel.calls).not.toContain('POST /setup/done');
     expect(panel.closedChannels).toBe(5); // every try's socket, once its first request failed
     panel.channelDead = false;
@@ -308,13 +213,86 @@ describe('the panel\'s setup page', () => {
     const lan = new LanSession(panel);
     await lan.start();
     panel.doneFails = true;
-    lan.finish();
-    await vi.waitFor(() => expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done' }));
+    await lan.finish();
+    expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/Your settings are saved.*couldn't confirm/) });
+    expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(2);
     expect(panel.paired).toBe(true);
     panel.doneFails = false;
     await lan.retry();
     expect(lan.state.view).toEqual({ at: 'done' });
     expect(panel.paired).toBe(false);
+    expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(3);
+  });
+
+  it('retries a truncated Done reply once while Finish stays busy (#5291)', async () => {
+    const panel = fakePanel();
+    panel.paired = true;
+    const lan = new LanSession(panel);
+    await lan.start();
+    const answer = panel.fetch;
+    let attempts = 0;
+    panel.fetch = async (path, init) => {
+      expect(lan.state.busy).toBe('finish');
+      const res = await answer(path, init);
+      if (++attempts === 1) return { status: 200, json: async () => { throw new SyntaxError('truncated'); } };
+      return res;
+    };
+    await lan.click('finish', () => lan.finish());
+    expect(attempts).toBe(2);
+    expect(lan.state.view).toEqual({ at: 'done' });
+    expect(lan.state.busy).toBeUndefined();
+  });
+
+  describe('a Done reply that stalls (#5404\'s review)', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const never = () => new Promise<never>(() => {});
+
+    /** Finish on a panel whose Done requests go as [stalls] says, in order; then as usual. What each request's signal was. */
+    async function finishing(stalls: ('request' | 'body')[]) {
+      const panel = fakePanel();
+      panel.paired = true;
+      const lan = new LanSession(panel);
+      await lan.start();
+      const real = panel.fetch;
+      const signals: (AbortSignal | undefined)[] = [];
+      panel.fetch = async (path, init) => {
+        if (path !== '/setup/done') return real(path, init);
+        signals.push(init?.signal);
+        const stall = stalls.shift();
+        if (stall === 'request') return never();
+        if (stall === 'body') return { status: 200, json: never };
+        return real(path, init);
+      };
+      vi.useFakeTimers();
+      const done = lan.click('finish', () => lan.finish());
+      return { lan, signals, done };
+    }
+
+    it.each(['request', 'body'] as const)('the automatic second one too: a stalled %s ends, and the page says the settings are saved', async (second) => {
+      const { lan, signals, done } = await finishing(['body', second]);
+      await vi.advanceTimersByTimeAsync(DONE_MS - 1);
+      expect(lan.state.busy).toBe('finish');
+      expect(signals).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signals).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(DONE_MS);
+      expect(lan.state.busy).toBeUndefined();
+      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/Your settings are saved/) });
+      expect(signals.map((s) => s?.aborted)).toEqual([true, true]); // neither goes on behind the page
+      await done;
+      await lan.retry();
+      expect(lan.state.view).toEqual({ at: 'done' });
+    });
+
+    it('a first one that stalls is asked again, and an answer in time isn\'t aborted later', async () => {
+      const { lan, signals, done } = await finishing(['request']);
+      await vi.advanceTimersByTimeAsync(DONE_MS);
+      await done;
+      expect(lan.state.view).toEqual({ at: 'done' });
+      await vi.advanceTimersByTimeAsync(DONE_MS * 2);
+      expect(signals.map((s) => s?.aborted)).toEqual([true, false]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('Skip and Finish keep the page busy until the panel has ended the pairing', async () => {
@@ -348,7 +326,8 @@ describe('the panel\'s setup page', () => {
       await lan.start();
       panel.doneAnswer = answer;
       await lan.finish();
-      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/didn't finish closing this browser's pairing session/) });
+      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/couldn't confirm/) });
+      expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(1);
       panel.doneAnswer = undefined;
       await lan.retry();
       expect(lan.state.view).toEqual({ at: 'done' });
@@ -397,18 +376,37 @@ describe('the panel\'s setup page', () => {
       expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
     });
 
-    it('moves on without saving an address that isn\'t one', async () => {
+    it.each(['not an address', 'https://homeassistant.local/lovelace/0'])('moves on without saving %s', async (url) => {
       const panel = fakePanel();
       panel.paired = true;
       const lan = new LanSession(panel);
       await lan.start();
-      await lan.skipHa('not an address');
+      await lan.skipHa(url);
       expect(panel.asked).not.toContain('set_ha');
       expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
     });
   });
 
   describe('Home Assistant\'s sign-in in this tab (#453)', () => {
+    it('keeps a pasted dashboard editable until corrected, without sending it or opening sign-in', async () => {
+      const panel = fakePanel();
+      panel.paired = true;
+      const navigate = vi.fn();
+      const lan = new LanSession({ ...panel, navigate });
+      await lan.start();
+      const server = 'https://[2001:db8::1]:8123';
+      lan.haAddress = server + '/lovelace/0';
+      lan.signIn(lan.haAddress);
+      expect(lan.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringContaining(server) } });
+      expect(lan.haAddress).toBe(server + '/lovelace/0');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(panel.asked).not.toContain('set_ha');
+      lan.haAddress = server;
+      expect(lan.state.view).toMatchObject({ setup: { phase: 'ha', error: undefined } });
+      lan.signIn(server);
+      await vi.waitFor(() => { expect(navigate).toHaveBeenCalledWith(SIGN_IN_HERE); });
+    });
+
     it('saves the address, then goes to the panel\'s sign-in here: no tab', async () => {
       const panel = fakePanel();
       panel.paired = true;

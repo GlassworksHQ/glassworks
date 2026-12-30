@@ -37,11 +37,12 @@ export interface Fdt {
   props: FdtProp[];
 }
 
-const align4 = (x: number): number => (x + 3) & ~3;
+const align4 = (x: number): number => Math.ceil(x / 4) * 4;
 
 function cstr(buf: Uint8Array, off: number): string {
-  let end = off;
-  while (end < buf.length && buf[end] !== 0) end++;
+  if (off >= buf.length) throw new Error('FDT string offset out of bounds');
+  const end = buf.indexOf(0, off);
+  if (end < 0) throw new Error('unterminated FDT string');
   let s = '';
   for (let i = off; i < end; i++) s += String.fromCharCode(buf[i]!);
   return s;
@@ -57,35 +58,50 @@ export function parseFdt(buf: Uint8Array): Fdt {
   const offStrings = v.getUint32(12, false);
   const sizeStrings = v.getUint32(32, false);
   if (totalSize < 40 || totalSize > buf.length) throw new Error(`FDT totalSize ${totalSize} out of bounds (have ${buf.length})`);
-  if (offStruct >= totalSize || offStrings + sizeStrings > totalSize) throw new Error('FDT struct or strings block runs past totalSize');
+  const sized = v.getUint32(20, false) >= 17; // size_dt_struct first appeared in version 17.
+  const structEnd = sized ? offStruct + v.getUint32(36, false) : offStrings;
+  if (offStruct >= structEnd || structEnd > offStrings || offStrings + sizeStrings > totalSize) {
+    throw new Error('FDT structure or strings block out of bounds');
+  }
   const strings = buf.subarray(offStrings, offStrings + sizeStrings);
 
   const props: FdtProp[] = [];
   const stack: string[] = [];
+  let seenRoot = false;
   let pos = offStruct;
   for (;;) {
-    if (pos + 4 > totalSize) throw new Error('FDT truncated before FDT_END');
+    if (pos + 4 > structEnd) throw new Error('FDT truncated before FDT_END');
     const tok = v.getUint32(pos, false);
     pos += 4;
     if (tok === FDT_BEGIN_NODE) {
-      const name = cstr(buf.subarray(0, totalSize), pos);
+      const name = cstr(buf.subarray(0, structEnd), pos);
+      if (stack.length === 0) {
+        if (seenRoot || name !== '') throw new Error('invalid FDT root node');
+        seenRoot = true;
+      } else if (!name) throw new Error('empty FDT node name');
       pos = align4(pos + name.length + 1);
       stack.push(name);
     } else if (tok === FDT_END_NODE) {
       if (stack.length === 0) throw new Error('FDT END_NODE with no open node');
       stack.pop();
     } else if (tok === FDT_PROP) {
-      if (pos + 8 > totalSize) throw new Error('FDT property header truncated');
+      if (stack.length === 0) throw new Error('FDT property outside a node');
+      if (pos + 8 > structEnd) throw new Error('FDT property header truncated');
       const len = v.getUint32(pos, false);
       const nameOff = v.getUint32(pos + 4, false);
       pos += 8;
-      if (pos + len > totalSize) throw new Error('FDT property value runs past totalSize');
+      if (pos + len > structEnd) throw new Error('FDT property value runs past structure block');
+      const name = cstr(strings, nameOff);
+      if (!name) throw new Error('empty FDT property name');
       const path = '/' + stack.slice(1).join('/'); // stack[0] is the empty root name
-      props.push({ path: path === '/' ? '' : path, name: cstr(strings, nameOff), dataOffset: pos, length: len });
+      props.push({ path: path === '/' ? '' : path, name, dataOffset: pos, length: len });
       pos = align4(pos + len);
     } else if (tok === FDT_NOP) {
       continue;
     } else if (tok === FDT_END) {
+      if (stack.length) throw new Error('FDT_END with an open node');
+      if (!seenRoot) throw new Error('missing FDT root node');
+      if (sized && pos !== structEnd) throw new Error('FDT_END before the end of the structure block');
       break;
     } else {
       throw new Error(`bad FDT token ${tok} at offset ${pos - 4}`);
@@ -114,8 +130,9 @@ async function sha256(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', copy));
 }
 
-function u32be(buf: Uint8Array, off: number): number {
-  return new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(off, false);
+function u32be(buf: Uint8Array, field: FdtProp): number {
+  if (field.length !== 4) throw new Error(`${field.name} is ${field.length} bytes, expected 4`);
+  return new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(field.dataOffset, false);
 }
 
 /** Pulls `/images/uboot`'s data-position, data-size and hash out of the FDT. */
@@ -133,8 +150,8 @@ function locateUboot(fit: Uint8Array): Omit<UbootFitInfo, 'stockSha256'> {
   const hashAlgo = cstr(fit.subarray(algoProp.dataOffset, algoProp.dataOffset + algoProp.length), 0);
   if (valueProp.length !== 32) throw new Error(`hash/value is ${valueProp.length} bytes, expected 32`);
   return {
-    dataPosition: u32be(fit, dp.dataOffset),
-    dataSize: u32be(fit, ds.dataOffset),
+    dataPosition: u32be(fit, dp),
+    dataSize: u32be(fit, ds),
     hashAlgo,
     hashValueOffset: valueProp.dataOffset,
   };

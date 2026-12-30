@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.intercom
 
+import android.os.SystemClock
 import android.view.Surface
 import dev.glassworks.shard.Claim
 import java.util.concurrent.Callable
@@ -11,7 +12,7 @@ import java.util.concurrent.TimeUnit
 /** What the intercom shows: the call overlay ([OverlayCallScreen]), or a fake in tests. Called on the calls' thread. */
 interface CallScreen {
     /** Someone's calling: who, with Answer and Decline. [camera]: answering here shows them this panel's camera. */
-    fun incoming(caller: String, camera: Boolean)
+    fun incoming(caller: String, camera: Boolean, action: CallAction? = null)
 
     /** The panel is calling [target]. [camera]: they'll see this panel's camera once they answer. */
     fun calling(target: String, camera: Boolean)
@@ -20,7 +21,7 @@ interface CallScreen {
      * A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up, the
      * other side's picture ([video]), and this panel's [camera] when the other side would take it.
      */
-    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null, camera: CameraButton? = null)
+    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null, camera: CameraButton? = null, action: CallAction? = null)
 
     fun videoSize(video: CallVideo, width: Int, height: Int) {}
 
@@ -86,7 +87,49 @@ class Calls(
     /** This panel's camera, for the other side to see. */
     private val camera: CallCamera = CallCamera.None,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The optional button for this SIP address, and the event a person can request on its card. */
+    private val actionConfig: (String) -> CallAction.Config? = { null },
+    private val actionPressed: () -> Unit = {},
+    private val elapsedMs: () -> Long = SystemClock::elapsedRealtime,
+    /** Redacted diagnostic snapshot changed (no credentials, caller PII, audio, or video frames). */
+    private val onDiagnostics: (VideoDiagnostics) -> Unit = {},
 ) {
+    /**
+     * Redacted, machine-readable diagnostics for the active or most recent call (#4812).
+     * Distinguishes missing video offer, lack of received RTP video packets, depacketizer/decoder drops, and
+     * display failure without exposing credentials, caller identities, SDP, audio, or video frames.
+     */
+    data class VideoDiagnostics(
+        /** `"none"`, `"active"`, or `"last"` (retained after hang-up so read-only diagnostics can explain a failed call). */
+        val scope: String = "none",
+        /** `"none"`, `"incoming"`, or `"outgoing"`. */
+        val direction: String = "none",
+        val audioEstablished: Boolean = false,
+        /** Whether incoming video was offered/negotiated in SDP (`Media.receiving`). */
+        val videoOffered: Boolean = false,
+        /** `"none"`, `"recvonly"`, `"sendonly"`, or `"sendrecv"`. */
+        val videoDirection: String = "none",
+        val packetsReceived: Long = 0L,
+        val packetsDropped: Long = 0L,
+        val surfaceAttached: Boolean = false,
+        val decoderConfigured: Boolean = false,
+        val firstFrameDisplayed: Boolean = false,
+        val width: Int = 0,
+        val height: Int = 0,
+    ) {
+        /** Machine-readable diagnosis of the incoming video pipeline. */
+        val diagnosis: String get() = when {
+            scope == "none" || !audioEstablished -> "no_call"
+            !videoOffered -> "no_video_offer"
+            firstFrameDisplayed -> "displayed"
+            packetsReceived == 0L -> "no_packets_received"
+            !surfaceAttached -> "surface_not_attached"
+            packetsDropped > 0L -> "packets_dropped"
+            else -> "display_failed"
+        }
+
+        val isProblem: Boolean get() = diagnosis in setOf("no_packets_received", "surface_not_attached", "packets_dropped", "display_failed")
+    }
     /** Where the call is. [word] is the state Home Assistant sees. */
     sealed class State(val word: String) {
         object Idle : State("idle")
@@ -108,10 +151,18 @@ class Calls(
     @Volatile var lastCaller: String? = null
         private set
 
+    /** Redacted diagnostic state of the active or most recent call. */
+    @Volatile var diagnostics: VideoDiagnostics = VideoDiagnostics()
+        private set
+
+    /** Call-ID of the active or most recently established call (for trailing `decoder_close` video stats). */
+    private var lastCallId: String? = null
+
     /** The call being placed, or answered, offered this panel's camera. */
     private var offered = false
     /** The camera is open and its pictures go out. */
     private var filming = false
+    private var action: CallAction? = null
 
     init {
         sip.listener = { e -> post { on(e) } }
@@ -127,14 +178,29 @@ class Calls(
                 if (s.hangUpWhenKnown) sip.hangUp(e.id)
             }
             is SipEvent.Established -> when {
-                s is State.Ringing && s.id == e.id -> established(e.id, s.caller, e.media)
+                s is State.Ringing && s.id == e.id -> established(e.id, s.caller, e.media, direction = "incoming")
                 s is State.Calling && s.id == e.id && s.panel != null -> answeredByPanel(s, e)
-                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.media)
+                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.media, direction = "outgoing")
             }
             is SipEvent.Video -> if (s is State.InCall && e.id == s.id) videoChanged(s, e.media)
             is SipEvent.CameraRefused -> cameraLost(e.id)
             is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
+                updateDiagnostics(diagnostics.copy(
+                    decoderConfigured = true,
+                    width = e.width,
+                    height = e.height,
+                    firstFrameDisplayed = false,
+                ))
                 screen.videoSize(s.video, e.width, e.height)
+            }
+            is SipEvent.VideoStats -> if ((s is State.InCall && e.id == s.id) || (s is State.Idle && diagnostics.scope == "last" && e.id == lastCallId)) {
+                updateDiagnostics(diagnostics.copy(
+                    packetsReceived = maxOf(diagnostics.packetsReceived, e.packetsReceived),
+                    packetsDropped = maxOf(diagnostics.packetsDropped, e.packetsDropped),
+                ))
+            }
+            is SipEvent.VideoFrameDisplayed -> if (s is State.InCall && e.id == s.id) {
+                updateDiagnostics(diagnostics.copy(firstFrameDisplayed = true))
             }
             is SipEvent.Secure -> if (idOf(s) == e.id) log("call media encrypted")
             is SipEvent.Message -> gate?.message(e.source, e.body)
@@ -189,10 +255,26 @@ class Calls(
         }
         val seen = camera.ready && e.media.canSend
         state = State.Ringing(e.id, caller, panel, seen)
+        // A display name can be anything. Match the SIP user, only on the accepted incoming server call.
+        action = if (e.panel == null) actionFor(e.peer) else null
         ringer.start()
-        screen.incoming(caller, seen)
+        screen.incoming(caller, seen, visibleAction())
         changed()
     }
+
+    /** Each call gets its own button, even if the caller or the SIP Call-ID repeats. Never replay a late press. */
+    private fun actionFor(peer: String): CallAction? {
+        val config = actionConfig(peer) ?: return null
+        return CallAction(config, elapsedMs) { button ->
+            val at = elapsedMs()
+            post {
+                if (visibleAction() !== button || elapsedMs() - at !in 0..ACTION_MAX_AGE_MS || actionConfig(peer) != config) return@post
+                actionPressed()
+            }
+        }
+    }
+
+    private fun visibleAction() = action?.takeIf { it.config.visibleIn(state) }
 
     /** A panel this one called answered: on only if the answer proves it's that panel. */
     private fun answeredByPanel(s: State.Calling, e: SipEvent.Established) {
@@ -208,16 +290,24 @@ class Calls(
         // The bridge muted the microphone on this call when the answer came (intercom.c, ESTABLISHED): it opens now
         // that the answer proved it's that panel, so nothing of this room reaches whoever else might have answered.
         sip.mute(e.id, false)
-        established(e.id, s.target, e.media)
+        established(e.id, s.target, e.media, direction = "outgoing")
     }
 
-    private fun established(id: String, peer: String, media: Media) {
+    private fun established(id: String, peer: String, media: Media, direction: String = "incoming") {
         ringer.stop()
         audio(true)
+        lastCallId = id
         val since = clock()
         val s = State.InCall(id, peer, since, muted = false, video = if (media.receiving) videoFor(id) else null,
             camera = if (media.canSend && camera.ready) CameraButton(on = offered && media.sending) else null)
         show(s)
+        updateDiagnostics(VideoDiagnostics(
+            scope = "active",
+            direction = direction,
+            audioEstablished = true,
+            videoOffered = media.receiving,
+            videoDirection = videoDirection(media),
+        ))
         film(s, media)
         // The camera went away while it rang (the privacy switch), or they didn't take it: nobody waits for a picture.
         if (offered && media.canSend && s.camera?.on != true) sip.camera(id, false)
@@ -226,13 +316,17 @@ class Calls(
 
     private fun show(s: State.InCall) {
         state = s
-        screen.inCall(s.peer, s.sinceMs, s.muted, s.video, s.camera)
+        screen.inCall(s.peer, s.sinceMs, s.muted, s.video, s.camera, visibleAction())
     }
 
     /** Either side started or stopped its camera. */
     private fun videoChanged(s: State.InCall, media: Media) {
         // The old card's eventual detach is stale once we replace the stream.
         if (s.video != null && !media.receiving) sip.display(s.id, null)
+        updateDiagnostics(diagnostics.copy(
+            videoOffered = diagnostics.videoOffered || media.receiving,
+            videoDirection = videoDirection(media),
+        ))
         val now = s.copy(
             video = if (!media.receiving) null else s.video ?: videoFor(s.id),
             // The other side can always take what it took before: while this camera is off, its answers don't say.
@@ -278,11 +372,20 @@ class Calls(
 
     /** Surface callbacks cross to the SIP executor. A late callback cannot attach to a different call. */
     private fun videoFor(id: String) = CallVideo { surface ->
-        post { if ((state as? State.InCall)?.video === this) sip.display(id, surface) }
+        post {
+            if ((state as? State.InCall)?.video === this) {
+                val attached = surface != null
+                if (diagnostics.surfaceAttached != attached) {
+                    updateDiagnostics(diagnostics.copy(surfaceAttached = attached))
+                }
+                sip.display(id, surface)
+            }
+        }
     }
 
     /** The call ended: its audio first, then the claims, so voice gets a microphone nobody holds. */
     private fun ended(reason: String) {
+        action = null
         stopFilming()
         offered = false
         ringer.stop()
@@ -291,9 +394,25 @@ class Calls(
         microphone.release()
         speaker.release()
         state = State.Idle
+        if (diagnostics.scope == "active") {
+            updateDiagnostics(diagnostics.copy(scope = "last"))
+        }
         screen.dismiss()
         if (reason.isNotBlank()) log("call ended: $reason")
         changed()
+    }
+
+    private fun updateDiagnostics(next: VideoDiagnostics) {
+        if (next == diagnostics) return
+        diagnostics = next
+        onDiagnostics(next)
+    }
+
+    private fun videoDirection(media: Media): String = when {
+        media.receiving && media.sending -> "sendrecv"
+        media.receiving -> "recvonly"
+        media.sending -> "sendonly"
+        else -> "none"
     }
 
     private fun idOf(s: State): String? = when (s) {
@@ -401,16 +520,9 @@ class Calls(
 
     /** Declines a ringing call, or hangs up the one that's on. */
     fun hangUp(): Problem? = await {
-        when (val s = state) {
-            is State.Ringing -> { if (sip.decline(s.id) != 0) ended(""); null }
-            is State.InCall -> { if (sip.hangUp(s.id) != 0) ended(""); null }
-            is State.Calling -> {
-                if (s.id == null) state = s.copy(hangUpWhenKnown = true)
-                else if (sip.hangUp(s.id) != 0) ended("")
-                null
-            }
-            State.Idle -> NO_CALL
-        }
+        if (state == State.Idle) return@await NO_CALL
+        hangUpNow()
+        null
     }
 
     /** Mutes or unmutes the panel's microphone in the call that's on. */
@@ -443,6 +555,7 @@ class Calls(
     }
 
     private fun hangUpNow() {
+        action = null
         when (val s = state) {
             is State.Ringing -> if (sip.decline(s.id) != 0) ended("")
             is State.InCall -> if (sip.hangUp(s.id) != 0) ended("")
@@ -460,6 +573,7 @@ class Calls(
     }
 
     companion object {
+        private const val ACTION_MAX_AGE_MS = 2_000L
         val BUSY = Problem("busy")
         val MICROPHONE_BUSY = Problem("microphone_busy")
         val SPEAKER_BUSY = Problem("speaker_busy")

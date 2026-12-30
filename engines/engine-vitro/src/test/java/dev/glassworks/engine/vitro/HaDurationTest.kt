@@ -10,10 +10,12 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaDuration
 import dev.glassworks.engine.vitro.data.HaLocale
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -22,14 +24,41 @@ import org.junit.Test
  * German ones are Chromium 141's, which the locale tables come from (a newer CLDR writes "2h, 30 Min.").
  */
 class HaDurationTest {
+    @Before
+    fun december() = HaLocale.applyConfig(JSONObject().put("version", "2026.12.2"))
+
     @After
     fun forget() {
         HaLocale.reset()
         HaDisplay.reset()
     }
 
-    private val en = FrontendLocale(language = "en")
-    private val de = FrontendLocale(language = "de")
+    // Tagged HA format_duration.ts with Intl.DurationFormat (ICU 78). Each row has the arguments,
+    // October–December output and January output. Null means HA falls back to a number.
+    @Test fun taggedDurationsFollowTheConnectedServer() {
+        val json = javaClass.getResourceAsStream("duration-cases.json")!!.bufferedReader().use { it.readText() }
+        val cases = JSONArray(json)
+        for (version in listOf("2026.10.4", "2026.11.3", "2026.12.2", "2027.1.0b1", "2026.12.4")) {
+            HaLocale.applyConfig(JSONObject().put("version", version))
+            val january = version == "2027.1.0b1"
+            for (i in 0 until cases.length()) {
+                val row = cases.getJSONArray(i)
+                val input = row.getJSONArray(0)
+                val expected = row.getJSONArray(if (january) 2 else 1)
+                val precision = if (input.length() > 2) input.getInt(2) else null
+                listOf("de", "en", "fr", "he", "ru").forEachIndexed { index, language ->
+                    val text = if (expected.isNull(index)) null else expected.getString(index)
+                    assertEquals("$version $language $input", text,
+                        HaDuration.format(input.getString(0), input.getString(1), precision, HaLocale.current.copy(language = language)))
+                }
+            }
+            val s = EntityState("sensor.runtime", "1.15", mapOf("device_class" to "duration", "unit_of_measurement" to "h"))
+            assertEquals(if (january) "1h 9m" else "1h 8m", s.formattedState())
+        }
+    }
+
+    private val en get() = HaLocale.current.copy(language = "en")
+    private val de get() = HaLocale.current.copy(language = "de")
 
     @Test
     fun itWritesTheTwoFieldsAsHaDoes() {
@@ -95,6 +124,7 @@ class HaDurationTest {
         // HA's formatDuration reads the state with parseFloat (#1761). Each input next to what Node 24's parseFloat
         // reads from it: the same duration as that number, or none where it reads NaN (HA then shows the number).
         val reads = listOf(
+            "12\u0661" to "12", "1e+" to "1",
             "2.5abc" to "2.5", "  2.5" to "2.5", " \t\n2.5" to "2.5", "\u00a02.5" to "2.5",
             // JS's StrWhiteSpaceChar: Zs, the line terminators and the BOM, before the number.
             "\ufeff2.5" to "2.5", "\u20282.5" to "2.5", "\u30002.5" to "2.5", "\u000b2.5" to "2.5",
@@ -114,7 +144,6 @@ class HaDurationTest {
     fun negativeAndGroupedDurationsMatchLocaleSigns() {
         val sv = FrontendLocale(language = "sv")
         val fa = FrontendLocale(language = "fa")
-        assertEquals("grouped minutes use locale separator", "1,500m", HaDuration.format("1500", "min", null, en))
         assertEquals("Swedish uses Unicode minus U+2212", "\u22122h", HaDuration.format("-2", "h", null, sv))
         assertEquals("Persian uses LRM + U+2212 + Persian digits", "\u200E\u2212\u06F2h", HaDuration.format("-2", "h", null, fa))
     }

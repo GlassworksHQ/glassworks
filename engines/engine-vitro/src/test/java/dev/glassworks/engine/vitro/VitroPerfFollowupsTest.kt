@@ -15,7 +15,6 @@ import android.view.View
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -52,16 +51,15 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroPerfFollowupsTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private lateinit var activity: Activity
-    private val realFetch = HaFrontend.fetch
 
     @Before fun setUp() {
-        HaFrontend.fetch = { null }
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     }
 
     @After fun tearDown() {
-        HaFrontend.fetch = realFetch
         VitroCardContext.clearImageCache()
     }
 
@@ -168,7 +166,7 @@ class VitroPerfFollowupsTest {
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             socketFactory = fakeHa::connect,
         )
-        var page: Any? = null
+        var page: dev.glassworks.engine.Page? = null
         var disposed = false
         try {
             page = engine.open(activity, RecordingHost(), Color.BLACK)
@@ -247,14 +245,14 @@ class VitroPerfFollowupsTest {
             // Disposing the page unregisters its ComponentCallbacks2 so later trims don't touch the cache through it.
             assertNotNull(loadPng())
             val reqsBeforeDispose = requests.size
-            page.javaClass.getMethod("dispose").invoke(page)
+            page.close()
             disposed = true
             activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             assertNotNull(loadPng())
             assertEquals("disposed page no longer trims cache", reqsBeforeDispose, requests.size)
         } finally {
             gate.get().countDown()
-            if (!disposed) runCatching { page?.javaClass?.getMethod("dispose")?.invoke(page) }
+            if (!disposed) runCatching { page?.close() }
             runCatching { engine.islandServer.stop() }
             fakeHa.shutdown()
             server.stop(0)

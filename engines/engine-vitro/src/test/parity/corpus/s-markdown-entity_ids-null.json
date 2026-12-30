@@ -1,0 +1,22 @@
+{
+ "title": "card:markdown: entity_ids = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "entity_ids",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Hello **there**",
+  "entity_ids": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

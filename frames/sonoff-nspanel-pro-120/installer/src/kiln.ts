@@ -22,6 +22,7 @@ export const code = {
   recipe: nspanel,
   appId: NSPANEL_APP,
   offersKeyboard: false,
+  firmwareProps: ['ro.product.version'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
@@ -35,6 +36,8 @@ export const code = {
   // eWeLink back and Glassworks gone, then straight into the Loader: this kernel's reboot-mode maps `bootloader` to
   // BOOT_LOADER (0x5242c301), which U-Boot turns into RockUSB (research/hardware.md, "Loader again after a reset").
   // The Connect screen keeps the UBOOT pad steps for when it doesn't come up.
+  restoresControllerFirmwareOnRemoval: true,
+  rebootsToRecoveryOnRemoval: true,
   giveBack: async (p: PanelShell, on: (step: string, detail?: string) => void) => {
     const r = await unprovision(p, on);
     if (r.app !== 'removed' || !p.rebootToBootloader) return r;

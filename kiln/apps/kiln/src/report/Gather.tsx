@@ -3,6 +3,7 @@
 // The local demo's checks, on a simulated panel (Share.tsx offers them there, and only there): Kiln in production has no
 // part in this file. gather/README.md.
 import { useEffect, useRef, useState } from 'react';
+import { frameSegment, stripBase } from '../basePath';
 import { kilnText, useKilnT } from '../i18n/kiln';
 import { kilnDiagnostic, redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { registry } from '../wizard/registry';
@@ -20,10 +21,11 @@ const command = 'getprop sys.boot_completed';
 
 function simulator() {
   const entry = registry.get();
+  const path = stripBase(location.pathname);
   if (
     !entry?.demo ||
     !entry.session.simulated ||
-    !(location.pathname === entry.base || location.pathname.startsWith(entry.base + '/'))
+    !(path === entry.base || path.startsWith(entry.base + '/'))
   )
     return;
   return entry.session;
@@ -61,7 +63,7 @@ function attach(
   }
   function publish(s: Snapshot) {
     const session = simulator();
-    if (!session || session !== original || s.frame !== location.pathname.split('/')[1]) {
+    if (!session || session !== original || s.frame !== frameSegment(location.pathname)) {
       setStatus(kilnText('gather.ended'));
       update(undefined);
       close();

@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -134,6 +135,9 @@ internal fun withMembersSection(
 
         override fun onReconnected() = mounted.onReconnected()
 
+        override fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) =
+            mounted.onSuperseded(state, seenVersion, liveVersion)
+
         override fun release() {
             mounted.release()
             section.release()
@@ -180,7 +184,7 @@ internal class MoreInfoMembersView(
         removeAllViews()
         visibility = if (tiles.isEmpty()) GONE else VISIBLE
         val vars = ctx.theme.vars
-        val gap = ctx.px(ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f))
+        val gap = ctx.span(0f, ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f))
         val row = ctx.px(ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-height"], 56f))
         val gridCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.scope.cardVars, "grid"))
         tiles.forEachIndexed { i, raw ->

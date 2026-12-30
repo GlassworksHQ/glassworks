@@ -9,13 +9,14 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.ui.Inter
 
 /**
  * `ha-button` (webawesome's, 40 px): a pill with 16 px inside a 1 px border, a 14 px medium label. Supports all four
@@ -35,6 +36,7 @@ internal class HaButton(
     wraps: Boolean = false,
     private val outlined: Boolean = false,
     private val variant: Variant = Variant.BRAND,
+    private val labelSize: Float = ctx.pageSize(PageSize.M),
 ) : MirrorFrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.FlexMinWidth {
     internal enum class Variant { BRAND, NEUTRAL, SUCCESS, WARNING, DANGER }
 
@@ -43,7 +45,11 @@ internal class HaButton(
         private set
     // One line cut as HA's `white-space: nowrap` text is (GeckoCutText), or lines broken between words as CSS breaks
     // them (CssBlockText) for a button whose text wraps.
-    private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, Inter.MEDIUM) else cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM)).apply {
+    private val label: android.widget.TextView = (if (wraps) {
+        cssBlockText(ctx, labelSize, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM))
+    } else {
+        cssText(ctx, labelSize, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM))
+    }).apply {
         maxLines = if (wraps) Int.MAX_VALUE else 1
         gravity = Gravity.CENTER
     }
@@ -132,7 +138,8 @@ internal class HaButton(
         if (wraps) { clipChildren = false; clipToPadding = false }
         addView(spinner, LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
         isClickable = true
-        isFocusable = true
+        // A dialog has its own window outside VitroView's accessibility pass.
+        VitroAccess.role(this, A11yRole.BUTTON)
         applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
         setState(enabled = true, loading = false)
     }
@@ -169,9 +176,9 @@ internal class HaButton(
 
     fun setLabel(text: String) {
         label.text = text
-        // Wrapped lines on `line-height: 1`, 14 px each.
+        // Wrapped lines use `line-height: 1` at the label’s own size.
         if (wraps) {
-            lineBox(ctx, label, 14f, 1f, cumulative = true)
+            lineBox(ctx, label, labelSize, 1f, cumulative = true)
             // ha-button's `.label { overflow: hidden; padding: 4px 0 }`: the letters show that far past the lines.
             label.showInkPast(ctx.px(4f))
         }

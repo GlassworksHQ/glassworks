@@ -1,0 +1,41 @@
+{
+ "title": "Mushroom light card: HSV color slider with indicator pill",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.desk",
+  "show_color_control": true
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 220,
+     "hs_color": [
+      120,
+      100
+     ],
+     "rgb_color": [
+      0,
+      255,
+      0
+     ],
+     "friendly_name": "Desk Lamp"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}

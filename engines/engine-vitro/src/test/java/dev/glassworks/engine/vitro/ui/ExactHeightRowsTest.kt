@@ -430,6 +430,52 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aColumnReadsEachExactHeightOncePerMeasureAndKeepsEveryEdge() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (border in listOf(0, 1, 4)) {
+                val column = CardColumn(activity.get(), 0, 0)
+                var reads = 0
+                var height = (25.6f + 2 * border) * density
+                repeat(32) {
+                    column.addView(object : View(activity.get()), ExactHeight {
+                        override val exactHeightPx: Float get() { reads++; return height }
+                        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(100, Math.round(height))
+                    }, 100, LinearLayout.LayoutParams.WRAP_CONTENT)
+                }
+                repeat(2) {
+                    reads = 0
+                    column.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    column.layout(0, 0, 100, column.measuredHeight)
+                    val label = "density $density border $border height $height"
+                    val step = ExactOrigin.whole(height.toDouble())
+                    assertEquals(label, List(32) { i -> ExactOrigin.snap(0f, i * step) }, tops(column))
+                    // Rounding the bottom must never cut off the last whole-pixel child.
+                    val lastBottom = ExactOrigin.snap(0f, 31 * step) + Math.round(height)
+                    assertEquals(label, maxOf(ExactOrigin.snap(0f, 32 * step), lastBottom), column.height)
+                    assertEquals(label, 32, reads)
+                    height += 0.17f
+                    for (i in 0 until column.childCount) column.getChildAt(i).requestLayout()
+                }
+            }
+        }
+    }
+
+    @Test fun equalHeightCardsSharingParamsKeepTheirOwnFractions() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val column = CardColumn(activity.get(), 0, 0)
+            val params = CardColumn.CardParams(LinearLayout.LayoutParams(100, 40))
+            column.addView(Block(activity.get(), 40, 40.1f), params)
+            column.addView(Block(activity.get(), 40, 40.6f), params)
+            column.addView(Block(activity.get(), 10, 10f), 100, 10)
+            column.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            column.layout(0, 0, 100, column.measuredHeight)
+            assertEquals(listOf(0, 40, 81), tops(column))
+            assertEquals(91, column.height)
+        }
+    }
+
     @Test fun underTheExactPrefixAColumnIsWhereMainPutsIt() {
         // A grid that rounds its exact 38.4 px from its fraction to 39 where main has it 38 (mainHeightPx), then two cards
         // that report none: they're where main puts them, 44 and 82, not under the 39 px (45 and 83).
@@ -579,10 +625,10 @@ class ExactHeightRowsTest {
         // a 70 px title block) is HA's 240.1 (36.25 and 69.85: GeckoView's 20.16 px marquee is 1210 app units, 20.1667 px),
         // its dump's 160.067 CSS px; an off one, no title block, 87 is 86.25. 240.09 put a section's edge on the other side
         // of a half px (home-media-players-floors, #3007 after table).
-        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, true, 70, 1.5f), 0.005f)
-        assertEquals(86.25f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(87, 37, 37, false, 70, 1.5f), 0.01f)
+        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, 36.25f, true, 70, 1.5f), 0.005f)
+        assertEquals(86.25f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(87, 37, 37, 36.25f, false, 70, 1.5f), 0.01f)
         // A name on two lines: its row is taller than the minimum, its lines whole px, so no exact height.
-        assertTrue(dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(120, 67, 37, true, 70, 1.5f).isNaN())
+        assertTrue(dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(120, 67, 37, 36.25f, true, 70, 1.5f).isNaN())
     }
 
     @Test fun aHistoryGraphIsHalfItsExactWidthTall() {

@@ -17,7 +17,7 @@ internal class MoreInfoRows private constructor(
     /** The menu's rows in order, in the groups a line parts. No menu without one. */
     val groups: List<List<Row>>,
 ) {
-    enum class Row { SNAPSHOT, ADD_TO, EDIT_FAVORITES, DEVICE, SERVICE, EDIT, RELATED, DETAILS }
+    enum class Row { SNAPSHOT, DIRECTIONS, ADD_TO, EDIT_FAVORITES, DEVICE, SERVICE, EDIT, RELATED, DETAILS }
 
     /** An entity as the rows see it. */
     class About(
@@ -28,6 +28,8 @@ internal class MoreInfoRows private constructor(
         val device: Boolean = false, val service: Boolean = false,
         /** Home Assistant's page to edit it ([editPath]). */
         val edit: String? = null,
+        val snapshot: Boolean = domain == "camera",
+        val directions: Boolean = false,
     )
 
     companion object {
@@ -37,12 +39,12 @@ internal class MoreInfoRows private constructor(
          * the details stay, which Vitro shows itself and which lead nowhere. Anybody has a camera's snapshot, as in Home Assistant.
          */
         fun of(about: About, admin: Boolean, sidebarHidden: Boolean): MoreInfoRows {
-            val snapshot = if (about.domain == "camera") listOf(Row.SNAPSHOT) else emptyList()
+            val common = listOfNotNull(Row.SNAPSHOT.takeIf { about.snapshot }, Row.DIRECTIONS.takeIf { about.directions })
             val groups = when {
-                !admin -> listOf(snapshot)
-                sidebarHidden -> listOf(snapshot, listOf(Row.DETAILS))
+                !admin -> listOf(common)
+                sidebarHidden -> listOf(common, listOf(Row.DETAILS))
                 else -> listOf(
-                    snapshot, listOf(Row.ADD_TO),
+                    common, listOf(Row.ADD_TO),
                     if (about.favorites) listOf(Row.EDIT_FAVORITES) else emptyList(),
                     listOfNotNull(
                         if (about.service) Row.SERVICE else if (about.device) Row.DEVICE else null,

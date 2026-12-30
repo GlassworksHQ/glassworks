@@ -1,7 +1,7 @@
 {
   "issue": "#2440",
   "introduced_by": "home-assistant/frontend#10982",
-  "version": "20261125.5",
+  "version": "20261125.7",
   "chunks": {
     "/frontend_latest/47022.d7e04dd17b4fda55.js": {
       "sha256": "b014f42284b1868a73ee1687df67de297958d193e84a4826469995c35903b1a0",

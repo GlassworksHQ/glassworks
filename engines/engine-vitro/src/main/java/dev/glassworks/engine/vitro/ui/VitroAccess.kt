@@ -83,12 +83,13 @@ internal object VitroAccess {
         label: CharSequence? = null,
         name: (() -> CharSequence?)? = null,
         stateDescription: CharSequence? = null,
+        actionLabel: ((hold: Boolean) -> String?)? = null,
         checked: (() -> Boolean)? = null,
     ) {
         if (label != null) view.contentDescription = label
         view.isFocusable = true
         declared += view
-        view.accessibilityDelegate = RoleDelegate(role, checked, name, stateDescription)
+        view.accessibilityDelegate = RoleDelegate(role, checked, name, stateDescription, actionLabel)
     }
 
     /**
@@ -121,10 +122,12 @@ internal object VitroAccess {
     }
 
     /**
-     * Applies [applyDefaults] to [root] after each layout while [wanted], and once more when TalkBack turns on (the
-     * next layout picks up views built since).
+     * Excludes [root] (and its descendants) from Android 11+ Content Capture so dashboard views aren't walked on
+     * layout or handed to Android's suggestions (#4869), and applies [applyDefaults] to [root] after each layout while
+     * [wanted] (and once more when TalkBack turns on, so the next layout picks up views built since).
      */
     fun install(root: View) {
+        Platform.noContentCapture(root)
         val onLayout = ViewTreeObserver.OnGlobalLayoutListener { if (wanted(root.context)) applyDefaults(root) }
         val am = root.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         val onState = AccessibilityManager.AccessibilityStateChangeListener { on -> if (on) root.requestLayout() }
@@ -169,9 +172,12 @@ internal object VitroAccess {
         return words.replaceFirstChar { it.uppercaseChar() }
     }
 
-    /** A view TalkBack and the keyboard treat as a control: it acts on a press and isn't hidden from them. */
+    /** A view TalkBack and the keyboard treat as a control. Covering a scrim hides its children too,
+     * but must never turn the scrim itself into a focusable button. */
     fun isControl(v: View): Boolean =
-        (v.isClickable || v.isLongClickable) && v.isEnabled && v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        (v.isClickable || v.isLongClickable) && v.isEnabled &&
+            v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO &&
+            v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
 
     /** Focusable for keys on every Android version: Android 8's automatic focus doesn't count before it. */
     fun explicitlyFocusable(v: View): Boolean =
@@ -222,11 +228,20 @@ internal object VitroAccess {
         val checked: (() -> Boolean)?,
         val name: (() -> CharSequence?)?,
         val stateDescription: CharSequence? = null,
+        val actionLabel: ((hold: Boolean) -> String?)? = null,
     ) : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
             info.className = role.className
             if (host.contentDescription.isNullOrBlank()) name?.invoke()?.takeIf { it.isNotBlank() }?.let { info.contentDescription = it }
+            if (actionLabel != null && info.isEnabled) {
+                if (info.isClickable) actionLabel(false)?.let {
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, it))
+                }
+                if (info.isLongClickable) actionLabel(true)?.let {
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, it))
+                }
+            }
             val on = checked?.invoke() ?: return
             info.isCheckable = true
             info.isChecked = on

@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.pageStates
 import org.json.JSONObject
 
 /**
@@ -30,6 +31,7 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
     private var settled = false
 
     init {
+        if (ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
         watch()
         // Watching from the build: a view dropped without ever being attached (never detached) stops it then.
         endOnDrop(::stopWatching)
@@ -42,11 +44,11 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
     private fun watch() {
         if (unsubscribe != null) return
         if (tryBuild() && settled) return
-        val look = { ctx.main.post { if (tryBuild() && settled) stopWatching() }; Unit }
         // States as they change, and HA's display data (the entity registry) when it lands.
-        val any = ctx.store.subscribeAny { look() }
-        val display = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { look() }
-        unsubscribe = { any(); display() }
+        unsubscribe = pageStates(ctx).followIn(
+            listen = { changed -> listOf(ctx.store.subscribeAny { changed() }, ctx.store.subscribe(EntityStore.DISPLAY_KEY) { changed() }) },
+            draw = { if (tryBuild() && settled) stopWatching() },
+        )
         // A list that arrived between the first look and the listener reached no listener: look again.
         if (tryBuild() && settled) stopWatching()
     }

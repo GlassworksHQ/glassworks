@@ -23,7 +23,7 @@ SECTIONS = [
     ('Your shard', ['Shard', 'ShardContext', 'ShardSdk']),
     ('Events', ['ShardEvent', 'PanelEventKind', 'KeyPress', 'VoiceState', 'PlaybackState', 'TouchGesture', 'ScreenCorner', 'SwipeDirection']),
     ('Settings', ['SettingsHost', 'Setting', 'SettingEntity']),
-    ('On the screen', ['OverlayHost', 'OverlayOptions', 'Overlay', 'ScreensaverHost', 'Screensaver', 'FullScreenHost', 'FullScreen', 'ShardTheme', 'ButtonKind', 'ShardStatus', 'PanelControls']),
+    ('On the screen', ['OverlayHost', 'OverlayOptions', 'Overlay', 'ScreensaverHost', 'Screensaver', 'FullScreenHost', 'FullScreen', 'ShardTheme', 'ButtonKind', 'ShardStatus', 'ShardDiagnostics', 'PanelControls', 'PanelLight']),
     ('Sound, microphone and camera', ['Claim', 'PanelVolume', 'ShardCamera', 'CameraAnalyzer', 'CameraFrame', 'CameraPlane']),
     ('Words, files and secrets', ['Words', 'ShardAssets', 'SecretStore']),
     ('Home Assistant and other panels', ['HomeAssistantMedia', 'HomeAssistantImage', 'MediaPlayers', 'MediaPlayer', 'MediaPlayerState', 'MediaPlayback', 'MediaCommand',

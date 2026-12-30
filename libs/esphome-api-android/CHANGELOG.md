@@ -7,6 +7,11 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+### Added
+- **The project name and version in the mDNS record.** `EspHomeMdns` publishes `project_name` and `project_version` when the `DeviceIdentity` has a project (`hasProject`).
+
 ### Changed
 - **Making an `EspHomeMdns` no longer waits.** It gets Android's `NsdManager` on the first `start`, on that call's
   thread, instead of in its constructor: the manager's constructor waits for its connection to Android's mDNS

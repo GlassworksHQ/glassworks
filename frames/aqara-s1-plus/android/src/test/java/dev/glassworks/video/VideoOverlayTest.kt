@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.halo.AudioHalo
 import org.junit.Assert.assertEquals
@@ -157,7 +158,7 @@ class VideoOverlayTest {
         val d = o.resources.displayMetrics.density
         o.halo.motion = { false }
         Mockup.layout(o); draw(o)
-        tap(o, o.halo.tabCenterX(), o.height - 12 * d)
+        tap(o, o.halo.tabCenterX(), o.height - 36 * d)
         draw(o)
     }
 
@@ -178,6 +179,53 @@ class VideoOverlayTest {
         assertEquals("Pause while it loads", 1, c.toggled)
     }
 
+    private fun liveAudio(controls: Controls): VideoOverlay {
+        val hub = VideoHub().apply { attach(controls) }
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        o.halo.motion = { false }
+        o.update(playing.copy(hasVideo = false, live = true, durationMs = -1, seekable = false))
+        Mockup.layout(o)
+        return o
+    }
+
+    @Test fun swipingALiveStreamAlwaysLeavesAHandleToStopIt() {
+        val c = Controls()
+        val o = liveAudio(c)
+        val d = o.resources.displayMetrics.density
+        repeat(2) {
+            val hit = o.halo.rect(AudioHalo.Part.OPEN)!!
+            val t = SystemClock.uptimeMillis()
+            o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, hit.centerX(), hit.centerY(), 0))
+            o.dispatchTouchEvent(MotionEvent.obtain(t, t + 100, MotionEvent.ACTION_UP, hit.centerX(), hit.centerY() + 22 * d, 0))
+            assertFalse(o.halo.peeking)
+            assertEquals(View.VISIBLE, o.visibility)
+            assertEquals(44 * d, o.halo.rect(AudioHalo.Part.OPEN)!!.height(), 0.5f)
+        }
+        assertEquals(0, c.closed)
+        openSheet(o)
+        val close = o.halo.rect(AudioHalo.Part.CLOSE)!!
+        tap(o, close.centerX(), close.centerY())
+        assertEquals(1, c.closed)
+    }
+
+    @Test fun talkBackCanDismissTheAudioPillButNeverItsHandle() {
+        val c = Controls()
+        val o = liveAudio(c)
+        val p = o.halo.accessibilityNodeProvider!!
+        val open = AudioHalo.Part.OPEN.ordinal
+        assertTrue(p.createAccessibilityNodeInfo(open)!!.isDismissable)
+        assertTrue(p.performAction(open, AccessibilityNodeInfo.ACTION_DISMISS, null))
+        assertEquals(View.VISIBLE, o.visibility)
+        val handle = p.createAccessibilityNodeInfo(open)!!
+        assertFalse(handle.isDismissable)
+        assertFalse(handle.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS })
+        assertFalse(p.performAction(open, AccessibilityNodeInfo.ACTION_DISMISS, null))
+        assertEquals(0, c.closed)
+        assertTrue(p.performAction(open, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertTrue(p.performAction(AudioHalo.Part.CLOSE.ordinal, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(1, c.closed)
+    }
+
     @Test fun theHaloLetsTouchesOutsideItsTabThrough() {
         val hub = VideoHub()
         hub.attach(Controls())
@@ -189,7 +237,7 @@ class VideoOverlayTest {
         val t = SystemClock.uptimeMillis()
         assertFalse("the dashboard takes a touch away from the tab", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 50f, 50f, 0)))
         assertFalse("and in the corner where the card was", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.width - 60f, o.height - 60f, 0)))
-        assertTrue("the tab takes its own", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.halo.tabCenterX(), o.height - 12 * d, 0)))
+        assertTrue("the tab takes its own", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.halo.tabCenterX(), o.height - 36 * d, 0)))
     }
 
     @Test fun theLayerRisesForTheHaloAndItsSheet() {

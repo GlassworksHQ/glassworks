@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Parola di attivazione e interfaccia vocale in sovrimpressione."
+  "does": "Parola di attivazione e interfaccia vocale in sovrimpressione.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Un timer appare su tutti i pannelli, suona dove c’è qualcuno e si ferma ovunque nello stesso momento."
+    }
+  ]
 }

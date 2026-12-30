@@ -16,11 +16,17 @@ import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.PinLock
 import dev.glassworks.testing.FakeAndroidKeyStore
+import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import java.util.Collections
 import java.util.Optional
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +53,9 @@ class OwnHomeAssistantTest {
     private val up = Collections.synchronizedSet(hashSetOf(HOME, TEST))
     private val asked = Collections.synchronizedList(ArrayList<String>())
     private val used = LinkedBlockingQueue<String>()
+    /** What isn't Home Assistant and answers all the same, and what goes wrong at an address. */
+    private val others = HashMap<String, Pair<Int, String>>()
+    private val why = HashMap<String, IOException>()
     private lateinit var d: HaDiscovery
 
     private val http = object : HttpPoster {
@@ -54,7 +63,11 @@ class OwnHomeAssistantTest {
         override fun get(url: String, maxBytes: Int): Pair<Int, String> {
             val base = url.removeSuffix("/manifest.json")
             asked += base
-            return if (base in up) 200 to """{"name":"Home Assistant"}""" else -1 to ""
+            return if (base in up) 200 to """{"name":"Home Assistant"}""" else others[base] ?: (-1 to "")
+        }
+        override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
+            why[url.removeSuffix("/manifest.json")]?.let { asked += url.removeSuffix("/manifest.json"); throw it }
+            return super.getOrThrow(url, maxBytes)
         }
     }
 
@@ -94,6 +107,164 @@ class OwnHomeAssistantTest {
         assertNull(d.other)
     }
 
+    /** Whoever sets the panel up picks: the last one to answer used to win. */
+    @Test fun beforeSigningInTheFirstStaysAndBothAreThereToPick() {
+        var told = 0
+        d.onHomes = { told++ }
+        d.onService(home)
+        d.onService(test)
+        assertEquals(HOME, prefs.haUrl)
+        assertEquals(listOf(HaDiscovery.Found("Brightside", HOME), HaDiscovery.Found("Test bench", TEST)), d.homes)
+        assertEquals("only the first one moved the dashboard", listOf(HOME), used.toList())
+        assertEquals(2, told)
+        d.onService(home)
+        assertEquals("the same one again is no news", 2, told)
+        val saved = LinkedBlockingQueue<Boolean>()
+        d.use(d.homes[1]) { saved += it }
+        assertEquals(true, saved.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(TEST, prefs.haUrl)
+        assertEquals("id-test", prefs.haUrlId)
+        assertTrue("nobody asks whose it is again", prefs.haUrlChosen)
+        assertEquals(TEST, used.last())
+        d.onService(home)
+        assertEquals("and it stays picked", TEST, prefs.haUrl)
+    }
+
+    private fun pick(home: HaDiscovery.Found): Boolean? {
+        val saved = LinkedBlockingQueue<Boolean>()
+        d.use(home) { saved += it }
+        return saved.poll(5, TimeUnit.SECONDS)
+    }
+
+    /** "That's my home" to the one the panel has already is a choice too. */
+    @Test fun theOneThePanelHasIsPickedForGoodAsWell() {
+        d.onService(home)
+        d.onService(test)
+        used.clear()
+        assertEquals(true, pick(d.homes[0]))
+        assertTrue(prefs.haUrlChosen)
+        assertEquals("id-home", prefs.haUrlId)
+        assertTrue("nothing moved", used.isEmpty())
+        up -= HOME
+        d.onService(test)
+        assertEquals("another one doesn't take its place while it's silent", HOME, prefs.haUrl)
+        assertEquals("but it's there to pick", 2, d.homes.size)
+    }
+
+    /** Anybody can announce the same id, so it moves only once its own address is silent. Then it's still the one that was picked. */
+    @Test fun oneThatWasPickedMovesOnlyOnceItsAddressIsSilent() {
+        up += MOVED
+        d.onService(home)
+        pick(d.homes[0])
+        d.onService(moved)
+        assertEquals(HOME, prefs.haUrl)
+        assertEquals(listOf(HOME), d.homes.map { it.url })
+        up -= HOME
+        d.onService(moved)
+        assertEquals(MOVED, prefs.haUrl)
+        assertEquals(listOf(MOVED), d.homes.map { it.url })
+        assertTrue(prefs.haUrlChosen)
+    }
+
+    /** On another network, or when somebody asks to look anew, nobody has picked yet. */
+    @Test fun lookingAnewLetsGoOfTheChoice() {
+        d.onService(home)
+        pick(d.homes[0])
+        assertTrue(prefs.haUrlChosen)
+        d.lookAgain()
+        val q = LinkedBlockingQueue<Boolean>()
+        d.check(emptyList()) { _, _ -> q += true }
+        q.poll(5, TimeUnit.SECONDS)
+        assertFalse(prefs.haUrlChosen)
+        assertEquals(HOME, prefs.haUrl)
+    }
+
+    @Test fun aPickAfterItStoppedSaysSo() {
+        d.onService(home)
+        d.stop()
+        assertEquals(false, pick(HaDiscovery.Found("Brightside", HOME)))
+    }
+
+    @Test fun beforeSigningInASecondOneIsTakenOnceTheFirstIsSilent() {
+        d.onService(home)
+        up -= HOME
+        d.onService(test)
+        assertEquals(TEST, prefs.haUrl)
+    }
+
+    @Test fun oneThatMovedIsStillOneHome() {
+        up += MOVED
+        d.onService(home)
+        d.onService(moved)
+        assertEquals(listOf(MOVED), d.homes.map { it.url })
+        assertEquals("before a sign-in it's followed at once", MOVED, prefs.haUrl)
+    }
+
+    /** One that says no id is told by its address. */
+    @Test fun twoWithoutAnIdAreTwo() {
+        d.onService(home.copy(id = null))
+        d.onService(test.copy(id = null))
+        assertEquals(HOME, prefs.haUrl)
+        assertEquals(2, d.homes.size)
+    }
+
+    @Test fun aSignedInPanelListsNobody() {
+        settled()
+        val before = d.homes
+        d.onService(test)
+        assertEquals(before, d.homes)
+    }
+
+    private fun type(raw: String): Triple<HaDiscovery.Typed, String?, NoHome?> {
+        val q = LinkedBlockingQueue<Triple<HaDiscovery.Typed, String?, NoHome?>>()
+        d.type(raw) { how, url, why -> q += Triple(how, url, why) }
+        return q.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
+    }
+
+    @Test fun aPastedDashboardIsNeverProbedOrSavedAsAHome() {
+        assertEquals(HaDiscovery.Typed.FOUND, type(TEST).first)
+        asked.clear()
+        assertEquals(Triple(HaDiscovery.Typed.NOT_ONE, null, null), type("$HOME/lovelace/0"))
+        d.setManual("$HOME/ha") { ok, url -> assertFalse(ok); assertNull(url) }
+        assertTrue(asked.isEmpty())
+        assertEquals(TEST, prefs.haUrl)
+    }
+
+    @Test fun aTypedAddressSaysWhatWasWrongWithIt() {
+        assertEquals(Triple(HaDiscovery.Typed.NOT_ONE, null, null), type("http://"))
+        assertEquals(Triple(HaDiscovery.Typed.NOT_THERE, null, NoHome.SILENT), type("192.0.2.99"))
+        assertEquals("", prefs.haUrl)
+        assertEquals(Triple(HaDiscovery.Typed.FOUND, TEST, null), type(TEST))
+        assertEquals(TEST, prefs.haUrl)
+        assertEquals(HaDiscovery.SOURCE_MANUAL, prefs.haUrlSource)
+    }
+
+    /** An address without a scheme is tried in several ways. Whichever says most is what the person hears, in any order. */
+    @Test fun ofSeveralAddressesTheOneThatSaysMostWins() {
+        val refused = ConnectException("Connection refused")
+        val late = SocketTimeoutException("connect timed out")
+        val certificate = SSLHandshakeException("no").apply { initCause(CertificateException("no trust anchor")) }
+        val name = "homeassistant.local"
+        val (plain, secure, web) = Triple("http://$name:8123", "https://$name:8123", "http://$name")
+        fun says(vararg those: Pair<String, IOException>): NoHome? {
+            why.clear(); asked.clear()
+            why += those
+            return type(name).also { assertEquals(HaDiscovery.Typed.NOT_THERE, it.first); assertEquals("all of them are asked", listOf(plain, secure, web), asked.toList()) }.third
+        }
+        assertEquals(NoHome.UNTRUSTED, says(plain to refused, secure to certificate, web to refused))
+        assertEquals(NoHome.REFUSED, says(plain to refused, secure to late, web to late))
+        assertEquals(NoHome.REFUSED, says(plain to late, secure to late, web to refused))
+        assertEquals(NoHome.NAME, says(plain to UnknownHostException(name), secure to UnknownHostException(name), web to UnknownHostException(name)))
+        others[web] = 200 to "<html>a router</html>"
+        assertEquals("something is there", NoHome.OTHER, says(plain to refused, secure to refused))
+        assertEquals("but a certificate says more", NoHome.UNTRUSTED, says(plain to refused, secure to certificate))
+        others[web] = 502 to ""
+        assertEquals(NoHome.OTHER, says(plain to late, secure to late))
+        assertEquals("nothing was kept", "", prefs.haUrl)
+        up += web
+        assertEquals("one that answers is the one, whatever the others did", Triple(HaDiscovery.Typed.FOUND, web, null), type(name))
+    }
+
     @Test fun signedInAnotherOneIsOnlyOffered() {
         settled()
         d.onService(test)
@@ -126,10 +297,10 @@ class OwnHomeAssistantTest {
         up -= HOME
         val flaky = object : HttpPoster by http {
             private var first = true
-            override fun get(url: String, maxBytes: Int): Pair<Int, String> {
-                if (first) { first = false; return -1 to "" }
+            override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
+                if (first) { first = false; throw IOException() }
                 up += HOME
-                return http.get(url, maxBytes)
+                return http.getOrThrow(url, maxBytes)
             }
         }
         val d2 = HaDiscovery(app, flaky, againMs = 0) { url, _ -> used += url }

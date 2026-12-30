@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.ClockDateStyles
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -214,11 +215,17 @@ class CompatCheckerTest {
             Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
-            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", true),
-            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20px / 10px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(20px / 2)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(50% + 4px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(25% + 2pt)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
-            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: 0 0 calc(2px + 1em) red, inset 0 0 1vw red", true),
         )
         for ((json, css, noted) in cases) {
             val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))
@@ -325,6 +332,45 @@ class CompatCheckerTest {
         assertTrue(v.notes.toString(), v.notes.any { "text-overflow" in it && "known gap" in it })
         assertTrue(v.notes.toString(), v.notes.any { "white-space: nowrap" in it && "known gap" in it })
         assertIsland(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "-webkit-line-clamp")
+    }
+
+    /** `clock-date-style-cases.json`, as the site's checker and the audit script read it (#5377). */
+    @Test
+    fun whatTheClocksDateDoesntDrawIsNamed() {
+        val text = javaClass.classLoader!!.getResourceAsStream("dev/glassworks/engine/vitro/compat/clock-date-style-cases.json")!!.bufferedReader().use { it.readText() }
+        val cases = JSONObject(text).getJSONArray("cases")
+        assertTrue(cases.length() > 0)
+        val margins = JSONObject(text).getJSONArray("margins")
+        for (i in 0 until margins.length()) {
+            val case = margins.getJSONObject(i)
+            val v = assertNative("""{"type": "clock", "card_mod": {"style": ${style(case.getString("css"))}}}""")
+            assertEquals(case.getString("css") + v.notes, case.getBoolean("drawn"), v.notes.isEmpty())
+        }
+        val named = Regex("""`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively""")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val what = case.getString("what")
+            val v = assertNative("""{"type": "clock", "date_format": "long", "card_mod": {"style": {"hui-clock-card-digital$": ${style(case.getString("css"))}}}}""")
+            val undrawn = case.getJSONArray("undrawn").let { a -> (0 until a.length()).map(a::getString) }
+            assertEquals(what, undrawn, v.notes.flatMap { n -> named.findAll(n).map { it.groupValues[1] + " " + it.groupValues[2] } }.distinct())
+            if (undrawn.isEmpty()) assertEquals(what, emptyList<String>(), v.notes)
+        }
+    }
+
+    @Test
+    fun aLongClockSelectorTakesNoMoreThanItsLength() {
+        val n = 400_000
+        val started = System.nanoTime()
+        assertEquals(".date", ClockDateStyles.part(".date".repeat(n / 5)))
+        assertEquals(null, ClockDateStyles.part(".date-line".repeat(n / 10) + " x"))
+        assertEquals(".date", ClockDateStyles.part("(".repeat(n / 2) + ")".repeat(n / 2) + ".date"))
+        assertEquals(null, ClockDateStyles.part("[".repeat(n)))
+        for (value in listOf("1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5))) {
+            ClockDateStyles.marginUndrawn(value)
+            ClockDateStyles.undrawn(".date-container", "margin-top", value, checkable = true)
+        }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("$ms ms", ms < 10_000)
     }
 
     @Test
@@ -494,7 +540,14 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { border: 2px dashed #fff }"), "only solid borders")
         assertIsland(tileWith("ha-card { height: 120px }"), "height")
         assertIsland(tileWith("ha-card { width: 50% }"), "only applies to pinned")
-        assertIsland(tileWith("ha-card { box-shadow: inset 0 0 4px #000 }"), "inset")
+        assertNative(tileWith("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"))
+        assertNative(tileWith("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"))
+        // One layer it can't read, and a browser draws the others too.
+        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)")) {
+            assertIsland(tileWith("ha-card { box-shadow: $css }"), "only a browser reads")
+        }
+        // One no browser takes is dropped: it costs nobody a native card.
+        for (css in listOf("0 2 4px red", "0 0 4px nocolor", "0 0 -4px red")) assertNative(tileWith("ha-card { box-shadow: $css }"))
         assertIsland(tileWith("ha-card { color: red }"), "`color: red` isn't supported here")
         // The same `color` on a Markdown card flows into its text through the cascade.
         assertNative("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { color: red; font-size: 18px }")}}}""")
@@ -551,13 +604,13 @@ class CompatCheckerTest {
     @Test
     fun cardOptionsVitroCannotDrawFallBack() {
         assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
-        assertFrontend("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:multiple-entity-row`")
+        assertFrontend("""{"type": "entities", "entities": [{"type": "custom:template-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:template-entity-row`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")
         assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "image", "image": "/local/q.png", "filter": "blur(4px)"}]}""", "`elements[0].filter`")
         assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")
         assertIsland("""{"type": "custom:bubble-card", "card_type": "climate"}""", "`card_type: climate`")
         assertIsland("""{"type": "custom:layout-card", "layout_type": "custom:foo-layout", "cards": []}""", "`layout_type: custom:foo-layout`")
-        assertFrontend("""{"type": "markdown", "content": "<ha-alert alert-type=\"warning\">Door open</ha-alert>"}""", "`<ha-alert>`")
+        assertFrontend("""{"type": "markdown", "content": "<ha-alert><video></video></ha-alert>"}""", "`<video>`")
         assertFrontend("""{"type": "markdown", "content": "<details><summary>More</summary>x</details>"}""", "`<details>`")
         // Tags HA's sanitizer escapes show as text there too, so they don't count.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "markdown", "content": "<script>x</script> <iframe src=\"x\"></iframe>"}""")))
@@ -565,21 +618,21 @@ class CompatCheckerTest {
 
     /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
     @Test
-    fun gitHubsAlertsAndTaskListsInMarkdownGoToHa() {
+    fun markdownAlertsAndTaskListsStayNative() {
         fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
             dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
         for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
             for (text in listOf("> [!$type]\n> Door open", "Hi\n\n>[!$type] Door open", "- a\n    > [!$type]\n    > b", "1. > [!$type]")) {
-                assertTrue(text, reason(text).toString().contains("alerts"))
+                assertNull(text, reason(text))
             }
         }
         // The first line of a quote, wherever it says so. The same texts in vitroCompat.test.ts and test_audit_vitro_dashboard.py.
         for (text in listOf("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]")) {
-            assertTrue(text, reason(text).toString().contains("alerts"))
+            assertNull(text, reason(text))
         }
         for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
             "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
-            assertTrue(text, reason(text).toString().contains("checkboxes"))
+            assertNull(text, reason(text))
         }
         for (text in listOf(
             "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",

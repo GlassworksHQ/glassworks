@@ -13,6 +13,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.S1Settings
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +64,10 @@ class PanelCodeStaysOnTest {
         service = Robolectric.buildService(KioskService::class.java).create()
         val runtime = app.glassworksRuntime
         val screen = runtime.screen
+        screen.setManualBrightness(0.05f)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        assertEquals(0.05f, window, 0f)
 
         // Let the Mirror enter blackout sleep after the 20 s idle timeout.
         advance(25_000)
@@ -75,6 +80,7 @@ class PanelCodeStaysOnTest {
         advance(100)
         assertTrue("showing a panel code wakes the screen", screen.screenOn)
         assertFalse("blackout lifted while code is shown", screen.blackout)
+        assertEquals(0.1f, window, 0f)
 
         advance(120_000)
         assertTrue("screen stays awake past the 20 s idle timeout while code is displayed", screen.screenOn)
@@ -84,6 +90,7 @@ class PanelCodeStaysOnTest {
         runtime.panelCode.dismiss()
         advance(19_000)
         assertTrue("still awake before idle timeout elapses", screen.screenOn)
+        assertEquals(0.05f, window, 0f)
         advance(2_000)
         assertFalse("screen sleeps again once idle timeout elapses after dismiss", screen.screenOn)
         assertTrue("Mirror returns to blackout sleep", screen.blackout)
@@ -117,7 +124,7 @@ class PanelCodeStaysOnTest {
         assertTrue(screen.blackout)
     }
 
-    @Test fun settingIdleTimeoutToNeverWakesABlackedOutMirror() {
+    @Test fun settingSleepModeToNoneWakesABlackedOutMirror() {
         service = Robolectric.buildService(KioskService::class.java).create()
         val runtime = app.glassworksRuntime
         val screen = runtime.screen
@@ -127,19 +134,19 @@ class PanelCodeStaysOnTest {
         assertTrue("Mirror entered blackout sleep", screen.blackout)
         assertFalse("screen is off before changing settings", screen.screenOn)
 
-        // Setting "Turn off when idle" to Never (0) via S1Settings wakes the Mirror immediately.
+        // Setting Sleep mode to None via S1Settings wakes the Mirror immediately.
         val model = S1Settings.model(runtime, KioskPrefs(app), runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app)
-        val idle = model.sections.first { it.id == CoreSettings.SCREEN }.items
-            .filterIsInstance<SettingsItem.Duration>()
-            .single { it.title == "Turn off when idle" }
-        idle.save(0) {}
+        val sleep = model.sections.first { it.id == CoreSettings.SCREEN }.items
+            .filterIsInstance<SettingsItem.Choice>()
+            .single { it.title == "Sleep mode" }
+        sleep.save("none") {}
         advance(100)
-        assertTrue("screen wakes when idle timeout is set to Never", screen.screenOn)
-        assertFalse("blackout lifted when idle timeout is set to Never", screen.blackout)
+        assertTrue("screen wakes when Sleep mode is None", screen.screenOn)
+        assertFalse("blackout lifted when Sleep mode is None", screen.blackout)
 
         // And it stays awake past the old 20 s timeout.
         advance(60_000)
-        assertTrue("screen stays awake with Never", screen.screenOn)
-        assertFalse("no blackout with Never", screen.blackout)
+        assertTrue("screen stays awake with None", screen.screenOn)
+        assertFalse("no blackout with None", screen.blackout)
     }
 }

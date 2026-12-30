@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
@@ -28,10 +29,13 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.model.text
 import kotlin.math.abs
+
+private val T = Catalog("vitro")
 
 /**
  * `custom:mini-graph-card` 0.13.0 drawn natively (kalkih/mini-graph-card, `src/main.js`, `src/style.js`): its header
@@ -52,6 +56,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** The entities' states, by index ([observe]). */
     private val states = arrayOfNulls<EntityState>(mg.entities.size)
+    private var missingWarning: String? = null
 
     private val texts = MiniGraphStates(mg)
 
@@ -67,7 +72,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val layout = MiniGraphLayout(ctx, mg)
     /** Its rows before rounding, and the graph's shape in the cell's exact width (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
-        get() = ExactOrigin.exactWidthOf(this)?.let { layout.exactHeightPx(it - paddingLeft - paddingRight) + paddingTop + paddingBottom } ?: Float.NaN
+        get() = if (actionsBlocked) Float.NaN else ExactOrigin.exactWidthOf(this)?.let { layout.exactHeightPx(it - paddingLeft - paddingRight) + paddingTop + paddingBottom } ?: Float.NaN
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
@@ -116,8 +121,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** A history came and its graph isn't drawn yet: a card hidden meanwhile draws it when it's back. */
     private var undrawn = false
-    private val historyRefresh = Runnable { loadHistory() }
-    private var lastStateRead = 0L
+    private val changedSeries = BooleanArray(mg.entities.size)
+    private var stateReadAt = Long.MAX_VALUE
+    private var stateReadAllowedAt = 0L
+    private val historyRefresh = Runnable { loadHistory(changesOnly = stateReadAt < lastReadAt + HISTORY_REFRESH_MS) }
 
     /**
      * When the last read started ([VitroCardContext.now]), so a card that resumes reads only once a refresh is due.
@@ -149,11 +156,16 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             observe(e.entity) { s ->
                 val changed = states[i]?.state != s?.state
                 states[i] = s
+                if (s == null || missingWarning != null) updateWarning()
                 render()
-                // A new state reads the history again (`set hass`, main.js:57-82), at most once a minute here.
-                if (changed && s != null && ctx.now() - lastStateRead > STATE_READ_MIN_MS && historyRequest.any { it > 0 }) {
-                    lastStateRead = ctx.now()
-                    loadHistory()
+                // main.js:57-82,905-910 queues the changed series for one second. Space out reads
+                // on a busy panel, keeping the first deadline so new changes can't postpone it.
+                if (changed && s != null && e.showGraph && lastReadAt != 0L) {
+                    changedSeries[i] = true
+                    if (stateReadAt == Long.MAX_VALUE) {
+                        stateReadAt = maxOf(ctx.now() + STATE_READ_DELAY_MS, stateReadAllowedAt)
+                        scheduleHistory()
+                    }
                 }
             }
         }
@@ -178,6 +190,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** handleClick.js: the card's `tap_action` for [entityId]; mini-graph-card runs no hold or double tap. */
     private fun tap(entityId: String?) {
+        if (actionsBlocked) return
         val a = mg.tapAction
         val action = when (a.optString("action", "more-info")) {
             "more-info" -> ActionConfig("more-info")
@@ -212,9 +225,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** A CSS color as the card's page resolves it (`var(--accent-color)`, CSS's names, `#hex`, `rgb()`). */
     private fun cssColor(raw: String): Int? {
         val v = raw.trim()
-        when (v.replace(" ", "")) {
-            "var(--accent-color)" -> return ctx.theme.accentColor
-            "var(--primary-color)" -> return ctx.theme.primaryColor
+        when (CssVarCalls.singleName(v)) {
+            "accent-color" -> return ctx.theme.accentColor
+            "primary-color" -> return ctx.theme.primaryColor
         }
         if (v.equals("currentColor", ignoreCase = true)) return text
         ButtonCardCss.color(v, cssVars)?.let { return it }
@@ -297,6 +310,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var touchY = 0f
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (actionsBlocked) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchX = ev.x
@@ -315,8 +329,26 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         return super.dispatchTouchEvent(ev)
     }
 
+    /** main.js:178-212 renders a hui-warning in place of the entire card. Wait for HA's
+     * snapshot before calling a series missing; "unavailable" is still a real entity. */
+    private fun updateWarning() {
+        val missing = mg.entities.filter { ctx.store.isMissing(it.entity) }
+        val warning = if (missing.isEmpty()) null else missing.joinToString("\n", prefix = "mini-graph-card\n") {
+            T("vitro.error.entity_unavailable", "entity" to it.entity)
+        }
+        if (warning == missingWarning) return
+        if (missingWarning != null) showEntityNotFound(false)
+        missingWarning = warning
+        if (warning != null) {
+            showEntityNotFound(true, warning)
+            contentDescription = null
+            clearTouch()
+        }
+    }
+
     /** Everything that follows the states and the [tip]: the texts, the adaptive colors and the legend's dots. */
     private fun render() {
+        if (actionsBlocked) return
         val s0 = states.getOrNull(0)
         val t = tip
         val i0 = t?.entity ?: 0
@@ -381,15 +413,17 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * REST reads are; while the card shows and is drawn, again every [HISTORY_REFRESH_MS], and once more when it
      * shows again. A card in a hidden cached view or culled out of the drawn band ([paused]) doesn't read on a timer.
      */
-    private fun loadHistory() {
-        ctx.main.removeCallbacks(historyRefresh)
+    private fun loadHistory(changesOnly: Boolean = false) {
         // Hidden by its conditions: it reads as it shows.
         if (!ctx.whileShown.now) return
         val gen = historyGeneration
-        lastReadAt = ctx.now()
-        if (isAttachedToWindow && isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
+        if (changesOnly) stateReadAllowedAt = ctx.now() + STATE_READ_INTERVAL_MS
+        else lastReadAt = ctx.now()
+        stateReadAt = Long.MAX_VALUE
+        scheduleHistory()
         mg.entities.forEachIndexed { i, e ->
-            if (!e.showGraph) return@forEachIndexed
+            if (!e.showGraph || changesOnly && !changedSeries[i] || ctx.store.isMissing(e.entity)) return@forEachIndexed
+            changedSeries[i] = false
             val seq = ++historyRequest[i]
             val read = { map: Map<String, List<HistoryPoint>> ->
                 val pts = map[e.entity].orEmpty()
@@ -508,21 +542,23 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * resume it reads at once if a refresh came due meanwhile, else when it does, so a card scrolled in and out of the
      * drawn band doesn't read its history each time.
      */
-    override fun onPausedChanged(paused: Boolean) {
+    private fun scheduleHistory() {
         ctx.main.removeCallbacks(historyRefresh)
-        if (paused) clearTouch()
         if (paused || !isAttachedToWindow || !isShown) return
-        val wait = lastReadAt + HISTORY_REFRESH_MS - ctx.now()
-        if (wait <= 0) return loadHistory()
-        ctx.main.postDelayed(historyRefresh, wait)
-        if (undrawn) buildGraph()
+        val wait = minOf(lastReadAt + HISTORY_REFRESH_MS, stateReadAt) - ctx.now()
+        if (wait <= 0) historyRefresh.run() else ctx.main.postDelayed(historyRefresh, wait)
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        if (paused) clearTouch()
+        scheduleHistory()
+        if (!paused && isAttachedToWindow && isShown && undrawn) buildGraph()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         historyShown = isShown
-        ctx.main.removeCallbacks(historyRefresh)
-        if (isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
+        scheduleHistory()
     }
 
     override fun onDetachedFromWindow() {
@@ -559,8 +595,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         /** How often a shown graph reads its history again. */
         const val HISTORY_REFRESH_MS = 5 * 60_000L
 
-        /** The least time between two reads a state change starts. */
-        const val STATE_READ_MIN_MS = 60_000L
+        const val STATE_READ_DELAY_MS = 1_000L
+        const val STATE_READ_INTERVAL_MS = 15_000L
     }
 }
 

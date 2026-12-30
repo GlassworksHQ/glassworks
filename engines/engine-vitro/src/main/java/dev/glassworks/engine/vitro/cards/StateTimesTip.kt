@@ -11,6 +11,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
+import dev.glassworks.engine.updateForPanel
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -43,7 +45,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
         })
     }
 
-    private fun words() = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1 }
+    private fun words() = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply { maxLines = 1 }
 
     fun bind(s: EntityState?) {
         state = s
@@ -87,7 +89,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
                 isOutsideTouchable = true
                 elevation = 4f * ctx.dp
                 setOnDismissListener { popup = null }
-                showAtLocation(time, Gravity.TOP or Gravity.LEFT, x, y)
+                showForPanel(time.context) { showAtLocation(time, Gravity.TOP or Gravity.LEFT, x, y) }
                 OpenWindows.add(OpenWindows.Window(ctx.context, time, showing = ::isShowing, close = ::dismiss))
             }
         }
@@ -97,7 +99,9 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
     private fun fit(shown: PopupWindow) {
         val box = shown.contentView ?: return
         val (x, y) = spot(box)
-        if (box.measuredWidth != shown.width || box.measuredHeight != shown.height) runCatching { shown.update(x, y, box.measuredWidth, box.measuredHeight) }
+        if (box.measuredWidth != shown.width || box.measuredHeight != shown.height) {
+            runCatching { shown.updateForPanel(time.context, x, y, box.measuredWidth, box.measuredHeight) }
+        }
     }
 
     /** Where [box] goes, measured for the texts it has now. */

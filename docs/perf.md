@@ -114,7 +114,10 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   and reads the answer: `am` exits 0 even when the kiosk didn't take the intent. If it didn't, the
   runner tries once more, then exits with status 3 and logs the command to send yourself. The hold's
   end ends it too, so a run killed with `SIGKILL` leaves the fake on screen for at most the rest of
-  the hold (30 minutes). The legacy engine (#198), which holds pages to one origin, restarts the app
+  the hold (30 minutes). Before each graded run after the first, the runner sends the hold and the test dashboard
+  again: an app that crashed in between can come back without them, and every later run would then be of the
+  panel's own dashboard (#1609). An app that still has them answers `(already)` and reloads nothing. The report
+  says before which runs they were gone. The legacy engine (#198), which holds pages to one origin, restarts the app
   when the test dashboard starts and ends. The fake's sign-in is stored in the page for its own address
   (`127.0.0.1:8089`) only. Before this, the runner set the kiosk's saved dashboard (`--es url`) and put
   it back after: that moved the panel's Home Assistant address, and since #496 a panel whose Home
@@ -147,7 +150,9 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   is measured at the night's brightness, as before #240. It changes no setting, and Home
   Assistant sees no setting change. It outlives a restart of the app: the app keeps it in its memory
   and in a file outside its settings and backups (`no_backup/test_hold`), so the new process holds
-  the screen from its start. In the S1's night run (2026-11-16) a hold that died with the process let
+  the screen from its start. The file names the boot it was saved in. While Android doesn't say which boot this is
+  (its settings can't be read yet), the app shows its own dashboard, keeps the file and asks again every second: it
+  takes the hold up once the boot is the same, and deletes it when it isn't. In the S1's night run (2026-11-16) a hold that died with the process let
   the new process's own 20 s night timeout turn the screen off in every graded restart. It ends after
   its time, at `--ez test_hold false`, or at a reboot. The runner sets it first and checks the kiosk's log for its answer
   (`test hold on for 1800 s`). An app that doesn't answer within 15 s is refused, with no fallback.
@@ -192,7 +197,8 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
 - **Vitro, with `--engine`.** When the engine asked for isn't the one the app runs, the runner switches
   **Settings → Home Assistant & dashboard → Vitro (Beta)** with the app's own `--ez vitro true|false` (the app restarts for it), checks the
   app's answer, and on exit switches it back the same way, after the test dashboard has ended and before the
-  hold does. If that fails, it logs the command to send yourself. See [Vitro](#vitro).
+  hold does. The app may be starting just then, so the runner tries up to three times. If none works, it logs what the
+  app answered last and the command to send yourself, and exits with status 3. See [Vitro](#vitro).
 - **The app is compiled before the graded runs**, as an update compiles it (see
   [The app is compiled first](#the-app-is-compiled-first)): its compiled code changes, as an update would
   leave it, and no setting does. Not with `--no-compile`, and not on Android 6.
@@ -224,7 +230,7 @@ broadcast and says so. It doesn't try `su`, since an `su` such as Magisk's can p
 and 11 and falls back to the broadcast the same way, so on those frames a grade measures the compile an update leaves.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
-each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
+each with its ISA, status and reason (`reason` is `null` on Android 8, which prints none), whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
 answer (`profile_installer_result`, 1 when it wrote the profile) or `profile_by: "profman"` with what profman said
 (`profman_said`), what the compile said (`compile_said`), the
 compiled code's size before and after (`odex_bytes_before`, `odex_bytes`: `base.odex` beside the APK, when adb's shell
@@ -235,8 +241,8 @@ with that as the reason. `--no-compile` grades the app exactly as installed, and
 "Compiled" can say more than the code does. `speed-profile` compiles only what the app's profile names: on the S1
 (2026-12-04) the broadcast and the compile left a 564 KB `base.odex`, because profman merged the 5,982-byte current
 profile into an 854-byte reference profile. When ProfileInstaller answers anything but 1, the report and stderr say
-so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 10 to 14 print
-it; an Android that prints another form (Android 7 and 8 do) leaves the state unknown, with a warning, and not
+so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 8 to 14 print
+it; an Android that prints another form (Android 7 does) leaves the state unknown, with a warning, and not
 provisional. Android 6 has neither step and compiles an app in full when it installs it, so nothing is done there.
 
 ### Other Glassworks apps, and Android 6
@@ -389,8 +395,10 @@ can scroll away. If the group cannot fit, the live check still rejects the measu
 Protocol 1's 30-second camera window still runs alongside updates and taps when each player
 intersects that viewport. Only when that would time an off-screen player does the harness wait
 until after taps, scroll to the camera group and time playback there (`separate: true` on the
-stream). Live updates keep running. Both paths time the first picture from navigation and start
-swipes at the top. The harness checks each video, including each grid child, throughout the window.
+stream). Live updates keep running. On-screen cameras time the first picture from navigation; on
+Vitro, cameras deferred off screen at navigation time `first_frame_ms` from the scroll that woke
+them and also report `deferred: true` and `first_frame_from_nav_ms`. Swipes always start at the
+top. The harness checks each video, including each grid child, throughout the window.
 A video that goes off screen invalidates the window (`occluded`), including on the HLS copies.
 A visible stall still counts. Older results lack visibility evidence. Re-run a suspect off-screen
 sample with the updated harness, including an updated APK for Vitro. The report names each
@@ -514,8 +522,23 @@ Vitro's restart reports engine ready at Vitro's start (`Starting Vitro` in logca
 
 ## Why a view opens slowly
 
-A grade says how long a view took to open and how long its main thread blocked after; it doesn't say why. Three
-things in every run help with that, none of them graded, and `profile.sh` gets them for one view in about a minute.
+A grade says how long a view took to open and how long its main thread blocked afterward. The following diagnostics
+help explain why. None affect the grade.
+
+**Waiting for Vitro.** During the waits for the first screen and a free main thread, the Clarity script writes a
+cumulative `GWWAIT` sample every five seconds and a final sample when the wait ends. Even if the runner times out,
+`detail.vitro_waits` in report.json keeps the samples received for each run and view. The line in report.md picks
+the longest observed wait for usable, giving timeouts priority. A sample never extends the deadline.
+
+`waits` counts completed probes in five bins with upper bounds of 8, 16, 50 and 100 ms, then everything above 100 ms.
+`max_wait_ms` is the longest completed wait. `best_streak_ms` is the longest stretch of answers within 50 ms.
+The last draw traversal, last answered probe and stream sample times are milliseconds since navigation. A stalled
+main thread can leave all three stale or missing. Of the current view's open streams, `live` counts those reporting
+a picture in the second before the sample. A draw does not prove a frame reached the display.
+
+The GPU name comes from SurfaceFlinger when available. Buffer age and swap with damage describe advertised EGL
+extensions on the app's display, falling back to SurfaceFlinger's extension list. Missing lists mean unknown.
+Neither flag measures a buffer's actual age or how much of a frame Android repainted.
 
 **The frame split.** While Clarity opens a reference view, the app splits its own window's frames
 (`dev.glassworks.clarity.ClarityFrames`, Android 8 and later, release builds, no root). From the view's navigation until
@@ -1943,7 +1966,8 @@ notices the refusal from that log line, or, if it never comes, from the app stil
 on the process it had before the stop. It then sends the app's own restart, `--ez restart true`,
 the same one it uses to switch engines. The app ends its process and asks Android to start it again
 0.6 s later, so the restart is a real cold start in a new process. If no new process starts within
-90 s, the run fails rather than time an app that never stopped.
+90 s, the graded run sends the app's restart once more and records `app_restart_retried` in the run
+file. It times only the new process. A second 90 s wait without one fails the run.
 
 The graded restart is timed from the new process's start either way, so both ways of stopping the
 app are graded alike. What differs is the time before that start: the force-stop kills the app at
@@ -2425,7 +2449,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 
 | Folder | What |
 |---|---|
-| `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade, as its app runs out of the box |
+| `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade even when the app starts on Vitro |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
 | the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far has no copy, so the site shows it no grade |
 
@@ -2438,10 +2462,10 @@ Each engine's folder holds:
 | `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
-one is the default, which is in beta, and whether glassworks.dev may show its grade yet. Since Vitro shipped in 1.1
-(2026-12-08), Vitro's says `published: true` on the frames with a committed Vitro result (the S1, the Shelly Wall
-Display XL and the Pixel Tablet) and `published: false` on the rest, the Mirror included, so a Vitro result can be
-committed before the site shows it.
+one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL, Pixel Tablet
+and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines). The Mirror's
+[Vitro B is provisional](../frames/lululemon-mirror/clarity/vitro/report.md). A frame can keep a result
+off the site until it's ready by setting `published: false`.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
@@ -2562,7 +2586,7 @@ counted that got no frame in time; then `inp_ms` is `null`). Their `camera` line
 `transport` (the kind the camera showed at the window's end: `web_rtc`, `hls` or `mjpeg`), `errors`,
 `first_frame_since_start_ms` (the stream's own time from its start; a WebRTC stream's includes its player's set-up,
 libwebrtc's shared parts and the renderer, since #989, so compare `first_frame_ms` and `started_ms` across that
-change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `sessions` (its streams on the path) and, on
+change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `deferred` and `first_frame_from_nav_ms` (for cameras deferred off screen at navigation, whose graded `first_frame_ms` counts from the scroll that woke them), `sessions` (its streams on the path) and, on
 WebRTC, `freezes`; `gaps_source` is `vitro-frames (freeze rule)` or `vitro-frames (gaps over 500 ms)`, and
 `others` lists `mjpeg` too. A build whose cameras don't report logs no `camera` line. They go to logcat with the tag
 `Glassworks.Clarity`. Vitro also logs a `vitro-build` line once each view has settled ([Why a view opens

@@ -22,6 +22,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
@@ -89,8 +90,8 @@ object VitroFonts {
 
     /** The body font list [theme] sets itself, or null when it sets none (a theme of colors only). */
     fun declaredFamily(theme: ResolvedTheme): String? =
-        theme.vars["ha-font-family-body"]?.takeIf { "var(" !in it && it.isNotBlank() }
-            ?: theme.vars["primary-font-family"]?.takeIf { "var(" !in it && it.isNotBlank() }
+        theme.vars["ha-font-family-body"]?.takeIf { !CssVarCalls.contains(it) && it.isNotBlank() }
+            ?: theme.vars["primary-font-family"]?.takeIf { !CssVarCalls.contains(it) && it.isNotBlank() }
 
     /** The built-in face [theme]'s body text draws in, web fonts aside. */
     fun faceFor(theme: ResolvedTheme): Face = faceFor(familyFor(theme))
@@ -133,12 +134,19 @@ object VitroFonts {
             when (val web = WebFonts.lookup(f.name, weight, italic, generic, sizeSp)) {
                 is WebFonts.Lookup.Ready -> return web.typeface
                 // A family Vitro has draws its own face while the sheets are read, in case one declares it too.
-                WebFonts.Lookup.Loading -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
+                WebFonts.Lookup.Loading -> {
+                    loadingAskCount++
+                    if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
+                }
                 WebFonts.Lookup.Absent -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
             }
         }
         return builtIn(context, Face.SYSTEM, weight, sizeSp, italic)
     }
+
+    /** Count of `WebFonts.Lookup.Loading` answers on the main thread; lets views tell if only prepared views asked. */
+    internal var loadingAskCount: Long = 0L
+        private set
 
     /**
      * One family of a list, read once: its name, whether it's a bare generic keyword, the face Vitro has by that name,
@@ -231,10 +239,10 @@ object VitroFonts {
                 else -> Typeface.NORMAL
             }
             when (face) {
-                Face.SERIF -> Typeface.create(Typeface.SERIF, style)
+                Face.SERIF -> Typeface.create(Typeface.SERIF, style).also { dev.glassworks.engine.vitro.cards.CssLineBoxSpan.registerBuiltInFace(it, monospace = false) }
                 // Android's fonts.xml has a "cursive" family on every version Glassworks runs on.
                 Face.CURSIVE -> Typeface.create("cursive", style)
-                else -> Typeface.create(Typeface.MONOSPACE, style)
+                else -> Typeface.create(Typeface.MONOSPACE, style).also { dev.glassworks.engine.vitro.cards.CssLineBoxSpan.registerBuiltInFace(it, monospace = true) }
             }
         }
     }
@@ -418,6 +426,8 @@ var TextView.cssTypeface: Typeface?
     get() = typeface
     set(value) {
         setCssText()
+        // A view that deliberately sets its own face (e.g. YAML) leaves the page family.
+        if (getTag(R.id.vitro_page_font) != null) setTag(R.id.vitro_page_font, null)
         typeface = value
         // Whether the text's ligatures matter depends on the face ([optionalLigaturesMatter]).
         (this as? PicksLigatures)?.ligatureRule?.pick()
@@ -442,8 +452,11 @@ var Paint.cssTypeface: Typeface?
  *
  * Any spacing but zero also turns the font's optional ligatures off ([cssFontFeatures]), as Gecko does. Set a text's
  * own `fontFeatureSettings` (a `tnum`) before its spacing: assigning them after drops what the spacing turned off.
+ *
+ * A length over a text of 0 px is no number, and nothing to space.
  */
-fun TextView.setCssLetterSpacing(em: Float) {
+fun TextView.setCssLetterSpacing(spacing: Float) {
+    val em = if (spacing.isFinite()) spacing else 0f
     setCssText()
     letterSpacing = em
     val own = cssOwnFeatures(fontFeatureSettings)
@@ -544,7 +557,8 @@ private fun cssOwnFeatures(settings: String?): String? =
     settings?.removePrefix(NO_OPTIONAL_LIGATURES)?.removePrefix(",")?.trim()?.takeIf { it.isNotEmpty() }
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
-fun Paint.setCssLetterSpacing(em: Float) {
+fun Paint.setCssLetterSpacing(spacing: Float) {
+    val em = if (spacing.isFinite()) spacing else 0f
     setCssFlags()
     letterSpacing = em
     val features = cssFontFeatures(fontFeatureSettings, em)

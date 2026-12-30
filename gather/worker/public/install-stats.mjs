@@ -1,0 +1,311 @@
+// An outcome has no timestamp, free text, note, key or browser/device identifier. These are all the
+// columns available on the wire. The Worker repeats the checks and increments a counter immediately.
+import { knownKeys } from './kiln-report.mjs';
+
+// Illustrations for Kiln's privacy sheet. No device or installation state is consulted.
+export const examples = {
+  success: {
+    frame: 'sonoff-nspanel-pro-gen2',
+    result: 'success',
+    firmware: '4.10.0',
+    build: 'RD2A.211001.002',
+    duration: 2,
+  },
+  failure: {
+    frame: 'sonoff-nspanel-pro-gen2',
+    result: 'failure',
+    firmware: '4.10.0',
+    build: 'RD2A.211001.002',
+    phase: 'app',
+    reason: 'apkInstall',
+    last: 'copied',
+  },
+  abandoned: {
+    frame: 'sonoff-nspanel-pro-gen2',
+    result: 'abandoned',
+    phase: 'boot',
+    reason: 'tabClosed',
+    last: 'connected',
+  },
+  download: {
+    frame: 'generic-android',
+    result: 'download',
+    apkLine: 'generic',
+    abi: 'arm64-v8a',
+    android: 14,
+  },
+};
+
+export const times = ['Under 1 min', '1–3 min', '3–5 min', '5–10 min', '10–20 min', '20 min or more'];
+export function timeBucket(ms) {
+  return [1, 3, 5, 10, 20].filter((minutes) => ms >= minutes * 60_000).length;
+}
+export function androidMajor(release) {
+  if (typeof release !== 'string' || release.length > 12) return 0;
+  const parts = release.trim().split('.');
+  if (parts.length > 3 || !parts.every((part) => /^\d{1,2}$/.test(part))) return 0;
+  const version = Number(parts[0]);
+  return version >= 5 && version <= 25 ? version : 0;
+}
+// A firmware property is arbitrary text. Retain only a recognized release/build format. Never accept
+// a device fingerprint, arbitrary suffix, full getprop output, or a hash of an unknown value.
+const tags = new Map([
+  ['sonoff-nspanel-pro-gen2', 'ns_relay_'],
+  ['sonoff-nspanel-pro-120', 'NSPanel120P_'],
+  ['shelly-wall-display-x1i', 'shelly_x1i_'],
+  ['shelly-wall-display-x2i', 'shelly_x2_'],
+]);
+const builds = new Map([
+  ['shelly-wall-display-xl', 'vBlake.'],
+  ['shelly-wall-display-x1i', 'vCally.'],
+  ['shelly-wall-display-x2i', 'vJenna.'],
+]);
+
+export function firmwareVersion(frame, value) {
+  if (frame === 'generic-android' || typeof value !== 'string' || value.length > 80) return;
+  const trimmed = value.trim();
+  const prefix = tags.get(frame);
+  let version = prefix && trimmed.startsWith(prefix) ? trimmed.slice(prefix.length) : trimmed;
+  if (builds.has(frame)) {
+    const dash = version.indexOf('-');
+    if (dash > 0 && /^[a-f0-9]{6,12}$/i.test(version.slice(dash + 1))) version = version.slice(0, dash);
+  }
+  if (/^\d{1,2}\.\d{1,3}\.\d{1,3}$/.test(version)) return version;
+  if (frame === 'aqara-s1-plus' && /^\d{1,2}\.\d{1,3}\.\d{1,3}_\d{4}\.\d{4}$/.test(trimmed)) return trimmed;
+  if (frame === 'dahua-vth5341g' && /^V\d\.\d{3}\.\d{7}\.\d\.R\.20\d{6}$/.test(trimmed)) return trimmed;
+}
+
+export function osBuild(frame, value) {
+  if (frame === 'generic-android' || typeof value !== 'string' || value.length > 80) return;
+  const trimmed = value.trim();
+  const build = builds.get(frame);
+  if (build && trimmed.startsWith(build) && /^[a-f0-9]{7}$/.test(trimmed.slice(build.length))) return trimmed;
+  if (frame === 'aqara-s1-plus' && /^eng\.[a-z0-9_-]{1,20}\.20\d{6}\.\d{6}$/.test(trimmed)) return trimmed;
+  // Only the standard OS build id, even when the display string includes the board and signing type.
+  return /(?:^| )([A-Z]{2}\d[A-Z]\.\d{6}\.\d{3})(?: |$)/.exec(trimmed)?.[1];
+}
+
+export function firmwareBuild(frame, value) {
+  return firmwareVersion(frame, value) ?? osBuild(frame, value);
+}
+
+export function firmwareFromPackage(frame, dump) {
+  if (typeof dump !== 'string') return;
+  const match = /versionName=([^\s]+)/.exec(dump);
+  return match ? firmwareVersion(frame, match[1]) : undefined;
+}
+
+export function firmwareFromVendorProp(frame, out) {
+  if (frame !== 'aqara-s1-plus' || typeof out !== 'string') return;
+  const fields = new Map();
+  for (const line of out.replace(/\r/g, '').split('\n')) {
+    const eq = line.indexOf('=');
+    if (eq > 0) fields.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+  }
+  const fw = fields.get('ro.sys.fw_ver');
+  if (!fw || !/^\d{1,2}\.\d{1,3}\.\d{1,3}$/.test(fw)) return;
+  const buildNum = fields.get('ro.sys.build_num');
+  const zbVer = fields.get('zb_ver');
+  if (buildNum && zbVer && /^\d{4}$/.test(buildNum) && /^\d{4}$/.test(zbVer)) return fw + '_' + buildNum + '.' + zbVer;
+  return fw;
+}
+
+// A sessionless check can predate a frame. Apply the same closed set of version formats there.
+export function recognizedBuild(value) {
+  for (const id of [...tags.keys(), ...builds.keys(), 'aqara-s1-plus', 'dahua-vth5341g']) {
+    const version = firmwareBuild(id, value);
+    if (version) return version;
+  }
+}
+
+export function versionLabel(row) {
+  if (row.frame === 'generic-android') return row.android ? 'Android ' + row.android : 'Android version unknown';
+  const fw = row.firmware;
+  const build = row.build;
+  if (fw && build && fw !== build) return 'FW ' + fw + ' · Build ' + build;
+  if (build) return 'Build ' + build;
+  if (fw) return osBuild(row.frame, fw) === fw ? 'Build ' + fw : 'FW ' + fw;
+  return 'Version unknown';
+}
+export function usbVersion(frame, device) {
+  if (frame === 'generic-android') {
+    const android = androidMajor(device.release);
+    return android ? { android } : {};
+  }
+  // USB-only frames may share the generic installer. Extract just the public OS build id locally.
+  const raw = device.fingerprint;
+  if (typeof raw !== 'string' || raw.length > 200) return {};
+  const id = raw.split(':')[1]?.split('/')[1];
+  if (!id || !/^[A-Z]{2}\d[A-Z]\.\d{6}\.\d{3}$/.test(id)) return {};
+  return { build: id };
+}
+export function usbVersionProp(frame) {
+  return frame === 'generic-android' ? 'ro.build.version.release' : 'ro.build.fingerprint';
+}
+export function firmwareProps(frame) {
+  if (frame === 'lululemon-mirror-1.1') return ['vendor.mirror.version'];
+  if (frame === 'sonoff-nspanel-pro-120') return ['ro.product.version'];
+  return [];
+}
+export function versionSources(frame) {
+  if (frame === 'generic-android') return { buildProps: [], firmwareProps: [] };
+  if (frame === 'aqara-s1-plus') {
+    return {
+      buildProps: ['ro.build.version.incremental', 'ro.build.display.id', 'ro.build.id'],
+      firmwareProps: [],
+      firmwareCmd: "grep -E '^(ro\\.sys\\.fw_ver|ro\\.sys\\.build_num|zb_ver)=' /vendor/etc/build.prop",
+    };
+  }
+  if (builds.has(frame)) {
+    return {
+      buildProps: ['ro.build.version.incremental', 'ro.build.id'],
+      firmwareProps: ['ro.product.version'],
+      firmwarePkg: 'cloud.shelly.stargate',
+    };
+  }
+  if (frame === 'sonoff-nspanel-pro-gen2') {
+    return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: ['ro.build.display.id', 'ro.product.version'] };
+  }
+  if (frame === 'sonoff-nspanel-pro-120') {
+    return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: ['ro.product.version'] };
+  }
+  if (frame === 'dahua-vth5341g') {
+    return { buildProps: ['ro.build.id', 'ro.build.version.incremental', 'ro.build.display.id'], firmwareProps: ['ro.product.lamy.version'] };
+  }
+  if (frame === 'lululemon-mirror-1.1') {
+    return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: ['vendor.mirror.version'] };
+  }
+  return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: [] };
+}
+export const phases = {
+  connect: 'Connect',
+  boot: 'Start installer',
+  backup: 'Backup',
+  patch: 'Prepare',
+  flash: 'Write',
+  verify: 'Verify',
+  startup: 'Start Android',
+  app: 'Install app',
+  setup: 'Set up',
+  download: 'Download',
+};
+export const lastSteps = {
+  none: 'No confirmed milestone',
+  connected: 'Device connected',
+  matched: 'Boot reads matched',
+  backup: 'Backup verified',
+  written: 'Write verified',
+  restored: 'Loader restored',
+  android: 'Android started',
+  copied: 'App copied',
+  installed: 'App installed',
+};
+
+export const errors = {
+  layout: 'Layout check',
+  backupRead: 'Read interrupted',
+  bootMismatch: 'Boot reads differ',
+  bootInspect: 'Boot inspection',
+  backupSave: 'Browser storage',
+  backupVerify: 'Stored copy check',
+  bootPrepare: 'Image preparation',
+  appDownload: 'App download',
+  writePlan: 'Write plan',
+  flash: 'Write interrupted',
+  verify: 'Read-back check',
+  restart: 'Restart unconfirmed',
+  bootTail: 'Unexpected boot data',
+  resourceTail: 'Unexpected resource data',
+  missingLogo: 'Expected logo absent',
+  missingKernelLogo: 'Second logo absent',
+  assetDownload: 'Installer download',
+  assetMismatch: 'Installer file mismatch',
+  noRelease: 'No release available',
+  startup: 'Startup unconfirmed',
+  loaderRecovery: 'Loader restoration unconfirmed',
+  usbDenied: 'USB access denied',
+  usbClaimed: 'USB held by another program',
+  usbNotPicked: 'Device picker canceled',
+  usbLost: 'USB connection lost',
+  adbAuth: 'ADB authorization failed',
+  secureBoot: 'Secure boot enabled',
+  loaderCheck: 'Loader check failed',
+  loaderStart: 'Temporary loader did not start',
+  loaderReconnect: 'Installer did not reconnect',
+  wrongPanel: 'Unexpected device or chip',
+  apkCopy: 'App copy',
+  apkInstall: 'App installation',
+  apkConflict: 'App signature or version conflict',
+  apkRestricted: 'USB install blocked by device',
+  storageFull: 'Device out of space',
+  grants: 'Permission setup',
+  home: 'Home screen setup',
+  prefs: 'App settings',
+  launch: 'App startup',
+  appUnreachable: 'App setup channel unreachable',
+  wifiSetup: 'Wi-Fi setup',
+  bundleLost: 'Stored install bundle lost',
+  wrongFrame: 'Different supported panel',
+  unsupportedDevice: 'Unsupported device or ABI',
+  deviceCheck: 'Device check',
+  other: 'Unclassified stop',
+};
+
+export const abandonReasons = {
+  usbNotPicked: 'Device picker canceled',
+  tabClosed: 'Tab closed or navigated away',
+  leftFlow: 'Left install flow',
+};
+
+export const apkLines = {
+  generic: 'Android 8+',
+  legacy: 'Android 6–7',
+};
+export const apkAbis = {
+  'arm64-v8a': '64-bit',
+  'armeabi-v7a': '32-bit',
+};
+
+const allowed = (list, key) => typeof key === 'string' && Object.hasOwn(list, key);
+export function validOutcome(event, frames) {
+  if (!event || !allowed(frames, event.frame)) return false;
+  if (
+    event.android !== undefined &&
+    (event.frame !== 'generic-android' || !Number.isInteger(event.android) || event.android < 5 || event.android > 25)
+  )
+    return false;
+  if (event.firmware !== undefined && firmwareBuild(event.frame, event.firmware) !== event.firmware) return false;
+  if (event.build !== undefined && osBuild(event.frame, event.build) !== event.build) return false;
+  if (event.firmware !== undefined && event.build !== undefined && event.firmware === event.build) return false;
+  const common = ['result', 'frame', 'firmware', 'build', 'android'];
+  if (event.result === 'success') {
+    return (
+      knownKeys(event, [...common, 'duration']) &&
+      Number.isInteger(event.duration) &&
+      event.duration >= 0 &&
+      event.duration < times.length
+    );
+  }
+  if (event.result === 'download') {
+    return (
+      knownKeys(event, [...common, 'apkLine', 'abi']) &&
+      allowed(apkLines, event.apkLine) &&
+      allowed(apkAbis, event.abi)
+    );
+  }
+  if (event.result === 'abandoned') {
+    return (
+      knownKeys(event, [...common, 'phase', 'reason', 'last']) &&
+      allowed(phases, event.phase) &&
+      allowed(abandonReasons, event.reason) &&
+      allowed(lastSteps, event.last)
+    );
+  }
+  return (
+    event.result === 'failure' &&
+    knownKeys(event, [...common, 'phase', 'reason', 'last']) &&
+    allowed(phases, event.phase) &&
+    allowed(errors, event.reason) &&
+    allowed(lastSteps, event.last)
+  );
+}

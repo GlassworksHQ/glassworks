@@ -22,12 +22,12 @@
     "photoAlt": "Närbild av vippknappen uppe till höger på ramen till Shelly Wall Display XL, med den vita lysdioden tänd vid den övre tryckpunkten (knapp 1).",
     "asks": {
       "fastboot": {
-        "title": "Ett klick för att fortsätta",
-        "body": "Panelen startade om i Kilns tillfälliga installationsprogram."
+        "title": "Ett snabbt klick för att fortsätta",
+        "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
       },
       "adb": {
-        "title": "Ett sista klick",
-        "body": "Panelen startar sin nya programvara. Rör inte skärmen en stund medan den startar klart."
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {
         "title": "Anslut till din panel",
@@ -38,18 +38,23 @@
       "total": "cirka 10 minuter"
     },
     "recoveryNote": {
-      "title": "Använd en USB-C-till-USB-A-kabel och en stark USB-port",
-      "body": "Undvik USB-C-till-USB-C-kablar — de kan ge panelen spänningsfall under flashningen. Många USB-portar på datorer är också för svaga när Android tänder skärmen. Om panelen startar om gång på gång då, anslut den via en USB-hubb med egen strömförsörjning som ger 5 V / 3 A, eller sätt den på sitt strömsatta väggfäste och låt USB-C sitta kvar."
+      "title": "Använd en USB-C-till-USB-A-datakabel",
+      "body": "Undvik USB-C-till-USB-C-kablar. Om panelen startar om när skärmen tänds, använd en USB-hubb med egen strömförsörjning (5 V / 3 A) eller det strömsatta väggfästet med USB-C anslutet."
+    },
+    "recoveryHelp": {
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "body": "Knappen fungerade, men panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från väggfästet och prova en annan USB-C-till-USB-A-datakabel eller datorport."
     },
     "recoverySteps": [
       "**Stäng av panelen** — ta loss den från väggfästet och dra ur USB-C-kabeln.",
       "**Håll in den övre änden av den övre ramknappen**, precis vid den översta lysdioden till höger om skärmen.",
-      "**Anslut USB-C-till-USB-A-kabeln** från den här datorn medan du håller in knappen.",
+      "**Anslut USB-C-till-USB-A-datakabeln** från den här datorn medan du håller in knappen.",
       "**Släpp efter cirka 2 sekunder.** Skärmen förblir svart, vilket är normalt."
     ],
     "drivers": {
-      "win": "Försök hitta panelen först: klicka på Anslut och leta efter Rockchip Loader (2207:350a). Om den inte syns (eller inte går att öppna) ger du den WinUSB-drivrutinen en gång med Zadig och kopplar sedan ur och ansluter kabeln igen.",
-      "linux": "Försök hitta panelen först: klicka på Anslut och leta efter Rockchip Loader (2207:350a). Om den inte syns (eller inte går att öppna) lägger du till en udev-regel en gång för 2207:350a och kopplar sedan ur och ansluter kabeln igen."
+      "win": "Om Rockchip Loader (2207:350a) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och koppla in den igen.",
+      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 350A, väljer WinUSB och klickar på Install Driver (eller Replace Driver), och kopplar sedan ur och ansluter kabeln igen.",
+      "linux": "Om Rockchip Loader (2207:350a) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:350a, koppla sedan ur panelen och koppla in den igen."
     },
     "undo": {
       "factory": {
@@ -63,10 +68,10 @@
         "restored": "Panelen startar om med Shellys ursprungliga programvara och startskärm. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Shellys inställningar."
       },
       "giveBack": {
-        "lede": "Låt panelen vara påslagen och ansluten. Kiln tar bort Glassworks och slår på Shellys startskärm igen innan din säkerhetskopia återställs.",
+        "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks och slår på Shellys startskärm igen innan din säkerhetskopia återställs.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och Shellys startskärm är påslagen igen",
-        "stillOn": "Shellys startskärm är påslagen igen, men Glassworks är fortfarande aktivt"
+        "stillOn": "Glassworks är fortfarande aktivt"
       }
     },
     "silent": {
@@ -76,19 +81,19 @@
       },
       "missing": {
         "word": "Ett tryck varje gång",
-        "line": "Varje uppdatering kräver ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+        "line": "Varje uppdatering ber om ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
       },
       "unknown": {
         "word": "Inte bekräftat",
-        "line": "Kiln kunde inte läsa tillbaka det här. Kontrollera statusen under Inställningar → Enhet på panelen."
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
       }
     }
   },
   "picker": {
     "needs": [
-      "En USB-C-till-USB-A-datakabel (USB-C-till-USB-C-kablar kan ge panelen spänningsfall), helst via en USB-hubb med egen strömförsörjning på 5 V / 3 A",
+      "En USB-C till USB-A-datakabel (USB-C till USB-C-kablar kan bryta strömmen till panelen), helst via en strömförsörjd 5 V / 3 A USB-hubb",
       "Inget att öppna: den övre ramknappen startar installationsprogrammet"
     ],
-    "wayBack": "Kiln säkerhetskopierar panelen innan något skrivs, och med Ångra återställer du dess ursprungliga programvara."
+    "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer originalprogramvaran."
   }
 }

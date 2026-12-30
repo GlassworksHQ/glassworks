@@ -9,11 +9,16 @@ import { DeviceModel, KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glasswork
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { withBase } from '../../basePath';
 import { ApkDownload } from '../../components/ApkDownload';
+import { Foot, NavContext } from '../../components/Nav';
 import { Shell } from '../../components/Shell';
+import { StackStage, UplightStageFrame, type LampSpec } from '../../components/UplightStage';
+import { onDeviceStageTruth } from '../../wizard/truth';
 import { FRAMES, RENDERS } from '../../frames/catalog';
 import { ReportButton } from '../../report/ReportDialog';
 import { onDevicePrefill } from '../../report/prefill';
+import { countApkDownload } from '../../report/installs';
 import { readFacts } from './facts';
 import { onDeviceDemo } from './demo';
 import {
@@ -75,10 +80,12 @@ export function lookOf(on: OnDevice, page: string, frames: readonly FrameDesign[
 function Device({ on, go, release }: P & { release?: Release }) {
   const t = useKilnT();
   const { dev, base } = useWhere();
+  const { uplight } = useContext(NavContext);
   const f = on.identified.model?.frame ? FRAMES.find((x) => x.id === on.identified.model!.frame) : undefined;
   const look = lookOf(on, dev.id);
   const checking = on.app !== 'either' && (!release || release.state === 'loading');
-  const file = release && download(release, abiFor(on, FRAMES).abi);
+  const guess = abiFor(on, FRAMES);
+  const file = release && download(release, guess.abi);
   const facts = f ? (
     <div className="fc tab-fc">
       <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
@@ -95,8 +102,8 @@ function Device({ on, go, release }: P & { release?: Release }) {
     <section className="card" aria-labelledby="h">
       <h2 id="h">{nameOf(t, on)}</h2>
       <p className="lede">{t('onDevice.device.lede')}</p>
-      {/* the model and what the page read of it side by side (stacked on a phone); without a model, the facts alone */}
-      {look ? (
+      {/* On Uplight, the 3D DeviceModel stands on the lit line in the stage column instead of inside the card. */}
+      {look && !uplight ? (
         <div className="tab-device">
           <div className="tab-model">
             <DeviceModel id={`on-device-${look.id}`} model={look.model} label={f ? f.name : t('onDevice.model.label', { form: on.form })} screen={RENDERS[look.id]} priority />
@@ -105,17 +112,30 @@ function Device({ on, go, release }: P & { release?: Release }) {
         </div>
       ) : facts}
       {on.app === 'either' && <p className="small">{dev.onDevice.needs.either}</p>}
-      <div className="foot">
-        <span className="links"><Link className="link" href={base}>{t('onDevice.device.computer')}</Link></span>
-        {(checking || file) && <button type="button" className="link" onClick={() => { go('get'); }}>{t('onDevice.installSteps')}</button>}
+      {release?.state === 'out' && release.beta && <p className="small">{t('release.beta')}</p>}
+      <Foot back={null}>
         {file ? (
-          <a className="btn ember" href={file.href} download={file.name} onClick={() => { go('get'); }}>{t('apk.download')}</a>
+          <a
+            className="btn ember"
+            href={file.href}
+            download={file.name}
+            onClick={() => {
+              countApkDownload(dev.id, buildFor(on), guess.abi, on.release);
+              go('get');
+            }}
+          >
+            {t('apk.download')}
+          </a>
         ) : (
           <button type="button" className="btn ember" disabled={checking} onClick={() => { go('get'); }}>
             {checking ? t('apk.checking') : t('common.continue')}
           </button>
         )}
-      </div>
+        <span className="links">
+          {(checking || file) && <button type="button" className="link" onClick={() => { go('get'); }}>{t('onDevice.installSteps')}</button>}
+          <Link className="link" href={base}>{t('onDevice.device.computer')}</Link>
+        </span>
+      </Foot>
     </section>
   );
 }
@@ -124,17 +144,17 @@ function Elsewhere({ onTablet, load }: { onTablet: () => void; load: (line: Line
   const t = useKilnT();
   const { dev, base, here } = useWhere();
   const [shown, setShown] = useState('');
-  useEffect(() => setShown(`${location.host}${here}`), [here]);
+  useEffect(() => { setShown(`${location.host}${withBase(here)}`); }, [here]);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('onDevice.downloadApp')}</h2>
-      <ApkDownload lines={dev.onDevice.lines} load={load} />
+      <ApkDownload lines={dev.onDevice.lines} load={load} frame={dev.id} />
       <p className="lede">{t('onDevice.chooseBuild')}</p>
       <div className="well"><span className="grow"><span className="small">{t('onDevice.elsewhere.open', { the: dev.the })}</span><code className="addr">{shown}</code></span></div>
-      <div className="foot">
-        <span className="links"><button type="button" className="link" onClick={onTablet}>{t('onDevice.elsewhere.already', { the: dev.the })}</button></span>
+      <Foot back={null}>
         <Link className="btn ghost" href={base}>{t('onDevice.elsewhere.computer')}</Link>
-      </div>
+        <span className="links"><button type="button" className="link" onClick={onTablet}>{t('onDevice.elsewhere.already', { the: dev.the })}</button></span>
+      </Foot>
     </section>
   );
 }
@@ -145,7 +165,7 @@ function TooOld({ on }: { on: OnDevice }) {
     <section className="card err" aria-labelledby="h">
       <h2 id="h">{t('onDevice.tooOld.title')}</h2>
       <p className="lede">{t('onDevice.tooOld.lede', { form: on.form, release: on.release ?? '' })}</p>
-      <div className="foot"><span /><Link className="btn ghost" href="/">{t('onDevice.tooOld.pick')}</Link></div>
+      <Foot back={null}><Link className="btn ghost" href="/">{t('onDevice.tooOld.pick')}</Link></Foot>
     </section>
   );
 }
@@ -164,8 +184,7 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
   // unsure always means the 64-bit build first (abiFor), so the fallback is always the 32-bit one
   const retry = !guess.sure && download(r, 'armeabi-v7a');
   const report = <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>{t('onDevice.get.letUsKnow')}</ReportButton>;
-  const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => setLegacy(!legacy)}>{legacy ? t('onDevice.get.newer') : t('onDevice.get.older')}</button>;
-  const links = (...b: ReactNode[]) => b.filter(Boolean).map((x, i) => <Fragment key={i}><span aria-hidden="true">·</span>{x}</Fragment>);
+  const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => { setLegacy(!legacy); }}>{legacy ? t('onDevice.get.newer') : t('onDevice.get.older')}</button>;
 
   if (r.state === 'none') {
     return (
@@ -173,10 +192,10 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
         <span className="row"><span className="pill soon">{t('onDevice.none.pill')}</span></span>
         <h2 id="h">{t('onDevice.none.title', { app: dev.app })}</h2>
         <p className="lede">{t('onDevice.none.lede')}</p>
-        <div className="foot">
-          <span className="links"><button type="button" className="link" onClick={() => go('device')}>{t('common.back')}</button>{links(buildSwitch)}</span>
+        <Foot back={{ run: () => { go('device'); } }} backLabel={t('common.back')}>
           <a className="btn ghost" href={dev.off.follow}>{t('usb.off.follow')}</a>
-        </div>
+          {buildSwitch && <span className="links">{buildSwitch}</span>}
+        </Foot>
       </section>
     );
   }
@@ -196,16 +215,31 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
             <b className="fg">{legacy ? t('onDevice.get.legacyVersion', { version: dl.version }) : t('onDevice.get.version', { version: dl.version })}</b>
             <span className="small">{legacy ? t('onDevice.get.for67') : t('onDevice.get.for8')}</span>
           </span>
-          <a className="btn ember" href={dl.href} download={dl.name}>{t('done.backup.download')}</a>
+          <a
+            className="btn ember"
+            href={dl.href}
+            download={dl.name}
+            onClick={() => { countApkDownload(dev.id, legacy ? 'legacy' : 'generic', guess.abi, on.release); }}
+          >
+            {t('done.backup.download')}
+          </a>
         </div>
       )}
+      {on.app === 'either' && r.state === 'out' && r.beta && <p className="small">{t('release.beta')}</p>}
       {dl && retry && (
         <div className="well">
           <span className="grow">
             <b className="fg">{t('onDevice.get.retryTitle')}</b>
             <span className="small">{t('onDevice.get.retryBody', { form: on.form })}</span>
           </span>
-          <a className="btn ghost" href={retry.href} download={retry.name}>{t('onDevice.get.retryButton')}</a>
+          <a
+            className="btn ghost"
+            href={retry.href}
+            download={retry.name}
+            onClick={() => { countApkDownload(dev.id, legacy ? 'legacy' : 'generic', 'armeabi-v7a', on.release); }}
+          >
+            {t('onDevice.get.retryButton')}
+          </a>
         </div>
       )}
       <ol className="num">
@@ -220,13 +254,10 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
           ? rich(t, 'onDevice.get.notInstalledRetry', { action: report })
           : rich(t, 'onDevice.get.notInstalled', { action: report })}</small></li>
       </ol>
-      <div className="foot">
-        <span className="links">
-          <button type="button" className="link" onClick={() => go('device')}>{t('common.back')}</button>
-          {links(buildSwitch)}
-        </span>
-        <button type="button" className="btn ghost" onClick={() => go('setup')}>{t('onDevice.get.installed')}</button>
-      </div>
+      <Foot back={{ run: () => { go('device'); } }} backLabel={t('common.back')}>
+        <button type="button" className="btn ghost" onClick={() => { go('setup'); }}>{t('onDevice.get.installed')}</button>
+        {buildSwitch && <span className="links">{buildSwitch}</span>}
+      </Foot>
     </section>
   );
 }
@@ -250,10 +281,9 @@ function Setup({ go }: Pick<P, 'go'>) {
           <span className="small">{t('onDevice.setup.optional.body')}</span>
         </span>
       </div>
-      <div className="foot">
-        <span className="links"><button type="button" className="link" onClick={() => { go('get'); }}>{t('common.back')}</button></span>
-        <button type="button" className="btn ghost" onClick={() => go('kiln')}>{t('onDevice.setup.kiln')}</button>
-      </div>
+      <Foot back={{ run: () => { go('get'); } }} backLabel={t('common.back')}>
+        <button type="button" className="btn ghost" onClick={() => { go('kiln'); }}>{t('onDevice.setup.kiln')}</button>
+      </Foot>
     </section>
   );
 }
@@ -268,7 +298,7 @@ function Kiln({ on, go }: P) {
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   const [here, setHere] = useState('');
-  useEffect(() => setHere(`${location.host}${base}`), [base]);
+  useEffect(() => { setHere(`${location.host}${withBase(base)}`); }, [base]);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('usb.debug.title')}</h2>
@@ -294,13 +324,12 @@ function Kiln({ on, go }: P) {
           <RadioGroup.Item value="other" className="brand-pick">{t('usb.brand.other')}<small>{t('usb.brand.otherSteps')}</small></RadioGroup.Item>
         </RadioGroup.Root>
       )}
-      <div className="foot">
+      <Foot back={{ run: () => { go('setup'); } }} backLabel={t('common.back')}>
         <span className="small">
           {rich(t, 'usb.debug.sources', { sources: st.sources.map((src, i) => <span key={src.href}>{i > 0 && ` ${t('usb.debug.and')} `}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>) })}
-          {' · '}{!picking && <button type="button" className="link" onClick={() => setPicking(true)}>{id.pick ? t('onDevice.kiln.pickBrand') : t('usb.debug.different')}</button>}
+          {' · '}{!picking && <button type="button" className="link" onClick={() => { setPicking(true); }}>{id.pick ? t('onDevice.kiln.pickBrand') : t('usb.debug.different')}</button>}
         </span>
-        <button type="button" className="btn ghost" onClick={() => go('setup')}>{t('common.back')}</button>
-      </div>
+      </Foot>
     </section>
   );
 }
@@ -328,8 +357,23 @@ export function TabletScreens({ on: read, start, load }: { on: OnDevice; start?:
   const p = { on, go: setScreen };
   const fetched = Object.values(releases);
   const releaseFailed = screen === 'get' && fetched.length > 0 && fetched.every((r) => r?.state === 'error');
+  const look = lookOf(on, dev.id);
+  const knownFrame = on.identified.model?.frame ? FRAMES.find((x) => x.id === on.identified.model?.frame) : undefined;
+  const stageSpec = onDeviceStageTruth(screen, releaseFailed);
+  const stageLamp: LampSpec = stageSpec.lamp === 'off'
+    ? { off: true }
+    : { height: stageSpec.lamp === 'cool' ? 1 : 0.72, cool: stageSpec.lamp === 'cool' };
+  const stage = look
+    ? (
+      <UplightStageFrame lamp={stageLamp}>
+        <div className="tab-model">
+          <DeviceModel id={`on-device-${look.id}`} model={look.model} label={knownFrame ? knownFrame.name : t('onDevice.model.label', { form: on.form })} screen={RENDERS[look.id]} priority />
+        </div>
+      </UplightStageFrame>
+    )
+    : <StackStage lamp={stageLamp} ember={[0, 0, 0]} coolTop={stageSpec.coolTop} />;
   return (
-    <Shell diagnostic={releaseFailed ? 'release' : undefined} steps={steps} level={level} error={screen === 'too-old'}>
+    <Shell diagnostic={releaseFailed ? 'release' : undefined} steps={steps} level={level} error={screen === 'too-old'} stage={stage}>
       {screen === 'elsewhere' ? <Elsewhere load={load} onTablet={() => { setOn({ ...on, android: true, app: 'either', form: 'tablet' }); setScreen('device'); }} />
         : screen === 'too-old' ? <TooOld on={on} />
         : screen === 'device' ? <Device {...p} release={on.app === 'either' ? undefined : releases[dev.onDevice.lines[buildFor(on)]]} />
@@ -353,15 +397,21 @@ export function OnDevicePage({ frame: dev, sim, base }: { frame: UsbFrame & { on
   const t = useKilnT();
   const [start, setStart] = useState<{ on: OnDevice; screen?: TabletScreen; load: (line: Line) => Promise<Release> }>();
   useEffect(() => {
-    const demo = DEMO_ON ? new URLSearchParams(location.search).get('demo') : null;
+    const params = new URLSearchParams(location.search);
+    const demo = DEMO_ON ? params.get('demo') : null;
     const d = demo && sim?.browsers ? onDeviceDemo(dev.onDevice, sim.browsers, demo) : undefined;
     if (d) { setStart(d); return; }
-    void readFacts().then((f) => setStart({ on: dev.onDevice.identify(f), load: (line) => loadRelease(line) }));
+    const step = params.get('step');
+    void readFacts().then((f) => {
+      const on = dev.onDevice.identify(f);
+      const screen: TabletScreen | undefined = step === 'setup' && on.app !== 'too-old' ? 'setup' : undefined;
+      setStart({ on, ...(screen ? { screen } : {}), load: (line) => loadRelease(line) });
+    });
   }, [dev, sim]);
   return (
     <OnDeviceFrame frame={dev} base={base}>
       {start ? <TabletScreens on={start.on} start={start.screen} load={start.load} /> : (
-        <Shell steps={rail('device')} level={0}>
+        <Shell steps={rail('device')} level={0} stage={<StackStage lamp={{ height: 0.6 }} ember={[0, 0, 0]} />}>
           <section className="card"><p className="status work" role="status">{t('onDevice.checking')}</p></section>
         </Shell>
       )}

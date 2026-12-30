@@ -15,6 +15,9 @@ export interface DarkLook {
 }
 
 /** The device's look in millimetres; the site and Kiln draw the 3D mockup from it. */
+/** True when a frame's front finish is silvered (reflective). Keeps Kiln's stage frame-neutral. */
+export const isSilvered = (finish: FrameModel['finish']) => finish === 'mirror';
+
 export interface FrameModel {
   body: { shape: 'rect'; width: number; height: number; depth: number; radius: number };
   /** frame around the screen, mm */
@@ -23,17 +26,38 @@ export interface FrameModel {
   screen: { radius: number; width?: number; height?: number; top?: number; left?: number };
   /** the body's sides: the colour facing away from the light, and facing it */
   sides: Sides;
-  finish: 'glass' | 'mirror';
+  finish: 'glass' | 'mirror' | 'matte';
   /** the front's colour around the screen, e.g. a white bezel; black glass when left out */
   face?: string;
+  /** a picture frame around `face`: a mitred moulding on the front's edge, `face` showing inside it as the mat */
+  mat?: MatLook;
   /** `desk`: on a desk or counter, seen from a little above, e.g. in a dock */
   mount: 'wall' | 'floor' | 'lean' | 'desk';
   /** for lean and desk: how far the top tilts back, degrees */
   lean?: number;
-  /** parts outside or on the body: tubes that move with it, a dock it sits in, and front face buttons */
-  parts?: (TubePart | DockPart | ButtonPart)[];
+  /** where the camera looks from, degrees (`rx` negative: from above), when the mount's own view doesn't show the device well (geometry.ts `View`) */
+  view?: { rx: number; ry: number };
+  /** parts outside or on the body: tubes, docks, fixed pedestals, top pods, front lenses, and front face buttons */
+  parts?: (TubePart | DockPart | ButtonPart | PedestalPart | PodPart | LensPart)[];
   /** the look on a dark page; a part's own colours have their own `dark` */
   dark?: DarkLook;
+}
+
+/** A picture frame's moulding and what lies between it and the screen, mm. It must fit in the bezel. */
+export interface MatLook {
+  /** the moulding's width */
+  rim: number;
+  color: string;
+  /** a wood grain along the moulding */
+  grain?: boolean;
+  /** an open channel between the moulding and the mat (Meta Portal, where the sound comes out) */
+  groove?: { width: number; color: string; dark?: { color: string } };
+  /** a raised lip on the mat's outer edge (Apolosign) */
+  lip?: number;
+  /** the screen sits a little below the mat */
+  recess?: boolean;
+  /** the look on a dark page; `grain: false` for a finish without one */
+  dark?: { color: string; grain?: boolean };
 }
 
 /** A physical button on the front face (e.g. a wall switch rocker): mm from the body's top-left corner. */
@@ -45,9 +69,11 @@ export interface ButtonPart {
   height: number;
   radius?: number;
   color: string;
+  /** a rim round it, e.g. a tablet's home button */
+  ring?: string;
   /** optional indicator pinhole dots on the button, [x, y] mm from the button's top-left */
   dots?: [number, number][];
-  dark?: { color: string };
+  dark?: { color: string; ring?: string };
 }
 
 /** A tube, e.g. a stand's leg: mm from the body's centre (x right, y down, z towards you), leaning with the body. */
@@ -68,6 +94,70 @@ export interface DockPart {
   sides: Sides;
   /** its look on a dark page, as the model's `dark` */
   dark?: { sides: Sides };
+}
+
+/**
+ * A fixed upright column on the floor behind the body, which hangs off its front (Meta Portal+'s fabric speaker):
+ * fully round ends and a flat top. Unlike a `dock`, the body stays on it. mm.
+ */
+export interface PedestalPart {
+  kind: 'pedestal';
+  width: number;
+  depth: number;
+  /** from the floor to its flat top, foot included */
+  height: number;
+  /** from the body's lowest edge to the floor */
+  gap: number;
+  /** its middle, forward (+) or back (-) from the middle of the body's back */
+  zOffset?: number;
+  sides: Sides;
+  /** woven fabric (default), or smooth when false */
+  fabric?: boolean;
+  /** the fabric's seam, down the middle of the front */
+  seam?: boolean;
+  /** a thin base under the column, and a tab that comes out of its front */
+  foot?: { height: number; sides: Sides; tongue?: { width: number; depth: number }; dark?: { sides: Sides } };
+  dark?: { sides: Sides };
+}
+
+/** A disc on a pod's front, e.g. a lens, offset from the pod's middle, mm. */
+export interface PodCap {
+  dx?: number;
+  dy?: number;
+  radius: number;
+  color: string;
+  dark?: { color: string };
+}
+
+/**
+ * A rounded block on the body's edge, e.g. Meta Portal+'s camera and the shutter that slides over it, in mm from
+ * the body's centre (x right, y down, z towards you), leaning with it. Drawn over the front, in the order listed.
+ */
+export interface PodPart {
+  kind: 'pod';
+  x: number;
+  y: number;
+  z?: number;
+  width: number;
+  height: number;
+  depth: number;
+  radius?: number;
+  sides: Sides;
+  /** discs on its front, in the order drawn */
+  caps?: PodCap[];
+  dark?: { sides: Sides };
+}
+
+/** A camera lens or sensor in the front, `x`, `y` its middle in mm from the body's top-left corner. Round, or a pill `width` wide. */
+export interface LensPart {
+  kind: 'lens';
+  x: number;
+  y: number;
+  radius: number;
+  width?: number;
+  color?: string;
+  ring?: string;
+  dark?: { color?: string; ring?: string };
 }
 
 /** The same stages as the Glassworks status badges (planned, under development, alpha, beta, stable). */
@@ -107,6 +197,8 @@ export interface FrameDesign {
   /** Kiln's route for the frame, once it installs from Kiln */
   kiln?: string;
   model: FrameModel;
+  /** Owner-run Gather scripts. Steps reference the versioned Gather catalog. */
+  gather?: { title: string; steps: string[]; modeSwitch?: 'fastboot' | 'rockusb' }[];
   /** the recovery-mode drawing data, a path next to frame.json */
   recovery?: string;
   /** the screen's render, a `.webp` next to frame.json (tools/showcase/render.mjs); DeviceModel's `screen` */
@@ -199,9 +291,9 @@ export const ENGINE_MATURITIES = ['stable', 'beta', 'labs'] as const;
 export type EngineMaturity = (typeof ENGINE_MATURITIES)[number];
 
 /**
- * One engine a frame's app carries. `default`: the one it runs out of the box, whose Clarity grade is the frame's.
+ * One engine a frame's app carries. `default`: the engine the app starts on first use.
  * `maturity`: `labs` for an experiment, `beta` during beta, omitted for stable. `published: false` keeps its Clarity grade off
- * glassworks.dev until a release ships the engine to the frame's panels (Vitro: issue 799, release 1.1); left out, it is shown.
+ * glassworks.dev and Kiln even when the app ships the engine. Omit the flag to show the grade.
  */
 export interface FrameEngine {
   id: EngineId;
@@ -218,7 +310,7 @@ export const enginePublished = (f: Pick<FrameDesign, 'engines'>, id: EngineId) =
 
 /**
  * What's wrong with a frame's `engines`, one line per problem; empty when it's fine. Every frame lists the engines its
- * app carries, each once, exactly one of them its `default`, which is stable and published (it is the frame's grade).
+ * app carries, each once, with exactly one startup default. Web supplies the frame's Clarity grade.
  */
 export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
   const list = f.engines as unknown;
@@ -236,8 +328,10 @@ export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
     if (o.default !== undefined && o.default !== true) out.push(`${at}.default: true, or left out`);
     if (o.maturity !== undefined && !(ENGINE_MATURITIES as readonly unknown[]).includes(o.maturity)) out.push(`${at}.maturity: should be beta or labs, or left out for stable`);
     if (o.published !== undefined && typeof o.published !== 'boolean') out.push(`${at}.published: should be false, or left out`);
-    if (o.default === true && ((o.maturity !== undefined && o.maturity !== 'stable') || o.published === false)) out.push(`${at}: the default engine is the frame's grade, so it is stable and published`);
+    if (o.default === true && o.maturity === 'labs') out.push(`${at}: a Labs experiment cannot be the default`);
+    if (o.id === 'web' && ((o.maturity !== undefined && o.maturity !== 'stable') || o.published === false)) out.push(`${at}: web supplies the frame's Clarity grade, so it is stable and published`);
   });
+  if (!seen.has('web')) out.push("engines: list web for the frame's Clarity grade");
   const defaults = list.filter((e) => (e as { default?: unknown } | null)?.default === true).length;
   if (defaults !== 1) out.push(`engines: exactly one is the default, not ${defaults}`);
   return out;
@@ -357,7 +451,7 @@ export function kindProblems(f: Pick<FrameDesign, 'kind' | 'base' | 'kiln' | 'ap
 /** Every field a frame.json may have. A `Record` over FrameDesign's keys, so the compiler fails when the two differ. */
 const FIELDS: Record<keyof FrameDesign, true> = {
   id: true, kind: true, base: true, name: true, brand: true, aka: true, status: true, summary: true, tagline: true, project: true,
-  kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
+  kiln: true, model: true, gather: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
   provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, tested: true, release: true,
 };
 

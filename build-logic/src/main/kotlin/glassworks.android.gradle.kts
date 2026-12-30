@@ -2,6 +2,7 @@
 // com.android.application, and its own build file keeps only its namespace, its dependencies and what differs
 // (minSdk 23 for the libraries, the apps' testing/gecko). Its android {} block runs after this, so it wins.
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.gradle.tasks.PackageAndroidArtifact
 
 // The libraries in libs/ test on their own: no RepoFiles, no repo inputs (RepoFiles.libraries: a module in libs/).
@@ -68,6 +69,37 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
 }
 
+// Bake the checked-out Git commit SHA into application assets (`glassworks-build-commit.txt`) so Manage
+// API clients can audit Vitro against the panel's exact commit, without placing a per-commit file on
+// library/engine unit-test classpaths or weakening Gradle classpath normalization.
+pluginManager.withPlugin("com.android.application") {
+    val resolvedGitCommit = providers.gradleProperty("glassworks.gitCommit")
+        .map(::normalizeGitCommit)
+        .orElse(
+            providers.of(GitHeadValueSource::class.java) {
+                parameters.repoDir.set(rootProject.layout.projectDirectory)
+            }.map(::normalizeGitCommit).zip(
+                providers.environmentVariable("GITHUB_SHA")
+                    .orElse(providers.environmentVariable("S1_TEST_BUILD"))
+                    .orElse("")
+                    .map(::normalizeGitCommit),
+            ) { head, env -> head.ifEmpty { env } },
+        )
+    val buildCommitAsset = tasks.register<BuildCommitAsset>("buildCommitAsset") {
+        commit.set(resolvedGitCommit)
+    }
+    extensions.getByType(ApplicationAndroidComponentsExtension::class.java).onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildCommitAsset, BuildCommitAsset::output)
+    }
+}
+
+// These panes use only their test classpath, Android resources and local fixtures. Keep new modules
+// conservative until reviewed. TheUnitTestsRepoInputs checks for new uses of the shared repo readers.
+val selfContainedPanes = setOf(
+    ":pane-assist", ":pane-bluetooth-proxy", ":pane-diagnostics", ":pane-notifications",
+    ":pane-sendspin", ":pane-timers", ":pane-video",
+)
+
 if (!library) {
     tasks.withType<Test>().configureEach {
         // -Ps1MockupDir writes the *Mockups PNGs (a module without mockups then runs none, not fails), and
@@ -88,7 +120,7 @@ if (!library) {
         (project.findProperty("s1MockupFontScale") as String?)?.let { systemProperty("s1.mockupFontScale", it) }
         // :engine-vitro declares its exact external test inputs in engines/engine-vitro/build.gradle.kts so
         // unrelated docs, changelog, frame, or pane changes never bust its Gradle build cache.
-        if (project.path != ":engine-vitro") {
+        if (project.path != ":engine-vitro" && project.path !in selfContainedPanes) {
             readsRepoFiles(rootProject.projectDir)
         }
     }
@@ -103,8 +135,6 @@ if (!library) {
  */
 fun Test.readsRepoFiles(repo: File) {
     val readsDocs = project.path in setOf(":glassworks-core", ":pane-camera")
-    // ApkAbiListsTest reads the workflows, every frame's frame.json and frame-abis.sh; WakeWordsTest the host
-    // fetch script.
     // ApkAbiListsTest and TestBuildLabelTest in :glassworks-core read these three workflows; scoping them there
     // keeps unrelated workflow edits from invalidating test caches across every other module.
     if (project.path == ":glassworks-core") {
@@ -116,8 +146,6 @@ fun Test.readsRepoFiles(repo: File) {
     }
     inputs.files(fileTree(File(repo, "frames")) { include("*/design/frame.json") }, File(repo, "tools/release/frame-abis.sh"))
         .withPropertyName("frameAbis").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(File(repo, "tools/voice/fetch-models.sh")).withPropertyName("fetchModels")
-        .withPathSensitivity(PathSensitivity.NONE)
     // CaptivePortalTest: the app's portal ports are the S1 radio helper's (#197).
     if (project.path == ":glassworks-core") {
         inputs.file(File(repo, "frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")).withPropertyName("radioHelper")
@@ -131,14 +159,14 @@ fun Test.readsRepoFiles(repo: File) {
             exclude("**/build/**", "**/node_modules/**", "**/.gradle/**")
         }
     }).withPropertyName("repoModules").withPathSensitivity(PathSensitivity.RELATIVE)
-    // OldPackageGuardTest (#22): a new file under any sh/edm folder re-runs it.
-    inputs.files(fileTree(repo) {
-        include("**/sh/edm/**")
-        exclude("**/build/**", "**/node_modules/**", "**/.gradle/**", "**/.git/**", "**/.next/**", "dumps/**")
-    }).withPropertyName("oldPackage").withPathSensitivity(PathSensitivity.RELATIVE)
-    // DeviceNamesTest reads a frame app's own tests and mockups, and the shots they save (#502): a new Mirror shot,
-    // or a shot drawn from another frame, re-runs it instead of taking it UP-TO-DATE.
     if (project.path == ":glassworks-core") {
+        // OldPackageGuardTest (#22): a new file under any sh/edm folder re-runs it.
+        inputs.files(fileTree(repo) {
+            include("**/sh/edm/**")
+            exclude("**/build/**", "**/node_modules/**", "**/.gradle/**", "**/.git/**", "**/.next/**", "dumps/**")
+        }).withPropertyName("oldPackage").withPathSensitivity(PathSensitivity.RELATIVE)
+        // DeviceNamesTest reads a frame app's own tests and mockups, and the shots they save (#502): a new Mirror shot,
+        // or a shot drawn from another frame, re-runs it instead of taking it UP-TO-DATE.
         inputs.files(fileTree(File(repo, "frames")) { include("*/android/src/test/**/*.kt") })
             .withPropertyName("frameAppTests").withPathSensitivity(PathSensitivity.RELATIVE)
     }

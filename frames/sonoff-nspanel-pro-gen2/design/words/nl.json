@@ -1,6 +1,14 @@
 {
   "words": {
     "the": "het paneel",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Laat je paneel aan en aangesloten zodat Kiln de Zigbee-radio kan herstellen en het startscherm kan teruggeven aan eWeLink. Sla je deze stap over, dan herstelt Kiln alleen de opstartsoftware. Kiln verandert verder niets aan Glassworks of de radio. Bij een eerdere poging is de app misschien al verwijderd of de radio al hersteld.",
+        "back": "Glassworks is verwijderd of uitgeschakeld",
+        "stillOn": "Glassworks is nog actief"
+      }
+    },
+    "usbConnectStep": "**Sluit een USB-C-datakabel** vanaf deze computer aan op de interne poort rechtsonder (laat de achterste relaisbasis losgekoppeld) en **wacht tot het paneel is opgestart**."
   }
 }

@@ -20,7 +20,10 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -37,7 +40,7 @@ import kotlin.math.min
  * can't work one out it says so in the gauge's place, and a home that doesn't have what a gauge measures gets no card.
  */
 class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: CardConfig, private val kind: Kind) :
-    EnergyCardView(ctx, config, if (kind == Kind.CARBON) setOf(EnergyPart.FOSSIL) else emptySet()) {
+    EnergyCardView(ctx, config, if (kind == Kind.CARBON) setOf(EnergyPart.FOSSIL) else emptySet()), ExactHeight, MeasuresFromOriginY {
     internal enum class Kind(val words: String) {
         NEUTRALITY("grid_neutrality_gauge"),
         SUFFICIENCY("self_sufficiency_gauge"),
@@ -102,8 +105,29 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         EnergyTip.closeFrom(this)
     }
 
+    override var exactHeightPx = Float.NaN
+        private set
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.measureCard(widthMeasureSpec, if (nothing && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else heightMeasureSpec)
+        exactHeightPx = if (nothing) 0f else Float.NaN
+        if (nothing || dial.visibility != View.VISIBLE || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        // Snap the bottom from this row's exact top. A later section with charts needs the whole height too.
+        val width = ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()
+        val available = ((width - paddingLeft - paddingRight) / ctx.dp - 2 * 16f).coerceAtLeast(0f)
+        exactHeightPx = paddingTop + paddingBottom + (2 * 16f + 8f) * ctx.dp + gaugeLineHeightPx(available, ctx.dp) + name.measuredHeight
+        val height = ExactOrigin.snap(ExactOrigin.ofY(this), exactHeightPx.toDouble())
+        setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (dial.visibility != View.VISIBLE) return
+        // LinearLayout truncates half a pixel above a centered pair. Gecko snaps the two edges to the nearest pixel.
+        val gap = (name.layoutParams as LinearLayout.LayoutParams).topMargin
+        val first = Math.round((column.height - dial.height - gap - name.height) / 2f)
+        dial.offsetTopAndBottom(first - dial.top)
+        name.offsetTopAndBottom(first + dial.height + gap - name.top)
     }
 
     override fun show(d: EnergyData) {
@@ -144,7 +168,10 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
                 if (to == null) say(word("self_consumed_solar_could_not_calc"))
                 else percent(EnergySums.solarConsumed("to_battery" in sums.series || "from_battery" in sums.series, sums), "self_consumed_solar_energy", "not_produced_solar_energy")
             Kind.CARBON -> {
-                if (showEntityNotFound(d.co2SignalEntity!!, ctx.store[d.co2SignalEntity])) return
+                if (showEntityNotFound(d.co2SignalEntity!!, ctx.store[d.co2SignalEntity])) {
+                    exactHeightPx = Float.NaN
+                    return
+                }
                 val fossil = d.fossilEnergyConsumption?.values?.sum()
                 val all = (from ?: 0.0) + max(0.0, (solar ?: 0.0) - (to ?: 0.0))
                 // `round(…)`: two decimals before the gauge writes none.
@@ -180,7 +207,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         for (v in listOf(dial, name, info)) v.visibility = View.GONE
         message.visibility = View.VISIBLE
         message.text = words
-        lineBox(ctx, message, 14f, 1.6f, gecko = true)
+        lineBox(ctx, message, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
     }
 }
 

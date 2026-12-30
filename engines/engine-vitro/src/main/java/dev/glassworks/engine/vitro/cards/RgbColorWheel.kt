@@ -19,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.ui.DragControl
 import kotlin.math.roundToInt
 
 /**
@@ -26,7 +27,7 @@ import kotlin.math.roundToInt
  * cyan, blue and magenta), white at the center. A marker in the 400-unit SVG view box in the chosen color follows the finger; the color
  * is reported through [onPreview] during a pan and through [onRelease] for the final pick.
  */
-internal class RgbColorWheelView(context: Context) : View(context) {
+internal class RgbColorWheelView(context: Context) : View(context), DragControl {
     private val canvasSize = (400 * resources.displayMetrics.density).roundToInt()
     private val spectrum = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val transform = Matrix()

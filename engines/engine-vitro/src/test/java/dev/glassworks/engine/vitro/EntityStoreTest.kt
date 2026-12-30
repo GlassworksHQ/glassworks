@@ -163,6 +163,51 @@ class EntityStoreTest {
     }
 
     @Test
+    fun aFailedPartNeverAnswersForSiblingsOrTurnsAnUnavailableReadingIntoAbsence() {
+        val store = EntityStore()
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.putLocal(entity("sensor.here", "unavailable"))
+        val failed = setOf("sensor.refused")
+        requireNotNull(store.recordFailure(failed, owner)).invoke()
+        assertTrue(store.isFailed("sensor.refused"))
+        assertTrue(store.isSettled("sensor.refused"))
+        assertFalse(store.isAnswered("sensor.refused"))
+        assertFalse(store.anyAnswered)
+        assertFalse(store.isSettled("sensor.waiting"))
+        store.markSnapshot(setOf("sensor.here", "sensor.absent"), owner)
+        assertTrue(store.isMissing("sensor.absent"))
+        assertFalse(store.isMissing("sensor.here"))
+        assertTrue(store["sensor.here"]!!.isUnavailable)
+        assertTrue(store.isFailed("sensor.refused"))
+        store.retry(failed, owner)
+        assertFalse(store.isSettled("sensor.refused"))
+        store.markSnapshot(failed, owner)
+        assertTrue(store.isMissing("sensor.refused"))
+        assertFalse(store.isFailed("sensor.refused"))
+    }
+
+    @Test
+    fun aSupersededFailureCannotEndTheNextWaitOrEraseTheLastReading() {
+        val store = storeWithLamp()
+        val old = Any()
+        val next = Any()
+        store.resetSnapshot(old)
+        store.resetSnapshot(next)
+        assertNull(store.recordFailure(emptySet(), old))
+        assertFalse(store.settledAll)
+        assertFalse(store.isFailed("sensor.waiting"))
+        requireNotNull(store.recordFailure(emptySet(), next)).invoke()
+        assertTrue(store.settledAll)
+        assertFalse(store.answeredAll)
+        assertFalse(store.isMissing("sensor.waiting"))
+        assertEquals("on", store["light.lounge_lamp"]?.state)
+        store.clear()
+        assertFalse(store.settledAll)
+        assertFalse(store.isFailed("sensor.waiting"))
+    }
+
+    @Test
     fun aRetiredSubscriptionsSnapshotMarkNeverLands() {
         val store = storeWithLamp()
         val old = Any()
@@ -500,7 +545,78 @@ class EntityStoreTest {
         assertNull(store["switch.local"])
     }
 
+    @Test
+    fun deliveredVersionTracksOnlyHaWritesAndEqualSnapshotsWakeOnlyPendingListeners() {
+        val store = storeWithLamp()
+        val v1 = store.deliveredVersion(lamp)
+        assertTrue(v1 > 0L)
+        var cardCalls = 0
+        store.subscribe(lamp) { cardCalls++ }
+        val proposal = propose(store, 200)
+        assertEquals(v1, store.deliveredVersion(lamp))
+        assertTrue(store.revertLocal(lamp, proposal))
+        assertEquals(v1, store.deliveredVersion(lamp))
+        val beforeSnap = cardCalls
+        val equalSnap = event(
+            """{"a": {"light.lounge_lamp": {
+                 "s": "on",
+                 "a": {"friendly_name": "Lounge Lamp", "brightness": 128, "rgb_color": [255, 180, 60], "effect_list": ["none", "colorloop"]},
+                 "lc": 1700000000.5, "lu": 1700000001.25}}}""",
+        )
+        // Without a pending listener, an equal snapshot bumps the counter and wakes nobody.
+        store.applyCompressedEvent(equalSnap, emptySet())
+        val v2 = store.deliveredVersion(lamp)
+        assertTrue(v2 > v1)
+        assertEquals(beforeSnap, cardCalls)
+        // With a pending listener, only that listener hears the equal snapshot; cards still do not redraw.
+        var pendingCalls = 0
+        val unsub = store.subscribeEqualSnapshot(lamp) { pendingCalls++ }
+        store.applyCompressedEvent(equalSnap, emptySet())
+        val v3 = store.deliveredVersion(lamp)
+        assertTrue(v3 > v2)
+        assertEquals(beforeSnap, cardCalls)
+        assertEquals(1, pendingCalls)
+        unsub()
+        store.applyCompressedEvent(equalSnap, emptySet())
+        assertTrue(store.deliveredVersion(lamp) > v3)
+        assertEquals(beforeSnap, cardCalls)
+        assertEquals(1, pendingCalls)
+        // Unsubscribing drops the empty listener list, and removing/forgetting retains no version entries.
+        val eqMap = EntityStore::class.java.getDeclaredField("equalSnapshotListeners").apply { isAccessible = true }.get(store) as Map<*, *>
+        val verMap = EntityStore::class.java.getDeclaredField("deliveredVersions").apply { isAccessible = true }.get(store) as Map<*, *>
+        assertTrue("empty listener list must be removed", eqMap.isEmpty())
+        val (curState, curVer) = store.stateWithVersion(lamp)
+        assertSame(store[lamp], curState)
+        assertEquals(store.deliveredVersion(lamp), curVer)
+        store.forget(setOf("sensor.never_delivered"))
+        assertFalse("local forget must not create a version entry", "sensor.never_delivered" in verMap)
+        store.applyCompressedEvent(event("""{"r": ["light.lounge_lamp"]}"""))
+        assertEquals(0L, store.deliveredVersion(lamp))
+        assertTrue("removed entity must not retain a version entry", verMap.isEmpty())
+    }
+
     // ---- Selective dispatch ----
+
+    @Test
+    fun unsubscribingRemovesOnlyTheLastListenersList() {
+        val store = EntityStore()
+        val lists = EntityStore::class.java.getDeclaredField("listeners").apply { isAccessible = true }.get(store) as Map<*, *>
+        val first = store.subscribe("sensor.kept") {}
+        var calls = 0
+        val second = store.subscribe("sensor.kept") { calls++ }
+        first()
+        repeat(64) { store.subscribe("sensor.visited_$it") {}.invoke() }
+        store.putLocal(entity("sensor.kept", "on"))
+        assertEquals(1, calls)
+        assertEquals(1, lists.size)
+        second()
+        val again = store.subscribe("sensor.kept") { calls++ }
+        second()
+        store.putLocal(entity("sensor.kept", "off"))
+        assertEquals(2, calls)
+        again()
+        assertEquals(0, lists.size)
+    }
 
     @Test
     fun aChangeWakesOnlyTheSubscribersOfThatEntity() {

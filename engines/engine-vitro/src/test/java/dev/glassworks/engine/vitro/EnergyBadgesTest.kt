@@ -23,12 +23,14 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.buildBadgeBar
+import dev.glassworks.engine.vitro.ui.setWaiting
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -48,6 +50,9 @@ class EnergyBadgesTest {
     private val watched = ArrayList<String>()
     private var refusal: String? = null
 
+    /** Set: Home Assistant answers once these run. */
+    private var late: ArrayList<() -> Unit>? = null
+
     private fun source(type: String, rate: String) = JSONObject().put("type", type).put("stat_rate", rate)
     private var sources = JSONArray().put(source("solar", "sensor.sun")).put(source("grid", "sensor.grid")).put(source("gas", "sensor.gas"))
 
@@ -57,7 +62,10 @@ class EnergyBadgesTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject().put("time_zone", "America/Chicago") },
             watchEntity = { watched += it },
-            callWs = { msg, done ->
+            // On the hour: the energy is read again at 20 past, which a minute of waiting must not reach.
+            now = { 1_800_000_000_000L },
+            callWs = { msg, answer ->
+                val done: (Boolean, Any?, JSONObject?) -> Unit = { ok, result, error -> late?.add { answer(ok, result, error) } ?: answer(ok, result, error) }
                 asked += msg.getString("type")
                 val code = refusal
                 if (code != null) done(false, null, JSONObject().put("code", code))
@@ -84,6 +92,21 @@ class EnergyBadgesTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ') }
 
+    @Test fun energyBadgesRestoreTheThemedPillAfterLoading() {
+        home()
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + mapOf("ha-badge-size" to "52px", "ha-badge-icon-size" to "28px"))
+        val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
+        val badge = page().buildBadge(CardConfig("power-total", JSONObject()), c)!!
+        badge.measure(0, 0)
+        assertEquals(0, badge.measuredHeight)
+        assertEquals(0, badge.minimumWidth)
+        show(badge)
+        badge.measure(0, 0)
+        assertEquals(c.px(52f), badge.measuredHeight)
+        assertEquals(c.px(52f), badge.minimumWidth)
+        assertEquals("1 kW", texts(badge).last())
+    }
+
     @Test fun aBadgeSaysWhatTheHomeUsesNowAndFollowsItsSensors() {
         home()
         val power = badge("""{"type": "power-total"}""")
@@ -98,6 +121,62 @@ class EnergyBadgesTest {
         assertEquals(listOf("sensor.sun", "sensor.grid"), watched.distinct())
         assertEquals("a title of its own", listOf("Gas now", "1.2 m³/h"), texts(badge("""{"type": "gas-total", "title": "Gas now"}""")))
         assertEquals("no sensor", listOf("Water flow rate", "0"), texts(badge("""{"type": "water-total"}""")))
+    }
+
+    /** Under the screensaver, or on a hidden page: no message for a changed sensor, and the number is right as it shows again. */
+    @Test fun aBadgeThatWaitsDoesNothingAndIsRightAsItShows() {
+        home()
+        val power = badge("""{"type": "power-total"}""")
+        assertEquals(listOf("Power usage", "1 kW"), texts(power))
+        val asks = asked.size
+        setWaiting(power, true)
+        for (watts in 1..20) {
+            put("sensor.grid", "$watts", "W")
+            assertTrue("a message for $watts W", shadowOf(Looper.getMainLooper()).isIdle)
+        }
+        put("sensor.sun", "0", "kW")
+        idle(60_000)
+        assertEquals(listOf("Power usage", "1 kW"), texts(power))
+        setWaiting(power, false)
+        assertEquals("before anything else runs", listOf("Power usage", "20 W"), texts(power))
+        assertEquals("nothing is asked again", asks, asked.size)
+        put("sensor.grid", "30", "W")
+        idle()
+        assertEquals(listOf("Power usage", "30 W"), texts(power))
+    }
+
+    /** The sources come with an answer, so what follows them can be made while the badge already waits. */
+    @Test fun aBadgeWhoseSourcesArriveUnderTheScreensaverRestsToo() {
+        home()
+        val answers = ArrayList<() -> Unit>()
+        late = answers
+        val power = badge("""{"type": "power-total"}""")
+        setWaiting(power, true)
+        assertTrue(answers.isNotEmpty())
+        answers.forEach { it() }
+        idle(1_000)
+        for (watts in 1..10) {
+            put("sensor.grid", "$watts", "W")
+            assertTrue("a message for $watts W", shadowOf(Looper.getMainLooper()).isIdle)
+        }
+        setWaiting(power, false)
+        assertEquals(listOf("Power usage", "1.26 kW"), texts(power))
+    }
+
+    @Test fun thePowerBadgeAddsGridSolarAndBatteryInThatOrderBeforeRounding() {
+        sources = JSONArray().put(source("grid", "sensor.grid")).put(source("battery", "sensor.battery")).put(source("solar", "sensor.sun"))
+        put("sensor.grid", "1000.3", "W")
+        put("sensor.battery", "32.1", "W")
+        put("sensor.sun", "22.6", "W")
+        assertEquals(listOf("Power usage", "1.06 kW"), texts(badge("""{"type": "power-total"}""")))
+    }
+
+    @Test fun anExternalStatisticDoesNotDelayTheFirstNumber() {
+        sources = JSONArray().put(source("grid", "source:meter")).put(source("solar", "sensor.sun"))
+        put("sensor.sun", "1.25", "kW")
+        val power = badge("""{"type": "power-total"}""")
+        assertEquals(listOf("Power usage", "1.25 kW"), texts(power))
+        assertEquals(listOf("sensor.sun"), watched)
     }
 
     @Test fun badgesAloneReadTheSettingsAndNoStatistics() {

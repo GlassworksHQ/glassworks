@@ -1,0 +1,37 @@
+{
+ "title": "More Info of an active water heater with only a current reading and no menus (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "water_heater.tank",
+ "expect": {
+  "water_heater.tank": "gas"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "water_heater.tank": {
+    "state": "gas",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Water heater",
+     "min_temp": 35,
+     "max_temp": 70,
+     "current_temperature": 47,
+     "supported_features": 8
+    }
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "wide"
+ ]
+}

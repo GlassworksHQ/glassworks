@@ -6,6 +6,9 @@ package dev.glassworks.settings
 
 import android.app.Notification
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.NetworkInfo
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -18,6 +21,10 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.OfflineText
+import dev.glassworks.setup.SetupFlow
+import dev.glassworks.setup.SetupOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +35,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowNetworkInfo
 
 /** With a PIN set, every way into the settings menu asks for it, in the app's real activity. Made-up PINs. */
 @RunWith(RobolectricTestRunner::class)
@@ -54,8 +64,45 @@ class PinGateTest {
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
 
-    private val GeckoPinHarness.menu get() = rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
+    private val GeckoPinHarness.menuOrNull get() = rootChildren().filterIsInstance<KioskSettingsOverlay>().singleOrNull()
+    private val GeckoPinHarness.menu get() = menuOrNull!!
+    private val GeckoPinHarness.setup get() = rootChildren().filterIsInstance<SetupOverlay>().single()
     private fun GeckoPinHarness.words() = views(menu).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    private fun GeckoPinHarness.setupWords() = views(setup).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+
+    private fun goOffline() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).apply {
+            clearAllNetworks()
+            setActiveNetworkInfo(null)
+        }
+    }
+
+    private fun clickText(root: View, text: String) {
+        var v: View? = views(root).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
+        while (v != null && !v.isClickable) v = v.parent as? View
+        assertTrue("clickable view for $text", v != null)
+        v!!.performClick()
+    }
+
+    private fun GeckoPinHarness.openWifiSetupThroughPin(pin: String = "2580") {
+        cornerTaps()
+        asks("offline corner taps")
+        type(pin)
+        opened("unlocked offline settings")
+        openWifiRow()
+    }
+
+    private fun GeckoPinHarness.openWifiRow() {
+        clickText(menu, "Network")
+        advance(200)
+        assertTrue("Network shows Set up Wi-Fi: ${words()}", "Set up Wi-Fi" in words())
+        clickText(menu, "Open")
+        advance(500)
+        assertFalse("menu closed", menu.isShowing)
+        assertTrue("Wi-Fi setup opened", setup.isShowing)
+        assertEquals(SetupFlow.WIFI, setup.model?.step)
+    }
 
     private fun GeckoPinHarness.asks(how: String) {
         advance(500)
@@ -133,7 +180,7 @@ class PinGateTest {
         h.opened("the right PIN")
         h.controller.recreate()
         h.advance(500)
-        assertFalse("closed", h.menu.isShowing)
+        assertEquals("not built after recreate", null, h.menuOrNull)
         h.cornerTaps()
         h.asks("after it")
     }
@@ -230,5 +277,163 @@ class PinGateTest {
         val until = System.currentTimeMillis() + 10_000
         do { h.idle(); Thread.sleep(5) } while ("Checking…" in h.words() && System.currentTimeMillis() < until)
         h.opened("typed on a keyboard")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun mobileData(withWifi: Boolean = false) {
+        val cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
+        val mobile = ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+            ConnectivityManager.TYPE_MOBILE, 0, true, NetworkInfo.State.CONNECTED)
+        shadowOf(cm).run {
+            clearAllNetworks()
+            addNetwork(ShadowNetwork.newInstance(7), mobile)
+            setActiveNetworkInfo(mobile)
+            setNetworkCapabilities(checkNotNull(cm.activeNetwork), ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+            })
+            if (withWifi) {
+                // Local Wi-Fi has no internet. Mobile data stays the default route.
+                val wifi = ShadowNetwork.newInstance(9)
+                addNetwork(wifi, ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+                    ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED))
+                setNetworkCapabilities(wifi, ShadowNetworkCapabilities.newInstance().also {
+                    shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                })
+            }
+        }
+    }
+
+    @Test fun mobileDataDoesNotUnlockOrDismissWifiSetupButLocalWifiRelocksIt() {
+        mobileData()
+        GeckoPinHarness(prefs = {
+            it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+            it.haSeen = true
+            assertEquals(null, lock.set("2580"))
+        }).use { h ->
+            h.advance(35_000)
+            assertTrue("no setup before the PIN", h.rootChildren().none { it is SetupOverlay && it.isShowing })
+            h.openWifiSetupThroughPin()
+            h.advance(3_000)
+            assertEquals(SetupFlow.WIFI, h.setup.model?.step)
+            assertTrue(h.setup.isShowing)
+            mobileData(withWifi = true)
+            h.advance(5_000)
+            assertFalse("no Wi-Fi setup on the local network", h.setup.isShowing && h.setup.model?.step == SetupFlow.WIFI)
+            goOffline()
+            h.advance(35_000)
+            assertFalse("locked again after losing Wi-Fi", h.setup.isShowing)
+        }
+    }
+
+    private fun wifiSetupOnMobileWithoutPin(block: (GeckoPinHarness) -> Unit) {
+        mobileData()
+        GeckoPinHarness(prefs = {
+            it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+            it.haSeen = true
+            lock.clear()
+        }).use { h ->
+            h.advance(35_000)
+            assertTrue("no automatic setup over the dashboard", h.rootChildren().none { it is SetupOverlay && it.isShowing })
+            h.cornerTaps()
+            h.opened("settings")
+            h.openWifiRow()
+            h.advance(3_000)
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.WIFI, h.setup.model?.step)
+            block(h)
+        }
+    }
+
+    @Test fun withoutAPinMobileDataKeepsTheDashboardAndWifiSetupOpensOnlyOnRequest() = wifiSetupOnMobileWithoutPin { h ->
+        @Suppress("DEPRECATION")
+        h.activity.onBackPressed()
+        h.advance(35_000)
+        assertFalse("mobile data still works after closing setup", h.setup.isShowing)
+    }
+
+    @Test fun mobileDashboardWithoutPinHasACloseButton() = wifiSetupOnMobileWithoutPin { h ->
+        assertTrue("Close is visible without a PIN", "Close" in h.setupWords())
+        clickText(h.setup, "Close")
+        h.advance(35_000)
+        assertFalse("Close returns to the dashboard", h.setup.isShowing)
+    }
+
+    @Test fun mobileDashboardWithoutPinReturnsAfterIdle() = wifiSetupOnMobileWithoutPin { h ->
+        h.advance(KioskSettingsOverlay.IDLE_MS + 5_000)
+        assertFalse("idle timeout returns to the dashboard", h.setup.isShowing)
+    }
+
+    @Test fun losingMobileDataWithoutPinKeepsWifiRecoveryOpen() = wifiSetupOnMobileWithoutPin { h ->
+        goOffline()
+        h.advance(5_000)
+        assertFalse("no Close while offline", "Close" in h.setupWords())
+        h.advance(KioskSettingsOverlay.IDLE_MS + 5_000)
+        assertTrue("offline recovery stays open", h.setup.isShowing)
+        assertEquals(SetupFlow.WIFI, h.setup.model?.step)
+    }
+
+    @Test fun offlinePanelWithPinStaysNeutralAndOpensWifiSetupBehindPin() {
+        goOffline()
+        GeckoPinHarness(prefs = { p: KioskPrefs ->
+            p.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+            p.haSeen = true
+            assertEquals(null, lock.set("2580"))
+        }).use { h ->
+            h.progress.onPageStart(h.session, "http://homeassistant.local:8123/lovelace/0")
+            h.progress.onPageStop(h.session, false)
+            h.advance(60_000)
+            assertTrue("a touch frame locks Wi-Fi before setup is built", h.rootChildren().none { it is SetupOverlay })
+            assertTrue("loading screen stays neutral", h.loading.state is LoadingOverlay.State.Connecting)
+            assertEquals("${OfflineText.CONNECTING_TITLE} · ${OfflineText.CONNECTING_DETAIL}", h.loading.lineText)
+            assertFalse("no Set up Wi-Fi button", views(h.loading).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == OfflineText.SETUP_ACTION })
+
+            h.openWifiSetupThroughPin()
+            assertTrue("Close button shown: ${h.setupWords()}", "Close" in h.setupWords())
+            views(h.setup).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Close" }.performClick()
+            h.advance(500)
+            assertFalse("Close hides and re-locks Wi-Fi setup", h.setup.isShowing)
+            h.advance(60_000)
+            assertFalse("stays hidden past grace after closing", h.setup.isShowing)
+        }
+    }
+
+    @Test fun unlockedWifiSetupRelocksOnBackIdleAndScreenOff() {
+        goOffline()
+        GeckoPinHarness(prefs = { p: KioskPrefs ->
+            p.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+            p.haSeen = true
+            assertEquals(null, lock.set("2580"))
+        }).use { h ->
+            h.advance(5_000)
+            h.openWifiSetupThroughPin()
+            @Suppress("DEPRECATION")
+            h.activity.onBackPressed()
+            h.advance(500)
+            assertFalse("Back closes Wi-Fi setup", h.setup.isShowing)
+
+            h.openWifiSetupThroughPin()
+            h.advance(KioskSettingsOverlay.IDLE_MS + 5_000)
+            assertFalse("idle timeout closes Wi-Fi setup", h.setup.isShowing)
+
+            h.openWifiSetupThroughPin()
+            h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            h.idle()
+            assertFalse("screen off closes Wi-Fi setup at once", h.setup.isShowing)
+            assertEquals(View.GONE, h.setup.visibility)
+        }
+    }
+
+    @Test fun offlinePanelWithoutPinStillOpensWifiSetupAfterGrace() {
+        goOffline()
+        GeckoPinHarness(prefs = { p: KioskPrefs ->
+            p.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+            p.haSeen = true
+            lock.clear()
+        }).use { h ->
+            h.advance(35_000)
+            assertTrue("without a PIN, offline past grace opens Wi-Fi setup as before", h.setup.isShowing)
+            assertEquals(SetupFlow.WIFI, h.setup.model?.step)
+        }
     }
 }

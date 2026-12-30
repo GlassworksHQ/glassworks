@@ -24,12 +24,12 @@
     "photoAlt": "Placa del NSPanel Pro 120 V1.2 con UBOOT y GND marcados a cada lado de RST y el conector micro-USB interno resaltado.",
     "asks": {
       "fastboot": {
-        "title": "Un clic para continuar",
+        "title": "Un clic rápido para seguir",
         "body": "El panel se ha reiniciado en el instalador temporal de Kiln, con la pantalla en negro. Si Rockchip Loader no aparece, desconecta el cable micro-USB, puentea UBOOT y GND, vuelve a conectar el cable y quita el puente al cabo de 3–5 segundos."
       },
       "adb": {
-        "title": "Último clic",
-        "body": "El panel está iniciando el nuevo software. Espera a que termine sin tocar la pantalla."
+        "title": "Un último clic y ya estamos dentro",
+        "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {
         "title": "Conéctate a tu panel",
@@ -43,6 +43,10 @@
       "title": "Mantén la corriente de red desconectada",
       "body": "Deja desconectada la caja de alimentación trasera mientras la carcasa esté abierta. Alimenta el panel solo con el cable micro-USB interno desde este ordenador."
     },
+    "recoveryHelp": {
+      "title": "¿La pantalla mostró el logotipo de SONOFF o un robot de Android («No command»)?",
+      "body": "El panel no detectó el puente UBOOT–GND o no recibió una conexión de datos USB desde este ordenador. Con la caja de alimentación trasera desconectada, desenchufa el USB, prueba otro cable de datos micro-USB u otro puerto del ordenador y vuelve a puentear UBOOT y GND al enchufarlo."
+    },
     "recoverySteps": [
       "**Desconecta toda la alimentación**, incluido el USB.",
       "**Quita los cuatro tornillos** de la tapa trasera.",
@@ -53,22 +57,23 @@
       "**Quita el puente al cabo de 3–5 segundos.** La pantalla se queda en negro en RockUSB Loader."
     ],
     "drivers": {
-      "win": "Primero intenta encontrar el panel: haz clic en Conectar y busca Rockchip Loader (2207:330d). Si no aparece (o no se abre), usa Zadig una vez para asignarle el controlador WinUSB y luego desconéctalo y vuelve a conectarlo. Eso sustituye el controlador de Rockchip, así que RKDevTool dejará de ver el panel hasta que lo restaures.",
-      "linux": "Primero intenta encontrar el panel: haz clic en Conectar y busca Rockchip Loader (2207:330d). Si no aparece (o no se abre), añade una vez una regla udev para 2207:330d y luego desconéctalo y vuelve a conectarlo."
+      "win": "Si Rockchip Loader (2207:330d) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez; luego (con la caja trasera de alimentación quitada) desconecta el micro-USB y puentea UBOOT y GND al volver a conectarlo. Esto sustituye el controlador de Rockchip, así que RKDevTool dejará de ver el panel hasta que lo reviertas.",
+      "winHelp": "Cuando la pantalla permanezca apagada en modo de recuperación, abre Zadig (zadig.akeo.ie), activa Options → List All Devices, selecciona el dispositivo con USB ID 2207 330D, elige WinUSB y pulsa Install Driver (o Replace Driver). Luego, con la caja de alimentación trasera desconectada, desenchufa el micro-USB y puentea UBOOT y GND mientras vuelves a conectarlo. Eso sustituye el controlador de Rockchip, así que RKDevTool dejará de ver el panel hasta que lo restaures.",
+      "linux": "Si Rockchip Loader (2207:330d) no aparece o no se deja abrir, añade una regla udev una sola vez para 2207:330d; luego (con la caja trasera de alimentación quitada) desconecta el micro-USB y puentea UBOOT y GND al volver a conectarlo."
     },
     "undo": {
       "factory": {
         "title": "Restaurar el software original (solo en modo de recuperación)",
         "detail": "Restaura la imagen de arranque y el U-Boot originales de SONOFF directamente en el Loader. Úsalo si Android no arranca. Tus datos y ajustes no cambian.",
-        "restored": "Tu panel se está reiniciando con el software original de SONOFF. Tus datos y ajustes no han cambiado."
+        "restored": "Tu panel se está reiniciando con el software original de SONOFF. Tus datos y ajustes no han cambiado. Si el logotipo de inicio sigue en pantalla después de dos minutos, desconecta el cable micro-USB y vuelve a conectarlo."
       },
       "keep": {
         "title": "Conservar tus ajustes",
         "detail": "Devuelve la pantalla de inicio a eWeLink por ADB, elimina Glassworks y luego restaura la imagen de arranque y el U-Boot originales de SONOFF desde tu copia de seguridad.",
-        "restored": "Tu panel se está reiniciando con el software original de SONOFF y eWeLink como pantalla de inicio. Tus datos y ajustes se han conservado."
+        "restored": "Tu panel se está reiniciando con el software original de SONOFF y eWeLink como pantalla de inicio. Tus datos y ajustes se han conservado. Si el logotipo de inicio sigue en pantalla después de dos minutos, desconecta el cable micro-USB y vuelve a conectarlo."
       },
       "giveBack": {
-        "lede": "Deja el panel encendido y conectado. Kiln elimina Glassworks y devuelve la pantalla de inicio a eWeLink antes de restaurar tu copia de seguridad.",
+        "lede": "Mantén el panel encendido y conectado para que Kiln pueda restaurar la radio Zigbee y devolver a eWeLink la pantalla de inicio. Si omites este paso, Kiln solo restaura el software de arranque. Kiln no hace más cambios en Glassworks ni en la radio. Puede que en un intento anterior ya se haya eliminado la app o restaurado la radio.",
         "giving": "Quitando Glassworks",
         "back": "Glassworks se ha eliminado y eWeLink vuelve a estar activo",
         "stillOn": "eWeLink vuelve a estar activo, pero Glassworks sigue activo"
@@ -81,13 +86,14 @@
       },
       "missing": {
         "word": "Un toque por actualización",
-        "line": "Cada actualización pide un toque en el panel. Vuelve a ejecutar Kiln cuando quieras para activar las actualizaciones automáticas."
+        "line": "Cada actualización te pedirá un toque en el panel. Abre Kiln cuando quieras para activar las actualizaciones automáticas."
       },
       "unknown": {
         "word": "No confirmado",
-        "line": "Kiln no pudo volver a leer este dato. Consulta el estado en Ajustes → Dispositivo en el panel."
+        "line": "Kiln no pudo comprobarlo automáticamente — míralo en Ajustes → Dispositivo en tu panel."
       }
-    }
+    },
+    "usbConnectStep": "**Conecta un cable de datos micro-USB** desde este ordenador al conector interno en la parte inferior de la placa (mantén desconectada la caja de alimentación trasera) y **espera a que el panel arranque**."
   },
   "picker": {
     "needs": [
@@ -96,6 +102,6 @@
       "Un trocito de metal desnudo, como un clip doblado, para puentear UBOOT y GND",
       "Corriente de red desconectada: alimenta la placa abierta solo por USB"
     ],
-    "wayBack": "Kiln hace una copia de la imagen de arranque, las dos copias de U-Boot y la recovery antes de escribir nada, y Deshacer las restaura."
+    "wayBack": "Kiln guarda una copia de seguridad del software de arranque de tu panel antes de escribir nada, y Deshacer lo devuelve."
   }
 }

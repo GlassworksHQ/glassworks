@@ -1,4 +1,4 @@
-/* global browser, cloneInto, exportFunction */
+/* global browser, cloneInto, exportFunction, continueMoreInfo */
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
@@ -282,18 +282,65 @@
   // Plain GeckoView never requests this listener, even on a More Info deep link.
   if (port && window === window.top && params.has("more-info-entity-id")) {
     let watching = false;
+    let stop;
+    let visit;
+    // A late native message must not replace an edit made before the port connected.
+    let untouched = true;
+    const touched = () => { untouched = false; };
+    const inputs = params.get("more-info-entity-id").startsWith("script.") ? ["pointerdown", "keydown", "input"] : [];
+    for (const name of inputs) window.addEventListener(name, touched, { capture: true, once: true });
+    const stopWatchingInput = () => {
+      for (const name of inputs) window.removeEventListener(name, touched, true);
+    };
+    port.onDisconnect.addListener(() => { stopWatchingInput(); stop?.(); });
     portListeners.push((m) => {
-      if (watching || m?.type !== "watchMoreInfo") return;
+      if (m?.type === "cancelMoreInfo" && visit === m.visit) stop?.();
+      if (watching || visit !== undefined || m?.type !== "watchMoreInfo") return;
       watching = true;
+      visit = m.visit;
+      stopWatchingInput();
+      if (!untouched && m.continuation) delete m.continuation.scriptFields;
+      if (Number.isInteger(visit) && m.continuation?.entityId === params.get("more-info-entity-id")) {
+        stop = continueMoreInfo(m.continuation);
+      }
       window.addEventListener("dialog-closed", (event) => {
         if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
         // ha-more-info-dialog.ts fires from the dialog itself. A card can send the same detail.
         if (event.composedPath()[0]?.localName !== "ha-more-info-dialog") return;
+        stop?.();
         watching = false;
-        port?.postMessage({ type: "moreInfoClosed" });
+        // Closed, or on the way to another page? HA closes its dialog first, looks after every turn of the event loop whether its
+        // history entry is gone (500 ms at most), and then goes (navigate.ts, ensureDialogsClosed). So look as it does, and a
+        // little longer: `to` is the path it went to, null for a dialog that was only closed.
+        const from = location.pathname;
+        const until = performance.now() + 600;
+        const TURN_MS = 4; // what a browser makes of a timer in a timer
+        let quiet = 0;
+        let said = false;
+        const say = (to) => {
+          if (said) return;
+          said = true;
+          port?.postMessage({ type: "moreInfoClosed", visit, to });
+        };
+        const moved = () => { if (location.pathname !== from) say(location.pathname); };
+        window.addEventListener("location-changed", moved, true);
+        const look = () => {
+          moved();
+          if (said) return;
+          if (window.wrappedJSObject?.history?.state?.dialog && performance.now() < until) quiet = 0;
+          else if (++quiet > 3) return say(null);
+          setTimeout(look, TURN_MS);
+        };
+        setTimeout(look, TURN_MS);
       }, true);
     });
   }
+
+  // From 2027.1 Security, Lights, Climate and Maintenance (ha-home-summary-panel-base.ts) have an editor on the page itself:
+  // the header's pencil gives way to a button, "Done", for as long as it's on. Before that the slot only ever has a pencil.
+  const summaryEditing = (panel) => !!sr(panel)?.querySelector('ha-button[slot="actionItems"]');
+  /** What was changed there and isn't at Home Assistant yet: a page that goes takes it along. */
+  const summarySaving = (panel) => panel?.wrappedJSObject?._pendingSaves > 0;
 
   // Someone edited the dashboard on this page, and Vitro can draw it now: the app asks when HA's page can go. The address
   // doesn't say by itself that something is open. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
@@ -303,8 +350,8 @@
   // keeps its text once it's sent), until that view is gone or the page moves on.
   if (port && window === window.top) {
     const IDLE_CHECK_MS = 500;
-    // HA's dashboards, all the ones Vitro draws. Only the first two have a hui-root, the others a view alone.
-    const PANELS = ["lovelace", "home", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
+    // HA's dashboards, all the ones Vitro draws. Only the first three have a hui-root, the others a view alone.
+    const PANELS = ["lovelace", "home", "energy", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
     const dialogs = new Set();
     const seen = new Set();
     const typed = new Set();
@@ -361,14 +408,35 @@
       }
       return dialogs.size > 0 || !!window.wrappedJSObject.history?.state?.dialog;
     };
+    const energyBusy = (panel, root) => {
+      // The setup wizard is the only view. HA can build it before it replaces the address.
+      if (location.pathname.split("/")[2] === "setup" ||
+          panel.wrappedJSObject?._lovelace?.config?.views?.[0]?.path === "setup") return true;
+      const view = root?.querySelector("hui-view");
+      if (!view) return true;
+      // ha-date-range-picker mounts its own sheet or popover only while open, outside the dialog manager.
+      return cardsIn(view, []).some((card) => {
+        const date = card.firstElementChild;
+        if (date?.localName !== "hui-energy-date-selection-card") return false;
+        const period = sr(date)?.querySelector("hui-energy-period-selector");
+        const picker = sr(period)?.querySelector("ha-date-range-picker");
+        return sr(picker)?.querySelector("ha-bottom-sheet") || sr(picker)?.querySelector("wa-popover");
+      });
+    };
     const somethingOpen = () => {
       const ha = sr(document.querySelector("home-assistant"));
       if (!ha || dialogOpen(ha) || new URLSearchParams(location.search).has("edit")) return true;
       const panel = panelShown();
       const shown = sr(panel);
       if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
+      if (summaryEditing(panel) || summarySaving(panel)) return true;
       const root = sr(shown.querySelector("hui-root"));
+      // ha-panel-energy renders a plain alert instead of hui-root if loading preferences fails.
+      if (!root && panel.localName === "ha-panel-energy") {
+        return !shown.querySelector('ha-alert[alert-type="error"]') || typing() || unsent();
+      }
       if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      if (panel.localName === "ha-panel-energy" && energyBusy(panel, root)) return true;
       return typing() || unsent();
     };
     const answer = () => {
@@ -409,11 +477,12 @@
       const root = () => {
         const ha = document.querySelector("home-assistant");
         const main = sr(ha)?.querySelector("home-assistant-main");
-        const panel = sr(main)?.querySelector("ha-panel-lovelace") || sr(main)?.querySelector("ha-panel-home");
+        const panel = sr(main)?.querySelector("ha-panel-lovelace, ha-panel-home, ha-panel-energy");
         return sr(panel)?.querySelector("hui-root");
       };
+      let stays = () => false; // a panel's own editor ([watchEditor])
       const close = () => {
-        if (finished || dialogs.size || sr(root())?.querySelector(".edit-mode")) return;
+        if (finished || dialogs.size || stays() || sr(root())?.querySelector(".edit-mode")) return;
         finished = true;
         port?.postMessage({ type: "headerClosed" });
       };
@@ -427,6 +496,53 @@
         if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
       }, true);
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+
+      // From 2027.1 a panel's editor is on its page, and Security's opens dialogs of its own there: the page goes back only
+      // once "Done" has ended it and every change is saved. Before that Security's editor is a dialog like any other.
+      function watchEditor(panel) {
+        const FRESH_MS = 5_000;
+        let used = false;
+        let was = false; // editing, when last looked
+        let failed = false;
+        let error = null; // the last one while editing: its text, when it came, whether it was dismissed
+        const showing = (text) => [...(sr(sr(document.querySelector("home-assistant"))?.querySelector("notification-manager"))
+          ?.querySelectorAll("ha-toast") ?? [])].some((toast) => toast.wrappedJSObject?.labelText === text);
+        // The page ends its editor itself when it can't read the settings again, a moment before the button goes.
+        const editing = () => summaryEditing(panel) && panel.wrappedJSObject?._editMode !== false;
+        const update = () => {
+          if (editing()) { used = was = true; failed = false; }
+          else if (was) {
+            // "Done": an error from before it that's still on the page stays there. 2027.1's preview takes this kind of
+            // message for "close the last one" and may never show it, so without a trace of it a fresh one counts.
+            was = false;
+            if (error && (showing(error.text) || !error.closed && performance.now() - error.at < FRESH_MS)) failed = true;
+          }
+          return used;
+        };
+        stays = () => update() && (editing() || summarySaving(panel) || failed || panel.isConnected === false);
+        const ended = () => {
+          if (finished || !update() || editing()) return;
+          if (summarySaving(panel)) setTimeout(ended, 50);
+          else afterClose();
+        };
+        window.addEventListener("hass-notification", (e) => {
+          // Only what couldn't be read or saved stays until it's dismissed. After "Done", going back would hide it.
+          const detail = e.wrappedJSObject?.detail;
+          if (!update() || e.composedPath()[0]?.localName !== panel.localName || !(detail?.duration <= 0)) return;
+          if (editing()) error = { text: detail.message, at: performance.now(), closed: false };
+          else failed = true;
+        }, true);
+        window.addEventListener("toast-closed", (e) => {
+          if (error && e.composedPath()[0]?.wrappedJSObject?.labelText === error.text) error.closed = true;
+        }, true);
+        new MutationObserver(ended).observe(sr(panel), { childList: true, subtree: true });
+        update(); // it may be on already
+      }
+
+      // The page it was asked for on. Whoever goes on to another one meanwhile wants nothing pressed there.
+      const pageName = () => location.pathname.split("/")[1];
+      const askedOn = pageName();
+      const left = () => m.key === "ui.common.edit" && pageName() !== askedOn;
 
       function invoke() {
         if (m.key === "ui.notification_drawer.title") {
@@ -446,9 +562,40 @@
           menu.dispatchEvent(new CustomEvent("action", { detail }));
           return true;
         }
+        if (m.key === "ui.common.edit") {
+          // ha-panel-security.ts, and from 2027.1 the other three: a header of its own, whose one action is an
+          // administrator's pencil. It comes once the panel has read its settings, and never when it couldn't.
+          if (left() || !["security", "light", "climate", "maintenance"].includes(askedOn)) return false;
+          const panel = sr(mainElement())?.querySelector("ha-panel-" + askedOn);
+          const pencil = sr(panel)?.querySelector('ha-icon-button[slot="actionItems"]');
+          // Whoever was quicker and pressed the pencil on the page is in the editor already: never press "Done" for them.
+          if (!pencil && !summaryEditing(panel)) return false;
+          watchEditor(panel);
+          pencil?.click();
+          return true;
+        }
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;
+        if (m.key === "ui.panel.lovelace.strategy.home-other-devices.assign_area") {
+          // home-other-devices-view-strategy.ts: a device's button fires this event, which ha-panel-home.ts answers
+          // with its device dialog. It looks the device up as the event comes, so wait until the page knows it.
+          if (location.pathname !== "/home/other-devices" || typeof m.device !== "string") return false;
+          const devices = hui.wrappedJSObject?.hass?.devices;
+          if (!devices || !Object.keys(devices).includes(m.device)) return false;
+          const clone = globalThis.cloneInto;
+          const pageObject = () => typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+          const event = pageObject();
+          event.type = "assign_area";
+          event.device_id = m.device;
+          const detail = pageObject();
+          detail.action = "fire-dom-event";
+          detail.home_panel = event;
+          hui.dispatchEvent(new CustomEvent("ll-custom", { detail }));
+          // HA fires show-dialog before the dispatch returns. Without one, its panel doesn't know the device yet (from
+          // 2027.1 it has a registry of its own) and did nothing: ask again, or the page would never go back.
+          return dialogs.size > 0;
+        }
         if (m.key === "ui.sidebar.sidebar_toggle") {
           const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");
           // On wide screens HA already shows the sidebar and renders no button. Keep that
@@ -491,7 +638,7 @@
       // The page's ready message can precede hui-root's first render.
       function run() {
         if (!invoke()) {
-          if (++attempts < 100) setTimeout(run, 50);
+          if (!left() && ++attempts < 100) setTimeout(run, 50);
           else close();
           return;
         }
@@ -774,11 +921,19 @@
     return null;
   }
 
+  // Pocket can change addresses when HA loses its socket. Reuse the theme check and send
+  // only state changes from the dashboard itself, with no new timer or network request.
+  let sentConnection;
   function reportTheme() {
     const theme = { type: "haTheme" };
     try {
       const ha = document.querySelector("home-assistant");
       const hass = ha && ha.wrappedJSObject && ha.wrappedJSObject.hass;
+      if (port && cfg.watchConnection && window === window.top && typeof hass?.connected === "boolean" &&
+          hass.connected !== sentConnection) {
+        port.postMessage({ type: "dashboardConnection", connected: hass.connected });
+        sentConnection = hass.connected;
+      }
       if (hass && hass.themes && typeof hass.themes.darkMode === "boolean") theme.dark = hass.themes.darkMode;
       if (hass) {
         const css = getComputedStyle(document.documentElement);

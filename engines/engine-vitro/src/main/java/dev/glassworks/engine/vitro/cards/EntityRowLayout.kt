@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.span
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -54,7 +55,8 @@ internal class TwoLineLabels(
         addView(second)
     }
 
-    private val line: Float get() = 16f * ctx.theme.fontScale
+    private val bodyCss: Float get() = ctx.pageCssPx(PageSize.M)
+    private val lineScale: Float get() = bodyCss / PageSize.M.css
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
@@ -79,15 +81,15 @@ internal class TwoLineLabels(
             }
             v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) box else content, MeasureSpec.EXACTLY), unspecified)
         }
-        setMeasuredDimension(content, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
+        setMeasuredDimension(content, ((3f + 16f + 6.39f + 16f + 3.39f) * lineScale * ctx.dp).roundToInt())
     }
 
     /**
-     * The box's height as GeckoView stacks it, unrounded, in px: the two lines and 12.8 px, 44.8 at the default text
-     * size (67.2 device px at 1.5: the device run's `entities-secondary-info` has its rows' names exactly 79.2 px apart,
-     * the row and the 8 px gap, where a whole 67 put the seventh row's name 1.4 px high). Chromium makes it 44.78.
+     * The box's height as GeckoView stacks it, unrounded, in px: two `1.6 * --ha-font-size-m` line boxes (`44.8` CSS
+     * px at the default 14 px, `64.0` at 20 px; 67.2 device px at 1.5: the device run's `entities-secondary-info` has
+     * its rows' names exactly 79.2 px apart, the row and the 8 px gap). Chromium makes it 44.78 at 14 px.
      */
-    val exactHeight: Float get() = (line + line + 12.8f) * ctx.dp
+    val exactHeight: Float get() = 2f * 1.6f * bodyCss * ctx.dp
 
     /**
      * Puts the two lines on the baselines GeckoView draws them at, from the row's unrounded top [exactAu] (app units
@@ -114,8 +116,9 @@ internal class TwoLineLabels(
             val left = if (rtl) (r - l) - v.measuredWidth else 0
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
-        place(first, 3f + line / 2f)
-        place(second, 3f + line + 6.39f + line / 2f)
+        val scale = lineScale
+        place(first, (3f + 8f) * scale)
+        place(second, (3f + 16f + 6.39f + 8f) * scale)
     }
 }
 
@@ -128,7 +131,7 @@ internal class TwoLineLabels(
 internal class EntityRowLayout(
     context: Context,
     private val endPadPx: Int,
-    private val fontScale: Float,
+    private val bodyCssPx: Float,
     private val badgeInsetAu: Int,
 ) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
@@ -153,7 +156,7 @@ internal class EntityRowLayout(
         if ((labels.visibility == View.GONE) == hide) return
         val dp = resources.displayMetrics.density
         labels.visibility = if (hide) View.GONE else View.VISIBLE
-        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = ((if (hide) 8f else 24f) * dp).roundToInt() }
+        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = span(dp, 48f, if (hide) 56f else 72f) }
         control.layoutParams = (control.layoutParams as LayoutParams).apply {
             width = if (hide) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
             weight = if (hide) 1f else 0f
@@ -263,16 +266,24 @@ internal class EntityRowLayout(
     /** The name and its secondary line, when the row has one: the row is then as tall as they are, unrounded. */
     var labels: TwoLineLabels? = null
 
-    /**
-     * The row's height in the card's column ([FractionalColumn]): its two lines' unrounded box when they make it (a row
-     * no control makes taller), else its own whole px.
-     */
     var wrapEnd: View? = null
 
+    /** The control's current CSS height. A number can switch between a box and a slider while the card is open. */
+    var controlHeightDp: (() -> Float)? = null
+
+    /** What the row needs, independent of the rounded height the column last assigned it. */
+    private fun contentHeight(): Float {
+        val dp = resources.displayMetrics.density
+        val minimum = maxOf(40f, controlHeightDp?.invoke() ?: 0f) * dp
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, bodyCssPx)
+        return maxOf(minimum, labels?.takeIf { it.visibility != GONE }?.exactHeight ?: 0f, endH)
+    }
+
     override fun fractionalHeight(): Float {
-        val endH = EntityRowSupport.endExactHeight(wrapEnd, resources.displayMetrics.density, fontScale)
-        val exact = maxOf(labels?.exactHeight ?: 0f, endH)
-        return if (exact > 0f && kotlin.math.abs(exact - measuredHeight) < 2f) exact else measuredHeight.toFloat()
+        val snaps = (0 until childCount).firstNotNullOfOrNull { (getChildAt(it) as? SnapsInRow)?.exactRowHeight } ?: 0f
+        val exact = maxOf(contentHeight(), snaps)
+        // A taller child keeps its own height. An input's field and padding can each lose a fraction.
+        return if (measuredHeight - exact < 1f && exact - measuredHeight < 2f) exact else measuredHeight.toFloat()
     }
 
     /**
@@ -287,16 +298,21 @@ internal class EntityRowLayout(
             clipChildren = !v
         }
 
-    private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private var badgePicture: RowBadgePicture? = null
     private var pictureTop = 0
 
-    fun setPicture(ctx: VitroCardContext, url: String?, corners: Float) {
+    fun setPicture(ctx: VitroCardContext, url: String?, entityId: String) {
         if (url == null && badgePicture == null) return
         // The icon (child 0) gives way to a picture loading or shown, and comes back when there's none to draw.
-        (badgePicture ?: EntityRowSupport.RowBadgePicture(this) {
+        (badgePicture ?: RowBadgePicture(this) {
             getChildAt(0)?.visibility = if (badgePicture?.hidesIcon == true) INVISIBLE else VISIBLE
-        }.also { badgePicture = it }).bind(ctx, url, corners)
+        }.also { badgePicture = it }).bind(ctx, url, entityId)
     }
+
+    /** An entity's picture fills the 40 px badge, which starts 8 px before the icon: its size and its left edge, px. */
+    internal val pictureSize = span(resources.displayMetrics.density, 16f, 56f)
+    private val beforeIcon = span(resources.displayMetrics.density, 16f, 24f)
+    internal fun pictureLeft(icon: View): Int = if (pageRtl(this)) icon.right + beforeIcon - pictureSize else icon.left - beforeIcon
 
     override fun dispatchDraw(canvas: Canvas) {
         if (empty) return
@@ -304,12 +320,9 @@ internal class EntityRowLayout(
             badgePicture?.let { pic ->
                 val icon = getChildAt(0)
                 if (icon != null) {
-                    val dp = resources.displayMetrics.density
-                    val size = Math.round(40f * dp)
-                    val pad = (size - icon.width) / 2
                     // Until a column places the row, LinearLayout has already centered the icon.
-                    val top = if (exactAu == null) icon.top - pad else pictureTop
-                    pic.draw(canvas, icon.left - pad, top, size)
+                    val top = if (exactAu == null) icon.top - (pictureSize - icon.height) / 2 else pictureTop
+                    pic.draw(canvas, pictureLeft(icon), top, pictureSize)
                 }
             }
         }
@@ -343,7 +356,10 @@ internal class EntityRowLayout(
      */
     fun updateContent(update: () -> Unit) {
         val l = local
+        val before = contentHeight()
         if (l == null) update() else l.run(update)
+        // LocalRelayout measures at the assigned height. A shorter state can need fewer lines inside that same box.
+        if (before != contentHeight()) requestLayout()
     }
 
     override fun requestLayout() {
@@ -354,9 +370,9 @@ internal class EntityRowLayout(
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         val dp = resources.displayMetrics.density
-        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, dp, fontScale) }
+        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, dp, bodyCssPx) }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, fontScale)
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, bodyCssPx)
         if (endH > measuredHeight) setMeasuredDimension(measuredWidth, endH.roundToInt())
         if (empty) setMeasuredDimension(measuredWidth, 0)
     }
@@ -414,3 +430,10 @@ internal fun View.keepsTouchesFromRow() {
     isClickable = true
     VitroAccess.notAControl(this)
 }
+
+/**
+ * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
+ * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
+ * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
+ */
+internal class RowButtonLabel(context: Context) : GeckoCutText(context)

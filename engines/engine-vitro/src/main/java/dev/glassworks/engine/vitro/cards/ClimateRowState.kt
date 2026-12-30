@@ -12,7 +12,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -42,17 +41,20 @@ internal object ClimateRowState {
     }
 
     fun build(ctx: VitroCardContext, humidifier: Boolean): EntityRowControls.Control {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-        fun line(color: Int): TextView = textView(ctx, 14f, color, Inter.REGULAR).apply {
+        val body = ctx.pageSize(PageSize.M)
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
+        fun line(color: Int): TextView = textView(ctx, body, color, Inter.REGULAR).apply {
             // `text-align: right`, on a right-to-left page too.
             gravity = Gravity.RIGHT
             maxLines = 1
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val target = line(ctx.theme.primaryTextColor)
-        val current = line(ctx.theme.secondaryTextColor)
-        val bold = VitroFonts.typeface(ctx.context, BOLD, 14f)
+        val target = line(ctx.cardInk)
+        val current = line(ctx.secondaryInk)
+        ctx.onColors(target) { target.setTextColor(ctx.cardInk) }
+        ctx.onColors(current) { current.setTextColor(ctx.secondaryInk) }
+        val bold = PageFont.of(ctx.pageWeight(PageWeight.BOLD))
         // `.unit { direction: ltr }`.
         fun unit(text: String) = if (pageRtl(target)) "\u2066$text\u2069" else text
         return EntityRowControls.Control(EventEndBox(ctx, target, current, wraps = false), update = { s ->
@@ -73,7 +75,7 @@ internal object ClimateRowState {
                 target.text = SpannableString(text).apply {
                     val start = if (ltr) 1 else 0
                     val end = lines?.state.orEmpty().length
-                    if (end > 0) setSpan(MdTypefaceSpan(bold), start, start + end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (end > 0) setSpan(MdTypefaceSpan(ctx, bold, target.textSize / ctx.dp), start, start + end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
             val now = lines?.now
@@ -84,7 +86,4 @@ internal object ClimateRowState {
             }
         })
     }
-
-    /** `--ha-font-weight-bold`. */
-    private const val BOLD = 700
 }

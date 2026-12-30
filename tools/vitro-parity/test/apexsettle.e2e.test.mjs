@@ -2,7 +2,8 @@
 // stand-in `apexcharts-card` that holds its chart as apexcharts-card 2.2.3 does (`_apexChart`), a chart whose svg width
 // (`w.globals.svgWidth`) is what apexcharts 5 measured in its element (`el`: the element's clientWidth, less its padding,
 // for a width of '100%') when it last drew, and apexcharts' own resize path (`_windowResize`: a redraw 150 ms later, at
-// the element's width then). Needs Chromium, so it runs only with GW_VITRO_DEVICEPAGE_E2E=1 (CI's Node step skips it).
+// the element's width then). The redraw comes when the test says (`redraw`), not after a time: a slow runner once took
+// longer than 150 ms from one probe to the next (#4680). Needs Chromium, so it runs only with GW_VITRO_DEVICEPAGE_E2E=1 (CI's Node step skips it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { probeSource } from '../lib/devicepage.mjs';
@@ -20,10 +21,11 @@ const PAGE = `<style>body{margin:0}.card{box-sizing:border-box;width:498px;borde
       this.attachShadow({ mode: 'open' }).innerHTML = '<div id="graph"></div>';
       const el = this.shadowRoot.querySelector('#graph');
       const chart = {
-        el, resizes: 0,
+        el, asked: 0,
         w: { config: { chart: { width: '100%', redrawOnParentResize: true } }, globals: { svgWidth: el.clientWidth || 496, animationEnded: true } },
-        // apexcharts 5's _windowResize: a debounced redraw at the element's width then.
-        _windowResize() { clearTimeout(this.timer); this.timer = setTimeout(() => { this.resizes++; this.w.globals.svgWidth = this.el.clientWidth; }, 150); },
+        // apexcharts 5's _windowResize asks for a redraw, which comes later, at the element's width then.
+        _windowResize() { this.asked++; },
+        redraw() { this.w.globals.svgWidth = this.el.clientWidth; },
       };
       this._apexChart = chart;
     }
@@ -40,8 +42,8 @@ async function open() {
   return { browser, page };
 }
 const probe = (page, opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
-const chart = (page) => page.evaluate(() => { const c = document.querySelector('apexcharts-card')._apexChart; return { svgWidth: c.w.globals.svgWidth, resizes: c.resizes }; });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const chart = (page) => page.evaluate(() => { const c = document.querySelector('apexcharts-card')._apexChart; return { svgWidth: c.w.globals.svgWidth, asked: c.asked }; });
+const redraw = (page) => page.evaluate(() => document.querySelector('apexcharts-card')._apexChart.redraw());
 
 test('apexcharts: a chart drawn at its element\'s width is left alone', { skip }, async () => {
   const { browser, page } = await open();
@@ -49,8 +51,7 @@ test('apexcharts: a chart drawn at its element\'s width is left alone', { skip }
     const r = await probe(page, {});
     assert.equal(r.chartsPending, 0);
     assert.deepEqual(r.apexcharts.map((a) => [a.width, a.drawn, a.resized]), [[496, 496, false]]);
-    await wait(300);
-    assert.deepEqual(await chart(page), { svgWidth: 496, resizes: 0 });
+    assert.deepEqual(await chart(page), { svgWidth: 496, asked: 0 });
   } finally {
     await browser.close();
   }
@@ -69,8 +70,8 @@ test('apexcharts: a chart drawn for another width is redrawn by its own resize p
     // A probe while the redraw is on its way asks for no second one.
     r = await probe(page, {});
     assert.equal(r.chartsPending, 1);
-    await wait(300);
-    assert.deepEqual(await chart(page), { svgWidth: 496, resizes: 1 });
+    assert.deepEqual(await chart(page), { svgWidth: 300, asked: 1 });
+    await redraw(page);
     r = await probe(page, {});
     assert.equal(r.chartsPending, 0);
     assert.deepEqual(r.apexcharts.map((a) => [a.width, a.drawn, a.resized]), [[496, 496, false]]);
@@ -85,15 +86,13 @@ test('apexcharts: a capture redraws one too (the section widened after the settl
     await page.evaluate(() => { const c = document.querySelector('apexcharts-card')._apexChart; c.w.globals.svgWidth = 300; });
     let r = await probe(page, { freeze: true });
     assert.deepEqual(r.apexcharts.map((a) => [a.drawn, a.resized]), [[300, true]]);
-    await wait(300);
-    assert.deepEqual(await chart(page), { svgWidth: 496, resizes: 1 });
+    assert.deepEqual(await chart(page), { svgWidth: 300, asked: 1 });
     // A chart whose config gives it a width of its own isn't sized by its element.
     await page.evaluate(() => { const c = document.querySelector('apexcharts-card')._apexChart; c.w.config.chart.width = 300; c.w.globals.svgWidth = 300; });
     r = await probe(page, {});
     assert.equal(r.chartsPending, 0);
     assert.deepEqual(r.apexcharts.map((a) => [a.drawn, a.resized]), [[300, false]]);
-    await wait(300);
-    assert.equal((await chart(page)).resizes, 1);
+    assert.equal((await chart(page)).asked, 1);
   } finally {
     await browser.close();
   }

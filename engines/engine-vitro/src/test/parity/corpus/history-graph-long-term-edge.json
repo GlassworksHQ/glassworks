@@ -1,0 +1,46 @@
+{
+ "title": "History graph: a week of a value that changes a lot from hour to hour, with three days in the recorder: the hour before the week reaches in from its left edge (#4429)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "hours_to_show": 168,
+  "entities": [
+   "sensor.heater_power"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.heater_power": {
+    "state": "46.7",
+    "last_changed": -480,
+    "attributes": {
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "state_class": "measurement",
+     "friendly_name": "Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.heater_power",
+    "pl": "demo",
+    "en": "Heater"
+   }
+  ],
+  "history": {
+   "sensor.heater_power": {
+    "wave": {
+     "min": 0,
+     "max": 100,
+     "period": "5h",
+     "step": "30m",
+     "decimals": 1
+    },
+    "kept": "-3d"
+   }
+  }
+ }
+}

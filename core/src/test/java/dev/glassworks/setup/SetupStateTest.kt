@@ -44,7 +44,7 @@ class SetupStateTest {
 
     @Test
     fun theSetupScreenCarriedAcrossTheRestartConnectsUntilTheSignInIsKnown() {
-        val d = SetupState.decide(afterRestart.copy(showing = true, afterOwnRestart = true))
+        val d = SetupState.decide(afterRestart.copy(showing = true, addressIsNew = true))
         assertTrue(d.show)
         assertEquals(SetupFlow.SIGNIN, d.step)
         assertTrue(d.signinChecking)
@@ -54,11 +54,14 @@ class SetupStateTest {
 
     @Test
     fun theSignInCheckEndsWhenThePageAnswersOrAfterAWhile() {
-        val up = afterRestart.copy(showing = true, afterOwnRestart = true)
+        val up = afterRestart.copy(showing = true, addressIsNew = true)
         // Home Assistant's login page: a sign-in is needed, asked at once
         SetupState.decide(up.copy(onAuthPage = true)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertFalse(it.signinChecking) }
         // the dashboard with a session it has: no sign-in, and nothing else left
         SetupState.decide(up.copy(dashboardLoaded = true)).let { assertFalse(it.signinChecking); assertTrue(it.signinDone); assertEquals(SetupFlow.DONE, it.step) }
+        // on its way there it's at Home Assistant for a moment too: "Add it in Home Assistant" came up for a second (a film of #4484)
+        SetupState.decide(up.copy(dashboardLoaded = true, dashboardDrawn = false)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertTrue(it.signinChecking) }
+        SetupState.decide(up.copy(dashboardLoaded = true, dashboardDrawn = false, haSeen = false, apiKeySet = false)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertTrue(it.signinChecking) }
         // signed in already (a sign-in handed back): nothing to check
         assertFalse(SetupState.decide(up.copy(signedIn = true)).signinChecking)
         // the page never answered: after the check's time, the screen goes on as before the check
@@ -531,8 +534,67 @@ class SetupStateTest {
         val open = ImprovFacts(running = true, advertising = true, state = dev.glassworks.improv.ImprovState.AUTHORIZED, authLeftMs = 299_001)
         val mirror = fresh.copy(online = false, offlineForMs = 60_000, neverSetUp = true, input = Input.NONE, improv = open)
         val d = SetupState.decide(mirror)
-        assertEquals("Send Wi-Fi from a phone", d.improv.title)
+        assertEquals("Send your Wi-Fi from a phone", d.improv.title)
         assertTrue(d.improv.actions.isEmpty())
         assertEquals("a touchscreen keeps Stop", listOf(WifiStep.Action.STOP), SetupState.decide(mirror.copy(input = Input.TOUCH)).improv.actions)
+    }
+
+    @Test
+    fun offlineWifiSetupStaysHiddenBehindSettingsPinUntilRequested() {
+        val offline = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true)
+        assertFalse("offline past grace does not open setup while PIN-locked", SetupState.decide(offline).show)
+        // A panel that was never set up still opens setup.
+        assertTrue(SetupState.decide(offline.copy(neverSetUp = true)).show)
+        // Explicit request from Settings (after entering the PIN) opens Wi-Fi setup right away, even within the grace.
+        val opened = SetupState.decide(offline.copy(offlineForMs = 5_000, wifiSetupLocked = false, wifiSetupRequested = true))
+        assertTrue(opened.show)
+        assertEquals(SetupFlow.WIFI, opened.step)
+        // Once the known network returns, setup finishes and clears.
+        val backOnline = SetupState.decide(offline.copy(online = true, offlineForMs = 0, showing = true, wifiSetupLocked = false, wifiSetupRequested = false))
+        assertFalse(backOnline.show)
+        assertEquals(SetupFlow.DONE, backOnline.step)
+    }
+
+    @Test
+    fun aSetupScreenThatIsUpGoesAwayOfflineBehindThePin() {
+        // Reviews on #4440: Sign in was up, Wi-Fi dropped, and the screen turned into Wi-Fi setup without the PIN.
+        val up = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true, showing = true)
+        assertFalse(SetupState.decide(up).show)
+        assertFalse("also when it hid for the panel's own login page", SetupState.decide(up.copy(showing = false, hidForPanelLogin = true)).show)
+        assertTrue("without the lock it stays", SetupState.decide(up.copy(wifiSetupLocked = false)).show)
+        assertTrue("a fresh panel has nothing to lock", SetupState.decide(up.copy(neverSetUp = true)).show)
+        val back = SetupState.decide(up.copy(online = true, offlineForMs = 0, signedIn = false, signedOut = true))
+        assertTrue(back.show)
+        assertEquals("back online, the steps left are up again", SetupFlow.SIGNIN, back.step)
+    }
+
+    @Test
+    fun behindThePinOnlyAJoinUnderWayShows() {
+        val offline = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true)
+        fun installer(p: InstallerWifi.Phase) = SetupState.decide(offline.copy(installer = InstallerWifi("Garden Shed", p))).show
+        assertTrue(installer(InstallerWifi.Phase.CONNECTING))
+        assertFalse("a failed join is no way in", installer(InstallerWifi.Phase.FAILED))
+        fun improv(s: dev.glassworks.improv.ImprovState) = SetupState.decide(offline.copy(improv = ImprovFacts(running = true, state = s))).show
+        assertTrue(improv(dev.glassworks.improv.ImprovState.PROVISIONING))
+        assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZED))
+        assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED))
+    }
+
+    @Test
+    fun persistentKeystoreOutageOffersSignInAfterGracePeriodWithoutStrandingPanel() {
+        val base = deskPanel(10 * min, haSeen = true, apiKey = true, hello = true).copy(signedIn = false)
+        // Short outage: keeps waiting silently so the panel recovers once Keystore comes back.
+        val brief = SetupState.decide(base.copy(authUnavailableForMs = 30_000))
+        assertFalse("short Keystore outage does not open setup", brief.show)
+        // Persistent outage past grace: opens Sign in step so a Vitro panel is never stranded.
+        val stuck = SetupState.decide(base.copy(authUnavailableForMs = SetupRules().authUnavailableGraceMs))
+        assertTrue("persistent Keystore outage opens setup", stuck.show)
+        assertEquals(SetupFlow.SIGNIN, stuck.step)
+        assertTrue("sign-in needed" in stuck.reasons)
+        // Recovery clears the prompt.
+        assertFalse(SetupState.decide(base.copy(signedIn = true, authUnavailableForMs = 0)).show)
     }
 }

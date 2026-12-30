@@ -155,6 +155,9 @@ class PaneFixtures(private val app: Application) {
         return p
     }
 
+    /** One time for both surfaces: the minute may change between the panel's page and Manage's (#4456). */
+    private val opened = java.time.Instant.now()
+
     /** Europe/Madrid, kept by the root helper; Home Assistant's clock as the POSIX rule it sends ([haRule]). */
     fun timeZone(haRule: String = "CET-1CEST,M3.5.0,M10.5.0/3"): TimeZonePane {
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Madrid"))
@@ -163,20 +166,21 @@ class PaneFixtures(private val app: Application) {
             override fun get(name: String) = values[name].orEmpty()
             override fun set(name: String, value: String) { values[name] = value }
         }
-        val p = TimeZonePane(ctx, TimeZonePrefs(PanePrefs(app).paneFile("time-zone")), TimeZoneKeeper(S1TimeZone(props), inline = true))
+        val p = TimeZonePane(ctx, TimeZonePrefs(PanePrefs(app).paneFile("time-zone")), TimeZoneKeeper(S1TimeZone(props), inline = true), now = { opened })
         p.start()
         p.onEvent(PanelEvent.HomeAssistantTimeZone(haRule))
         return p
     }
 
-    /** Listening for Okay Nabu, with one timer running. */
-    fun voice(): AssistPane {
-        PanePrefs(app).voice.apply { wakeWord = "okay_nabu"; micMuted = false; micGain = 1.5f; wakeSound = true; overlay = true }
+    /** Listening for [first] and [second], if any, with one timer running. */
+    fun voice(first: String = "okay_nabu", second: String = "", maxWakeWords: Int = 2): AssistPane {
+        PanePrefs(app).voice.apply { micMuted = false; micGain = 1.5f; wakeSound = true; overlay = true; setWakeWords(first, second) }
         val p = AssistPane(
             ctx,
             player = object : UrlPlayer { override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}; override fun stop() {} },
             speaker = object : SpeakerMedia { override val playing = false; override val announcing = false; override fun pause() {}; override fun resume() {} },
             resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {}, createInput = { _, _, _ -> error("not started in the mock-ups") },
+            maxWakeWords = maxWakeWords,
         )
         p.onEvent(PanelEvent.TimersChanged(listOf(PanelTimer("1", "Pasta", 900, 360, true))))
         return p

@@ -18,6 +18,7 @@ export const code = {
   recipe: shellyX2i,
   appId: X2I_APP,
   offersKeyboard: false,
+  firmwareProps: ['ro.build.version.incremental', 'ro.product.version'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
@@ -27,22 +28,15 @@ export const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
-  // X2i has no external Loader button (bottom pinhole G is nRESET). On Jenna, `adb reboot bootloader` enters
-  // locked U-Boot Fastboot, whereas `adb reboot loader` (`reboot:loader`) lands straight in RockUSB Loader.
-  // Only reboot when ADB stayed responsive after re-enabling Stargate; if Stargate dropped ADB first or ADB
-  // refuses the reboot service, do not report `inRecovery: true`.
-  giveBack: async (p: PanelShell, on: (step: string, detail?: string) => void) => {
-    const r = await unprovision(p, on);
-    if (r.app === 'running' || r.adbDropped || !p.rebootToLoader) return r;
-    on('Restart into recovery mode');
-    try {
-      await p.rebootToLoader();
-    } catch {
-      on('Restart into recovery mode', 'panel refused automatic restart; enter RockUSB Loader manually');
-      return r;
-    }
-    return { ...r, inRecovery: true };
-  },
+  // glassworks_firstboot.sh disables Stargate before Glassworks is installed; only unprovision enables it again
+  launcherOffIfSkipped: design.brand,
+  rebootsToRecoveryOnRemoval: true,
+  // X2i has no external Loader button (bottom pinhole G is nRESET). Queue `svc power reboot loader` atomically
+  // in the same shell command as `pm enable cloud.shelly.stargate` so (1) it survives Stargate immediately turning
+  // USB debugging off on 2.8.6+ and (2) ShutdownThread flushes PackageManagerService's package-restrictions.xml
+  // before entering RockUSB Loader (`2207:330d`).
+  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) =>
+    unprovision(p, on, undefined, undefined, { rebootToLoader: true }),
 };
 
 export const kilnFrame: KilnFrame = {

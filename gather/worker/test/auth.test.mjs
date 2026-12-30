@@ -34,8 +34,13 @@ const options = {
     if (url.pathname.endsWith('/git/ref/heads/main')) return Response.json({ object: { sha: 'a'.repeat(40) } });
     if (url.pathname.endsWith('/contents/frames') && url.searchParams.get('ref') === 'a'.repeat(40))
       return Response.json([{ name: 'aqara-s1-plus', type: 'dir' }]);
-    if (url.hostname === 'raw.githubusercontent.com')
-      return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha' });
+    if (url.hostname === 'raw.githubusercontent.com') {
+      if (url.pathname.endsWith('/render.webp')) {
+        assert.equal(req.headers.has('Authorization'), false);
+        return new Response('screen', { headers: { 'Content-Type': 'image/webp' } });
+      }
+      return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha', render: 'render.webp' });
+    }
     throw Error('Unexpected network request');
   },
 };
@@ -437,6 +442,9 @@ test('the public health response has no room or account information and refreshe
     state = await (await get('/health')).json();
   }
   assert.deepEqual(state, { frames: 1, source: 'github', fallback: false });
+  assert.equal(await (await get('/frame-screen/' + 'a'.repeat(40) + '/aqara-s1-plus')).text(), 'screen');
+  assert.equal((await get('/frame-screen/' + 'b'.repeat(40) + '/aqara-s1-plus')).status, 404);
+  assert.equal((await get('/frame-screen/' + 'a'.repeat(40) + '/unknown')).status, 404);
 });
 
 test('signed-in refresh recovers after an anonymous 403 without passing credentials to raw content', async (t) => {
@@ -475,4 +483,134 @@ test('signed-in refresh recovers after an anonymous 403 without passing credenti
   }
   assert.equal(state.sha, 'a'.repeat(40));
   assert.ok(raw);
+});
+
+test('a publisher can add PR scripts but cannot sign in, and research-only PRs need no design', async (t) => {
+  const publisher = randomUUID();
+  const worker = new Miniflare({
+    ...options,
+    bindings: { ...options.bindings, GATHER_FRAME_TOKEN: publisher },
+    outboundService: async (req) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith('/pulls/17')) return Response.json({ number: 17, head: { sha: 'b'.repeat(40) } });
+      if (url.pathname.endsWith('/design/frame.json')) {
+        assert.equal(req.headers.has('Authorization'), false);
+        if (url.pathname.includes('/research-panel/')) return new Response(null, { status: 404 });
+        return Response.json({
+          id: 'example-panel',
+          display: { width: 1280, height: 800 },
+          gather: [{ title: 'Day 0', steps: ['port'] }],
+        });
+      }
+      return options.outboundService(req);
+    },
+  });
+  t.after(() => worker.dispose());
+  const save = (id, token, originHeader = {}) =>
+    worker.dispatchFetch(origin + '/workspace/frame', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...originHeader },
+      body: JSON.stringify({ name: 'Example Display', id, pr: 17 }),
+    });
+  assert.equal((await save('example-panel', randomUUID())).status, 403);
+  assert.equal((await save('example-panel', publisher, { Origin: 'https://example.test' })).status, 403);
+  const saved = await save('example-panel', publisher);
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).scripts, [{ title: 'Day 0', steps: ['port'] }]);
+  assert.equal((await save('research-panel', publisher)).status, 200);
+  assert.equal(
+    (await worker.dispatchFetch(origin + '/workspace', { headers: { Authorization: 'Bearer ' + publisher } })).status,
+    401,
+  );
+  const previous = mf;
+  mf = worker;
+  t.after(() => {
+    mf = previous;
+  });
+  role = 'maintain';
+  const cookie = await login();
+  const catalog = await (await get('/workspace', cookie)).json();
+  assert.equal(catalog.frames.find((f) => f.id === 'example-panel').scripts[0].title, 'Day 0');
+  assert.equal(catalog.frames.find((f) => f.id === 'research-panel').pr, 17);
+});
+
+test('the private Kiln inbox requires maintainer access independently of room and owner credentials', async t => {
+  const prior = mf;
+  mf = new Miniflare({
+    ...options,
+    r2Buckets: ['FILES'],
+    ratelimits: { ...options.ratelimits, REPORT_LIMIT: { namespace_id: '2002', simple: { limit: 5, period: 60 } } },
+  });
+  t.after(async () => { await mf.dispose(); mf = prior; });
+  role = 'maintain';
+  const cookie = await login();
+  const api = origin + '/kiln-reports';
+  const request = (path, method, headers, body) => mf.dispatchFetch(api + path, {
+    method, headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const auth = { 'X-Gather':'inbox', cookie, origin };
+  const kiln = { origin: 'https://kiln.glassworks.dev', Authorization: 'Bearer '+createHash('sha256').update(randomUUID()).digest('hex') };
+  const data = { op: 'create', facts: { frame: 'aqara-s1-plus', check: 'startup', screen: 'logo', copy:'none' } };
+  const receipt = await request('/mine','POST',kiln,data);
+  assert.equal(receipt.status,201);
+  const {id} = await receipt.json();
+  assert.equal((await request('', 'GET', { 'X-Gather':'inbox' })).status,401);
+  assert.equal((await request('/'+id, 'GET', { ...kiln, 'X-Gather':'inbox' })).status,403);
+  assert.equal((await request('/'+id, 'GET', { ...auth, cookie:'' })).status,401);
+  assert.equal((await request('/'+id+'/boot', 'GET', { ...auth, cookie:'' })).status,401);
+  assert.equal((await request('/'+id, 'POST', { ...auth, origin:'https://example.invalid' },{op:'reply',text:'Hi'})).status,403);
+  assert.equal((await request('/mine','GET',auth)).status,403);
+  assert.equal((await request('/mine','GET',{...kiln,origin:'http://127.0.0.1:5174'})).status,403);
+  const found = await request('/'+id,'GET',auth);
+  assert.equal(found.status,200);
+  assert.equal(found.headers.has('Access-Control-Allow-Origin'),false);
+  assert.match((await found.json()).body,/owner saw the startup logo/);
+  assert.equal((await request('/'+id,'POST',auth,{op:'reply',text:'Thank you.'})).status,200);
+  assert.equal((await (await request('/mine','GET',kiln)).json()).reply.text,'Thank you.');
+  await post('/auth/logout',cookie);
+  assert.equal((await request('', 'GET', auth)).status,401);
+});
+
+test('a maintainer grant is single-use, browser-approved and bound to the authorizing GitHub login', async t => {
+  const prior = mf;
+  mf = new Miniflare({ ...options, r2Buckets:['FILES'] });
+  t.after(async () => { await mf.dispose(); mf=prior; });
+  role='maintain';
+  const cookie = await login();
+  const secret = createHash('sha256').update(randomUUID()).digest('hex');
+  const headers = { 'X-Gather-Agent':secret };
+  const path = origin + '/maintainer-access';
+  const start = () => mf.dispatchFetch(path,{method:'POST',headers});
+  const asAgent = (p, h = {}) => mf.dispatchFetch(origin+p,{headers:{...headers,...h}});
+  const grant = (body, extra = {}) => mf.dispatchFetch(path,{
+    method:'POST', headers:{cookie,origin,'X-Gather':'access','Content-Type':'application/json',...extra},body:JSON.stringify(body),
+  });
+  const challenge = await start();
+  assert.equal(challenge.status,201);
+  const {id} = await challenge.json();
+  assert.ok(id !== secret);
+  const approve={op:'authorize',id};
+  assert.equal((await asAgent('/workspace')).status,401);
+  assert.equal((await grant(approve,{cookie:''})).status,401);
+  assert.equal((await grant(approve,{origin:'https://example.invalid'})).status,401);
+  assert.equal((await grant(approve)).status,200);
+  assert.equal((await grant(approve)).status,409);
+  assert.equal((await asAgent('/workspace',{'X-Gather-Agent':id})).status,401);
+  assert.equal((await asAgent('/workspace',{origin})).status,401);
+  assert.equal((await asAgent('/workspace',{cookie})).status,401);
+  assert.equal((await asAgent('/kiln-reports/mine')).status,401);
+  for (const endpoint of ['/workspace','/kiln-reports','/kiln-stats']) {
+    const response=await asAgent(endpoint);
+    assert.equal(response.status,200);
+    const content=await response.text();
+    assert.equal(content.includes(secret),false);
+    assert.equal(content.includes(cookie),false);
+  }
+  assert.equal((await grant({op:'revoke'})).status,200);
+  assert.equal((await asAgent('/workspace')).status,401);
+  assert.equal((await start()).status,201);
+  assert.equal((await grant(approve)).status,200);
+  await post('/auth/logout',cookie);
+  assert.equal((await asAgent('/workspace')).status,401);
 });

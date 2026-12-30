@@ -7,6 +7,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.ui.Mockup
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +27,7 @@ class SettingsPhoneTest {
 
     private fun open(): KioskSettingsOverlay {
         val a = Mockup.activity()
+        KioskPrefs(a).screenMode = "presence" // its idle timeout is a row then
         val o = KioskSettingsOverlay(a)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true))))
@@ -59,8 +61,8 @@ class SettingsPhoneTest {
         Mockup.idle(); lay(o)
         assertTrue(o.pageShown)
         assertTrue(shown(o, "‹  Settings"))
-        assertTrue("the page's rows", shown(o, "Turn off when idle"))
-        val page = generateSequence(Mockup.label(o, "Turn off when idle") as View) { it.parent as? View }.first { it is android.widget.ScrollView }
+        assertTrue("the page's rows", shown(o, "Idle timeout"))
+        val page = generateSequence(Mockup.label(o, "Idle timeout") as View) { it.parent as? View }.first { it is android.widget.ScrollView }
         assertTrue("the page takes the screen's width: ${page.width} of ${o.width}", page.width == o.width)
         o.back()
         Mockup.idle(); lay(o)
@@ -106,7 +108,7 @@ class SettingsPhoneTest {
         val o = open()
         o.previewSection("screen")
         Mockup.idle(); lay(o)
-        row(o, "Turn off when idle").performClick()
+        row(o, "Idle timeout").performClick()
         Mockup.idle()
         val card = generateSequence(Mockup.label(o, "Cancel") as View) { it.parent as? View }.first { (it.parent as? View)?.isClickable == true && it.isClickable }
         Mockup.layout(o, 720, 1280)
@@ -167,6 +169,80 @@ class SettingsPhoneTest {
         assertTrue(button.top > bounds.bottom)
     }
 
+    /** The list with the Manage page's status: [down], Home Assistant can't be reached; [broken], the pane that needs a look. */
+    private fun withStatus(down: Boolean, broken: String?): KioskSettingsOverlay {
+        val f = dev.glassworks.manage.ManageFixture()
+        val a = Mockup.activity()
+        val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)))
+        val panes = m.sections.filter { it.id in m.panes }.map { s ->
+            dev.glassworks.manage.paneRow(s.id, s).let { if (s.id == broken) it.copy(state = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected")) else it }
+        }
+        val o = KioskSettingsOverlay(a)
+        o.overview = KioskSettingsOverlay.Overview({
+            f.status.copy(panes = panes, sections = m.sections, tiles = f.status.tiles.map {
+                if (down && it.label == "Home Assistant") it.copy(value = "Not connected", tone = dev.glassworks.manage.Tile.Tone.PROBLEM) else it
+            })
+        }, f.actions)
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(m)
+        Mockup.idle()
+        lay(o)
+        return o
+    }
+
+    private fun said(o: View) = views(o).filterIsInstance<android.widget.TextView>().filter { it.isShown }
+
+    /** What needs a look is one tap away on the list, not behind an Overview that says the same again. */
+    @Test
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun theListGoesStraightToWhatNeedsALook() {
+        fun white(o: View) = said(o).filter { it.isClickable && it.currentTextColor == dev.glassworks.ui.Glass.BG }.map { it.text.toString() }.toList()
+        val fix = "Open settings"
+
+        val fine = withStatus(down = false, broken = null)
+        assertEquals("all fine", listOf("Done"), white(fine))
+        assertFalse(shown(fine, fix))
+
+        val nowhere = withStatus(down = true, broken = null)
+        assertEquals("a problem without a page of its own", listOf("Done"), white(nowhere))
+        assertFalse(shown(nowhere, fix))
+
+        // Home Assistant comes first and has no page here: the button is the radio's.
+        val o = withStatus(down = true, broken = "radio")
+        assertEquals("one white button", listOf(fix), white(o))
+        assertTrue("the Overview stays, quietly", shown(o, "Overview ›"))
+        said(o).single { it.text.toString() == fix }.performClick()
+        Mockup.idle(); lay(o)
+        assertTrue("its page", o.pageShown && said(o).any { it.textSize > 24f && it.text.toString().contains("radio", ignoreCase = true) })
+        assertFalse(shown(o, fix))
+        o.back()
+        Mockup.idle(); lay(o)
+        said(o).single { it.text.toString() == "Overview ›" }.performClick()
+        Mockup.idle(); lay(o)
+        assertTrue("and the Overview too", o.pageShown && said(o).any { it.text.toString() == "2 need a look" })
+    }
+
+    /** A long word for the button, as other languages have: the Overview's goes under it, and neither covers the stack. */
+    @Test
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLongLabelOnTheListLeavesTheStackFree() {
+        Mockup.interFromSources()
+        val o = withStatus(down = false, broken = "radio")
+        fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+        val stack = views(o).filterIsInstance<dev.glassworks.ui.StackView>().filter { it.isShown }.maxBy { it.width }
+        fun check(label: String) {
+            val a = at(said(o).single { it.text.toString() == label })
+            val b = at(said(o).single { it.text.toString() == "Overview ›" })
+            assertFalse("$label and Overview", android.graphics.Rect.intersects(a, b))
+            for (r in listOf(a, b)) assertFalse("$label: $r on the stack ${at(stack)}", android.graphics.Rect.intersects(r, at(stack)))
+        }
+        check("Open settings")
+        said(o).single { it.text.toString() == "Open settings" }.text = LONG_LABEL
+        Mockup.idle(); lay(o)
+        check(LONG_LABEL)
+    }
+
     @Test
     @Config(qualifiers = "w599dp-h900dp-port-mdpi")
     fun justBelow600ShowsTheList() {
@@ -187,15 +263,21 @@ class SettingsPhoneTest {
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aPanelShowsBoth() {
         val a = Mockup.activity()
+        KioskPrefs(a).screenMode = "presence" // its idle timeout is a row then
         val o = KioskSettingsOverlay(a)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true))))
         o.previewSection("screen")
         Mockup.idle(); lay(o)
         assertTrue(o.pageShown)
-        assertTrue(shown(o, "Turn off when idle"))
+        assertTrue(shown(o, "Idle timeout"))
         assertTrue("the sidebar beside it", row(o, "About").isShown)
         assertFalse(shown(o, "‹  Settings"))
+    }
+
+    private companion object {
+        /** The button's words in German, as they may come (#4470). */
+        const val LONG_LABEL = "Einstellungen öffnen"
     }
 
     private fun views(v: View): Sequence<View> = sequence {

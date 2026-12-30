@@ -21,6 +21,7 @@ import java.io.File
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
  *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
  * - what was chosen on Vitro's energy cards ([ENERGY_PREFS]);
+ * - the aspect ratios of camera streams ([CAMERA_PREFS]);
  * - the legacy History targets record ([PANEL_PREFS]).
  */
 object HaPageData {
@@ -56,8 +57,8 @@ object HaPageData {
 
     /**
      * What the open home's page storage, choices and caches are kept under (dev.glassworks.pocket.Home.space), so that two
-     * homes at one address never read each other's. "", the app's own place, on every wall panel and for Pocket's first
-     * home. [dev.glassworks.auth.HaAuth] sets it as it opens a home, before the home's page. The warm start needs none: its
+     * homes at one address never read each other's. A panel uses its Pocket home's space, or the app's own place ("")
+     * if it never had one. [dev.glassworks.auth.HaAuth] sets it before opening the page. The warm start needs none: its
      * key has the sign-in in it. [FRONTEND_CACHE] is shared, as it holds only Home Assistant's own public files.
      */
     @Volatile var space: String = ""
@@ -115,12 +116,11 @@ object HaPageData {
     fun forget(context: Context): Boolean {
         val app = context.applicationContext
         val storage = HaPageStorage.of(app).clear()
-        val island = app.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        val energy = app.getSharedPreferences(ENERGY_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        val panels = app.getSharedPreferences(PANEL_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        val prefs = listOf(ISLAND_PREFS, ENERGY_PREFS, CAMERA_PREFS, PANEL_PREFS)
+            .map { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }.all { it }
         val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE, SPACES_CACHE).map { File(app.cacheDir, it) }
             .map { !it.exists() || it.deleteRecursively() }.all { it }
         val warm = forgetWarmStart(app.cacheDir)
-        return storage && island && energy && panels && cache && warm
+        return storage && prefs && cache && warm
     }
 }

@@ -1,0 +1,8 @@
+# The Vitro dashboard skill's scripts read YAML dashboards with PyYAML, and so do their tests (test_skill_tools.py,
+# tools/test/test_audit_vitro_dashboard.py). Pinned by SHA-256:
+#   python3 -m pip install --require-hashes -r tools/vitro/requirements.txt
+# PyYAML is MIT. Host only: nothing of it is in the repo or an APK.
+pyyaml==6.0.5 \
+    --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426 \
+    --hash=sha256:aabd838ca752102019b47c6306198daae637831f1baa181ffbeb6d4f14ac612d \
+    --hash=sha256:0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4

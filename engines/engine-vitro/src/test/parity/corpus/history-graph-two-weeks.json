@@ -1,0 +1,46 @@
+{
+ "title": "History graph: two weeks with a recorder that keeps ten days, Home Assistant's default: the line of statistics starts at the graph's left edge (#4429). Hourly values, as Home Assistant thins out a longer line for the width it has when its history comes (#3784)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "hours_to_show": 336,
+  "entities": [
+   "sensor.attic_temperature"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_temperature": {
+    "state": "20.0",
+    "last_changed": -480,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Attic"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   }
+  ],
+  "history": {
+   "sensor.attic_temperature": {
+    "wave": {
+     "min": 17,
+     "max": 24,
+     "period": "24h",
+     "step": "60m",
+     "decimals": 1
+    },
+    "kept": "-10d"
+   }
+  }
+ }
+}

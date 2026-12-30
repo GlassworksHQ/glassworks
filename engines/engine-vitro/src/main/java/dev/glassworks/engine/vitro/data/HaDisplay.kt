@@ -72,7 +72,10 @@ object HaDisplay {
     }
 
     @Volatile internal var deviceRegistry: Devices = Devices.NONE
-        private set
+        private set(value) {
+            field = value
+            areaIndex = newAreaIndex()
+        }
 
     /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
     val devices: Map<String, String> get() = deviceRegistry.names
@@ -115,9 +118,26 @@ object HaDisplay {
     @Volatile var floorEntries: Map<String, Floor> = emptyMap()
         private set
 
+    /** The entity registry as it came, [all] in HA's order, and what's looked up in it by device: worked out once, when it's first asked for. */
+    internal class Entries(val all: Map<String, Entry>) {
+        private val byDevice: Map<String, List<String>> by lazy {
+            val ids = HashMap<String, MutableList<String>>()
+            for ((id, entry) in all) entry.deviceId?.let { ids.getOrPut(it) { ArrayList(4) }.add(id) }
+            ids
+        }
+
+        /** The entities of [deviceId] in the registry's order, hidden and diagnostic ones too. */
+        fun ofDevice(deviceId: String): List<String> = byDevice[deviceId].orEmpty()
+    }
+
+    @Volatile internal var entries = Entries(emptyMap())
+        private set(value) {
+            field = value
+            areaIndex = newAreaIndex()
+        }
+
     /** The registry in HA's order (an area card's sensors and camera follow it). */
-    @Volatile var registry: Map<String, Entry> = emptyMap()
-        private set
+    val registry: Map<String, Entry> get() = entries.all
     private val componentIcons = ConcurrentHashMap<String, JSONObject>()
     private val platformIcons = ConcurrentHashMap<String, JSONObject>()
     private val stateLabels = ConcurrentHashMap<String, String>()
@@ -155,7 +175,7 @@ object HaDisplay {
     /** Forgets everything (a new Home Assistant, or tests). */
     fun reset() = connectionLock.locked {
         origin = null
-        registry = emptyMap()
+        entries = Entries(emptyMap())
         deviceRegistry = Devices.NONE
         areasIn = false
         areas = emptyMap()
@@ -212,8 +232,13 @@ object HaDisplay {
                 labels = labels(e.optJSONArray("lb")),
             )
         }
-        registry = out
+        entries = Entries(out)
     }
+
+    /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
+    internal fun deviceNameOf(device: JSONObject): String? =
+        device.optString("name_by_user").takeIf { it.isNotEmpty() && !device.isNull("name_by_user") }
+            ?: device.optString("name").takeIf { it.isNotEmpty() && !device.isNull("name") }
 
     /** Reads `config/device_registry/list`'s result, keeping each device's display name. */
     fun applyDevices(result: org.json.JSONArray) {
@@ -234,8 +259,7 @@ object HaDisplay {
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
                 d.optString("parent_device_id").takeIf { it.isNotEmpty() }?.let { parents[d.optString("id")] = it }
             }
-            val name = d.optString("name_by_user").takeIf { it.isNotEmpty() && !d.isNull("name_by_user") }
-                ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
+            val name = deviceNameOf(d) ?: continue
             out[d.optString("id")] = name
         }
         deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)
@@ -290,9 +314,11 @@ object HaDisplay {
     fun areaOf(entityId: String): String? = areaOf(registry[entityId])
 
     /** HA's `getEntityAreaId` and `getDeviceAreaId` stop at the immediate parent, regardless of the name chain. */
-    internal fun areaOf(entry: Entry?): String? =
+    internal fun areaOf(entry: Entry?): String? = areaOf(entry, deviceRegistry)
+
+    private fun areaOf(entry: Entry?, devices: Devices): String? =
         entry?.areaId ?: entry?.deviceId?.let { device ->
-            deviceAreas[device] ?: deviceParents[device]?.let { deviceAreas[it] }
+            devices.areas[device] ?: devices.parents[device]?.let { devices.areas[it] }
         }
 
     /**
@@ -300,7 +326,22 @@ object HaDisplay {
      * (`generateEntityFilter` with `entity_category: "none"`).
      */
     fun areaEntityIds(areaId: String): List<String> =
-        registry.entries.filter { (_, e) -> !e.hidden && !e.categorized && areaOf(e) == areaId }.map { it.key }
+        areaIndex.value[areaId].orEmpty()
+
+    // Replace the lazy itself on either registry write. A concurrent build can only fill the old lazy.
+    @Volatile private var areaIndex = newAreaIndex()
+
+    private fun newAreaIndex() = lazy {
+        val entities = registry
+        val devices = deviceRegistry
+        val byArea = HashMap<String, MutableList<String>>()
+        for ((id, entry) in entities) {
+            if (entry.hidden || entry.categorized) continue
+            val area = areaOf(entry, devices) ?: continue
+            byArea.getOrPut(area) { ArrayList() }.add(id)
+        }
+        byArea.mapValues { Collections.unmodifiableList(it.value) }
+    }
 
     /** HA keeps context names in order and flips the separator for the current frontend language. */
     internal val contextSeparator: String
@@ -324,8 +365,11 @@ object HaDisplay {
      * HA's `computeEntityEntryNameParts` follows `next_name_part` from entity to device to parent. A device
      * still names its unnamed main entity. The area can come from the parent even when its name is omitted.
      */
-    fun nameParts(entityId: String, friendlyName: String): NameParts {
-        val entry = registry[entityId] ?: return NameParts(null, null, friendlyName)
+    fun nameParts(entityId: String, friendlyName: String): NameParts =
+        nameParts(registry[entityId], friendlyName)
+
+    internal fun nameParts(entry: Entry?, friendlyName: String): NameParts {
+        if (entry == null) return NameParts(null, null, friendlyName)
         val ownName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
         val linked = entry.nextNamePart == "device"
         val deviceId = entry.deviceId
@@ -561,7 +605,11 @@ object HaDisplay {
         }
     }
 
-    /** The domain's own word for [state] (`component.<domain>.entity_component._.state.<state>`), when loaded. */
+    private val idWord = Regex("""\bid\b""")
+    private val ipWord = Regex("""\bip\b""")
+    private val macWord = Regex("""\bmac\b""")
+    private val gpsWord = Regex("""\bgps\b""")
+
     /**
      * HA's `formatEntityAttributeName` ([attribute] `fan_speed` = "Fan speed"): the integration's name for it, the
      * device class's, the domain's, else the attribute's own words, capitalized, as `computeAttributeNameDisplay`.
@@ -574,8 +622,8 @@ object HaDisplay {
         }
         s.deviceClass?.let { dc -> stateLabels["component.$domain.entity_component.$dc.state_attributes.$attribute.name"]?.let { return it } }
         stateLabels["component.$domain.entity_component._.state_attributes.$attribute.name"]?.let { return it }
-        return attribute.replace('_', ' ').replace(Regex("""\bid\b"""), "ID").replace(Regex("""\bip\b"""), "IP")
-            .replace(Regex("""\bmac\b"""), "MAC").replace(Regex("""\bgps\b"""), "GPS")
+        return attribute.replace('_', ' ').replace(idWord, "ID").replace(ipWord, "IP")
+            .replace(macWord, "MAC").replace(gpsWord, "GPS")
             .replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
     }
 

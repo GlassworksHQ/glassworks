@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "La portée du capteur n’a pas changé : l’application a besoin de l’autorisation d’écrire les paramètres sécurisés (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "La portée du capteur n’a pas changé : Android n’a pas enregistré le paramètre. Réessaie.",
   "s1.settings_app": "Paramètres Aqara",
+  "s1.settings_app.note": "N’ouvre pas la page WLAN des paramètres Aqara. Le panneau oublierait ses autres réseaux Wi-Fi enregistrés et une erreur de saisie du mot de passe pourrait le priver de tout réseau. Utilise plutôt « Réseau » ici.",
   "s1.boot.starting": "Démarrage",
   "s1.manage.thread_link": "Partager le réseau Thread de Home Assistant (lance d’abord le partage sur le panneau)",
   "s1.manage.licence": "MIT, avec le noyau Glassworks sous MPL-2.0",

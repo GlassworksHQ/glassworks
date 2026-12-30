@@ -5,7 +5,7 @@
  "pngSha256": "6596f7a0ef0e7adcc152f8ab7232e42fc2d98a938914e37b4b79598eae9f36b9",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -223,7 +223,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "humidity",
     "original_icon": null
    }
   },

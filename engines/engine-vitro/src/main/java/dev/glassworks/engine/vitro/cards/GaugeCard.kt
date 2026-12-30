@@ -63,11 +63,15 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val dial = GaugeCanvasView(
         ctx.context,
         track = ctx.theme.backgroundColor,
-        textColor = ctx.theme.primaryTextColor,
+        textColor = ctx.primaryInk,
         needleStroke = ctx.theme.plainCardColor,
     )
     // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
-    private val nameView = graphLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
+    private val nameCss = ctx.pageCssPx(PageSize.M)
+
+    /** Its line, `--ha-line-height-expanded` (2). */
+    private val nameLine = 2f * nameCss
+    private val nameView = graphLabel(ctx, nameCss, ctx.primaryInk, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -85,8 +89,12 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // `ha-card { padding: var(--ha-space-3); justify-content: center }`.
         col.setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
         col.addView(dial, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(28f)))
+        col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(nameLine)))
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.primaryInk)
+            dial.setInk(ctx.primaryInk)
+        }
         dial.setLevels(if (needle) levels() else null, minVal, maxVal)
 
         val eid = config.entity
@@ -108,7 +116,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val border = 2 * drawnBorderPx
             warning?.let { return it.exactHeightPx }
             if (paddingTop + paddingBottom != border) return Float.NaN
-            val nameCss = if (nameView.text.isEmpty()) 0f else NAME_LINE
+            val nameCss = if (nameView.text.isEmpty()) 0f else nameLine
             val width = ExactOrigin.exactWidthOf(this)
                 ?: (measuredWidth - 1f).takeIf { it - border >= (GAUGE_MAX_WIDTH + 2 * GAUGE_PADDING) * ctx.dp } ?: return Float.NaN
             return gaugeExactHeightPx(width, border, nameCss, ctx.dp)
@@ -117,7 +125,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A fixed grid height: the gauge also fits the height the name leaves (`100cqh * 100 / 55`).
         dial.maxHeightPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(28f)
+            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(nameLine)
             (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - ctx.px(12f) * 2 - nameH).coerceAtLeast(0)
         } else {
             Int.MAX_VALUE
@@ -164,10 +172,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private fun render(s: EntityState?) {
-        nameView.text = config.name(s) ?: s?.displayName ?: config.entity
-        // `p.title` with an empty name (`name: ""`) has no line box: 0 px, and the gauge takes the room.
+        nameView.text = (config.name(s) ?: s?.displayName ?: config.entity)?.orNoLine()
+        // `p.title` with an empty name (`name: ""`, `" "`) has no line box: 0 px, and the gauge takes the room.
         (nameView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
+            val h = if (nameView.text.isEmpty()) 0 else ctx.px(nameLine)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
         }
         val attribute = raw.text("attribute")
@@ -311,10 +319,9 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 }
 
-/** `ha-gauge { max-width: 250px }`, the card's `padding: var(--ha-space-3)` and its name's line, CSS px. */
+/** `ha-gauge { max-width: 250px }` and the card's `padding: var(--ha-space-3)`, CSS px. */
 private const val GAUGE_MAX_WIDTH = 250f
 private const val GAUGE_PADDING = 12f
-private const val NAME_LINE = 28f
 
 /**
  * A gauge card's height as GeckoView lays it out, device px, [widthPx] wide with [borderPx] of border top and bottom:
@@ -324,11 +331,18 @@ private const val NAME_LINE = 28f
  */
 internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, dp: Float): Float {
     val gauge = minOf((widthPx - borderPx) / dp - 2 * GAUGE_PADDING, GAUGE_MAX_WIDTH).coerceAtLeast(0f)
+    return gaugeLineHeightPx(gauge, dp) + (2 * GAUGE_PADDING + nameCss) * dp + borderPx
+}
+
+internal fun gaugeLineHeightPx(availableCss: Float, dp: Float): Float {
+    val gauge = minOf(availableCss, GAUGE_MAX_WIDTH)
     val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
-    val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
-    val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
+    // GeckoView rounds FreeType's ascent and descent outward (ceil - 1/64, matching CssLineBoxSpan.normalLine):
+    // at 1.5x (20, 6) gives the same 9.8 px as round (19, 5), while at 1x (13, 4) gives 6.7 px instead of 6.2 (#4908).
+    val ascent = kotlin.math.ceil(ROBOTO_ASCENT * 14 * dp - 1f / 64f).toInt()
+    val descent = kotlin.math.ceil(ROBOTO_DESCENT * 14 * dp - 1f / 64f).toInt()
     val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
-    return ((svg + 2 * GAUGE_PADDING + nameCss) * dp).toFloat() + underSvg + borderPx
+    return (svg * dp).toFloat() + underSvg
 }
 
 /** Roboto's `hhea` ascender and descender, em. */
@@ -364,6 +378,18 @@ internal class GaugeCanvasView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
     }
+    fun setInk(color: Int) {
+        if (textPaint.color == color) return
+        textPaint.color = color
+        needleFill.color = color
+        invalidate()
+    }
+
+    // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
+    // out to device pixels before fitting the box to the dial.
+    private val valueSize = 16f * 60 / GeckoSnap.perPx(dp)
+    private val valueDescent = kotlin.math.ceil(ROBOTO_DESCENT * valueSize)
+    private val valueHeight = kotlin.math.ceil(ROBOTO_ASCENT * valueSize) + valueDescent
     private val oval = RectF()
 
     /**
@@ -489,28 +515,44 @@ internal class GaugeCanvasView(
         // height or, if that's less, to half its width: the box starts at `left: 50%` before its transform, so what's
         // right of the middle is all it's given, under its own `max-width: 55%`. Its bottom is at 90%.
         val h = height.toFloat()
-        textPaint.textSize = 16f * dp
         if (text.isBlank()) return
         if (text != measuredText) {
-            measured16 = textPaint.measureText(text)
+            // Preserve fractional advances before fitting a long amount to the available width.
+            textPaint.textSize = EM
+            measured16 = textPaint.measureText(text) * valueSize / EM
             measuredText = text
         }
         val w16 = measured16
         if (w16 <= 0f) return
-        val h16 = BOX_EM * 16f * dp
-        val k = minOf(0.5f * gw / w16, 0.4f * h / h16)
-        textPaint.textSize = 16f * dp * k
-        canvas.drawText(text, width / 2f, 0.9f * h - DESCENT_EM * textPaint.textSize, textPaint)
+        val byWidth = 0.5f * gw / w16
+        val k1 = minOf(byWidth, 0.4f * h / valueHeight)
+        // ha-gauge starts with `_segment_label = ""` (ha-gauge.ts:47). With `levels` set, `_getSegmentLabel()`
+        // returns `undefined` (or a segment label) when a level matches, so `updated()` runs `_rescaleSvg()` a
+        // second time while the first `viewBox` (scale k1) is already applied.
+        val rescaledTwice = levels?.lastOrNull { value >= it.level }?.let { it.label != "" } == true
+        val scale: Float
+        val descent: Float
+        if (rescaledTwice && k1 > 0f) {
+            val s1 = valueSize * k1
+            val d1 = kotlin.math.ceil(ROBOTO_DESCENT * s1)
+            val h1 = kotlin.math.ceil(ROBOTO_ASCENT * s1) + d1
+            val k2 = minOf(byWidth, k1 * (0.4f * h / h1))
+            scale = k2
+            descent = d1 * (k2 / k1)
+        } else {
+            scale = k1
+            descent = valueDescent * k1
+        }
+        textPaint.textSize = valueSize * scale
+        canvas.drawText(text, width / 2f, 0.9f * h - descent, textPaint)
     }
 
     private companion object {
+        const val EM = 2048f
         const val SWEEP_MS = 1_000L
         const val MAX_WIDTH = 250f
         /** The inline SVG's line box: ha-gauge is 143.9 px tall for a 137.5 px SVG. */
         const val LINE_GAP = 6.4f
-        /** The value text's box (SVG getBBox) at 16 px: 19.02 px tall, its baseline 4.02 px above the bottom. */
-        const val BOX_EM = 19.02f / 16f
-        const val DESCENT_EM = 4.02f / 16f
     }
 }
 

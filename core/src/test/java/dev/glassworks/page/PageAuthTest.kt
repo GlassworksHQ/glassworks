@@ -15,6 +15,7 @@ import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
+import dev.glassworks.web.finishPageWrites
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,8 +85,7 @@ class PageAuthTest {
     }
 
     @After fun tearDown() {
-        prefs.auth = null
-        HaAuth.signInStored("test over") // drops the cached token: HaAuth lives as long as the process
+        HaAuth.clearSignIn("test over") // drops the cached token: HaAuth lives as long as the process
         server.stop()
         Dashboards.clear()
         FakeAndroidKeyStore.uninstall()
@@ -97,23 +97,22 @@ class PageAuthTest {
         around.keepsPageStorage = true
         fun report(n: String, at: Long, port: Port = Port("$base/energy")) =
             messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"n":"$n"}""").put("at", at), port)
-        fun waitFor(n: String) {
-            val deadline = System.currentTimeMillis() + 10_000
-            while (HaPageStorage.of(app).items(base)?.optString("n") != n && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        fun expect(n: String) {
+            finishPageWrites()
             assertEquals(n, HaPageStorage.of(app).items(base)?.optString("n"))
         }
         report("one", 1_000)
-        waitFor("one")
+        expect("one")
         report("another page's", 2_000, Port("http://192.0.2.10:8123/energy"))
         report("a frame's", 3_000, Port("$base/energy", topLevel = false))
+        expect("one")
         report("two", 4_000)
-        waitFor("two")
+        expect("two")
         assertEquals(4_000L, HaPageStorage.of(app).changedAt(base, "n"))
     }
 
     private fun signIn() {
-        prefs.auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
-        HaAuth.signInStored("test")
+        HaAuth.storeSignIn(StoredAuth(base, "$base/glassworks/", "made-up-refresh"), "test", notify = false)
     }
 
     private fun askToken(port: Port): JSONObject {
@@ -130,6 +129,26 @@ class PageAuthTest {
         assertEquals("made-up-access", reply.getString("access_token"))
         assertTrue("GeckoBundle has no Long", reply.get("expires_in") is Int)
         assertEquals(emptyList<String>(), around.said)
+    }
+
+    @Test fun aTokenWaitingForTheMainThreadCannotOutliveThePagesSignIn() {
+        signIn()
+        val waiting = LinkedBlockingQueue<() -> Unit>()
+        val host = object : PageMessages.Host by around {
+            override fun post(block: () -> Unit) { waiting += block }
+        }
+        val port = Port("$base/lovelace/0")
+        val page = PageMessages(RuntimeEnvironment.getApplication(), prefs, auth, host)
+        page.onMessage(JSONObject().put("type", "getExternalAuth").put("id", 4), port)
+        val deliver = requireNotNull(waiting.poll(10, TimeUnit.SECONDS))
+        HaAuth.storeSignIn(StoredAuth(base, "$base/glassworks/", "made-up-second"), "next", notify = false)
+        auth.pageLoaded()
+        deliver()
+        val reply = port.next()
+        assertEquals(4, reply.getInt("id"))
+        assertFalse(reply.getBoolean("success"))
+        assertFalse(reply.has("access_token"))
+        assertTrue(askToken(port).getBoolean("success"))
     }
 
     @Test fun anotherOriginAndAFrameGetNoToken() {

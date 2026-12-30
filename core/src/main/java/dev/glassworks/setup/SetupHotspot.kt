@@ -74,6 +74,11 @@ class SetupHotspot(
      * held the radio its 15 minutes). An asked start doesn't wait.
      */
     private val switchRadioOn: () -> Boolean = { false },
+    /**
+     * Whether rule 1 may start the hotspot by itself. False while a settings PIN guards Wi-Fi setup on a touch panel:
+     * only an explicit [ask] from the Wi-Fi setup screen (reached after the PIN) starts the hotspot then.
+     */
+    private val autoStart: () -> Boolean = { true },
 ) {
     /** What the setup screen shows. */
     sealed interface View {
@@ -150,14 +155,15 @@ class SetupHotspot(
             // rule that was counting or on: one Close it (or setup's end) left Idle stays closed (#418 verifier, A-N1).
             wasBlocked = false
             error = null
-            if (policy.state != SetupHotspotPolicy.State.Idle) policy.configured(clock())
+            if (policy.state != SetupHotspotPolicy.State.Idle) policy.configured(clock(), autoStart())
         }
-        var d = policy.update(connected(), clock())
+        val auto = autoStart()
+        var d = policy.update(connected(), clock(), auto)
         val rule = policy.state
         if (d.on && run == null && rule is SetupHotspotPolicy.State.On && !rule.asked && switchRadioOn()) {
             log("setup hotspot: Wi-Fi was off, so it switched it on; the saved network gets its minutes first")
             policy.radioSwitchedOn(clock())
-            d = policy.update(connected(), clock())
+            d = policy.update(connected(), clock(), auto)
         }
         apply(d)
     }
@@ -168,7 +174,7 @@ class SetupHotspot(
         error = null
         // As in refresh: while ours runs the parked client isn't Wi-Fi off, so don't read it then.
         if (run == null) blocked()?.let { error = it; onChange(); return false }
-        if (!policy.ask(connected(), clock())) return false
+        if (!policy.ask(connected(), clock(), autoStart())) return false
         refresh()
         return true
     }
@@ -193,7 +199,7 @@ class SetupHotspot(
 
     /** Wi-Fi details arrived: the hotspot is off when this returns, so the panel can join. */
     fun configured() {
-        policy.configured(clock())
+        policy.configured(clock(), autoStart())
         refresh()
     }
 
@@ -246,7 +252,7 @@ class SetupHotspot(
                         log("setup hotspot stopped by Android")
                         run = null
                         isOn = false
-                        policy.androidStopped(clock())
+                        policy.androidStopped(clock(), autoStart())
                         refresh()
                     }
                 }

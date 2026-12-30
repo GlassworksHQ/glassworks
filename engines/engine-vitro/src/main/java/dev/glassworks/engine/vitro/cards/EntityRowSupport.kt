@@ -4,14 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Shader
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,10 +16,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -99,7 +95,7 @@ internal object EntityRowSupport {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
-        EntityRowConfig.SLIDER_ROW -> RowMode.PLAIN_STATE
+        EntityRowConfig.SLIDER_ROW, EntityRowConfig.MULTI_ROW -> RowMode.PLAIN_STATE
         else -> when (rowCfg.entity.substringBefore('.')) {
             in STATIC_TOGGLE_DOMAINS -> RowMode.STATIC_TOGGLE
             in DYNAMIC_TOGGLE_DOMAINS -> RowMode.DYNAMIC_TOGGLE
@@ -278,7 +274,7 @@ internal object EntityRowSupport {
             RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.FAN, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
             RowMode.ATTRIBUTE -> attributeRowDisplay(rowCfg, s, nowMs, haConfig)
             RowMode.PLAIN_STATE, RowMode.STATIC_TOGGLE, RowMode.EVENT -> {
-                val isSensorTs = s.domain == "sensor" && s.deviceClass in setOf("timestamp", "uptime")
+                val isSensorTs = s.domain == "sensor" && (s.deviceClass == "timestamp" || s.deviceClass == "uptime")
                 val isDomainTs = s.domain in HaStateActive.TIMESTAMP_STATE_DOMAINS
                 if ((isSensorTs || isDomainTs) && !s.isUnavailable) {
                     val fmt = rowCfg.timeFormat ?: if (s.deviceClass == "uptime") "total" else "relative"
@@ -308,17 +304,19 @@ internal object EntityRowSupport {
      * `hui-generic-entity-row`'s CSS flex-shrink width for a wrapping end box: 40 px badge + 24 px `.info` padding +
      * `30%` flex-basis + [full] end width; shrinks proportionally down to [widest] even when [full] > [content].
      */
-    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int {
-        var width = minOf(full, content)
-        if (widest < full) {
-            val basis = 0.3f * content
-            val over = 40f * dp + 24f * dp + basis + full - content
-            if (over > 0f) {
-                val shrunk = full - over * full / (basis + full)
-                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceIn(0, minOf(full, content))
-            }
-        }
-        return width
+    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int =
+        shrinkEndWidth(content, dp, full) { widest }
+
+    /** The minimum only constrains shrinkage. Use the measured full width before shaping individual words. */
+    inline fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: () -> Int): Int {
+        val width = minOf(full, content)
+        val basis = 0.3f * content
+        val over = 40f * dp + 24f * dp + basis + full - content
+        if (over <= 0f) return width
+        val minimum = widest()
+        if (minimum >= full) return width
+        val shrunk = full - over * full / (basis + full)
+        return ceil(max(shrunk, minimum.toFloat()).toDouble()).toInt().coerceIn(0, width)
     }
 
     /** Whether an end [full] px wide has to shrink in a row of [content] px, or would but for the px it's rounded up ([shrinkEndWidth]). */
@@ -350,7 +348,7 @@ internal object EntityRowSupport {
     }
 
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
-    fun applyEndWrap(endView: View, content: Int, dp: Float, fontScale: Float = 1f) {
+    fun applyEndWrap(endView: View, content: Int, dp: Float, bodyCssPx: Float = PageSize.M.css) {
         if (endView.visibility == View.GONE || content <= 0) return
         when (endView) {
             is TextView -> {
@@ -359,9 +357,9 @@ internal object EntityRowSupport {
                 val target = if (tight(content, dp, full) && !pageRtl(endView)) RowTextWidth.wrapWidth(shrunk, widest, content, dp, listOf(endView)) else shrunk
                 val wraps = widest < full && target < full
                 endView.capTo(if (wraps) target else Int.MAX_VALUE, lines = if (wraps) Int.MAX_VALUE else 1)
-                // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
+                // Lines of 1.6 × --ha-font-size-m (22.4 px at 14 px) whatever font draws them: a Chinese one would grow its own (#4086).
                 if (wraps) endView.wrapsAsCss()
-                val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
+                val add = if (wraps) (1.6f * bodyCssPx * dp - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 if (endView.lineSpacingExtra != add) endView.setLineSpacing(add, 1f)
                 (endView as? GeckoUnderlineText)?.let { AttributeLink.wrap(it, if (wraps) target else 0) }
             }
@@ -379,23 +377,24 @@ internal object EntityRowSupport {
     }
 
     /** Exact CSS line-box height for a wrapping end view (`EventEndBox` or wrapped `TextView`), or 0f if single-line. */
-    fun endExactHeight(endView: View?, dp: Float, fontScale: Float): Float {
+    fun endExactHeight(endView: View?, dp: Float, bodyCssPx: Float): Float {
         if (endView == null || endView.visibility == View.GONE) return 0f
         return when (endView) {
             is EventEndBox -> endView.exactHeight()
             is TextView -> {
                 val lines = if (endView.maxLines == 1) 1 else (endView.layout?.lineCount ?: 1)
-                if (lines > 1) lines * 22.4f * dp * fontScale else 0f
+                if (lines > 1) lines * 1.6f * bodyCssPx * dp else 0f
             }
             else -> 0f
         }
     }
 
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
+        val body = ctx.pageSize(PageSize.M)
         val tv = if (link) {
-            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR) }
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, body, ctx.cardInk, Inter.REGULAR) }
         } else if (alignStart) {
-            textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
+            textView(ctx, body, ctx.cardInk, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
             // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
@@ -406,9 +405,9 @@ internal object EntityRowSupport {
                     gravity = if (pageRtl(this)) Gravity.LEFT else Gravity.END
                 }
             }.apply {
-                val scaled = ctx.scaledSp(14f)
-                textSize = scaled
-                setTextColor(ctx.theme.primaryTextColor)
+                val scaled = ctx.scaledSp(body)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
+                setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
             }
@@ -516,7 +515,8 @@ internal object EntityRowSupport {
         val inputRow = isInputRowDomain(rowCfg.entity)
         val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
         val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
-        val valView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1 }
+        val valView = textView(ctx, ctx.pageSize(PageSize.M), ctx.cardInk, Inter.REGULAR).apply { maxLines = 1 }
+        ctx.onColors(valView) { valView.setTextColor(ctx.cardInk) }
         val spacePx = valView.paint.measureText(" ").roundToInt()
         val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
         val ticker: (EntityState, Long) -> String? = { st, nowMs ->
@@ -542,139 +542,40 @@ internal object EntityRowSupport {
     // ---- state-badge entity_picture ----
 
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
-    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? {
-        if (rowCfg.icon != null || s == null) return null
-        val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
-        // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
-        return if (s.domain == "camera") "$url&width=80&height=80" else url
-    }
-
-    private val BRAND_URL = Regex("(https?://[^/]+)?/api/brands/.*|https://brands\\.home-assistant\\.io/.*")
-    private val BRAND_IMAGE = Regex("/(?=(icon|logo)(@2x)?\\.png($|[?#]))")
-
-    /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
-    fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
-
-    /**
-     * A `state-badge` picture's corners, CSS px (`getClass`): none for an `update`, 8% of its 40 px for a `media_player`
-     * (`has-media-image`), `--ha-picture-border-radius`'s 12 for the rest (`has-image`).
-     */
-    fun badgeCorners(entityId: String): Float = when (entityId.substringBefore('.')) {
-        "update" -> 0f
-        "media_player" -> 3.2f
-        else -> 12f
-    }
-
-    /** Draws a 40×40 cover-scaled `state-badge` image, its corners rounded ([badgeCorners]), on its owner's Canvas. */
-    class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
-        /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
-        val hidesIcon: Boolean get() = bitmap != null
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        var url: String? = null
-            private set
-        private var corners = 0f
-        private var bitmap: Bitmap? = null
-        /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
-        private var loading: String? = null
-        private var lastCtx: VitroCardContext? = null
-        private var shaderSize = -1
-
-        init {
-            // A load waiting for a hidden row to show never reports back once the row goes off screen: asked again on its return.
-            owner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewDetachedFromWindow(v: View) { loading = null }
-                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, corners) }
-            })
-        }
-
-        /** [picture] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
-        fun bind(ctx: VitroCardContext, picture: String?, corners: Float) {
-            val newUrl = if (ctx.theme.dark) picture?.let(::darkBrandUrl) else picture
-            this.corners = corners
-            lastCtx = ctx
-            if (newUrl != url) {
-                url = newUrl
-                bitmap = null
-                paint.shader = null
-                shaderSize = -1
-                owner.invalidate()
-                onChanged()
-            }
-            val u = url ?: return
-            if (bitmap != null || loading == u || PictureFallback.skip(u)) return
-            loading = u
-            val gen = PictureFallback.started()
-            ctx.loadImage(u, owner = owner) { bmp ->
-                if (loading == u) loading = null
-                PictureFallback.ended(u, gen, bmp)
-                if (url != u || bmp == null) return@loadImage
-                bitmap = bmp
-                paint.shader = null
-                shaderSize = -1
-                owner.invalidate()
-                onChanged()
-            }
-        }
-
-        /** Draws the picture at ([left], [top]) of side [size]. True when it did (hiding the icon). */
-        fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
-            if (url == null) return false
-            val b = bitmap ?: return false
-            if (b.width <= 0 || b.height <= 0 || size <= 0) return false
-            if (paint.shader == null || shaderSize != size) {
-                val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())
-                // From its top left: state-badge's `background-size: cover` names no position.
-                shader.setLocalMatrix(Matrix().apply { setScale(scale, scale) })
-                paint.shader = shader
-                shaderSize = size
-            }
-            canvas.save()
-            canvas.translate(left.toFloat(), top.toFloat())
-            val r = corners * owner.resources.displayMetrics.density
-            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, paint)
-            canvas.restore()
-            return true
-        }
-    }
+    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) StateBadgeImage.badgePictureUrl(s) else null
 
     // ---- hui-section-row ----
 
     /**
      * `hui-section-row.ts` + `hui-entities-card.ts`:
      * - `.divider`: 1 px full-width bar (`margin-inline: -16px` cancels `#states`'s 16 px padding), `margin-top: 8px`,
-     *   color `--entities-divider-color` else `--divider-color`. Hidden when `#states:first-child > div:first-child`.
+     *   color `--entities-divider-color` else `--divider-color`. Hidden on the first row without a header since HA 2026.11.
      * - `.label`: 14 px medium text (`--section-header-text-color` else `--primary-text-color`), wraps naturally,
      *   `margin-inline-start: 8px` inside `#states`'s 16 px (= 24 px from column start), `margin-top: 16px` (0 when
-     *   first without header), `margin-bottom: 8px`.
+     *   the divider is hidden), `margin-bottom: 8px`.
      */
     fun buildSectionRow(ctx: VitroCardContext, label: String?, isFirstWithoutHeader: Boolean): View {
-        val dividerColor = ThemeResolver.parseColor(
-            ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: ctx.theme.dividerColor
-        val labelColor = ThemeResolver.parseColor(
-            ctx.theme.vars["section-header-text-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: ctx.theme.primaryTextColor
+        val labelColor = ctx.componentInk("section-header-text-color") ?: ctx.primaryInk
 
-        return SectionRowView(ctx, label, isFirstWithoutHeader, dividerColor, labelColor)
+        val hideDivider = isFirstWithoutHeader && HaRelease.has(HaChange.HIDE_FIRST_SECTION_DIVIDER, ctx.haConfig())
+        return SectionRowView(ctx, label, hideDivider, labelColor)
     }
 
     private class SectionRowView(
         private val ctx: VitroCardContext,
         label: String?,
-        private val firstWithoutHeader: Boolean,
-        dividerColor: Int,
+        private val hideDivider: Boolean,
         labelColor: Int,
     ) : LinearLayout(ctx.context), FractionalHeight {
-        private val divider = View(ctx.context).apply {
-            setBackgroundColor(dividerColor)
-            visibility = if (firstWithoutHeader) GONE else VISIBLE
+        private val divider = ctx.rowDivider().apply {
+            visibility = if (hideDivider) GONE else VISIBLE
         }
+        private val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
-            textView(ctx, 14f, labelColor, Inter.MEDIUM).apply {
+            textView(ctx, ctx.pageSize(PageSize.M), labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
-                // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
-                val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+                ctx.onColors(this) { setTextColor(ctx.componentInk("section-header-text-color") ?: ctx.primaryInk) }
+                // HA's .label inherits ha-card's 1.6 line-height (22.4 px at 14 px) and does NOT nowrap/ellipsize.
                 val natural = paint.getFontMetricsInt(null)
                 if (linePx > natural) setLineSpacing(linePx - natural, 1f)
             }
@@ -690,7 +591,7 @@ internal object EntityRowSupport {
                     // hui-section-row.ts:43: margin-inline-start: 8px inside #states's 16px (= 24dp start, 16dp end).
                     marginStart = ctx.px(24f)
                     marginEnd = ctx.px(16f)
-                    topMargin = if (firstWithoutHeader) 0 else ctx.px(16f)
+                    topMargin = if (hideDivider) 0 else ctx.px(16f)
                     bottomMargin = ctx.px(8f)
                 })
             }
@@ -699,8 +600,8 @@ internal object EntityRowSupport {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val tv = labelView ?: return
-            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 22.4 px.
-            val cssH = (tv.lineCount.coerceAtLeast(1) * 22.4f * ctx.dp * ctx.theme.fontScale).roundToInt()
+            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 1.6 * M.
+            val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
             if (tv.measuredHeight != cssH) {
                 tv.measure(
                     MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
@@ -715,9 +616,9 @@ internal object EntityRowSupport {
             var h = 0f
             if (divider.visibility != GONE) h += 8f * ctx.dp + ctx.dp
             labelView?.let { tv ->
-                val top = if (firstWithoutHeader) 0f else 16f * ctx.dp
+                val top = if (hideDivider) 0f else 16f * ctx.dp
                 val lines = tv.lineCount.coerceAtLeast(1)
-                h += top + lines * 22.4f * ctx.dp * ctx.theme.fontScale + 8f * ctx.dp
+                h += top + lines * linePx + 8f * ctx.dp
             }
             return h
         }
@@ -727,7 +628,7 @@ internal object EntityRowSupport {
             if (tv.layout == null) return
             val dp = ctx.dp
             val rowAu = GeckoSnap.au(exactTop, dp)
-            val before = (if (divider.visibility != GONE) 9f else 0f) + (if (firstWithoutHeader) 0f else 16f)
+            val before = (if (divider.visibility != GONE) 9f else 0f) + (if (hideDivider) 0f else 16f)
             val lineAu = GeckoSnap.lineAu(tv.paint, dp)
             val baseline = GeckoSnap.snap(rowAu + GeckoSnap.au(before * dp, dp) + GeckoSnap.baselineInLine(tv.paint, lineAu, dp), dp) - top
             tv.baselineAt(baseline)
@@ -741,14 +642,17 @@ internal object EntityRowSupport {
      * over `.what` (formatted `event_type` attribute in secondary color, omitted when unavailable/unknown).
      */
     fun buildEventControl(ctx: VitroCardContext, rowCfg: EntityRowConfig): EntityRowControls.Control {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-        fun eventText(color: Int) = textView(ctx, 14f, color, Inter.REGULAR).apply {
+        val body = ctx.pageSize(PageSize.M)
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
+        fun eventText(color: Int) = textView(ctx, body, color, Inter.REGULAR).apply {
             gravity = Gravity.END
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val whenView = eventText(ctx.theme.primaryTextColor)
-        val whatView = eventText(ctx.theme.secondaryTextColor)
+        val whenView = eventText(ctx.cardInk)
+        val whatView = eventText(ctx.secondaryInk)
+        ctx.onColors(whenView) { whenView.setTextColor(ctx.cardInk) }
+        ctx.onColors(whatView) { whatView.setTextColor(ctx.secondaryInk) }
         val box = EventEndBox(ctx, whenView, whatView)
         val relativeWhen: (EntityState, Long) -> String? = { st, nowMs ->
             if (st.isUnavailable) null

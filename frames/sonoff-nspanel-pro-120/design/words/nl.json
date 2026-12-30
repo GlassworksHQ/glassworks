@@ -20,12 +20,12 @@
     "photoAlt": "Bord van de NSPanel Pro 120 V1.2, met UBOOT en GND omcirkeld aan weerszijden van RST en de interne micro-USB-aansluiting omlijnd.",
     "asks": {
       "fastboot": {
-        "title": "Eén klik om door te gaan",
+        "title": "Eén korte klik om door te gaan",
         "body": "Het paneel is opnieuw opgestart in de tijdelijke installer van Kiln, met een zwart scherm. Staat Rockchip Loader er niet tussen, haal dan de micro-USB-kabel los, overbrug UBOOT en GND, sluit de kabel weer aan en haal de brug na 3–5 seconden weg."
       },
       "adb": {
-        "title": "Nog één klik",
-        "body": "Het paneel start zijn nieuwe software. Blijf even van het scherm af tot het klaar is met opstarten."
+        "title": "Nog één laatste klik",
+        "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {
         "title": "Verbind met je paneel",
@@ -39,6 +39,10 @@
       "title": "Houd de netstroom losgekoppeld",
       "body": "Laat de voedingsbox aan de achterkant losgekoppeld zolang de behuizing open is. Voed het paneel alleen via de interne micro-USB-kabel vanaf deze computer."
     },
+    "recoveryHelp": {
+      "title": "Zag je het SONOFF-logo of een Android-robot (“No command”)?",
+      "body": "Het paneel miste de UBOOT–GND-brug of zag geen USB-gegevensverbinding met deze computer. Koppel met de achterste voedingsbox losgekoppeld USB los, probeer een andere micro-USB-datakabel of computerpoort en overbrug UBOOT en GND terwijl je hem weer aansluit."
+    },
     "recoverySteps": [
       "**Koppel alle stroom los**, ook USB.",
       "**Verwijder de vier schroeven** van de achterkap.",
@@ -49,22 +53,23 @@
       "**Haal de brug na 3–5 seconden weg.** In RockUSB Loader blijft het scherm zwart."
     ],
     "drivers": {
-      "win": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), geef het dan eenmalig met Zadig het WinUSB-stuurprogramma en koppel het los en weer aan. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
-      "linux": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), voeg dan eenmalig een udev-regel toe voor 2207:330d en koppel het los en weer aan."
+      "win": "Als Rockchip Loader (2207:330d) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal dan (met de achterste voedingsmodule los) de micro-USB-kabel los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dit vervangt het Rockchip-stuurprogramma, waardoor RKDevTool het paneel pas weer ziet als je het terugzet.",
+      "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 330D, kies je WinUSB en klik je op Install Driver (of Replace Driver). Koppel daarna (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
+      "linux": "Als Rockchip Loader (2207:330d) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 2207:330d, haal dan (met de achterste voedingsmodule los) de micro-USB-kabel los en overbrug UBOOT en GND terwijl je hem weer aansluit."
     },
     "undo": {
       "factory": {
         "title": "Originele software terugzetten (alleen herstelmodus)",
         "detail": "Zet de originele boot-image en U-Boot van SONOFF direct in de Loader terug. Gebruik dit als Android niet start. Je gegevens en instellingen blijven zoals ze zijn.",
-        "restored": "Je paneel start opnieuw op met de originele software van SONOFF. Je gegevens en instellingen zijn gebleven zoals ze waren."
+        "restored": "Je paneel start opnieuw op met de originele software van SONOFF. Je gegevens en instellingen zijn gebleven zoals ze waren. Blijft het opstartlogo langer dan twee minuten staan? Haal dan de micro-USB-kabel los en sluit hem weer aan."
       },
       "keep": {
         "title": "Mijn instellingen bewaren",
         "detail": "Geeft eWeLink via ADB het startscherm terug, verwijdert Glassworks en zet dan de originele boot-image en U-Boot van SONOFF terug uit je back-up.",
-        "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard."
+        "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard. Blijft het opstartlogo langer dan twee minuten staan? Haal dan de micro-USB-kabel los en sluit hem weer aan."
       },
       "giveBack": {
-        "lede": "Laat het paneel aanstaan en aangesloten. Kiln verwijdert Glassworks en geeft eWeLink het startscherm terug voordat je back-up wordt teruggezet.",
+        "lede": "Laat je paneel aan en aangesloten zodat Kiln de Zigbee-radio kan herstellen en het startscherm kan teruggeven aan eWeLink. Sla je deze stap over, dan herstelt Kiln alleen de opstartsoftware. Kiln verandert verder niets aan Glassworks of de radio. Bij een eerdere poging is de app misschien al verwijderd of de radio al hersteld.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en eWeLink is weer actief",
         "stillOn": "eWeLink is weer actief, maar Glassworks is nog actief"
@@ -77,13 +82,14 @@
       },
       "missing": {
         "word": "Elke keer tikken",
-        "line": "Elke update vraagt om een tik op het paneel. Start Kiln wanneer je wilt opnieuw om automatische updates aan te zetten."
+        "line": "Elke update vraagt om een tik op je paneel. Start Kiln op elk moment opnieuw om automatische updates aan te zetten."
       },
       "unknown": {
         "word": "Niet bevestigd",
-        "line": "Kiln kon dit niet teruglezen. Kijk op het paneel bij Instellingen → Apparaat voor de status."
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
       }
-    }
+    },
+    "usbConnectStep": "**Sluit een micro-USB-datakabel** vanaf deze computer aan op de interne aansluiting onderaan de printplaat (laat de achterste voedingsdoos losgekoppeld) en **wacht tot het paneel is opgestart**."
   },
   "picker": {
     "needs": [
@@ -92,6 +98,6 @@
       "Een klein stukje blank metaal, zoals een opengebogen paperclip, om UBOOT en GND te overbruggen",
       "Netstroom losgekoppeld: voed het open bord alleen via USB"
     ],
-    "wayBack": "Kiln maakt een back-up van de boot-image, beide U-Boot-kopieën en recovery voordat er iets wordt geschreven, en Ongedaan maken zet ze terug."
+    "wayBack": "Kiln maakt een back-up van de opstartsoftware van je paneel voordat er iets wordt geschreven, en Ongedaan maken zet die weer terug."
   }
 }

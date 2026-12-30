@@ -146,6 +146,98 @@ class AbsoluteQueryLinkTest {
         idle()
     }
 
+    @Test fun backFromBrowseMediaReturnsToTheDashboardViewThatOpenedIt() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, living)
+        val path = "/media-browser/media_player.lounge"
+        tapNavigate(page, path)
+        awaitMain("media browser") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertEquals(base + path, fp.loads.last())
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange(base + path)
+        connectHelper(fpHost, base + path).says("ready")
+        assertFallback(page, fp)
+        assertTrue(page.canGoBack)
+        page.goBack()
+        awaitMain("back to the original dashboard") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+    }
+
+    /** A link in Home Assistant's own dialog, on a panel with its sidebar: the page stays, as any page of its does (#4302). */
+    @Test fun aLinkInHomeAssistantsDialogStaysOpenWithItsSidebarAndTheUsualWaysLeadBack() {
+        val device = "$base/config/devices/device/a"
+        for (way in listOf("Back", "the idle return")) {
+            host.portMessages.clear()
+            val fb = RecordingEngine()
+            val page = readyPage(fb, start)
+            vitroView(page).header.hideSidebar = false
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+            awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+            val fp = fb.fallbackPage()
+            val fpHost = fb.fallbackOpen().host
+            val dialog = "$living?more-info-entity-id=person.alex&more-info-view=info"
+            fpHost.onLocationChange(dialog)
+            connectHelper(fpHost, dialog)
+            fpHost.onLocationChange(living)
+            fpHost.onLocationChange(dialog)
+            idle()
+            fpHost.onLocationChange(living)
+            fpHost.onLocationChange(device)
+            after(3_000)
+            assertFallback(page, fp)
+            assertEquals(way, device, host.locations.last())
+            if (way == "Back") page.goBack() else page.loadHome(start)
+            idle()
+            assertNative(page, fp)
+            // Back: the dashboard under the dialog. The idle return: the one it's told to.
+            assertEquals(way, if (way == "Back") living else start, host.locations.last())
+        }
+    }
+
+    @Test fun aLinkInHomeAssistantsDialogBringsTheDashboardBackWithoutItsSidebar() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+        awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
+        idle()
+        // Without the page's own address in between: the order that let people out.
+        fpHost.onLocationChange("$base/config/devices/device/a")
+        awaitMain("the dashboard") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+        assertFalse("the host never hears of that page", host.locations.any { it != null && "/config" in it })
+    }
+
+    /** The panel's owner has a panel at a path like a dashboard's, and someone may go elsewhere just as the dashboard comes back (#4302). */
+    @Test fun aPanelIsAWayOutTooAndANewNavigationGoesFirst() {
+        server.otherPanels = mapOf("office-tools" to "iframe")
+        for (elsewhere in listOf(false, true)) {
+            val fb = RecordingEngine()
+            val page = readyPage(fb, start)
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+            awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+            val fp = fb.fallbackPage()
+            val fpHost = fb.fallbackOpen().host
+            fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
+            idle()
+            fpHost.onLocationChange("$base/office-tools")
+            if (!elsewhere) {
+                awaitMain("the dashboard") { vitroView(page).visibility == View.VISIBLE }
+                assertNative(page, fp)
+                continue
+            }
+            page.load("$base/todo")
+            after(3_000)
+            assertFallback(page, fp)
+            assertEquals("$base/todo", fp.loads.last())
+        }
+    }
+
     @Test fun moreInfoQueryLinkOpensNativeSheetWhenSupportedAndKeepsCleanHistory() {
         val fb = RecordingEngine()
         val page = readyPage(fb, start)
@@ -376,7 +468,7 @@ class AbsoluteQueryLinkTest {
         assertEquals(start, host.locations.last())
         assertFalse("no edit URL or duplicate start left in Back history", page.canGoBack)
 
-        // Finding 2c: edit `living`, go to `/energy` in HA, then to Vitro `other`, Back -> `start` (never `living?edit=1`).
+        // Finding 2c: edit `living`, go to `/todo` in HA, then to Vitro `other`, Back -> `start` (never `living?edit=1`).
         tapNavigate(page, "/wall-test/living?edit=1")
         settleHandoff()
         assertFallback(page, fp)
@@ -385,7 +477,7 @@ class AbsoluteQueryLinkTest {
         fpHost.onLocationChange(living)
         fpHost.onLocationChange("$living?edit=1")
         doc4.says("ready")
-        fpHost.onLocationChange("$base/energy")
+        fpHost.onLocationChange("$base/todo")
         settleHandoff()
         assertFallback(page, fp)
         fpHost.onLocationChange(other)
@@ -902,7 +994,7 @@ class AbsoluteQueryLinkTest {
         docB.says("ready")
         assertFallback(pageB, fpB)
 
-        fpBHost.onLocationChange("$base/energy")
+        fpBHost.onLocationChange("$base/todo")
         idle()
         assertFallback(pageB, fpB)
         fpBHost.onLocationChange("$living?edit=1")
@@ -925,7 +1017,7 @@ class AbsoluteQueryLinkTest {
         val docB2 = connectHelper(fpBHost, "$living?edit=1")
         fpBHost.onLocationChange("$living?edit=1")
         docB2.says("ready")
-        fpBHost.onLocationChange("$base/energy")
+        fpBHost.onLocationChange("$base/todo")
         idle()
         fpBHost.onLocationChange(other)
         awaitMain("1B bare view after energy hands back") { vitroView(pageB).visibility == View.VISIBLE }
@@ -941,7 +1033,7 @@ class AbsoluteQueryLinkTest {
         val fpNh = fbNh.fallbackPage()
         val fpNhHost = fbNh.fallbackOpen().host
         fpNhHost.onLocationChange("$living?edit=1")
-        fpNhHost.onLocationChange("$base/energy")
+        fpNhHost.onLocationChange("$base/todo")
         after(11_000)
         assertFallback(pageNh, fpNh)
         fpNhHost.onLocationChange("$living?edit=1")
@@ -1027,6 +1119,12 @@ class AbsoluteQueryLinkTest {
             edits.doneOn()
             val loads = edits.fp.loads.size
             edits.tap(action)
+            if (action in dev.glassworks.engine.vitro.ui.HeaderActions.adminOnly) {
+                assertEquals("$action, queued, cannot open on a Lovelace dashboard", loads, edits.fp.loads.size)
+                edits.answer()
+                assertNative(edits.page, edits.fp)
+                continue
+            }
             assertEquals("$action opens HA's page", loads + 1, edits.fp.loads.size)
             assertEquals("$action", living, edits.fp.loads.last())
             val doc = connectHelper(edits.fpHost, living)
@@ -1134,7 +1232,7 @@ class AbsoluteQueryLinkTest {
         val docP2 = connectHelper(fpPHost, living)
         docP2.says("ready")
         fpPHost.onLocationChange("$living?edit=1")
-        fpPHost.onLocationChange("$base/energy")
+        fpPHost.onLocationChange("$base/todo")
         idle()
         fpPHost.onLocationChange("$living?edit=1")
         fpPHost.onLocationChange(living)

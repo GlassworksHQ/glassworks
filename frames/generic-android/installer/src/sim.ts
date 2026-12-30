@@ -37,7 +37,8 @@ export const kilnSim: UsbSim = {
       ? { manufacturer: 'Teclast', model: 'P20HD', release: '13', sdk: 33, ip: '192.0.2.11', picksAfter: 3 }
       : { ip: '192.0.2.10', picksAfter: 3 };
     if (name === 'vendor') Object.assign(o, { refuseSetHome: true, refuseGrant: ['android.permission.WRITE_SECURE_SETTINGS'], picksAfter: undefined });
-    if (name === 'undo-done') o.installed = 600;
+    if (name === 'undo-done' || name === 'undo-done-mixed') o.installed = 600;
+    if (name === 'undo-done-play' || name === 'undo-done-mixed') o.play = true;
     // issue 422's Done block: Android 9 (a tap each), and a build that keeps "Install unknown apps" off
     if (name === 'done-old') Object.assign(o, { release: '9', sdk: 28 });
     if (name === 'done-refused') o.keepInstallOpOff = true;
@@ -65,9 +66,9 @@ export const kilnSim: UsbSim = {
   },
   /** The cards Glassworks' Panes step shows on a tablet (each pane's PaneChoice). */
   panes: [
-    { id: 'assist', title: 'Voice', detail: 'Assist and timers', on: true },
-    { id: 'sendspin', title: 'Music', detail: 'A Sendspin speaker', on: true },
-    { id: 'notifications', title: 'Notifications', detail: 'On-screen alerts', on: false },
-    { id: 'camera', title: 'Camera', detail: 'Presence, and snapshots', on: false },
+    { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
+    { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },
+    { id: 'notifications', title: 'Notifications', detail: 'Alerts from your home', on: false },
+    { id: 'camera', title: 'Camera', detail: 'Sees you walk up', on: false },
   ],
 };

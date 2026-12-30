@@ -68,9 +68,6 @@ internal object H264Bitstream {
     fun containsNalType(annexB: ByteArray, type: Int): Boolean =
         nalRanges(annexB).any { it.type == type }
 
-    fun containsVcl(annexB: ByteArray): Boolean =
-        nalRanges(annexB).any { it.type in 1..5 }
-
     fun joinNals(nals: List<ByteArray>): ByteArray {
         val size = nals.sumOf { startCode.size + it.size }
         val out = ByteArrayOutputStream(size)
@@ -248,6 +245,4 @@ internal class H264AccessUnitAssembler {
         if (isPartial) return null
         return pending.toByteArray().also { pending.reset() }
     }
-
-    fun reset() = pending.reset()
 }

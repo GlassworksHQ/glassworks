@@ -53,7 +53,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
   // What ha-panel-lovelace shows, by selector: hui-root unless the test puts something else there ([panelHolds]).
   const panelHolds = { "hui-root": huiElement };
-  const lovelace = { shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
+  const lovelace = { localName: panel, shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
   // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
   const main = { shadowRoot: { querySelector: (sel) => (sel.split(", ").includes(panel) ? lovelace : sel === "ha-sidebar" ? sidebar
     : sel === "partial-panel-resolver" ? { lastElementChild: haPanel ? haPanel() : lovelace } : null) } };
@@ -167,6 +167,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
     removeLaunchScreen() { launch = null; observer?.cb([]); },
+    /** Something the script watches changed on the page. */
+    mutated() { observer?.cb([]); },
     /** Home Assistant works on: frames are drawn, and nothing else gets a turn, neither timers nor posted messages. */
     thread(full) { busy = full; },
     /** The panel says its first render is done. */
@@ -502,6 +504,22 @@ test("panel state reaches the page as window.glassworks, and as window.s1kiosk f
   assert.equal(p.window.wrappedJSObject.s1kiosk, p.window.wrappedJSObject.glassworks, "one object, two names");
   assert.deepEqual(p.events.map((e) => e.type), ["glassworks-state", "s1kiosk-state"]);
   assert.ok(p.events.every((e) => e.detail === p.window.wrappedJSObject.glassworks));
+});
+
+test("Pocket hears connection changes only from the top-level dashboard", () => {
+  const hass = { connected: true };
+  const dashboard = page({ launchScreen: false, hass });
+  const frame = page({ launchScreen: false, hass, frame: true });
+  const panel = page({ launchScreen: false, hass });
+  for (const p of [dashboard, frame]) p.send({ type: "config", config: { watchConnection: true } });
+  for (const state of [true, false, false, true]) {
+    hass.connected = state;
+    for (const p of [dashboard, frame, panel]) p.advance(2000);
+  }
+  const connections = (p) => p.posted.filter((m) => m.type === "dashboardConnection").map((m) => m.connected);
+  assert.deepEqual(connections(dashboard), [true, false, true]);
+  assert.deepEqual(connections(frame), []);
+  assert.deepEqual(connections(panel), []);
 });
 
 test("Home Assistant's dark mode is sent when it is known, and again only when it changes", () => {
@@ -946,7 +964,58 @@ test("More Info reports Close only for a Vitro hand-off in the top document", ()
   assert.equal(reports().length, 0, "a card cannot close a dialog that is still loading");
   close(p);
   close(p);
-  assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);
+  for (let i = 0; i < 5; i++) p.advance(4);
+  assert.deepEqual(reports(), [{ type: "moreInfoClosed", to: null }]);
+});
+
+test("a closed More Info says whether Home Assistant goes on to another page", () => {
+  const start = () => {
+    const p = page({ search: "?more-info-entity-id=light.desk", pathname: "/wall/0" });
+    p.send({ type: "watchMoreInfo", visit: 7 });
+    return p;
+  };
+  const close = (p) => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, "ha-more-info-dialog");
+  const pass = (p, ms) => { for (let t = 0; t < ms; t += 4) p.advance(4); };
+  const said = (p) => p.posted.filter((m) => m.type === "moreInfoClosed");
+  const go = (p, path) => { p.location.pathname = path; p.fire("location-changed", {}); };
+  // HA's own entry for the dialog goes a moment after it closed (navigate.ts, ensureDialogsClosed).
+  const entry = (p, dialog) => { p.window.wrappedJSObject.history.state = dialog ? { dialog: "ha-more-info-dialog" } : null; };
+
+  const plain = start();
+  entry(plain, true);
+  close(plain);
+  pass(plain, 20);
+  assert.deepEqual(said(plain), [], "HA hasn't decided yet");
+  entry(plain, false);
+  pass(plain, 20);
+  assert.deepEqual(said(plain), [{ type: "moreInfoClosed", visit: 7, to: null }]);
+  go(plain, "/config/devices/device/a");
+  assert.equal(said(plain).length, 1, "what comes later is no part of it");
+
+  const on = start();
+  entry(on, true);
+  close(on);
+  pass(on, 20);
+  go(on, "/wall/0"); // the dialog's query goes: the same page
+  assert.deepEqual(said(on), []);
+  entry(on, false);
+  go(on, "/config/devices/device/a");
+  pass(on, 1_000);
+  assert.deepEqual(said(on), [{ type: "moreInfoClosed", visit: 7, to: "/config/devices/device/a" }]);
+
+  const silent = start();
+  entry(silent, true);
+  close(silent);
+  silent.location.pathname = "/history";
+  pass(silent, 20);
+  assert.equal(said(silent)[0].to, "/history", "seen without the event too");
+
+  const stuck = start();
+  entry(stuck, true);
+  close(stuck);
+  pass(stuck, 700);
+  pass(stuck, 20);
+  assert.deepEqual(said(stuck), [{ type: "moreInfoClosed", visit: 7, to: null }], "an entry that never goes doesn't hold it for ever");
 });
 
 test("the app may take the page back only once nothing of the user's is open in it", () => {
@@ -1048,6 +1117,66 @@ test("HA's own dashboards can go too: Home, and the panels without an editor", (
     p.advance(600);
     assert.equal(idle(), 1, panel);
   }
+});
+
+test("only Energy's load error can answer whenIdle without a view", () => {
+  for (const panel of ["ha-panel-light", "ha-panel-energy"]) {
+    const p = page({ hui: true, search: "", panel, pathname: panel === "ha-panel-energy" ? "/energy" : "/light" });
+    const answers = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+    delete p.panelHolds["hui-root"];
+    p.panelHolds["ha-spinner"] = {};
+    p.send({ type: "whenIdle" });
+    p.advance(600);
+    assert.equal(answers(), 0, "still loading");
+    delete p.panelHolds["ha-spinner"];
+    p.panelHolds['ha-alert[alert-type="error"]'] = {};
+    p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+    p.advance(600);
+    assert.equal(answers(), 0, "a dialog over the error stays open");
+    p.emit("dialog-closed", {}, "ha-more-info-dialog");
+    p.advance(600);
+    assert.equal(answers(), panel === "ha-panel-energy" ? 1 : 0, panel);
+  }
+});
+
+test("Energy answers whenIdle from hui-root, after setup, dialogs, edits and the date picker close", () => {
+  const p = page({ hui: true, panel: "ha-panel-energy", pathname: "/energy/electricity", search: "?historyBack=1" });
+  const picker = el("ha-date-range-picker", { shadow: [] });
+  const period = el("hui-energy-period-selector", { shadow: [picker] });
+  const date = el("hui-energy-date-selection-card", { shadow: [period] });
+  const footer = el("hui-view-footer", { shadow: [el("hui-card", { children: [date] })] });
+  const view = el("hui-view", { children: [el("hui-sections-view", { shadow: [footer] })] });
+  const query = p.huiRoot.querySelector;
+  p.huiRoot.querySelector = (sel) => sel === "hui-view" ? view : query(sel);
+  const answers = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const waitFor = (why, close) => {
+    const before = answers();
+    p.send({ type: "whenIdle" });
+    p.advance(1000);
+    assert.equal(answers(), before, why);
+    close();
+    p.advance(600);
+    assert.equal(answers(), before + 1, "idle after " + why);
+  };
+  p.send({ type: "whenIdle" });
+  assert.equal(answers(), 1, "Energy is idle");
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  waitFor("More Info", () => p.emit("dialog-closed", {}, "ha-more-info-dialog"));
+  p.edit(true);
+  waitFor("edit mode", () => p.edit(false));
+  const input = { localName: "input", type: "text", value: "Meter", isConnected: true };
+  p.emit("input", null, [input]);
+  waitFor("unsent text", () => { input.value = ""; });
+  for (const tag of ["ha-bottom-sheet", "wa-popover"]) {
+    picker.shadowRoot.children.push(el(tag));
+    waitFor(tag, () => picker.shadowRoot.children.pop());
+  }
+  p.location.pathname = "/energy/setup";
+  waitFor("setup", () => { p.location.pathname = "/energy/gas"; });
+  // HA builds the wizard before replacing the address.
+  const first = { path: "setup" };
+  p.lovelace.wrappedJSObject._lovelace = { config: { views: [first] } };
+  waitFor("wizard before navigation", () => { first.path = "gas"; });
 });
 
 test("text typed and left in a field holds the page until it's sent, cleared or gone", () => {
@@ -1157,6 +1286,327 @@ test("a native header tap invokes HA's matching overflow action once and waits f
   p.emit("dialog-closed", { dialog: "ha-more-info-dialog" });
   p.frame(); p.frame();
   assert.equal(closes().length, 1);
+});
+
+test("an Energy header tap reaches the generated dashboard", () => {
+  const key = "ui.panel.lovelace.menu.search_home_assistant";
+  const p = page({ hui: true, panel: "ha-panel-energy", pathname: "/energy/electricity", hass: { localize: () => "Search" } });
+  const hits = [];
+  const item = { wrappedJSObject: { value: key, data: { overflowAction: () => hits.push(key) } } };
+  p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-dropdown-item") ? [item] : [];
+  p.send({ type: "headerAction", key });
+  p.frame();
+  assert.deepEqual(hits, [key]);
+});
+
+test("Security's pencil is pressed once HA has read the settings, and the page goes back when its editor closes", () => {
+  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security" });
+  delete p.panelHolds["hui-root"]; // ha-panel-security has none
+  let clicks = 0;
+  p.send({ type: "headerAction", key: "ui.common.edit" });
+  p.advance(500);
+  assert.equal(clicks, 0, "still reading");
+  p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => clicks++ };
+  p.advance(100);
+  p.advance(5_000);
+  assert.equal(clicks, 1);
+  p.emit("show-dialog", { dialogTag: "dialog-edit-security" });
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+  p.frame(); p.frame();
+  assert.equal(closes(), 0, "the editor is open");
+  p.emit("dialog-closed", { dialog: "dialog-edit-security" });
+  p.frame(); p.frame();
+  assert.equal(closes(), 1);
+});
+
+/** HA 2027.1's Security page, or another [name] of the four (ha-home-summary-panel-base.ts): the pencil turns on an editor that "Done" ends, both in the header's slot. */
+function securityFrom2027(name = "security") {
+  const p = page({ hui: true, panel: "ha-panel-" + name, pathname: "/" + name });
+  delete p.panelHolds["hui-root"];
+  const PENCIL = 'ha-icon-button[slot="actionItems"]', DONE = 'ha-button[slot="actionItems"]';
+  const clicks = { pencil: 0, done: 0 };
+  const panel = p.lovelace.wrappedJSObject = { _editMode: false, _pendingSaves: 0 };
+  const render = () => {
+    delete p.panelHolds[PENCIL]; delete p.panelHolds[DONE];
+    if (panel._editMode) p.panelHolds[DONE] = { click: () => { clicks.done++; } };
+    else p.panelHolds[PENCIL] = { click: () => { clicks.pencil++; panel._editMode = true; render(); p.mutated(); } };
+  };
+  render();
+  const frames = () => { for (let i = 0; i < 4; i++) p.frame(); };
+  return {
+    p, panel, clicks, render, frames,
+    closes: () => p.posted.filter((m) => m.type === "headerClosed").length,
+    dialog(open) {
+      if (open) p.emit("show-dialog", { dialogTag: "dialog-edit-security" });
+      else p.emit("dialog-closed", { dialog: "dialog-edit-security" });
+      frames();
+    },
+    edit(on) { panel._editMode = on; render(); p.mutated(); frames(); },
+    toast(duration = 0) { p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-" + name); },
+  };
+}
+
+test("from 2027.1 Security's editor stays through its own dialogs and goes back when Done ends it", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.p.advance(6_000); s.frames();
+  assert.deepEqual(s.clicks, { pencil: 1, done: 0 }, "one press, and never Done");
+  for (let i = 0; i < 2; i++) { // Favorites, then alerts
+    s.dialog(true); s.dialog(false);
+    assert.equal(s.closes(), 0, "still editing");
+  }
+  s.p.send({ type: "whenIdle" });
+  s.p.advance(2_000);
+  assert.equal(s.p.posted.filter((m) => m.type === "frontendIdle").length, 0, "a reconnect doesn't take the editor away");
+  s.edit(false);
+  s.p.mutated(); s.frames();
+  assert.equal(s.closes(), 1);
+  assert.deepEqual(s.clicks, { pencil: 1, done: 0 });
+});
+
+test("Done waits for the last change to be saved before the page goes", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.panel._pendingSaves = 2;
+  s.edit(false);
+  s.p.advance(500); s.frames();
+  assert.equal(s.closes(), 0, "two changes on their way");
+  s.panel._pendingSaves = 0;
+  s.p.advance(100); s.frames();
+  assert.equal(s.closes(), 1);
+});
+
+test("a change that fails to save after Done keeps HA's page, which says so, until it's edited again", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.panel._pendingSaves = 1;
+  s.edit(false);
+  s.panel._pendingSaves = 0;
+  s.toast();
+  s.p.advance(5_000); s.frames();
+  assert.equal(s.closes(), 0, "the message would go with the page");
+  s.edit(true);
+  s.edit(false);
+  assert.equal(s.closes(), 1, "a second try that works goes back");
+});
+
+test("a save that fails inside the editor changes nothing: its dialog stays, and Done still goes back", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.dialog(true);
+  s.toast(); s.frames();
+  assert.equal(s.closes(), 0);
+  s.dialog(false); // given up
+  assert.equal(s.closes(), 0, "still editing");
+  s.p.advance(6_000);
+  s.edit(false);
+  assert.equal(s.closes(), 1);
+});
+
+test("settings HA can't read again end its editor, and the page stays with the message", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.panel._editMode = false; // the button is drawn away a moment later
+  s.toast();
+  s.p.mutated(); s.frames();
+  s.edit(false);
+  s.p.advance(1_000); s.frames();
+  assert.equal(s.closes(), 0);
+});
+
+test("a save that fails while the editor is on keeps the page if its message is still there at Done", () => {
+  for (const name of ["security", "light"]) for (const duration of [0, -1]) {
+    const start = () => {
+      const s = securityFrom2027(name);
+      s.p.send({ type: "headerAction", key: "ui.common.edit" });
+      s.toast(duration);
+      return s;
+    };
+    const toast = { wrappedJSObject: { labelText: "Failed" } };
+    const showing = (s, toasts) => { s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } }; };
+    const done = (s) => { s.edit(false); s.p.advance(1_000); s.frames(); return s.closes(); };
+
+    const stays = start();
+    showing(stays, [toast]);
+    stays.p.advance(60_000);
+    assert.equal(done(stays), 0, `${name}: it stays until somebody dismisses it`);
+
+    const dismissed = start();
+    dismissed.p.emit("toast-closed", { reason: "dismiss" }, [toast]);
+    showing(dismissed, [{ wrappedJSObject: { labelText: "Saved" } }]);
+    assert.equal(done(dismissed), 1, `${name}: dismissed`);
+
+    // Nothing on the page tells: right before Done it counts, later it doesn't.
+    const fresh = start();
+    fresh.p.advance(4_000);
+    assert.equal(done(fresh), 0, `${name}: just now`);
+    const old = start();
+    old.p.advance(6_000);
+    assert.equal(done(old), 1, `${name}: a while ago`);
+  }
+});
+
+test("a panel somebody moved on to while the pencil was awaited is left alone", () => {
+  for (const [from, to] of [["light", "climate"], ["security", "light"]]) {
+    const s = securityFrom2027(to); // the panel that's there in the end, its pencil ready
+    s.p.location.pathname = "/" + from;
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.p.advance(500);
+    assert.equal(s.closes(), 0, `${from}: still waiting`);
+    s.p.location.pathname = "/" + to;
+    s.p.advance(100);
+    assert.deepEqual(s.clicks, { pencil: 0, done: 0 }, `${from} to ${to}`);
+    assert.equal(s.closes(), 1, "given up at once");
+    s.p.advance(6_000);
+    assert.deepEqual(s.clicks, { pencil: 0, done: 0 });
+    assert.equal(s.closes(), 1);
+  }
+});
+
+test("an editor somebody opened on the page before the app asked is left as it is, Done unpressed", () => {
+  const s = securityFrom2027();
+  s.panel._editMode = true; s.render();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.p.advance(6_000); s.frames();
+  assert.deepEqual(s.clicks, { pencil: 0, done: 0 });
+  assert.equal(s.closes(), 0);
+  s.edit(false);
+  assert.equal(s.closes(), 1);
+});
+
+test("leaving Security while its editor is on is no way back", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.p.lovelace.isConnected = false;
+  s.edit(false);
+  s.dialog(true); s.dialog(false);
+  s.p.advance(1_000); s.frames();
+  assert.equal(s.closes(), 0);
+});
+
+test("Lights, Climate and Maintenance have the same editor from 2027.1, pressed on their own page only", () => {
+  for (const name of ["light", "climate", "maintenance"]) {
+    const s = securityFrom2027(name);
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.panel._pendingSaves = 1;
+    s.edit(false);
+    assert.equal(s.closes(), 0, `${name}: a device is being hidden`);
+    s.panel._pendingSaves = 0;
+    s.toast();
+    s.p.advance(1_000); s.frames();
+    assert.equal(s.closes(), 0, `${name}: that failed, and the page says so`);
+    s.edit(true); s.edit(false);
+    assert.equal(s.closes(), 1, name);
+    assert.deepEqual(s.clicks, { pencil: 1, done: 0 }, name);
+    // Somebody moved on before the page was ready.
+    const other = securityFrom2027(name);
+    other.p.location.pathname = "/security";
+    other.p.send({ type: "headerAction", key: "ui.common.edit" });
+    other.p.advance(6_000);
+    assert.deepEqual(other.clicks, { pencil: 0, done: 0 }, name);
+  }
+});
+
+test("before 2027.1 a failed save keeps Security's dialog open, and closing that goes back", () => {
+  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security" });
+  delete p.panelHolds["hui-root"];
+  p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => p.emit("show-dialog", { dialogTag: "dialog-edit-security" }) };
+  p.send({ type: "headerAction", key: "ui.common.edit" });
+  p.emit("hass-notification", { message: "Failed", duration: 0, dismissable: true }, "ha-panel-security");
+  p.mutated();
+  p.frame(); p.frame();
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+  assert.equal(closes(), 0);
+  p.emit("dialog-closed", { dialog: "dialog-edit-security" });
+  p.frame(); p.frame();
+  assert.equal(closes(), 1);
+});
+
+test("a Security page without a pencil goes back by itself, and no other page's button is taken for it", () => {
+  for (const panel of ["ha-panel-security", "ha-panel-lovelace"]) {
+    const p = page({ hui: true, panel, pathname: "/security" });
+    let clicks = 0;
+    if (panel === "ha-panel-lovelace") p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => clicks++ };
+    p.send({ type: "headerAction", key: "ui.common.edit" });
+    for (let i = 0; i < 110; i++) p.advance(50);
+    assert.equal(clicks, 0);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
+});
+
+test("Assign area fires the Home panel's own event once the page knows the device, and goes back when the dialog closes", () => {
+  const key = "ui.panel.lovelace.strategy.home-other-devices.assign_area";
+  for (const available of [true, false]) {
+    const hass = { devices: { porch: {} } };
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/other-devices", hass, clone: available ? (x) => x : null });
+    const fired = [];
+    p.huiElement.dispatchEvent = (e) => {
+      fired.push([e.type, JSON.parse(JSON.stringify(e.detail))]);
+      p.emit("show-dialog", { dialogTag: "dialog-device-registry-detail" }); // ha-panel-home.ts opens it in the handler
+    };
+    p.send({ type: "headerAction", key, device: "desk" });
+    p.advance(500);
+    assert.deepEqual(fired, [], "the device isn't there yet");
+    hass.devices.desk = {};
+    p.advance(100);
+    p.send({ type: "headerAction", key, device: "porch" });
+    p.advance(1_000);
+    assert.deepEqual(fired, [["ll-custom", { action: "fire-dom-event", home_panel: { type: "assign_area", device_id: "desk" } }]]);
+    p.emit("show-dialog", { dialogTag: "dialog-area-registry-detail" }); // the area picker's "Add new area"
+    p.emit("dialog-closed", { dialog: "dialog-area-registry-detail" });
+    p.frame(); p.frame();
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    assert.equal(closes(), 0, "the device's own dialog is open");
+    p.emit("dialog-closed", { dialog: "dialog-device-registry-detail" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("Assign area waits for the Home panel's own registry, and goes back once if it never knows the device", () => {
+  // 2027.1's ha-panel-home.ts looks the device up in a registry of its own and does nothing without it, even when hass has it.
+  const key = "ui.panel.lovelace.strategy.home-other-devices.assign_area";
+  for (const late of [true, false]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/other-devices", hass: { devices: { desk: {} } } });
+    let known = false;
+    let events = 0;
+    let opened = 0;
+    p.huiElement.dispatchEvent = () => {
+      events++;
+      if (!known) return;
+      opened++;
+      p.emit("show-dialog", { dialogTag: "dialog-device-registry-detail" });
+    };
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    const wait = (ms) => { for (let t = 0; t < ms; t += 50) p.advance(50); };
+    p.send({ type: "headerAction", key, device: "desk" });
+    wait(1_000);
+    assert.equal(closes(), 0, "still waiting");
+    known = late;
+    wait(6_000);
+    assert.equal(opened, late ? 1 : 0);
+    assert.equal(closes(), late ? 0 : 1);
+    const asked = events;
+    if (late) {
+      p.emit("dialog-closed", { dialog: "dialog-device-registry-detail" });
+      p.frame(); p.frame();
+    }
+    wait(6_000);
+    assert.equal(events, asked, "never asked again");
+    assert.equal(closes(), 1);
+  }
+});
+
+test("Assign area does nothing for a device that's gone, without one, or away from Other devices, and goes back", () => {
+  const key = "ui.panel.lovelace.strategy.home-other-devices.assign_area";
+  for (const [device, pathname] of [["gone", "/home/other-devices"], ["constructor", "/home/other-devices"], [undefined, "/home/other-devices"],
+    ["desk", "/home/overview"], ["desk", "/lovelace/other-devices"]]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname, hass: { devices: { desk: {} } } });
+    p.huiElement.dispatchEvent = () => assert.fail(`${device} on ${pathname}`);
+    p.send({ type: "headerAction", key, device });
+    for (let i = 0; i < 110; i++) p.advance(50);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
 });
 
 test("wide dashboard buttons use HA's own translated label, only in the top document", () => {

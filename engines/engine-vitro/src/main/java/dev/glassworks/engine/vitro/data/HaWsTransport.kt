@@ -12,6 +12,8 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.NO_ANSWER
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.SEND_FAILED
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.net.HappyEyeballs
+import dev.glassworks.net.SocketConnector
+import dev.glassworks.platform.HttpsTrust
 import dev.glassworks.sendspin.WsClient
 import org.json.JSONObject
 import java.io.IOException
@@ -186,7 +188,7 @@ internal class HaWsTransport(
     private fun loop() {
         var backoffMs = 1_000L
         // A token a forced refresh returned after `auth_invalid`: the next handshake uses it, once.
-        var refreshed: String? = null
+        var refreshed: HaToken? = null
         // The token Home Assistant last refused: never sent again, a forced refresh is asked for first.
         var rejected: String? = null
         while (!closed.get()) {
@@ -201,19 +203,23 @@ internal class HaWsTransport(
                 // A token no Home Assistant has refused yet. One that can't be had for now throws (an IOException,
                 // waited out below as a lost connection is); no sign-in at all ends in the sign-in (NoSignIn).
                 var fresh = refreshed != null
-                val given = refreshed?.let { HaToken.Ok(it) } ?: awaitToken(force = false)
+                var given = refreshed ?: awaitToken(force = false)
                 // No token for this server (Withheld): it connects with none, and the server decides.
                 val withheld = given is HaToken.Withheld
                 var token = usable(given)
                 refreshed = null
                 if (token == rejected) {
                     // The plain provider still has the token HA refused: the refresh after it failed for a while.
-                    token = usable(awaitToken(force = true))
+                    given = awaitToken(force = true)
+                    token = usable(given)
                     fresh = true
                     if (token == rejected) throw NoSignIn("the refreshed token is the refused one")
                 }
                 if (closed.get()) return
-                ws = connect(wsUrl)
+                val connection = (given as? HaToken.Ok)?.connection
+                connection?.checkSocket(wsUrl)
+                ws = if (connection == null) connect(wsUrl)
+                else connectLongLived(wsUrl, HaDashboardClient.UPGRADE_TIMEOUT_MS, connection)
                 socket = ws
                 // close() may have run while connect() was in flight and found no socket to close: close this one.
                 if (closed.get()) return
@@ -222,6 +228,7 @@ internal class HaWsTransport(
                 if (hello.optString("type") != "auth_required") throw IOException("Unexpected greeting: ${hello.optString("type")}")
 
                 // Auth is written inline, before the first receive: nothing else may be on the wire until auth_ok.
+                connection?.check()
                 ws.send(JSONObject().put("type", "auth").put("access_token", token).toString())
                 val auth = ws.receive()?.let(::JSONObject) ?: throw IOException("Closed during auth")
                 when (auth.optString("type")) {
@@ -248,8 +255,8 @@ internal class HaWsTransport(
                         // screen never shows, so nothing else would ever connect this page again.
                         // No token was sent: a refresh would withhold it again, so the sign-in it is, once.
                         if (!fresh && !withheld) {
-                            val next = usable(awaitToken(force = true))
-                            if (next != token) {
+                            val next = awaitToken(force = true)
+                            if (usable(next) != token) {
                                 refreshed = next
                                 runCatching { ws.close() }
                                 continue
@@ -267,6 +274,8 @@ internal class HaWsTransport(
                     lastHeard = System.nanoTime()
                     handleIncoming(JSONObject(raw))
                 }
+            } catch (_: AccessDenied) {
+                return
             } catch (e: NoSignIn) {
                 if (!closed.get()) events.onAuthRequired()
                 return
@@ -610,10 +619,14 @@ internal class HaWsTransport(
         is HaToken.Withheld -> ""
         is HaToken.Transient -> throw IOException("No Home Assistant token for now: ${token.reason}")
         is HaToken.SignedOut -> throw NoSignIn(token.reason)
+        is HaToken.Denied -> throw AccessDenied(token.reason)
     }
 
     /** The panel has no sign-in for this Home Assistant ([HaToken.SignedOut]): the reader stops and hands off. */
     private class NoSignIn(reason: String) : Exception(reason)
+
+    /** Home Assistant returned 403 ([HaToken.Denied]): stop the reader without opening sign-in. */
+    private class AccessDenied(reason: String) : Exception(reason)
 
     companion object {
         /**
@@ -632,8 +645,7 @@ internal class HaWsTransport(
         }
 
         /** [HaDashboardClient.connectLongLived]. */
-        fun connectLongLived(url: String, upgradeTimeoutMs: Int): HaSocket {
-            val connector = HappyEyeballs()
+        fun connectLongLived(url: String, upgradeTimeoutMs: Int, connector: SocketConnector = HappyEyeballs()): HaSocket {
             val lock = Any()
             var tcp: java.net.Socket? = null
             var expired = false
@@ -651,7 +663,7 @@ internal class HaWsTransport(
                 }
             }, "vitro-ha-upgrade-timeout").apply { isDaemon = true; start() }
             val ws = try {
-                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0) { host, port, timeoutMs ->
+                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0, tls = HttpsTrust.sockets) { host, port, timeoutMs ->
                     val s = connector.connect(host, port, timeoutMs)
                     synchronized(lock) {
                         tcp = s

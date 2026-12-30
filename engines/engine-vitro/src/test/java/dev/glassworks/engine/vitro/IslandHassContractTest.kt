@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -41,13 +42,14 @@ class IslandHassContractTest {
         config: JSONObject = JSONObject().put("version", "2026.11.0").put("components", org.json.JSONArray())
             .put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")),
         grid: IslandGrid? = null,
+        resources: List<LovelaceResource> = emptyList(),
     ): String {
         val ctx = VitroCardContext(
             context = RuntimeEnvironment.getApplication(),
             haBase = "http://homeassistant.local:8123",
             store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true),
-            resources = emptyList(),
+            resources = resources,
             accessToken = { "made-up-token" },
             haConfig = { config },
             callService = { _, _, _, _ -> },
@@ -69,6 +71,16 @@ class IslandHassContractTest {
     }
 
     @Test
+    fun durationGateMatchesAtLoadAndWhenConfigArrivesLater() {
+        for ((version, split) in listOf("2026.10.4" to false, "2026.11.3" to false, "2026.12.2" to false, "2027.1.0b1" to true)) {
+            val config = JSONObject().put("version", version)
+            assertTrue("let splitDuration = \"$split\" === \"true\";" in bridgeModule(page(config)))
+            val update = dev.glassworks.engine.vitro.cards.WebIslandPage.configMessage(config)
+            assertTrue(update.getBoolean("splitDuration") == split)
+        }
+    }
+
+    @Test
     fun theIslandHassIsHomeAssistantsShape() {
         val node = IslandNode.require()
         // Kept in the build folder: `ISLAND_MODULE=… HASS_TYPES=… node --test src/test/js/island-hass.test.mjs` runs it again.
@@ -78,10 +90,13 @@ class IslandHassContractTest {
         val noConfig = File(module.parentFile, "island-module-no-config.js")
         // The same page in a sections grid slot of a fixed height (8 rows: 504 CSS px).
         val inGrid = File(module.parentFile, "island-module-grid.js")
+        // The same page with card-mod in its resources (waits briefly for card-mod before creating the card).
+        val withCardMod = File(module.parentFile, "island-module-card-mod.js")
         run {
             module.writeText(bridgeModule(page()))
             noConfig.writeText(bridgeModule(page(JSONObject())))
             inGrid.writeText(bridgeModule(page(grid = IslandGrid(504f, rowSize = 8.0, columns = 12))))
+            withCardMod.writeText(bridgeModule(page(resources = listOf(LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module")))))
             val harness = File(RepoFiles.root, "engines/engine-vitro/src/test/js/island-hass.test.mjs")
             val types = File(RepoFiles.root, "engines/engine-vitro/src/test/ha-frontend/hass-types.ts")
             val (code, out) = IslandNode.run(
@@ -89,6 +104,7 @@ class IslandHassContractTest {
                 // TZ: the dates the page formats in its time zone are the same on every machine.
                 env = mapOf(
                     "ISLAND_MODULE" to module.path, "ISLAND_MODULE_NO_CONFIG" to noConfig.path, "ISLAND_MODULE_GRID" to inGrid.path,
+                    "ISLAND_MODULE_CARD_MOD" to withCardMod.path,
                     "HASS_TYPES" to types.path, "TZ" to "UTC",
                 ),
                 timeoutSeconds = 120,

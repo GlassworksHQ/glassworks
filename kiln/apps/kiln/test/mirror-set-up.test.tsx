@@ -69,7 +69,7 @@ describe('the standard flow after the Mirror\'s image install', () => {
     expect(ss.store.state.setup.phase).toBe('wifi');
   });
 
-  it('then Wi-Fi, Home Assistant and Done, the S1\'s screens', async () => {
+  it('then Wi-Fi, the S1\'s screen, with nothing to do on the Mirror', async () => {
     const wifi = handTo();
     await imageDemo(mirrorEntry, 'flash-setup-wifi', true, {}, wifi.handOver);
     show(wifi.standard(), IMAGE);
@@ -77,13 +77,15 @@ describe('the standard flow after the Mirror\'s image install', () => {
     expect(screen.getByRole('heading', { name: 'Connect to Wi-Fi' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Home Net 5G/ })).toBeTruthy();
     expect(screen.queryByText(/on the panel/)).toBeNull(); // no touch: nothing to do on the Mirror
-    cleanup();
+  });
+
+  it('then Home Assistant, the S1\'s screen', async () => {
     const ha = handTo();
     await imageDemo(mirrorEntry, 'flash-setup-ha', true, {}, ha.handOver);
     show(ha.standard(), IMAGE);
     await settle();
     expect(screen.getByRole('heading', { name: 'Sign in to Home Assistant' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Skip, sign in later' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in later' })).toBeTruthy();
   });
 
   it('Done is the S1\'s, with the Manage page, and the image\'s own lines under it: the key, the way back', async () => {
@@ -93,8 +95,8 @@ describe('the standard flow after the Mirror\'s image install', () => {
     show(h.standard(), IMAGE, <ImageOutcome f={image} s={image.state} away={away} />);
     await settle();
     expect(h.standard().store.state.screen).toBe('done');
-    expect(screen.getByRole('heading', { name: 'You\'re all set' })).toBeTruthy();
-    expect(screen.getByText('The Mirror is on Wi-Fi at 192.0.2.50. Home Assistant finds it by itself.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
+    expect(screen.getByText('The Mirror is on Wi-Fi at 192.0.2.50 and ready to go. Home Assistant will spot it on its own.')).toBeTruthy();
     expect(screen.getByText('http://192.0.2.50:8099/')).toBeTruthy();
     expect(screen.getByText('You can change any of these later on the Manage page, using a 6-digit code shown on the Mirror.')).toBeTruthy();
     expect(screen.getByText('The way back')).toBeTruthy();
@@ -180,7 +182,7 @@ describe('the setup-error demo', () => {
     const ss = h.standard();
     expect(ss.store.state.setup).toMatchObject({ phase: 'wifi', unreachable: true });
     show(ss, APP);
-    expect(screen.getByText(/Couldn't reach Glassworks on the panel\. Try again\./)).toBeTruthy();
+    expect(screen.getByText(/Can't reach Glassworks on your panel\. Try again\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
     expect((ss.store.state.setup as { unreachable?: boolean }).unreachable).toBeFalsy();

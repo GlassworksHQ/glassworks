@@ -13,14 +13,20 @@
   --turn-ink: var(--work-ink);
   --on-ember: color-mix(in srgb, var(--ember-b) 12%, var(--night));
   --well: color-mix(in srgb, var(--fg) 4%, transparent);
-  --heat: color-mix(in srgb, var(--ember-b) 10%, transparent);
   /* progress and "now" are ink, never ember (ember is the one action) and never rose (rose is a problem) */
   --ink: var(--fg);
-  --track: color-mix(in srgb, var(--fg) 8%, transparent);
+  --track: color-mix(in srgb, var(--fg) 14%, transparent);
   --ok-wash: color-mix(in srgb, var(--green) 14%, transparent);
   --turn-wash: color-mix(in srgb, var(--amber) 12%, transparent);
   --bad-wash: color-mix(in srgb, var(--rose) 10%, transparent);
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  /* Kiln's Uplight lamp: deep ember orange-red by default; sky-to-violet (.cool) only where Glassworks wakes up */
+  --lamp-a: color-mix(in srgb, var(--ember-a) 82%, var(--ember-b));
+  --lamp-b: color-mix(in srgb, var(--ember-a) 32%, var(--ember-b));
+  --lamp-pa: color-mix(in srgb, var(--ember-a) 72%, var(--s-fg));
+  --lamp-pb: color-mix(in srgb, var(--lamp-b) 52%, var(--s-fg));
+  --lamp-core: color-mix(in srgb, var(--s-fg) 95%, var(--ember-a));
+  --lamp-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -28,28 +34,18 @@ html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
 body {
   margin: 0;
   min-height: 100dvh;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--fg);
   font: 15px/1.55 var(--f-sans);
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
 }
-/* room light: sky from the top left, Kiln's heat from the bottom right */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(55vw 55vh at 0% 0%, color-mix(in srgb, var(--sky) var(--glow-a), transparent), transparent 70%),
-    radial-gradient(50vw 55vh at 100% 100%, color-mix(in srgb, var(--ember-b) var(--glow-a), transparent), transparent 70%);
-}
 h1, h2, h3, p { margin: 0; }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
 code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px; border-radius: 5px; }
-:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+:focus-visible { outline: 2.5px solid var(--ink-sky); outline-offset: 3px; }
 /* closed Radix content keeps `hidden`; a class's display must not undo it */
 [hidden] { display: none !important; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -57,17 +53,137 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 /* ---- frame ---- */
 .app { max-width: var(--measure); margin: 0 auto; padding: 0 var(--gutter-r) 32px var(--gutter); }
 .pline { display: none; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 14px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 300; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
-.brand b { font-weight: 500; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 12px 0; }
+.brand { display: flex; align-items: center; gap: 11px; font-weight: 400; font-size: 16px; letter-spacing: -0.01em; color: var(--muted); text-decoration: none; }
+.brand b { color: var(--fg); font-weight: 500; }
 .narrow { display: none; }
-.chip { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--edge); border-radius: 999px; padding: 5px 11px; background: var(--glass); }
-.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.chip { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); padding: 4px 2px; }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--green); }
 .chip.work .dot { background: var(--amber); }
 .chip.bad .dot, .chip.stopped .dot { background: var(--rose); }
-.top-end { display: inline-flex; align-items: center; gap: 8px; }
-/* the language Kiln speaks (LanguagePicker), as quiet as the browser chip beside it */
-.lang-pick { font-size: 12.5px; color: var(--muted); border: 1px solid var(--edge); border-radius: 999px; padding: 4px 10px; background: var(--glass); cursor: pointer; }
+@media (prefers-color-scheme: dark) {
+  .chip .dot { box-shadow: 0 0 9px -1px var(--green); }
+  .chip.work .dot { box-shadow: 0 0 9px -1px var(--amber); }
+  .chip.bad .dot, .chip.stopped .dot { box-shadow: 0 0 9px -1px var(--rose); }
+}
+.top-end { display: inline-flex; align-items: center; gap: 16px; }
+/* the language Kiln speaks (LanguagePicker), quiet beside the status dot */
+.lang-pick { font-size: 14px; color: var(--muted); border: 1px solid transparent; border-radius: 999px; padding: 5px 10px; background: transparent; cursor: pointer; field-sizing: content; }
+.lang-pick:hover { color: var(--fg); background: var(--glass); border-color: var(--edge); }
+.lang-pick option { background: var(--bg); color: var(--fg); }
+
+/* ---- Uplight lamp: shared ground for Kiln screens (light: 2px line, no glow; dark: warm ember wash + bright pale core) ---- */
+.uplight-lamp {
+  --h: 1;
+  --gw: 940px;
+  --gh: 340px;
+  --sl: 190px;
+  --u: 44px;
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 100%);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.uplight-lamp.cool {
+  --lamp-a: var(--sky);
+  --lamp-b: var(--violet);
+  --lamp-pa: color-mix(in srgb, var(--sky) 60%, var(--s-fg));
+  --lamp-pb: color-mix(in srgb, var(--violet) 55%, var(--s-fg));
+  --lamp-core: color-mix(in srgb, var(--s-fg) 94%, var(--sky));
+}
+.uplight-lamp::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--gw) / -2);
+  bottom: calc(var(--u) * -1);
+  width: var(--gw);
+  height: calc(var(--gh) + var(--u));
+  transform-origin: 50% calc(100% - var(--u));
+  transform: scale(calc(0.36 + 0.64 * var(--h)));
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(var(--fg) calc(100% - var(--u)), color-mix(in srgb, var(--fg) 40%, transparent) calc(100% - var(--u) * 0.68), color-mix(in srgb, var(--fg) 12%, transparent) calc(100% - var(--u) * 0.36), transparent);
+  mask-image: linear-gradient(var(--fg) calc(100% - var(--u)), color-mix(in srgb, var(--fg) 40%, transparent) calc(100% - var(--u) * 0.68), color-mix(in srgb, var(--fg) 12%, transparent) calc(100% - var(--u) * 0.36), transparent);
+  /* light mode: calm 4–6% warm tint only, fading to 0 well inside every edge, no glow */
+  background: radial-gradient(
+    42% 82% at 50% calc(100% - var(--u)),
+    color-mix(in srgb, var(--lamp-a) 5.5%, transparent) 0%,
+    color-mix(in srgb, var(--lamp-b) 3.8%, transparent) 44%,
+    color-mix(in srgb, var(--lamp-b) 1%, transparent) 74%,
+    transparent 92%
+  );
+  transition: opacity 0.4s var(--lamp-ease), transform 0.5s var(--lamp-ease);
+}
+.uplight-lamp::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--sl) / -2);
+  top: -1px;
+  width: var(--sl);
+  height: 2px;
+  border-radius: 9px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lamp-a) 80%, var(--fg)),
+    color-mix(in srgb, var(--lamp-b) 80%, var(--fg))
+  );
+  box-shadow: none;
+  transition: background 0.35s var(--lamp-ease), opacity 0.35s var(--lamp-ease);
+}
+.uplight-lamp.off::before { opacity: 0; transform: scale(0.36); }
+.uplight-lamp.off::after { background: var(--track); box-shadow: none; }
+@media (prefers-color-scheme: dark) {
+  .uplight-lamp::before {
+    opacity: calc(0.3 + 0.7 * var(--h));
+    /* Every ellipse's center + radius stays strictly <= 96% inside the box and reaches 0% by 92% so there is never a hard edge. */
+    background:
+      radial-gradient(12% 20% at 50% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-core) 60%, transparent) 10%,
+        color-mix(in srgb, var(--lamp-core) 49%, transparent) 22%,
+        color-mix(in srgb, var(--lamp-core) 36%, transparent) 34%,
+        color-mix(in srgb, var(--lamp-core) 22%, transparent) 46%,
+        color-mix(in srgb, var(--lamp-core) 12%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-core) 5.5%, transparent) 70%,
+        color-mix(in srgb, var(--lamp-core) 1.8%, transparent) 82%,
+        color-mix(in srgb, var(--lamp-core) 0.4%, transparent) 92%,
+        transparent 98%),
+      radial-gradient(33% 56% at 47.5% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-a) 72%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-a) 68%, transparent) 10%,
+        color-mix(in srgb, var(--lamp-a) 56%, transparent) 22%,
+        color-mix(in srgb, var(--lamp-a) 41%, transparent) 34%,
+        color-mix(in srgb, var(--lamp-a) 27%, transparent) 46%,
+        color-mix(in srgb, var(--lamp-a) 15%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-a) 7.2%, transparent) 70%,
+        color-mix(in srgb, var(--lamp-a) 2.5%, transparent) 82%,
+        color-mix(in srgb, var(--lamp-a) 0.6%, transparent) 92%,
+        transparent 98%),
+      radial-gradient(43% 90% at 53% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-b) 42%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-b) 39%, transparent) 10%,
+        color-mix(in srgb, var(--lamp-b) 33%, transparent) 22%,
+        color-mix(in srgb, var(--lamp-b) 24%, transparent) 34%,
+        color-mix(in srgb, var(--lamp-b) 15.5%, transparent) 46%,
+        color-mix(in srgb, var(--lamp-b) 8.8%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-b) 4.2%, transparent) 70%,
+        color-mix(in srgb, var(--lamp-b) 1.5%, transparent) 82%,
+        color-mix(in srgb, var(--lamp-b) 0.3%, transparent) 92%,
+        transparent 96%);
+  }
+  .uplight-lamp::after {
+    top: -2px;
+    height: 3.5px;
+    background: linear-gradient(90deg, var(--lamp-pa) 0%, var(--lamp-core) 34%, var(--lamp-core) 66%, var(--lamp-pb) 100%);
+    box-shadow:
+      0 0 8px 0 color-mix(in srgb, var(--lamp-core) 52%, transparent),
+      -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 64%, transparent),
+      10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 46%, transparent);
+  }
+  .uplight-lamp.off::before { opacity: 0; }
+  .uplight-lamp.off::after { background: var(--track); box-shadow: none; }
+}
 /* while a language other than English loads (i18n/early.ts): nothing shows in English first */
 html[data-i18n-pending] body { visibility: hidden; }
 .body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 22px; align-items: start; }
@@ -120,7 +236,9 @@ html[data-i18n-pending] body { visibility: hidden; }
 .steps li.can-go:hover, .steps li.can-go:focus-within { color: var(--fg); background: var(--well); border-color: var(--edge); }
 .steps li.can-go:hover .step-go::after, .steps li.can-go:focus-within .step-go::after { opacity: 1; }
 .steps li.can-go .step-go:focus-visible { outline: none; }
-.steps li.can-go:focus-within { outline: 2px solid var(--sky); outline-offset: 2px; }
+.steps li.can-go:focus-within { outline: 2px solid var(--ink-sky); outline-offset: 2px; }
+.steps.read-only .step-go::after { display: none; }
+.steps.read-only li.can-go .step-go { color: inherit; }
 .lock-glyph { flex: none; }
 .rail-foot { display: grid; gap: 10px; padding: 12px 10px 0; border-top: 1px solid var(--edge); }
 .rail-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--muted); }
@@ -154,7 +272,6 @@ html[data-i18n-pending] body { visibility: hidden; }
 }
 
 /* ---- device picker ---- */
-.picker { display: grid; gap: 20px; }
 .running { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--turn) 40%, transparent); background: color-mix(in srgb, var(--turn) 7%, transparent); }
 
 /* ---- the card ---- */
@@ -164,11 +281,8 @@ html[data-i18n-pending] body { visibility: hidden; }
   align-content: start;
   gap: 18px;
   padding: clamp(24px, 3vw, 38px);
-  border-radius: 24px;
-  background:
-    radial-gradient(90% 225px at 0% 0%, color-mix(in srgb,var(--sky) 7%,transparent),transparent),
-    radial-gradient(65% 210px at 100% 100%,var(--heat),transparent),
-    var(--glass);
+  border-radius: 22px;
+  background: var(--glass);
   border: 1px solid var(--edge);
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
@@ -177,8 +291,6 @@ html[data-i18n-pending] body { visibility: hidden; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 h2 { font-weight: 380; font-size: clamp(28px, 3vw, 36px); letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
 h2:focus { outline: none; }
-/* one heading size: a working screen doesn't shout */
-h2.huge { font-size: 30px; font-weight: 400; }
 .lede { color: var(--muted); max-width: 60ch; font-size: 16px; line-height: 1.55; }
 /* small text is still read: --muted, never --faint (WCAG AA on both themes) */
 .small { font-size: 13.5px; color: var(--muted); }
@@ -198,11 +310,11 @@ h2.huge { font-size: 30px; font-weight: 400; }
 .foot-lock { display: none; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); line-height: 1.35; }
 .links { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 14px; color: var(--faint); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; padding: 11px 20px; font-weight: 500; font-size: 15px; border: 1px solid transparent; cursor: pointer; text-decoration: none; background: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 999px; padding: 10px 22px; font-weight: 500; font-size: 15px; border: 1px solid transparent; cursor: pointer; text-decoration: none; background: none; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 /* border-box: the gradient spans the transparent border too, instead of repeating a sliver of its
    far end under it at both ends of the pill */
-.btn.ember { background: var(--ember-gradient) border-box; color: var(--on-ember); box-shadow: 0 8px 30px -10px color-mix(in srgb, var(--ember-b) 70%, transparent); }
+.btn.ember { background: var(--ember-gradient) border-box; color: var(--on-ember); }
 .btn.ghost { border-color: var(--edge); color: var(--fg); background: var(--glass); }
 .btn.ghost:hover:not(:disabled), .btn.back:hover:not(:disabled) { border-color: color-mix(in srgb, var(--fg) 30%, transparent); }
 /* Back: the same pill as a ghost button, its chevron leading, always first in the foot */
@@ -230,7 +342,6 @@ h2.huge { font-size: 30px; font-weight: 400; }
 .parts .h { font-family: var(--f-mono); font-size: 12px; color: var(--faint); }
 .rawlog { font: 500 11.5px/1.6 var(--f-mono); color: var(--faint); max-height: 240px; overflow: auto; border: 1px solid var(--edge); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; margin: 0; }
 
-.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .dev { border: 1px solid var(--edge); border-radius: 16px; padding: 12px; background: var(--well); display: grid; gap: 10px; text-align: left; cursor: pointer; text-decoration: none; }
 .dev[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), 0 14px 40px -26px color-mix(in srgb, var(--night) 45%, transparent); }
 .dev[aria-disabled="true"] { cursor: default; opacity: 0.7; }
@@ -283,6 +394,7 @@ h2.huge { font-size: 30px; font-weight: 400; }
 .status { font-size: 14px; color: var(--muted); }
 .status.ok { color: var(--ok-ink); }
 .status.err { color: var(--problem-ink); }
+.status.err button.link { max-width: 100%; overflow-wrap: anywhere; text-decoration: underline; }
 .status.work { color: var(--turn-ink); }
 .well { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; border: 1px solid var(--edge); border-radius: 14px; padding: 12px 14px; }
 .well .grow { flex: 1 1 14rem; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
@@ -351,17 +463,6 @@ h2.huge { font-size: 30px; font-weight: 400; }
 .sheet.steps-sheet { width: min(360px, calc(100vw - 32px)); gap: 14px; }
 .steps-sheet .rail-foot { padding: 12px 0 0; }
 
-/* ---- resume: where an install stopped, before going on (navigation.md) ---- */
-.resume-done { list-style: none; margin: 0; padding: 12px 14px; display: grid; gap: 6px; border: 1px solid var(--edge); border-radius: 14px; background: var(--well); font-size: 14px; color: var(--muted); }
-.resume-done li { display: flex; gap: 10px; align-items: center; }
-.resume-done li::before { content: "✓"; color: var(--ok-ink); width: 14px; }
-.resume-done li.next { color: var(--fg); }
-.resume-done li.next::before { content: "●"; color: var(--ink); font-size: 9px; }
-.resume-now { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--turn) 35%, transparent); background: color-mix(in srgb, var(--turn) 6%, transparent); }
-.resume-now .ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--turn) 16%, transparent); color: var(--turn-ink); }
-.resume-now .t { font-weight: 500; }
-.resume-now .d { font-size: 13.5px; color: var(--muted); }
-
 details > summary, .disclose { cursor: pointer; }
 .more { display: grid; gap: 12px; border-top: 1px solid var(--edge); padding-top: 14px; }
 
@@ -382,9 +483,9 @@ details > summary, .disclose { cursor: pointer; }
   .sb-n { font-size: 12px; color: var(--faint); }
   .sb-t b { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card { padding: 20px 18px; border-radius: 18px; gap: 16px; }
-  h2, h2.huge { font-size: 25px; }
+  h2 { font-size: 25px; }
   .lede { font-size: 15px; }
-  .grid3, .fields, .dlg-cols { grid-template-columns: minmax(0, 1fr); }
+  .fields, .dlg-cols { grid-template-columns: minmax(0, 1fr); }
   /* the foot stays in reach: stuck to the bottom of the screen, Back beside the main button, the rest above them */
   /* the foot stays in reach, stuck to the bottom of the screen: why there's no way back (if so), the other actions one
      per row, then Back beside the main button */
@@ -601,6 +702,7 @@ details > summary, .disclose { cursor: pointer; }
     linear-gradient(155deg,color-mix(in srgb,var(--sky) 14%,var(--night)),var(--night) 65%);
   border: 1px solid var(--edge);
 }
+.recview > .guide-controls :focus-visible { outline-color: var(--sky); } /* in its own dark box, by day too */
 .recview > svg { width: 100%; height: auto; display: block; }
 .guide-controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 0 9px 6px; gap: 0 6px; font-size: 13px; }
 .guide-track { grid-column: 1 / -1; display: flex; margin: -10px 7px -5px; }
@@ -611,6 +713,26 @@ details > summary, .disclose { cursor: pointer; }
 .guide-track button[aria-current]::before { opacity: 1; }
 .guide-toggle { width: 40px; height: 40px; }
 .guide-toggle:hover { background: color-mix(in srgb,currentColor 12%,transparent); }
+.pinout-card { border-top: 1px solid color-mix(in srgb,var(--s-fg) 14%,transparent); padding: 12px 12px 10px; background: var(--night); }
+.pinout-head { font-size: 12px; font-weight: 600; letter-spacing: .01em; color: color-mix(in srgb,var(--s-fg) 80%,transparent); text-align: center; margin-bottom: 6px; }
+.pinout-card svg { width: 100%; height: auto; display: block; }
+.pinout-shell { fill: color-mix(in srgb,var(--s-fg) 5%,var(--night)); stroke: color-mix(in srgb,var(--s-fg) 24%,transparent); stroke-width: 1.25; }
+.pinout-wire { stroke: var(--ember-a); stroke-width: 2.5; stroke-linecap: round; }
+.pinout-resistor { fill: var(--night); stroke: var(--ember-b); stroke-width: 1.6; }
+.pinout-resistor-text { fill: var(--ember-b); font-family: var(--f-mono); font-size: 13px; font-weight: 700; }
+.pinout-pin rect { fill: color-mix(in srgb,var(--s-fg) 8%,var(--night)); stroke: color-mix(in srgb,var(--s-fg) 26%,transparent); stroke-width: 1.25; }
+.pinout-pin circle { fill: color-mix(in srgb,var(--s-fg) 45%,transparent); }
+.pinout-pin text { fill: color-mix(in srgb,var(--s-fg) 82%,transparent); font-family: var(--f-mono); font-size: 13px; font-weight: 600; }
+.pinout-pin.is-muted rect { fill: color-mix(in srgb,var(--s-fg) 3%,var(--night)); stroke: color-mix(in srgb,var(--s-fg) 14%,transparent); }
+.pinout-pin.is-muted circle { fill: color-mix(in srgb,var(--s-fg) 22%,transparent); }
+.pinout-pin.is-muted text { fill: color-mix(in srgb,var(--s-fg) 42%,transparent); }
+.pinout-pin.is-target rect { fill: color-mix(in srgb,var(--ember-a) 22%,var(--night)); stroke: var(--ember-a); stroke-width: 2; }
+.pinout-pin.is-target circle { fill: var(--ember-b); }
+.pinout-pin.is-target text { fill: var(--ember-b); font-weight: 700; }
+.pinout-pin.is-danger rect { fill: color-mix(in srgb,var(--rose) 22%,var(--night)); stroke: var(--rose); stroke-width: 1.75; }
+.pinout-pin.is-danger circle { fill: var(--rose); }
+.pinout-pin.is-danger text { fill: var(--problem-ink); font-weight: 700; }
+.pinout-warn { fill: var(--problem-ink); font-family: var(--f-sans); font-size: 13px; font-weight: 600; }
 .card:has(> .howto) { gap: 14px; }
 .howto .isteps li { padding-block: 6px; line-height: 1.45; }
 .howto .isteps li.up { background: var(--track); }

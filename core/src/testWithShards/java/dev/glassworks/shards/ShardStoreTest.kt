@@ -36,7 +36,7 @@ class ShardStoreTest {
     private val work = Files.createTempDirectory("shard-store").toFile()
     private val root = File(work, "shards")
     private val deleted = ArrayList<String>()
-    private val panel = ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 34, abi = "arm64-v8a")
+    private val panel = ShardPanel(apiVersion = 1, sdkInt = 34, abi = "arm64-v8a")
     private fun store(p: ShardPanel = panel) =
         ShardStore(root, app.getSharedPreferences("shards-test", Context.MODE_PRIVATE), p, { deleted += it; prefsGo }) { it in loaded }
     private var prefsGo = true
@@ -51,7 +51,7 @@ class ShardStoreTest {
             "words/en.json" to file("words/en.json", """{ "hello.title": "Hello" }"""),
         )
         for (abi in abis) files["lib/$abi/libhello.so"] = file("lib/$abi/libhello.so", "ELF $abi")
-        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", apiVersion, "1.2.0", minSdk, abis, uses)
+        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", apiVersion, minSdk, abis, uses)
         return File(work, "hello-$version-${System.nanoTime()}.gwp").also { ShardPackageWriter.write(it, m, files, key) }
     }
 
@@ -175,10 +175,9 @@ class ShardStoreTest {
 
     @Test fun `what this panel can't run is refused`() {
         refused(ShardRefusal.Kind.ABI) { store().install(gwp("1.0.0", abis = listOf("armeabi-v7a")).inputStream()) }
-        refused(ShardRefusal.Kind.API_VERSION) { store(ShardPanel(1, "1.2.0", 34, "arm64-v8a")).install(gwp("1.0.0", apiVersion = 2).inputStream()) }
+        refused(ShardRefusal.Kind.API_VERSION) { store(ShardPanel(1, 34, "arm64-v8a")).install(gwp("1.0.0", apiVersion = 2).inputStream()) }
         // The legacy Android 6-7 build runs no shards.
-        refused(ShardRefusal.Kind.ANDROID_VERSION) { store(ShardPanel(1, "1.2.0", 23, "arm64-v8a")).install(gwp("1.0.0").inputStream()) }
-        refused(ShardRefusal.Kind.APP_VERSION) { store(ShardPanel(1, "1.1.4", 34, "arm64-v8a")).install(gwp("1.0.0").inputStream()) }
+        refused(ShardRefusal.Kind.ANDROID_VERSION) { store(ShardPanel(1, 23, "arm64-v8a")).install(gwp("1.0.0").inputStream()) }
         val native = store().install(gwp("1.0.0", abis = listOf("arm64-v8a")).inputStream())
         assertTrue(File(native.dir, "lib/arm64-v8a/libhello.so").isFile)
     }
@@ -307,7 +306,10 @@ class ShardStoreTest {
         s.install(gwp("1.0.0").inputStream())
         s.setEnabled("hello", true)
         prefsGo = false
+        var told = 0
+        s.onChanged = { told++ }
         assertFalse(s.remove("hello"))
+        assertEquals("it's hidden from now on, so whoever lists it hears", 1, told)
         assertEquals("not forgotten while its secrets may be left", setOf("hello"), s.removing())
         assertEquals(emptySet<String>(), s.enabledIds())
         prefsGo = true

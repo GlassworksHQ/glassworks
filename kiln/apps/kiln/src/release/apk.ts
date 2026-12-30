@@ -1,8 +1,9 @@
-// Glassworks' APK from its release, for a page that installs it: the newest release of the line the page names
-// (drafts, prereleases and other lines' tags never count), its APK for one ABI, and that APK's .sha256, through Refract
-// (refract.glassworks.dev), which admits this repo's release lines (kiln/workers/refract/releases.json). The APK
-// resumes where a connection dropped and waits out Refract's rate limit (kiln-core downloadWhole), and nothing is used
-// before its SHA-256 matches the .sha256 the release publishes. Never releases/latest: that is another line's.
+// Glassworks' APK from its release, for a page that installs it: the newest stable release of the line the page names
+// (or its newest X.Y.Z-beta.N while the line has no stable yet; drafts and other tags never count), its APK for one
+// ABI, and that APK's .sha256, through Refract (refract.glassworks.dev), which admits this repo's release lines
+// (kiln/workers/refract/releases.json). The APK resumes where a connection dropped and waits out Refract's rate limit
+// (kiln-core downloadWhole), and nothing is used before its SHA-256 matches the .sha256 the release publishes. Never
+// releases/latest: that is another line's.
 import { ProxyError, downloadWhole } from '@glassworks/kiln-core';
 import { ships, type Support } from '@glassworks/frame-card';
 import { download, loadRelease, RELEASE_STALL_MS, type Abi, type Line, type Release } from '../device/onDevice/model';
@@ -49,15 +50,17 @@ export function apkAbi(deviceAbis: readonly string[], ships: readonly string[]):
 export type ReleaseApk =
   | { state: 'waiting' }
   | { state: 'looking' }
-  | { state: 'downloading'; tag: string; version: string; name: string; got: number; size?: number }
-  | { state: 'ready'; tag: string; version: string; name: string; size: number; sha256: string }
+  | { state: 'downloading'; tag: string; version: string; name: string; got: number; size?: number; beta?: boolean }
+  | { state: 'ready'; tag: string; version: string; name: string; size: number; sha256: string; beta?: boolean }
   | { state: 'none' }
   | { state: 'error'; why: string };
 
+/** Whether a release APK state is a beta pre-release (only when the line has no stable release yet). */
+export const isBetaRelease = (r?: ReleaseApk): boolean =>
+  Boolean(r && (r.state === 'downloading' || r.state === 'ready') && r.beta);
+
 /** No published release of the line has an APK for the ABI. */
 export class NoRelease extends Error {}
-
-export { RELEASE_STALL_MS };
 
 /** How long to wait and how often to resume a dropped connection before offering Try again. */
 export interface ReleaseFetch {
@@ -110,18 +113,19 @@ export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get
   }
   if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(t('release.error.badDigest', { version }));
 
-  onState({ state: 'downloading', tag, version, name, got: 0 });
+  const beta = r.beta ? { beta: true as const } : {};
+  onState({ state: 'downloading', tag, version, name, got: 0, ...beta });
   let before = 0;
   let bytes: Uint8Array;
   try {
     bytes = await downloadWhole(apk.href, {
       ...dl,
-      onProgress: (got, size) => { if (step(got, before, size)) onState({ state: 'downloading', tag, version, name, got, ...(size ? { size } : {}) }); before = got; },
+      onProgress: (got, size) => { if (step(got, before, size)) onState({ state: 'downloading', tag, version, name, got, ...(size ? { size } : {}), ...beta }); before = got; },
     });
   } catch (e) {
     throw new Error(t('release.error.download', { version, reason: e instanceof ProxyError ? e.message : String(e) }));
   }
   const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
   if (sha256 !== want) throw new Error(t('release.error.mismatch'));
-  return { bytes, ready: { state: 'ready' as const, tag, version, name, size: bytes.length, sha256 }, release: r };
+  return { bytes, ready: { state: 'ready' as const, tag, version, name, size: bytes.length, sha256, ...beta }, release: r };
 }

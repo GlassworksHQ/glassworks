@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClockCardView
+import dev.glassworks.engine.vitro.cards.MarkdownAlerts
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MarkedLite
@@ -51,6 +52,70 @@ import kotlin.math.roundToInt
 @Config(sdk = [34], application = Application::class)
 class MarkdownEngineTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    @Test
+    fun markdownAlertsUseOnlyTheSanitizedTree() {
+        val root = MdHtml.parse(
+            """<ha-alert alert-type="warning" title="A &amp; B" dismissable narrow style="display:none" onclick="bad()">""" +
+                """<a href="java&#115;cript:bad()" slot="action" target="_blank">Bad</a>""" +
+                """<img src="data:text/html,bad" onerror="bad()"><a href="/safe">Safe</a></ha-alert>""",
+        )
+        val alert = root.elementChildren().single()
+        assertEquals(mapOf("alert-type" to "warning", "title" to "A & B"), alert.attrs)
+        assertEquals(mapOf("target" to "_blank"), alert.children[0].attrs)
+        assertTrue(alert.children[1].attrs.isEmpty())
+        assertEquals(mapOf("href" to "/safe"), alert.children[2].attrs)
+    }
+
+    @Test
+    fun dashboardMarkdownFiltersImageAndLinkUrlsWithAndWithoutAlerts() {
+        // The three supported workers agree. Dashboard cards never enable the optional URL rewriter.
+        val cases = mapOf(
+            "media-source://image/image.front" to null, "picture.png" to null, "local/photo.jpg" to null,
+            "?v=3" to null, "HTTPS://homeassistant.local/door" to null, "data:text/plain,x" to null,
+            "/local/a.png" to "/local/a.png", "./a.png" to "./a.png", "../a.png" to "../a.png",
+            "&#47;local/a.png" to "/local/a.png", "https&colon;//homeassistant.local/door" to "https://homeassistant.local/door",
+            "https://example.com/Upper%20floor" to "https://example.com/Upper%20floor",
+            "https://example.com/?a=1&b=2" to "https://example.com/?a=1&b=2",
+            "/x?a=1&amp;b=2" to "/x?a=1&b=2", "&amp;#47;hidden" to null,
+        )
+        for ((url, expected) in cases) {
+            val html = """<img src="$url"><a href="$url">Go</a>"""
+            for (sample in listOf("![A]($url) [Go]($url)", html, "<ha-alert>$html</ha-alert>")) {
+                val root = MdHtml.fromMarkdown(sample)
+                val nodes = root.elementChildren().single().elementChildren()
+                val pair = if (nodes.first().tag == "ha-alert") nodes.first().elementChildren() else nodes
+                assertEquals(sample, "img", pair.first().tag)
+                assertEquals(sample, "a", pair.last().tag)
+                assertEquals(sample, expected, pair.first().attrs["src"])
+                assertEquals(sample, expected, pair.last().attrs["href"])
+            }
+        }
+    }
+
+    @Test
+    fun rejectedAlertUrlsStayEmptyEvenWithDuplicatesAndNamedSpaces() {
+        val alert = MdHtml.parse(
+            """<ha-alert><a href="javascript:bad()" href="/second">Go</a><img src="" src="/other">""" +
+                """<a href="&nbsp;/hidden">Hidden</a><a href="&#47;local?a=1&amp;b=2">Safe</a></ha-alert>""",
+        ).elementChildren().single()
+        assertTrue(alert.children.take(3).all { it.attrs.isEmpty() })
+        assertEquals("/local?a=1&b=2", alert.children.last().attrs["href"])
+    }
+
+    @Test
+    fun githubAlertsFlattenBlocksAndRemoveOnlyTheMarker() {
+        val root = MdHtml.fromMarkdown(
+            "> [!NOTE]\n> <ha-icon icon=\"mdi:home\"></ha-icon> **Door**\n> open\n>\n> - A\n> - B\n>\n" +
+                "> ~~~\n> code\n> ~~~\n\n> **[!tip] Save**\n\n> [!IMPORTANT]\n> I\n\n> [!WARNING]\n> W\n\n> [!caution]\n> C",
+        )
+        MarkdownAlerts.convert(root)
+        val alerts = root.elementChildren()
+        assertEquals(listOf("info", "success", "info", "warning", "error"), alerts.map { it.attrs["alert-type"] })
+        assertEquals(listOf("strong", "li", "li", "code"), alerts.first().elementChildren().map { it.tag })
+        assertEquals("Save", alerts[1].elementChildren().single().textContent())
+        assertTrue(alerts.all { "title" !in it.attrs })
+    }
 
     private fun context(haConfig: JSONObject = JSONObject()) = VitroCardContext(
         context = activity,
@@ -447,6 +512,83 @@ class MarkdownEngineTest {
             measure(into, available)
             assertEquals("container width $available", expected, paragraph.width)
         }
+    }
+
+    @Test
+    fun invalidLiteralLengthsLeaveTheEarlierBoxAndTableDeclarationsInPlace() {
+        val root = styled("# Heading\n\nText\n\n<table><tr><td>A</td></tr></table>", """
+            ha-markdown-element { border-spacing: 7px 9px }
+            ha-markdown-element p {
+                margin-top: 11px; margin-top: calc(2foo + 8px) !important;
+                margin-bottom: 3px; margin-bottom: calc(2px +);
+                padding: 4px; padding: 5px 3bogus;
+                border-radius: CALC(5px + 2px); border-radius: -2px;
+                border-spacing: 1px calc(2foo + 8px)
+            }
+            table { border-spacing: 2foo }
+        """.trimIndent())
+        val p = root.find("p")!!.style!!
+        assertEquals(11f, p.margin[0])
+        assertEquals(3f, p.margin[2])
+        assertEquals(listOf(4f, 4f, 4f, 4f), p.padding.toList())
+        assertEquals(7f, p.borderRadius)
+        assertEquals(7f, p.borderSpacingH)
+        assertEquals(9f, p.borderSpacingV)
+        assertEquals(2f, root.find("table")!!.style!!.borderSpacingH)
+    }
+
+    @Test
+    fun lengthsThatWinBeforeSubstitutionOrNeedAnUnknownBaseStillReplaceTheEarlierValue() {
+        val p = styled("Text", """
+            ha-markdown-element { border-spacing: 7px }
+            ha-markdown-element p {
+                --bad: 1foo; padding: 9px; padding: 5px var(--bad);
+                border-spacing: 4px; border-spacing: var(--bad);
+                margin: 11px; margin-left: calc(2vw + 8px); margin-right: 3ch
+            }
+        """.trimIndent()).find("p")!!.style!!
+        assertEquals(listOf(0f, 0f, 0f, 0f), p.padding.toList())
+        assertEquals(7f, p.borderSpacingH)
+        assertEquals(0f, p.margin[1])
+        assertEquals(0f, p.margin[3])
+    }
+
+    @Test
+    fun calcNestingIsBoundedEvenForLosingDeclarations() {
+        fun nested(n: Int) = "calc(".repeat(n) + "8px" + ")".repeat(n)
+        assertEquals(8f, MdCascade.length(nested(8), 16f, 200f))
+        assertNull(MdCascade.length(nested(96), 16f, 200f))
+        assertNull(MdCascade.length("calc(" + "(".repeat(4096) + "1px" + ")".repeat(4097), 16f, 200f))
+        val p = styled("Text", "p { padding: ${nested(4096)}; padding: 7px }").find("p")!!.style!!
+        assertEquals(7f, p.padding[0])
+    }
+
+    @Test
+    fun scientificNotationWorksInTheCascadeAndInCalculations() {
+        val p = styled("Text", "p { padding: 2px; padding: calc(1e2 * 1px) 2E+1px .5e1px 1e-1em }").find("p")!!.style!!
+        assertEquals(listOf(100f, 20f, 5f, 1.4f), p.padding.toList())
+        assertEquals(10f, MdCascade.length("calc(5E+1% * 1e-1)", 16f, 200f))
+        assertNull(MdCascade.length("calc(1e+ * 1px)", 16f, 200f))
+    }
+
+    @Test
+    fun calcRejectsUnknownUnitsAndCharactersAnywhere() {
+        for (expression in listOf(
+            "2vw + 8px", "8px + 2vh", "1ch", "0dvh", "2pxextra", "calc(1rem + 2foo) * 3",
+            "other(4px)", "calc (4px)", "@2px", "2px, + 1px", "2px!", "1px\u00a0+ 2px",
+        )) {
+            assertNull(expression, MdCascade.length("calc($expression)", 16f, 200f))
+        }
+        assertNull(styled("Text", "p { width: calc(100% - 2vw) }").find("p")!!.style!!.width)
+    }
+
+    @Test
+    fun nestedCalcKeepsItsGroupingAndPercentageBase() {
+        val width = styled("Text", "p { width: calc(2 * calc(25% - 4px) + calc(1rem + 3pt) / 2) }")
+            .find("p")!!.style!!.width!!
+        assertEquals(101f, width.resolve(200f))
+        assertEquals(151f, width.resolve(300f))
+        assertEquals(12f, MdCascade.length("calc(\tCALC(.5em + 4px)\n)", 16f, 0f))
     }
 
     @Test
@@ -1196,6 +1338,11 @@ class MarkdownEngineTest {
     fun stackInCardPadsOnlyWithKeepMarginAndUsesTheStackGap() {
         val build: (CardConfig) -> View = { View(activity) }
         val dp = activity.resources.displayMetrics.density
+        fun gapOf(stack: StackInCardView): Int {
+            stack.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+            return stack.children[1].top - stack.children[0].bottom
+        }
         val margin = StackInCardView(
             context(),
             card("""{"type": "custom:stack-in-card", "keep": {"margin": true, "background": true}, "cards": [{"type": "x"}, {"type": "y"}]}"""),
@@ -1203,14 +1350,14 @@ class MarkdownEngineTest {
         )
         val inner = margin.children[0].parent as LinearLayout
         assertEquals((8 * dp).toInt(), inner.paddingTop)
-        assertEquals((8 * dp).toInt(), (margin.children[1].layoutParams as LinearLayout.LayoutParams).topMargin)
+        assertEquals((8 * dp).toInt(), gapOf(margin))
         val gapVar = StackInCardView(
             context(),
             card("""{"type": "custom:stack-in-card", "keep": {"background": true}, "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 12px; }"}, "cards": [{"type": "x"}, {"type": "y"}]}"""),
             build,
         )
         assertEquals(0, (gapVar.children[0].parent as LinearLayout).paddingTop)
-        assertEquals((12 * dp).toInt(), (gapVar.children[1].layoutParams as LinearLayout.LayoutParams).topMargin)
+        assertEquals((12 * dp).toInt(), gapOf(gapVar))
         assertFalse(gapVar.children.isEmpty())
     }
 

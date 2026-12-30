@@ -9,12 +9,12 @@
   "bluetooth-proxy.connect": "Luisteren en verbinden",
   "bluetooth-proxy.connectDetail": "Ook sloten en apparaten waarmee Home Assistant moet verbinden. Tot {slots} tegelijk.",
   "bluetooth-proxy.connections": "Verbindingen",
-  "bluetooth-proxy.detail": "Voor BLE-sensoren",
+  "bluetooth-proxy.detail": "Vangt sensoren in de buurt op",
   "bluetooth-proxy.devices": "Apparaten en Toestaan",
   "bluetooth-proxy.enable": "Zet Bluetooth aan om te luisteren",
   "bluetooth-proxy.enableDetail": "De proxy gebruikt de eigen Bluetooth van het paneel. Aanzetten koppelt niets.",
   "bluetooth-proxy.footnote": "Home Assistant vindt de proxy zelf, onder Bluetooth. Adressen gaan alleen naar Home Assistant; het paneel bewaart of logt ze niet.",
-  "bluetooth-proxy.fromDevices": "Van {count} apparaten",
+  "bluetooth-proxy.fromDevices": "{count, plural, one {Van # apparaat} other {Van # apparaten}}",
   "bluetooth-proxy.inUse": "Nu in gebruik",
   "bluetooth-proxy.key": "Wachten op de sleutel van het paneel",
   "bluetooth-proxy.keyDetail": "Wachten op Home Assistant: het heeft de encryptiesleutel van dit paneel nodig. Home Assistant 2026.11 en later stelt die in als het het paneel toevoegt.",
@@ -30,7 +30,7 @@
   "bluetooth-proxy.locationOff": "Locatie uit",
   "bluetooth-proxy.missingPermission": "Geen toestemming",
   "bluetooth-proxy.mode": "Modus",
-  "bluetooth-proxy.nearby": " · {count} apparaten in de buurt",
+  "bluetooth-proxy.nearby": " · {count, plural, one {# apparaat in de buurt} other {# apparaten in de buurt}}",
   "bluetooth-proxy.noBle": "het heeft geen Bluetooth LE",
   "bluetooth-proxy.noBleNote": "Home Assistant kan nog steeds andere Bluetooth-proxy's gebruiken, zoals een ESP32 bij de sensoren.",
   "bluetooth-proxy.noDevices": "Nu even geen",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "Geen Bluetooth LE",
   "bluetooth-proxy.unused": "Geen in gebruik",
   "bluetooth-proxy.waiting": "Wachten op Home Assistant",
-  "bluetooth-proxy.waitingDetail": "Wachten op Home Assistant. De radio blijft stil tot het luistert."
+  "bluetooth-proxy.waitingDetail": "Wachten op Home Assistant. De radio blijft stil tot het luistert.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

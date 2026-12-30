@@ -64,13 +64,7 @@ internal fun mushroomRgbColor(ctx: VitroCardContext, value: String): Int? {
 }
 
 /** `--mush-rgb-<name>` from the card scope or the theme when it's three channels, else [default]. */
-private fun mushroomRgbVar(ctx: VitroCardContext, name: String, default: Int): Int {
-    for (raw in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
-        val parts = raw?.split(',')?.map { it.trim().toIntOrNull() }
-        if (parts != null && parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
-    }
-    return default
-}
+private fun mushroomRgbVar(ctx: VitroCardContext, name: String, default: Int): Int = mushroomRgb(ctx, listOf(name), default)
 
 /**
  * Native `custom:mushroom-select-card` for `select` and `input_select`, after Mushroom 5.3.0's `select-card.ts`: the
@@ -162,7 +156,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
      */
     fun choose(option: String) {
         val id = eid ?: return
-        if (option == ctx.store[id]?.state) return
+        if (option.isEmpty() || option == ctx.store[id]?.state) return
         val domain = if (id.substringBefore('.') == "input_select") "input_select" else "select"
         call(domain, "select_option") { it.put("option", option) }
     }

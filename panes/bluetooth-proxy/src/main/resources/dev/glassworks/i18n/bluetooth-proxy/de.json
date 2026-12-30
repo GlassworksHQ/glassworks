@@ -9,7 +9,7 @@
   "bluetooth-proxy.connect": "Empfangen und verbinden",
   "bluetooth-proxy.connectDetail": "Auch für Schlösser und andere Geräte, zu denen Home Assistant eine Verbindung aufbauen muss. Bis zu {slots} gleichzeitig.",
   "bluetooth-proxy.connections": "Verbindungen",
-  "bluetooth-proxy.detail": "Für BLE-Sensoren",
+  "bluetooth-proxy.detail": "Empfängt Sensoren in der Nähe",
   "bluetooth-proxy.devices": "Geräte und Berechtigungen",
   "bluetooth-proxy.enable": "Schalte Bluetooth für den Empfang ein",
   "bluetooth-proxy.enableDetail": "Der Proxy nutzt das Bluetooth des Panels. Beim Einschalten werden keine Geräte gekoppelt.",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "Kein Bluetooth LE",
   "bluetooth-proxy.unused": "Keine aktiv",
   "bluetooth-proxy.waiting": "Wartet auf Home Assistant",
-  "bluetooth-proxy.waitingDetail": "Wartet auf Home Assistant. Der Funk bleibt aus, bis Home Assistant Daten anfordert."
+  "bluetooth-proxy.waitingDetail": "Wartet auf Home Assistant. Der Funk bleibt aus, bis Home Assistant Daten anfordert.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

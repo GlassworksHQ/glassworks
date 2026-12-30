@@ -8,6 +8,11 @@ import dev.glassworks.dock.DockRow
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.GLASSWORKS_SITE
+import dev.glassworks.settings.LampDial
+import dev.glassworks.settings.LampRows
+import dev.glassworks.settings.LampSays
+import dev.glassworks.settings.LampThemes
+import dev.glassworks.settings.OverLamp
 import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
@@ -48,7 +53,8 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
      * The signed-in browser, for the nav's foot and the forms' CSRF field. [homeAssistant]: it signed in with
      * Home Assistant (a blueprints card says what the panel's code can't do).
      */
-    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true)
+    /** [host]: the panel's address this browser uses, with its port. */
+    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
     // ------------------------------------------------------------------ sign in
 
@@ -70,22 +76,32 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         return PageShell.qrPage(name, manageText("manage.signIn.title"), text, if (problem != null) Look.PROBLEM else Look.START, button = form, extraCss = SIGN_IN_CSS).inPanelLanguage()
     }
 
-    /** The code dialog over [behind] (#33's drawing 07): six boxes, Cancel and the action. */
+    /** The code dialog over [behindHtml] (#33's drawing 07): six boxes, Cancel and the action. [danger]: it costs something, so the action has a rose dot. */
     fun codeDialog(name: String, title: String, text: String, action: String, actionLabel: String, cancel: String,
                    hidden: Map<String, String>, problem: String?, danger: Boolean, behindHtml: String = ""): String {
-        val fields = hidden.entries.joinToString("") { (k, v) -> """<input type="hidden" name="${esc(k)}" value="${esc(v)}">""" }
-        val body = """<div class="dim">$behindHtml</div><div class="scrim"><form class="dlg" method="post" action="${esc(action)}">$fields
-<h2>${esc(title)}</h2><p>${esc(text)}</p>
-<div class="code"><span></span><span></span><span></span><span></span><span></span><span></span>
-<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="${esc(manageText("manage.code.label"))}"></div>
-${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
-<div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a><button class="pill${if (danger) " danger" else " primary"}" type="submit">${esc(actionLabel)}</button></div></form></div>"""
-        return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
+        val body = SHEET.fill(
+            "code", "behind_html" to behindHtml, "to" to action, "title" to title, "text" to text, "label" to manageText("manage.code.label"),
+            "fields_html" to hidden.entries.joinToString("") { (k, v) -> SHEET.fill("field", "name" to k, "value" to v) },
+            "problem_html" to problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty(),
+            "back" to cancel, "cancel" to manageText("manage.cancel"), "danger" to if (danger) " danger" else "", "action" to actionLabel,
+        )
+        return PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, body).inPanelLanguage()
+    }
+
+    /** A confirmation dialog over [behindHtml] (as for Reboot for a Home Assistant administrator). [danger]: its action has a rose dot. */
+    fun confirmDialog(name: String, title: String, text: String, action: String, actionLabel: String, cancel: String,
+                      hidden: Map<String, String>, danger: Boolean, behindHtml: String = ""): String {
+        val body = SHEET.fill(
+            "confirm", "behind_html" to behindHtml, "to" to action, "title" to title, "text" to text,
+            "fields_html" to hidden.entries.joinToString("") { (k, v) -> SHEET.fill("field", "name" to k, "value" to v) },
+            "back" to cancel, "cancel" to manageText("manage.cancel"), "danger" to if (danger) " danger" else "", "action" to actionLabel,
+        )
+        return PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
     /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
     fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
-        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
+        PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
 
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
@@ -102,7 +118,7 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         val n = settingsNav(s.sections, s.panes, OWN_PAGES)
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
-        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
+        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(s.frame)}</small></div></div>
 <nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
@@ -118,6 +134,16 @@ ${foot(viewer)}"""
         return """<form class="who" method="post" action="/manage/signout">${csrf(viewer)}<span><i class="dot ok"></i><span class="nm" title="${esc(who)}">${esc(line)}</span></span><button type="submit">${esc(manageText("manage.nav.signOut"))}</button></form>"""
     }
 
+    /**
+     * The browser tab's title on a signed-in page: which panel first, since tabs show little more than their start and
+     * several panels may be open, then [page] (the Overview has none). A panel nobody named goes by its model.
+     * Signed out, a page's title is only the product's name.
+     */
+    fun tab(s: PanelStatus, page: String? = null): String {
+        val panel = if (s.name == PageShell.PRODUCT_NAME && s.frame.isNotBlank()) s.frame else s.name
+        return "$panel · ${page ?: "Glassworks"}"
+    }
+
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
     private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: String? = null, overlay: String = "", head: String = "", css: String = ""): String {
         val n = nav(s, current, viewer)
@@ -127,7 +153,7 @@ ${foot(viewer)}"""
         val body = """<aside class="side"$inert>$n</aside>
 <header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">$n</div></details></header>
 <main class="main"$inert>$note$main</main>$overlay"""
-        return PageShell.document("$title · ${s.name}", MANAGE_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
+        return PageShell.document(tab(s, title.takeIf { current != "/" }), ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
     }
 
     private fun csrf(v: Viewer) = """<input type="hidden" name="csrf" value="${esc(v.csrf)}">"""
@@ -143,38 +169,26 @@ ${foot(viewer)}"""
 
     private fun tone(state: PaneState) = when (state.chipTone) { ChipTone.OK -> "ok"; ChipTone.PROBLEM -> "bad"; ChipTone.QUIET -> "off" }
 
-    /** The pane's chip: its word ([statusWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
-    private fun chip(state: PaneState): String {
-        val label = state.statusWord ?: return ""
-        val tone = tone(state)
-        return """<span class="chip" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"><i class="dot $tone"></i>${esc(label)}</span>"""
-    }
-
     // ------------------------------------------------------------------ pages
 
-    fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?): String {
-        val tiles = s.tiles.joinToString("") { t ->
-            val dot = t.tone?.let { """<i class="dot ${toneClass(it)}"></i>""" }.orEmpty()
-            val inner = """<small>${esc(t.label)}</small><b>$dot${esc(t.value)}</b><span>${esc(t.detail)}</span>"""
-            if (t.href != null) """<a class="tile" href="${esc(t.href)}">$inner</a>""" else """<div class="tile">$inner</div>"""
-        }
-        val panes = s.panes.joinToString("") { p ->
-            """<a class="row" href="/${esc(p.id)}"><div><b>${esc(p.title)}</b><span>${esc(p.state.statusDetail)}</span></div>${chip(p.state)}<i class="chev" aria-hidden="true">›</i></a>"""
-        }
-        val buttons = OverviewAction.entries.joinToString("") { a ->
-            action(v, "/action/${a.key}", a.label) + if (a == OverviewAction.RESTART && actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot")) else ""
-        }
-        val main = """<section class="card hero">${PageShell.mark(Look.DONE, "hm")}<div class="ht"><h1><i class="dot ok"></i>${esc(manageText("manage.overview.running"))}</h1>
-<p class="meta${if (s.legacy) " lgm" else ""}">${esc(manageText("manage.overview.uptime", "version" to s.version, "duration" to duration(s.uptimeMs)))}${if (s.legacy) LEGACY_CHIP else ""}</p></div><div class="acts">$buttons</div></section>
-<section class="tiles">$tiles</section>""" +
-            (if (s.panes.isNotEmpty()) """<section class="card list"><div class="lh"><b>${esc(manageText("manage.nav.panes"))}</b><span>${esc(panesSummary(s.panes))}</span></div>$panes</section>""" else "")
+    /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
+    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null,
+                          screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN, problem: String? = null): String {
+        val (more, first) = OverviewAction.entries.partition { it == OverviewAction.UPDATE }
+        val err = problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty()
+        val main = err + ManageOverview(s, update, screen, v.csrf).html(
+            chip = if (s.legacy) LEGACY_CHIP else "",
+            buttons = first.joinToString("") { action(v, "/action/${it.key}", it.label) },
+            more = (if (actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot"), "") else "") +
+                more.joinToString("") { action(v, "/action/${it.key}", it.label, "") },
+        ) { pane, master -> toggle(v, pane.sectionId!!, SettingsChange.MASTER, master, pane.title, FROM_OVERVIEW) }
         return frame(s, "/", manageText("manage.nav.overview"), v, main, notice)
     }
 
     /**
-     * A settings page, drawn as the panel's menu draws it (#242): the heading with "Panes ›" for a pane,
+     * A settings page, drawn as the panel's menu draws it (#242): the heading, what stands over its lamp,
      * its on/off at top right, why it can't run, then its items, each changeable here as on the panel.
-     * A pane's [state] puts its chip after the heading on a phone, where the nav is folded away.
+     * A pane's [state] is its lamp's ([ManageStage]).
      * [dialog]: an item's edit or a question over the page. [problem]: what went wrong with the last change, a
      * link to the item at [problemSee] when it says where to fix it ([SettingsItem.Switch.see]).
      * [restart]: a change waits for the app to start again. [lead] and [cards]: a surface's own cards before and
@@ -186,8 +200,7 @@ ${foot(viewer)}"""
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
-        val head = """<div class="phr">${if (state != null) """<span class="crumb">${esc(manageText("manage.nav.panes"))} ›</span>""" else ""}<h1 class="ph">${esc(heading)}</h1>""" +
-            """${state?.let { """<span class="pchip">${chip(it)}</span>""" }.orEmpty()}$master</div>"""
+        val head = """<div class="phr"><h1 class="ph">${esc(heading)}</h1>$master</div>"""
         // A page whose rows change by themselves (the dock row) reloads itself: the page has no scripts. Never under a
         // dialog, and the person can pause it (WCAG 2.2.1: a reload restarts a screen reader).
         val follows = when {
@@ -205,6 +218,18 @@ ${foot(viewer)}"""
             problem?.let { """<p class="err" role="alert">${see(it, problemSee)}</p>""" },
             if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
+        // What stands over the page's lamp, as on the panel: the themes, a number, a word, or the pane's icon.
+        val over = (sec?.items as? LampRows)?.over
+        fun form(item: SettingsItem) = keyOf(sec!!.id, sec.items, item)?.let { it to fields(v, sec.id, it) }
+        val themes = (over as? LampThemes)?.let { l -> form(l.choice)?.let { (key, f) -> ManageAppearance.stage(l, "${anchor(key)}-lamps", f) } }
+        val stage = when {
+            over is LampThemes -> null
+            // While the room sets it, the number has no row and nothing to set it with here.
+            over is LampDial -> form(over.slider).let { ManageStage.dial(over, it?.second, it?.first?.let(::anchor).orEmpty()) }
+            over is LampSays -> ManageStage.says(over)
+            state != null -> ManageStage.icon(path.removePrefix("/"), state, stopped = state.kind == PaneState.Kind.CANT_RUN && why == null && sec?.master?.let { runCatching(it.value).getOrDefault(false) } == true)
+            else -> null
+        }
         val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(manageText("manage.section.notRunning"))}</span></div></section>"""
             else {
                 val catalog = sec.items as? ShardCatalogRows
@@ -213,14 +238,16 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items)}</section>"""
+                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items, over = over)}</section>"""
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
         val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
-        return frame(s, path, title, v, head + lines + lead + card + more + cards, notice, overlay, reload)
+        val body = lines + themes.orEmpty() + lead + card + more + cards
+        return if (stage == null) frame(s, path, title, v, head + body, notice, overlay, reload, if (themes == null) "" else ManageAppearance.CSS)
+        else frame(s, path, title, v, ManageStage.page(head, stage, body), notice, overlay, reload, ManageStage.CSS)
     }
 
     /** A question or an item's edit over a settings page, as the panel's sheet ([Dialog]). */
@@ -235,9 +262,10 @@ ${foot(viewer)}"""
 
         /**
          * Ask [ask] before setting the switch at [key] to [value] (`on`/`off`), picking the choice's [value], or
-         * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back.
+         * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back. [from]: the
+         * page the switch was on ([FROM]), to come back to.
          */
-        class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String) : Dialog
+        class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String, val from: String? = null) : Dialog
 
         /**
          * The Wi-Fi sheet for [key] (#660): a network nearby or a typed one, its password, and, when [code], the code the
@@ -250,10 +278,12 @@ ${foot(viewer)}"""
     private fun fields(v: Viewer, section: String, key: String) =
         csrf(v) + """<input type="hidden" name="section" value="${esc(section)}"><input type="hidden" name="key" value="${esc(key)}">"""
 
-    /** The on/off: a switch that posts the other value. */
-    private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String): String {
+    private fun from(page: String?) = page?.let(ManageOverview::from).orEmpty()
+
+    /** The on/off: a switch that posts the other value. [from]: the page to come back to, when it isn't the section's own. */
+    private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String, from: String? = null): String {
         val on = runCatching { item.value() }.getOrDefault(false)
-        return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
+        return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}${from(from)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
     }
 
     /**
@@ -261,11 +291,11 @@ ${foot(viewer)}"""
      * section's stable name for its title ([ManageApi.keyFallback]). A form posts this key, so a page made before a change
      * of language still names the item it showed.
      */
-    private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = ""): String = items.joinToString("") { item ->
+    private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = "", over: OverLamp? = null): String = items.filterNot { over is LampDial && it === over.slider }.joinToString("") { item ->
         val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
-                dot?.let { """<i class="dot" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
+                dot?.let { """<i class="ink" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
                 """${esc(value)}</span></div><i class="chev" aria-hidden="true">›</i></a>"""
         when (item) {
             is SettingsItem.Text -> if (SettingsChange.canChange(item)) {
@@ -274,16 +304,19 @@ ${foot(viewer)}"""
                 edit(item.title, shown, if (item.kind == SettingsItem.TextKind.COLOR) Themes.colour(shown) else null)
             }
                 else row(item.title, safe { SettingsChange.shown(item) }, dim = true)
-            is SettingsItem.Switch -> """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
+            is SettingsItem.Switch -> if (!runCatching { item.shown() }.getOrDefault(true)) "" else """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
             is SettingsItem.Slider -> {
                 val now = runCatching { item.value() }.getOrDefault(item.min)
-                """<form class="row sl" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>${if (item.detail.isNotEmpty()) """<span id="${anchor(key)}-d">${esc(item.detail)}</span>""" else ""}""" +
+                """<form class="row sl" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>${if (item.detail.isNotEmpty()) """<span id="${anchor(key)}-d">${esc(item.detail)}</span>""" else ""}""" +
                     """<div class="slr"><input type="range" name="value" min="${num(item.min)}" max="${num(item.max)}" step="${num(item.step)}" value="${num(now)}" aria-label="${esc(item.title)}"${if (item.detail.isNotEmpty()) " aria-describedby=\"${anchor(key)}-d\"" else ""}><button class="pill sm" type="submit">${esc(manageText("manage.edit.save"))}</button></div></form>"""
             }
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
-            is SettingsItem.Choice -> item.swatch?.let { sw -> themes(v, section, key, item, sw) }
-                ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
+            is SettingsItem.Choice -> when {
+                over is LampThemes && item === over.choice -> ManageAppearance.variants(over, anchor(key), fields(v, section, key))
+                over is LampThemes && ManageAppearance.isTwo(item) -> ManageAppearance.choice(item, anchor(key), fields(v, section, key))
+                else -> item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
+            }
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
             // As the panel: its line (amber when the last change didn't work) and Change, which opens the sheet behind the
             // panel's code (ManageServer); no button while a change is under way.
@@ -306,7 +339,7 @@ ${foot(viewer)}"""
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
             } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())
-            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix)
+            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix, over)
             // A view only the panel draws: its typed twin's rows here (#269).
             is SettingsItem.Native -> items(v, path, section, SettingsChange.twinOf(item), prefix)
             // A button on its row; one that asks first on the panel asks here too (ManageServer).
@@ -343,50 +376,30 @@ ${foot(viewer)}"""
     }
 
     /** [list] under [title], [owner]'s rows, their keys under its step too ([SettingsChange.keyed]). */
-    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String) =
-        """<div class="grp"><div class="gl">${esc(title)}</div>${items(v, path, section, list, "$prefix${step(section, owner, title)}/")}</div>"""
+    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String, over: OverLamp? = null): String {
+        // The themes' lamps, each with its name, stand in place of their heading, as on the panel.
+        val heading = if (over is LampThemes && list.any { it === over.choice }) "" else """<div class="gl">${esc(title)}</div>"""
+        return """<div class="grp">$heading${items(v, path, section, list, "$prefix${step(section, owner, title)}/", over)}</div>"""
+    }
+
+    /** The key a form posts for [target], somewhere in [items]. */
+    private fun keyOf(section: String, items: List<SettingsItem>, target: SettingsItem, prefix: String = ""): String? = items.firstNotNullOfOrNull { i ->
+        val key = prefix + step(section, i, SettingsChange.titleOf(i))
+        if (i === target) key else (i as? SettingsItem.Group)?.let { keyOf(section, it.items, target, "$key/") }
+    }
 
     /** One step of an item's key in [section]: its copy key, else the section's name for its [title]. */
     private fun step(section: String, item: SettingsItem, title: String) = item.copyKey ?: ManageApi.keyFallback(section)(title)
 
-    /** A choice drawn as cards (#117's approved look): each card a button that posts its option, the picked one lit. */
+    /** A choice whose options each need their line read first (#117): one under the other, each a button that posts it, the picked one marked. */
     private fun cards(v: Viewer, section: String, key: String, item: SettingsItem.Choice, lines: (String) -> String): String {
         val now = safe { item.value() }
-        val buttons = runCatching { item.options() }.getOrDefault(emptyList()).joinToString("") { (id, name) ->
-            val on = id == now
-            """<button class="uc${if (on) " on" else ""}" type="submit" name="value" value="${esc(id)}" aria-pressed="$on">""" +
-                """<b>${esc(name)}</b><span>${esc(safe { lines(id) })}</span></button>"""
-        }
-        return """<form class="ucs" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="gl">${esc(item.title)}</div>""" +
-            """<div class="ucg">$buttons</div></form>"""
+        return SHEET.fill("each", "id" to anchor(key), "fields_html" to fields(v, section, key), "title" to item.title,
+            "options_html" to runCatching { item.options() }.getOrDefault(emptyList()).joinToString("") { (id, name) ->
+                SHEET.fill("one", "on" to if (id == now) " on" else "", "value" to id, "picked" to (id == now).toString(), "name" to name, "line" to safe { lines(id) })
+            })
     }
 
-    /**
-     * A choice with swatches as the theme picker (#691), as the panel draws it: one card per theme with its light and
-     * its dark orb, each orb a button that posts its option; the picked orb ringed with a sun or moon badge.
-     */
-    private fun themes(v: Viewer, section: String, key: String, item: SettingsItem.Choice, swatch: (String) -> SettingsItem.Swatch): String {
-        val now = safe { item.value() }
-        val groups = LinkedHashMap<String, MutableList<Pair<String, SettingsItem.Swatch>>>()
-        for ((id, _) in runCatching { item.options() }.getOrDefault(emptyList())) runCatching { swatch(id) }.getOrNull()?.let { groups.getOrPut(it.group) { ArrayList() } += id to it }
-        val cards = groups.entries.joinToString("") { (name, orbs) ->
-            val on = orbs.any { it.first == now }
-            val buttons = orbs.joinToString("") { (id, s) ->
-                val picked = id == now
-                // Home Assistant's theme is light or dark as HA is: its badge is half sun, half moon.
-                val words = if (s.auto) manageText("manage.theme.auto", "name" to name) else if (s.dark) manageText("manage.theme.dark", "name" to name)
-                    else manageText("manage.theme.light", "name" to name)
-                """<button class="sw${if (s.dark) " dk" else ""}${if (picked) " on" else ""}" type="submit" name="value" value="${esc(id)}" aria-pressed="$picked" """ +
-                    """aria-label="${esc(words)}" title="${esc(words)}" style="--a:${css(s.a)};--b:${css(s.b)};--g:${css(s.ground)}">""" +
-                    (if (picked) """<i class="bd ${when { s.auto -> "auto"; s.dark -> "moon"; else -> "sun" }}" aria-hidden="true"></i>""" else "") + "</button>"
-            }
-            val note = orbs.first().second.note
-            """<div class="tc${if (on) " on" else ""}"><div class="pair">$buttons</div><b>${esc(name)}</b>${if (note.isNotEmpty()) "<span>${esc(note)}</span>" else ""}</div>"""
-        }
-        return """<form class="ths" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="thg">$cards</div></form>"""
-    }
-
-    /** A colour as CSS (#rrggbb). */
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
 
     private fun externalLink(address: String, title: String, detail: String) =
@@ -398,7 +411,7 @@ ${foot(viewer)}"""
         key?.let { """<a class="see" href="#${anchor(it)}">${esc(text)}</a>""" } ?: esc(text)
 
     /** An item's place on its page, from its key ([SettingsChange.titleOf], a group's title first). */
-    private fun anchor(key: String) = "i-" + key.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    internal fun anchor(key: String) = "i-" + key.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     /**
      * A pane's blueprints, as the panel's card: each button is a link to Home Assistant's own page in a new
@@ -448,20 +461,26 @@ ${foot(viewer)}"""
     /** The edit for [d.key] in [sec], or the question before a switch: the panel's sheet as a dialog. */
     private fun dialog(v: Viewer, path: String, sec: SettingsSection, d: Dialog): String {
         val item = ManageApi.find(sec, d.key) ?: return ""
-        fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "") =
-            """<div class="scrim"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${fields(v, sec.id, d.key)}""" +
-                // Enter submits the form's first button: make that the action, not Show or Clear.
-                (if (action != null) """<button class="dflt" type="submit" tabindex="-1" aria-hidden="true">${esc(action)}</button>""" else "") +
-                """<h2 id="dlg-t">${esc(title)}</h2>""" +
-                (if (hint.isNotEmpty()) "<p>${esc(hint)}</p>" else "") + body + (problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()) +
-                """<div class="dbtns"><a class="pill" href="${esc(path)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
-        fun chips(now: String, options: List<Pair<String, String>>) = """<div class="pcs">""" + options.joinToString("") { (value, name) ->
-            """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
-        } + "</div>"
+        fun sheet(title: String, hint: String, body: String, action: String, problem: String?, more: String = "", cancel: String = path, low: Boolean = false) = SHEET.fill(
+            // On a phone it stands at the bottom, near the thumb, unless there is something to type: the keyboard would cover it.
+            "sheet", "low" to if (low) " low" else "", "fields_html" to fields(v, sec.id, d.key), "title" to title,
+            // Enter submits the form's first button: make that the action, not Show or Clear.
+            "enter_html" to SHEET.fill("enter", "action" to action),
+            "hint_html" to if (hint.isEmpty()) "" else SHEET.fill("hint", "text" to hint), "body_html" to body,
+            "problem_html" to problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty(),
+            "back" to cancel, "cancel" to manageText("manage.cancel"), "more_html" to more, "action" to action,
+        )
+        // As the panel's sheet: one under the other, a round mark before each; Save applies the marked one.
+        fun options(title: String, now: String, list: List<Pair<String, String>>) = sheet(title, "", SHEET.fill(
+            "options", "options_html" to list.withIndex().joinToString("") { (i, o) ->
+                val first = if (list.none { it.first == now }) i == 0 else o.first == now
+                SHEET.fill("option", "value" to o.first, "name" to o.second, "picked_html" to (if (o.first == now) " checked" else "") + if (first) " autofocus" else "")
+            }), manageText("manage.edit.save"), (d as? Dialog.Edit)?.problem, low = true)
         return when (d) {
-            is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d, ::sheet) }.orEmpty()
+            is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d) { title, hint, body, action, problem -> sheet(title, hint, body, action, problem) } }.orEmpty()
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
-                """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">""", d.ask.action, null)
+                """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">${from(d.from)}""", d.ask.action, null,
+                cancel = if (d.from == FROM_OVERVIEW) TO_PANES else path, low = true)
             is Dialog.Edit -> when (item) {
                 // A color: the browser's color picker, offering the same swatches as the panel's sheet.
                 is SettingsItem.Text -> if (item.kind == SettingsItem.TextKind.COLOR) {
@@ -477,7 +496,7 @@ ${foot(viewer)}"""
                 is SettingsItem.Duration -> {
                     val now = runCatching { item.value() }.getOrDefault(0)
                     val all = (item.choices + now).distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
-                    sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
+                    options(item.title, now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) })
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
                 is SettingsItem.SignIn -> if (item.digits != null) {
@@ -495,7 +514,7 @@ ${foot(viewer)}"""
                         manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
                 is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }
-                    ?: sheet(item.title, "", chips(safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList())), null, d.problem)
+                    ?: options(item.title, safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList()))
                 is SettingsItem.TimeRange -> {
                     val now = safe { item.value() }
                     val (from, to) = SettingsChange.parseRange(now) ?: (22 * 60 to 7 * 60)
@@ -511,10 +530,10 @@ ${foot(viewer)}"""
 
     /**
      * The Wi-Fi sheet's fields: the networks nearby in a `<select>` (the page has no scripts), a name typed instead,
-     * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and the
-     * panel's code as the code dialog asks for it.
+     * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and, when
+     * [Dialog.Wifi.code] is set (offline panel-code sessions), the panel's code as the code dialog asks for it.
      */
-    private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String?, String?, String) -> String): String {
+    private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String, String?) -> String): String {
         val near = runCatching { item.nearby() }.getOrDefault(emptyList())
         val typed = d.typed.orEmpty()
         val nearby = manageText("manage.wifi.nearby")
@@ -526,7 +545,7 @@ ${foot(viewer)}"""
             "password" to manageText("manage.edit.password"), "passwordHint" to SettingsChange.WIFI_PASSWORD, "plain" to manageText("manage.wifi.plain"),
         )
         val code = if (d.code) WIFI.fill("code", "text" to manageText("manage.wifi.code"), "label" to manageText("manage.code.label")) else ""
-        return sheet(item.title, item.hint, body + code, SettingsChange.WIFI_JOIN, d.problem, "")
+        return sheet(item.title, item.hint, body + code, SettingsChange.WIFI_JOIN, d.problem)
     }
 
     /**
@@ -562,22 +581,26 @@ ${foot(viewer)}"""
         s.sections.firstOrNull { it.id == id }?.let { """<section class="card list">${items(v, "/$id", it.id, it.items)}</section>""" }.orEmpty()
 
     fun log(s: PanelStatus, v: Viewer, entries: List<LogEntry>, level: LogEntry.Level, search: String): String {
-        fun chipLink(l: LogEntry.Level, label: String): String {
-            val q = buildList { if (l != LogEntry.Level.INFO) add("level=" + l.name.lowercase()); if (search.isNotEmpty()) add("q=" + java.net.URLEncoder.encode(search, "UTF-8")) }
-            return """<a class="fc${if (l == level) " on" else ""}" href="/log${if (q.isEmpty()) "" else "?" + q.joinToString("&")}">${esc(label)}</a>"""
+        fun link(l: LogEntry.Level, label: String): String {
+            val q = buildList { if (l != LogEntry.Level.INFO) add("level=" + l.name.lowercase()); if (search.isNotEmpty()) add("q=" + enc(search)) }
+            return LOG.fill("level", "to" to "/log" + if (q.isEmpty()) "" else "?" + q.joinToString("&"), "on_html" to if (l == level) " aria-current=\"true\"" else "", "name" to label)
         }
         // The log's lines stay English (docs/i18n.md); a known source and the timestamp are in the panel's language.
-        val logLanguage = "lang=\"en\""
-        val rows = if (entries.isEmpty()) """<p class="empty">${esc(if (search.isNotEmpty() || level != LogEntry.Level.INFO) manageText("manage.log.noMatch") else manageText("manage.log.empty"))}</p>"""
+        val lines = if (entries.isEmpty()) LOG.fill("empty", "text" to if (search.isNotEmpty() || level != LogEntry.Level.INFO) manageText("manage.log.noMatch") else manageText("manage.log.empty"))
         else entries.joinToString("") { e ->
-            val cls = when (e.level) { LogEntry.Level.WARNING -> "w"; LogEntry.Level.ERROR -> "e"; else -> "" }
-            """<div class="lr"><time>${esc(time(e.timeMs))}</time>${LogSource.shown(e.source)?.let { """<b class="$cls">${esc(it)}</b>""" } ?: """<b class="$cls" $logLanguage>${esc(e.source)}</b>"""}<span $logLanguage>${esc(e.text)}</span></div>"""
+            val known = LogSource.shown(e.source)
+            LOG.fill("line", "time" to time(e.timeMs), "source" to (known ?: e.source), "english_html" to if (known == null) " lang=\"en\"" else "", "text" to e.text, "dot_html" to when (e.level) {
+                LogEntry.Level.WARNING -> LOG.fill("dot", "tone" to "work", "word" to manageText("manage.log.oneWarning"))
+                LogEntry.Level.ERROR -> LOG.fill("dot", "tone" to "bad", "word" to manageText("manage.log.oneError"))
+                else -> ""
+            })
         }
-        val main = """<div class="lt"><div><h1 class="ph">${esc(manageText("manage.nav.log"))}</h1><p class="sub">${esc(manageText("manage.log.retention"))}</p></div>
-<div class="dl"><a class="pill" href="/log/diagnostics.txt" download>${esc(manageText("manage.log.download"))}</a><small>${esc(manageText("manage.log.redacted"))}</small></div></div>
-<div class="filters">${chipLink(LogEntry.Level.INFO, manageText("manage.log.all"))}${chipLink(LogEntry.Level.WARNING, manageText("manage.log.warning"))}${chipLink(LogEntry.Level.ERROR, manageText("manage.log.error"))}
-<form class="search" method="get" action="/log">${if (level != LogEntry.Level.INFO) """<input type="hidden" name="level" value="${level.name.lowercase()}">""" else ""}<input type="search" name="q" value="${esc(search)}" placeholder="${esc(manageText("manage.log.search"))}" aria-label="${esc(manageText("manage.log.searchLabel"))}"></form></div>
-${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
+        val main = LOG.fill(
+            "page", "title" to manageText("manage.nav.log"), "kept" to manageText("manage.log.retention"), "download" to manageText("manage.log.download"), "redacted" to manageText("manage.log.redacted"),
+            "levels_html" to link(LogEntry.Level.INFO, manageText("manage.log.all")) + link(LogEntry.Level.WARNING, manageText("manage.log.warning")) + link(LogEntry.Level.ERROR, manageText("manage.log.error")),
+            "level_html" to if (level == LogEntry.Level.INFO) "" else LOG.fill("keep", "level" to level.name.lowercase()),
+            "search" to search, "find" to manageText("manage.log.search"), "findlabel" to manageText("manage.log.searchLabel"), "own_html" to ownCard(v, s, "log"), "lines_html" to lines,
+        )
         return frame(s, "/log", manageText("manage.nav.log"), v, main)
     }
 
@@ -594,30 +617,115 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
     }
 
     /**
-     * The signed-in browsers, then the core's Security section (#33's drawing 07: setup over the network, the factory reset),
-     * then [more]: a frame's own cards, such as "Allow a new computer". [dialog] and [problem] as on a settings page ([section]).
+     * The signed-in browsers, API clients, then the core's Security section (#33's drawing 07: setup over the network,
+     * the factory reset), then [more]: a frame's own cards, such as "Allow a new computer". [dialog] and [problem] as on
+     * a settings page ([section]).
      */
-    fun security(s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?, more: String = "",
-                 dialog: Dialog? = null, problem: String? = null): String {
+    fun security(
+        s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?, more: String = "",
+        dialog: Dialog? = null, problem: String? = null,
+        clients: List<ManageClient> = emptyList(),
+        pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
+        /** A token just created here, shown this once. */
+        newToken: String? = null,
+    ): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
             val detail = if (x.remember) manageText("manage.security.remembered", "date" to day(x.expiresMs)) else manageText("manage.security.last", "time" to ago(x.lastUsedMs))
             val who = when (x.with) { SignedInWith.HOME_ASSISTANT -> x.user?.let { " · $it" }.orEmpty(); SignedInWith.PANEL_CODE -> manageText("manage.security.code") }
             """<div class="row static"><div><b>${esc(browserLabel(x.browser))}${if (me) """ · <span class="me">${esc(manageText("manage.security.current"))}</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
-<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
+<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill sm" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
         }
+        val pendingCard = if (pendingClients.isEmpty()) "" else {
+            val items = pendingClients.joinToString("") { req ->
+                val scopes = req.scopes.map { it.wire }.sorted().joinToString(", ")
+                val extras = buildList {
+                    add(manageText("manage.security.clientCode", "code" to req.verificationCode))
+                    add(manageText("manage.security.clientScopes", "scopes" to scopes))
+                    add(manageText("manage.security.clientExpires", "date" to duration(req.ttlMs)))
+                    if (req.service != ClientStore.DEFAULT_SERVICE) add(req.service)
+                }
+                val detail = extras.joinToString(" · ")
+                val approve = if (v.homeAssistant) {
+                    CLIENTS.fill("approve", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientApprove"))
+                } else {
+                    CLIENTS.fill("note", "text" to manageText("manage.security.clientAdminApprove"))
+                }
+                val deny = CLIENTS.fill("deny", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientDeny"))
+                CLIENTS.fill("pending", "name" to req.name, "detail" to detail, "approve_html" to approve, "deny_html" to deny)
+            }
+            CLIENTS.fill("card", "title" to manageText("manage.security.clientsPending"), "rows_html" to items)
+        }
+        val clientsCard = if (clients.isEmpty()) "" else {
+            val items = clients.joinToString("") { c ->
+                val scopes = c.scopes.map { it.wire }.sorted().joinToString(", ")
+                val detail = manageText("manage.security.clientScopes", "scopes" to scopes) + " · " +
+                    manageText("manage.security.clientApprovedBy", "user" to c.approvedBy) + " · " +
+                    manageText("manage.security.clientExpires", "date" to day(c.expiresMs))
+                CLIENTS.fill("client", "name" to c.name, "detail" to detail, "csrf" to v.csrf, "id" to c.id, "label" to manageText("manage.security.clientRevoke"))
+            }
+            CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
+        }
+        val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false) else ""
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
         val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
-<section class="card list"><div class="lh"><b>${esc(manageText("manage.security.browsers"))}</b></div>$rows</section>${ownCard(v, s, SECURITY)}$more"""
+<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
         return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
     }
 
+    /**
+     * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
+     * [made]: the one just created, shown this once. Only reading is ticked at first.
+     */
+    fun createToken(v: Viewer, made: String?, mcpOnly: Boolean): String = made?.let {
+        CLIENTS.fill("token", "title" to manageText("manage.token.made"), "text" to manageText("manage.token.once"), "token" to it)
+    }.orEmpty() + CLIENTS.fill(
+        "create", "csrf" to v.csrf, "title" to manageText("manage.token.title"), "text" to manageText("manage.token.text"),
+        "name" to manageText("manage.token.name"),
+        "service_html" to if (mcpOnly) CLIENTS.fill("mcp") else
+            CLIENTS.fill("service", "use" to manageText("manage.token.for"), "mcp" to manageText("manage.token.mcp"), "api" to manageText("manage.token.api")),
+        "may" to manageText("manage.oauth.may"), "make" to manageText("manage.token.create"),
+        "scopes_html" to ManageScope.entries.joinToString("") { scope ->
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"), "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+        },
+    )
+
     fun about(s: PanelStatus, v: Viewer): String {
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
         val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>${ownCard(v, s, "about")}<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
+    }
+
+    /** An app asks to use the MCP server ([ManageOAuth]). Only reading is ticked at first, whatever it asked for. */
+    fun oauth(name: String, v: Viewer, ask: ManageOAuth.Ask, problem: String?): String {
+        val rows = ManageScope.entries.filter { it in ask.scopes }.joinToString("") { scope ->
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"),
+                "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+        }
+        val form = OAUTH.fill("form", "csrf" to v.csrf, "request" to ask.id, "scopes_html" to rows, "may" to manageText("manage.oauth.may"),
+            "connect" to manageText("manage.oauth.connect"), "cancel" to manageText("manage.cancel"))
+        val text = problem ?: manageText("manage.oauth.goes", "name" to ask.app.name, "where" to ask.goesTo)
+        return PageShell.qrPage(name, manageText("manage.oauth.title", "name" to ask.app.name), esc(text), if (problem != null) Look.PROBLEM else Look.START,
+            button = form, extraCss = SIGN_IN_CSS + OAUTH_CSS).inPanelLanguage()
+    }
+
+    /** The answer, on its way back to the app at [to]. A link too: a browser may ask before it opens an app by itself. */
+    fun oauthDone(name: String, ask: ManageOAuth.Ask, to: String, connected: Boolean): String {
+        val title = if (connected) manageText("manage.oauth.done") else manageText("manage.oauth.refused")
+        val button = OAUTH.fill("back", "to" to to, "text" to manageText("manage.oauth.back", "name" to ask.app.name))
+        return PageShell.qrPage(name, title, esc(manageText("manage.oauth.close")), if (connected) Look.DONE else Look.START, button = button)
+            .replaceFirst("<title>", OAUTH.fill("go", "to" to to) + "<title>").inPanelLanguage()
+    }
+
+    /** What to type into Home Assistant's MCP integration. [secret]: null for a browser that isn't an administrator's. */
+    fun addToHomeAssistant(address: String, id: String, secret: String?): String {
+        fun value(title: String, value: String) = OAUTH.fill("value", "title" to title, "value" to value)
+        val rows = if (secret == null) OAUTH.fill("note", "text" to manageText("manage.oauth.ha.admin")) else
+            value(manageText("manage.oauth.ha.address"), address) + value(manageText("manage.oauth.ha.id"), id) + value(manageText("manage.oauth.ha.secret"), secret) +
+                OAUTH.fill("open", "to" to ADD_MCP, "text" to manageText("manage.oauth.ha.open"))
+        return OAUTH.fill("card", "title" to manageText("manage.oauth.ha.title"), "text" to manageText("manage.oauth.ha.text"), "rows_html" to rows)
     }
 
     /** Backup, its cards made by [ManageBackup]. */
@@ -637,7 +745,7 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         }
         val scriptText = if (ha == null) "" else
             """ data-words="${esc(panelWords().toString())}" data-start-error="${esc(manageText("manage.panels.startError"))}" """
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.panels"))}</h1><p class="sub">${esc(manageText("manage.panels.intro"))}</p>
+        val main = PANELS_HEAD.fill("head", "title" to manageText("manage.nav.panels"), "about" to manageText("manage.panels.intro"), "mark_html" to PageShell.mark(Look.DONE, "dm")) + """
 <div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-csrf="${esc(v.csrf)}"$scriptText><section class="card list" id="gw-list"><div class="lh"><b>${esc(manageText("manage.panels.heading"))}</b></div>
 <div class="row static note"><span>${esc(first)}</span></div></section><section class="card list" id="gw-copy" hidden></section></div>
 ${if (ha == null) "" else """<noscript><style>#gw-list .note{display:none}</style><section class="card list"><div class="row static note"><span>${esc(NEEDS_SCRIPT)}</span></div></section></noscript>"""}
@@ -665,8 +773,6 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
     // ------------------------------------------------------------------ words
-
-    private fun toneClass(t: Tile.Tone) = when (t) { Tile.Tone.OK -> "ok"; Tile.Tone.WORKING -> "work"; Tile.Tone.PROBLEM -> "bad"; Tile.Tone.OFF -> "off" }
 
     private fun fmt(p: String) = SimpleDateFormat(p, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }
 
@@ -702,6 +808,11 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
         /** The Wi-Fi row's and sheet's markup (#660). */
         private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
+        private val SHEET = Fragments("/dev/glassworks/manage/sheet.html")
+        private val LOG = Fragments("/dev/glassworks/manage/log.html")
+        private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
+        private val CLIENTS = Fragments("/dev/glassworks/manage/clients.html")
+        private val OAUTH = Fragments("/dev/glassworks/manage/oauth.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -725,6 +836,20 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         val PANELS_CSS: String by lazy {
             ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/panels.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
         }
+
+        /** The lights of the pages before anyone is signed in: Glassworks' own. */
+        private val LIGHTS: String by lazy { ManageOverview.lights(Themes.GLASSWORKS) }
+
+        /** The lamp and the Overview, likewise. */
+        val LAMP_CSS: String by lazy {
+            ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/lamp.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
+        }
+
+        /** The form field that says which page a switch was on, and its one value. */
+        const val FROM = "from"
+        const val FROM_OVERVIEW = "overview"
+        /** The Overview, at its panes. */
+        const val TO_PANES = "/#panes"
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
@@ -763,6 +888,13 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
             }
         }
 
+        /** Home Assistant's own setup for an MCP server, in whichever Home Assistant this browser uses. */
+        const val ADD_MCP = "https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp"
+
+        private const val OAUTH_CSS = """
+.may{display:grid;gap:14px;margin:0 0 22px;padding:0;border:0}.may legend{color:var(--faint);font-size:13px;padding:0 0 12px}.may .sw{color:var(--fg)}
+.two{display:flex;gap:18px;align-items:center;flex-wrap:wrap}"""
+
         private const val SIGN_IN_CSS = """h1{font-size:30px}@media (min-width:720px){h1{font-size:52px;letter-spacing:-.03em}.copy p{font-size:18px}}
 .rem{margin-top:18px}.alt{font-size:15px}.act form{margin:0}"""
 
@@ -773,131 +905,106 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         private val LEGACY_CHIP: String get() = """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">Legacy</button>""" +
             """<span class="tip" id="lgtip" role="tooltip">${esc(manageText("manage.overview.legacy"))}</span></span>"""
 
-        val MANAGE_CSS = """body{display:block}
+        val MANAGE_CSS = """:root{--faint:#7a7a84;--track:rgba(255,255,255,.17);--knob:#0a0b0f}@media (prefers-color-scheme:light){:root{--faint:#5f626d;--track:rgba(16,20,32,.18);--knob:#fff}}
+body{display:block;background:var(--bg);overflow-x:hidden}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--faint)}.dot.ok{background:var(--green)}.dot.work{background:var(--amber)}.dot.bad{background:var(--rose)}.dot.off{background:var(--faint)}
-.side{position:fixed;inset:0 auto 0 0;width:280px;padding:28px 18px;border-right:1px solid var(--edge);display:flex;flex-direction:column;overflow:auto}
-.brand{display:flex;gap:14px;align-items:center;padding:0 12px 26px}.brand .bm{width:34px;height:34px;flex:none}.brand b{display:block;font-size:18px;font-weight:500}.brand small{color:var(--muted);font-size:14px}
-nav{display:flex;flex-direction:column;gap:2px;flex:1}nav h3{margin:20px 12px 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:600}
-.ni{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;text-decoration:none;font-size:16px;border:1px solid transparent}
-.ni:hover{background:var(--hover)}.ni.on{background:var(--glass);border-color:var(--edge)}.ni.grey{color:var(--faint)}
-.who{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--edge);margin-top:18px;padding:16px 12px 0;font-size:14px;color:var(--muted)}
+.side{position:fixed;inset:0 auto 0 0;width:240px;padding:26px 14px 18px;border-right:1px solid var(--edge);background:var(--bg);z-index:3;display:flex;flex-direction:column;overflow:auto}
+.brand{display:flex;gap:12px;align-items:center;padding:0 12px 18px;line-height:1.25}.brand .bm{width:34px;height:34px;flex:none}.brand b{display:block;font-size:17px;font-weight:500}.brand small{color:var(--muted);font-size:13.5px}
+nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
+.ni{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:12px;text-decoration:none;font-size:15.5px;color:var(--muted);border:1px solid transparent}
+.ni:hover{background:var(--hover);color:var(--fg)}.ni.on{color:var(--fg);background:var(--glass);border-color:var(--edge)}.ni.grey{color:var(--faint)}
+.who{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;border-top:1px solid var(--edge);margin-top:18px;padding:16px 12px 0;font-size:14px;color:var(--muted)}
 .who>span{display:flex;align-items:center;gap:8px;min-width:0}.who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who button{background:none;border:0;color:var(--muted);font:inherit;cursor:pointer;padding:0;white-space:nowrap;flex:none}.who button:hover{color:var(--fg)}
 .top{display:none}
-.main{margin-left:280px;padding:40px 56px 64px;max-width:1336px}
+.main{margin-left:240px;padding:34px 44px 64px;max-width:1240px}
 .card{background:var(--glass);border:1px solid var(--edge);border-radius:22px;margin-bottom:18px}
-.hero{display:grid;grid-template-columns:120px 1fr;grid-template-rows:auto auto;column-gap:40px;align-items:center;padding:32px 40px}
-.hm{width:120px;height:112px;grid-row:1/3}.ht{align-self:end}.acts{grid-column:2;align-self:start}
-.hero h1{display:flex;align-items:center;gap:14px;font-size:32px;font-weight:300;margin:0 0 4px}.meta{color:var(--muted);margin:0 0 20px;font-size:17px}
-.acts{display:flex;flex-wrap:wrap;gap:10px}.acts form{margin:0}
-.pill{display:inline-block;padding:11px 22px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:16px;cursor:pointer;text-decoration:none}
-.pill:hover{background:var(--hover)}.pill.danger{color:var(--rose);border-color:rgba(251,113,133,.5)}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:18px}
-.tile{background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:22px 24px;display:flex;flex-direction:column;gap:4px;min-width:0}
-a.tile{text-decoration:none}a.tile:hover{background:var(--hover)}.tile small{color:var(--muted);font-size:14px}.tile b{display:flex;align-items:center;gap:10px;font-weight:400;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile span{color:var(--muted);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list{padding:8px 28px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
-.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:64px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
-.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:17px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
-.row form{margin:0}.me{display:inline!important;color:var(--ok-ink)!important;font-size:inherit!important}
+.pill{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none}
+.pill:hover{background:var(--hover)}.pill.danger::before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:var(--rose);vertical-align:1.5px}.pill.primary.danger::before{background:#e11d48}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
+.list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
+.lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
+.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
+.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
+.row form{margin:0}.row .me{display:inline;font-size:inherit}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}
 .chip .dot{width:${Tokens.Chip.DOT}px;height:${Tokens.Chip.DOT}px}
 .lgm{position:relative}.lg{display:inline-flex;vertical-align:middle;margin-left:10px}.lg .chip{font-family:inherit;cursor:help}
-.lg .chip:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
-.lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal;box-shadow:0 20px 40px rgba(0,0,0,.35)}
-.ni .nt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ni .dot{margin-left:10px}
-details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.lg .chip:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
+.lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal}
+.ni .nt{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere}.ni .dot{margin-left:10px}
+details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:500}
 details.off summary::-webkit-details-marker{display:none}details.off summary::after{content:"›";font-size:18px;letter-spacing:0;transition:transform .15s}details.off[open] summary::after{transform:rotate(90deg)}
-.phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crumb{color:var(--faint);font-size:28px;font-weight:300;white-space:nowrap}.pchip{display:none}.pg{margin-top:18px}
+.phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.pg{margin-top:14px}.phr{max-width:860px}
 .tgf{margin:0;flex:none}.tg{position:relative;display:block;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;border:1px solid var(--edge);background:var(--field);cursor:pointer;padding:0}
 .tg i{position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
-.tg.on{background:linear-gradient(90deg,var(--sky),var(--violet));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:#fff}
-.tg:disabled{opacity:.45;cursor:not-allowed}.tg:focus-visible,.pc:focus-visible,.pill:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.tg.on{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
+.tg:disabled{opacity:.45;cursor:not-allowed}.tg:focus-visible,.pc:focus-visible,.pill:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
 .row.note span{color:var(--muted);font-size:15px;line-height:1.35}.row.quiet b{color:var(--muted)}
 .row.sl{flex-direction:column;align-items:stretch;gap:8px}.slh{display:flex;align-items:baseline;gap:16px}.slh b{flex:1;min-width:0}.row.sl .slh em{flex:none;max-width:60%;text-align:right;font-style:normal;color:var(--muted);font-size:15px}
 .row.bp .act{display:flex;align-items:center;gap:10px;flex:none}.row .chip{display:inline-flex;font-size:${Tokens.Chip.TEXT}px}.pill:disabled{opacity:.45;cursor:not-allowed}
-.slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--sky)}.pill.sm{padding:7px 16px;font-size:14px}
-.gl{margin:24px 0 4px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);font-weight:600}
-.st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--rose)}.row span.fix{color:var(--work-ink)}.row span.lines{white-space:pre-line}
+.slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--fg)}.pill.sm{padding:7px 16px;font-size:14px}
+.gl{margin:26px 0 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
+.st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--fg)}.row span.fix::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;vertical-align:1px}.row span.lines{white-space:pre-line}
 .sr{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--edge);font-size:15.5px}.sr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sr em{font-style:normal;color:var(--muted);text-align:right}.sr.quiet span{color:var(--muted)}.sr.quiet em{color:var(--faint)}
 .ptl{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;padding:10px 0 14px}
 .pt{background:var(--glass);border:1px solid var(--edge);border-radius:var(--r-tile);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.pt small{color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.pt b{font-weight:300;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt b u{text-decoration:none;font-size:14px;color:var(--muted);margin-left:4px}
-.pt span{color:var(--faint);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mt{display:block;height:4px;border-radius:2px;background:var(--edge);margin-top:10px;overflow:hidden}.mt i{display:block;height:100%;background:linear-gradient(90deg,var(--sky),var(--violet))}
+.pt small{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.pt b{font-weight:300;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt b u{text-decoration:none;font-size:14px;color:var(--muted);margin-left:4px}
+.pt span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt{display:block;height:4px;border-radius:2px;background:var(--edge);margin-top:10px;overflow:hidden}.mt i{display:block;height:100%;background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)))}
 .sp{display:block;width:100%;height:24px;margin-top:8px}.sp polyline{fill:none;stroke:var(--sky);stroke-width:1.5;vector-effect:non-scaling-stroke}
-.banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);margin:14px 0}.banner span{flex:1}.banner form{margin:0}
-.main>.err{color:var(--rose);margin:10px 0}
+.banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:var(--glass);border:1px solid var(--edge);margin:14px 0;max-width:860px}.banner span{flex:1}.banner form{margin:0}
 a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-"]{scroll-margin-top:24px}
-.ucs{margin:0;padding:6px 0 18px;border-bottom:1px solid var(--edge)}.ucs .gl{margin-top:16px}
-.ucg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
-.ths{margin:0;padding:10px 0 18px;min-width:0;max-width:100%}.thg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(104px,100%),1fr));gap:12px;min-width:0}
-.tc{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:14px 8px 11px;border-radius:16px;border:1px solid var(--edge);background:var(--glass)}
-.tc.on{border-color:color-mix(in srgb,var(--fg) 30%,transparent)}.tc b{font-weight:400;font-size:14px}.tc span{font-size:11.5px;color:var(--faint);margin-top:-5px}
-.tc .pair{display:flex;gap:12px;padding:4px 0}
-.ths .sw{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid rgba(16,20,32,.1);padding:0;cursor:pointer;
-background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 30%),linear-gradient(135deg,color-mix(in srgb,var(--a) 65%,#fff),color-mix(in srgb,var(--b) 75%,#fff))}
-.ths .sw.dk{border-color:rgba(255,255,255,.14);background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.35),transparent 22%),radial-gradient(circle at 32% 34%,var(--a),transparent 62%),radial-gradient(circle at 70% 72%,var(--b),transparent 64%),color-mix(in srgb,var(--g) 95%,#fff)}
-.ths .sw.on{outline:2px solid var(--fg);outline-offset:4px}.ths .sw:focus-visible{outline:2px solid var(--sky);outline-offset:4px}
-.ths .sw .bd{position:absolute;right:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:var(--bg-2);border:1px solid var(--edge)}
-.ths .sw .bd.sun::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 1.5px var(--bg-2),0 0 0 3px var(--fg)}
-.ths .sw .bd.auto::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px solid var(--fg);background:linear-gradient(90deg,var(--fg) 50%,transparent 50%)}
-.ths .sw .bd.moon::after{content:"";position:absolute;inset:4px;border-radius:50%;box-shadow:inset -4px -3px 0 0 var(--fg);transform:rotate(-20deg)}
-.uc{display:flex;flex-direction:column;gap:4px;text-align:left;padding:16px 18px;border-radius:22px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;cursor:pointer}
-.uc b{font-weight:400;font-size:19px}.uc span{font-size:14px;line-height:1.35;color:var(--muted)}.uc:hover{background:var(--hover)}
-.uc.on{color:var(--fg);border:1.6px solid transparent;background:linear-gradient(var(--bg-2),var(--bg-2)) padding-box,linear-gradient(135deg,var(--sky),var(--violet)) border-box}
-.uc:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.ucs{margin:0;border-bottom:1px solid var(--edge)}.uc{position:relative;display:block;width:100%;padding:12px 0 13px 36px;border:0;border-bottom:1px solid var(--edge);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.uc:last-child{border-bottom:0}
+.uc::before{content:"";position:absolute;left:0;top:14px;box-sizing:border-box;width:20px;height:20px;border:1.5px solid var(--faint);border-radius:50%}.uc.on::before{border:6px solid var(--fg)}
+.uc b{display:block;font-weight:400;font-size:16.5px}.uc span{display:block;color:var(--muted);font-size:15px;line-height:1.35}.uc:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.uc:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px;border-radius:6px}
 .chev{font-style:normal;color:var(--faint);font-size:22px;line-height:1}
-.ph{font-size:48px;font-weight:300;letter-spacing:-.02em;margin:0 0 6px}.sub{color:var(--muted);font-size:18px;margin:0 0 26px}
+.ph{font-size:40px;font-weight:300;letter-spacing:-.022em;line-height:1.12;margin:0 0 6px}.sub{color:var(--muted);font-size:16px;margin:0 0 22px;max-width:70ch}
 .foot{color:var(--faint);font-size:14px;margin-top:6px}
-.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);margin-bottom:18px;font-size:15px}
+.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);max-width:860px;margin-bottom:18px;font-size:15px}
 .lt{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.dl{text-align:right;margin-top:10px}.dl small{display:block;color:var(--muted);font-size:14px;margin-top:8px}
-.filters{display:flex;gap:10px;align-items:center;margin:4px 0 18px;flex-wrap:wrap}.fc{padding:8px 18px;border-radius:999px;border:1px solid var(--edge);text-decoration:none;font-size:15px}
-.fc.on{background:var(--lit);border-color:transparent;color:#fff}.search{margin-left:auto;flex:0 1 380px}
-.search input{width:100%;padding:11px 18px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}
-.logs{padding:18px 24px;font:14px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 130px 1fr;gap:20px;padding:5px 4px}
-.lr time{color:var(--faint);white-space:nowrap}.lr b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr b.w{color:var(--amber)}.lr b.e{color:var(--rose)}.lr span{color:var(--muted);overflow-wrap:anywhere}
-.empty{color:var(--muted);font-family:system-ui,-apple-system,sans-serif;margin:8px 4px}
-@media (prefers-color-scheme:light){.lr b.w{color:var(--work-ink)}.lr b.e{color:#be123c}}
+.filters{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 14px;flex-wrap:wrap}.search{margin:0;flex:0 1 380px}
+.search input{width:100%;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}.search input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
+.logs{font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 150px minmax(0,1fr);gap:20px;padding:9px 0;border-bottom:1px solid var(--edge)}.lr:last-child{border-bottom:0}
+.lr time{color:var(--muted);white-space:nowrap}.lr b{position:relative;padding-left:18px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr .dot{position:absolute;left:0;top:.45em}.lr span{color:var(--muted);overflow-wrap:anywhere}
+.empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 0}
+input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font-size:15px}input[type=file]::file-selector-button{margin-right:12px;padding:7px 16px;border:1px solid var(--edge);border-radius:999px;background:var(--glass);color:var(--fg);font:inherit;font-size:14px;font-weight:500;cursor:pointer}input[type=file]:focus-visible{outline:2px solid var(--ink-sky);outline-offset:4px;border-radius:999px}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
-.top{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--edge);font-size:17px;position:relative}.top .m{width:26px;height:26px}.top>span{flex:1}
+.top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
 .menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
 .drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
-.menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.35)}
-.hero{grid-template-columns:64px 1fr;column-gap:18px;padding:18px 20px;margin-bottom:12px}.hm{width:64px;height:60px;grid-row:1}.ht{align-self:center}
-.hero h1{font-size:24px}.meta{font-size:14px;margin-bottom:0}.lg{display:flex;width:max-content;margin:6px 0 0}
-.acts{grid-column:1/-1;margin-top:16px;gap:8px}.acts .pill{padding:9px 16px;font-size:15px}
-.tiles{grid-template-columns:1fr;gap:0;background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:4px 20px}
-.tile{flex-direction:row;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid var(--edge);border-radius:0;background:none;padding:14px 0}
-.tile:last-child{border-bottom:0}.tile small{color:var(--fg);font-size:16px}.tile b{font-size:14px;color:var(--muted);gap:8px}.tile span{display:none}
-.crumb{font-size:20px}.pchip{display:inline-flex}.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
+.menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
+.lg{display:flex;width:max-content;margin:6px 0 0}
+.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
-.ucg{grid-template-columns:1fr}.list{padding:4px 20px}.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
-.ph{font-size:32px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
-.logs{padding:12px 14px;font-size:12.5px}.lr{grid-template-columns:auto 1fr;gap:4px 12px}.lr span{grid-column:1/-1;padding-bottom:6px}}"""
+.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
+.ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
+.filters .seg{width:100%}.seg a{flex:1}.logs{font-size:13px}.lr{grid-template-columns:auto minmax(0,1fr);gap:3px 12px}.lr span{grid-column:1/-1}}"""
 
-        val DIALOG_CSS = """.dim{position:fixed;inset:0;filter:brightness(.45);pointer-events:none;overflow:hidden}
-.scrim{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.25)}
-.dlg{width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:36px 36px 32px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
-.scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
-.pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
-.pc:hover{background:var(--hover)}.pc.on{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.row .dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
+        val DIALOG_CSS = """.dim{position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.58)}@media (prefers-color-scheme:light){.scrim{background:rgba(16,20,32,.32)}}
+.dlg{display:flex;flex-direction:column;width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:26px 28px 24px}
+.scrim .dlg{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto}
+.ops{flex:0 1 auto;min-height:150px;overflow:auto;margin:2px -8px 0;padding:0 8px}.op{display:flex;align-items:center;gap:14px;min-height:50px;padding:8px 0;border-bottom:1px solid var(--edge);font-size:17px;line-height:1.3;cursor:pointer}.op:last-child{border-bottom:0}.op span{min-width:0;overflow-wrap:anywhere}
+.op input{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid var(--faint);border-radius:50%;cursor:pointer}.op input:checked{border:6px solid var(--fg)}.op input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
+.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
+.pc:hover{background:var(--hover)}.pc.on{background:color-mix(in srgb,var(--fg) 14%,transparent);border-color:transparent;color:var(--fg)}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:2px solid var(--ink-sky);outline-offset:1px}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
-.sw input:checked{background:linear-gradient(90deg,var(--sky),var(--violet));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:#fff}
+.sw input:checked{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
 .tms{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tm{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:16.5px}.tm span{flex:1}
 .tm input{padding:9px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:20px}
-.dlg h2{font-size:32px;font-weight:300;letter-spacing:-.02em;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 26px;font-size:17px}
+.dlg h2{font-size:27px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 20px;font-size:16px}
 .code{position:relative;display:flex;gap:14px;width:max-content;max-width:100%}.code span{width:62px;height:72px;border-radius:14px;background:var(--glass);border:1px solid var(--edge)}
 .code input{position:absolute;inset:0;width:100%;border:0;background:transparent;color:var(--fg);font:30px/72px ui-monospace,"SF Mono",Menlo,monospace;
 padding:0 0 0 calc(31px - .5ch);letter-spacing:calc(76px - 1ch);caret-color:var(--sky);outline:none}
-.code:focus-within span{border-color:rgba(56,189,248,.45)}
-.err{color:var(--rose)!important;margin:14px 0 0!important;font-size:15px!important}
-.dbtns{display:flex;justify-content:flex-end;gap:12px;margin-top:30px}
-@media (max-width:600px){.code{gap:8px}.code span{width:42px;height:56px}.code input{font-size:22px;line-height:56px;padding-left:calc(21px - .5ch);letter-spacing:calc(50px - 1ch)}.dlg{padding:26px 20px}.dlg h2{font-size:26px}}"""
+.code:focus-within span{border-color:var(--ink-sky)}
+.main p.err,.dlg p.err{position:relative;padding-left:19px;color:var(--fg);font-size:15px;margin:14px 0 0}.main p.err{margin:10px 0}.err::before{content:"";position:absolute;left:0;top:.45em;width:8px;height:8px;border-radius:50%;background:var(--rose)}
+.dbtns{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:22px}
+@media (max-width:600px){.code{gap:8px}.code span{width:42px;height:56px}.code input{font-size:22px;line-height:56px;padding-left:calc(21px - .5ch);letter-spacing:calc(50px - 1ch)}.dlg{padding:24px 20px 20px}.dlg h2{font-size:25px}.dbtns .pill{flex:1 1 auto;padding:14px 18px;text-align:center}.scrim.low{place-items:end stretch;padding:28px 0 0}.low .dlg{max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);border-width:1px 0 0;border-radius:${Tokens.R_DIALOG}px ${Tokens.R_DIALOG}px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}}"""
     }
 }

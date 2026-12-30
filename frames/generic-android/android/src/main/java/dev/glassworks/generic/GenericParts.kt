@@ -31,7 +31,6 @@ import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.PaneFiles
 import dev.glassworks.TimerOverlay
-import dev.glassworks.EdgeGlowOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
@@ -44,6 +43,7 @@ import dev.glassworks.diagnostics.DiagnosticsDefinition
 import dev.glassworks.diagnostics.DiagnosticsPane
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.device.PanelChimes
 import dev.glassworks.frame.Input
 import dev.glassworks.manage.AppManage
 import dev.glassworks.notifications.HaImages
@@ -83,7 +83,7 @@ import dev.glassworks.assist.wakeChime
  */
 class GenericParts(pocketOffered: Boolean = true) : AppParts {
 
-    override val pocket = if (pocketOffered) PocketParts(PocketActivity::class.java, panelEntry = LAUNCHER, pocketEntry = POCKET) else null
+    override val pocket = POCKET_PARTS.takeIf { pocketOffered }
 
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
@@ -91,7 +91,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
     /** The video pane's state, for the player over the dashboard and the settings page. */
     val video = VideoHub()
 
-    /** What the music pane plays, for its audio halo over the dashboard. */
+    /** What the music pane plays, for the dashboard controls. */
     val music = MusicHub()
 
     /** What the voice overlay shows. Main thread. */
@@ -127,24 +127,24 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
      */
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
-        val timers = TimerOverlay(activity, runtime.orbs).apply {
+        val timers = TimerOverlay(activity).apply {
             touch = { runtime.frame.input == Input.TOUCH }
             onDoneShown = host::hideMenu
         }
-        // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
+        // Shared edge state for timers, Assist and the audio controls.
         val lights = EdgeLights(activity).apply { onCover = host::coverBottom }
         timers.edgeLights = lights
-        // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
         val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->
             timers.voiceShowing(showing)
-            lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
-            runtime.screen.voiceShowing(showing) // the screen stays on while a run shows, either look
+            lights.spark(showing) // close the audio card on a wake word
+            runtime.screen.voiceShowing(showing) // the screen stays on while a run shows
         }
         val voice = VoiceOverlay(activity).apply {
+            touch = { runtime.frame.input == Input.TOUCH }
             onCancel = { runtime.voiceCancel?.invoke() }
-            onShowingChanged = showing::orb
+            onShowingChanged = showing::showing
         }
-        val notes = NotificationOverlay(activity, notifications, notificationImages(activity), orbs = runtime.orbs).apply {
+        val notes = NotificationOverlay(activity, notifications, notificationImages(activity)).apply {
             screenOn = { runtime.screen.screenOn }
             input = runtime.frame.input
             onPage = host::openInPage
@@ -155,30 +155,25 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
         }
+        lights.quietLayer = notes
         // The live badges sit below the timers' dock when they would overlap it.
+        notes.onOccupied = { column, dock, live -> runtime.extensions?.keepClear(column, dock, live) }
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
         notifications.onOpenList = { host.post { host.hideMenu(); notes.openList() } }
         notifications.onReveal = { host.post { host.hideMenu() } }
-        // The Assist look picked on the Appearance page (#691): the orb, or Spark's edge glow. The other one hides.
-        val glow = EdgeGlowOverlay(activity).apply {
-            onCancel = { runtime.voiceCancel?.invoke() }
-            onShowingChanged = showing::glow
-        }
-        val kiosk = KioskPrefs(activity)
         runtime.onVoiceUi = {
             val enabled = VoicePrefs(paneFile(activity, "assist")).overlay
-            val edge = kiosk.assistLook == KioskPrefs.ASSIST_GLOW
-            showing.update(voice, glow, voiceUi, enabled, edge)
+            showing.update(voice, voiceUi, enabled)
         }
-        // The music pane's audio halo, hidden while the video player shows anything.
+        // The music controls, hidden while the video player shows anything.
         val musicCard = MusicWiring.overlay(runtime, host, music, paneFile(activity, "sendspin"), lights) { KioskPrefs(activity).overlayPick }
         return listOf(
             musicCard,
-            // The player over it: the timers, a notification and the voice orb show over both.
+            // The player over it: the timers, a notification and Assist show over both.
             VideoWiring.overlay(runtime, host, video, paneFile(activity, "video"), lights = lights, onShown = musicCard::covered),
-            // The shared edge light, over the player and under the halo's tab (its layer rises to 11.5 dp) and the timers.
+            // The shared edge layer sits above the player and below audio controls and timers.
             object : PaneOverlay {
                 override val view = lights
                 override val layoutParams = FrameLayout.LayoutParams(-1, -1)
@@ -206,10 +201,6 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                     runtime.onVoiceUi = null
                     runtime.screen.voiceShowing(false) // gone with the activity: nothing shows a run now
                 }
-            },
-            object : PaneOverlay {
-                override val view = glow
-                override val layoutParams = FrameLayout.LayoutParams(-1, -1)
             },
             CameraWiring.dot(runtime, activity),
         )
@@ -268,6 +259,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
     }
 
     override fun devicePanes(runtime: GlassworksRuntime, host: DeviceHost): List<Pane> {
+        val chimes = PanelChimes(host)
         val paneContext = host.paneContext
         val ctx = paneContext.context
         val prefs = KioskPrefs(ctx)
@@ -286,9 +278,10 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                 override fun resume() = host.mediaPlayer.resume()
             },
             resolveUrl = host::resolveUrl,
-            wakeChime = { sound -> host.chimes().wakeChime(sound) },
+            wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
-            createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
+            createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
+            maxWakeWords = runtime.frame.maxWakeWords,
         )
         host.onStop { assist.closeSounds() }
         val panes = listOf(
@@ -298,21 +291,22 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assist.timerChime(host.chimes()) },
-                silence = host::silenceChimes,
-            ),
+                play = { heard -> assist.timerChime(chimes.timer, heard) },
+                silence = chimes.timer::cancel,
+            ).also { assist.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(
                 paneContext, NotificationsPrefs(paneFile(ctx, "notifications")), notifications,
                 screen = object : NotificationScreen {
                     override fun wake() = ui { screen.wake("notification") }
                     override fun hold() = ui { screen.hold("notification") }
                     override fun release() = ui { screen.release("notification") }
+                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable("notification", on, keepOn = false) }
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)
-                    if (pcm == null) done() else host.chimes().run { begin(pcm.rate, 2, 1); write(pcm.data); end(done) }
+                    if (pcm == null) done() else chimes.notification.run { begin(pcm.rate, 2, 1); write(pcm.data); end(done) }
                 },
-                silence = host::silenceChimes,
+                silence = chimes.notification::cancel,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
                 haBase = { prefs.haBase },
                 now = SystemClock::elapsedRealtime,
@@ -340,6 +334,9 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
 
         /** Glassworks Pocket's way in from the launcher (AndroidManifest.xml), off until someone picks it. */
         const val POCKET = "dev.glassworks.generic.Pocket"
+
+        /** What this app declares for Pocket, in every build but the legacy one ([GenericApp.pocket]). */
+        internal val POCKET_PARTS = PocketParts(PocketActivity::class.java, panelEntry = LAUNCHER, pocketEntry = POCKET)
 
         /** The panes this app has settings for. */
         val PANES = setOf("assist", "sendspin", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics")

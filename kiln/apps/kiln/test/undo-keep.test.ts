@@ -7,7 +7,7 @@ import { backupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
-import { initial } from '../src/wizard/state';
+import { initial, undoDone } from '../src/wizard/state';
 
 async function setup(parts: Record<string, Uint8Array>, recipe = s1Plus) {
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
@@ -37,7 +37,7 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
       note: {
-        kind: 'err', title: 'This backup can\'t undo the install', sub: expect.stringMatching(/^This backup is missing .+\. Your panel is safe and nothing was changed\.$/),
+        kind: 'err', title: 'This backup can\'t undo the install', sub: expect.stringMatching(/^This backup is missing .+\. Nothing was changed on your panel\.$/),
         link: { href: s1PlusUi.help.undo, text: 'Manual restore guide' }, // frames/aqara-s1-plus/docs/install.md#undo: the way on
       },
     });
@@ -61,8 +61,8 @@ describe('Undo, keeping the settings', () => {
     await session.undoContinue();
     expect(panel.run).not.toHaveBeenCalled();
     const note = session.store.state.undo.note!;
-    expect(note).toMatchObject({ kind: 'err', title: 'Couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
-    expect(note.sub).toMatch(/not-backed-up.*Your panel is safe and nothing was changed\.$/);
+    expect(note).toMatchObject({ kind: 'err', title: 'Kiln couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
+    expect(note.sub).toMatch(/not-backed-up.*Nothing was changed on your panel\.$/);
     expect(note.title).not.toMatch(/adb/);
   });
 
@@ -81,7 +81,7 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.screen).toBe('undo-remove');
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
-      locked: true,
+      tried: true,
       note: { kind: 'err', title: 'Aqara\'s apps are back on, but Glassworks is still active', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*switch to a factory reset/) },
     });
     expect(panel.close).toHaveBeenCalledTimes(1); // "Try again" picks the panel afresh
@@ -98,6 +98,26 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.screen).toBe('connect');
     expect(session.store.state.undo).toMatchObject({ appsBack: true, note: { kind: 'ok', title: 'Glassworks is removed and Aqara\'s apps are back on', sub: expect.stringMatching(/^Glassworks is removed\.?$/) } });
     expect(panel.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps what couldn\'t be put back for Done, and forgets it when the next try manages', async () => {
+    const { session, panel } = await setup({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
+    let settings = 255;
+    panel.run.mockImplementation(async (cmd: string) => (
+      cmd.startsWith('cmd package resolve-activity') ? { out: 'com.aqara.inhome.launcher/.MainActivity\n', code: 0 }
+      : cmd === 'pm uninstall sh.edm.s1kiosk' ? { out: 'Success\n', code: 0 }
+      : cmd.startsWith('settings get global') ? { out: settings ? 'denied\n' : 'null\n', code: settings }
+      : { out: '', code: 0 }));
+    await session.undoContinue();
+    await session.undoRemove();
+    const both = [{ what: 'network-check', why: 'unconfirmed' }, { what: 'adb-key-timeout', why: 'unconfirmed' }];
+    expect(session.store.state.undo).toMatchObject({ appsBack: true, left: both });
+    expect(undoDone(session.store.state.undo, s1PlusUi).left).toEqual(both);
+    // the factory reset that follows sets both anew: nothing of it is left to say
+    expect(undoDone({ ...session.store.state.undo, depth: 'factory' }, s1PlusUi).left).toBeUndefined();
+    settings = 0;
+    await session.undoRemove();
+    expect(undoDone(session.store.state.undo, s1PlusUi).left).toBeUndefined();
   });
 
   it('goes on to give the apps back for a backup it can restore', async () => {

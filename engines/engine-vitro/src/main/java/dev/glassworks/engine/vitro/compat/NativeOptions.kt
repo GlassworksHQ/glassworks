@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.model.GridTemplateAreas
+import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
@@ -90,12 +91,25 @@ object NativeOptions {
     private fun keySet(a: JSONArray?): Set<String>? = a?.let { (0 until it.length()).map { i -> it.getString(i) }.toSet() }
 
     /** The keys HA reads from a [type] card's config, or null when HA's reads aren't known for it. */
-    private fun cardReads(type: String): Set<String>? = keySet(haReads.optJSONObject("cards")?.optJSONArray(type))
+    private fun cardReads(type: String): Set<String>? {
+        val keys = keySet(haReads.optJSONObject("cards")?.optJSONArray(type)) ?: return null
+        // The generated reads still come from December. January's hui-tile-card reads both lines.
+        return if (type == "tile") keys + listOf("primary", "secondary") else keys
+    }
 
     private val viewReads: Set<String>? by lazy { keySet(haReads.optJSONArray("view")) }
 
     private val defs: JSONObject get() = schema.getJSONObject("defs")
     private val common: JSONObject get() = schema.getJSONObject("common")
+
+    /** The cards an entity-filter card may hold that never read the `entities` it gives them (`filterSingleCards`). */
+    val filterSingleCards: Set<String> by lazy { keySet(schema.optJSONArray("filterSingleCards")).orEmpty() }
+
+    /**
+     * The cards that take a `theme:`: those that call `applyThemesOnElement` themselves (Home Assistant 20260930.5 to 20261125.6), and
+     * the ones made of them (`sensor`, `entity-button`, `shopping-list`). On any other card, custom ones included, it does nothing.
+     */
+    val themedCards: Set<String> by lazy { keySet(schema.optJSONArray("themedCards")).orEmpty() }
 
     private val autoGridWidthCards: Set<String> by lazy { keySet(schema.optJSONArray("autoGridWidthCards")).orEmpty() }
 
@@ -110,7 +124,7 @@ object NativeOptions {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
         val reasons = Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons
-        if (reasons.isEmpty() && type == "custom:layout-card" && raw.text("layout_type") in GRID_LAYOUT_TYPES) {
+        if (reasons.isEmpty() && type == "custom:layout-card" && raw.text("layout_type") in LayoutGrids.TYPES) {
             val l = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } as? JSONObject
                 ?: raw.optJSONObject("layout_options")
             autoGridColumnGap(l, raw.optJSONArray("cards"))?.let { (path, def) -> reasons += gapReason(type, path, def) }
@@ -120,6 +134,13 @@ object NativeOptions {
 
     /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
     internal fun defReasons(def: String, value: Any): List<String> = Walk("it").apply { check(value, "@$def", "", null) }.reasons.toList()
+
+    /** The same reason as a missing schema key when a newer release starts reading it. */
+    internal fun unsupportedKey(type: String, key: String): String = Walk("`$type`").apply { fail(key) }.reasons.first()
+
+    /** The same reason as a feature type the declaration doesn't list. */
+    internal fun unsupportedFeature(type: String, feature: String): String =
+        Walk("`$type`").apply { fail(join("features", shown(feature)), why = defs.getJSONObject("tileFeature").getString("why")) }.reasons.first()
 
     /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
@@ -144,7 +165,7 @@ object NativeOptions {
      * exactly natively.
      */
     fun viewReasons(raw: JSONObject): List<String> =
-        Walk("the view", viewReads).apply {
+        Walk(VIEW, viewReads).apply {
             check(raw, schema.get("view"), "", null)
             check(raw, schema.get("viewLayout"), "", null)
             if (reasons.isEmpty() && raw.text("type") == "custom:grid-layout") {
@@ -152,40 +173,39 @@ object NativeOptions {
             }
         }.reasons.toList()
 
-    private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
-    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
+    /** What a reason about a view's own config is about. */
+    private const val VIEW = "the view"
+    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Why a layout-card grid of [cards] (a view's own for a null [type]) isn't drawn natively in the window [layout] is for
+     * ([LayoutGrids.now]), or null. The checks above ask only about the layout that no `mediaquery` changes.
+     */
+    fun gridReason(type: String?, layout: JSONObject, cards: JSONArray?): String? =
+        autoGridColumnGap(layout, cards)?.let { (path, def) -> optionReason(type, path, def) }
+
+    /** Why option [path] of a `type` card (the view's own for a null [type]) isn't drawn, in the words of `defs` [def]. */
+    fun optionReason(type: String?, path: String, def: String): String =
+        if (type != null) gapReason(type, path, def) else Walk(VIEW).apply { check("", "@$def", path, null) }.reasons.first()
 
     private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
         if (layout == null || cards == null || cards.length() == 0) return null
         val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
         if (cardObjs.isEmpty()) return null
-        val layouts = ArrayList<JSONObject>().apply {
-            add(layout)
-            layout.optJSONObject("mediaquery")?.let { mq ->
-                for (k in mq.keys()) {
-                    val over = mq.optJSONObject(k) ?: continue
-                    val merged = JSONObject(layout.toString())
-                    for (ok in over.keys()) if (ok.startsWith("grid") || ok == "place-items" || ok == "place-content") merged.put(ok, over.get(ok))
-                    add(merged)
-                }
-            }
+        val areas = GridTemplateAreas.parse(layout.text("grid-template-areas"))
+        val colTokens = expandColumnTokens(layout.text("grid-template-columns").orEmpty())
+        val areaCols = areas?.firstOrNull()?.size ?: 0
+        val totalCols = maxOf(colTokens.size, areaCols)
+        val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
+        if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
+            return "layout.grid-template-columns" to "layoutCardAutoCard"
         }
-        for (eff in layouts) {
-            val areas = GridTemplateAreas.parse(eff.text("grid-template-areas"))
-            val colTokens = expandColumnTokens(eff.text("grid-template-columns").orEmpty())
-            val areaCols = areas?.firstOrNull()?.size ?: 0
-            val totalCols = maxOf(colTokens.size, areaCols)
-            val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
-            if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
-                return "layout.grid-template-columns" to "layoutCardAutoCard"
-            }
-            val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
-            for (c in cardObjs) {
-                val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
-                val t = ga.trim()
-                if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
-                    return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
-                }
+        val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
+        for (c in cardObjs) {
+            val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
+            val t = ga.trim()
+            if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
+                return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
             }
         }
         return null
@@ -227,7 +247,7 @@ object NativeOptions {
     private class Walk(val subject: String, val read: Set<String>? = null, val ignored: IgnoredKeys? = null) {
         val reasons = LinkedHashSet<String>()
 
-        private fun fail(path: String, detail: String? = null, why: String? = null) {
+        fun fail(path: String, detail: String? = null, why: String? = null) {
             val where = if (path.isEmpty()) "" else " `$path`"
             reasons += "$subject$where" + (detail?.let { " ($it)" } ?: "") + " isn't drawn natively" + (why?.let { ": $it" } ?: "")
         }
@@ -269,7 +289,7 @@ object NativeOptions {
                     else check(value, image.get("otherwise"), path, extra)
                 }
                 spec.has("pattern") -> {
-                    if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
+                    if (value !is String || !patternRegex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
                 spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
                 spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
@@ -369,7 +389,9 @@ object NativeOptions {
             val read = CssSheet.parse(value)
             for (rule in read.sheet?.rules ?: return read.problem) {
                 for (selector in rule.selectors) {
-                    val properties = (resolve(lists.opt(selector) ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
+                    val entry = if (selector == SUB_BUTTON_PATTERN) null
+                        else lists.opt(selector) ?: if (SUB_BUTTON_INDEX.matches(selector)) lists.opt(SUB_BUTTON_PATTERN) else null
+                    val properties = (resolve(entry ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
                     for (d in rule.declarations) {
                         val spec = properties.opt(d.property) ?: return otherProperty(d.property)
                         if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return T("vitro.styles.value", "name" to d.property)
@@ -398,7 +420,22 @@ object NativeOptions {
         }
     }
 
-    private val colorFunction by lazy { Regex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
+    /** Compiled schema regexes (`"pattern"` entries from `native-options.json` only, never user text). */
+    private val patterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    /** How many `"pattern"` regexes have been compiled (tests and benchmarks). */
+    @Volatile internal var compiledPatterns = 0
+        private set
+
+    private fun patternRegex(pattern: String): Regex {
+        patterns[pattern]?.let { return it }
+        val compiled = Regex(pattern)
+        val existing = patterns.putIfAbsent(pattern, compiled)
+        if (existing == null) compiledPatterns++
+        return existing ?: compiled
+    }
+
+    private val colorFunction by lazy { patternRegex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
 
     /** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
     private val INTEGER = Regex("""[+-]?[0-9]+""")
@@ -409,6 +446,8 @@ object NativeOptions {
     private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
+    private const val SUB_BUTTON_PATTERN = ".bubble-sub-button-*"
+    private val SUB_BUTTON_INDEX = Regex("""\.bubble-sub-button-[1-9][0-9]{0,3}""")
 
     private fun shown(value: Any?): String? = when (value) {
         is Boolean -> value.toString()

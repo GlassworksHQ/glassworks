@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -52,7 +53,7 @@ class CalendarCardTest {
         dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
     }
 
-    private fun card(config: String): CalendarCardView {
+    private fun card(config: String, at: Long = now, version: String = "2026.12.4", registry: JSONObject? = null): CalendarCardView {
         val store = EntityStore()
         store.putLocal(EntityState("calendar.maintenance", "off", mapOf("friendly_name" to "Maintenance")))
         val events = JSONArray("""[
@@ -65,9 +66,27 @@ class CalendarCardTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { msg, onEvent, _ -> asked += msg; onEvent(JSONObject().put("events", events)); {} },
-            now = { now },
+            now = { at }, haConfig = { JSONObject().put("version", version) },
+            callWs = { _, done -> done(registry != null, registry, null) },
         )
         return CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
+    }
+
+    /** `MIN_WHITE_TEXT_CONTRAST`: these two of HA's own colors are the ones that change. */
+    @Test
+    fun textOnMidToneEventsIsWhiteFromJanuary() {
+        val black = android.graphics.Color.BLACK
+        val white = android.graphics.Color.WHITE
+        for ((color, before, after) in listOf(
+            Triple("#9c6b4e", black, white), Triple("#d84f3e", black, white),
+            Triple("#4269d0", white, white), Triple("#f4bd4a", black, black), Triple("#ff725c", black, black),
+        )) for ((version, want) in listOf("2026.12.4" to before, "2027.1.0" to after)) {
+            val entry = JSONObject("""{"calendar.maintenance": {"options": {"calendar": {"color": "$color"}}}}""")
+            val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""", version = version, registry = entry)
+            show(c, w = 900, h = 700)
+            val event = all(c).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Oil Boards" }
+            assertEquals("$color on $version", want, event.currentTextColor)
+        }
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -81,6 +100,25 @@ class CalendarCardTest {
         shadowOf(Looper.getMainLooper()).idle()
         c.measure(View.MeasureSpec.makeMeasureSpec((w * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * dp).toInt(), View.MeasureSpec.EXACTLY))
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+    }
+
+    @Test fun aWeekAcrossDecemberStillShowsNovemberWithTheUsersFirstWeekday() {
+        val previous = HaLocale.current
+        try {
+            for ((first, start, end) in listOf(
+                Triple("sunday", "2026-11-01T07:00:00.000Z", "2026-12-13T08:00:00.000Z"),
+                Triple("monday", "2026-10-26T07:00:00.000Z", "2026-12-07T08:00:00.000Z"),
+            )) {
+                HaLocale.set(previous.copy(firstWeekday = first), notify = false)
+                val c = card("""{"type":"calendar","entities":["calendar.maintenance"],"initial_view":"dayGridWeek"}""", now + 6 * 86_400_000L)
+                show(c)
+                assertTrue("November 2026" in texts(c))
+                assertEquals(first, start, asked.last().getString("start"))
+                assertEquals(first, end, asked.last().getString("end"))
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test

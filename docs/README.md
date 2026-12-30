@@ -12,12 +12,13 @@ Guides for setting up and using Glassworks every day on any supported panel.
 | [The Manage page](manage.md) | Managing your panel from a browser at `http://<panel>:8099/`: settings, logs, diagnostics, network setup, and managing multiple panels |
 | [Voice and timers](voice-and-timers.md) | Using Home Assistant Assist, on-device wake words, on-screen voice timers, announcements, and troubleshooting |
 | [Music Assistant (Sendspin)](sendspin.md) | Setting up the native synchronized Music Assistant player |
-| [AirPlay](airplay.md) | Using the panel as an AirPlay 1 audio speaker with the optional What's playing halo |
+| [AirPlay](airplay.md) | Using the panel as an AirPlay 1 audio speaker with the optional What's playing card |
 | [Notifications](notifications.md) | Sending alerts from Home Assistant with camera pictures, action buttons, sounds, Do not disturb, and full-screen or half-screen views |
-| [Video](video.md) | Playing a video or audio link from Home Assistant on the panel, full screen or as a glow along the bottom edge, and casting to it from a phone |
+| [Video](video.md) | Playing a video or audio link from Home Assistant on the panel, with full-screen video or a compact audio card, and casting to it from a phone |
 | [ESPHome entities](esphome.md) | Complete reference for every sensor, switch, control, and action your panel exposes to Home Assistant |
 | [Blueprints](blueprints.md) | Ready-made Home Assistant automations for night mode, doorbells, interactive questions, and motion-triggered lights |
 | [Updates and restoring stock software](updates.md) | Updating Glassworks from Home Assistant, silent updates, beta channels, and returning to stock firmware |
+| [Restore a Rockchip panel by hand](restore-rockusb.md) | Command-line `rkdeveloptool` restore steps, partition addresses, and verification checks when Kiln cannot run |
 | [Clarity performance grades](clarity.md) | What Clarity A+ to E grades mean, what gets tested, and how to read a device's grade |
 | [Try Vitro](vitro.md) | Choose Vitro (Beta) during setup, check compatibility and report a card that looks wrong |
 
@@ -49,6 +50,8 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 | [Writing a frame](../frames/README.md) | Defining a new device (`frame.json`, 3D models, recovery animations, and Kiln recipes) |
 | [The frame agent](frame-agent.md) | Contract between Glassworks Core and a rooted frame's privileged helper service |
 | [S1 Plus radio technical reference](../frames/aqara-s1-plus/docs/radio.md) | Deep-dive technical reference for radio modes, firmware, firewall rules, and the root helper |
+| [Local Manage API](manage-api.md) | For scripts and AI agents: asking the owner for a token, reading health and logs, changing settings, and installing updates |
+| [MCP Server](mcp.md) | Connecting an MCP client to the panel |
 | [Clarity benchmark spec](perf.md) | Full Clarity benchmark specification, scoring rubric, and `tools/perf/run.sh` runner reference |
 | [Where Vitro differs on purpose](vitro-differences.md) | The places where Vitro deliberately doesn't do what Home Assistant's page does, and why |
 | [Kiln web installer](../kiln/apps/kiln/README.md) | Architecture and development guide for the WebUSB installer |

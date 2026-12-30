@@ -17,6 +17,32 @@ private val DIALOG = 0xFF1C1C1C.toInt()
 /** When the device parity run captures a screen (DeviceParityRun's rule), on made-up polls. */
 class ScreenReadinessTest {
     @Test
+    fun aPictureCanRegisterAtTheFirstLayoutAfterTheBuild() {
+        var requests = 0
+        var frames = 0
+        fun ready(built: Boolean) = ScreenReadiness.picturesReady(built, 1_960, 60_000, { requests }) {
+            if (++frames == 1) requests = 11
+            true
+        }
+        assertFalse("zero before layout, eleven after it", ready(true))
+        assertEquals(1, frames)
+        assertFalse("still decoding", ready(true))
+        assertEquals("no frame needed while busy", 1, frames)
+        requests = 0
+        assertFalse("the slots can precede the end of the build", ready(false))
+        assertEquals(1, frames)
+        assertTrue("a single quiet frame is enough", ready(true))
+        assertEquals(2, frames)
+    }
+
+    @Test
+    fun picturesNeedAFrameOnlyWithinTheExistingWaitBudget() {
+        assertFalse(ScreenReadiness.picturesReady(true, 1_000, 60_000, { 0 }) { false })
+        assertTrue(ScreenReadiness.picturesReady(true, 1_000, 60_000, { 0 }) { true })
+        assertTrue(ScreenReadiness.picturesReady(true, 30_000, 60_000, { 1 }) { error("no time for another frame") })
+    }
+
+    @Test
     fun theCodeInputMustHaveFocusBeforeAndAfterTheScreenshot() {
         val pending = JSONObject().put("codeFocusPending", true)
         val focused = JSONObject().put("codeFocusPending", false)
@@ -266,5 +292,14 @@ class ScreenReadinessTest {
             null,
             ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, dialogOpenElapsedMs = 45_000, dialogSwitchExhausted = false),
         )
+    }
+
+    /** What an entity's details lack is said by its name (devicepage.mjs, `__gwDetails.waits`). */
+    @Test
+    fun aViewThatIsMissingAPartSaysWhich() {
+        fun reason(problem: String?) = ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "details-yaml", slots = 0,
+            dialogPresent = true, dialogPending = 0, dialogOpenElapsedMs = 11_000, dialogSwitchExhausted = true, problem = problem)
+        assertEquals("HA couldn't switch to the Details-yaml tab: the editor has no \"undo\"", reason("the editor has no \"undo\""))
+        assertEquals("HA couldn't switch to the Details-yaml tab", reason(null))
     }
 }

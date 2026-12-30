@@ -30,6 +30,7 @@ import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.CaptivePortal
 import dev.glassworks.setup.LanSetup
@@ -98,7 +99,7 @@ open class KioskService : Service() {
             onRefused = { t, e -> Log.w("Glassworks", "foreground service types $t (${KioskForeground.names(t)}) refused", e) },
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
-        pocket = PocketMode.on(this)
+        pocket = PocketMode.on(this) || FirstRun.open(this)
         if (pocket) {
             // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. The foreground first:
             // a service that ends before it, when its start promised it, takes the app down. Android may refuse it to one
@@ -115,27 +116,28 @@ open class KioskService : Service() {
         frameWork = glassworks.frame.serviceWork(this) { main.post { if (frameWork != null) promote() } }?.also { it.start() }
         runtime.app.serviceStarted(this, runtime)
         glassworks.voiceCancel = { device?.cancelVoice() }
-        HaAuth.startServer(this)
+        HaAuth.startServer(this) { address -> runtime.device?.advertised(address) }
         codeOverlay = CodeOverlay(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH) { glassworks.panelCode.dismiss() }
         // Without "draw over other apps" the code can't show: the Manage page says so instead of waiting for it.
         glassworks.panelCode.canDisplay = { android.provider.Settings.canDrawOverlays(this) }
         glassworks.panelCode.display = { shown ->
             main.post {
                 if (codeOverlay == null) return@post
-                glassworks.screen.stayOn(PANEL_CODE_STAY_ON, shown != null)
+                glassworks.screen.stayReadable(PANEL_CODE_STAY_ON, shown != null)
                 if (shown != null) glassworks.screen.wake("panel code")
                 codeOverlay?.show(shown)
                 // Off the screen when it runs out (expire() leaves a newer code alone), so it doesn't keep the screen on.
                 if (shown != null) main.postDelayed({ glassworks.panelCode.expire() }, (shown.untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 500)
             }
         }
-        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::inControl).also { runtime.panelScreen.show = it::show }
+        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::saysWho, runtime.panelScreen::inControl).also { runtime.panelScreen.show = it::show }
         runtime.panelScreen.banner = dev.glassworks.manage.RemoteBanner(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH, screen = glassworks.screen, before = { identify?.hide() }).also { remoteBanner = it }::show
         val d = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 5_000)) { url, source ->
             // Applied by the activity (dashboard URL "auto", or a .local one reached by address: load it, or restart for
             // secure-context hosts).
             main.post { glassworks.commandSink?.invoke(Intent().putExtra("ha_discovered", url).putExtra("ha_source", source)) }
         }
+        d.onHomes = { dev.glassworks.setup.SetupSignals.changed() }
         discovery = d
         glassworks.discovery = d
         // The mDNS browse, and the ESPHome device with its panes (the wake word and microphone, Sendspin, the wall
@@ -175,7 +177,7 @@ open class KioskService : Service() {
         val scanFirst = dev.glassworks.setup.HotspotScanStep(
             scan = { done ->
                 ImprovController.scanFromInstaller { nets ->
-                    done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
+                    done(nets.map(dev.glassworks.setup.WifiNetwork::of))
                 }
             },
             store = { glassworks.hotspotScan = it },
@@ -202,6 +204,8 @@ open class KioskService : Service() {
             // Rule 1's own start finds Wi-Fi off (the Mirror's driver failed at boot): on first, and the saved network
             // gets its minutes before the hotspot takes the radio.
             switchRadioOn = { WifiRadio.switchedOff(this) && WifiRadio.ensureOn(this) },
+            // With a settings PIN on a touch panel, the hotspot opens only after the PIN (Settings → Network → Set up Wi-Fi).
+            autoStart = { !glassworks.pinLock(this).locksWifiSetup(glassworks.frame.input) },
         )
         glassworks.setupHotspot = hs
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -284,6 +288,7 @@ open class KioskService : Service() {
         ImprovSerialServer.stop()
         ImprovController.shutdown()
         runtime.device = null
+        glassworks.screen.intercom.stop()
         device?.stop()
         device = null
         discovery?.stop()
@@ -293,7 +298,7 @@ open class KioskService : Service() {
         glassworks.lanSetup = null
         glassworks.panelCode.display = {}
         glassworks.panelCode.canDisplay = { false }
-        glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)
+        glassworks.screen.stayReadable(PANEL_CODE_STAY_ON, false)
         codeOverlay?.show(null)
         codeOverlay = null
         runtime.panelScreen.show = null

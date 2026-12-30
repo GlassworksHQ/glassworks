@@ -74,6 +74,10 @@ internal class BubbleMenu private constructor(val entity: String, private val li
             if (!raw.isNull("sub_button_type")) raw.opt("sub_button_type") == "select"
             else entity?.substringBefore('.') in SELECTS || raw.text("select_attribute") != null
 
+        /** Alarm choices need confirmation from the panel and never use the ordinary select command. */
+        fun isAlarm(raw: JSONObject, entity: String?): Boolean =
+            entity?.substringBefore('.') == "alarm_control_panel" && raw.text("select_attribute") == "alarm_modes" && isMenu(raw, entity)
+
         /** The menu of a sub-button of [entity], or null for a list and an entity Bubble has no command for. */
         fun of(raw: JSONObject, entity: String?): BubbleMenu? {
             if (entity == null || !isMenu(raw, entity)) return null
@@ -86,6 +90,8 @@ internal class BubbleMenu private constructor(val entity: String, private val li
         private val SELECTS = setOf("select", "input_select")
 
         /** Every list, by the domain it's of: "" for the options of a select entity. */
-        val LISTS: Map<String, List<String>> = SELECTS.associateWith { listOf("") } + CHOICES.mapValues { (_, lists) -> lists.map { it.attribute } }
+        val LISTS: Map<String, List<String>> = SELECTS.associateWith { listOf("") } +
+            CHOICES.mapValues { (_, lists) -> lists.map { it.attribute } } +
+            ("alarm_control_panel" to listOf("alarm_modes"))
     }
 }

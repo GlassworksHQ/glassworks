@@ -13,7 +13,10 @@ vitro` switches it and restarts the app. FAKE_VITRO_CAMERAS: Vitro's cameras rep
 lines say they played over `web_rtc` (HLS on the fallback copies), or fell back to `mjpeg`.
 FAKE_REVERSE_FAILS: `adb reverse` fails as on the lululemon Mirror's Android 6 over network adb ("more than one
 device/emulator"); FAKE_TEST_DASH_LOOPBACK_ONLY: a kiosk that takes a test dashboard on loopback only, as before it took
-one on the local network. FAKE_NO_ENGINE_LINE: a kiosk that doesn't say its engine with the test hold. FAKE_VITRO_STUCK: one that saves the
+one on the local network. FAKE_HOLD_LOST=k: the app comes back from its k-th force-stop without the test hold and the test
+dashboard, as after the crash loop of #1609 (FAKE_HOLD_LOST_REFUSES=n: and doesn't take the next n test dashboards).
+FAKE_VITRO_LATE=n: Vitro goes off only when asked for the n+1-th time (#1062); FAKE_VITRO_SILENT=n: once the
+app is compiled (the switch to Vitro is done then), the kiosk says nothing to n holds. FAKE_NO_ENGINE_LINE: a kiosk that doesn't say its engine with the test hold. FAKE_VITRO_STUCK: one that saves the
 setting but keeps drawing with GeckoView. FAKE_VITRO_NO_RESTORE: one that won't turn Vitro off again. FAKE_DEVICE_OWNER: the app is a protected Device Owner, as on the Shelly Wall Display XL's Android 11:
 `am force-stop` leaves it running and ActivityManager logs that it ignored the request (FAKE_DEVICE_OWNER=silent: no
 line, the app just keeps its process); `--ez restart true` ends its process and an alarm starts a new one 0.6 s later
@@ -34,7 +37,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import clock as C  # noqa: E402
-import perflib as P  # noqa: E402
 
 STATE = os.environ["FAKE_ADB_STATE"]
 PKG = "sh.edm.s1kiosk"
@@ -137,6 +139,10 @@ def test_hold(cmd):
         return
     was = held()
     if "--ez test_hold true" in cmd:
+        silent = state("vitro_silent.json", int(os.environ.get("FAKE_VITRO_SILENT", "0")))
+        if silent and state("compiled.json"):
+            save("vitro_silent.json", silent - 1)
+            return
         s = int(re.search(r"--ei test_hold_s (\d+)", cmd).group(1))
         save("test_hold.json", C.now() + s)
         save("awake_at.json", C.now())       # it wakes the screen
@@ -170,6 +176,9 @@ def test_dashboard(value):
     if os.environ.get("FAKE_NO_TEST_DASHBOARD"):
         return
     save("test_dashes_set.json", state("test_dashes_set.json", []) + [value])
+    if value and state("dash_refusals.json"):
+        save("dash_refusals.json", state("dash_refusals.json") - 1)
+        return
     if value and not test_dashboard_ok(value):
         said = "test dashboard refused: only http on 127.0.0.1, localhost or a local network address"
     elif value and not held():
@@ -196,7 +205,8 @@ def test_dashboard_ok(url):
         return False
     if u.hostname in ("127.0.0.1", "localhost", "::1"):
         return True
-    return not os.environ.get("FAKE_TEST_DASH_LOOPBACK_ONLY") and P.local_address(u.hostname or "")
+    from perflib import local_address
+    return not os.environ.get("FAKE_TEST_DASH_LOOPBACK_ONLY") and local_address(u.hostname or "")
 
 
 def shell(cmd):
@@ -271,6 +281,10 @@ def shell(cmd):
             if ("restart", "true") in ez and os.environ.get("FAKE_DEVICE_OWNER"):
                 save("app_restart.json", True)
                 save("app_restarts.json", state("app_restarts.json", 0) + 1)
+            late = ("vitro", "false") in ez and state("vitro_late.json", int(os.environ.get("FAKE_VITRO_LATE", "0")))
+            if late:
+                save("vitro_late.json", late - 1)
+                ez = [e for e in ez if e[0] != "vitro"]
             keep = {k: v for k, v in ez if k != "restart" and not (k == "voice_enabled" and os.environ.get("FAKE_VOICE_LOST"))
                     and not (k == "vitro" and v == "false" and os.environ.get("FAKE_VITRO_NO_RESTORE"))}
             save("settings.json", dict(state("settings.json", {}), **keep))
@@ -288,7 +302,8 @@ def shell(cmd):
         elif m and state("session_up.json", True) and "/sfcheck.html" in m.group(1):
             # The SurfaceFlinger check's page draws every frame (#643), as a real one does: for 20 s, or until the next
             # intent replaces it (above), however long a busy test machine takes to read it.
-            save("sfcheck_paint.json", [now(), now() + 20])
+            if not os.environ.get("FAKE_SF_BLANK"):
+                save("sfcheck_paint.json", [now(), now() + 20])
         elif m and state("session_up.json", True):
             nonce = re.search(r"nonce=(\w+)", m.group(1))
             if nonce:
@@ -354,6 +369,8 @@ def shell(cmd):
     if cmd == "ip -4 -o addr show":
         return ("1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever\n"
                 "3: wlan0    inet 192.0.2.10/24 brd 192.0.2.255 scope global wlan0\\       valid_lft forever preferred_lft forever\n")
+    if cmd.startswith("dumpsys SurfaceFlinger | grep"):
+        return "GLES: Vendor, GC NanoUltra, OpenGL ES 3.0\nEGL_EXT_buffer_age EGL_EXT_swap_buffers_with_damage"
     if cmd.startswith("dumpsys SurfaceFlinger --list") and ANDROID6:
         return f"DimLayer\ncom.android.systemui.ImageWallpaper\nSurfaceView\n{PKG}/{ACTIVITY}\nStatusBar\nNavigationBar\n"
     if cmd.startswith("dumpsys SurfaceFlinger --list") and os.environ.get("FAKE_SF_SLOW_LIST"):
@@ -536,8 +553,13 @@ def shell(cmd):
             save("stop_ignored.json", True)
         return ""
     if cmd.startswith("am force-stop"):
-        if os.environ.get("FAKE_HOLD_DIES"):
+        stops = state("force_stops.json", 0) + 1
+        save("force_stops.json", stops)
+        if os.environ.get("FAKE_HOLD_DIES") or os.environ.get("FAKE_HOLD_LOST") == str(stops):
             save("test_hold.json", None)
+        if os.environ.get("FAKE_HOLD_LOST") == str(stops):
+            save("test_dash.json", None)
+            save("dash_refusals.json", int(os.environ.get("FAKE_HOLD_LOST_REFUSES", "0")))
         save("stopped.json", True)
         save("session_up.json", False)
         if os.environ.get("FAKE_HOME_RELAUNCH"):
@@ -721,6 +743,13 @@ def refdash(nonce, url):
     gw(dict({"t": "drawn", "tier": tier, "protocol": PROTOCOL, "clarity": CLARITY, "nav_ms": round(nav, 1),
              "usable": {"rendered_tick_ms": round(nav + drawn_after, 1), "first_screen_cards": 14, "head_cards": 10}},
             **tie(origin)))
+    if vitro():
+        for key, elapsed in (("stale", 1), (nonce, 500), (nonce, 1000)):
+            line(PAGE_TAG, "GWWAIT " + json.dumps({
+                "t": "vitro-wait", "nonce": key, "elapsed_ms": elapsed, "waits": [20, 3, 2, 4, 1],
+                "max_wait_ms": 128, "best_streak_ms": 437, "last_draw_ms": 490, "last_probe_ms": 495,
+                "open": 4, "live": 3, "sample_ms": 460}))
+        line(PAGE_TAG, "GWWAIT {")  # Even a truncated diagnostic must leave the grade intact.
     if os.environ.get("FAKE_NEVER_FREE") == tier:
         return                 # drawn, but the main thread never free: no refdash
     C.sleep(0.2)
@@ -749,8 +778,9 @@ def refdash(nonce, url):
     # start from: stamped when printed, a fake 100 ms late on a busy machine had no frame in the window.
     m0, t0 = now(), clk() - origin
     paint(m0, m0 + 0.5)      # each change on screen within a frame or two
-    gw({"t": "measure", "stage": "updates", "n": 1, "moving": 12, "offscreen": 0, "targets": 10, "update_every_ms": 200,
-        "animations": 0, "animations_expected": 0}, at=m0)
+    if os.environ.get("FAKE_DROP_UPDATES_MEASURE") not in ("1", tier):
+        gw({"t": "measure", "stage": "updates", "n": 1, "moving": 12, "offscreen": 0, "targets": 10, "update_every_ms": 200,
+            "animations": 0, "animations_expected": 0}, at=m0)
     C.sleep(0.5)
     # As long as the real page's (smoke7's were cut at 1023 bytes; this one is about 1.8 KB, so it is
     # split): a change every 10 ms over the 500 ms window, and 31 rAF times.
@@ -772,6 +802,11 @@ def refdash(nonce, url):
             C.sleep(0.1)
         gw({"t": "input", "stage": tier, "method": "vitro-frame" if vitro() else "event-timing", "taps": state("taps.json", 0) - before,
             "values": [16, 48], "inp_ms": 48})
+        if os.environ.get("FAKE_TAP_DETAILS"):
+            detail = json.dumps({"t": "by_tap", "nonce": nonce, "by_tap": [{"n": 1, "ms": 48}, {"n": 2, "ms": 16}]})
+            line(PAGE_TAG, f"GWTAPS+ {nonce}:9 0/2 {detail[:20]}")
+            if tier != "heavy":
+                line(PAGE_TAG, f"GWTAPS+ {nonce}:9 1/2 {detail[20:]}")
     # Vitro logs no camera line unless its cameras report to Clarity (FAKE_VITRO_CAMERAS).
     n = 0 if vitro() and not os.environ.get("FAKE_VITRO_CAMERAS") else {"typical": 1, "heavy": 4}.get(page, 0)
     if n and vitro():
@@ -1129,6 +1164,7 @@ def logcat(fmt):
     if os.environ.get("FAKE_SCREEN_SLEEP_S"):
         threading.Thread(target=screen_timeout, args=(float(os.environ["FAKE_SCREEN_SLEEP_S"]),), daemon=True).start()
     # A cap, so no fake logcat outlives its test for long; the runner ends it before that.
+    restart_failure = os.environ.get("FAKE_RESTART_NO_PROC")
     end = now() + 600
     while now() < end:
         if state("lockdown.json"):
@@ -1155,7 +1191,9 @@ def logcat(fmt):
                 # A late line for the process that was already running (a relaunch after a stop whose lines were
                 # lost): it is not the restart's process.
                 line("ActivityManager", f"Start proc {PIDS[PKG]}:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
-            if not os.environ.get("FAKE_RESTART_NO_PROC"):
+            if restart_failure == "once":
+                restart_failure = None
+            elif not restart_failure:
                 line("ActivityManager", f"Process {PKG} (pid 4242) has died: fore TOP", pid=1918)
                 save("session_up.json", False)
                 C.sleep(0.6)                  # the app's alarm starts the new process

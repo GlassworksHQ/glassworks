@@ -42,6 +42,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
         layer.restoreTrigger()
+        owner.idlePreparer.onScreenStateChanged()
         return true
     }
 
@@ -97,7 +98,7 @@ internal class HaDropdown(
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
     private val itemInset = px(if (sourceUnit == null) size else 10f)
     private val itemRadius = (styled?.rowRadius ?: if (sourceUnit == null) 4f else 6f) * dp
-    private val shadow = DialogShadow(theme.dark, dp, radius, fill, medium = true)
+    private val shadow = DialogShadow(theme.dark, dp, radius, medium = true)
     private val rows = OptionList(context).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
@@ -114,6 +115,14 @@ internal class HaDropdown(
         addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `scrollbar-width: none`, and rows that scroll past the round corners are cut there.
         if (styled != null) { isVerticalScrollBarEnabled = false; clipToOutline = true }
+    }
+
+    /** Keep the same anchor and scroll container when a choice needs another input. */
+    fun replaceOptions(content: View?) {
+        surface.removeAllViews()
+        surface.addView(content ?: rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        surface.scrollTo(0, 0)
+        if (content == null) focusFirstRow() else content.requestFocus()
     }
 
     private val labels = mutableListOf<TextView>()
@@ -256,6 +265,10 @@ internal class HaDropdown(
         super.dispatchDraw(canvas)
     }
 
+    fun addCheck(item: View) {
+        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
+    }
+
     fun addItem(icon: String, label: String, danger: Boolean = false): View {
         val dangerColor = if (danger) theme.color("ha-color-on-danger-quiet") else null
         val item = if (danger) {
@@ -389,7 +402,7 @@ internal class HaDropdown(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         ellipsize = TextUtils.TruncateAt.END
         this.text = text
-        if (sourceUnit == null) textSize = size else setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         weigh(this, weight)
         setTextColor(color)
         // Gecko centers the CSS line box before snapping the baseline.

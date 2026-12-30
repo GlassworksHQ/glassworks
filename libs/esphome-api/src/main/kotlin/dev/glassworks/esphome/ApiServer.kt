@@ -104,6 +104,11 @@ public interface SendspinTokenSource {
  * @property webserverPort The port of the device's own web page, or 0 for none. Home Assistant then
  *   links the device page's "Visit" to `http://<host>:<port>` (`configuration_url`,
  *   components/esphome/manager.py).
+ * @property projectName The project the device's software belongs to, as `author.project`, or "" for none.
+ *   Home Assistant then shows the two parts as the manufacturer and the model, instead of [manufacturer]
+ *   and [model]. See [hasProject].
+ * @property projectVersion The project's version. Home Assistant then shows it as the firmware version,
+ *   with [esphomeVersion] behind it, instead of [compilationTime].
  */
 public data class DeviceIdentity(
     public val name: String,
@@ -115,9 +120,21 @@ public data class DeviceIdentity(
     public val model: String,
     public val voiceFeatures: Int,
     public val webserverPort: Int = 0,
+    public val projectName: String = "",
+    public val projectVersion: String = "",
 ) {
     /** Lowercase hex without separators, as in ESPHome's mDNS `mac` TXT and Noise ServerHello. */
     public val macHex: String get() = macAddress.replace(":", "").lowercase()
+
+    /**
+     * Whether the project is announced, in `DeviceInfoResponse` and over mDNS: both the name and the
+     * version are set, each at most 127 bytes (ESPHome's limit), and the name is `author.project`. Home
+     * Assistant takes the name apart at the dot and fails to set up a device whose name has none
+     * (components/esphome/manager.py), so any other name is left out.
+     */
+    public val hasProject: Boolean get() = projectVersion.isNotEmpty() &&
+        projectName.split(".").let { it.size > 1 && it[0].isNotEmpty() && it[1].isNotEmpty() } &&
+        listOf(projectName, projectVersion).all { it.toByteArray(Charsets.UTF_8).size <= 127 }
 }
 
 /**
@@ -177,6 +194,42 @@ public interface VoiceAssistantHandler {
 
     /** Home Assistant chose these wake word [ids] (from [WakeWordInfo.id]). */
     public fun setActiveWakeWords(ids: List<String>)
+}
+
+/** One subscription to voice messages. A new request replaces it, even on the same connection. */
+public interface VoiceSubscription {
+    /** The flags in SubscribeVoiceAssistantRequest, including [VoiceSubscribeFlag.WAKE_WORD_AUDIO]. */
+    public val flags: Int
+
+    /** True while this subscription still owns the connection's voice stream. */
+    public val active: Boolean
+
+    /**
+     * True while its connection is open, also after the client unsubscribed. Home Assistant changes [flags] by
+     * unsubscribing and subscribing again, in the middle of a run too, and goes on with the run.
+     */
+    public val connected: Boolean
+
+    /** Whether [other] came over the same connection. */
+    public fun sameClient(other: VoiceSubscription): Boolean
+
+    /** Like [ApiServer.sendVoice], but never sends to another subscription. False once replaced or closed. */
+    public fun send(type: Int, payload: ProtoWriter): Boolean
+}
+
+/**
+ * A [VoiceAssistantHandler] that needs subscription flags and an owner for each run. The server calls these
+ * overloads instead of their unscoped counterparts. A callback that races a replacement can check [VoiceSubscription.active].
+ */
+public interface VoiceSubscriptionHandler : VoiceAssistantHandler {
+    /** The subscription started or ended. A replacement ends the old one first. */
+    public fun onSubscribe(subscription: VoiceSubscription, subscribed: Boolean)
+
+    /** The response to a start request on [subscription]. */
+    public fun onStartResponse(subscription: VoiceSubscription, port: Int, error: Boolean)
+
+    /** A pipeline event from the owner of [subscription]. */
+    public fun onEvent(subscription: VoiceSubscription, type: Int, data: Map<String, String>)
 }
 
 /**
@@ -383,7 +436,8 @@ public class ApiServer(
     /** [CAMERA_STREAM_MS]; shorter in tests. Set before [start]. */
     @Volatile internal var cameraStreamMs = CAMERA_STREAM_MS
     @Volatile internal var disconnectWriteMs = DISCONNECT_WRITE_MS
-    @Volatile private var voiceConn: Connection? = null
+    private val voiceLock = Any()
+    @Volatile private var voiceSubscription: Subscription? = null
     private val bluetoothLock = Any()
     @Volatile private var bluetoothConn: Connection? = null
 
@@ -392,7 +446,7 @@ public class ApiServer(
 
     /** The port the server listens on (useful with port 0), or -1 when it isn't running. */
     public val localPort: Int get() = serverSocket?.localPort ?: -1
-    internal val hasVoiceClient: Boolean get() = voiceConn?.isOpen == true
+    internal val hasVoiceClient: Boolean get() = voiceSubscription?.active == true
     internal val connectionCount: Int get() = connections.size
 
     init {
@@ -812,8 +866,33 @@ public class ApiServer(
      * the connection that subscribed to voice. False if none did.
      */
     public fun sendVoice(type: Int, payload: ProtoWriter): Boolean {
-        val c = voiceConn ?: return false
-        return c.send(listOf(Frame(type, payload.toByteArray())))
+        return voiceSubscription?.send(type, payload) ?: false
+    }
+
+    private inner class Subscription(val owner: Connection, override val flags: Int) : VoiceSubscription {
+        override val active: Boolean get() = voiceSubscription === this && connected
+        override val connected: Boolean get() = owner.canStreamVoice
+        override fun sameClient(other: VoiceSubscription): Boolean = other is Subscription && other.owner === owner
+        override fun send(type: Int, payload: ProtoWriter): Boolean =
+            active && owner.send(listOf(Frame(type, payload.toByteArray())))
+    }
+
+    private fun subscribeVoice(owner: Connection, flags: Int?) {
+        val next = flags?.let { Subscription(owner, it) }
+        val previous = synchronized(voiceLock) {
+            val old = voiceSubscription
+            if (next == null && old?.owner !== owner || next != null && !owner.canStreamVoice) return
+            voiceSubscription = next
+            old
+        }
+        // Never hold the server lock across callbacks. A full writer queue can close the connection from send().
+        val handler = voice
+        if (handler is VoiceSubscriptionHandler) {
+            if (previous != null) handler.onSubscribe(previous, false)
+            if (next != null && next.active) handler.onSubscribe(next, true)
+        } else {
+            handler?.onSubscribe(next != null)
+        }
     }
 
     private inner class Connection(val id: Int, private val socket: Socket) {
@@ -835,6 +914,11 @@ public class ApiServer(
         @Volatile var authenticated = false
         /** Set when the key changed: only the disconnect handshake is processed from now on. */
         @Volatile private var retired = false
+        /**
+         * Also without encryption while the device has no key yet, as voice always did. With a key, [run] lets nobody in
+         * who doesn't hold it, and a key change retires every connection from before.
+         */
+        val canStreamVoice: Boolean get() = isOpen && !retired
         /**
          * A DisconnectRequest is on its way ([askToDisconnect]). Never cleared: every path that sets it
          * ends in [close], and clearing it would bring back a request and a thread per call.
@@ -1040,10 +1124,7 @@ public class ApiServer(
             subscribedStates = false
             subscribedHaServices = false
             endHaStates()
-            if (voiceConn === this) {
-                voiceConn = null
-                voice?.onSubscribe(false)
-            }
+            subscribeVoice(this, null)
             unsubscribeBluetooth(this)
             askToDisconnect(500)
         }
@@ -1056,10 +1137,7 @@ public class ApiServer(
             try { socket.close() } catch (_: IOException) {}
             connections -= this
             endHaStates()
-            if (voiceConn === this) {
-                voiceConn = null
-                voice?.onSubscribe(false)
-            }
+            subscribeVoice(this, null)
             unsubscribeBluetooth(this)
             EspHomeLog.i("[$id] $remote disconnected")
         }
@@ -1146,7 +1224,8 @@ public class ApiServer(
                     if (authenticated && onTimeZone != null) send(listOf(Frame(Msg.GET_TIME_REQUEST, ByteArray(0))))
                 }
                 Msg.LIGHT_COMMAND, Msg.SWITCH_COMMAND, Msg.NUMBER_COMMAND, Msg.SELECT_COMMAND,
-                Msg.BUTTON_COMMAND, Msg.TEXT_COMMAND, Msg.DATE_COMMAND, Msg.MEDIA_PLAYER_COMMAND, Msg.UPDATE_COMMAND -> {
+                Msg.BUTTON_COMMAND, Msg.TEXT_COMMAND, Msg.DATE_COMMAND, Msg.TIME_COMMAND, Msg.DATETIME_COMMAND,
+                Msg.MEDIA_PLAYER_COMMAND, Msg.UPDATE_COMMAND -> {
                     val e = byKey[m.fixed32(1)]
                     if (e == null || e.commandType != f.type) {
                         EspHomeLog.w("[$id] command type ${f.type} for unknown key ${m.fixed32(1)}")
@@ -1251,24 +1330,23 @@ public class ApiServer(
             val va = voice
             when (type) {
                 Msg.SUBSCRIBE_VOICE_ASSISTANT_REQUEST -> {
-                    // The flags aren't interpreted: like esphome voice_assistant.cpp, the audio
-                    // transport follows VoiceAssistantResponse.port (0 = API audio). (aioesphomeapi
-                    // sends 4 for API audio while api.proto's enum says 1.)
                     val subscribe = m.bool(1)
                     EspHomeLog.i("[$id] voice assistant subscribe=$subscribe flags=${m.uint32(2)}")
-                    if (subscribe) {
-                        voiceConn = this
-                        va?.onSubscribe(true)
-                    } else if (voiceConn === this) {
-                        voiceConn = null
-                        va?.onSubscribe(false)
-                    }
+                    subscribeVoice(this, if (subscribe) m.uint32(2) else null)
                 }
-                Msg.VOICE_ASSISTANT_RESPONSE -> va?.onStartResponse(m.uint32(1), m.bool(2))
+                Msg.VOICE_ASSISTANT_RESPONSE -> {
+                    if (va is VoiceSubscriptionHandler) {
+                        val sub = voiceSubscription?.takeIf { it.owner === this } ?: return
+                        va.onStartResponse(sub, m.uint32(1), m.bool(2))
+                    } else va?.onStartResponse(m.uint32(1), m.bool(2))
+                }
                 Msg.VOICE_ASSISTANT_EVENT_RESPONSE -> {
                     val data = LinkedHashMap<String, String>()
                     for (d in m.messages(2)) data[d.string(1)] = d.string(2)
-                    va?.onEvent(m.uint32(1), data)
+                    if (va is VoiceSubscriptionHandler) {
+                        val sub = voiceSubscription?.takeIf { it.owner === this } ?: return
+                        va.onEvent(sub, m.uint32(1), data)
+                    } else va?.onEvent(m.uint32(1), data)
                 }
                 Msg.VOICE_ASSISTANT_AUDIO -> Unit // TTS audio is only sent to SPEAKER devices; we play URLs
                 Msg.VOICE_ASSISTANT_TIMER_EVENT -> va?.onTimer(
@@ -1297,12 +1375,17 @@ public class ApiServer(
 
         private fun deviceInfo(): ProtoWriter {
             val d = identity()
+            if (!d.hasProject && (d.projectName.isNotEmpty() || d.projectVersion.isNotEmpty())) {
+                EspHomeLog.w("the project isn't announced: it needs a version, and a name like author.project, each at most 127 bytes")
+            }
             return ProtoWriter()
                 .string(2, d.name, force = true)
                 .string(3, d.macAddress, force = true)
                 .string(4, d.esphomeVersion, force = true)
                 .string(5, d.compilationTime, force = true)
                 .string(6, d.model, force = true)
+                .string(8, d.projectName.takeIf { d.hasProject })
+                .string(9, d.projectVersion.takeIf { d.hasProject })
                 .uint32(10, d.webserverPort)
                 .string(12, d.manufacturer, force = true)
                 .string(13, d.friendlyName, force = true)

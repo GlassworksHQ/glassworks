@@ -86,7 +86,7 @@ describe('frame text at the flow boundary', () => {
     const view = displayFrame(frame, patch);
     expect(view.recoverySteps[1]).toContain('9 Schrauben');
     expect(view.time).toEqual({ total: 'etwa 10 Minuten', steps: { install: 'a minute' } });
-    expect(view.drivers.win).toContain('Verbinden');
+    expect(view.drivers.win).toContain('WinUSB-Treiber');
     expect(view.undo.keep.detail).toContain('Einstellungen');
     expect(view.the).toBe('the panel');
     expect(frame.recoverySteps[1]).toBe('Unscrew');
@@ -230,16 +230,16 @@ function Show({ s }: { s?: string }) {
 
 describe('frame names', () => {
   it.each([
-    ['the panel', 'Überspringen, auf dem Panel erledigen'],
-    ['the Mirror', 'Überspringen, auf dem Mirror erledigen'],
-    ['the tablet', 'Überspringen, auf dem Tablet erledigen'],
-    [undefined, 'Überspringen, auf dem Panel erledigen'],
-    ['my device', 'Überspringen, auf my device erledigen'],
+    ['the panel', 'Auf dem Panel erledigen'],
+    ['the Mirror', 'Auf dem Mirror erledigen'],
+    ['the tablet', 'Auf dem Tablet erledigen'],
+    [undefined, 'Auf dem Panel erledigen'],
+    ['my device', 'Auf my device erledigen'],
   ])('names %s in the dative on the Wi-Fi step', async (the, skip) => {
     localStorage.setItem(LANG_KEY, 'de');
     const wifi = { the, click: vi.fn(), wifi: vi.fn(), scanWifi: vi.fn(), joinWifi: vi.fn(), homeAssistant: vi.fn() };
     render(<KilnI18n><Wifi busy={false} steps={wifi} setup={{ phase: 'wifi', status: '' }} /></KilnI18n>);
-    expect(screen.getByRole('button', { name: `Skip, do it on ${the ?? 'the panel'}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Do it on ${the ?? 'the panel'}` })).toBeTruthy();
     expect(await screen.findByRole('button', { name: skip })).toBeTruthy();
   });
 
@@ -259,11 +259,11 @@ describe('frame names', () => {
   it('shows English arguments from a session in the current language', async () => {
     localStorage.setItem(LANG_KEY, 'de');
     const note = kilnText('standard.connecting', { the: 'the Mirror' });
-    expect(note).toBe('Connecting to the Mirror. It should be running and plugged in.');
+    expect(note).toBe('Connecting to the Mirror. Make sure it\'s powered on and plugged in.');
     render(<KilnI18n><Show s={note} /></KilnI18n>);
     expect(await screen.findByText('Verbindung zu dem Mirror wird hergestellt. Achte darauf, dass der Mirror läuft und angeschlossen ist.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'en' }));
-    expect(await screen.findByText('Connecting to the Mirror. It should be running and plugged in.')).toBeTruthy();
+    expect(await screen.findByText('Connecting to the Mirror. Make sure it\'s powered on and plugged in.')).toBeTruthy();
   });
 });
 
@@ -281,7 +281,7 @@ describe('text made outside React', () => {
   it("translates the arguments it names as made, and leaves the panel's own words as they are", () => {
     const nested = setupText('radio.status', { status: setupText('radio.switching') }, ['status']);
     const { rerender } = render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={nested} /></I18nProvider>);
-    expect(screen.getByTestId('shown').textContent).toBe('Aktueller Status: Funk wird umgeschaltet…');
+    expect(screen.getByTestId('shown').textContent).toBe('Status: Funk wird umgeschaltet…');
     rerender(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s="Zigbee coordinator, 3 devices" /></I18nProvider>);
     expect(screen.getByTestId('shown').textContent).toBe('Zigbee coordinator, 3 devices');
   });
@@ -295,10 +295,15 @@ describe('text made outside React', () => {
   it("names the device by its Noun: English's text in the state, the language's own on screen (#1948)", () => {
     const panel = { text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel' }, en: 'the panel' };
     const skip = setupText('wifi.skip', { the: panel });
-    expect(skip).toBe('Skip, do it on the panel');
+    expect(skip).toBe('Do it on the panel');
     render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={skip} /></I18nProvider>);
     // the German asks for the dative (`auf {the.dat}`), and the Noun has it
-    expect(screen.getByTestId('shown').textContent).toBe('Überspringen, auf dem Panel erledigen');
+    expect(screen.getByTestId('shown').textContent).toBe('Auf dem Panel erledigen');
+  });
+
+  it('the radio instructions leave a place to fill in when the panel has no address', () => {
+    expect(JSON.stringify(radioPlan('zigbee_tcp', undefined, '', ''))).toContain('socket://PANEL_IP:6638');
+    expect(JSON.stringify(radioPlan('zigbee_tcp', '192.0.2.10', '', ''))).toContain('socket://192.0.2.10:6638');
   });
 
   it('carries a radio plan whole into another language', () => {
@@ -310,10 +315,10 @@ describe('text made outside React', () => {
 });
 
 describe("the panel's setup page (/setup)", () => {
-  const page = (view: LanView) => {
+  const page = (view: LanView, lang = 'de') => {
     const state = { view, rail: FULL_RAIL };
     const lan = { subscribe: () => () => {}, get: () => state } as unknown as LanSession;
-    return render(<I18nProvider loaders={{ setup: loadSetup }} initial={{ lang: 'de', catalogs: { setup: read('setup', 'de') } }}><LanPage lan={lan} /></I18nProvider>);
+    return render(<I18nProvider loaders={{ setup: loadSetup }} initial={{ lang, catalogs: { setup: read('setup', lang) } }}><LanPage lan={lan} /></I18nProvider>);
   };
 
   it("speaks the phone's language: its title, rail, screens, and the session's notes", () => {
@@ -325,10 +330,26 @@ describe("the panel's setup page (/setup)", () => {
     expect(screen.getByRole('button', { name: 'Code auf dem Panel anzeigen' })).toBeTruthy();
   });
 
-  it('draws the markup inside a sentence where the language puts it', () => {
-    const { container } = page({ at: 'pair', open: false, shown: false });
-    expect(container.querySelector('.lede b')!.textContent).toBe('Einrichtung über das Netzwerk erlauben');
-    expect(container.querySelector('.lede')!.textContent).toBe(format(read('setup', 'de')['lan.pair.off.body']!, { allow: 'Einrichtung über das Netzwerk erlauben' }));
+  it('offers the shortened server address inline without submitting the form', () => {
+    const address = 'https://homeassistant.local';
+    const error = setupText('ha.error.serverAddress', { address });
+    page({ at: 'setup', setup: { phase: 'ha', ha: { signedIn: false }, error } });
+    const template = read('setup', 'de')['ha.error.serverAddress'];
+    if (!template) throw new Error('Missing German server address message');
+    expect(screen.getByRole('alert').textContent).toBe(format(template, { address }));
+    fireEvent.click(screen.getByRole('button', { name: address }));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(address);
+  });
+
+  it.each(AVAILABLE)('points to the panel’s Security section and highlights its action in %s', (lang) => {
+    const file = join(process.cwd(), '../../../core/src/main/resources/dev/glassworks/i18n/settings', `${lang}.json`);
+    const settings: Record<string, string> = JSON.parse(readFileSync(file, 'utf8'));
+    const { container } = page({ at: 'pair', open: false, shown: false }, lang);
+    const allow = settings['settings.security.allowSetup']!;
+    const message = container.querySelector('.lede')!;
+    expect(message.textContent).toContain(settings['settings.security.title']);
+    expect(message.querySelector('b')!.textContent).toBe(allow);
+    expect(message.textContent).toBe(format(read('setup', lang)['lan.pair.off.body']!, { allow }));
   });
 });
 
@@ -342,6 +363,6 @@ describe('rich', () => {
     render(<Bold />);
     const p = screen.getByTestId('rich');
     expect(p.querySelector('b')!.textContent).toBe('Allow setup over the network');
-    expect(p.textContent).toMatch(/^Home Assistant has already added this panel, so it only pairs with a browser when you allow it\. Choose Allow setup over the network on the panel's device page/);
+    expect(p.textContent).toContain('Settings → Security and choose Allow setup over the network.');
   });
 });

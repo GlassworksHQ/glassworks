@@ -1095,11 +1095,12 @@ class AvdRelayTest(unittest.TestCase):
         def shutdown(self):
             self.done.set()
 
+    # signal.raise_signal, not os.kill: on Windows that ends Python instead of calling the handler.
     def test_ctrl_c_and_sigterm_both_stop_the_relay(self):
         for sig in (signal.SIGINT, signal.SIGTERM):
             stopped = []
             before = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
-            srv = self.Srv(lambda: os.kill(os.getpid(), sig))
+            srv = self.Srv(lambda: signal.raise_signal(sig))
             S.serve_until_stopped(srv, lambda: (lambda: stopped.append(sig)))
             self.assertEqual(stopped, [sig])
             self.assertTrue(srv.done.is_set(), "the fake stopped serving")
@@ -1110,7 +1111,7 @@ class AvdRelayTest(unittest.TestCase):
         stopped = []
 
         def start():
-            os.kill(os.getpid(), signal.SIGINT)
+            signal.raise_signal(signal.SIGINT)
             time.sleep(0.2)                 # the signal lands while the relay is still starting
             return lambda: stopped.append("relay")
         t0 = time.monotonic()
@@ -1252,6 +1253,121 @@ class HubMemoryTest(unittest.TestCase):
         hub.call_service("light", "turn_off", {}, ["light.desk_lamp"])
         hub.call_service("light", "turn_on", {}, ["light.desk_lamp"])
         self.assertEqual(hub.states["light.desk_lamp"]["attributes"].get("brightness"), 90)
+
+
+class CustomDashboardSandboxTest(unittest.TestCase):
+    @staticmethod
+    def _http_open(req):
+        opener = urllib.request.OpenerDirector()
+        for h in (urllib.request.UnknownHandler(), urllib.request.HTTPHandler(),
+                  urllib.request.HTTPDefaultErrorHandler(), urllib.request.HTTPErrorProcessor()):
+            opener.add_handler(h)
+        return opener.open(req, timeout=10)
+
+    def test_custom_dashboard_states_theme_and_sim_control_endpoints(self):
+        dash = {
+            "title": "Beach House",
+            "views": [{"path": "villa", "title": "Villa", "cards": [
+                {"type": "tile", "entity": "light.terrace"},
+                {"type": "button", "entity": "button.gate_open"},
+            ]}],
+        }
+        srv = S.serve(
+            port=0,
+            dashboard_config=dash,
+            dashboard_slug="beach-house",
+            extra_states={"light.terrace": ("off", {"friendly_name": "Terrace"})},
+            extra_themes={"sunny": {"primary-color": "#f0a000"}},
+            config_overrides={"language": "es", "time_zone": "Europe/Madrid", "location_name": "Beach House"},
+            no_frontend=True,
+        )
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+            cfg = json.loads(self._http_open(base + "/api/config").read())
+            self.assertEqual(("es", "Europe/Madrid", "Beach House"), (cfg["language"], cfg["time_zone"], cfg["location_name"]))
+            self.assertIn("sunny", srv.hub.themes_payload()["themes"])
+            self.assertIn("beach-house", srv.hub.panels_payload())
+            self.assertEqual(["villa"], srv.hub.view_paths())
+
+            st = json.loads(self._http_open(base + "/sim/status").read())
+            self.assertEqual("off", st["light.terrace"])
+            self.assertIn("button.gate_open", st)
+
+            # Cross-origin and non-loopback Host requests are refused when serving a real snapshot.
+            with self.assertRaises(urllib.error.HTTPError) as err_origin:
+                self._http_open(urllib.request.Request(base + "/sim/status", headers={"Origin": "https://evil.example"}))
+            self.assertEqual(403, err_origin.exception.code)
+            with self.assertRaises(urllib.error.HTTPError) as err_host:
+                self._http_open(urllib.request.Request(base + "/sim/status", headers={"Host": "evil.example"}))
+            self.assertEqual(403, err_host.exception.code)
+
+            # Invalid batch is atomic: valid first item must not apply when second item is invalid.
+            with self.assertRaises(urllib.error.HTTPError) as err_bad:
+                self._http_open(urllib.request.Request(
+                    base + "/sim/state",
+                    data=json.dumps({"updates": [
+                        {"entity_id": "sun.sun", "state": "below_horizon"},
+                        {"entity_id": "not-valid", "state": "x"},
+                    ]}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                ))
+            self.assertEqual(400, err_bad.exception.code)
+            self.assertEqual("above_horizon", json.loads(self._http_open(base + "/sim/status").read())["sun.sun"])
+
+            # Mutate state (adding attribute and a new entity) and call service via REST.
+            self._http_open(urllib.request.Request(
+                base + "/sim/state",
+                data=json.dumps({"updates": [
+                    {"entity_id": "sun.sun", "state": "below_horizon"},
+                    {"entity_id": "light.terrace", "state": "on", "attributes": {"brightness": 200}},
+                    {"entity_id": "sensor.temp_extra", "state": "42"},
+                ]}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )).read()
+            self.assertEqual("below_horizon", json.loads(self._http_open(base + "/sim/status").read())["sun.sun"])
+
+            self._http_open(urllib.request.Request(
+                base + "/api/services/button/press",
+                data=json.dumps({"entity_id": "button.gate_open"}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )).read()
+            calls = json.loads(self._http_open(base + "/sim/calls").read())["calls"]
+            self.assertEqual(1, len(calls))
+            self.assertEqual(("button", "press", ["button.gate_open"]), (calls[0]["domain"], calls[0]["service"], calls[0]["entity_ids"]))
+
+            # Reset removes added entities, restores exact attributes (no stale brightness), clears memory, and notifies WS subscribers.
+            ws_notifs = []
+
+            class FakeConn:
+                def changed(self, changes, todo_touched, rendered=None, todo_lists=None, removed=()):
+                    ws_notifs.append((changes, removed))
+
+            srv.hub.memory["light.terrace"] = {"brightness": 200}
+            srv.hub.conns.add(FakeConn())
+            self._http_open(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
+            full = json.loads(self._http_open(base + "/sim/status?full=1").read())
+            self.assertEqual("above_horizon", full["sun.sun"]["state"])
+            self.assertNotIn("sensor.temp_extra", full)
+            self.assertNotIn("brightness", full["light.terrace"]["attributes"])
+            self.assertEqual({}, srv.hub.memory)
+            self.assertEqual([], json.loads(self._http_open(base + "/sim/calls").read())["calls"])
+            self.assertEqual(1, len(ws_notifs))
+            r_changes, r_removed = ws_notifs[0]
+            self.assertEqual(["sensor.temp_extra"], [eid for eid, _ in r_removed])
+            t_diff = next(c["diff"] for c in r_changes if c["entity_id"] == "light.terrace")
+            self.assertEqual({"a": ["brightness"]}, t_diff.get("-"))
+
+            # Custom dashboard without --states still enforces loopback origin isolation.
+            empty_hub = S.Hub(dashboard_config=dash, dashboard_slug="empty-dash")
+            self.assertTrue(empty_hub.private_snapshot)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

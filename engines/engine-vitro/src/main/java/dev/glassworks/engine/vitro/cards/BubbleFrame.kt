@@ -5,12 +5,19 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.Shape
 import android.view.View
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
@@ -44,9 +51,13 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
 
         fun of(ctx: VitroCardContext, type: String): BubbleFrame = of(type, ctx.theme, ctx.cardVars)
 
-        /** [type]: `button`, `separator`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
+        fun of(card: CardConfig, theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame =
+            if (hidesBubbleFrame(card.raw)) NONE else of(bubbleType(card), theme, outer)
+
+        /** [type]: `button`, `separator`, `sub-buttons`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
         fun of(type: String, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleFrame {
-            fun first(vararg names: String) = names.firstNotNullOfOrNull { (outer[it] ?: theme.vars[it])?.trim()?.ifEmpty { null } }
+            val vars = if (outer.isEmpty()) theme.vars else CssVariables(theme.vars, outer)
+            fun first(vararg names: String) = names.firstNotNullOfOrNull { vars[it]?.trim()?.ifEmpty { null } }
             // A separator's stylesheet says `--bubble-separator-border: none`, and a pop-up has no shadow of the theme's.
             val border = if (type == "separator") null else first("bubble-" + type + "-border", "bubble-border")
             val shadow = if (type == "pop-up") null else first("bubble-" + type + "-box-shadow", "bubble-box-shadow")
@@ -54,8 +65,10 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
         }
 
         /** The close button's border: its own, else the pop-up's. */
-        fun ofCloseButton(theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame =
-            (outer[CLOSE] ?: theme.vars[CLOSE])?.trim()?.ifEmpty { null }?.let { read(it, null, theme) } ?: of("pop-up", theme, outer)
+        fun ofCloseButton(theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame {
+            val vars = if (outer.isEmpty()) theme.vars else CssVariables(theme.vars, outer)
+            return vars[CLOSE]?.trim()?.ifEmpty { null }?.let { read(it, null, theme) } ?: of("pop-up", theme, outer)
+        }
 
         private const val CLOSE = "bubble-pop-up-close-button-border"
 
@@ -63,8 +76,10 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
             if (border == null && shadow == null) return NONE
             val ink = theme.primaryTextColor
             val line = border?.let { border(it, ink) ?: return BubbleFrame(null, emptyList(), true) }?.takeIf { it.width > 0f }
-            val cast = BoxShadows.parse(shadow, ink)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
-            return BubbleFrame(line, cast ?: emptyList(), cast == null)
+            val cast = BoxShadows.parse(shadow, ink, em = Float.NaN)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
+            // One no browser takes is none.
+            val invalid = shadow != null && CssShadow.kind(shadow) == CssShadow.Kind.INVALID
+            return BubbleFrame(line, cast ?: emptyList(), cast == null && !invalid)
         }
 
         /** A solid border, or one 0 px wide for none; its parts stand in any order. Null for any other. */
@@ -84,13 +99,59 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
     }
 }
 
-/** [fill] with this border over it, as CSS paints a background under its border. [corners]: rounds a shape as [fill] is. */
-internal fun BubbleLook.Border.over(fill: Drawable, dp: Float, corners: GradientDrawable.() -> Unit): Drawable {
-    val line = GradientDrawable()
-    line.corners()
-    line.setColor(0)
-    line.setStroke(widthPx(dp), color)
-    return LayerDrawable(arrayOf(fill, line))
+/** One set of CSS corners for the background and both edges of the border. */
+internal class BubbleCorners(val radius: Float, val topOnly: Boolean = false, val oval: Boolean = false) {
+    fun fill(color: Int) = GradientDrawable().apply {
+        when {
+            oval -> shape = GradientDrawable.OVAL
+            topOnly -> cornerRadii = topCorners(radius)
+            else -> cornerRadius = radius
+        }
+        setColor(color)
+    }
+
+    fun background(color: Int, border: BubbleLook.Border?, dp: Float): Drawable {
+        val fill = fill(color)
+        return border?.over(fill, dp, this) ?: fill
+    }
+
+    fun topCorners(r: Float) = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+}
+
+/**
+ * CSS rounds the outside of the border box, then insets it for the padding box. GradientDrawable.setStroke
+ * rounds the centerline instead, extending the outside radius by half a stroke. Keep the fill under the
+ * whole ring, including translucent borders, and cut out the padding box even when its corners are square.
+ */
+internal fun BubbleLook.Border.over(fill: Drawable, dp: Float, corners: BubbleCorners): Drawable {
+    val ring = ShapeDrawable(BubbleRing(corners, widthPx(dp).toFloat()))
+    ring.paint.color = color
+    return LayerDrawable(arrayOf(fill, ring))
+}
+
+private class BubbleRing(private val corners: BubbleCorners, private val inset: Float) : Shape() {
+    private val path = Path()
+
+    override fun onResize(width: Float, height: Float) {
+        path.rewind()
+        path.fillType = Path.FillType.EVEN_ODD
+        if (width <= 0f || height <= 0f) return
+        val radius = min(corners.radius, min(width / 2f, if (corners.topOnly) height else height / 2f))
+        fun contour(pad: Float) {
+            val box = RectF(pad, pad, width - pad, height - pad)
+            if (box.isEmpty) return
+            val r = (radius - pad).coerceAtLeast(0f)
+            when {
+                corners.oval -> path.addOval(box, Path.Direction.CW)
+                corners.topOnly -> path.addRoundRect(box, corners.topCorners(r), Path.Direction.CW)
+                else -> path.addRoundRect(box, r, r, Path.Direction.CW)
+            }
+        }
+        contour(0f)
+        contour(inset)
+    }
+
+    override fun draw(canvas: Canvas, paint: Paint) = canvas.drawPath(path, paint)
 }
 
 /** As a browser rounds a border: down to whole device px, and never away. */

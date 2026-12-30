@@ -41,5 +41,9 @@
     "name": "Garage"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

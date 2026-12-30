@@ -19,12 +19,23 @@ import { Foot } from '../../components/Nav';
 import { Usually } from '../../components/Kit';
 import { StarOnGitHub } from '../../components/StarOnGitHub';
 import { totalTime } from '../words';
+import { choiceTruth } from '../../wizard/truth';
 import c from './choice.module.css';
 
 type P = { f: ImageSession; s: ImageState };
 
-/** "Glassworks’", "Foo’s": the possessive of a name, as the rest of Kiln writes it. */
-export const possessive = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
+/** Split a trade-off note at the end of its first sentence so the key truth leads in bold. */
+function splitLeadSentence(text: string): [string, string] {
+  const idx = text.indexOf('. ');
+  if (idx < 0) return [text, ''];
+  return [text.slice(0, idx + 1), text.slice(idx + 1)];
+}
+
+/** Display title on the choice card: concise mode titles for Glassworks' own options, recipe name for community images. */
+function cardTitle(r: ImageRecipe, t: ReturnType<typeof useKilnT>): string {
+  if (r.community) return r.name;
+  return r.mode === 'in-place' ? t('choice.mode.inPlace') : t('choice.mode.replace');
+}
 
 const Out = ({ l }: { l: { name: string; href: string } }) => <a className="link" href={l.href} target="_blank" rel="noopener">{l.name}</a>;
 
@@ -61,28 +72,42 @@ export function ImageRelease({ r, link = false }: { r: ImageRecipe; link?: boole
 function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: string }) {
   const t = useKilnT();
   const id = `image-${r.id}`;
+  const truth = choiceTruth(r);
+  const title = cardTitle(r, t);
+  const trade = r.advice?.trade ? splitLeadSentence(r.advice.trade) : undefined;
   return (
     <div className={c.card} data-state={picked ? 'checked' : 'unchecked'}>
       <RadioGroup.Item value={r.id} className={c.pick} aria-labelledby={`${id}-name`} aria-describedby={[`${id}-sum`, r.advice && `${id}-trade`, time && `${id}-time`].filter(Boolean).join(' ')} />
       <span className={c.head}>
         <span className="rd" aria-hidden="true" />
-        <b className={c.name} id={`${id}-name`}>{r.name}</b>
-        {r.community && <span className="pill soon">{t('choice.community')}</span>}
-        {/* the frame's advice (recipe `advice`): which way it recommends, and the other one */}
-        {!r.community && r.advice && <span className={`pill ${r.advice.tag === 'recommended' ? c.rec : 'soon'}`}>{r.advice.tag === 'recommended' ? t('choice.recommended') : t('choice.alternative')}</span>}
+        <b className={c.name} id={`${id}-name`}>{title}</b>
+        {r.community && <span className={`pill ${c.badge}`}>{t('choice.community')}</span>}
+        {!r.community && r.advice?.tag === 'recommended' && <span className={`pill ${c.rec}`}>{t('choice.recommended')}</span>}
       </span>
       <span className={c.summary} id={`${id}-sum`}>{r.summary}</span>
-      {r.advice && <span className={c.trade} id={`${id}-trade`}>{r.advice.trade}</span>}
-      {/* how long it usually takes, from the frame's words (time.total.<recipe id>): only where the frame gives one */}
-      <Usually time={time} id={`${id}-time`} />
-      <ImageRelease r={r} />
-      {/* who makes it, its licence, where questions go, its project: one quiet line (community-images.md keeps all four) */}
-      <p className={c.facts}>
-        <span>{t('choice.by', { name: r.by.name })}</span>
-        <span>{r.licence}</span>
-        <span>{r.community ? t('choice.support.community') : t('choice.support', { name: r.support.name })}</span>
-        <span><a className={`link ${c.above}`} href={r.project.href} target="_blank" rel="noopener">{r.project.name}</a></span>
-      </p>
+      {(time || trade) && (
+        <div className={c.meta}>
+          <Usually time={time} id={`${id}-time`} />
+          {trade && (
+            <span className={c.trade} id={`${id}-trade`}>
+              <i className={`${c.dot} ${truth.keepsSystem ? '' : c.dotWarn}`} aria-hidden="true" />
+              <span>
+                <b>{trade[0]}</b>
+                {trade[1]}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+      <div className={c.metaFoot}>
+        <ImageRelease r={r} />
+        <p className={c.facts}>
+          <span>{t('choice.by', { name: r.by.name })}</span>
+          {r.community && <span>{r.licence}</span>}
+          {r.community && <span>{t('choice.support.community')}</span>}
+          <span><a className={`link ${c.above}`} href={r.project.href} target="_blank" rel="noopener">{r.project.name}</a></span>
+        </p>
+      </div>
     </div>
   );
 }
@@ -100,24 +125,26 @@ export function Choose({ f, s }: P) {
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
       <h2 id="h">{t('choice.title', { the: f.frame.the })}</h2>
-      {s.open && <p className="lede">{t('choice.lede')}</p>}
+      <p className="lede">{s.open ? t('choice.lede') : t('picker.lede')}</p>
       {from && (
         <p className={`small ${c.from}`} role="status">
           {t('choice.replaces', { name: r.name, from: from.name, the: f.frame.the })}
         </p>
       )}
-      <RadioGroup.Root id="images" className={`${c.cards}${s.open ? '' : ` ${c.one}`}`} value={r.id} onValueChange={(v) => f.pick(v)} aria-labelledby="h">
+      <RadioGroup.Root id="images" className={c.cards} value={r.id} onValueChange={(v) => { f.pick(v); }} aria-labelledby="h">
         {shown.map((x) => <Card key={x.id} r={x} picked={x.id === r.id} time={totalTime(f.frame, x.id)} />)}
       </RadioGroup.Root>
-      {others > 0 && (
-        <p className={`small ${c.more}`}>
-          <button type="button" className="link" aria-expanded={s.open} aria-controls="images" onClick={() => f.showCommunity(!s.open)}>{s.open ? t('choice.hide') : t('choice.show', { count: others })}</button>
-          {!s.open && <span>{t('choice.maintained')}</span>}
-        </p>
-      )}
-      <Foot>
-        <button type="button" className="btn ember" onClick={() => f.choose()}>{t('choice.continue', { name: r.name })}</button>
-      </Foot>
+      <div className={c.acts}>
+        <button type="button" className="btn ember" onClick={() => { f.choose(); }}>{t('common.continue')}</button>
+        {others > 0 && (
+          <button type="button" className={c.quietLink} aria-expanded={s.open} aria-controls="images" onClick={() => { f.showCommunity(!s.open); }}>
+            {s.open ? t('choice.hide') : t('choice.show', { count: others })}
+          </button>
+        )}
+      </div>
+      <div className={c.footRow}>
+        <Foot back={{ href: '/' }} />
+      </div>
     </section>
   );
 }
@@ -197,8 +224,8 @@ export function Download({ f, s }: P) {
       {r.release && <p className="small"><ImageRelease r={r} link /></p>}
       {r.vendor && <p className="small">{r.vendor}</p>}
       <Foot>
-        <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>{t('choice.glassworksInstead')}</button>
         <DownloadButton f={f} s={s} label={t('download.button', { name: r.name })} />
+        <button type="button" className="btn ghost" onClick={() => { f.toGlassworks(); }}>{t('choice.glassworksInstead')}</button>
       </Foot>
     </section>
   );

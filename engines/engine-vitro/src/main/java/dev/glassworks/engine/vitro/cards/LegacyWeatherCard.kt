@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.styleVars
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
 import java.util.Locale
@@ -40,6 +42,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
     private val body = Body()
     private var current: EntityState? = null
     private var sun: EntityState? = null
+    private var iconLoad: (() -> Unit)? = null
 
     init {
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -49,6 +52,22 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         observe("sun.sun") { s -> sun = s; body.update() }
         observe(entityId) { s -> current = s; body.update() }
+    }
+
+    private fun stopIcon() {
+        iconLoad?.invoke()
+        iconLoad = null
+        body.onDetached()
+    }
+
+    override fun onCardFailed() {
+        stopIcon()
+        super.onCardFailed()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopIcon()
+        super.onDetachedFromWindow()
     }
 
     override fun clearDefaultInnerPadding() = Unit
@@ -109,12 +128,16 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         }
 
         private fun size(v: TextView, px: Float, weight: Int = 300) {
-            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
+            v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(px))
             v.cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
         }
 
         private val showCurrent get() = raw.opt("current") != false
         private val showDetails get() = raw.opt("details") != false
+
+        fun onDetached() {
+            if (icon.svg == null) iconUrl = null
+        }
 
         fun update() {
             val s = current
@@ -128,25 +151,30 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             if (s == null) return
             title.text = raw.text("name").orEmpty()
             val t = s.attributes["temperature"]
-            temp.text = if (unit("temperature") == "°F" && t is Number) t.toDouble().roundToInt().toString() else jsString(t ?: JSONObject.NULL).takeIf { t != null } ?: "undefined"
+            temp.text = if (unit("temperature") == "°F" && t is Number) t.toDouble().roundToInt().toString() else shown(t)
             tempc.text = unit("temperature")
             val night = sun?.state == "below_horizon"
             iconUrl(s.state.lowercase(Locale.ROOT), night).let { url ->
                 if (url != iconUrl) {
                     iconUrl = url
                     icon.svg = null
-                    url?.let { u -> ctx.loadSvg(u) { svg -> if (iconUrl == u) icon.svg = svg } }
+                    iconLoad?.invoke()
+                    iconLoad = url?.let { u ->
+                        ctx.whileShown.eachTime {
+                            if (iconUrl == u && icon.svg == null) ctx.loadSvg(u) { svg -> if (iconUrl == u) icon.svg = svg }
+                        }
+                    }
                 }
             }
             if (showDetails) {
                 val a = s.attributes
                 val items = ArrayList<Pair<String, CharSequence>>()
-                items += "mdi:water-percent" to withUnit(jsAttr(a["humidity"]), " % ")
+                items += "mdi:water-percent" to withUnit(shown(a["humidity"]), " % ")
                 val bearing = (a["wind_bearing"] as? Number)?.toDouble()
-                val dir = bearing?.let { DIRECTIONS.getOrNull(((it + 11.25) / 22.5).toInt()) } ?: "undefined"
-                items += "mdi:weather-windy" to withUnit(" $dir ${jsAttr(a["wind_speed"])}", " ${unit("length")}/h ")
-                items += "mdi:gauge" to withUnit("${jsAttr(a["pressure"])} ", " ${unit("air_pressure")} ")
-                items += "mdi:weather-fog" to withUnit(" ${jsAttr(a["visibility"])}", " ${unit("length")} ")
+                val dir = bearing?.let { DIRECTIONS.getOrNull(((it + 11.25) / 22.5).toInt()) }.orEmpty()
+                items += "mdi:weather-windy" to withUnit(" $dir ${shown(a["wind_speed"])}", " ${unit("length")}/h ")
+                items += "mdi:gauge" to withUnit("${shown(a["pressure"])} ", " ${unit("air_pressure")} ")
+                items += "mdi:weather-fog" to withUnit(" ${shown(a["visibility"])}", " ${unit("length")} ")
                 sun?.let { sn ->
                     parseTime(sn.attributes["next_rising"])?.let { items += "mdi:weather-sunset-up" to " ${browserTimeText(it)}" }
                     parseTime(sn.attributes["next_setting"])?.let { items += "mdi:weather-sunset-down" to " ${browserTimeText(it)}" }
@@ -162,7 +190,8 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             requestLayout()
         }
 
-        private fun jsAttr(v: Any?): String = if (v == null) "undefined" else jsString(v)
+        /** A value in the card's template: Lit leaves the place of a missing one empty (lit-html's `_$setValue`). */
+        private fun shown(v: Any?): String = if (v == null || v == JSONObject.NULL) "" else jsString(v)
 
         /** The value, then its unit at 0.8em (`.unit`). */
         private fun withUnit(value: String, unit: String): CharSequence = "$value\u0000$unit"
@@ -174,7 +203,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             if (cut < 0) return s.replace(Regex("""\s+"""), " ").trim()
             val value = s.substring(0, cut).replace(Regex("""\s+"""), " ").trim()
             val unit = s.substring(cut + 1).replace(Regex("""\s+"""), " ").trim()
-            val text = if (unit.isEmpty()) value else "$value $unit"
+            val text = if (unit.isEmpty() || value.isEmpty()) value + unit else "$value $unit"
             return android.text.SpannableString(text).apply {
                 if (unit.isNotEmpty()) setSpan(android.text.style.RelativeSizeSpan(0.8f), text.length - unit.length, text.length, 0)
             }
@@ -185,7 +214,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         }
 
         /** `.variations ha-icon`'s `var(--paper-item-icon-color)`, the text's color without one. */
-        private val iconColor = (dev.glassworks.engine.vitro.theme.HaRootVars.of(ctx.theme.dark) + ctx.theme.themeDeclared + ctx.cardVars).let { declared ->
+        private val iconColor = ctx.styleVars().let { declared ->
             declared["paper-item-icon-color"]?.let { ButtonCardCss.color(it, declared) } ?: ctx.theme.primaryTextColor
         }
 

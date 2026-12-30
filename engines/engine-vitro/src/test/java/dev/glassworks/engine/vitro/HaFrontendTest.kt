@@ -5,8 +5,11 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.WebIslandPage
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +55,57 @@ class HaFrontendTest {
         served["$origin/static/translations/map/de-d1.json"] = "{}"
     }
 
+    private fun dashboard() = HaDashboardClient(
+        haBase = origin, store = EntityStore(), listener = object : HaDashboardClient.Listener {},
+        tokenProvider = { _, done -> done(HaToken.SignedOut("offline")) },
+    ).also { it.start(null) }
+
+    @Test
+    fun closingTheLastDashboardDropsBothReferencesAndRejectsItsLateRead() {
+        fun references() = listOf("owner", "extraModulesListener").count {
+            HaFrontend::class.java.getDeclaredField(it).apply { isAccessible = true }.get(HaFrontend) != null
+        }
+        val client = dashboard()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var installs = 0
+        try {
+            assertEquals(2, references())
+            HaFrontend.fetch = { url -> started.countDown(); await(resume); served[url]?.toByteArray() }
+            HaFrontend.ensure(client, origin, "de") { installs++ }
+            await(started)
+        } finally {
+            client.close()
+            resume.countDown()
+        }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(0, references())
+        assertEquals(0, installs)
+        assertNull(HaFrontend.appliedApp())
+    }
+
+    @Test
+    fun closingAnEarlierDashboardLeavesTheNewOwnersStringsAndModulesAlone() {
+        val old = dashboard()
+        val current = dashboard()
+        var modules = 0
+        var installs = 0
+        try {
+            HaFrontend.claim(current, origin) { _, _ -> modules++ }
+            old.close()
+            HaFrontend.ensure(current, origin, "de") { installs++ }
+            assertTrue(HaFrontend.awaitIdle())
+            assertEquals(1, modules)
+            assertEquals(1, installs)
+        } finally {
+            current.close()
+        }
+        HaFrontend.ensure(current, origin, "de", revalidate = true) {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("no module callback after close", 1, modules)
+        assertEquals("de", HaText.language)
+    }
+
     @Test
     fun theAppliedBuildFollowsWhatHaServesAfterACachedStartFromTheBuildBefore() {
         // #2882: the device run's fake switches HA releases on one origin. A new client's start installs the build this
@@ -80,13 +134,18 @@ class HaFrontendTest {
     }
 
     @Test
-    fun theInstalledTableHasBothRecorderPanelsEvenWithoutTheHostFixtures() {
+    fun theInstalledTableHasEnergyAndBothRecorderPanelsEvenWithoutTheHostFixtures() {
+        val app = "$origin/frontend_latest/app.abc123.js"
+        served[app] = served.getValue(app).replace("\"map\"", "\"energy\",\"map\"")
+        served["$origin/static/translations/energy/de-d1.json"] =
+            """{"ui":{"panel":{"energy":{"title":{"electricity":"Strom"}}}}}"""
         assertTrue(HaFrontend.load(origin, "de"))
         // HaText.ui would silently supply a missing translation from the host test classpath.
         fun checkWords() {
             val words = HaText.installed()
             assertEquals("Quellen: {count}", words["ui.panel.history.sources_count"])
             assertEquals("Quellen", words["ui.panel.logbook.sources"])
+            assertEquals("Strom", words["ui.panel.energy.title.electricity"])
             assertEquals("Abbrechen", words["ui.common.cancel"])
         }
         checkWords()
@@ -99,10 +158,10 @@ class HaFrontendTest {
     }
 
     @Test
-    fun aV3TableStillServesOfflineAndIsReplacedWhenThePanelWordsArrive() {
+    fun aV5TableStillServesOfflineAndIsReplacedWhenThePanelWordsArrive() {
         assertTrue(HaFrontend.load(origin, "de"))
-        File(cache, "strings-v5-de-d1.json").delete()
-        File(cache, "strings-v4-de-d1.json").writeText("""{"ui.common.cancel":"Alt"}""")
+        File(cache, "strings-v6-de-d1.json").delete()
+        File(cache, "strings-v5-de-d1.json").writeText("""{"ui.common.cancel":"Alt"}""")
         val client = Any()
         HaFrontend.claim(client, origin)
         HaFrontend.ensureCached(client, origin, "de") {}
@@ -111,8 +170,8 @@ class HaFrontendTest {
         HaFrontend.ensure(client, origin, "de") {}
         assertTrue(HaFrontend.awaitIdle())
         assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
-        assertFalse("the new table took its place (#1960)", File(cache, "strings-v4-de-d1.json").exists())
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
+        assertFalse("the new table took its place (#1960)", File(cache, "strings-v5-de-d1.json").exists())
     }
 
     @Test
@@ -133,11 +192,11 @@ class HaFrontendTest {
         served[history] = h
         read()
         assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
-        assertFalse(File(cache, "strings-v5-de-d1.json").exists())
+        assertFalse(File(cache, "strings-v6-de-d1.json").exists())
         served[logbook] = l
         read()
         assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
         asked.clear()
         read()
         assertTrue(asked.isEmpty())
@@ -156,7 +215,7 @@ class HaFrontendTest {
         }
         read()
         assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
-        assertFalse(File(cache, "strings-v5-de-d1.json").exists())
+        assertFalse(File(cache, "strings-v6-de-d1.json").exists())
         served.remove(history)
         served[logbook] = activity
         asked.clear()
@@ -253,7 +312,7 @@ class HaFrontendTest {
         assertEquals(listOf("$base/de-d1.json", "$base/logbook/de-d1.json"), translations)
         assertNull(HaText.installed()["ui.panel.history.sources_count"])
         assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
     }
 
     @Test
@@ -279,14 +338,14 @@ class HaFrontendTest {
         assertTrue(HaFrontend.load(origin, "de"))
         assertFalse(asked.any { "/logbook/" in it })
         assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
     }
 
     @Test
     fun offlineATableCachedBeforeTheConfigWordsStillServes() {
         assertTrue(HaFrontend.load(origin, "de"))
         // A cache from before the config words: the old table only (core and Lovelace words), and HA out of reach.
-        File(cache, "strings-v5-de-d1.json").delete()
+        File(cache, "strings-v6-de-d1.json").delete()
         File(cache, "strings-de-d1.json").writeText("""{"ui.common.cancel":"Alt","state.default.unavailable":"Nicht verfügbar"}""")
         HaText.reset()
         assertTrue(HaFrontend.loadCached(origin, "de"))
@@ -310,7 +369,7 @@ class HaFrontendTest {
     @Test
     fun aV2TableServesOfflineThenGetsTheDeviceTypesOnTheNextRead() {
         assertTrue(HaFrontend.load(origin, "de"))
-        File(cache, "strings-v5-de-d1.json").delete()
+        File(cache, "strings-v6-de-d1.json").delete()
         File(cache, "strings-v2-de-d1.json").writeText("""{"ui.panel.config.integrations.caption":"Alt"}""")
         val client = Any()
         HaFrontend.claim(client, origin)
@@ -323,7 +382,7 @@ class HaFrontendTest {
         assertTrue(HaFrontend.awaitIdle())
         assertTrue("$origin/static/translations/config/de-d1.json" in asked)
         assertEquals("Dienst", HaText.installed()["ui.panel.config.devices.type.service"])
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
     }
 
     @Test
@@ -332,7 +391,7 @@ class HaFrontendTest {
         assertEquals("Integrationen", HaText.ui("ui.panel.config.integrations.caption"))
         // The rest of the config panels' words stay out of the table, and out of its cache.
         assertNull(HaText.installed()["ui.panel.config.automation.caption"])
-        val kept = File(cache, "strings-v5-de-d1.json").readText()
+        val kept = File(cache, "strings-v6-de-d1.json").readText()
         assertTrue(kept.contains("Integrationen"))
         assertFalse(kept.contains("Automatisierungen"))
     }
@@ -343,7 +402,7 @@ class HaFrontendTest {
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Eintrag hinzufügen", HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"))
         assertNull(HaText.installed()["ui.panel.config.integrations.caption"])
-        assertFalse(File(cache, "strings-v5-de-d1.json").exists())
+        assertFalse(File(cache, "strings-v6-de-d1.json").exists())
         // A table cached before the config words (`strings-…`) isn't read: the next load asks HA.
         File(cache, "strings-de-d1.json").writeText("""{"ui.common.cancel":"Alt"}""")
         served["$origin/static/translations/config/de-d1.json"] = """{"ui":{"panel":{"config":{"integrations":{"caption":"Integrationen"}}}}}"""
@@ -396,7 +455,7 @@ class HaFrontendTest {
     fun theCacheIsPerFrontendVersionAndLanguageAndServesAnHaThatCantBeReached() {
         assertTrue(HaFrontend.load(origin, "de"))
         assertTrue(File(cache, "meta-abc123.json").isFile)
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
         // The same frontend again: only its index is fetched, the rest is the cache's.
         asked.clear()
         HaText.reset()
@@ -426,13 +485,13 @@ class HaFrontendTest {
         served.remove("$origin/static/translations/lovelace/de-d1.json")
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Nicht verfügbar", HaText.ui("state.default.unavailable"))
-        assertFalse(File(cache, "strings-v5-de-d1.json").exists())
+        assertFalse(File(cache, "strings-v6-de-d1.json").exists())
         // The next load retries Lovelace and keeps the complete table.
         served["$origin/static/translations/lovelace/de-d1.json"] = """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}}}}"""
         asked.clear()
         assertTrue(HaFrontend.load(origin, "de"))
         assertTrue("$origin/static/translations/lovelace/de-d1.json" in asked)
-        assertTrue(File(cache, "strings-v5-de-d1.json").isFile)
+        assertTrue(File(cache, "strings-v6-de-d1.json").isFile)
         assertEquals("Eintrag hinzufügen", HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"))
     }
 
@@ -526,6 +585,43 @@ class HaFrontendTest {
     }
 
     @Test
+    fun reconnectsDuringASlowReadKeepJustTheNewestFollowUpInItsPlaceInLine() {
+        val client = Any()
+        val epochs = mutableListOf<Long>()
+        val installs = mutableListOf<Long>()
+        val ready = mutableListOf<Long>()
+        HaFrontend.claim(client, origin) { _, epoch -> epochs += epoch }
+        val started = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var reads = 0
+        HaFrontend.fetch = { url ->
+            if (url == "$origin/" && ++reads == 1) {
+                started.countDown()
+                await(resume)
+                null
+            } else served[url]?.toByteArray()
+        }
+        fun refresh(epoch: Long) = HaFrontend.ensure(client, origin, "de", revalidate = true, readEpoch = epoch) {
+            installs += epoch
+        }
+        try {
+            refresh(1)
+            await(started)
+            refresh(2)
+            HaFrontend.afterRead { ready.addAll(installs) }
+            for (epoch in 3L..33L) refresh(epoch)
+            refresh(32) // A late request from an older connection must not replace the newest callback.
+        } finally {
+            resume.countDown()
+        }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(2, reads)
+        assertEquals(listOf(1L, 33L), epochs)
+        assertEquals(listOf(33L), installs)
+        assertEquals(installs, ready)
+    }
+
+    @Test
     fun anOlderReadEndingFirstLeavesTheNewerOneWanted() {
         // D22: two reconnects in a row queue two reads of the same strings. The first one ending must not mark them as
         // no longer on their way while the second is still queued, or the next ensure queues a third.
@@ -540,6 +636,7 @@ class HaFrontendTest {
             served[url]?.toByteArray()
         }
         HaFrontend.ensure(client, origin, "de", revalidate = true) {}
+        awaitCondition("the first read") { indexReads.get() == 1 }
         HaFrontend.ensure(client, origin, "de", revalidate = true) {}
         gates[0].countDown()
         // The second read has started: the first one is over, its end included.

@@ -27,19 +27,14 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-private fun theme(ctx: VitroCardContext) = ctx.theme
-
 /**
- * What ECharts keeps of a line series once its `dataZoom` filters it: the points whose time is inside [lo]..[hi], the
- * axis' window. A history graph's long-term statistics before its window (an hourly mean ending at 10:00 for a window
- * from 10:08) are dropped, and the line starts at the window's first state, with no step at the plot's edge. A band's
- * bottom edge keeps the same rows.
- *
- * With [edges], a zoomed chart's: the nearest point outside each end stays too, so the line reaches both sides
- * (`boundaryFilter`, HA's `src/resources/echarts/axis-proxy-patch.ts`; read off its own page, #3783).
+ * What a line chart keeps of a series: the points whose time is inside [lo]..[hi], what shows of the axis, and the nearest
+ * one outside each end, so that the line reaches both sides and the value axis has room for it. That's `boundaryFilter`,
+ * which Home Assistant adds to ECharts itself (`src/resources/echarts/axis-proxy-patch.ts`). A band's bottom edge keeps
+ * the same rows.
  */
-internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false): ChartLine {
-    val keep = windowOf(xs, lo, hi, edges)
+internal fun ChartLine.inWindow(lo: Double, hi: Double): ChartLine {
+    val keep = windowOf(xs, lo, hi)
     if (keep.size == xs.size) return this
     val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
         ChartLine(b.xs.pick(keep), b.ys.pick(keep), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
@@ -47,10 +42,10 @@ internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false):
     return ChartLine(xs.pick(keep), ys.pick(keep), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore, history)
 }
 
-/** Which of [xs] are in the window from [lo] to [hi], with [edges] the nearest one outside each end too. */
-internal fun windowOf(xs: DoubleArray, lo: Double, hi: Double, edges: Boolean): IntArray {
-    val before = if (edges) xs.indexOfLast { it < lo } else -1
-    val after = if (edges) xs.indexOfFirst { it > hi } else -1
+/** Which of [xs] are in the window from [lo] to [hi], or the nearest one outside an end of it. */
+internal fun windowOf(xs: DoubleArray, lo: Double, hi: Double): IntArray {
+    val before = xs.indexOfLast { it < lo }
+    val after = xs.indexOfFirst { it > hi }
     // Plain arrays: a zoom goes through every point of every chart for each frame.
     val keep = IntArray(xs.size)
     var kept = 0
@@ -63,8 +58,7 @@ internal fun DoubleArray.pick(keep: IntArray): DoubleArray = if (keep.size == si
 
 /** [LineChartSpec.lines] as its window keeps them ([inWindow]). */
 internal fun LineChartSpec.linesShown(): List<ChartLine> =
-    if (zoom.isZoomed) zoom.times(xMin, xMax).let { (lo, hi) -> lines.map { it.inWindow(lo, hi, edges = true) } }
-    else lines.map { it.inWindow(windowStart.toDouble(), xMax.toDouble()) }
+    (if (zoom.isZoomed) zoom.times(xMin, xMax) else xMin.toDouble() to xMax.toDouble()).let { (lo, hi) -> lines.map { it.inWindow(lo, hi) } }
 
 /** The value axis' data extent: the values of [lines], the points the time window keeps. */
 private fun extentOf(lines: List<ChartLine>): Pair<Double, Double> {
@@ -100,21 +94,18 @@ class LineChartSpec(
     val labelMinutes: Double? = null,
     /** `fit_y_data`: a configured bound widens to take in the data (rounded out to a whole number past 1). */
     val fitYData: Boolean = false,
-    /**
-     * Where the points ECharts keeps start ([inWindow]): the time axis' start, or a history's own first state when that
-     * is earlier ([historyWindowStart]).
-     */
-    val windowStart: Long = xMin,
     /** Explicit time-axis period (`"month"` for `statistics-graph` `period: month`, `getAxisLabel("month")`). */
     val timeAxisPeriod: String? = null,
     /** The part of the time axis that shows. */
     val zoom: ChartZoom = ChartZoom.WHOLE,
     /** How it's drawn while fingers move it. */
     val pan: ChartPan? = null,
+    /** Values that differ only by rounding are one value ([HaChange.CHART_NOISE_FLAT]). */
+    val noiseIsFlat: Boolean = false,
 ) {
     /** This with another window, and its y axis at least [paddingYAxis] wide: the same lines, not a copy. */
     fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis, pan: ChartPan? = null) = LineChartSpec(
-        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom, pan,
+        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, timeAxisPeriod, zoom, pan, noiseIsFlat,
     )
 
     /** This as it's drawn while fingers move it, or not ([ChartPan]). */
@@ -123,7 +114,7 @@ class LineChartSpec(
     /** This without the lines the legend has [hidden]: the value axis fits what's left. A climate's fills have no entry, and stay. */
     internal fun without(hidden: Set<String>) = if (hidden.isEmpty()) this else LineChartSpec(
         lines.filter { it.history?.id !in hidden }, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval,
-        labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
+        labelMinutes, fitYData, timeAxisPeriod, zoom, noiseIsFlat = noiseIsFlat,
     )
 }
 
@@ -144,7 +135,7 @@ object HaLineChart {
         fun roundY(v: Double, f: (Double) -> Double) = if (kotlin.math.abs(v) < 1) v else f(v)
         val cfgMin = spec.minYAxis?.let { m -> if (spec.fitYData && dMin.isFinite()) min(roundY(dMin, ::floor), m) else m }
         val cfgMax = spec.maxYAxis?.let { m -> if (spec.fitYData && dMax.isFinite()) max(roundY(dMax, ::ceil), m) else m }
-        return HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
+        return HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax, spec.noiseIsFlat)
     }
 
     private fun yAxis(spec: LineChartSpec, lines: List<ChartLine>, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
@@ -168,20 +159,18 @@ object HaLineChart {
      * configured (15/1/1/0, nothing to contain) and its name nameGap (2 px) above it.
      */
     fun blankStatisticsScene(unit: String?, widthCss: Float, heightCss: Float, ctx: VitroCardContext): ChartScene {
-        val t = theme(ctx)
         val s = ChartScene()
         val grid = RectF(1f, 15f, widthCss - 1f, heightCss)
         val x = ECharts.subPixel(grid.left.toDouble(), 1f)
-        s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, t.dividerColor, 1f, null))
+        s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, ctx.liveColor("divider-color"), 1f, null))
         if (!unit.isNullOrBlank()) {
-            s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, t.primaryTextColor, false, rtl = pageRtl()))
+            s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, ctx.primaryInk, false, rtl = pageRtl()))
         }
         return s
     }
 
     /** The chart for [widthCss] x [heightCss] (its spec's height unless a fixed slot sizes it). */
     fun scene(spec: LineChartSpec, widthCss: Float, ctx: VitroCardContext, heightCss: Float = spec.heightCss): ChartScene {
-        val t = theme(ctx)
         val s = ChartScene()
         val pan = spec.pan
         s.straight = pan != null
@@ -192,7 +181,8 @@ object HaLineChart {
         // HA's state-history-chart-line mirrors its y-axis and grid margins in RTL (frontend 20261125.5), keeping
         // statistics-chart (containLabel) on the left and leaving the time x-axis running left to right.
         val rtl = !spec.containLabel && pageRtl()
-        val hasName = !spec.unit.isNullOrBlank()
+        // A unit of one space is a name as well, whose line stays free: a sensor's without a unit (`BLANK_UNIT`, data/history.ts).
+        val hasName = !spec.unit.isNullOrEmpty()
         var left: Float
         val top: Float
         var bottom: Float
@@ -294,7 +284,7 @@ object HaLineChart {
         val vSpan = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun yOf(v: Double) = if (inverse) grid.top + (v - scale.min) / vSpan * grid.height() else grid.bottom - (v - scale.min) / vSpan * grid.height()
         s.yOf = ::yOf
-        val divider = t.dividerColor
+        val divider = ctx.liveColor("divider-color")
         // Split lines, axis ticks and the axis line are 1 px lines ECharts snaps to the half pixel (subPixelOptimizeLine).
         fun snap(p: Double) = ECharts.subPixel(p, 1f)
 
@@ -340,7 +330,7 @@ object HaLineChart {
         val tickLeft = if (rtl) grid.right else grid.left - 5f
         val labelX = finalAxisX + if (rtl) labelMargin else -labelMargin
         val labelAlign = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
-        val text = t.primaryTextColor
+        val text = ctx.primaryInk
         scale.ticks.forEachIndexed { i, v ->
             if (i in hidden) return@forEachIndexed
             val cy = yOf(v)
@@ -505,8 +495,8 @@ object HaTimelineChart {
         showNames: Boolean = true, insideLabels: Boolean = false, narrow: Boolean = true, zoom: ChartZoom = ChartZoom.WHOLE,
         bars: TimelineBars = TimelineBars(ctx, rows, start, end),
     ): ChartScene {
-        val t = theme(ctx)
         val s = ChartScene()
+        val textColor = ctx.primaryInk
         // HA's state-history-chart-timeline puts the y-axis on the right and swaps grid left/right in RTL (frontend 20261125.5).
         val rtl = pageRtl()
         // Names in the column on the start side: the grid sits inside it. Inside: at the shared y-axis width.
@@ -573,11 +563,11 @@ object HaTimelineChart {
             if (sideNames) {
                 val x = if (rtl) grid.right + 5f else grid.left - 5f
                 val align = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
-                s.text(ChartScene.Text(truncated(name, labelW), x, cy, align, t.primaryTextColor, false))
+                s.text(ChartScene.Text(truncated(name, labelW), x, cy, align, textColor, false))
             } else if (showNames) {
                 val x = if (rtl) grid.right else grid.left + INSIDE_PAD_LEFT
                 val align = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
-                s.text(ChartScene.Text(name, x, cy + INSIDE_PAD_TOP + ChartText.LABEL_H / 2, align, t.primaryTextColor, false))
+                s.text(ChartScene.Text(name, x, cy + INSIDE_PAD_TOP + ChartText.LABEL_H / 2, align, textColor, false))
             }
         }
         // The grid moves off its configured margins when a name's or a label's box doesn't fit: two
@@ -587,8 +577,8 @@ object HaTimelineChart {
         // A tick only under a label drawn (syncLabelIgnoreToMajorTicks), so none at the extent's ends.
         val tickPath = Path()
         for (l in shown) { val x = ECharts.subPixel(xOf(l.tick.value.toDouble()), 1f); tickPath.moveTo(x, grid.bottom); tickPath.lineTo(x, grid.bottom + 5f) }
-        s.stroke(ChartScene.Stroke(tickPath, t.dividerColor, 1f, null))
-        for (lbl in timeLabelTexts(shown, grid.bottom + 8f + ChartText.X_LABEL_H / 2, t.primaryTextColor)) s.text(lbl)
+        s.stroke(ChartScene.Stroke(tickPath, ctx.liveColor("divider-color"), 1f, null))
+        for (lbl in timeLabelTexts(shown, grid.bottom + 8f + ChartText.X_LABEL_H / 2, textColor)) s.text(lbl)
         return s
     }
 
@@ -713,6 +703,11 @@ object HaTimelineChart {
      */
     fun stateColor(ctx: VitroCardContext, entityId: String, state: String): Int {
         val st = ctx.store[entityId] ?: return Color.TRANSPARENT
+        return stateColor(ctx, st, state)
+    }
+
+    /** A logbook row keeps the entity it was drawn with, even if it disappears before a color answer. */
+    fun stateColor(ctx: VitroCardContext, st: EntityState, state: String): Int {
         if (state == "unavailable") return Color.TRANSPARENT
         if (state == "unknown") return 0xFF606060.toInt()
         // A person's or tracker's zone (any state but home and not_home): its own `--state-<domain>-<zone>-color` when

@@ -4,17 +4,18 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.MushroomTitleCss
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.cssRow
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -40,9 +41,9 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * text; a tap action puts a chevron after its line. Both lines may be templates, and wrap (`white-space: pre-wrap`); a word
  * wider than the card runs past its edge ([WholeWordText]).
  */
-class MushroomTitleCardView(private val ctx: VitroCardContext, private val config: CardConfig) : LinearLayout(ctx.context), FollowsViewport {
+internal class MushroomTitleCardView(private val ctx: VitroCardContext, private val config: CardConfig) : CssColumn(ctx.context), FollowsViewport {
     private val basePad: FloatArray
-    private val spacing: Int
+    private val spacingCss: Float
     private val alignment = config.raw.optString("alignment", "")
 
     /** A template this card follows: one of a line's texts, or its card_mod sheet. */
@@ -60,19 +61,21 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private var shownViewport: Pair<Float, Float>? = null
     private val texts = HashMap<String, String>()
 
+    /** A line of text, exact, device px ([MushroomTitleStyle.linePx]), as the last [lineView] showed it. */
+    private val linePx = HashMap<View, Float>()
+
     /** True while an applied card_mod length depends on the viewport (`vw`/`vh`, #4199; tests). */
     internal val followsPageSize: Boolean get() = askPage
 
     init {
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop(::endAll)
-        orientation = VERTICAL
         clipChildren = false
         clipToPadding = false
         val vars = ctx.theme.vars
         basePad = paddingDp(vars["mush-title-padding"], dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
             ?: floatArrayOf(24f, 12f, 8f, 12f)
-        spacing = ctx.px(dp("mush-title-spacing", 8f))
+        spacingCss = dp("mush-title-spacing", 8f)
         val css = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (css != null && ("{{" in css || "{%" in css)) {
             showLines(null)
@@ -82,6 +85,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
 
     /** The lines and the padding, with the card_mod sheet [css]; again for each new answer of a templated one. */
     private fun showLines(css: String?) {
+        if (css == null && ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
         shownCss = css
         shownViewport = ctx.viewport.widthCss to ctx.viewport.heightCss
         explicitCardHeight = !css.isNullOrBlank() && ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
@@ -89,6 +93,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         bounds.filter { it.line }.forEach { end(it); bounds -= it }
         restyle.clear()
         removeAllViews()
+        linePx.clear()
         val style = MushroomTitleStyle(ctx, css)
         val vars = ctx.theme.vars
         applyPadding(style)
@@ -108,13 +113,13 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
                 dp("mush-subtitle-line-height", 24f), colorOf(vars["mush-subtitle-color"]) ?: ctx.theme.secondaryTextColor,
                 dp("mush-subtitle-letter-spacing", 0f, allowNegative = true))))
         }
-        for (line in lines) addView(lineView(line, gravityX), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        for (line in lines) addView(lineView(line, gravityX), ctx.cssRow(MATCH_PARENT))
         askPage = style.askPage
     }
 
     private fun applyPadding(style: MushroomTitleStyle) {
         val inner = style.padding(basePad)
-        setPadding(ctx.px(inner[3]), ctx.px(inner[0]), ctx.px(inner[1]), ctx.px(inner[2]))
+        cssPadding(ctx, ctx.px(inner[3]), inner[0], ctx.px(inner[1]), inner[2])
     }
 
     override fun viewportChanged() {
@@ -134,13 +139,20 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         if (childCount == 2) {
             val first = getChildAt(0)
             val both = first.visibility == VISIBLE && getChildAt(1).visibility == VISIBLE
-            (first.layoutParams as LayoutParams).bottomMargin = if (both) spacing else 0
+            (first.layoutParams as RowParams).apply {
+                bottomMargin = if (both) ctx.px(spacingCss) else 0
+                lostBelowPx = if (both) spacingCss * ctx.dp - bottomMargin else 0f
+            }
         }
         // Mushroom 5.3.0 `utils/card-styles.ts`: `ha-card { height: auto }` outside `:host([layout="grid"])`,
         // unless `card_mod` sets an explicit non-`auto` height (#4234).
         val heightSpec = if (ctx.cardLayout == "grid" || explicitCardHeight) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         super.onMeasure(widthMeasureSpec, heightSpec)
     }
+
+    /** Each of its wrapped lines at the `line-height`, where the view's own box rounds every one up. */
+    override fun exactOf(c: View): Double =
+        linePx[c]?.let { it.toDouble() * (c as TextView).lineCount.coerceAtLeast(1) } ?: super.exactOf(c)
 
     private fun dp(name: String, default: Float, allowNegative: Boolean): Float =
         ctx.theme.vars[name]?.let { ThemeResolver.parseDimensionDp(it, Float.NaN) }
@@ -169,7 +181,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         var currentText = ""
         fun applyLook() {
             val scaled = ctx.scaledSp(line.look.size)
-            tv.textSize = scaled
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             tv.cssTypeface = VitroFonts.typeface(ctx.context, line.look.weight, scaled, fontFamily = line.look.family)
             tv.setTextColor(line.look.color)
             tv.setCssLetterSpacing(if (line.look.size > 0f) line.look.letter / line.look.size else 0f)
@@ -187,6 +199,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             val lh = MushroomTitleStyle.linePx(line.look, ctx.dp, -fm.ascent, fm.descent, tv.textSize, tv.typeface)
             val half = (lh - (fm.descent - fm.ascent)) / 2f
             tv.tightLines = half < 0f
+            // The arrow, as high as the font's size and on the middle of the letters, leaves the line its height until that's under 1.16 of it.
+            if (!actionable || lh >= 1.16f * line.own.size * ctx.dp) linePx[tv] = lh else linePx -= tv
             val strut = CssLineBoxSpan.Run(0, 0, -fm.ascent + half, fm.descent + half)
             val text = android.text.SpannableStringBuilder(value)
             if (actionable) {

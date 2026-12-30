@@ -107,7 +107,7 @@ describe('Undo with backup files', () => {
     await expect(s.openUndo()).resolves.toBeUndefined();
     expect(s.store.state.undo).toMatchObject({
       ready: false, source: undefined, file: 'The backup saved in this browser couldn\'t be opened.',
-      note: { kind: 'err', title: 'Couldn\'t open the browser backup', sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' },
+      note: { kind: 'err', title: 'Kiln couldn\'t open the saved backup', sub: 'This browser couldn\'t read its saved backup. Choose your backup ZIP from this computer instead.' },
     });
     expect(boot(s)).toBeUndefined();
   });
@@ -121,7 +121,7 @@ describe('Undo with backup files', () => {
     await expect(s.undoFromBrowser()).resolves.toBeUndefined();
     expect(s.store.state.undo).toMatchObject({
       source: 'file', ready: true, file: 'b · 1 file · verified',
-      note: { kind: 'err', sub: 'Your browser couldn\'t read its saved copy. Kiln will keep using the backup you chose.', usable: true },
+      note: { kind: 'err', sub: 'This browser couldn\'t read its saved backup, so Kiln will keep using the file you chose.', usable: true },
     });
     expect(boot(s)).toEqual(new Uint8Array([2]));
   });
@@ -135,22 +135,24 @@ describe('Undo with backup files', () => {
     await s.undoFromBrowser();
     expect(s.store.state.undo).toMatchObject({
       source: 'file', ready: false, file: 'This file isn\'t a Kiln backup.',
-      note: { kind: 'err', sub: 'Your browser couldn\'t read its saved copy. Choose a backup .zip file instead to continue.' },
+      note: { kind: 'err', sub: 'This browser couldn\'t read its saved backup. Choose your backup ZIP from this computer instead.' },
     });
     expect(s.store.state.undo.note?.usable).toBeUndefined();
   });
 
-  it('keeps a locked backup: no other file, and not this browser\'s', async () => {
+  it('after apps are given back, keeps the previous valid backup if a newly picked file fails checkRestorable', async () => {
     const s = session(async () => browserFiles);
     await s.openUndo();
     const file = s.undoFromFile(new File(['b'], 'b.zip'));
     gates.open('b.zip');
     await file;
-    s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, locked: true } }); // what giveBack ends with
-    void s.undoFromFile(new File(['a'], 'a.zip'));
-    expect(gates.waiting.has('a.zip')).toBe(false); // not even read
-    await s.undoFromBrowser();
-    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, file: 'b · 1 file · verified' });
+    s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true } }); // what giveBack ends with
+    // a.zip only has boot (missing vbmeta & bootloader), so checkRestorable refuses it and keeps b.zip
+    const next = s.undoFromFile(new File(['a'], 'a.zip'));
+    await reading('a.zip');
+    gates.open('a.zip');
+    await next;
+    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, file: 'b · 1 file · verified', note: { kind: 'err', usable: true } });
     expect(boot(s)).toEqual(new Uint8Array([2]));
   });
 });

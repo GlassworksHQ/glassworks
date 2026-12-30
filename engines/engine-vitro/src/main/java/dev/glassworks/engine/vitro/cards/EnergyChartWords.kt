@@ -26,6 +26,7 @@ internal class EnergyChartWords(
     private val input: EnergyGraphInput,
     private val unit: String?,
     private val theme: ResolvedTheme,
+    private val forecastColor: () -> Int,
     /** The words round a total of several bars, null for a chart without one. */
     private val total: ((Double) -> String)?,
 ) {
@@ -58,7 +59,11 @@ internal class EnergyChartWords(
         val at = all.firstNotNullOfOrNull { it.point.start } ?: all[0].point.x
         return ChartTip.Part(
             title(at, all[0].series.line == null),
-            shown.map { ChartTip.Row(color(it), it.name, HaFormat.formatNumberWithUnit(it.point.y, unit, locale, options(it.point.y)), if (kind == EnergyGraphCardView.Kind.DEVICES && it.known) area(it.series.id) else null) },
+            shown.map {
+                val area = if (kind == EnergyGraphCardView.Kind.DEVICES && it.known) area(it.series.id) else null
+                val dot = if (it.series.line == EnergySeries.Line.FORECAST) forecastColor else null
+                ChartTip.Row(if (dot == null) color(it) else null, it.name, HaFormat.formatNumberWithUnit(it.point.y, unit, locale, options(it.point.y)), area, liveDot = dot)
+            },
             if (bars.size > 1) total?.invoke(bars.fold(0.0) { sum, b -> sum + b.point.y }) else null,
         )
     }

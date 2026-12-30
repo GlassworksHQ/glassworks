@@ -666,6 +666,25 @@ class EnergyDateSelectionTest {
     }
 
     @Test
+    fun aFirstVisitShowsSeparateMetersOnceToCardsOnBothSidesOfThePicker() {
+        grids = listOf("sensor.in", "sensor.night")
+        val first = mutableListOf<Boolean?>()
+        val last = mutableListOf<Boolean?>()
+        val key = "energy_dashboard"
+        val collection = ctx.session.energyCollection(key)
+        fun observer(values: MutableList<Boolean?>) = object : dev.glassworks.engine.vitro.cards.EnergyCardView(
+            ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-sankey',collection_key:'$key'}")),
+        ) {
+            override fun show(d: dev.glassworks.engine.vitro.energy.EnergyData) { values.add(d.combineSources) }
+        }
+        show(observer(first), picker(",show_combine_sources:true,collection_key:'$key'"), observer(last))
+        assertEquals(listOf(false), first)
+        assertEquals(listOf(false), last)
+        assertEquals(false, collection.combineSources)
+        assertEquals(null, EnergyChoices(ctx).combine(key))
+    }
+
+    @Test
     fun combiningSourcesIsForTheWholeCollectionAndTheNextTime() {
         val word = "Combine sources"
         fun items(card: EnergyDateSelectionCardView) = texts(menu(card))
@@ -830,5 +849,23 @@ class EnergyDateSelectionTest {
         idle()
         assertNull(card.openedPicker)
         assertEquals(View.GONE, spinner.visibility)
+    }
+
+    @Test
+    fun onlyNowOnTheEnergyPanelStartsTodayBeforeOneAm() {
+        val afterMidnight = Instant.parse("2026-11-12T06:30:00Z").toEpochMilli() // 00:30 in America/Chicago
+        fun session(url: String) = VitroCardContext(
+            context = panel, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home") },
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer,
+            now = { afterMidnight }, pageUrl = { url },
+        ).session
+        val energy = session("${FakeHaServer.BASE}/energy/now?historyBack=1&backPath=/home")
+        val other = session("${FakeHaServer.BASE}/lovelace/0")
+        assertEquals("2026-11-12T00:00", local(Instant.ofEpochMilli(energy.energyCollection("energy_dashboard_now").start).toString()))
+        assertEquals("2026-11-11T00:00", local(Instant.ofEpochMilli(energy.energyCollection("energy_dashboard").start).toString()))
+        assertEquals("2026-11-11T00:00", local(Instant.ofEpochMilli(other.energyCollection("energy_dashboard_now").start).toString()))
     }
 }

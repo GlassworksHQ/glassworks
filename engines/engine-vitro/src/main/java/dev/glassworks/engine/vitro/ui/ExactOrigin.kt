@@ -7,8 +7,19 @@ package dev.glassworks.engine.vitro.ui
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.SpecialRows
+import dev.glassworks.engine.vitro.cards.TileLabelColumn
+import dev.glassworks.engine.vitro.cards.cssVar
+import dev.glassworks.engine.vitro.cards.drawnBaseline
+import dev.glassworks.engine.vitro.cards.parseCssFontLength
+import dev.glassworks.engine.vitro.cards.parseCssFontWeight
+import dev.glassworks.engine.vitro.cards.parseCssLineHeightPx
+import dev.glassworks.engine.vitro.cards.tileAppliedHeightCss
+import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
@@ -32,12 +43,24 @@ internal object ExactOrigin {
         var originFraction: Float
     }
 
+    /** A [Carrier] whose parent also shares the row out: the cell's exact width. */
+    interface WidthCarrier : Carrier {
+        /** The cell's exact width, device px, as its row shares it; NaN when it isn't known. */
+        var exactWidthPx: Float
+
+        /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
+        var widthKnown: Boolean
+    }
+
     /**
      * Layout params that carry their child's exact-top fraction ([ofY]), set by the parent that stacks it as it measures
      * it: a sections grid's cell ([HaGridLayout.LayoutParams]), a sections sidebar's section ([SidebarColumn]).
      */
     interface CarrierY {
         var originFractionY: Float
+
+        /** The exact height its parent stretches the child to, device px; NaN when it doesn't, or can't tell. */
+        val exactHeightPx: Float get() = Float.NaN
     }
 
     /**
@@ -96,6 +119,29 @@ internal object ExactOrigin {
     }
 
     /**
+     * The exact height [view] is stretched to by an enclosing [CarrierY] cell (device px), or NaN when none stretches
+     * it to that height. Stops at [ExactStackColumn] and enclosing [CardSurface]s (a vertical stack or stack-in-card
+     * keeps its child's own height even when both round to the same whole px), and requires the cell's exact height to
+     * match [view]'s laid-out height within 1 px (so a card_mod `height:` override never inherits the slot's height).
+     */
+    internal fun exactCellHeightPx(view: View, measuring: Int = -1): Float {
+        val h = if (measuring >= 0) measuring else view.height
+        var v: View? = view
+        while (v != null && v !is VitroView && (v === view || v.height == h)) {
+            if (v !== view && (v is ExactStackColumn || v is CardSurface)) return Float.NaN
+            (v.layoutParams as? CarrierY)?.let { c ->
+                val exact = c.exactHeightPx
+                return if (!exact.isNaN() && kotlin.math.abs(exact - h) < 1f) exact else Float.NaN
+            }
+            v = v.parent as? View
+        }
+        return Float.NaN
+    }
+
+    /** What [view]'s whole px lack of the exact height it's stretched to ([exactCellHeightPx]), device px: NaN when nobody tells. */
+    private fun lostHeightPx(view: View): Float = exactCellHeightPx(view) - view.height
+
+    /**
      * Places [child] [exactOffsetPx] (device px, a fraction of one at times) past [parent]'s left: the whole px it's
      * drawn at from [parent]'s left, and the child's own fraction on its params.
      */
@@ -113,7 +159,7 @@ internal object ExactOrigin {
     fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN, widthKnown: Boolean = false) {
         val c = child.layoutParams as? Carrier ?: return
         // A stack card's exact width (#2919) is read the same way: a new one lays it out again too.
-        val p = c as? CarrierParams
+        val p = c as? WidthCarrier
         val sameWidth = p == null || p.exactWidthPx == exactWidthPx || (p.exactWidthPx.isNaN() && exactWidthPx.isNaN())
         if (c.originFraction == f && sameWidth && (p == null || p.widthKnown == widthKnown)) return
         c.originFraction = f
@@ -169,16 +215,19 @@ internal object ExactOrigin {
 
     /**
      * Lays the [LaysOutFromOriginY] readers in [v] out again at their bounds ([LaysOutFromOriginY.layOutFromOriginY]),
-     * for a parent that gave [v] a new fraction without measuring it in that pass. Layout only, nothing measured.
+     * for a parent that gave [v] a new fraction or cell exact height without measuring it in that pass. Layout only,
+     * nothing measured. When [heightOnly] is true, stops at [ExactStackColumn] and enclosing [CardSurface]s whose
+     * children are not stretched vertically by the cell; origin-fraction changes still descend through every container.
      */
-    fun layOutReaders(v: View) {
+    fun layOutReaders(v: View, heightOnly: Boolean = false) {
         if (v is LaysOutFromOriginY) return v.layOutFromOriginY()
-        if (v is ViewGroup) for (i in 0 until v.childCount) layOutReaders(v.getChildAt(i))
+        if (heightOnly && (v is ExactStackColumn || v is CardSurface)) return
+        if (v is ViewGroup) for (i in 0 until v.childCount) layOutReaders(v.getChildAt(i), heightOnly)
     }
 
     /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
-     * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
+     * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [WidthCarrier.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107), a grid card's column (#4104: 367.5 px, laid
      * out 368, which made its square pictures' rows half a px too tall each). The whole-px paddings and margins between
      * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
@@ -191,13 +240,15 @@ internal object ExactOrigin {
             val lp = v.layoutParams
             val exact = when (lp) {
                 is HaGridLayout.LayoutParams -> lp.exactWidthCss * v.resources.displayMetrics.density
-                is CarrierParams -> lp.exactWidthPx
+                is WidthCarrier -> lp.exactWidthPx
                 // A grid card's column, when the grid knows its own width: else as without it.
                 is GridCardLayout.CellParams -> (v.parent as? GridCardLayout)?.exactTrackPx
                 else -> null
             }
             if (exact != null) {
-                val adds = if (measuring < 0) view.width + insets == v.width else kotlin.math.abs(measuring + insets - exact) < 1f
+                // A height that's asked for after the view's measure, before it's laid out, is of the width it measured.
+                val adds = if (measuring < 0) view.width + insets == v.width || kotlin.math.abs(view.measuredWidth + insets - exact) < 1f
+                    else kotlin.math.abs(measuring + insets - exact) < 1f
                 return if (!exact.isNaN() && adds) exact - insets else null
             }
             if (lp is android.view.ViewGroup.MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
@@ -210,12 +261,12 @@ internal object ExactOrigin {
 
     /**
      * Whether [exactWidthOf] gives [view] GeckoView's width: a section's cell's, or a row's share of one. A row nobody
-     * gave an exact width shares its own whole px ([CarrierParams.widthKnown]).
+     * gave an exact width shares its own whole px ([WidthCarrier.widthKnown]).
      */
     fun knowsWidth(view: View): Boolean {
         val lp = generateSequence(view) { it.parent as? View }.takeWhile { it !is VitroView }
-            .map { it.layoutParams }.firstOrNull { it is HaGridLayout.LayoutParams || it is CarrierParams }
-        return lp is HaGridLayout.LayoutParams || lp is CarrierParams && lp.widthKnown
+            .map { it.layoutParams }.firstOrNull { it is HaGridLayout.LayoutParams || it is WidthCarrier }
+        return lp is HaGridLayout.LayoutParams || lp is WidthCarrier && lp.widthKnown
     }
 
     /**
@@ -225,28 +276,19 @@ internal object ExactOrigin {
      * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
      * the card lays its content out, each pass.
      */
-    fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float) {
+    fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float): Int {
         val f = of(card)
-        if (f == 0f) return
+        if (f == 0f) return 0
         val dp = card.resources.displayMetrics.density
         val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
         val delta = snap(f, offset) - roundHalfUp(offset)
         if (delta != 0) content.layout(content.left + delta, content.top, content.right + delta, content.bottom)
+        return delta
     }
 
     /**
-     * hui-tile-card's icon glyph and name/state baselines, from the card's exact-top fraction (#3277, #3298, #3439),
-     * sharing one exact-top calculation of the info row and (for vertical tiles) the icon shape.
-     *
-     * GeckoView lays the 24 px svg out at the 36 px shape's exact top plus its inset in the shape ([tileSvgInsetAu])
-     * and snaps each text line's baseline (`lineTop` + [dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove])
-     * to the device grid from the card's exact top. For a horizontal tile, the shape and the info column each centre
-     * in the row's room; for a vertical tile, the 36 px shape, its gap (2 px with [fixedInfo], else 10 px) and the
-     * info block ([linesExactPx]) sit at the row's content top when content-sized, or centred in the row's room when
-     * stretched to a fixed height (a sections row slot, card_mod `height: Npx`, or a taller sibling).
-     *
-     * Moves only the [glyph] (by layout) and [title]/[state] (`translationY`, relative to a whole card top so whole
-     * tops stay byte-identical, but in a vertical tile at its own height, whose lines go to their exact place). Layout only; the icon inset is worked out once per theme and density.
+     * Aligns a tile's icon glyph, name/state baselines, and `.info` vertical clip from one pure vertical geometry
+     * calculation ([tileVerticalGeometry]), snapped once from the card's exact-top fraction ([ofY]).
      */
     fun alignTileY(
         card: View,
@@ -259,7 +301,6 @@ internal object ExactOrigin {
         vertical: Boolean,
         fixedInfo: Boolean,
         lines: Pair<Float, Float>,
-        linesExactPx: Float,
     ) {
         val column = title.parent as? View
         val row = (frame?.parent as? ViewGroup) ?: (column?.parent as? ViewGroup) ?: return
@@ -269,154 +310,177 @@ internal object ExactOrigin {
             rowTop += v.top
             v = v.parent as? View ?: return
         }
-        val f = ofY(card)
         val dp = ctx.dp
-        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
-        val contentTop = containerShiftPx + rowTop + row.paddingTop
-        val frameExact = 36.0 * dp
-        val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
-
-        // One shared exact shape top for both icon glyph and vertical text below it.
+        val features = row.parent as? FeatureColumn
+        val rowStart = (row.layoutParams as? CssColumn.RowParams)?.startsPx?.toDouble() ?: containerShiftPx.toDouble()
+        val contentTop = rowTop + rowStart
+        val cellExact = exactCellHeightPx(card).toDouble()
+        val modExact = (card as? CardSurface)?.activeCardMod?.let { tileAppliedHeightCss(it)?.times(dp.toDouble()) } ?: Double.NaN
+        val exactCard = if (!modExact.isNaN()) modExact else cellExact
+        val cardDelta = if (!exactCard.isNaN()) exactCard - card.height else 0.0
+        val (primaryPx, secondaryPx) = lines
+        val showsTitle = title.visibility == View.VISIBLE
+        val showsState = state.visibility == View.VISIBLE
         val gapPx = (frame?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
-        val unstretchedVertical: Boolean
-        val shapeTop: Double = if (!vertical) {
-            unstretchedVertical = false
-            contentTop + (room - (frame?.height ?: 0)) / 2.0
+        val fixedSlot = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true
+        val stretched = if (!vertical) {
+            val laidLines = (if (title.visibility != View.GONE) title.height else 0) +
+                (if (state.visibility != View.GONE) state.height else 0)
+            !exactCard.isNaN() || fixedSlot || row.height > maxOf(row.minimumHeight, laidLines)
         } else {
-            val natural = if (frame != null && column != null) {
-                row.paddingTop + row.paddingBottom + frame.height + gapPx + column.height
-            } else {
-                0
-            }
-            val stretched = column == null || frame == null || row.height > natural ||
-                (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
-                (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
-            unstretchedVertical = !stretched
-            if (stretched) {
-                contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
-            } else {
-                val padTopExact = if (row.paddingTop == ctx.px(10f)) 10.0 * dp else row.paddingTop.toDouble()
-                containerShiftPx + rowTop + padTopExact
-            }
+            !exactCard.isNaN() || fixedSlot ||
+                (frame != null && column != null && row.height > row.paddingTop + row.paddingBottom + frame.height + gapPx + column.height)
         }
-
+        val allocated = if (stretched) (features?.infoHeightPx ?: row.height.toDouble()) + cardDelta else Double.NaN
+        fun lineSpec(tv: android.widget.TextView, linePx: Float): TileLineSpec {
+            val fm = tv.paint.fontMetrics
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+            return TileLineSpec(if (tv.visibility == View.GONE) 0.0 else linePx.toDouble(), above.toDouble(), tv.visibility == View.VISIBLE)
+        }
+        val padTop = if (vertical) (if (row.paddingTop == ctx.px(10f)) 10.0 * dp else row.paddingTop.toDouble()) else 0.0
+        val padBottom = if (vertical) (if (row.paddingBottom == ctx.px(10f)) 10.0 * dp else row.paddingBottom.toDouble()) else 0.0
+        val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss, ctx)).toDouble() / GeckoSnap.perPx(dp)
+        val layout = tileVerticalGeometry(TileVerticalInput(
+            cardFractionY = ofY(card),
+            contentTopPx = contentTop,
+            allocatedRowHeightPx = allocated,
+            vertical = vertical,
+            fixedInfo = fixedInfo,
+            primary = lineSpec(title, primaryPx),
+            secondary = lineSpec(state, secondaryPx),
+            svgInsetPx = insetPx,
+            dp = dp,
+            metrics = TileRowMetrics.ha(dp, vertical, fixedInfo).copy(padTopPx = padTop, padBottomPx = padBottom),
+        ))
         if (frame != null) {
             val wrap = glyph.parent as? View
             if (wrap != null) {
-                val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
-                val exact = shapeTop + insetPx
-                val snapped = snap(f, exact)
-                val at = snapped - (rowTop + frame.top + wrap.top)
+                val at = layout.svgTop - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
             }
         }
-
         if (column == null || column.parent !== row) return
-        val (primary, secondary) = lines
-        val showsTitle = title.visibility == View.VISIBLE
-        val showsState = state.visibility == View.VISIBLE
-        val primaryTop: Double
-        val secondaryTop: Double
-        if (!vertical) {
-            val hasState = state.visibility != View.GONE
-            primaryTop = contentTop + (room - primary - (if (hasState) secondary else 0f)) / 2.0
-            secondaryTop = primaryTop + primary
-        } else {
-            val infoTop = shapeTop + frameExact + gapExact
-            if (fixedInfo) {
-                val box = maxOf(32.0 * dp, if (showsTitle) primary.toDouble() else 0.0)
-                val inner = box + 2.0 * dp + if (showsState) secondary.toDouble() else 0.0
-                val innerOffset = (maxOf(48.0 * dp, inner) - inner) / 2.0
-                primaryTop = infoTop + innerOffset + (box - primary) / 2.0
-                secondaryTop = infoTop + innerOffset + box + 2.0 * dp
-            } else {
-                primaryTop = infoTop
-                secondaryTop = infoTop + if (title.visibility != View.GONE) primary.toDouble() else 0.0
-            }
-        }
-        fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
-            val fm = view.paint.fontMetrics
-            val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
-            // A vertical tile at its own height: its shape and lines start at -0.5 px at 1.5x, where the view's start at 0
-            // (#3502, b734: "Reading lamp" at 107.3 px in GeckoView, 108 here). A text that centres a tall font in its line
-            // when it draws keeps its place.
-            if (unstretchedVertical && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
-                return (snap(f, base) - (rowTop + column.top + view.top + view.baseline)).toFloat()
-            }
-            return (snap(f, base) - snap(0f, base)).toFloat()
-        }
-        title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
-        state.translationY = if (showsState) shift(state, secondaryTop, secondary) else 0f
+        val colTop = rowTop + column.top
+        (column as? TileLabelColumn)?.setVerticalClip(layout.infoClipTop - colTop, layout.infoClipBottom - colTop)
+        title.translationY = if (showsTitle) (layout.primaryBaseline - (colTop + title.top + title.drawnBaseline)).toFloat() else 0f
+        state.translationY = if (showsState) (layout.secondaryBaseline - (colTop + state.top + state.drawnBaseline)).toFloat() else 0f
     }
 
-    private var insetTheme: ResolvedTheme? = null
-    private var insetDp = 0f
-    private var insetModPx: Float? = null
+    private data class StrutKey(
+        val typeface: android.graphics.Typeface,
+        val sp: Float,
+        val lineAu: Int,
+        val dp: Float,
+    )
 
-    /**
-     * card-mod's `ha-card { font-size }` [css] as ha-icon inherits it, CSS px: a length as written, and `rem`, `em` and
-     * `%` of 14 px ([dev.glassworks.engine.vitro.theme.CssLength.parseFontSizeDp]). HA's `html { font-size: 14px }` is
-     * the root size (`typography.globals.ts`, 2026.10–2026.12), and under the default theme `ha-card`'s parent is
-     * 14 px too. Null for none or an unreadable keyword (`larger`).
-     */
-    internal fun strutPx(css: String?): Float? = dev.glassworks.engine.vitro.theme.CssLength.parseFontSizeDp(css)
-    private var insetAu = 0
+    private var insetPage: ResolvedTheme? = null
+    private var insetView: ResolvedTheme? = null
+    private var insetInGrid = false
+    private var insetPageSp = CssLength.HA_ROOT_FONT_PX
+    private var insetPageWeight = 400
+    private var insetPageFamily = VitroFonts.HA_DEFAULT
+    private var insetPageLineRaw: String? = null
+    private var insetPageLineEm = CssLength.HA_ROOT_FONT_PX
+    private var insetFastDp = 0f
+    private var insetFastFontGen = -1
+    private var insetFastAu = 0
+    private var insetFastValid = false
+    private val insetCache = HashMap<StrutKey, Int>()
+
+    // HA frontend 20261125.6: hui-root.ts:1479 applies haStyle (resources/styles.ts:17-25) under the page theme,
+    // and hui-grid-section.ts:223 re-applies haStyle inside hui-view-container (view theme) for cards in a grid
+    // section (not header.card, footer.card, other views, or a card's own theme:). Inside hui-grid-section,
+    // relative --ha-font-size-m values (em, %, calc()) resolve against hui-root's computed size, not 14 px.
+    // Any applied view theme re-declares HA's derived --ha-font-size-m (ElementThemes), while invalid view
+    // values (IACVT -> unset) inherit hui-root's computed values rather than HA's defaults.
+    private fun pageFontPx(theme: ResolvedTheme, em: Float = CssLength.HA_ROOT_FONT_PX): Float =
+        theme.cssVar("ha-font-size-m")?.let { parseCssFontLength(it, em) }?.takeIf { it > 0f } ?: em
+
+    private fun readStrutFont(ctx: VitroCardContext) {
+        val scope = ctx.scope
+        val page = if (scope.beside != null) scope.build.viewTheme ?: scope.theme else scope.build.pageTheme?.invoke() ?: scope.theme
+        val view = scope.build.viewTheme
+        val inGrid = scope.beside == null && scope.inGridSection
+        if (page === insetPage && view === insetView && inGrid == insetInGrid) return
+        insetPage = page
+        insetView = view
+        insetInGrid = inGrid
+        val pageSp = pageFontPx(page)
+        val pageWeight = parseCssFontWeight(page.cssVar("ha-font-weight-normal")) ?: 400
+        val pageFamily = VitroFonts.familyFor(page)
+        val pageLineRaw = page.cssVar("ha-line-height-normal")?.takeIf { parseCssLineHeightPx(it, pageSp, pageSp) != null }
+        // Run the hui-grid-section step whenever inside a grid section, even when view === page (plain sections
+        // view), so a relative page --ha-font-size-m (e.g. 1.5em) compounds once more as HA's haStyle does.
+        val section = if (inGrid) view ?: page else null
+        val sectionSp = if (section == null) pageSp else pageFontPx(section, em = pageSp)
+        insetPageSp = sectionSp
+        insetPageWeight = if (section == null) pageWeight else parseCssFontWeight(section.cssVar("ha-font-weight-normal")) ?: pageWeight
+        insetPageFamily = if (section == null) pageFamily else VitroFonts.declaredFamily(section) ?: pageFamily
+        val sectionLineRaw = section?.cssVar("ha-line-height-normal")?.takeIf { parseCssLineHeightPx(it, sectionSp, sectionSp) != null }
+        if (sectionLineRaw != null) {
+            insetPageLineRaw = sectionLineRaw
+            insetPageLineEm = sectionSp
+        } else {
+            insetPageLineRaw = pageLineRaw
+            insetPageLineEm = pageSp
+        }
+        insetFastValid = false
+    }
+
+    internal fun strutPx(css: String?, theme: ResolvedTheme? = null): Float? {
+        if (css == null) return null
+        val em = if (theme == null) CssLength.HA_ROOT_FONT_PX else pageFontPx(theme)
+        return parseCssFontLength(css, em)?.takeIf { it > 0f }
+    }
+
+    internal fun strutPx(css: String?, ctx: VitroCardContext): Float? {
+        if (css == null) return null
+        readStrutFont(ctx)
+        return parseCssFontLength(css, insetPageSp)?.takeIf { it > 0f }
+    }
 
     /**
      * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, app units ([SpecialRows.iconInsetAu]).
      * ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon]) { display: flex }`), so its ha-icon is
      * a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`, `vertical-align: middle`) beside the strut of
-     * the page's font: `--ha-font-size-m` in `--ha-font-weight-normal` on `--ha-line-height-normal` (14 px Roboto, 400, on 1.6). The
-     * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
-     * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
-     * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
-     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. The strut is ha-icon's inherited size: HA's
-     * root 14 px, which a theme's `--ha-font-size-m` doesn't change, or card-mod's `ha-card { font-size }` ([modPx], CSS
-     * px, [strutPx]): ha-card, ha-state-icon and ha-icon set none, so ha-icon inherits it (#3303), while ha-tile-info's
-     * lines keep their own sizes. Worked out once per theme,
-     * density and card-mod size (a new one allocates its paint); the same ones after that allocate nothing.
+     * the inherited `haStyle` font (`hui-root`, or `hui-grid-section` in a sections grid). A card-mod font size on ha-card
+     * overrides the inherited size for ha-icon (#3303). Cached by resolved host theme, density, and [WebFonts.changeGen].
      */
     fun tileSvgInsetAu(ctx: VitroCardContext, modPx: Float? = null): Int {
-        if (ctx.theme === insetTheme && ctx.dp == insetDp && modPx == insetModPx) return insetAu
-        val sp = modPx ?: 14f
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
-            typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
-            textSize = sp * ctx.dp
+        readStrutFont(ctx)
+        val fontGen = WebFonts.changeGen
+        if (modPx == null && insetFastValid && ctx.dp == insetFastDp && fontGen == insetFastFontGen) return insetFastAu
+        val sp = modPx ?: insetPageSp
+        val typeface = VitroFonts.typeface(ctx.context, insetPageWeight, sp, fontFamily = insetPageFamily)
+        val lineCss = parseCssLineHeightPx(insetPageLineRaw, insetPageLineEm, sp) ?: (1.6f * sp)
+        val lineAu = Math.round(lineCss * ctx.dp * GeckoSnap.perPx(ctx.dp))
+        val key = StrutKey(typeface, sp, lineAu, ctx.dp)
+        val au = insetCache[key] ?: run {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface
+                textSize = sp * ctx.dp
+            }
+            SpecialRows.iconInsetAu(paint, ctx.dp, 36f, lineAu).also {
+                if (insetCache.size >= 32) insetCache.clear()
+                insetCache[key] = it
+            }
         }
-        val line = ctx.theme.vars["ha-line-height-normal"]?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 1.6f
-        insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, 36f, Math.round(line * paint.textSize * GeckoSnap.perPx(ctx.dp)))
-        insetTheme = ctx.theme
-        insetDp = ctx.dp
-        insetModPx = modPx
-        return insetAu
-    }
-
-    /**
-     * The name and state lines of a tile whose content [alignTile] just placed, drawn from the content's exact origin
-     * (#2230): the same offset unsnapped. GeckoView snaps the icon's box but draws text glyphs at the fraction, so
-     * each line gets what the snap took as its draw-time origin ([GeckoCutText.textOriginPx]): −0.5 px for a card at a
-     * whole px at 1.5x (14.5 drawn at 15), 0 where the fraction lands the content on a whole px. Layout only.
-     */
-    fun alignTileText(card: CardSurface, borderDp: Float, padDp: Float, name: View, state: View) {
-        val dp = card.resources.displayMetrics.density
-        val f = of(card)
-        val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
-        val origin = (f + offset - snap(f, offset)).toFloat()
-        (name as? GeckoCutText)?.textOriginPx = origin
-        (state as? GeckoCutText)?.textOriginPx = origin
+        if (modPx == null) {
+            insetFastDp = ctx.dp
+            insetFastFontGen = fontGen
+            insetFastAu = au
+            insetFastValid = true
+        }
+        return au
     }
 }
 
 /** A [HorizontalStackRow]'s child params: a [LinearLayout.LayoutParams] that carries the child's origin fraction. */
-internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
+internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.WidthCarrier {
     override var originFraction = 0f
 
-    /** The card's exact width, device px, as the stack shares it ([HorizontalStackRow]); NaN when it isn't known. */
-    var exactWidthPx = Float.NaN
-
-    /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
-    var widthKnown = false
+    override var exactWidthPx = Float.NaN
+    override var widthKnown = false
 
     /** The card's height before the row stretched it. */
     internal val own = OwnHeight()

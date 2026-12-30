@@ -1,22 +1,22 @@
-// The gate (#621). Public is what the picker offers (Picker.tsx: a shipping status, alpha or later, and a `kiln` route in
-// frame.json): a public frame needs its installer.json and a contract driver for each flow. A `stable` frame must pass
-// the whole forgiveness contract, with no expected failures; an alpha or beta frame may still have some (each names
-// the issue that fixes it, contract.test.ts). Every Kiln page has a contract too: a page with no installer.json, or a
-// flow with no driver, fails here.
+// The gate (#621). Public is what the picker offers (src/frames/catalog.ts offered(): a shipping status, alpha or later,
+// and a `kiln` route in frame.json): a public frame needs its installer.json and a contract driver for each flow. A `stable`
+// frame must pass the whole forgiveness contract, with no expected failures; an alpha or beta frame may still have some
+// (each names the issue that fixes it, contract.test.ts). Every Kiln page has a contract too: a page with no installer.json,
+// or a flow with no driver, fails here.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ships, type FrameDesign } from '@glassworks/frame-card';
+import { STAGE_TEXT, ships, type FrameDesign, type Stage } from '@glassworks/frame-card';
 import { describe, expect, it } from 'vitest';
 import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
-import { FRAMES, installsAs, kilnRoute } from '../../src/frames/catalog';
+import { FRAMES, installsAs, kilnRoute, offered } from '../../src/frames/catalog';
 import { installers, type InstallerData } from './harness';
 import { DRIVERS, MARKS } from './suite';
 import type { Driver } from './harness';
 
 const APP = join(__dirname, '../../src/app');
 
-/** The picker's rule, word for word (Picker.tsx INSTALLABLE). */
-const isPublic = (f: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>) => ships(f.status) && !!kilnRoute(f);
+/** The picker's rule, word for word (src/frames/catalog.ts offered()). */
+const isPublic = (f: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>) => f.kind !== 'tested' && ships(f.status) && !!kilnRoute(f);
 
 /** Why each public frame can't be public at its status yet; empty when the gate passes. */
 export function gate(frames: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>[], data: Map<string, InstallerData>,
@@ -43,12 +43,27 @@ export function gate(frames: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status'
 describe('the gate', () => {
   it('reads public the way the picker does', () => {
     const picker = readFileSync(join(__dirname, '../../src/components/Picker.tsx'), 'utf8');
-    expect(picker).toContain('FRAMES.filter((f) => ships(f.status) && kilnRoute(f))');
+    expect(picker).toContain('frames = FRAMES');
+    expect(picker).toContain('offered(');
+    expect(offered(FRAMES)).toEqual(FRAMES.filter(isPublic));
+
+    const statuses = Object.keys(STAGE_TEXT) as Stage[];
+    const publicBase = FRAMES.find(isPublic)!;
+    const synthetic: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>[] = [
+      ...statuses.flatMap((status) => [
+        { id: `synth-${status}-with-route`, kind: 'device' as const, status, kiln: `/synth-${status}` },
+        { id: `synth-${status}-no-route`, kind: 'device' as const, status },
+      ]),
+      { id: 'synth-tested-public-base', kind: 'tested', base: publicBase.id, status: 'beta' },
+      { id: 'synth-tested-planned-base', kind: 'tested', base: publicBase.id, status: 'planned' },
+      { id: 'synth-tested-unknown-base', kind: 'tested', base: 'no-such-frame', status: 'stable' },
+    ];
+    expect(offered(synthetic)).toEqual(synthetic.filter(isPublic));
   });
 
   it('passes: every frame public in Kiln today has its contract, and a stable one passes all of it', () => {
     expect(FRAMES.filter(isPublic).map((f) => `${f.id} ${f.status}`).sort())
-      .toEqual(['apolosign-calendar beta', 'aqara-s1-plus stable', 'generic-android stable', 'google-pixel-tablet stable', 'lululemon-mirror stable', 'lululemon-mirror-1.1 alpha', 'samsung-galaxy-tab-a-10-1-2016 stable', 'samsung-galaxy-tab-a-10-1-2019 stable', 'shelly-wall-display-x1i stable', 'shelly-wall-display-x2i alpha', 'shelly-wall-display-xl stable', 'sonoff-nspanel-pro-120 beta', 'sonoff-nspanel-pro-gen2 beta']);
+      .toEqual(['amazon-fire-tablet beta', 'apolosign-calendar beta', 'aqara-s1-plus stable', 'dahua-vth5341g beta', 'generic-android stable', 'lululemon-mirror stable', 'lululemon-mirror-1.1 beta', 'shelly-wall-display-x1i stable', 'shelly-wall-display-x2i stable', 'shelly-wall-display-xl stable', 'sonoff-nspanel-pro-120 beta', 'sonoff-nspanel-pro-gen2 beta']);
     expect(gate(FRAMES, installers(), DRIVERS, MARKS)).toEqual([]);
   });
 
@@ -75,12 +90,10 @@ describe('the gate', () => {
     expect(gate(at('stable'), installers(), DRIVERS, {})).toEqual([]);
   });
 
-  it('checks a tested device as its base: the base\'s route, data and drivers, and nothing without a base Kiln installs', () => {
+  it('keeps tested devices out of the public picker (Generic Android stands for them)', () => {
     const tested = { id: 'some-tablet', kind: 'tested' as const, base: 'lululemon-mirror', status: 'beta' as const };
-    expect(gate([tested], installers(), DRIVERS, {})).toEqual([]);
-    expect(gate([tested], installers(), DRIVERS.filter((d) => d.id !== 'lululemon-mirror/app'), {}))
-      .toEqual(['some-tablet is public in Kiln but its app flow has no contract driver']);
-    expect(gate([{ ...tested, base: 'no-such-frame' }], installers(), DRIVERS, {})).toEqual([]);
+    expect(offered([tested])).toEqual([]);
+    expect(gate([tested], installers(), DRIVERS.filter((d) => d.id !== 'lululemon-mirror/app'), {})).toEqual([]);
   });
 
   it.each(['planned', 'development'] as const)('a %s frame isn\'t public, whatever it has', (status) => {
@@ -111,9 +124,10 @@ describe('every Kiln page has a contract', () => {
   const folders = readdirSync(APP).filter((n) => statSync(join(APP, n)).isDirectory() && hasPage(join(APP, n)));
   const pages = folders.flatMap((n) => (n === '[frame]' ? ENGINE.map((id) => INSTALLERS[id]!.route) : [`/${n}`]));
 
-  it('each frame page is the route of an installer.json, and each route has a page', () => {
+  it('reserves the private receipt page and requires an installer contract for every other route', () => {
     const routes = [...data.values()].map((d) => d.route).sort();
-    expect(pages.sort()).toEqual(routes);
+    expect(routes).not.toContain('/reports');
+    expect(pages.sort()).toEqual([...routes, '/reports'].sort());
   });
 
   it('each flow has a driver, and each driver a flow', () => {

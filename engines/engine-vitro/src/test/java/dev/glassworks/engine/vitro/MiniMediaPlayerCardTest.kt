@@ -29,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -46,6 +47,8 @@ import org.robolectric.shadows.ShadowLooper
 // Real text measures: the card's flex rows size the info by its text, as the page does.
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniMediaPlayerCardTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     data class Call(val service: String, val data: JSONObject)
@@ -106,12 +109,46 @@ class MiniMediaPlayerCardTest {
     @Test
     fun playPauseNextPreviousAndStop() {
         val v = card(store(entity("playing", *playing)), """, "hide": {"play_stop": false}""")
-        // mediaControls.js renderPlayButtons: one play/pause button, `media_play_pause` (model.ts:286-288).
-        v.click("Pause").let { assertEquals("media_player.media_play_pause", it.service); assertEquals("media_player.den", it.entity()) }
+        // mediaControls.js renderPlayButtons: one button. Send the command its glyph promises (#5198).
+        v.click("Pause").let { assertEquals("media_player.media_pause", it.service); assertEquals("media_player.den", it.entity()) }
         assertEquals("media_player.media_next_track", v.click("Next track").service)
         assertEquals("media_player.media_previous_track", v.click("Previous track").service)
         // With play_pause shown, the stop button stops (handleStop).
         assertEquals("media_player.media_stop", v.click("Stop").service)
+    }
+
+    @Test
+    fun aSnapshotBetweenPressAndReleaseCannotReversePlayOrPause() {
+        for ((before, after, glyph) in listOf(Triple("playing", "paused", "Pause"), Triple("paused", "playing", "Play"))) {
+            val states = store(entity(before, "supported_features" to 152511))
+            val card = card(states)
+            activity.setContentView(card)
+            laidOut(card, 400f)
+            val button = requireNotNull(card.find(glyph))
+            button.draw(android.graphics.Canvas())
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(0, 10, action, button.width / 2f, button.height / 2f, 0)
+                try { assertTrue(button.dispatchTouchEvent(event)) } finally { event.recycle() }
+            }
+            // One update arrives under the finger. The other has rebound the icon but has not drawn yet.
+            if (glyph == "Pause") touch(MotionEvent.ACTION_DOWN)
+            states.putLocal(entity(after, "supported_features" to 152511))
+            ShadowLooper.idleMainLooper()
+            if (glyph == "Play") touch(MotionEvent.ACTION_DOWN)
+            assertEquals(if (glyph == "Play") "Pause" else "Play", button.contentDescription)
+            touch(MotionEvent.ACTION_UP)
+            ShadowLooper.idleMainLooper()
+            assertEquals("media_player.media_" + glyph.lowercase(), calls.single().service)
+            calls.clear()
+        }
+    }
+
+    @Test
+    fun aPlayGlyphSendsPlayForEveryNonPlayingStateThatShowsIt() {
+        for (state in listOf("paused", "buffering", "on", "idle", "standby")) {
+            val card = card(store(entity(state, "supported_features" to 152511)))
+            assertEquals(state, "media_player.media_play", card.click("Play").service)
+        }
     }
 
     @Test
@@ -311,16 +348,17 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun replaceMuteSwapsTheMuteButton() {
-        assertEquals("media_player.media_play_pause", card(store(entity("playing", *playing)), """, "replace_mute": "play_pause", "hide": {"controls": true}""").click("Pause").service)
-        assertEquals("media_player.media_stop", card(store(entity("playing", *playing)), """, "replace_mute": "stop", "hide": {"controls": true}""").click("Stop").service)
-        assertEquals("media_player.media_next_track", card(store(entity("playing", *playing)), """, "replace_mute": "next", "hide": {"controls": true}""").click("Next track").service)
+        val state = entity("playing").let { it.copy(attributes = it.attributes + playing) }
+        assertEquals("media_player.media_pause", card(store(state), """, "replace_mute": "play_pause", "hide": {"controls": true}""").click("Pause").service)
+        assertEquals("media_player.media_stop", card(store(state), """, "replace_mute": "stop", "hide": {"controls": true}""").click("Stop").service)
+        assertEquals("media_player.media_next_track", card(store(state), """, "replace_mute": "next", "hide": {"controls": true}""").click("Next track").service)
     }
 
     @Test
     fun theIdleViewPlaysAPausedPlayer() {
-        // powerstrip.js renderIdleView: a paused player in the idle view gets a play button (`media_play_pause`).
+        // powerstrip.js renderIdleView: a paused player in the idle view gets a play button.
         val v = card(store(entity("paused", *playing)), """, "idle_view": {"when_paused": true}""")
-        assertEquals("media_player.media_play_pause", v.click("Play").service)
+        assertEquals("media_player.media_play", v.click("Play").service)
         assertTrue(v.find("Next track") == null)
     }
 
@@ -611,15 +649,15 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun aFailedArtLoadDropsThePreviousTracksArt() {
-        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val st = store(entity("playing", *playing, "entity_picture" to "about:a.png"))
         val v = card(st)
         val bmp = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
-        v.onArtLoaded("/local/a.png", bmp)
+        v.onArtLoaded("about:a.png", bmp)
         assertTrue(v.shownArt === bmp)
         // The next track's picture (b.png) fails to load: no art, not the last track's.
-        st.putLocal(entity("playing", *playing, "entity_picture" to "/local/b.png"))
+        st.putLocal(entity("playing", *playing, "entity_picture" to "about:b.png"))
         ShadowLooper.idleMainLooper()
-        v.onArtLoaded("/local/b.png", null)
+        v.onArtLoaded("about:b.png", null)
         assertEquals(null, v.shownArt)
     }
 
@@ -629,7 +667,7 @@ class MiniMediaPlayerCardTest {
         var reads = 0
         val view: MiniMediaPlayerCardView = MiniMediaPlayerCardView(
             VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store(entity("playing", *playing, "entity_picture" to "/local/a.png")),
+                context = activity, haBase = FakeHaServer.BASE, store = store(entity("playing", *playing, "entity_picture" to "about:a.png")),
                 theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
                 callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
                 now = { reads++; if (boom) throw IllegalStateException("clock gone") else System.currentTimeMillis() },
@@ -649,7 +687,7 @@ class MiniMediaPlayerCardTest {
         ShadowLooper.idleMainLooper(1_100, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertNotNull(c.view.failure)
         val reads = c.reads
-        assertFalse(c.view.artArrived("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)))
+        assertFalse(c.view.artArrived("about:a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)))
         assertEquals(reads, c.reads)
     }
 
@@ -822,11 +860,11 @@ class MiniMediaPlayerCardTest {
         val green = android.graphics.Color.rgb(0, 255, 0)
         val blue = android.graphics.Color.rgb(0, 0, 255)
         for (artwork in listOf("cover", "full-cover")) {
-            val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+            val st = store(entity("playing", *playing, "entity_picture" to "about:a.png"))
             val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(catalog, true)),
                 LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "$artwork", "hide": {"runtime": false}}""")))
             ShadowLooper.idleMainLooper()
-            v.onArtLoaded("/local/a.png", whiteArt())
+            v.onArtLoaded("about:a.png", whiteArt())
             laidOut(v, 324f)
             val name = v.all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }
             assertEquals("$artwork: the overlay base color", android.graphics.Color.rgb(0, 255, 0), name.currentTextColor)
@@ -855,11 +893,11 @@ class MiniMediaPlayerCardTest {
         val withInfo = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(JSONObject("""{"default_theme": "o", "themes": {"o": {
             "mini-media-player-overlay-base-color": "rgb(0, 255, 0)", "mini-media-player-media-cover-info-color": "rgb(255, 0, 255)",
             "mini-media-player-overlay-color-stop": "var(--stop)", "stop": "40%"}}}"""))
-        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val st = store(entity("playing", *playing, "entity_picture" to "about:a.png"))
         val v = MiniMediaPlayerCardView(context(st).withTheme(ThemeResolver.resolve(withInfo, true)),
             LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den", "artwork": "full-cover"}""")))
         ShadowLooper.idleMainLooper()
-        v.onArtLoaded("/local/a.png", whiteArt())
+        v.onArtLoaded("about:a.png", whiteArt())
         laidOut(v, 324f)
         assertEquals(android.graphics.Color.rgb(255, 0, 255), v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }.currentTextColor)
         assertEquals("the title keeps the overlay base color", green, v.all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }.currentTextColor)
@@ -956,8 +994,8 @@ class MiniMediaPlayerCardTest {
     fun nullArtworkDrawsThePictureBehindTheOrdinaryControls() {
         // 1.16.12 config.ts:35 spreads null over "default". main.ts:240–254 draws the image, but
         // style.ts:40–48,215–220 only change the colors and add a veil for named cover modes.
-        fun withArt(extra: String) = card(store(entity("playing", *playing, "entity_picture" to "/local/a.png")), extra).also {
-            it.onArtLoaded("/local/a.png", whiteArt())
+        fun withArt(extra: String) = card(store(entity("playing", *playing, "entity_picture" to "about:a.png")), extra).also {
+            it.onArtLoaded("about:a.png", whiteArt())
             laidOut(it, 324f)
         }
         fun View.thumb() = all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpThumbView>().single()
@@ -977,10 +1015,17 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun theUntintedBackgroundKeepsTheAlbumGradientAndThumbnailsStayCompact() {
-        val png = java.io.File("src/test/parity/fixtures/images/album.png").readBytes()
+        // Twice as large as the fixture: a cover that's small itself is in full color in both ([PictureColorsTest]).
+        val album = android.graphics.BitmapFactory.decodeFile("src/test/parity/fixtures/images/album.png")
+        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createScaledBitmap(album, 600, 600, true).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         val uri = "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
         fun decoded(extra: String): android.graphics.Bitmap {
-            val v = card(store(entity("playing", *playing, "entity_picture" to uri)), extra)
+            val attrs = mapOf<String, Any?>("friendly_name" to "Den Speaker", "entity_picture" to uri) + playing.toMap()
+            val v = MiniMediaPlayerCardView(
+                context(store(EntityState("media_player.den", "playing", attrs))),
+                LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"$extra}""")),
+            )
+            activity.setContentView(v)
             laidOut(v, 672f)
             val deadline = System.nanoTime() + 5_000_000_000L
             while (v.shownArt == null && System.nanoTime() < deadline) {
@@ -993,15 +1038,15 @@ class MiniMediaPlayerCardTest {
         val background = decoded(""", "artwork": null""")
         assertEquals(android.graphics.Bitmap.Config.RGB_565, thumb.config)
         assertEquals(android.graphics.Bitmap.Config.ARGB_8888, background.config)
-        assertEquals(300 * 300 * 2, thumb.byteCount)
-        assertEquals(300 * 300 * 4, background.byteCount)
+        assertEquals(600 * 600 * 2, thumb.byteCount)
+        assertEquals(600 * 600 * 4, background.byteCount)
     }
 
     @Test
     fun aThumbNoLongerShownLetsItsBitmapGo() {
-        val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
+        val st = store(entity("playing", *playing, "entity_picture" to "about:a.png"))
         val v = card(st)
-        v.onArtLoaded("/local/a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+        v.onArtLoaded("about:a.png", android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
         val thumb = v.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpThumbView>().single()
         assertNotNull(thumb.bitmap)
         st.putLocal(entity("off"))

@@ -28,13 +28,26 @@ import org.robolectric.annotation.Config
 class CardModTemplateTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private class Ask(val message: JSONObject, val answer: (JSONObject) -> Unit) {
+    private class Ask(
+        val message: JSONObject,
+        val answer: (JSONObject) -> Unit,
+        val fail: (JSONObject?) -> Unit = {},
+    ) {
         var ended = false
         val variables: JSONObject? get() = message.optJSONObject("variables")
     }
 
+    private class PlainAsk(
+        val template: String,
+        val answer: (String) -> Unit,
+        val fail: (JSONObject?) -> Unit,
+    ) {
+        var ended = false
+    }
+
     private val asked = ArrayList<Ask>()
     private val plain = ArrayList<String>()
+    private val plainAsked = ArrayList<PlainAsk>()
     private var user: String? = "Ana"
     private var signedIn = JSONObject()
     private var url = "https://ha.example/lovelace/kitchen"
@@ -46,7 +59,11 @@ class CardModTemplateTest {
         testContext(activity, viewIndex = 3, session = testSession(store,
             haUser = { JSONObject(signedIn.toString()).apply { user?.let { put("name", it) } } }, pageUrl = { url },
             subscribeTemplate = { t, _ -> plain += t; {} },
-            subscribeWs = { m, onEvent, _ -> Ask(m, onEvent).let { a -> asked += a; { a.ended = true } } },
+            subscribeTemplateWithError = { t, onRendered, onError ->
+                plain += t
+                PlainAsk(t, onRendered, onError).let { a -> plainAsked += a; { a.ended = true } }
+            },
+            subscribeWs = { m, onEvent, onError -> Ask(m, onEvent, onError).let { a -> asked += a; { a.ended = true } } },
             watchToken = { w -> userWatchers += w; { userWatchers -= w } },
             watchPage = { w -> pageWatchers += w; { pageWatchers -= w } },
             cardModPanel = { view -> JSONObject().put("viewTitle", "View ${view.viewIndex}").put("viewNarrow", narrow) }))
@@ -66,6 +83,8 @@ class CardModTemplateTest {
     private fun TileCardView.color() = (background as? GradientDrawable)?.color?.defaultColor
 
     private fun Ask.says(css: String) { answer(JSONObject().put("result", css)); idle() }
+
+    private fun Ask.fails(error: JSONObject? = JSONObject().put("code", "template_error")) { fail(error); idle() }
 
     @Test fun onlyWhatATemplateNamesIsSent() {
         tile("{{ 'red' if is_state('light.desk', 'on') else 'blue' }}")
@@ -223,6 +242,82 @@ class CardModTemplateTest {
         asked.last().says("ha-card { background: #445566; }")
         wait(5_000)
         assertEquals("answered in time", 0xFF445566.toInt(), tile.color())
+    }
+
+    /** A reused surface clears its old template style when HA refuses the resubscription, for plain and named templates (#4791). */
+    @Test fun aReusedSurfaceClearsItsOldStyleWhenResubscribeFails() {
+        val host = android.widget.FrameLayout(activity)
+        activity.setContentView(host)
+        val named = tile("{{ config.entity }}")
+        val namedOwn = named.color()
+        host.addView(named); idle()
+        asked.last().says("ha-card { background: #112233; }")
+        assertEquals(0xFF112233.toInt(), named.color())
+        host.removeView(named); idle()
+        assertEquals(true, asked.last().ended)
+        host.addView(named); idle()
+        assertEquals(2, asked.size)
+        asked.last().fails()
+        assertEquals("refused named resubscribe clears stale style", namedOwn, named.color())
+
+        val plainTile = tile("{{ states('light.desk') }}")
+        val plainOwn = plainTile.color()
+        host.addView(plainTile); idle()
+        plainAsked.last().answer("ha-card { background: #445566; }"); idle()
+        assertEquals(0xFF445566.toInt(), plainTile.color())
+        host.removeView(plainTile); idle()
+        assertEquals(true, plainAsked.last().ended)
+        host.addView(plainTile); idle()
+        assertEquals(2, plainAsked.size)
+        plainAsked.last().fail(JSONObject().put("code", "template_error")); idle()
+        assertEquals("refused plain resubscribe clears stale style", plainOwn, plainTile.color())
+    }
+
+    /** After hide/show on a CardGate, stale callbacks from the stopped subscription do nothing and a current refusal clears and ends the hold (#4791). */
+    @Test fun aGatedCardIgnoresStaleCallbacksAndClearsOnCurrentRefusal() {
+        fun check(expr: String, answerAt: (Int, String) -> Unit, failAt: (Int) -> Unit, endedAt: (Int) -> Boolean, count: () -> Int) {
+            val gate = dev.glassworks.engine.vitro.ui.CardGate(null, shown = true)
+            val gatedCtx = dev.glassworks.engine.vitro.ui.VitroCardContext(ctx.session, ctx.scope.withGate(gate))
+            val raw = JSONObject().put("type", "tile").put("entity", "light.desk")
+                .put("card_mod", JSONObject().put("style", "ha-card { background: $expr; }"))
+            val config = LovelaceParser.parseCard(raw)
+            val tile = TileCardView(gatedCtx, config).also { it.applyCardMod(config); idle() }
+            val own = tile.color()
+            val first = count() - 1
+            answerAt(first, "ha-card { background: #112233; }")
+            assertEquals(0xFF112233.toInt(), tile.color())
+            gate.hide(); idle()
+            assertEquals(true, endedAt(first))
+            gate.show(); idle()
+            val second = count() - 1
+            assertEquals("restarted on gate reopen", first + 1, second)
+            // Late callbacks from the stopped first subscription neither repaint, clear, nor kill the reopened hold.
+            answerAt(first, "ha-card { background: #445566; }")
+            assertEquals(0xFF112233.toInt(), tile.color())
+            failAt(first)
+            assertEquals(0xFF112233.toInt(), tile.color())
+            assertEquals(false, endedAt(second))
+            // A refusal on the current subscription clears the stale style and ends the hold so a later reopen does not retry.
+            failAt(second)
+            assertEquals(own, tile.color())
+            assertEquals(true, endedAt(second))
+            gate.hide(); idle(); gate.show(); idle()
+            assertEquals("refused hold is not retried", second + 1, count())
+        }
+        check(
+            "{{ states('light.desk') }}",
+            answerAt = { i, css -> plainAsked[i].answer(css); idle() },
+            failAt = { i -> plainAsked[i].fail(JSONObject().put("code", "template_error")); idle() },
+            endedAt = { i -> plainAsked[i].ended },
+            count = { plainAsked.size },
+        )
+        check(
+            "{{ config.entity }}",
+            answerAt = { i, css -> asked[i].says(css) },
+            failAt = { i -> asked[i].fails() },
+            endedAt = { i -> asked[i].ended },
+            count = { asked.size },
+        )
     }
 
     @Test fun aUserWithoutANameIsNotWaitedFor() {

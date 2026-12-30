@@ -6,7 +6,7 @@ package dev.glassworks.engine
 
 /**
  * A dashboard view the panel draws over something of its own: only the cards, as one block with nothing behind it. Over
- * the screensaver (#3923) it's for looking at, and the panel takes every touch. In a notification people [use] it.
+ * the screensaver (#3923) it's for looking at, with [taps] for its buttons. In a notification people [use] it.
  */
 data class ViewBlock(
     /** The dashboard's `url_path`, or null for Home Assistant's default one. */
@@ -21,7 +21,21 @@ data class ViewBlock(
     val use: Use? = null,
     /** What the cards are drawn for: a photo, or whatever the block is placed on. */
     val ink: Ink = Ink.OVER_A_PHOTO,
+    /** Set over the screensaver, where a button may work with one tap. The view is a [TapTarget] then. */
+    val taps: Taps? = null,
 ) {
+    /**
+     * A tap that sends a command to Home Assistant does just that. [wake] hears of every other one: what it's for is on
+     * the dashboard. Main thread.
+     */
+    class Taps(val wake: () -> Unit)
+
+    /** The view of a block with [taps]. */
+    interface TapTarget {
+        /** Whether one of the cards takes a tap here, in the window's px. The panel keeps every other touch. */
+        fun takesTap(x: Float, y: Float): Boolean
+    }
+
     /**
      * Colors that read on what is behind the block: [dark] picks the theme's light or dark side, and [clearCards] write in
      * [text] and [quiet]. [ground]: what is behind is this one solid color. The cards are filled with it, which looks as clear

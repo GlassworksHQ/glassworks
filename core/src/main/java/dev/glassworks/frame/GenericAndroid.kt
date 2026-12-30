@@ -48,7 +48,7 @@ class GenericAndroid(
 
     override val board = deviceFrame?.id ?: "generic-android"
 
-    override val namedBy = if (deviceFrame != null) NamedBy.FRAME else NamedBy.MODEL
+    override val namedBy = deviceFrame?.namedBy ?: NamedBy.MODEL
 
     override val displayName = deviceFrame?.name
 
@@ -123,11 +123,14 @@ class GenericAndroid(
         /**
          * The devices with a frame, by `Build.MODEL` matched whole (as Kiln's `devices.ts` MODELS): how each stands (its
          * frame.json's `display`) and whether it docks (its `dock`). `GenericAndroidKnownTest` checks all three.
+         *
+         * A device that gets its frame later is [Orientation.ANY], whatever its display: the generic app ran on it before,
+         * and an update mustn't turn a panel that hangs on a wall. Landscape there is the person's choice.
          */
         val KNOWN: Map<String, Known> = mapOf(
             "Pixel Tablet" to Known(Orientation.LANDSCAPE, docks = true), // google-pixel-tablet
             "SM-T580" to Known(Orientation.LANDSCAPE, docks = false), // samsung-galaxy-tab-a-10-1-2016
-            "SM-T510" to Known(Orientation.LANDSCAPE, docks = false), // samsung-galaxy-tab-a-10-1-2019
+            "SM-T510" to Known(Orientation.ANY, docks = false), // samsung-galaxy-tab-a-10-1-2019
         )
 
         /** Google's dock manager, on the Pixel Tablet and its charging speaker dock (read on one, 2026-11-17). */
@@ -184,7 +187,7 @@ class GenericAndroid(
          * newer one is out, which and how to install it, in amber. On a frame whose bundles install from here
          * ([installs], [FrameUpdateModel.installs]) also Frame update: what Install does now or how it went, and the
          * Install button, the same install as Home Assistant's card. The panel's menu and the Manage page draw the same
-         * rows; from the Manage page Install needs the code the panel shows, as Reboot does: it restarts the panel.
+         * rows; from Manage, offline code sessions still confirm with a panel code while HA admins re-verify with HA.
          * They read the app's update check while one runs.
          */
         fun frameVersionItems(context: Context, release: FrameRelease, installs: Boolean): List<SettingsItem> {

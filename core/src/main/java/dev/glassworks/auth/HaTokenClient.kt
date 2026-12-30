@@ -6,15 +6,28 @@ package dev.glassworks.auth
 
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.HttpClient
+import dev.glassworks.net.SocketConnector
+import dev.glassworks.pocket.HomeConnection
 import java.io.IOException
 
 /** Minimal HTTP for the auth endpoints; an interface so tests can use a fake HA. */
 interface HttpPoster {
+    /** A request on the network that allowed it. In-memory test doubles have no sockets to bind. */
+    fun on(connection: HomeConnection): HttpPoster = this
+
     /** POSTs a form body; returns (status, body). Status <= 0 means the request didn't complete. */
     fun postForm(url: String, body: String): Pair<Int, String>
 
     /** GET; returns (status, body), body capped at [maxBytes]. */
     fun get(url: String, maxBytes: Int = 64 * 1024): Pair<Int, String>
+
+    /** [get], for whoever has to say what went wrong: a request that didn't complete throws why. */
+    @Throws(IOException::class)
+    fun getOrThrow(url: String, maxBytes: Int = 64 * 1024): Pair<Int, String> =
+        get(url, maxBytes).also { (status, why) -> if (status <= 0) throw IOException(why) }
+
+    /** [get] that's over after [withinMs], whatever has come by then. */
+    fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> = get(url, maxBytes)
 }
 
 /**
@@ -22,18 +35,30 @@ interface HttpPoster {
  * name that also resolves to an IPv6 address the panel can't reach still connects over IPv4 at once.
  * [timeoutMs] bounds the connect and each read.
  */
-class UrlConnectionPoster(timeoutMs: Int = 10_000, connector: HappyEyeballs = HappyEyeballs()) : HttpPoster {
+class UrlConnectionPoster(private val timeoutMs: Int = 10_000, connector: SocketConnector = HappyEyeballs()) : HttpPoster {
+    private val connection = connector as? HomeConnection
     private val http = HttpClient(connector, timeoutMs, timeoutMs)
+
+    override fun on(connection: HomeConnection) = UrlConnectionPoster(timeoutMs, connection)
 
     override fun postForm(url: String, body: String): Pair<Int, String> = call {
         http.request("POST", url, mapOf("Content-Type" to "application/x-www-form-urlencoded", "Accept" to "application/json"),
-            body.toByteArray(Charsets.UTF_8), maxBytes = 256 * 1024)
+            body.toByteArray(Charsets.UTF_8), maxBytes = 256 * 1024, beforeSend = { connection?.checkHttp(url) })
     }
 
-    override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { http.request("GET", url, maxBytes = maxBytes) }
+    override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { ask(url, maxBytes) }
+
+    override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> = ask(url, maxBytes).let { it.status to it.body.toString(Charsets.UTF_8) }
+
+    private fun ask(url: String, maxBytes: Int) = http.request("GET", url, maxBytes = maxBytes, beforeSend = { connection?.checkHttp(url) })
+
+    override fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> =
+        if (withinMs <= 0) -1 to "too_late" else call { http.request("GET", url, maxBytes = maxBytes, withinMs = withinMs, beforeSend = { connection?.checkHttp(url) }) }
 
     private fun call(request: () -> HttpClient.Response): Pair<Int, String> = try {
         request().let { it.status to it.body.toString(Charsets.UTF_8) }
+    } catch (e: HomeConnection.Unreachable) {
+        throw e // only for a preferred address, before any request went out
     } catch (e: IOException) {
         -1 to (e.message ?: e.javaClass.simpleName)
     }
@@ -41,6 +66,8 @@ class UrlConnectionPoster(timeoutMs: Int = 10_000, connector: HappyEyeballs = Ha
 
 /** `/auth/token` and `/auth/revoke` calls (Home Assistant `components/auth/__init__.py`). */
 class HaTokenClient(private val http: HttpPoster) {
+    internal fun on(connection: HomeConnection) = HaTokenClient(http.on(connection))
+
     fun exchangeCode(haBase: String, clientId: String, code: String, codeVerifier: String): TokenResult {
         val (status, body) = http.postForm(
             OAuth.trimBase(haBase) + "/auth/token",

@@ -11,12 +11,18 @@ import android.graphics.drawable.LayerDrawable
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Length
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Size
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.borderSurface
 import dev.glassworks.engine.vitro.ui.buildCardModSurface
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
@@ -87,65 +93,105 @@ internal object ButtonCardPicture {
         return image?.let { ViewImageBackground(it, fallbackColor = 0, size = size, alignX = at, alignY = at, repeatX = repeat.first, repeatY = repeat.second) }
     }
 
-    /**
-     * The picture behind [card], put between the surface's fill and its border. It's loaded at the size it's drawn at, up to
-     * twice that ([VitroCardContext.loadImage] decodes a half, a quarter, …), again when the card's size asks for another
-     * part (#4081). One that got no answer is the loader's to ask for again. The card's own styling never sees it: [takeOff] before, [putOn] after,
-     * which [restyle] does when the picture comes.
-     */
+    /** Small tiles use the shared sampled copy. Larger pictures share the page's sharp picture limit. */
+    fun box(w: Int, h: Int, fills: Boolean, most: Int): PictureBox? {
+        if (w <= 0 || h < 0) return null
+        return PictureBox(w, h, fills, most, small = max(w, h) <= VitroCardContext.MAX_IMAGE_DIM / 2, maxPixels = BigPictures.MAX_CARD_PIXELS)
+    }
+
+    /** The same padding box as CardPictureDrawable. Either explicit axis can set the scale. */
+    fun backgroundBox(size: Size, w: Int, h: Int, dp: Float, most: Int): PictureBox? {
+        if (w <= 0 || h <= 0) return null
+        fun Length.pixels(side: Int) = ceil(when (this) {
+            is Length.Px -> cssPx * dp
+            is Length.Percent -> fraction * side
+        }).toInt()
+        val at = when (size) {
+            Size.Cover, Size.Contain -> box(w, h, size == Size.Cover, most)
+            // Start with the full-color sample. SizedPicture promotes it only if the
+            // intrinsic size needs more pixels than the ordinary copy can provide.
+            Size.Auto -> PictureBox(most, most, true, most, small = true, maxPixels = BigPictures.MAX_CARD_PIXELS)
+            is Size.Explicit -> {
+                val x = size.width?.pixels(w)
+                val y = size.height?.pixels(h)
+                if (x == 0 || y == 0) null else box(x ?: 1, y ?: 0, true, most)
+            }
+        }
+        return if (at?.small == true) at.copy(oversample = true) else at
+    }
+
+    /** button-card's img#icon. Its own aspect sets the height, even if the bitmap was sampled. */
+    class Entity(ctx: VitroCardContext) : PhotoView(ctx.context) {
+        var aspect = 1f
+            private set
+        private var url: String? = null
+        private val load by lazy(LazyThreadSafetyMode.NONE) {
+            SizedPicture(ctx, this) {
+                box(width - paddingLeft - paddingRight, 0, false, resources.displayLongerPx)
+            }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            // Padding can change in a state style without changing the bounds.
+            if (!changed && url != null) load.resizedBox()
+        }
+
+        fun want(next: String?) {
+            if (url == next) return
+            url = next
+            if (next == null) {
+                load.clear()
+                setImageDrawable(null)
+                aspect = 1f
+                return
+            }
+            load.load(next, keepCover = drawable != null) { bmp ->
+                if (bmp == null) setImageDrawable(null) else setImageBitmap(bmp)
+                aspect = bmp?.let {
+                    val (w, h) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
+                    h.toFloat() / w.coerceAtLeast(1)
+                } ?: 1f
+                requestLayout()
+            }
+        }
+    }
+
+    /** Put the picture between the surface fill and border. Keep the old picture until a changed URL answers. */
     class Behind(private val card: CardSurface, private val ctx: VitroCardContext, private val restyle: () -> Unit) {
+        var wanted: ViewImageBackground? = null
         private var style: ViewImageBackground? = null
+        private var borders: IntArray? = null
         private var bitmap: Bitmap? = null
-
-        /** The long edge [bitmap] was asked for at, or the one on its way is; 0 for none. */
-        private var asked = 0
-
-        /** The last ask came to nothing: another size doesn't ask again, the loader may still bring this one ([VitroCardContext.loadImage]). */
-        private var failed = false
-
-        /** The card's background without the picture, while [isOn]. */
         private var plain: Drawable? = null
         private var isOn = false
-
-        fun want(next: ViewImageBackground?) {
-            if (next?.image != style?.image) {
-                bitmap = null
-                asked = 0
-                failed = false
+        private var shown: ViewImageBackground? = null
+        private val load by lazy(LazyThreadSafetyMode.NONE) {
+            SizedPicture(ctx, card) {
+                val sides = card.drawnBorderSides
+                style?.let { backgroundBox(it.size, card.width - sides[0] - sides[2], card.height - sides[1] - sides[3], ctx.dp, card.resources.displayLongerPx) }
             }
+        }
+
+        private fun update(next: ViewImageBackground?, sides: IntArray) {
+            val borderChanged = !sides.contentEquals(borders)
+            borders = sides
+            val old = style
             style = next
-            load()
-        }
-
-        /** Asks for the picture where the card has none at the size it draws. Called at each layout too. */
-        fun load() {
-            val url = style?.image ?: return
-            if (card.width <= 0 || card.height <= 0 || failed) return
-            val natural = bitmap?.let(VitroImageCache::naturalSize)
-            val wanted = longEdge(natural)
-            val same = if (natural == null) wanted == asked || bitmap != null
-                else max(natural.first, natural.second).let { ImageBody.sampleOf(it, wanted) == ImageBody.sampleOf(it, asked.coerceAtLeast(1)) }
-            if (asked != 0 && same) return
-            asked = wanted
-            // Full color: 5 or 6 bits a channel put bands in a sky drawn this large.
-            ctx.loadImage(url, card, fullColor = true, maxDim = wanted) { got ->
-                if (style?.image != url || asked != wanted) return@loadImage
-                failed = got == null
-                if (got == null) return@loadImage
-                bitmap = got
-                restyle()
-                load() // Its own size is known now, and says more than the card's.
+            if (next?.image == old?.image) {
+                if (shown?.image == next?.image) shown = next
+                if (borderChanged || next?.size != old?.size) load.resizedBox()
+            } else if (next == null) {
+                load.clear()
+                shown = null
+                bitmap = null
+            } else {
+                load.load(next.image, keepCover = bitmap != null) { got ->
+                    shown = style
+                    bitmap = got
+                    restyle()
+                }
             }
-        }
-
-        /** Twice the long edge the picture is drawn at, px: of its own [natural] size, or as a square before that's known. */
-        private fun longEdge(natural: Pair<Int, Int>?): Int {
-            val most = VitroCardContext.MAX_IMAGE_DIM
-            val style = style ?: return most
-            if (natural == null && style.size == Size.Auto) return most
-            val (w, h) = natural ?: (1 to 1)
-            val box = style.place(card.width.toFloat(), card.height.toFloat(), w * ctx.dp, h * ctx.dp, ctx.dp) ?: return most
-            return ceil(2 * max(w, h) * max(box[2] / w, box[3] / h)).toInt().coerceIn(1, most)
         }
 
         fun takeOff() {
@@ -155,20 +201,28 @@ internal object ButtonCardPicture {
         }
 
         fun putOn() {
-            val style = style ?: return
+            if (wanted == null && style == null) return
+            // The style can change the border without changing the card's outer bounds.
+            // Read it here, after applyStyleCss, even if the URL stayed the same.
+            val sides = card.drawnBorderSides
+            update(wanted, sides)
+            val style = shown ?: return
             val bitmap = bitmap ?: return
             if (card.seamless) return
             plain = card.background
             isOn = true
             val mod = card.activeCardMod
             val theme = card.cardTheme
-            val sides = card.drawnBorderSides
             val clear = mod.copy(backgroundColor = Color.TRANSPARENT, backgroundGradient = null, backgroundLayers = null)
-            val border = if (sides.none { it > 0 }) null
+            val insets = card.borderSurface?.insetShadows
+            val bordered = if (sides.none { it > 0 }) null
                 else buildCardModSurface(clear, theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = card.stripRadius).background
             val radius = if (card.stripRadius) 0f else (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * ctx.dp
             // Only the color of `--ha-card-background`: the picture takes the place of a gradient in it.
-            val under = CardPictureDrawable(bitmap, style, ctx.dp, mod.backgroundColor ?: theme.cardBackgroundColor, sides, radius)
+            val under = CardPictureDrawable(bitmap, style, ctx.dp, mod.backgroundColor ?: theme.cardBackgroundColor, sides, radius, card.surfaceCorners)
+            // An `inset` shadow is over the picture, with or without a border.
+            val border = bordered ?: insets?.let { HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radius } }
+            (border as? HaCardDrawable)?.let { it.surfaceCorners = card.surfaceCorners; it.insetShadows = insets }
             card.background = if (border == null) under else LayerDrawable(arrayOf(under, border))
         }
 

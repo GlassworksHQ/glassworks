@@ -13,7 +13,6 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
-import java.time.Instant
 import java.util.TimeZone
 
 private val T = Catalog("s1")
@@ -73,7 +72,7 @@ internal class TimeZoneView(
     }
 
     override fun refresh() {
-        val now = Instant.now()
+        val now = pane.now()
         zoneValue.text = TimeZoneChoices.line(current(), now)
         val (title, line) = TimeZoneChoices.kept(pane.status)
         keptTitle.text = title
@@ -124,7 +123,7 @@ internal class TimeZoneView(
     /** Opens the picker on the current zone's region. Internal for the mock-ups. */
     internal fun open() {
         close()
-        val now = Instant.now()
+        val now = pane.now()
         var chosen = current()
         var region = choices.regionOf(chosen)
         val why = g.text(14.5f, Glass.ROSE).apply { visibility = View.GONE }

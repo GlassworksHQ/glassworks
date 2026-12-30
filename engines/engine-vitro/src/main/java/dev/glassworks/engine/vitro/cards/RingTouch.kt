@@ -29,7 +29,8 @@ internal class RingTouch(
     /** The ring had turned, and nothing is to be sent. */
     private val cancel: () -> Unit,
 ) {
-    private var down = false
+    var down = false
+        private set
     private var turning = false
 
     /** The finger is on HA's own circle, or has moved: where it is counts. */

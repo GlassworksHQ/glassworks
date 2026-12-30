@@ -194,6 +194,44 @@ class ToggleCommandsTest {
         }
     }
 
+    @Test
+    fun januaryUsesCoreToggleOnlyForDomainsThatRegisterIt() {
+        var version = "2027.1.0b0"
+        val page = testContext(activity, session = testSession(
+            store = store,
+            haConfig = { JSONObject().put("version", version) },
+            callService = { d, s, data, target -> calls += "$d.$s $data $target" },
+        ))
+        fun check(id: String, state: String, service: String) {
+            put(id, state)
+            calls.clear()
+            page.performAction(ActionConfig("toggle"), id)
+            idle()
+            assertEquals("$version $id", listOf("""$service {"entity_id":"$id"} null"""), calls)
+        }
+        check("cover.a", "opening", "cover.toggle")
+        check("valve.a", "closing", "valve.toggle")
+        check("light.a", "unknown", "light.toggle")
+        for (domain in listOf(
+            "alert", "automation", "climate", "fan", "homeassistant", "humidifier", "input_boolean",
+            "media_player", "remote", "script", "siren", "switch",
+        )) check("$domain.a", "on", "$domain.toggle")
+        check("group.a", "on", "homeassistant.turn_off")
+        check("lock.a", "locked", "lock.unlock")
+        check("vacuum.a", "docked", "vacuum.turn_off")
+        check("custom_domain.a", "off", "custom_domain.turn_on")
+        calls.clear()
+        page.toggleEntity("cover.missing")
+        assertTrue(calls.isEmpty())
+
+        for (older in listOf("", "unknown", "2026.10.4", "2026.11.3", "2026.12.3")) {
+            version = older
+            check("cover.a", "opening", "cover.close_cover")
+            check("valve.a", "closing", "valve.close_valve")
+            check("light.a", "unknown", "light.turn_off")
+        }
+    }
+
     /** `ha-entity-toggle` in a row: the switch sends the other state's command, and each of the two buttons its own. */
     @Test
     fun aRowsToggleSendsHasCommandForEveryDomain() {

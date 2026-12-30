@@ -118,13 +118,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_client_whose_connection_fails_closes_the_upstream_at_once(self):
         up, open_now = await self.idle_upstream()
         port = await self.relay_to(up, idle_after_eof=60)
-        r, w = await asyncio.open_connection(LOOP, port)
-        w.write(b"GET / HTTP/1.1\r\n\r\n")
-        await w.drain()
+        # A plain socket: asyncio's shuts the connection down before it closes on Windows, which is a close, not a reset.
+        client = socket.create_connection((LOOP, port))
+        client.sendall(b"GET / HTTP/1.1\r\n\r\n")
         self.assertTrue(await self.until(lambda: open_now[0] == 1))
-        # A reset, not a close: SO_LINGER 0 sends RST.
-        w.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-        w.close()
+        # A reset, not a close: SO_LINGER 0 sends RST. Two shorts on Windows, two ints elsewhere.
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0))
+        client.close()
         self.assertTrue(await self.until(lambda: open_now[0] == 0, seconds=3), "not after the 60 s quiet period")
 
     async def test_a_client_quiet_before_its_request_still_gets_its_reply(self):

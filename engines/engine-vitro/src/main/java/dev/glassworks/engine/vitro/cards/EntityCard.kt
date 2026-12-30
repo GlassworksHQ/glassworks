@@ -18,6 +18,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -39,21 +42,23 @@ import dev.glassworks.engine.vitro.ui.bindHaActions
  * [GraphFooterView] along the bottom: pinned to it in a sections grid, where the card fills its slot (2 rows by
  * default), and below the value elsewhere.
  */
-class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutFromOriginY {
     // hui-entity-card's `.name` and `.info > *`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
     // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
-    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM, cut = true).apply {
+    /** `--ha-font-size-l`, the name's and the unit's. */
+    private val largeCss = ctx.pageSize(PageSize.L)
+    private val nameView = cssLabel(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     private val iconView = MdiIconView(ctx.context)
     private val valueView: TextView = LinkCutText(ctx.context).apply {
-        labelStyle(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR)
+        labelStyle(ctx, ctx.pageCssPx(PageSize.XXXL), ctx.cardInk, Inter.REGULAR)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val unitView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, cut = true).apply {
+    private val unitView = cssLabel(ctx, largeCss, ctx.secondaryInk, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -61,6 +66,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private val valueLeftToRight = config.type == "sensor"
 
     init {
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.secondaryInk)
+            unitView.setTextColor(ctx.secondaryInk)
+            valueView.setTextColor(ctx.cardInk)
+            renderColors(config.entity?.let { ctx.store[it] })
+        }
         // In a right-to-left page HA's browser cuts a line at its left edge: a number loses its first digits.
         (nameView as? GeckoCutText)?.pageParagraph = true
         if (!valueLeftToRight) for (t in listOf(valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
@@ -76,6 +87,58 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
     /** HA pins the footer to the bottom only in a sections grid (`layout === "grid"`), where the card fills its slot. */
     private val fixedFooter = footer != null && ctx.cardLayout == "grid"
+
+    private val col = Column()
+
+    /** `.info`'s line, `line-height: 1.2` round its larger text: 33.6 CSS px for the 28 px value, a fraction of a device px at 1.5x. */
+    private val infoLine: Float get() = LINE * maxOf(valueView.textSize, if (unitView.visibility == GONE) 0f else unitView.textSize)
+
+    /** The header (8 px over a 40 px line), 4 px of it under `.info`'s line, and the 16 px under that, unrounded. */
+    private val ownPx: Float get() = (HEADER_CSS - OVERLAP_CSS + BOTTOM_CSS) * ctx.dp + infoLine
+
+    /** The height of a footer in the column, unrounded: a graph's is a fifth of the card's, [width] px wide. Null for one only known in whole px. */
+    private fun footerPx(width: Int): Float? = when {
+        footer == null || fixedFooter -> 0f
+        graph?.showsGraph == true -> ((ExactOrigin.exactWidthOf(this, width) ?: width.toFloat()) - paddingLeft - paddingRight) / 5f
+        else -> null
+    }
+
+    override val exactHeightPx: Float get() = footerPx(measuredWidth)?.let { paddingTop + paddingBottom + ownPx + it } ?: Float.NaN
+
+    override fun layOutFromOriginY() = col.place()
+
+    /** `ha-card`'s flex column: as tall as its parts add up to before rounding, each at the px nearest its exact place. */
+    private inner class Column : LinearLayout(ctx.context) {
+        init { orientation = VERTICAL }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+            // The card's own width is still the last measure's here.
+            val width = this@EntityCardView.run { this@Column.measuredWidth + paddingLeft + paddingRight }
+            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp((ownPx + (footerPx(width) ?: footer?.measuredHeight?.toFloat() ?: 0f)).toDouble()))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            place()
+        }
+
+        /** Every baseline, and the graph's top, from the card's exact top ([ExactOrigin.ofY]). */
+        fun place() {
+            val dp = ctx.dp
+            val from = ExactOrigin.ofY(this@EntityCardView)
+            fun baseline(topPx: Float, linePx: Float, of: TextView) = GeckoSnap.snap(GeckoSnap.au(from + topPx, dp) + GeckoSnap.baselineInLine(of.paint, GeckoSnap.au(linePx, dp), dp), dp)
+            nameView.offsetTopAndBottom(baseline(NAME_TOP_CSS * dp, NAME_LINE_CSS * dp, nameView) - GeckoSnap.topIn(nameView, this) - nameView.drawnBaseline)
+            // `justify-content: space-between`: what a taller card has over goes to the two gaps, over `.info` and under it.
+            val footerPx = footerPx(this@EntityCardView.width) ?: footer?.measuredHeight?.toFloat() ?: 0f
+            val over = if (fixedFooter) 0f else (height - ownPx - footerPx).takeIf { it >= 1f } ?: 0f
+            val infoTop = (HEADER_CSS - OVERLAP_CSS) * dp + over / 2
+            info.offsetTopAndBottom(baseline(infoTop, LINE * valueView.textSize, valueView) - info.top - valueView.top - valueView.drawnBaseline)
+            if (fixedFooter || graph?.showsGraph != true) return
+            graph.layout(graph.left, ExactOrigin.snap(from, (ownPx + over).toDouble()), graph.right, height)
+        }
+    }
 
     /** The graph footer's redraw waits while the card does ([paused]). */
     override fun onPausedChanged(paused: Boolean) {
@@ -100,7 +163,6 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
 
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -151,8 +213,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         this.info = info
-        lineBox(valueView, 28f)
-        lineBox(unitView, 16f)
+        lineBox(valueView, ctx.pageSize(PageSize.XXXL))
+        lineBox(unitView, largeCss)
         // `ha-card`: a column with `justify-content: space-between` over the header, `.info` and `.footer` (an empty
         // div without one), so a card taller than its content (a sections slot, `height: 100%`) splits the rest into
         // the two gaps: the value line sits lower than right under the header. With a pinned footer
@@ -199,7 +261,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private fun lineBox(tv: TextView, sizeCss: Float) {
         val fm = tv.paint.fontMetrics
         val content = fm.descent - fm.ascent
-        val half = ((1.2f * sizeCss * ctx.dp * ctx.theme.fontScale - content) / 2f).coerceAtLeast(0f).toInt()
+        val half = ((LINE * sizeCss * ctx.dp * ctx.theme.fontScale - content) / 2f).coerceAtLeast(0f).toInt()
         tv.setPadding(0, half, 0, half)
     }
 
@@ -224,13 +286,16 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             if (!s.isActive) return null
             return HaStateColor.cssColor(ctx, cfg)
         }
+        val action = s.attributes["hvac_action"] as? String
+        if (!action.isNullOrEmpty()) return HaStateColor.hvacColor(ctx, s, action)
         if (s.state == "unavailable") return unavailableIconColor()
         // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
         if (!HaTimelineChart.isStateColored(s)) return null
         // The reported color comes before the domain's (`rgb_color`, as a light reports it).
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
         if (rgb != null && rgb.size >= 3) return android.graphics.Color.rgb(rgb[0], rgb[1], rgb[2])
-        return iconColorFor(ctx, s)
+        if (!s.isActive) return ctx.iconInk
+        return HaStateColor.of(ctx, s) ?: iconColorFor(ctx, s)
     }
 
     private fun unavailableIconColor(): Int =
@@ -239,27 +304,41 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private fun render(s: EntityState?) {
         // The same text isn't set again: setText lays the text out again, and asks for a layout, even then.
         nameView.setTextIfChanged(config.name(s) ?: s?.displayName ?: config.entity.orEmpty())
+        val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
+        placeUnit(s != null && unitComesFirst(config.raw, s))
+        valueView.setTextIfChanged(value)
+        renderColors(s)
+        unitView.setTextIfChanged(unit)
+        val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
+        if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
+    }
+
+    private fun renderColors(s: EntityState?) {
         val color = if (colored(s)) stateColor(s) else null
         // HA's `filter: stateColorBrightness`: a colored light's icon dims with its brightness.
         // iconColorCSS: `ha-state-icon[data-state="unavailable"]` takes `--state-unavailable-color`, under the card's
         // `--state-icon-color`, whether or not the card colors the icon by state.
         val unavailable = s?.state == "unavailable"
         val iconColor = color?.let { stateColorBrightness(s, it) }
-            ?: if (unavailable) unavailableIconColor() else ctx.theme.stateIconColor
+            ?: if (unavailable) unavailableIconColor() else ctx.iconInk
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
-        val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
-        placeUnit(s != null && unitComesFirst(config.raw, s))
-        valueView.setTextIfChanged(value)
-        config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
-        unitView.setTextIfChanged(unit)
-        val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
-        if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
+        config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.cardInk) }
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
+        graph?.seriesColor = color?.takeIf { config.raw.text("color") != null }
     }
 
     companion object {
+        /** `--ha-line-height-condensed`. */
+        private const val LINE = 1.2f
+        private const val NAME_TOP_CSS = 8f
+        private const val NAME_LINE_CSS = 40f
+        private const val HEADER_CSS = NAME_TOP_CSS + NAME_LINE_CSS
+
+        /** `.info`'s `margin-top: -4px`, and its padding below. */
+        private const val OVERLAP_CSS = 4f
+        private const val BOTTOM_CSS = 16f
+
         /** `valueFromParts(formatEntityStateToParts)`: the state without its unit ([EntityState.stateParts]). */
         fun stateValue(s: EntityState): String = s.stateParts().value
 

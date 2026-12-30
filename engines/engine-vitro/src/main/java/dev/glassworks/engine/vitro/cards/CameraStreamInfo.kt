@@ -22,7 +22,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
-import android.widget.ScrollView
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
@@ -31,8 +30,12 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.displayHeightDp
@@ -76,7 +79,7 @@ internal class CameraStreamInfo(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 val r = ctx.px(DialogCorners.sheet(theme)).toFloat()
                 if (wide) cornerRadius = ctx.px(DialogCorners.dialog(theme)).toFloat()
                 else cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
@@ -145,10 +148,10 @@ internal class CameraStreamInfo(
             gravity = Gravity.CENTER_VERTICAL
             val inset = if (screen.displayWidthDp >= 450 && screen.displayHeightDp >= 500) 8f else 4f
             addView(close, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginStart = ctx.px(inset); marginEnd = ctx.px(4f) })
-            addView(text(HaText.ui("ui.dialogs.camera_stream_info.title"), 20f, primary, Inter.MEDIUM, 1.2f))
+            addView(text(HaText.ui("ui.dialogs.camera_stream_info.title"), ctx.pageSize(PageSize.XL), primary, Inter.MEDIUM, 1.2f))
         }
         surface.addView(header, LayoutParams(MATCH_PARENT, ctx.px(68f)))
-        surface.addView(ScrollView(context).apply { addView(content()) }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
+        surface.addView(DialogBodyScroll(ctx).apply { addView(content()) }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val gravity = if (wide) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.BOTTOM
         root.addView(surface, FrameLayout.LayoutParams(if (wide) ctx.px(580f) else MATCH_PARENT, WRAP_CONTENT, gravity)
             .apply { if (wide) topMargin = ctx.px(40f) })
@@ -159,12 +162,11 @@ internal class CameraStreamInfo(
         }
         dialog.setContentView(root)
         dialog.window?.apply {
-            keepPanelFullscreen(ctx.context)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
         }
-        dialog.show()
+        dialog.showPanelDialog(ctx.context)
         val components = ctx.haConfig().optJSONArray("components")
         if (components != null && (0 until components.length()).any { components.opt(it) == "cloud" }) {
             ctx.callWs(JSONObject().put("type", "cloud/status")) { ok, result, _ ->
@@ -219,11 +221,11 @@ internal class CameraStreamInfo(
             addProtocols(other)
         }
         val arrow = icon("mdi:chevron-down")
-        addView(LinearLayout(context).apply {
+        addView(MirrorLinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(48f)
             isFocusable = true
-            addView(text(HaText.ui("ui.dialogs.camera_stream_info.not_supported_count", "count" to other.size), 14f, primary, Inter.MEDIUM),
+            addView(text(HaText.ui("ui.dialogs.camera_stream_info.not_supported_count", "count" to other.size), ctx.pageSize(PageSize.M), primary, Inter.MEDIUM),
                 LayoutParams(0, WRAP_CONTENT, 1f))
             addView(arrow, ctx.px(24f), ctx.px(24f))
             setOnClickListener {
@@ -235,7 +237,7 @@ internal class CameraStreamInfo(
         addView(list)
     }
 
-    private fun protocolRow(kind: CameraStreamKind) = LinearLayout(context).apply {
+    private fun protocolRow(kind: CameraStreamKind) = MirrorLinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, ctx.px(12f), 0, ctx.px(12f))
         val (glyph, description) = when (kind) {
@@ -249,9 +251,9 @@ internal class CameraStreamInfo(
             // ha-row-item stacks both line boxes before rounding. A wrapped cloud tag can
             // make the headline taller, in which case FractionalColumn keeps its measured height.
             val line = 1.6f
-            val title = text(kind.protocol, 14f, primary, line = line)
+            val title = text(kind.protocol, ctx.pageSize(PageSize.M), primary, line = line)
             val heading = if (kind == WEB_RTC) cloudHeadline(title) else title
-            val supporting = text(description, 12f, line = line)
+            val supporting = text(description, ctx.pageSize(PageSize.S), line = line)
             addView(heading)
             addView(supporting)
             exactHeight(heading) { title.textSize * line * title.lineCount }
@@ -301,7 +303,7 @@ internal class CameraStreamInfo(
 
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 fun place(v: View, start: Int, top: Int) {
-                    val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - start - v.measuredWidth else start
+                    val x = inlineLeft(pageRtl(this), width, start, v.measuredWidth)
                     v.layout(x, top, x + v.measuredWidth, top + v.measuredHeight)
                 }
                 place(title, 0, if (wrap) 0 else (height - title.measuredHeight) / 2)
@@ -320,14 +322,15 @@ internal class CameraStreamInfo(
         setIcon(name, primary)
     }
     private fun pill(color: Int) = GradientDrawable().apply { cornerRadius = 999f; setColor(color) }
-    private fun tag(value: String, color: Int, fill: Int) = text(value, 10f, color, Inter.MEDIUM, 1.6f).apply {
+    private fun tag(value: String, color: Int, fill: Int) = text(value, ctx.pageSize(PageSize.XS), color, Inter.MEDIUM, 1.6f).apply {
         background = pill(fill)
         setPadding(ctx.px(8f), ctx.px(2f), ctx.px(8f), ctx.px(2f))
     }
 
     private fun text(
-        value: String, size: Float = 14f, color: Int = secondary, weight: Int = Inter.REGULAR, line: Float? = null,
+        value: String, size: Float = ctx.pageSize(PageSize.M), color: Int = secondary, weight: Int = Inter.REGULAR, line: Float? = null,
     ) = cssText(ctx, size, color, weight).apply {
+        followPageParagraph()
         text = value
         cssWrap()
         val fm = paint.fontMetrics

@@ -9,11 +9,14 @@ import android.app.Application
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.ChartZoomTouch
+import dev.glassworks.engine.vitro.cards.SankeyTouch
+import dev.glassworks.engine.vitro.cards.SankeyZoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +25,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 /** A zoomed chart's touches in a real scroller: the page keeps what's its (#3783). Each release as it pans and taps. */
 @RunWith(RobolectricTestRunner::class)
@@ -33,11 +38,12 @@ class ChartZoomTouchTest {
         private val chart = View(activity)
         private val scroll = ScrollView(activity)
         var ends = 0
+        var taps = 0
         private var now = SystemClock.uptimeMillis()
         private var down = 0L
 
         init {
-            val touch = ChartZoomTouch(chart, { pans }, { 100f to 800f }, { zoom }, { zoom = it }, { ends++ })
+            val touch = ChartZoomTouch(chart, { pans }, { 100f to 800f }, { zoom }, { zoom = it }, { ends++ }, onTap = { _, _ -> taps++ })
             chart.setOnTouchListener { _, ev -> touch.onTouch(ev) }
             val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             page.addView(chart, LinearLayout.LayoutParams(1000, 400))
@@ -46,6 +52,22 @@ class ChartZoomTouchTest {
             activity.setContentView(FrameLayout(activity).apply { addView(scroll, FrameLayout.LayoutParams(1000, 600)) })
             scroll.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
             scroll.layout(0, 0, 1000, 600)
+        }
+
+        fun sankey(): SankeyZoom {
+            val flow = SankeyZoom()
+            val touch = SankeyTouch(chart, 1f, flow, { true }, { error("unexpected double tap") }, { ends++ }) { _, _ -> taps++ }
+            chart.setOnTouchListener(touch)
+            chart.setOnGenericMotionListener(touch)
+            return flow
+        }
+
+        fun wheel(meta: Int, delta: Float): Boolean {
+            val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val coords = MotionEvent.PointerCoords().apply { x = 240f; y = 160f; setAxisValue(MotionEvent.AXIS_VSCROLL, delta) }
+            val e = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, arrayOf(props), arrayOf(coords), meta, 0,
+                1f, 1f, 0, 0, android.view.InputDevice.SOURCE_MOUSE, 0)
+            return chart.dispatchGenericMotionEvent(e).also { e.recycle() }
         }
 
         val scrolled get() = scroll.scrollY
@@ -76,10 +98,107 @@ class ChartZoomTouchTest {
         fun secondFingerUp(first: Pair<Float, Float>, second: Pair<Float, Float>) = send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, second)
     }
 
+    @Test fun aFlowLeavesOneFingerToThePageUntilZoomedAndKeepsAPinchUntilTheLastLift() {
+        val page = Page(false)
+        val flow = page.sankey()
+        page.send(MotionEvent.ACTION_DOWN, 450f to 200f)
+        page.secondFinger(450f to 200f, 550f to 200f)
+        page.send(MotionEvent.ACTION_MOVE, 400f to 100f, 600f to 100f)
+        assertEquals(1.1f, flow.scale, 0.0001f)
+        assertEquals(-50f, flow.x, 0.001f)
+        assertEquals(-10f, flow.y, 0.001f)
+        page.secondFingerUp(400f to 100f, 600f to 100f)
+        page.send(MotionEvent.ACTION_MOVE, 500f to 20f)
+        page.send(MotionEvent.ACTION_UP, 500f to 20f)
+        assertEquals(1, page.ends)
+        page.drag(500f to 350f, 600f to 50f)
+        assertEquals(50f, flow.x, 0.001f)
+        assertEquals(-310f, flow.y, 0.001f)
+        assertEquals(0, page.scrolled)
+        assertEquals(0, page.taps)
+        flow.reset()
+        page.drag(500f to 350f, 500f to 200f, up = false)
+        val before = page.scrolled
+        assertTrue(before > 0)
+        page.secondFinger(500f to 200f, 700f to 200f)
+        page.send(MotionEvent.ACTION_MOVE, 500f to 100f, 850f to 100f)
+        assertTrue(page.scrolled >= before)
+        assertFalse(flow.zoomed)
+    }
+
+    @Test fun aFlowLeavesTheWheelToThePageAndClampsModifiedWheelZoomAroundThePointer() {
+        val page = Page(false)
+        val flow = page.sankey()
+        assertFalse(page.wheel(0, 1f))
+        assertEquals(0, page.ends)
+        val ctrl = android.view.KeyEvent.META_CTRL_ON
+        assertTrue(page.wheel(ctrl, 1f))
+        assertEquals(1.1f, flow.scale, 0.001f)
+        assertTrue(page.wheel(android.view.KeyEvent.META_META_ON, 2f))
+        assertEquals(1.32f, flow.scale, 0.001f)
+        repeat(8) { page.wheel(ctrl, 4f) }
+        assertEquals(4f, flow.scale, 0f)
+        assertEquals(-720f, flow.x, 0.01f)
+        assertEquals(-480f, flow.y, 0.01f)
+        val changes = page.ends
+        page.wheel(ctrl, 1f)
+        assertFalse(page.wheel(0, -1f))
+        assertEquals(changes, page.ends)
+        flow.pan(15f, 20f)
+        repeat(8) { page.wheel(ctrl, -4f) }
+        assertEquals(1f, flow.scale, 0f)
+        assertEquals(0f, flow.x, 0f)
+        assertEquals(0f, flow.y, 0f)
+    }
+
     private val part = ChartZoom(40.0, 60.0)
 
     /** Before 2026.11 a finger pans; from then on it doesn't. */
     private val releases = listOf(true, false)
+
+    /** Android's long press as the emulator and newer versions have it; Robolectric's is 500 ms. */
+    @Implements(ViewConfiguration::class)
+    class ShortPress {
+        companion object {
+            var time = 400
+            @JvmStatic @Implementation fun getLongPressTimeout(): Int = time
+        }
+    }
+
+    /** GeckoView clicks for a finger down less than half a second. By Android's own long press a slow tap said nothing. */
+    @Config(shadows = [ShortPress::class])
+    @Test fun aSlowTapIsATapUntilHalfASecond() {
+        assertEquals(400, ViewConfiguration.getLongPressTimeout())
+        val p = Page(pans = false)
+        for ((held, taps) in listOf(40L to 1, 450L to 2, 499L to 3, 500L to 3, 550L to 3, 2000L to 3)) {
+            p.send(MotionEvent.ACTION_DOWN, 500f to 200f, after = 1000)
+            p.send(MotionEvent.ACTION_UP, 500f to 200f, after = held)
+            assertEquals("held for $held ms", taps, p.taps)
+        }
+        // Set to a second in Android's accessibility settings.
+        ShortPress.time = 1000
+        try {
+            for ((held, taps) in listOf(700L to 4, 1100L to 4)) {
+                p.send(MotionEvent.ACTION_DOWN, 500f to 200f, after = 1000)
+                p.send(MotionEvent.ACTION_UP, 500f to 200f, after = held)
+                assertEquals("held for $held ms of 1000", taps, p.taps)
+            }
+        } finally {
+            ShortPress.time = 400
+        }
+    }
+
+    /** A finger that has gone somewhere is no tap, however it lifts: along the chart, up the page, or slowly in less than half a second. */
+    @Test fun aDragOrAScrollIsNoTap() {
+        for (pans in releases) for (zoom in listOf(ChartZoom.WHOLE, part)) for ((x, y) in listOf(700f to 210f, 500f to 60f)) {
+            val p = Page(pans, zoom)
+            p.drag(500f to 200f, x to y)
+            p.send(MotionEvent.ACTION_DOWN, 500f to 200f, after = 1000)
+            p.send(MotionEvent.ACTION_MOVE, x to y, after = 400)
+            p.send(MotionEvent.ACTION_UP, x to y, after = 50)
+            assertEquals("pans $pans, $zoom, to $x, $y", 0, p.taps)
+        }
+    }
 
     @Test fun aFingerUpOrDownOnAChartScrollsThePageZoomedOrNot() {
         for (pans in releases) for (zoom in listOf(ChartZoom.WHOLE, part)) {

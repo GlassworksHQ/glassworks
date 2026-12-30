@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.EnergyChart
+import dev.glassworks.engine.vitro.cards.EnergyInk
 import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.plotted
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -74,7 +75,7 @@ class EnergyZoomCostProbe {
                         resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
                         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { end },
                     )
-                    host = ZoomableChart(ctx).apply { draw(250f) { z, w, h -> bars.at(z).Layout(w, h).scene(ctx) } }
+                    host = ZoomableChart(ctx).apply { draw(250f) { z, w, h -> bars.at(z).Layout(w, h).scene(EnergyInk(ctx)) } }
                     activity.root.removeAllViews()
                     activity.root.addView(host, FrameLayout.LayoutParams(minOf(activity.resources.displayMetrics.widthPixels, ctx.px(500f)), WRAP_CONTENT))
                 }
@@ -113,13 +114,15 @@ class EnergyZoomCostProbe {
                 for (step in 0 until STEPS step 4) {
                     val (from, to) = window(step)
                     lateinit var layout: EnergyChart.Layout
+                    lateinit var ink: EnergyInk
                     ins.runOnMainSync {
                         val t = Debug.threadCpuTimeNanos()
+                        ink = EnergyInk(ctx)
                         layout = power.at(dev.glassworks.engine.vitro.cards.ChartZoom(from, to)).Layout(480f, 214f)
                         main += (Debug.threadCpuTimeNanos() - t) / 1e6
                     }
                     val t = Debug.threadCpuTimeNanos()
-                    val scene: ChartScene = layout.scene(ctx)
+                    val scene: ChartScene = layout.scene(ink)
                     aside += (Debug.threadCpuTimeNanos() - t) / 1e6
                     check(scene.strokes.isNotEmpty())
                 }

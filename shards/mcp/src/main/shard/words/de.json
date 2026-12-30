@@ -1,0 +1,15 @@
+{
+  "mcp.port.title": "Port",
+  "mcp.port.detail": "Lokaler HTTP-Port für Streamable HTTP (/mcp). Port 8099 ist für die Verwaltung reserviert.",
+  "mcp.endpoint": "Endpunkt: {url}",
+  "mcp.sessions": "{count, plural, =0 {Keine aktiven MCP-Sitzungen} one {1 aktive MCP-Sitzung} other {# aktive MCP-Sitzungen}}",
+  "mcp.disconnect.title": "Aktive Sitzungen",
+  "mcp.disconnect.detail": "Beendet sofort alle MCP-Sitzungen. Clients müssen sich mit einem gültigen Token neu verbinden.",
+  "mcp.disconnect.label": "Alle trennen",
+  "mcp.disconnect.done": "Alle MCP-Sitzungen beendet.",
+  "mcp.securityHint": "Apps melden sich über deinen Browser an. Unter Verwaltung → Sicherheit siehst und widerrufst du sie.",
+  "mcp.status.listening": "Bereit auf Port {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktive Sitzung} other {Port {port} · # aktive Sitzungen}}",
+  "mcp.status.portReserved": "Port 8099 ist für die Verwaltung reserviert. Wähle einen anderen Port.",
+  "mcp.status.bindFailed": "Port {port} lässt sich nicht öffnen"
+}

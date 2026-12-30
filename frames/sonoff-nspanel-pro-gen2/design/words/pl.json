@@ -8,6 +8,14 @@
       "ins": "panelem",
       "loc": "panelu"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Zostaw panel włączony i podłączony, żeby Kiln mógł przywrócić radio Zigbee i oddać ekran główny aplikacji eWeLink. Jeśli pominiesz ten krok, Kiln przywróci tylko oprogramowanie rozruchowe. Kiln nie wprowadzi dalszych zmian w aplikacji Glassworks ani w radiu. Podczas wcześniejszej próby mogło już dojść do usunięcia aplikacji lub przywrócenia radia.",
+        "back": "Glassworks został odinstalowany lub wyłączony",
+        "stillOn": "Glassworks jest nadal aktywny"
+      }
+    },
+    "usbConnectStep": "**Podłącz kabel danych USB-C** z tego komputera do wewnętrznego portu w prawym dolnym rogu (zostaw tylną podstawę przekaźnikową odłączoną) i **poczekaj, aż panel się uruchomi**."
   }
 }

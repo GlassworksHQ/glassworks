@@ -279,7 +279,7 @@ class ChartZoomCostProbe {
                     val parts = listOf<Pair<String, () -> Any?>>(
                         "timeline" to { HaTimelineChart.scene(rows, emptyMap(), start, end, 25f, w, ctx, true, insideLabels = true, zoom = zoom, bars = bars) },
                         "line chart" to { HaLineChart.scene(spec, w, ctx, 300f) },
-                        "its window" to { spec.lines[0].inWindow(lo, hi, edges = true) },
+                        "its window" to { spec.lines[0].inWindow(lo, hi) },
                         "its value axis" to { HaLineChart.yAxis(spec) },
                         "its time marks" to { TimeAxis.timeTicks(from, to, minInterval = TimeAxis.minInterval(10_080.0)) },
                         "its time labels" to { timeLabelsOf(ticks, zoom.share * 10_080.0) },

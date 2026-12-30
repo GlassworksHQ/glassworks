@@ -1,6 +1,7 @@
 // A simulated Wall Display X2i for tests, Kiln's contract driver and the demo: RK3326 RockUSB Loader with legacy
 // "LOADER  " copies (32 MiB read wall, dual copies, auto-Loader reset), Android 11 arm64 v2 boot image, and a small
 // adb shell keeping provisioning state. Everything is synthetic: no Shelly bytes.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import type { PanelShell } from '@glassworks/adb';
 import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from '@glassworks/bootpatch/synth';
 import type { RockUsbLayout } from '@glassworks/kiln-core';
@@ -138,12 +139,21 @@ export class FakeX2iAndroid implements PanelShell {
   deviceOwner = false;
   vendorDeviceOwner = false;
   adbOff = false;
+  loaderRebootQueued = false;
   constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean } = {}) {}
 
   async push(): Promise<void> {}
 
   async run(cmd: string): Promise<{ out: string; code: number }> {
     if (this.adbOff) return new Promise(() => {});
+    if (cmd.startsWith('pm enable cloud.shelly.stargate && (nohup sh -c')) {
+      this.cmds.push(cmd);
+      this.disabled.delete('cloud.shelly.stargate');
+      if (cmd.includes('svc power reboot loader')) this.loaderRebootQueued = true;
+      if (cmd.includes(VENDOR_ADMIN) && !this.o.vendorOwnerFails) this.vendorDeviceOwner = true;
+      if (this.o.stargateKillsAdb) this.adbOff = true;
+      return { out: 'Package cloud.shelly.stargate new state: enabled\n', code: 0 };
+    }
     if (cmd.includes('; ')) {
       let out = '';
       for (const part of cmd.split('; ')) out += (await this.run(part)).out;
@@ -159,6 +169,8 @@ export class FakeX2iAndroid implements PanelShell {
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
     if ((m = /^pm path (\S+)$/.exec(cmd))) return this.installed.has(m[1]!) ? ok(`package:/data/app/${m[1]}/base.apk\n`) : { out: '', code: 1 };
+    const on = appIsOn(cmd, PKG);
+    if (on) return on;
     if ((m = /^pm list packages -d (\S+)$/.exec(cmd))) return ok(this.disabled.has(m[1]!) ? `package:${m[1]}\n` : '');
     if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) {
       if (!this.installed.has(m[1]!)) return { out: `Error: Unknown package: ${m[1]}\n`, code: 1 };

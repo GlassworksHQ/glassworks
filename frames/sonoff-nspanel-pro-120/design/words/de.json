@@ -25,12 +25,12 @@
     "photoAlt": "Platine des NSPanel Pro 120 V1.2, UBOOT und GND links und rechts von RST eingekreist, die interne Micro-USB-Buchse umrandet.",
     "asks": {
       "fastboot": {
-        "title": "Ein Klick zum Fortfahren",
+        "title": "Ein kurzer Klick zum Weitermachen",
         "body": "Das Panel ist mit dem temporären Installationsprogramm von Kiln neu gestartet, der Bildschirm bleibt schwarz. Steht Rockchip Loader nicht in der Liste, zieh das Micro-USB-Kabel ab, überbrücke UBOOT und GND, steck das Kabel wieder ein und entferne die Brücke nach 3–5 Sekunden."
       },
       "adb": {
-        "title": "Ein letzter Klick",
-        "body": "Das Panel startet die neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig hochgefahren ist."
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
       },
       "connect": {
         "title": "Mit dem Panel verbinden",
@@ -44,6 +44,10 @@
       "title": "Netzstrom getrennt lassen",
       "body": "Lass die hintere Stromversorgung getrennt, solange das Gehäuse offen ist. Versorge das Panel nur über das interne Micro-USB-Kabel von diesem Computer."
     },
+    "recoveryHelp": {
+      "title": "Zeigt der Bildschirm das SONOFF-Logo oder einen Android-Roboter („No command“)?",
+      "body": "Das Panel hat entweder die UBOOT–GND-Brücke verpasst oder keine USB-Datenverbindung zu diesem Computer erkannt. Zieh bei abgenommener hinterer Stromversorgung USB ab, probiere ein anderes Micro-USB-Datenkabel oder einen anderen Computeranschluss und überbrücke UBOOT und GND beim Wiedereinstecken."
+    },
     "recoverySteps": [
       "**Trenne alle Stromquellen**, auch USB.",
       "**Entferne die vier Schrauben** der hinteren Abdeckung.",
@@ -54,22 +58,23 @@
       "**Entferne die Brücke nach 3–5 Sekunden.** Im RockUSB Loader bleibt der Bildschirm schwarz."
     ],
     "drivers": {
-      "win": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise ihm einmalig mit Zadig den WinUSB-Treiber zu und steck es dann aus und wieder ein. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
-      "linux": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 2207:330d hinzu und steck es dann aus und wieder ein."
+      "win": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann (bei abgenommener hinterer Strombox) Micro-USB ab und überbrücke UBOOT und GND beim Wiedereinstecken. Dadurch wird der Rockchip-Treiber ersetzt, sodass RKDevTool das Panel erst wieder sieht, wenn du ihn zurücksetzt.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh danach (bei abgenommener hinterer Stromversorgung) Micro-USB ab und überbrücke UBOOT und GND beim Wiedereinstecken. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
+      "linux": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 2207:330d hinzu, zieh dann (bei abgenommener hinterer Strombox) Micro-USB ab und überbrücke UBOOT und GND beim Wiedereinstecken."
     },
     "undo": {
       "factory": {
         "title": "Originalsoftware wiederherstellen (nur Wiederherstellungsmodus)",
         "detail": "Stellt das originale Boot-Image und U-Boot von SONOFF direkt im Loader wieder her. Nutze das, wenn Android nicht startet. Deine Daten und Einstellungen bleiben, wie sie sind.",
-        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind geblieben, wie sie waren."
+        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind geblieben, wie sie waren. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
       "keep": {
         "title": "Meine Einstellungen behalten",
         "detail": "Gibt eWeLink über ADB den Startbildschirm zurück, entfernt Glassworks und stellt dann das originale Boot-Image und U-Boot von SONOFF aus deinem Backup wieder her.",
-        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben."
+        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
       "giveBack": {
-        "lede": "Lass das Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und gibt eWeLink den Startbildschirm zurück, bevor es dein Backup wiederherstellt.",
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen, damit Kiln den Zigbee-Funk wiederherstellen und eWeLink den Startbildschirm zurückgeben kann. Überspringst du diesen Schritt, stellt Kiln nur die Startsoftware wieder her. Kiln ändert nichts mehr an Glassworks oder am Funkmodul. Ein früherer Versuch hat die App möglicherweise schon entfernt oder das Funkmodul wiederhergestellt.",
         "giving": "Glassworks wird entfernt",
         "back": "Glassworks ist entfernt und eWeLink ist wieder aktiv",
         "stillOn": "eWeLink ist wieder aktiv, aber Glassworks läuft noch"
@@ -82,13 +87,14 @@
       },
       "missing": {
         "word": "Jedes Mal tippen",
-        "line": "Jedes Update fragt nach einem Tippen auf dem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+        "line": "Jedes Update fragt nach einem Tippen auf deinem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
       },
       "unknown": {
         "word": "Nicht bestätigt",
-        "line": "Kiln konnte das nicht zurücklesen. Den Status findest du auf dem Panel unter Einstellungen → Gerät."
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
       }
-    }
+    },
+    "usbConnectStep": "**Steck ein Micro-USB-Datenkabel** von diesem Computer in die interne Buchse unten auf der Platine (lass die hintere Stromversorgung getrennt) und **warte, bis das Panel gestartet ist**."
   },
   "picker": {
     "needs": [
@@ -97,6 +103,6 @@
       "Ein kleines Stück blankes Metall, etwa eine aufgebogene Büroklammer, um UBOOT und GND zu überbrücken",
       "Netzstrom getrennt: Versorge die offene Platine nur über USB"
     ],
-    "wayBack": "Kiln sichert das Boot-Image, beide U-Boot-Kopien und die Recovery, bevor es etwas schreibt, und „Rückgängig machen“ stellt sie wieder her."
+    "wayBack": "Kiln sichert die Startsoftware deines Panels, bevor etwas geschrieben wird, und mit „Rückgängig machen“ spielst du sie wieder ein."
   }
 }

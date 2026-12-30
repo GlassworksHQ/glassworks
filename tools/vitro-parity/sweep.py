@@ -122,6 +122,9 @@ def mat(card, *pairs):
 # Cases whose reference HA's page draws with a bug of its own fixed (oracle-patches/), by id: the issue that has it.
 ORACLE_PATCHES = {"s-statistics-graph-period-null": "#2440", "s-statistics-graph-period-empty": "#2440"}
 
+# The same for every case of a target, the transitions' (transitions.py) included.
+ORACLE_TARGETS = {"feature:media-player-playback": "#4287"}
+
 # The fields a minimal config keeps from its base (besides `type` and the type's required fields): without them the card
 # has nothing to draw, which is one arm, not the start of every other.
 KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "camera_image", "elements", "url", "statistic",
@@ -241,6 +244,7 @@ def bases():
         "row:conditional": ({"type": "conditional", "conditions": [{"entity": E(*SWITCH), "state": "on"}], "row": {"entity": E(*LIGHT)}}, [LIGHT, SWITCH]),
         "row:divider": ({"type": "divider"}, []),
         "row:custom:slider-entity-row": ({"type": "custom:slider-entity-row", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:custom:multiple-entity-row": ({"type": "custom:multiple-entity-row", "entity": E(*LIGHT), "entities": [E(*SWITCH), {"entity": E(*SWITCH), "toggle": True}]}, [LIGHT, SWITCH]),
     }
     for target, (row, pairs) in rows.items():
         b[target] = mat({"type": "entities", "entities": [row]}, *pairs)
@@ -732,8 +736,8 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
 NULL_AXIS = (
     "card:tile", "card:entity", "card:button", "card:heading", "row:*",
-    "card:custom:mushroom-*", "chip:*",
-    "card:clock", "card:date",
+    "card:custom:mushroom-*", "chip:*", "feature:*",
+    "card:clock", "card:date", "card:area", "card:markdown",
     "card:custom:mini-media-player",
     "card:light", "card:thermostat", "card:humidifier", "card:alarm-panel", "card:media-control",
     "card:weather-forecast", "card:gauge", "card:sensor", "card:plant-status", "card:entity-button",
@@ -742,6 +746,8 @@ NULL_AXIS = (
     "card:shopping-list",
     "card:entities", "card:glance", "card:toggle-group", "card:grid", "card:history-graph", "card:logbook",
     "card:calendar", "card:todo-list", "card:statistic", "card:statistics-graph",
+    "card:iframe", "card:custom:auto-entities", "card:custom:layout-card", "card:custom:stack-in-card",
+    "card:energy-*", "card:power-*", "card:water-*",
 )
 NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
 
@@ -751,10 +757,11 @@ def null_arm(target, field, spec, claimed):
     return ("string" in spec["kind"].split("|") and field in claimed and not BEHAVIOR.search(field)
             and any(fnmatch.fnmatchcase(target, g) for g in NULL_AXIS))
 
-# Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
+# Cases without a usable HA reference, including the deliberate difference in docs/vitro-differences.md (#3369).
 UNCAPTURED = {
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
-    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
+    **{f"s-layout-layout_type-{arm}": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)"
+       for arm in ("unset", "null")},
 }
 
 
@@ -837,7 +844,8 @@ def plan(native=None):
             entity = explicit["entity"]
             case["warmup_card"] = explicit
             case["expect"] = {entity: fx["states"][entity]["state"]}
-        case["fixture"] = {"oracle_patch": ORACLE_PATCHES[cid], **fx} if cid in ORACLE_PATCHES else fx
+        patch = ORACLE_PATCHES.get(cid) or ORACLE_TARGETS.get(target)
+        case["fixture"] = {"oracle_patch": patch, **fx} if patch else fx
         cases[cid] = case
         by_config[key] = cid
         return cid

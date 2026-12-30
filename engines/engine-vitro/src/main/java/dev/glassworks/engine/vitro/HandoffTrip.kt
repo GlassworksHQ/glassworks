@@ -41,7 +41,7 @@ internal class HandoffTrip(
     private var began = false
     private var document: PagePort? = null
 
-    /** The documents of the trips before, which may still have something to say. */
+    /** Helpers left behind by a previous trip or a reload, which can still send messages. */
     private val left: MutableSet<PagePort> = Collections.newSetFromMap(WeakHashMap())
 
     private var startedAt = 0L
@@ -57,7 +57,7 @@ internal class HandoffTrip(
         url: String, title: String?, nativeShown: Boolean, cancel: (() -> Unit)?, beforeFade: () -> Unit, fadeCancelled: () -> Unit, rest: () -> Unit,
         settle: () -> Unit,
     ) {
-        leaveDocument()
+        leaveTrip()
         urls += url
         painted = false
         startedAt = now()
@@ -73,7 +73,7 @@ internal class HandoffTrip(
     fun back(fallbackShown: Boolean, settle: () -> Unit) {
         val cancelled = curtain.covering
         val from = if (cancelled) startedAt else now()
-        leaveDocument()
+        leaveTrip()
         curtain.back(fallbackShown) {
             settle()
             if (cancelled) log("Hand-off: cancelled after ${now() - from} ms") else if (fallbackShown) log("Return: revealed ${now() - from} ms")
@@ -89,6 +89,7 @@ internal class HandoffTrip(
 
     /** Another document takes the place of this trip's before it was shown: what that one said doesn't count. */
     private fun startsOver() {
+        leaveDocument()
         curtain.startsOver()
         if (curtain.covering) readyAt = 0L
     }
@@ -142,7 +143,7 @@ internal class HandoffTrip(
         }
     }
 
-    /** True once this trip's top-level helper port has connected. */
+    /** True while this trip has a helper for the current top-level document. */
     val hasDocument: Boolean get() = document != null
 
     /** Asks HA's page to say (once) when nothing of the user's is open in it: no editor, dialog or text being typed. */
@@ -155,9 +156,14 @@ internal class HandoffTrip(
         return port.topLevel && port !in left && urls.any { samePage(it, from) }
     }
 
+    /** [says] can connect a port on its first message. A late message mustn't reconnect the outgoing helper. */
     private fun leaveDocument() {
         document?.let { left += it }
         document = null
+    }
+
+    private fun leaveTrip() {
+        leaveDocument()
         urls.clear()
         began = false
     }

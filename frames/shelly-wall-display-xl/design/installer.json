@@ -31,13 +31,13 @@
     "photoAlt": "Close-up of the top-right bezel rocker on the Shelly Wall Display XL, with the white LED lit at the top press point (Button 1).",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "The panel restarted into Kiln's temporary installer.",
+        "title": "One quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:350a)"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "title": "One last click and we're in",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "Blake (2207:0006)"
       },
       "connect": {
@@ -51,25 +51,31 @@
       "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
     },
     "recoveryNote": {
-      "title": "Use a USB-C to USB-A cable and a strong USB port",
-      "body": "Avoid USB-C to USB-C cables: they can brown out the panel during flashing. Many computer USB ports are also too weak once Android turns the screen on, so if the panel keeps restarting at that point, connect it through a powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected."
+      "title": "Use a USB-C to USB-A data cable",
+      "body": "Avoid USB-C to USB-C cables. If the panel restarts once the screen turns on, use a powered 5 V / 3 A USB hub or its powered wall base with USB-C connected.",
+      "scope": "cable"
+    },
+    "recoveryHelp": {
+      "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",
+      "body": "The button worked, but the panel didn't see a USB data connection from this computer. Unplug it, detach it from the wall base, and try another USB-C to USB-A data cable or computer port."
     },
     "recoverySteps": [
       "**Power the panel off** — detach it from the wall base and unplug USB-C.",
       "**Hold the top end of the upper bezel button**, right by the top LED on the right of the screen.",
-      "**Plug the USB-C to USB-A cable in** from this computer while you hold it.",
+      "**Plug the USB-C to USB-A data cable in** from this computer while you hold it.",
       "**Let go after about 2 seconds.** The screen stays dark, which is normal."
     ],
     "felPick": "Rockchip Loader (2207:350a)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open), add a udev rule once for 2207:350a, then unplug and reconnect it."
+      "win": "If Rockchip Loader (2207:350a) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 350A, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
+      "linux": "If Rockchip Loader (2207:350a) doesn't show up or won't open, add a one-time udev rule for 2207:350a, then unplug your panel and plug it back in."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#troubleshooting",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#shelly-wall-display-xl",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md"
     },
     "undo": {
@@ -84,10 +90,10 @@
         "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Shelly's launcher is back on",
-        "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
+        "stillOn": "Glassworks is still active"
       }
     },
     "silent": {
@@ -99,21 +105,22 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
   "picker": {
+    "label": "XL",
     "needs": [
-      "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel), ideally through a powered 5 V / 3 A USB hub",
+      "A USB-C to USB-A data cable (USB-C to USB-C cables can cut power to the panel), ideally through a powered 5 V / 3 A USB hub",
       "Nothing to open: the top bezel button starts the installer"
     ],
-    "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",
+    "wayBack": "Kiln saves a backup of your panel before writing anything, and Undo restores its original software.",
     "why": "The picker's What you'll need bar, as research/hardware.md found the way in (the top bezel button, no disassembly). Its time line comes from words.time.total"
   }
 }

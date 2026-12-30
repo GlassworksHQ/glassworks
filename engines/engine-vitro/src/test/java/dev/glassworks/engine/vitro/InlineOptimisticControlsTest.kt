@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -207,6 +208,38 @@ class InlineOptimisticControlsTest {
         assertEquals("off", store["light.desk"]!!.state)
     }
 
+    @Test fun tileBrightnessFollowsMissingZeroAndRetainedLevels() {
+        fun report(state: String, brightness: Int?) {
+            val attributes = JSONObject("""{"supported_color_modes":["brightness"]}""").put("brightness", brightness)
+            val lamp = JSONObject().put("s", state).put("a", attributes)
+            store.applyCompressedEvent(JSONObject().put("a", JSONObject().put("light.desk", lamp)))
+            idle()
+        }
+        report("on", 204)
+        val tile = tile("light.desk", """{"type":"light-brightness"}""")
+        activity.setContentView(tile)
+        val slider = slider(tile)
+        assertEquals(79f / 99, slider.value, 0.0001f)
+        report("on", null)
+        assertEquals(0f, slider.value, 0f)
+        assertFalse(slider.showHandle)
+        report("on", 0)
+        assertEquals(0f, slider.value, 0f)
+        assertTrue(slider.showHandle)
+        report("off", 128)
+        assertEquals(49f / 99, slider.value, 0.0001f)
+        assertFalse(slider.showHandle)
+        assertTrue(calls.isEmpty())
+        report("on", 204)
+        report("off", null)
+        ctx().toggleEntity("light.desk")
+        idle()
+        assertEquals(79f / 99, slider.value, 0.0001f)
+        report("on", null)
+        assertEquals(0f, slider.value, 0f)
+        assertFalse(slider.showHandle)
+    }
+
     @Test fun tileCoverPosition() {
         put("cover.blind", "open", "supported_features" to 15, "current_position" to 100)
         val s = slider(tile("cover.blind", """{"type": "cover-position"}"""))
@@ -372,8 +405,16 @@ class InlineOptimisticControlsTest {
         put("light.desk", "on", "supported_color_modes" to listOf("color_temp"), "min_color_temp_kelvin" to 2000,
             "max_color_temp_kelvin" to 6500, "color_temp_kelvin" to 6500)
         val s = slider(MushroomLightCardView(ctx(), card("""{"type": "custom:mushroom-light-card", "entity": "light.desk", "show_color_temp_control": true}""")))
-        contract("Mushroom color temperature", "light.turn_on", 50, 25, 80, { drop(s, it.toDouble()) }, { shown(s) },
-            { ha("light.desk", "on", "color_temp_kelvin" to 2000 + 45 * it) }, percent)
+        fun kelvin(): Int {
+            val info = AccessibilityNodeInfo.obtain()
+            s.onInitializeAccessibilityNodeInfo(info)
+            val fromIndex = 2000 + info.rangeInfo.current.toInt()
+            val spoken = info.stateDescription.toString().filter(Char::isDigit).toInt()
+            assertEquals("TalkBack Kelvin matches slider step", fromIndex, spoken)
+            return spoken
+        }
+        contract("Mushroom color temperature", "light.turn_on", 4250, 3125, 5375, { drop(s, (it - 2000) / 45.0) }, ::kelvin,
+            { ha("light.desk", "on", "color_temp_kelvin" to it) }, { x, y -> abs(x - y) <= 2 })
     }
 
     @Test fun mushroomLightColor() {

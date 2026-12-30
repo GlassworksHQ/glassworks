@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.s1
 
 import android.app.Activity
@@ -7,21 +11,27 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
+import dev.glassworks.VoiceOverlay
+import dev.glassworks.frame.Capability
+import dev.glassworks.frame.Frame
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.settings.KioskSettingsOverlay
+import dev.glassworks.timers.TimerDoneView
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.voice.VoiceEvent
-import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -29,26 +39,27 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
+import java.time.Duration
 
 /**
- * A voice run keeps the screen on past the idle timeout, in both Assist looks, from the wake word or push-to-talk,
- * through a follow-up question; the timeout counts again from the end of the run. Driven through the S1 app's own
- * voice path ([S1Panes.onVoiceEvent]) and its own overlays ([S1Panes.overlays]), on the app's screen policy. No
- * MainActivity: its setup tick makes minutes of test time slow, and the overlays are what shows a run.
+ * A voice run keeps the screen on past the idle timeout, from the wake word or push-to-talk, through a follow-up
+ * question; the timeout counts again from the end of the run. Driven through the S1 app's own voice path
+ * ([S1Panes.onVoiceEvent]) and its own overlays ([S1Panes.overlays]), on the app's screen policy.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = KioskApp::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class VoiceRunScreenTest {
+    @get:Rule val light = LightInPlace()
+
     private val app = RuntimeEnvironment.getApplication()
     private val runtime get() = app.glassworksRuntime
     private var overlays: List<PaneOverlay> = emptyList()
     private lateinit var menu: KioskSettingsOverlay
 
-    @Before fun setUp() {
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    @org.junit.Before fun setUp() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
 
     @After fun tearDown() {
@@ -57,12 +68,11 @@ class VoiceRunScreenTest {
         runtime.voiceCancel = null
         overlays.forEach { it.destroy() }
         runtime.screen.stop()
-        ShadowChoreographer.setPaused(false)
     }
 
     /**
      * [ms] of test time, a second at a time as the screen policy ticks: one long idleFor moves the clock to its end
-     * before it runs what was due, so a look that closes 1 s after the run would seem to close at the end of the jump.
+     * before it runs what was due, so a run that closes 1 s after ending would seem to close at the end of the jump.
      */
     private fun advance(ms: Long) {
         var left = ms
@@ -73,12 +83,11 @@ class VoiceRunScreenTest {
         }
     }
 
-    /** The S1 app's overlays in an activity, and its screen policy started with [look] and the overlay [overlay]. */
-    private fun panel(look: String, overlay: Boolean = true): S1Panes {
+    /** The S1 app's overlays in an activity, and its screen policy started with the overlay [overlay]. */
+    private fun panel(overlay: Boolean = true, runtime: GlassworksRuntime = this.runtime): S1Panes {
         KioskPrefs(app).apply {
             screenMode = "presence"
             idleOffSec = IDLE_S
-            assistLook = look
         }
         PanePrefs(app).voice.overlay = overlay
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -92,13 +101,33 @@ class VoiceRunScreenTest {
             override fun post(block: () -> Unit) { main.post(block) }
         })
         val root = FrameLayout(activity)
-        overlays.forEach { root.addView(it.view, it.layoutParams) }
+        overlays.forEach { o -> o.view?.let { root.addView(it, o.layoutParams) } }
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         activity.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         runtime.screen.start(app)
         ShadowLog.clear()
         advance(50)
         return parts
+    }
+
+    @Test fun aFrameWithoutAMicrophoneHoldsZeroLampBytesEvenWithVoiceOnByDefault() {
+        val s1 = AqaraS1Plus()
+        val frame = object : Frame by s1 {
+            override val provides = s1.provides - Capability.MICROPHONE
+        }
+        val noMic = KioskApp.runtime(frame, build = runtime.build)
+        assertTrue(noMic.paneDefinitions(app).single { it.id == "assist" }.switch == null)
+        try {
+            panel(runtime = noMic)
+            advance(5_000)
+            val views = overlays.mapNotNull { it.view }
+            val timer = views.filterIsInstance<TimerOverlay>().single()
+            val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
+            assertEquals(0, views.filterIsInstance<VoiceOverlay>().single().lampBytes)
+            assertEquals(0, done.lampBytes)
+        } finally {
+            noMic.screen.stop()
+        }
     }
 
     /** The idle sleeps the screen policy logged so far. */
@@ -114,7 +143,6 @@ class VoiceRunScreenTest {
     private fun tapCenter() {
         val activity = menu.context as Activity
         val decor = activity.window.decorView
-        // Let the menu's fade finish on the paused choreographer before sending the touch.
         repeat(20) { advance(16) }
         assertFalse("the menu still intercepts taps", menu.isShown)
         assertTrue("the window is laid out", decor.width > 0 && decor.height > 0)
@@ -127,7 +155,7 @@ class VoiceRunScreenTest {
     }
 
     @Test fun aRingingTimerClosesSettingsOnceAndTakesTheTap() {
-        panel(KioskPrefs.ASSIST_ORB)
+        panel()
         val timer = overlays.map { it.view }.filterIsInstance<TimerOverlay>().single()
         openSettings()
         TimerBoard.update(listOf(TimerBoard.Entry("tea", "Tea", 60, 5, true)))
@@ -153,12 +181,37 @@ class VoiceRunScreenTest {
         assertTrue("the same done screen updated", menu.isShowing)
     }
 
-    @Test fun theOrbClosesSettingsOnceAndTakesTheTap() = voiceReveal(KioskPrefs.ASSIST_ORB)
+    /** #5333: the wake word closes the done screen from the microphone's thread, and the idle time starts over from there, as after a tap. */
+    @Test fun theWakeWordClosesAFinishedTimerAndTheIdleTimeStartsOver() {
+        panel()
+        val timer = overlays.map { it.view }.filterIsInstance<TimerOverlay>().single()
+        val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
+        runtime.screen.onStateChanged = { timer.refresh() }
+        val identity = dev.glassworks.esphome.DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0)
+        val ctx = dev.glassworks.pane.PaneContext(app, PanePrefs(app)::paneFile, identity, runtime.build, {}, {}, {}, { _, _ -> })
+        val pane = dev.glassworks.timers.TimersPane(ctx, runtime.screen, { _, _ -> java.util.concurrent.CompletableFuture<Unit>() }, { 0 }, {})
+        try {
+            pane.start()
+            pane.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Tea"))
+            advance(20_000)
+            assertTrue(done.showing)
+            var taken = false
+            Thread { taken = pane.dismissByWakeWord() }.apply { start(); join(5_000) }
+            assertTrue(taken)
+            advance(500)
+            assertFalse(done.showing)
+            advance(IDLE_S * 1000L - 3_000)
+            assertEquals("on for a whole idle timeout after the wake word", 0, idleSleeps())
+            advance(5_000)
+            assertEquals("then off", 1, idleSleeps())
+        } finally {
+            pane.stop()
+            runtime.screen.onStateChanged = null
+        }
+    }
 
-    @Test fun theEdgeGlowClosesSettingsOnceAndTakesTheTap() = voiceReveal(KioskPrefs.ASSIST_GLOW)
-
-    private fun voiceReveal(look: String) {
-        val parts = panel(look)
+    @Test fun assistClosesSettingsOnceAndTakesTheTap() {
+        val parts = panel()
         var cancelled = false
         runtime.voiceCancel = { cancelled = true }
         openSettings()
@@ -176,19 +229,9 @@ class VoiceRunScreenTest {
     }
 
     @Test fun aRunWithNoVisibleLayerLeavesSettingsOpen() {
-        val parts = panel(KioskPrefs.ASSIST_ORB, overlay = false)
+        val parts = panel(overlay = false)
         openSettings()
         parts.onVoiceEvent(runtime, VoiceEvent.Listening)
-        advance(300)
-        assertTrue(menu.isShowing)
-    }
-
-    @Test fun changingTheAssistLookDoesNotRevealTheSameRunAgain() {
-        val parts = panel(KioskPrefs.ASSIST_ORB)
-        parts.onVoiceEvent(runtime, VoiceEvent.Listening)
-        openSettings()
-        KioskPrefs(app).assistLook = KioskPrefs.ASSIST_GLOW
-        parts.onVoiceEvent(runtime, VoiceEvent.Thinking)
         advance(300)
         assertTrue(menu.isShowing)
     }
@@ -207,30 +250,25 @@ class VoiceRunScreenTest {
         onVoiceEvent(runtime, VoiceEvent.Idle)
         advance(IDLE_S * 1000L - 1_000)
         assertEquals("on for a whole idle timeout after the run", 0, idleSleeps())
-        advance(LOOK_GONE_MS + 2_000) // the look's closing moment and exit, then the rest of the timeout
+        advance(LOOK_GONE_MS + 2_000)
         assertEquals("then off", 1, idleSleeps())
     }
 
-    @Test fun aWakeWordRunWithTheEdgeGlowHoldsTheScreen() =
-        panel(KioskPrefs.ASSIST_GLOW).runHoldsTheScreen(VoiceEvent.WakeDetected, VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking)
-
-    @Test fun aWakeWordRunWithTheOrbHoldsTheScreen() =
-        panel(KioskPrefs.ASSIST_ORB).runHoldsTheScreen(VoiceEvent.WakeDetected, VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking)
+    @Test fun aWakeWordRunHoldsTheScreen() =
+        panel().runHoldsTheScreen(VoiceEvent.WakeDetected, VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking)
 
     /** Push-to-talk starts at listening; the answer asks back, and the follow-up listens with no Idle in between. */
-    @Test fun aPushToTalkRunWithAFollowUpQuestionHoldsTheScreen() = panel(KioskPrefs.ASSIST_GLOW).runHoldsTheScreen(
+    @Test fun aPushToTalkRunWithAFollowUpQuestionHoldsTheScreen() = panel().runHoldsTheScreen(
         VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking,
         VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking,
     )
 
     /** With the voice overlay off nothing shows the run, and it still holds the screen. */
     @Test fun aRunHoldsTheScreenWithTheOverlayOff() =
-        panel(KioskPrefs.ASSIST_ORB, overlay = false).runHoldsTheScreen(VoiceEvent.WakeDetected, VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking)
+        panel(overlay = false).runHoldsTheScreen(VoiceEvent.WakeDetected, VoiceEvent.Listening, VoiceEvent.Thinking, VoiceEvent.Speaking)
 
     private companion object {
-        /** The shortest idle timeout the panel's settings offer. */
         const val IDLE_S = 30
-        /** Longer than either look's closing hold and exit (an error's 2.8 s is the longest). */
         const val LOOK_GONE_MS = 4_000L
     }
 }

@@ -51,7 +51,7 @@ class SolidCardColorTest {
         fun hex(c: Int) = Integer.toHexString(c)
         assertEquals("$what: a card's surface", java.lang.Long.toHexString(surface), hex(t.cardBackgroundColor))
         assertEquals("$what: a menu", java.lang.Long.toHexString(solid), hex(t.plainCardColor))
-        assertEquals("$what: a dialog", java.lang.Long.toHexString(solid), hex(dialogSurface(t)))
+        assertEquals("$what: a dialog", java.lang.Long.toHexString(solid), hex(dialogSurface(t, wide = true)))
         assertEquals("$what: a Bubble button's icon", java.lang.Long.toHexString(solid), hex(BubbleColors(testContext(activity, theme = t)).iconBackground()))
     }
 
@@ -120,9 +120,11 @@ class SolidCardColorTest {
         "ui/CardSurface.kt" to "ha-card.ts",
         "ui/CardSurfaceStyling.kt" to "ha-card.ts",
         "ui/CardShape.kt" to "ha-card.ts, set by a card_mod",
+        "ui/CardGlass.kt" to "ha-card.ts, over its `backdrop-filter`",
         "ui/ViewBadge.kt" to "ha-badge.ts",
         "ui/IdleBlock.kt" to "takes the cards' surface off over the photos",
         "theme/ThemeResolver.kt" to "reads it",
+        "theme/ThemeCardSheet.kt" to "ha-card.ts, the theme's card_mod sheet with the card's own variables",
         "cards/ButtonCardPicture.kt" to "ha-card.ts, under a button-card's picture",
         "cards/CalendarCard.kt" to "hui-error-card.ts is an ha-card",
         "cards/CalendarHeader.kt" to "ha-full-calendar.ts `#calendar`, fullcalendar-theme.ts `--fc-classic-background`",
@@ -133,8 +135,10 @@ class SolidCardColorTest {
         "cards/PlantStatusCard.kt" to "hui-error-card.ts is an ha-card",
         "cards/MiniMediaPlayerCard.kt" to "mini-media-player's style.ts, the card",
         "cards/MmpTheme.kt" to "mini-media-player's style.ts, the card",
-        "cards/MushroomChipsCard.kt" to "Mushroom's theme.ts `--chip-background`",
+        "cards/MushroomChipStyle.kt" to "Mushroom's theme.ts `--chip-background`",
+        "cards/UnavailableView.kt" to "ha-more-info-unavailable.ts renders the details in hac-card.ts (2027.1)",
         "cards/WebIslandCardView.kt" to "ha-card.ts, a stack's behind an island",
+        "cards/WebIslandPage.kt" to "ha-card.ts, the island's own surface until first paint",
         "panels/ChartZoomBar.kt" to "ha-panel-history.ts: the bar is an ha-card",
     )
 

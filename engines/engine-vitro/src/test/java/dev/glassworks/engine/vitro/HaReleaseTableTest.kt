@@ -88,22 +88,77 @@ class HaReleaseTableTest {
     @Test
     fun eachChangeKeepsItsRelease() {
         val table = HaChange.values().associate { it.name to "${it.year}.${it.month}" }
-        val older = mapOf(
+        val exceptions = mapOf(
             "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
+            "LIGHT_COLOR_TEMP_INACTIVE_DIM" to "2026.11",
+            "OUTLINED_ICON_BUTTON_COLOR" to "2026.11",
+            "COMBO_BOX_HEADLINE_COLOR" to "2026.11",
+            "MORE_INFO_DIAL_SYNC" to "2026.11",
+            "ASSIST_CHIP_LABEL_COLOR" to "2026.11",
+            "HIDE_FIRST_SECTION_DIVIDER" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
+            "SIDEBAR_COMPACT_AVATAR" to "2026.11",
+            "ELEMENT_PICTURE_RADII" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
             "TIMELINE_TAP_LINE" to "2026.11",
             "CHART_DRAG_BOX" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
+            "CALENDAR_MONTH_ORDER" to "2026.11",
+            "CALENDAR_HEADER_DATES" to "2026.11",
+            "HOME_AREA_NAMES" to "2026.11",
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
+            "MORE_INFO_CAMERA_SNAPSHOT" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
+            "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
+            "SANKEY_ZOOM_LABELS" to "2026.11",
+            "TARGET_TEMPERATURE_SLIDER" to "2026.11",
+            "LIGHT_COLOR_FEATURE" to "2026.11",
+            "TILE_ICON_GESTURE_ACTIONS" to "2026.11",
+            "TILE_CONTENT" to "2027.1",
+            "MASONRY_SIZE_ESTIMATES" to "2027.1",
+            "EMPTY_STATE_PLACEHOLDER" to "2027.1",
+            "ALERT_GRID_AND_WARNING" to "2027.1",
+            "ALERT_MESSAGE_DIRECTION" to "2027.1",
+            "ROOM_LIGHT_TARGETS" to "2027.1",
+            "HOME_SUMMARY_FILTERS" to "2027.1",
+            "TILE_TIMER_PROGRESS" to "2027.1",
+            "TILE_TIME_SET" to "2027.1",
+            "SIDEBAR_NESTED_PATHS" to "2027.1",
+            "CONDITION_NONE_AND_BLANKS" to "2027.1",
+            "CORE_TOGGLE" to "2027.1",
+            "LIGHT_RGB_WHEEL" to "2027.1",
+            "WEATHER_FORECAST_HEADER" to "2027.1",
+            "AREA_IMAGE_ACTION" to "2027.1",
+            "PICTURE_IMAGE_FALLBACK" to "2027.1",
+            "CLIMATE_RANGE_PUSH" to "2027.1",
+            "ENERGY_RESOURCES" to "2027.1",
+            "COVER_OPEN_NO_STOP" to "2027.1",
+            "CHART_BAR_ZOOM" to "2027.1",
+            "CALENDAR_WHITE_TEXT" to "2027.1",
+            "LOGBOOK_LOGGED_NAME" to "2027.1",
+            "HISTORY_EXACT_HOURS" to "2027.1",
+            "CHART_NOISE_FLAT" to "2027.1",
+            "DURATION_SPLIT" to "2027.1",
+            "ENTITY_LOADING" to "2027.1",
+            "CALENDAR_LANGUAGES" to "2027.1",
+            "COVER_TILT_ZERO" to "2027.1",
+            "COVER_SWIPE_PREVIEW" to "2027.1",
+            "CARD_PLACEHOLDERS" to "2027.1",
+            "CARD_READ_SPACE" to "2027.1",
+            "SUMMARY_PANEL_EDITORS" to "2027.1",
+            "MORE_INFO_DIRECTIONS" to "2027.1",
+            "MORE_INFO_CAMERA_EDGES" to "2027.1",
+            "MORE_INFO_WEATHER_UNIT" to "2027.1",
+            "MORE_INFO_UPDATE_ICON" to "2027.1",
+            "MORE_INFO_UNAVAILABLE" to "2027.1",
+            "TODO_ADD_FINDS_LIST" to "2027.1",
         )
-        val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
+        val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)
         // No count of the rows: two branches that each add one merge without a conflict, and the sum is wrong.
-        assertEquals("listed here, but no longer in the table", emptySet<String>(), older.keys - table.keys)
+        assertEquals("listed here, but no longer in the table", emptySet<String>(), exceptions.keys - table.keys)
     }
 
     @Test
@@ -119,6 +174,11 @@ class HaReleaseTableTest {
         assertFalse(HaRelease.has(HaChange.COVER_BUTTONS, cfg("2026.11.3")))
         // Unknown: the newest.
         assertTrue(HaRelease.has(HaChange.COVER_BUTTONS, JSONObject()))
+        assertTrue(HaRelease.has(HaChange.ENTITY_LOADING, JSONObject()))
+        assertTrue(HaRelease.has(HaChange.ENTITY_LOADING, "2027.1.0b1"))
+        for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+            assertFalse(HaRelease.has(HaChange.ENTITY_LOADING, version))
+        }
         assertTrue(HaRelease.has(HaChange.COVER_MORE_INFO, null as String?))
         assertFalse(HaRelease.has(HaChange.COVER_MORE_INFO, "2026.11.0"))
     }
@@ -135,11 +195,10 @@ class HaReleaseTableTest {
         /** Where HA's version is read, and why. Each hands it to [HaRelease.has] or keeps it for that. */
         val VERSION_READERS = mapOf(
             TABLE to "the table",
-            "dev/glassworks/engine/vitro/data/HaBootstrapMetadata.kt" to "auth_ok's ha_version, kept for the theme catalog",
+            "dev/glassworks/engine/vitro/data/HaBootstrapMetadata.kt" to "auth_ok's ha_version, used for the theme catalog and Home and Lights targets",
             "dev/glassworks/engine/vitro/data/HaDashboardClient.kt" to "the facade's haVersion and onConnected, handed through from HaBootstrapMetadata",
             "dev/glassworks/engine/vitro/theme/ThemeResolver.kt" to "the catalog's version: COVER_ACTIVE_COLOR, THEME_PRIMARY_PALETTE",
             "dev/glassworks/engine/vitro/ui/VitroViewRouting.kt" to "the view cache's theme key (no gate: a new release resolves the theme again)",
-            "dev/glassworks/engine/vitro/cards/MoreInfoUpdate.kt" to "RELEASE_NOTES_LANGUAGE, sent only to an HA known to have it",
             "dev/glassworks/engine/vitro/data/WarmDashboardCache.kt" to "the theme catalog's version, kept on disk with the themes for the warm start (no gate)",
         )
     }

@@ -19,6 +19,7 @@ import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.ShardDiagnostics
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.ShardStatus
 import java.util.concurrent.ExecutorService
@@ -77,6 +78,7 @@ class IntercomShard(
     @Volatile private var status: Status = Status.NotSetUp
     private var entities: List<ApiEntity> = emptyList()
     private lateinit var ring: EventEntity
+    private lateinit var callAction: EventEntity
 
     private sealed class Status {
         object NotSetUp : Status()
@@ -137,7 +139,10 @@ class IntercomShard(
         this.camera = camera
         calls = Calls(
             s, shard.microphone, shard.speaker, screen, makeRinger(shard.appContext), thread,
-            changed = shard::publishStates,
+            changed = {
+                shard.publishStates()
+                publishDiagnostics()
+            },
             rang = { shard.sendEvent(ring, RING) },
             log = { Log.i(TAG, it) },
             registration = { ok, why ->
@@ -148,6 +153,9 @@ class IntercomShard(
             audio = { open -> if (open) callStream.raise() else callStream.restore() },
             gate = panels,
             camera = camera,
+            actionConfig = ::actionConfig,
+            actionPressed = { shard.sendEvent(callAction, PRESS) },
+            onDiagnostics = { publishDiagnostics(it) },
         )
         network = makeNetwork(shard.appContext)
         network.start({ ips ->
@@ -362,13 +370,23 @@ class IntercomShard(
         else Log.i(TAG, "stopped in ${(System.nanoTime() - started) / 1_000_000} ms")
     }
 
-    override fun entities(): List<ApiEntity> = entities
+    override fun entities(): List<ApiEntity> =
+        if (entities.isNotEmpty() && actionCaller().isNotEmpty()) entities + callAction else entities
+
+    private fun actionCaller() = shard.prefs.getString(ACTION_CALLER, "").orEmpty().trim()
+
+    private fun actionConfig(peer: String): CallAction.Config? {
+        if (!SipConfig.matchesCaller(peer, actionCaller())) return null
+        val label = shard.prefs.getString(ACTION_LABEL, "").orEmpty().trim().ifEmpty { shard.words("intercom.action.default") }
+        return CallAction.Config(label, shard.prefs.getString(ACTION_WHEN, CallAction.BOTH).orEmpty())
+    }
 
     override fun onEvent(event: ShardEvent) {
         when (event) {
             is ShardEvent.LanguageChanged -> showSettings()
             is ShardEvent.SettingChanged -> when (event.key) {
                 SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
+                ACTION_CALLER -> shard.entitiesChanged()
                 Panels.ADD -> post(::addPanel)
                 CAMERA -> {
                     if (!shard.prefs.getBoolean(CAMERA, false)) calls?.cameraOff()
@@ -419,6 +437,8 @@ class IntercomShard(
         }
         val last = TextSensorEntity(shard.objectId("last_caller"), w("intercom.entity.last_caller"), "mdi:account-voice") { calls?.lastCaller }
         ring = EventEntity(shard.objectId("ring"), w("intercom.entity.ring"), "mdi:doorbell", deviceClass = "doorbell", eventTypes = listOf(RING))
+        callAction = EventEntity(shard.objectId("call_action"), w("intercom.entity.action"), "mdi:gesture-tap-button",
+            deviceClass = "button", eventTypes = listOf(PRESS))
         // Another panel's name first, then a SIP user or URI on the account's server.
         val call = ApiAction(shard.objectId("call"), listOf(ActionArg("target", ActionArgType.STRING)), ActionResponse.STATUS) { c ->
             val c2 = calls ?: throw IllegalStateException(problem(Calls.Problem(NOT_RUNNING)))
@@ -464,6 +484,7 @@ class IntercomShard(
         }
         // The same line, on the Shards page (#2492).
         shard.status.show(line, state)
+        publishDiagnostics()
         val pairingNow = pairingLine
         shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOfNotNull(
             cameraSetting(),
@@ -473,7 +494,69 @@ class IntercomShard(
             Setting.SignIn(ACCOUNT, w("intercom.account.title")),
             Setting.Text(DISPLAY_NAME, w("intercom.display_name.title"), w("intercom.display_name.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),
             Setting.Note(w("intercom.beta")),
+            Setting.Note(w("intercom.action.heading")),
+            Setting.Text(ACTION_CALLER, w("intercom.action.caller"), w("intercom.action.caller_detail"), "", SettingEntity.NONE),
+            Setting.Text(ACTION_LABEL, w("intercom.action.label"), w("intercom.action.label_detail"), w("intercom.action.default"), SettingEntity.NONE),
+            Setting.Choice(ACTION_WHEN, w("intercom.action.when"), "", listOf(
+                Setting.Option(CallAction.BOTH, w("intercom.action.both")),
+                Setting.Option(CallAction.RINGING, w("intercom.action.ringing")),
+                Setting.Option(CallAction.IN_CALL, w("intercom.action.in_call")),
+            ), CallAction.BOTH, SettingEntity.NONE),
         ))
+    }
+
+    /**
+     * Publishes redacted, machine-readable SIP and video call diagnostics through [ShardContext.diagnostics] (#4812).
+     * Exposes no credentials, caller names/URIs, SDP, audio, video frames, or door controls.
+     */
+    private fun publishDiagnostics(video: Calls.VideoDiagnostics = calls?.diagnostics ?: Calls.VideoDiagnostics()) {
+        if (!::shard.isInitialized || shard.apiVersion < 2) return
+        val regStatus = status
+        val regCode = when (regStatus) {
+            Status.NotSetUp -> "not_configured"
+            Status.Registering -> "registering"
+            Status.Registered -> "registered"
+            is Status.Failed -> "failed"
+            Status.Unavailable -> "unavailable"
+        }
+        val callState = calls?.state?.word ?: Calls.State.Idle.word
+        val diagState = when {
+            regStatus is Status.Failed || regStatus is Status.Unavailable || (regStatus is Status.NotSetUp && panels == null) || video.isProblem -> ShardStatus.State.PROBLEM
+            regStatus is Status.Registering || callState == "ringing" || callState == "calling" -> ShardStatus.State.WORKING
+            else -> ShardStatus.State.OK
+        }
+        val summary = when {
+            video.scope != "none" && video.audioEstablished -> "video_${video.diagnosis}"
+            regStatus is Status.NotSetUp && panels != null -> "panels_only"
+            else -> regCode
+        }
+        val fields = linkedMapOf(
+            "sip_registration" to regCode,
+            "panels_ready" to (panels != null).toString(),
+            "call_state" to callState,
+            "call_scope" to video.scope,
+            "call_direction" to video.direction,
+            "audio_established" to video.audioEstablished.toString(),
+            "video_offered" to video.videoOffered.toString(),
+            "video_direction" to video.videoDirection,
+            "video_packets_received" to video.packetsReceived.toString(),
+            "video_packets_dropped" to video.packetsDropped.toString(),
+            "video_surface_attached" to video.surfaceAttached.toString(),
+            "video_decoder_configured" to video.decoderConfigured.toString(),
+            "video_first_frame_displayed" to video.firstFrameDisplayed.toString(),
+            "video_width" to video.width.toString(),
+            "video_height" to video.height.toString(),
+            "video_diagnosis" to video.diagnosis,
+        )
+        if (regStatus is Status.Failed && regStatus.why.isNotBlank()) {
+            val cleaned = regStatus.why.replace(SIP_URI, "<sip-uri>").take(60)
+            fields["sip_registration_detail"] = cleaned
+        }
+        try {
+            shard.diagnostics.publish(ShardDiagnostics.Snapshot(DIAGNOSTICS_SCHEMA, diagState, summary, fields))
+        } catch (_: LinkageError) {
+            // Earlier apiVersion=2 dev host without ShardContext.diagnostics: keep Intercom running without failing start.
+        }
     }
 
     /**
@@ -493,6 +576,10 @@ class IntercomShard(
         const val SERVER = "server"
         const val ACCOUNT = "account"
         const val DISPLAY_NAME = "display_name"
+        const val ACTION_CALLER = "action_caller"
+        const val ACTION_LABEL = "action_label"
+        const val ACTION_WHEN = "action_when"
+        const val PRESS = "press"
         const val RING = "ring"
         const val NOT_RUNNING = "not_running"
         const val NOT_A_TARGET = "not_a_target"
@@ -504,5 +591,7 @@ class IntercomShard(
         const val HA_MIN_MS = 10_000L
         const val EXPIRE_EVERY_S = 5L
         const val BIND_MAX_S = 60L
+        const val DIAGNOSTICS_SCHEMA = 1
+        val SIP_URI = Regex("(?i)\\bsips?:[^\\s;>]+")
     }
 }

@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.testing.RepoFiles
@@ -26,6 +25,11 @@ object Mockup {
     const val H = 720
 
     val dir: String? get() = System.getProperty("s1.mockupDir")
+
+    /** Keeps a page a test got, as `rest/<name>.html` in [dir], to draw in a browser. */
+    fun page(name: String, html: String) {
+        dir?.let { java.io.File(it, "rest").apply { mkdirs() }.resolve("$name.html").writeText(html) }
+    }
 
     /** `-Ps1MockupLang=<tag>`: the panel's language for the mock-ups (#2130), else the test's own. */
     val lang: String? get() = System.getProperty("s1.mockupLang")?.takeIf { it.isNotBlank() }
@@ -93,8 +97,6 @@ object Mockup {
         val problems = mutableListOf<String>()
         for (v in views(root).filter { it.isShown }) {
             val parent = v.parent as? ViewGroup ?: continue
-            // The timer orb deliberately masks its oversized blur inside a circular outline (OrbArt.CORE_DP).
-            if (v is ImageView && parent.clipToOutline && !v.isClickable && v.contentDescription == null) continue
             // A scrollable step strip may be wider than its viewport. Its individual steps still have to fit.
             if (v !== root && parent !is HorizontalScrollView && (v.left < 0 || v.right > parent.width)) {
                 problems += "${v.javaClass.simpleName} at ${v.left}..${v.right} in ${parent.javaClass.simpleName} of width ${parent.width}"

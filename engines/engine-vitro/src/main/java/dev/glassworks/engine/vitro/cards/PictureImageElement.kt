@@ -18,11 +18,20 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.displayLongerPx
+import dev.glassworks.engine.vitro.ui.findVitroView
+import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
 import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -45,11 +54,14 @@ internal class PictureImageElement(
     private val raw: JSONObject,
     observe: (String, (EntityState?) -> Unit) -> Unit,
     bindActions: (View) -> Unit,
-) : FrameLayout(ctx.context) {
+) : FrameLayout(ctx.context), ContentBoxInsets, DashboardCamera {
     private val entity: String? = raw.text("entity")
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
     private val stream: Boolean = !ctx.scope.lookOnly && cameraImage != null && raw.text("camera_view") == "live"
+    internal val hasLiveCamera: Boolean get() = stream
+    internal val cameraForTests: String? get() = cameraImage
+    internal val feedForTests: LiveCameraFeed? get() = feed
     private val staticImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("image"))
     private val darkModeImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("dark_mode_image"))
     private val stateImage: JSONObject? = raw.optJSONObject("state_image")
@@ -57,6 +69,15 @@ internal class PictureImageElement(
     private val darkModeFilterCss: String? = raw.text("dark_mode_filter")
     private val stateFilter: JSONObject? = raw.optJSONObject("state_filter")
     private val aspectRatio: Float? = PictureAspect.parseOrNull(raw.opt("aspect_ratio"))
+    private val elementPadding: ElementPadding = ElementPadding.parse(raw.optJSONObject("style"))
+    private var containingWidth: Int = 0
+
+    internal fun setContainingWidth(w: Int) {
+        containingWidth = w
+    }
+
+    override fun horizontalInsetPx(parentW: Int, dp: Float): Int = elementPadding.horizontalPx(parentW, dp)
+    override fun verticalInsetPx(parentW: Int, dp: Float): Int = elementPadding.verticalPx(parentW, dp)
 
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
@@ -64,9 +85,10 @@ internal class PictureImageElement(
         (raw.actionOf("tap_action")?.text("action") ?: "more-info") != "none"
     }
 
-    private val imageView = ImageView(ctx.context).apply {
+    private val imageView: ImageView = PhotoView(ctx.context).apply {
         scaleType = if (aspectRatio != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY
     }
+    private val sized = SizedPicture(ctx, imageView) { pictureBox() }
     private val streamHost: FrameLayout? = if (stream) FrameLayout(ctx.context) else null
     private val placeholder: FrameLayout? = cameraImage?.let { cameraPlaceholder(ctx) }
     private var latestCameraPicture: String? = null
@@ -80,6 +102,7 @@ internal class PictureImageElement(
             onVideoSize = { w, h -> takeNaturalSize(w, h) },
             cardType = "picture-elements",
             still = imageView,
+            initialAspect = aspectRatio,
         ) { bmp -> showBitmap(bmp) }
     }
 
@@ -87,15 +110,23 @@ internal class PictureImageElement(
     private var imageEntityStateObj: EntityState? = null
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
+    private var askedUrl: String? = null
     private var imageRequest = 0
-    private val filtered = CssFilteredImage(imageView)
+    private val filtered = CssFilteredImage(imageView).apply {
+        val rendering = raw.optJSONObject("style")?.text("image-rendering")?.trim()?.lowercase(java.util.Locale.ROOT)
+        nearestNeighbor = rendering == "pixelated" || rendering == "crisp-edges"
+    }
+    private val broken = BrokenPicture(ctx, this) { imageView }
     private var appliedFilterCss: String? = null
     private var natWidth = 0
     private var natHeight = 0
+
+    /** How tall the last picture was drawn (`_lastImageHeight`), px: as tall is the box of one that isn't there. */
+    private var lastHeight = 0
     private var windowVisible = false
     private val visibleRect = Rect()
-    private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen() }
-    private val onLaidOut = ViewTreeObserver.OnGlobalLayoutListener { followOnScreen() }
+    private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen(scrolled = true) }
+    private val onLaidOut = ViewTreeObserver.OnGlobalLayoutListener { followOnScreen(scrolled = false) }
 
     init {
         clipChildren = clickable
@@ -110,6 +141,8 @@ internal class PictureImageElement(
 
         cameraImage?.let { cam ->
             observe(cam) { s ->
+                val had = !latestCameraPicture.isNullOrBlank()
+                val wasUnavailable = cameraUnavailable
                 latestCameraPicture = s?.entityPicture
                 if (placeholder != null) {
                     // HA's hui-image shows ha-camera-placeholder for unavailable (snapshot & live) and for a missing
@@ -117,6 +150,9 @@ internal class PictureImageElement(
                     // (!isMissing) don't flash the placeholder before the first snapshot arrives.
                     val unavailable = s?.state == "unavailable" || (!stream && s == null && ctx.store.isMissing(cam))
                     setCameraUnavailable(unavailable, s?.entityPicture)
+                }
+                if (!cameraUnavailable && !wasUnavailable && !had && !latestCameraPicture.isNullOrBlank()) {
+                    runGuarded("camera") { feed?.pictureAvailable() }
                 }
             }
         }
@@ -191,6 +227,9 @@ internal class PictureImageElement(
             if (resolvedSource != null) loadImage(resolvedSource) else {
                 ++imageRequest
                 loadingUrl = null
+                askedUrl = null
+                sized.clear()
+                broken.asked(null)
                 clearShownImage()
             }
         }
@@ -234,20 +273,45 @@ internal class PictureImageElement(
         }
     }
 
+    /** The box this element draws its picture in (including any `transform: scale`), or null before layout (#4500). */
+    private fun pictureBox(): PictureBox? {
+        val w = imageView.width
+        if (w <= 0) return null
+        val sx = abs(scaleX).takeIf { it > 0f } ?: 1f
+        val sy = abs(scaleY).takeIf { it > 0f } ?: 1f
+        return if (aspectRatio != null) {
+            PictureBox((w * sx).roundToInt(), (imageView.height * sy).roundToInt(), fills = true, most = resources.displayLongerPx, filterPng = true)
+        } else {
+            // Without aspect_ratio, each picture's own shape makes the height (height = 0), so a wide state_image
+            // after a tall one isn't read by the tall one's height.
+            PictureBox((w * maxOf(sx, sy)).roundToInt(), 0, fills = true, most = resources.displayLongerPx, filterPng = true)
+        }
+    }
+
     private fun loadImage(url: String) {
         if (url == loadingUrl) return
         val request = ++imageRequest
-        if (url == shownUrl) {
+        broken.asked(url)
+        // Asked for again after another state was requested in between: ask `sized` again so it cancels the other
+        // load and resumes sharpening this one (#4500).
+        if (url == shownUrl && url == askedUrl) {
             loadingUrl = null
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
-            if (request != imageRequest) return@loadImage
+        askedUrl = url
+        val refused = {
+            if (request == imageRequest) {
+                clearShownImage()
+                broken.show(url)
+            }
+        }
+        sized.load(url, refused = refused) { bmp ->
+            if (request != imageRequest) return@load
             loadingUrl = null
             if (bmp == null) {
                 clearShownImage()
-                return@loadImage
+                return@load
             }
             shownUrl = url
             showBitmap(bmp)
@@ -256,6 +320,7 @@ internal class PictureImageElement(
 
     private fun showBitmap(bmp: Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
+        broken.hide()
         filtered.show(bmp)
         val (natW, natH) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
         takeNaturalSize(natW, natH)
@@ -275,34 +340,50 @@ internal class PictureImageElement(
         val wSize = MeasureSpec.getSize(widthMeasureSpec)
         val hMode = MeasureSpec.getMode(heightMeasureSpec)
         val hSize = MeasureSpec.getSize(heightMeasureSpec)
-        val hostW = when {
-            wMode == MeasureSpec.EXACTLY -> wSize
+        val insetH = elementPadding.horizontalPx(containingWidth, ctx.dp)
+        val insetV = elementPadding.verticalPx(containingWidth, ctx.dp)
+        val contentW = when {
+            wMode == MeasureSpec.EXACTLY -> (wSize - insetH).coerceAtLeast(0)
             // Without an explicit width, HA's `.ratio` div has position:absolute img -> 0 intrinsic width.
             aspectRatio != null -> 0
             natWidth > 0 -> {
                 val natural = (natWidth * ctx.dp).roundToInt()
-                if (wMode == MeasureSpec.AT_MOST) minOf(natural, wSize) else natural
+                if (wMode == MeasureSpec.AT_MOST) minOf(natural, (wSize - insetH).coerceAtLeast(0)) else natural
             }
             else -> 0
         }
         val contentH = when {
-            hostW <= 0 -> 0
-            aspectRatio != null -> (hostW / aspectRatio).roundToInt().coerceAtLeast(1)
-            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1)
-            else -> (hostW * 9f / 16f).roundToInt().coerceAtLeast(1)
+            contentW <= 0 -> 0
+            aspectRatio != null -> (contentW / aspectRatio).roundToInt().coerceAtLeast(1)
+            natWidth > 0 && natHeight > 0 -> (contentW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
+            broken.shown && lastHeight > 0 -> lastHeight
+            else -> (contentW * 9f / 16f).roundToInt().coerceAtLeast(1)
         }
-        val cw = MeasureSpec.makeMeasureSpec(hostW, MeasureSpec.EXACTLY)
+        val cw = MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY)
         val ch = MeasureSpec.makeMeasureSpec(contentH, MeasureSpec.EXACTLY)
         for (i in 0 until childCount) getChildAt(i).measure(cw, ch)
-        val hostH = if (hMode == MeasureSpec.EXACTLY) hSize else contentH
+        val hostW = if (wMode == MeasureSpec.EXACTLY) wSize else contentW + insetH
+        val hostH = if (hMode == MeasureSpec.EXACTLY) hSize else contentH + insetV
         setMeasuredDimension(hostW, hostH)
     }
 
+    private val media = feed?.let { DashboardCover.Media(::followShown) }
+    private val windowAwake get() = windowVisible && media?.asleep != true
+
+    override fun setCoveredBySheet(covered: Boolean) {
+        feed?.setCovered(covered)
+    }
+
+    override fun recheckVisibility() = followOnScreen(scrolled = false)
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val padL = elementPadding.leftPx(containingWidth, ctx.dp)
+        val padT = elementPadding.topPx(containingWidth, ctx.dp)
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            c.layout(padL, padT, padL + c.measuredWidth, padT + c.measuredHeight)
         }
+        if (feed != null && isAttachedToWindow) followOnScreen(scrolled = false)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -321,21 +402,25 @@ internal class PictureImageElement(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         windowVisible = windowVisibility == VISIBLE
-        followShown()
         if (feed != null) {
+            val owner = findVitroView()
+            media?.attach(owner)
+            feed.setCovered(owner?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
-            followOnScreen()
         } else if (shownUrl == null && loadingUrl == null) {
             updateVisuals()
         }
+        followShown()
     }
 
     override fun onDetachedFromWindow() {
+        media?.detach()
         if (feed != null) {
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
         }
+        earlyStarted = false
         runGuarded("camera") { feed?.stop() }
         super.onDetachedFromWindow()
     }
@@ -351,23 +436,20 @@ internal class PictureImageElement(
         if (isAttachedToWindow) followShown()
     }
 
-    private fun followOnScreen() {
+    private var earlyStarted = false
+
+    private fun followOnScreen(scrolled: Boolean) {
         val f = feed ?: return
-        if (!isAttachedToWindow) return
-        val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        runGuarded("camera") { f.setOnScreen(on) }
+        runGuarded("camera") {
+            CameraRest.followView(
+                this, f, stream, cameraUnavailable, windowAwake, visibleRect, scrolled,
+                earlyStarted, clearEarly = { earlyStarted = false }, markEarly = { earlyStarted = true },
+            )
+        }
     }
 
     private fun followShown() {
         val f = feed ?: return
-        if (cameraUnavailable) return
-        runGuarded("camera") {
-            if (isShown && windowVisible) {
-                f.start()
-                f.setActive(true)
-            } else {
-                f.setActive(false)
-            }
-        }
+        runGuarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }
 }

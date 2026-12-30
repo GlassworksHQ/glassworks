@@ -1,0 +1,102 @@
+{
+ "title": "Bubble stacked select menus, light (#4975)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top"
+      },
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-bottom"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true
+      },
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-bottom",
+       "show_name": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true,
+       "show_arrow": false
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_icon": false,
+       "show_state": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true
+      }
+     ]
+    },
+    "styles": ".bubble-sub-button { border: 2px solid red }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_select.mode": {
+    "state": "Day",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Day",
+      "Evening"
+     ]
+    }
+   }
+  }
+ }
+}

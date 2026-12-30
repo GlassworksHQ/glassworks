@@ -667,6 +667,8 @@ def tier_run(tier, entry, presents_ms):
     out["state_ticks"] = state_ticks(step)
     if no_step:
         why = "the page's updates step never arrived"
+    elif entry.get("missing_measure"):
+        why = "the updates measure line never arrived, so the tap toggle's visibility was not checked"
     if why:
         out.update(updates=None, latency=None, updates_run=None, updates_error=why)
     out["camera_run"] = camera_run(entry.get("camera"), tier)
@@ -1548,8 +1550,6 @@ def apk_sizes(paths):
 
 # ---- assemble
 
-# ---- assemble
-
 # The page's clock is tied to the fake's by the shortest of 12 round trips; one longer than this
 # leaves the send times uncertain by more than half of it (20 ms: a fifth of the 100 ms bar).
 CLOCK_RTT_MS = 40
@@ -1827,8 +1827,9 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         # compile failed, the app ran from its APK, or --no-compile on a test install) is measured slower than it is.
         # Android that doesn't say (Android 6), and a run from before the state was recorded, change nothing.
         d = comp["dexopt"][0] if comp.get("dexopt") else {}
-        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}, reason "
-                       f"{d.get('reason')})" + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
+        why = f", reason {d['reason']}" if d.get("reason") else ""
+        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}{why})"
+                       + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
     vp_state, vp_reason = viewport_check(ref, device) if ref else ("unknown", None)
     grade["viewport"] = {"state": vp_state, "reason": vp_reason}
     if vp_state == "refused":
@@ -1883,6 +1884,8 @@ def build(run_dir, apks=(), budgets=None):
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
     # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
     split = S.open_split(raw_refs)
+    if waits := S.wait_details(raw_refs):
+        detail["vitro_waits"] = waits
     if split:
         detail["open_split"] = split
 
@@ -1912,6 +1915,7 @@ def build(run_dir, apks=(), budgets=None):
         "fake_ha": fake_log,
         "webrtc_transport": transport,
         **({"ha_transport": ha} if (ha := ha_transport(run_dir)) else {}),
+        **({"test_dashboard": td} if (td := test_dashboard(run_dir)) else {}),
         "test_network": net,
         "grade": grade,
         "graded": graded,
@@ -1962,7 +1966,6 @@ def regrade_report(rep):
             f"{band} stored run(s) with a live-update p95 of exactly {NO_FRAME_MS:.1f} ms, measured before unshown "
             "changes counted past it, may be a change no frame showed: grade it again from the raw files")
         grade["headline"] = headline(device.get("frame_name") or device["frame"], grade, ref)
-    ref = graded["reference"]
     out.update(graded=graded, grade=grade,
                protocol_version=(ref["protocols"][0] if ref and len(ref["protocols"]) == 1 else None),
                clarity=recorded_clarity(ref))
@@ -2034,6 +2037,31 @@ def ha_transport(run_dir):
     with open(path) as f:
         t = json.load(f)
     return {k: t.get(k) for k in ("transport", "chosen_by", "reason")}
+
+
+def test_dashboard(run_dir):
+    """The graded runs before which the app no longer showed the test dashboard (#1609): `again`, where run.sh showed it
+    again, and `refused`, where the app didn't take it and the run was left out. From run.sh's testdash.jsonl; None
+    when the app kept it, or for a run from before that file."""
+    path = os.path.join(run_dir, "testdash.jsonl")
+    if not os.path.exists(path):
+        return None
+    sent = read_jsonl(path)
+    return {"again": [s["run"] for s in sent if s.get("taken")], "refused": [s["run"] for s in sent if not s.get("taken")]}
+
+
+def test_dashboard_line(rep):
+    """report.md: a crash or a restart of the app between two graded runs, which the runs themselves don't show."""
+    t = rep.get("test_dashboard") or {}
+    runs = lambda ks: f"graded run{'s' if len(ks) > 1 else ''} {', '.join(map(str, ks))}"  # noqa: E731
+    out = []
+    if t.get("again"):
+        out.append(f"**The app lost the test dashboard** before {runs(t['again'])}, so it crashed or was restarted by something else during "
+                   "the run before or since. The runner sent the test hold and the dashboard again and went on.")
+    if t.get("refused"):
+        out.append(f"**The app didn't take the test dashboard again** before {runs(t['refused'])}: not measured, and "
+                   "counted as failed.")
+    return out
 
 
 def ha_transport_line(rep):
@@ -2514,6 +2542,7 @@ def markdown(rep):
             # Not a reason for "provisional": no graded view's stream was late (#205).
             out.append(f"The fake Home Assistant sent a live change {detail_late:.0f} ms late during a view that isn't "
                        "graded (an HLS copy or a warm-up; detail: this computer was busy then).")
+        out += test_dashboard_line(rep)
         out += ha_transport_line(rep)
         out += transport_line(rep)
         out += camera_transports(ref)
@@ -2564,6 +2593,7 @@ def markdown(rep):
                         for x in bp.get(pos, [])) or "")
                 out.append(f"| {t} | " + " | ".join(cells) + " |")
     out += S.split_markdown(rep["detail"].get("open_split"))
+    out += S.wait_markdown(rep)
     out += ram_markdown(rep.get("ram"))
     s = rep["detail"]["synthetic"]
     if s:

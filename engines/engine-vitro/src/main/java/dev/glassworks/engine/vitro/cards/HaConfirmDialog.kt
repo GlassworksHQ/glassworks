@@ -19,15 +19,17 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.ui.followPageParagraph
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -155,7 +157,7 @@ internal object HaConfirmDialog {
 
     /**
      * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
-     * the page that asked is going away (`dispose`). Main thread.
+     * the page that asked is going away (`close`). Main thread.
      */
     fun closeFor(context: android.content.Context) {
         // The card's context may wrap the page's (a card's own fonts): any context in its chain is the page's.
@@ -249,12 +251,11 @@ internal object HaConfirmDialog {
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             dialog.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
-            dialog.show()
+            dialog.showPanelDialog(ctx.context)
             view.playEnter()
             shown = java.lang.ref.WeakReference(dialog)
             shownView = java.lang.ref.WeakReference(view)
@@ -431,16 +432,19 @@ internal class ConfirmView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp)
     private var fade: android.animation.ValueAnimator? = null
 
-    val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+    val titleView: TextView = cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
+        followPageParagraph()
         text = words.title
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    val textView: TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
-        text = words.text
+    val textView: TextView = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
+        followPageParagraph()
+        // The plain confirmation is one HTML paragraph with normal whitespace.
+        text = GeckoWrap.collapse(words.text, preLine = false)
         cssWrap()
     }
     val dismissButton = HaButton(ctx, accent = false).apply { setFooterLabel(words.dismiss) }
@@ -468,12 +472,6 @@ internal class ConfirmView(
             val cap = (offered - ctx.px(80f)).coerceAtLeast(0)
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
         }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
-            val remainder = confirmButton.alignFooterLabel(0f)
-            dismissButton.alignFooterLabel(remainder)
-        }
     }
 
     init {
@@ -487,40 +485,40 @@ internal class ConfirmView(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide = true))
                 cornerRadius = DialogCorners.dialog(theme) * ctx.dp
             }
             clipToOutline = true
         }
-        lineBox(ctx, titleView, 20f, 1.2f, gecko = true)
+        lineBox(ctx, titleView, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
         // dialog-box.ts sets only margin and color on <p>. Use the browser's normal line height.
         val fm = textView.paint.fontMetrics
         val normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textView.textSize)[0]
-        lineBox(ctx, textView, 14f, normal / textView.textSize, gecko = true)
+        lineBox(ctx, textView, ctx.pageSize(PageSize.M), normal / textView.textSize, gecko = true)
 
         // ha-dialog-header: `.header-bar` (4 px sides, 8 on a window at least 450 × 500), the empty navigation slot and
         // action items (8 px each), `.header-content` (10 px × 4 px, at least 48 px tall) and the alert title's own
         // sides (8 px, 4 on that window): 24 px either side at both sizes.
         val header = FrameLayout(ctx.context).apply {
-            setPadding(ctx.px(24f), ctx.px(10f), ctx.px(24f), ctx.px(10f))
-            // ha-dialog-header.ts:81–92 applies min-height to the content box, before padding.
-            minimumHeight = ctx.px(48f) + paddingTop + paddingBottom
-            addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+            dialogHeader(ctx, ctx.span(0f, 24f))
+            addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+                topMargin = ctx.dialogTitleInset(titleView)
+            })
         }
         headerChromeView = header
         panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         val body = FrameLayout(ctx.context).apply {
-            setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
+            setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(68f, 92f))
             addView(textView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = DialogBodyScroll(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
 
-        val footer = object : LinearLayout(ctx.context) {
+        val footer = object : DialogFooter(ctx, dismissButton, confirmButton, 92f) {
             // Web Awesome .button:focus-visible. Draw in the footer so the pill cannot clip its outline.
             private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -536,10 +534,6 @@ internal class ConfirmView(
                 canvas.drawRoundRect(button.left - offset, button.top - offset, button.right + offset,
                     button.bottom + offset, radius, radius, outline)
             }
-        }.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
         }
         footerChromeView = footer
         outlineOnlyFocus(dismissButton)
@@ -554,12 +548,10 @@ internal class ConfirmView(
         }
         dismissButton.setOnClickListener { onDismiss() }
         confirmButton.setOnClickListener { onConfirm() }
-        footer.addView(dismissButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
-        footer.addView(confirmButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(12f) })
         panel.addView(footer, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         val screenW = ctx.context.resources.displayWidthPx
-        addView(panel, LayoutParams(min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(panel, LayoutParams(min(ctx.span(0f, WIDTH), Math.round(screenW * 0.95f)), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         // The dialog is named by its title, as HA's `accessibleLabel`.
         panel.contentDescription = words.title
         val initialFocus = if (words.destructive) dismissButton else confirmButton
@@ -577,6 +569,13 @@ internal class ConfirmView(
                 return super.onStateChange(state.filterNot { it == android.R.attr.state_focused }.toIntArray())
             }
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // Like ha-dialog, round a half pixel of spare space down and to the right.
+        panel.offsetTopAndBottom((height - panel.height) and 1)
+        panel.offsetLeftAndRight((width - panel.width) and 1)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

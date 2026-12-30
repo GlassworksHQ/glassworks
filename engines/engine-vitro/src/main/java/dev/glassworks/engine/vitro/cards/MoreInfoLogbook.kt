@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.graphics.Rect
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -24,14 +26,17 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.nextChevron
-import dev.glassworks.ui.Inter
-import kotlin.math.roundToInt
 
 /**
  * HA's `ha-more-info-logbook` (frontend 20261125.1), the Activity section of a More Info dialog: the "Activity"
@@ -49,14 +54,22 @@ internal class MoreInfoLogbookView(
     private var capped: Boolean,
     private val onEntry: (LogbookEntry, HaLogbook.Users) -> Unit,
     private val onShowMore: (String) -> Unit,
-) : LinearLayout(ctx.context) {
+) : CssColumn(ctx.context), RecorderSection {
     private val theme = ctx.theme
+    private val bodySize = ctx.pageSize(PageSize.M)
+    private val smallSize = ctx.pageSize(PageSize.S)
     private val side = px(24f)
-    private val list = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-    private val scroll = object : ScrollView(ctx.context) {
+    private val list = ActivityList()
+    private val scroll = object : ScrollView(ctx.context), ExactHeight {
+        override val exactHeightPx: Float
+            get() = if (capped) minOf(list.exactHeightPx, MAX_HEIGHT * ctx.dp) else list.exactHeightPx
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             // `.container { max-height: var(--logbook-max-height) }`: as tall as the rows, up to the cap.
-            val spec = if (capped) MeasureSpec.makeMeasureSpec(px(MAX_HEIGHT), MeasureSpec.AT_MOST) else heightMeasureSpec
+            // The parent supplies the final rounded edge when the heading and cap share a pixel.
+            val spec = if (capped && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+                MeasureSpec.makeMeasureSpec(px(MAX_HEIGHT), MeasureSpec.AT_MOST)
+            } else heightMeasureSpec
             super.onMeasure(widthMeasureSpec, spec)
         }
     }.apply {
@@ -64,7 +77,13 @@ internal class MoreInfoLogbookView(
         isFillViewport = false
         addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
+    private val header = RecorderHeading(ctx)
     private val body = FrameLayout(ctx.context)
+
+    override fun placeContent(fraction: Float) {
+        header.placeBelow(body, fraction)
+        list.placeFrom(ExactOrigin.fraction(fraction + header.exactHeightPx.toDouble() + 8f * ctx.dp))
+    }
 
     /** ha-more-info-logbook.ts changes the scroll limit without restarting the Activity stream. */
     fun setHeightCap(enabled: Boolean) {
@@ -93,26 +112,28 @@ internal class MoreInfoLogbookView(
         orientation = VERTICAL
         // .header: Activity at the inline start, Show more at the end (from the right in a right-to-left page), 8 px over
         // the list, 24 px sides.
-        val header = MirrorLinearLayout(ctx.context).apply {
+        header.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
         }
-        val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
+        val headingSize = ctx.pageSize(PageSize.XL)
+        val h2 = cssText(ctx, headingSize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
         h2.text = HaText.ui("ui.dialogs.more_info_control.logbook")
         (h2 as? GeckoCutText)?.pageParagraph = true
-        lineBox(ctx, h2, 20f, 1.6f)
+        lineBox(ctx, h2, headingSize, 1.6f, gecko = true)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
-        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(entityId, ctx.now())) }
+        val href = showMoreHref(entityId, ctx.now())
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(href) }
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
+        addView(header, ctx.cssRow(ViewGroup.LayoutParams.MATCH_PARENT, bottom = 8f))
         addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         render()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!started) start()
+        if (!started && visibility == VISIBLE) start()
         viewTreeObserver.addOnScrollChangedListener(onScroll)
     }
 
@@ -120,6 +141,18 @@ internal class MoreInfoLogbookView(
         viewTreeObserver.removeOnScrollChangedListener(onScroll)
         stop()
         super.onDetachedFromWindow()
+    }
+
+    /** HA removes Activity while the entity has no state. An unavailable state still counts. */
+    fun statePresent(present: Boolean) {
+        if (present == (visibility == VISIBLE)) return
+        visibility = if (present) VISIBLE else GONE
+        if (!present) {
+            stop()
+            entries = null
+            error = null
+            render()
+        } else if (isAttachedToWindow) start()
     }
 
     /** Ends the subscription: the dialog closed, or shows something else. */
@@ -257,28 +290,28 @@ internal class MoreInfoLogbookView(
             val lastOfDay = i == limited.size - 1 || !sameDay(e, limited[i + 1], tz)
             if (firstOfDay) {
                 // `.date`: 14 px / 500 on a 22.4 px line, 8 px margin and 8 px padding over it.
-                val date = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                val date = cssText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM), view = ActivityDate(ctx)).apply {
                     text = LogbookCardView.dateHeader((e.whenSec * 1000).toLong(), now, tz)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(side, px(16f), side, 0)
+                    setPadding(side, ctx.px(16f), side, 0)
+                    lineBox(ctx, this, bodySize, 1.6f, gecko = true)
                 }
-                list.addView(date, LayoutParams(MATCH_PARENT, (38.4f * ctx.dp).roundToInt()))
+                list.addView(date, ctx.cssRow(MATCH_PARENT))
             }
             val row = row(e, causes[i], firstOfDay, lastOfDay)
             rows += row to e
-            list.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            list.addView(row, ctx.cssRow(MATCH_PARENT, 40f, least = true))
         }
-        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** `.no-entries`: centred, 16 px around, the secondary text color. */
-    private fun noEntries(text: String): TextView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+    private fun noEntries(text: String): TextView = cssText(ctx, bodySize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply {
         this.text = text
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(px(16f), px(16f), px(16f), px(16f))
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, bodySize, 1.6f)
     }
 
     /**
@@ -288,62 +321,167 @@ internal class MoreInfoLogbookView(
      */
     private fun row(e: LogbookEntry, cause: HaLogbook.Cause?, firstOfDay: Boolean, lastOfDay: Boolean): View {
         val unavailable = e.state == "unavailable"
-        // A flex row of the page's direction: the dot on the right in a right-to-left page, the time and chevron on the left.
-        val row = MirrorLinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            setPadding(side, 0, side, 0)
-            minimumHeight = px(40f)
-            isClickable = true
-            setOnGuardedClick { onEntry(e, users) }
-        }
-        applyHaRipple(row, 0f, theme.dark)
-        row.addView(LogbookNode(ctx.context, dotColor(e) ?: Color.TRANSPARENT, theme.dividerColor, disabledColor(), unavailable, firstOfDay, lastOfDay),
-            LayoutParams(px(28f), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = px(8f) })
-
         val body = FrameLayout(ctx.context)
-        val line = MirrorLinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
         val value = valueText(e)
-        val primary = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        val primary = cssText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply {
             // overflow-wrap: anywhere; a long value wraps (the row grows past its 40 px).
-            text = value
             (this as? GeckoCutText)?.pageParagraph = true
+            // The row centers a 1.6em line box, but a single text run occupies only the font bounds.
+            // Keep its leading outside the run so it doesn't cross the sheet edge before the text does.
+            val line = 1.6f * textSize
+            minHeight = Math.round(line)
+            gravity = Gravity.CENTER_VERTICAL
+            val above = CssLineBoxSpan.geckoAbove(-paint.ascent(), paint.descent(), textSize, line)
+            val lines = CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, baselineAbove = above)
+            lines.multilineOnly = true
+            text = SpannableString(value).apply { setSpan(lines, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
         }
-        lineBox(ctx, primary, 14f, 1.6f)
+        val line = object : MirrorLinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                // The row can lay itself out before the list supplies its fractional origin.
+                primary.offsetTopAndBottom((height - primary.height + 1) / 2 - primary.top)
+            }
+        }.apply {
+            orientation = HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+        }
         line.addView(primary, LayoutParams(0, WRAP_CONTENT, 1f))
         // .trailing: the cause badge and the time chip, 8 px apart, 8 px after the value.
-        cause?.let { c ->
-            val badge = logbookCauseBadge(ctx, c, users, ::picture)
-            line.addView(badge, LayoutParams(px(20f), (badge as? BrandBadge)?.heightPx ?: px(20f)).apply { marginStart = px(8f) })
+        val badge = cause?.let { c ->
+            logbookCauseBadge(ctx, c, users, ::picture).also { b ->
+                line.addView(b, LayoutParams(px(20f), (b as? BrandBadge)?.heightPx ?: px(20f)).apply { marginStart = px(8f) })
+            }
         }
-        val time = LogbookCardView.timeText((e.whenSec * 1000).toLong())
-        line.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
-            text = time
+        val timeText = LogbookCardView.timeText((e.whenSec * 1000).toLong())
+        val time = cssText(ctx, smallSize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply {
+            text = timeText
             (this as? GeckoCutText)?.pageParagraph = true
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
-            minWidth = px(12f * theme.fontScale * if (HaFormat.useAmPm()) 6f else 4.5f)
+            minWidth = Math.round(textSize * if (HaFormat.useAmPm()) 6f else 4.5f)
             maxLines = 1
             fontFeatureSettings = "tnum"
-        }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8f) })
-        // ha-icon-next: the clickable row's chevron, 8 px after the content.
-        line.addView(MdiIconView(ctx.context).apply {
-            setIcon(nextChevron(row), theme.secondaryTextColor)
+        }
+        line.addView(time, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8f) })
+        // Inline entries center their contents above the bottom border, like the logbook card.
+        val border = if (lastOfDay) 0 else CardSurface.borderPx(1f, ctx.dp)
+        // A flex row of the page's direction: the dot on the right in a right-to-left page, the time and chevron on the left.
+        val chevron = MdiIconView(ctx.context).apply {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LayoutParams(px(24f), px(24f)).apply { marginStart = px(8f) })
-        body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        if (!lastOfDay) {
+        }
+        val row = ActivityRow(primary, badge, time, chevron, border).apply {
+            orientation = HORIZONTAL
+            isBaselineAligned = false
+            setPadding(side, 0, side, 0)
+            minimumHeight = ctx.px(40f)
+            isClickable = true
+            setOnGuardedClick { onEntry(e, users) }
+        }
+        // ha-icon-next: the clickable row's chevron, 8 px after the content.
+        chevron.setIcon(nextChevron(row), theme.secondaryTextColor)
+        line.addView(chevron, LayoutParams(px(24f), px(24f)).apply { marginStart = px(8f) })
+        applyHaRipple(row, 0f, theme.dark)
+        row.addView(LogbookNode(ctx.context, dotColor(e) ?: Color.TRANSPARENT, theme.dividerColor, disabledColor(), unavailable, firstOfDay, lastOfDay),
+            LayoutParams(px(28f), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = px(8f) })
+        body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = border })
+        if (border > 0) {
             body.addView(View(ctx.context).apply { setBackgroundColor(theme.dividerColor) },
-                FrameLayout.LayoutParams(MATCH_PARENT, px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+                FrameLayout.LayoutParams(MATCH_PARENT, border, Gravity.BOTTOM))
         }
         row.addView(body, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         // role="button": TalkBack reads the value, what caused it and when, and offers the tap.
-        val label = listOfNotNull(value.takeIf { it.isNotEmpty() }, cause?.let(HaLogbook::causePhrase)?.takeIf { it.isNotEmpty() }, time)
+        val label = listOfNotNull(value.takeIf { it.isNotEmpty() }, cause?.let(HaLogbook::causePhrase)?.takeIf { it.isNotEmpty() }, timeText)
             .joinToString(", ")
         VitroAccess.role(row, A11yRole.BUTTON, label)
         return row
+    }
+
+    /** Stacks `.date` headers and inline rows at their exact CSS heights from the list's exact top. */
+    private inner class ActivityList : CssColumn(ctx.context) {
+        private var originPx = 0f
+
+        init { clipChildren = false }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            placeFrom(originPx)
+        }
+
+        fun placeFrom(origin: Float) {
+            originPx = origin
+            val dp = ctx.dp
+            var y = origin.toDouble()
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == View.GONE) continue
+                val top = ExactOrigin.roundHalfUp(y)
+                val exact = exactOf(c)
+                val bottom = ExactOrigin.roundHalfUp(y + exact)
+                if (c.top != top) c.offsetTopAndBottom(top - c.top)
+                if (c.bottom != bottom) {
+                    // The sheet can move a row back to its measured height after the column rounded
+                    // it from zero. endAt skips layout when the target equals the measured height.
+                    if (bottom - top == c.measuredHeight) c.layout(c.left, top, c.right, bottom)
+                    else c.endAt(bottom)
+                }
+                when (c) {
+                    is ActivityDate -> {
+                        val padAu = GeckoSnap.au(16f * dp, dp)
+                        val lineAu = GeckoSnap.lineAu(c.paint, dp)
+                        c.baselineAt(GeckoSnap.snap(GeckoSnap.au(y.toFloat(), dp) + padAu + GeckoSnap.baselineInLine(c.paint, lineAu, dp), dp))
+                    }
+                    is ActivityRow -> c.placeContent((y - top).toFloat(), exact.toFloat())
+                }
+                y += exact
+            }
+        }
+    }
+
+    private class ActivityDate(private val ctx: VitroCardContext) : GeckoCutText(ctx.context), ExactHeight {
+        override val exactHeightPx: Float
+            get() = 16f * ctx.dp + textSize * 1.6f
+    }
+
+    private inner class ActivityRow(
+        private val primary: TextView,
+        private val badge: View?,
+        private val time: TextView,
+        private val chevron: View,
+        private val border: Int,
+    ) : MirrorLinearLayout(ctx.context), ExactHeight {
+        override val exactHeightPx: Float
+            get() = maxOf(
+                40f * ctx.dp,
+                maxOf(1, primary.lineCount) * primary.textSize * 1.6f + border,
+                time.measuredHeight.toFloat() + border,
+                (badge?.measuredHeight ?: 0).toFloat() + border,
+            )
+
+        fun placeContent(frac: Float, exactH: Float) {
+            if (height == 0) return
+            val dp = ctx.dp
+            val topAu = GeckoSnap.au(frac, dp)
+            val boxAu = GeckoSnap.au(exactH - border, dp)
+            if (primary.lineCount == 1) {
+                primary.baselineAt(GeckoSnap.centeredBaseline(topAu, boxAu, GeckoSnap.lineAu(primary.paint, dp), primary.paint, dp))
+            } else if (primary.lineCount > 1) {
+                val lineAu = GeckoSnap.lineAu(primary.paint, dp)
+                val blockAu = primary.lineCount * lineAu
+                val firstBaseline = GeckoSnap.snap(topAu + (boxAu - blockAu) / 2 + GeckoSnap.baselineInLine(primary.paint, lineAu, dp), dp)
+                val dy = firstBaseline - (primary.top + primary.drawnBaseline)
+                if (dy != 0) primary.offsetTopAndBottom(dy)
+            }
+            badge?.let { b ->
+                val top = GeckoSnap.centeredTop(topAu, boxAu, b.height, dp)
+                if (b.top != top) b.offsetTopAndBottom(top - b.top)
+            }
+            time.baselineAt(GeckoSnap.centeredBaseline(topAu, boxAu, GeckoSnap.au(time.textSize, dp), time.paint, dp))
+            val chevronTop = GeckoSnap.centeredTop(topAu, boxAu, chevron.height, dp)
+            if (chevron.top != chevronTop) chevron.offsetTopAndBottom(chevronTop - chevron.top)
+        }
     }
 
     /** `_renderValue`, first letter capitalized (`.primary-text:first-letter`). */

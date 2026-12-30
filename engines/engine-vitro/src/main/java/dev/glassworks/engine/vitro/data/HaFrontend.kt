@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -56,24 +57,24 @@ object HaFrontend {
      */
     private val lock = Any()
 
-    /** The (origin, language) last installed into [HaText], the one being fetched, and the one asked for last. */
-    private var installed: Pair<String, String>? = null
-    private var wanted: Pair<String, String>? = null
-    private var latest: Pair<String, String>? = null
+    /** Reconnects can replace a queued request in place, up to the moment the worker takes it under [lock]. */
+    private class Read(val key: Pair<String, String>, var epoch: Long, var done: () -> Unit) {
+        var started = false
+    }
 
-    /**
-     * Counts every read [ensure] queues; [wantedRead] is the one [wanted] waits for. A read that ends clears [wanted]
-     * only when it is that one: an older read of the same key ending first would leave [wanted] empty while the newer
-     * one is still queued, and the next [ensure] would queue a third.
-     */
-    private var reads = 0L
-    private var wantedRead = 0L
+    /** The (origin, language) last installed into [HaText], the outstanding read, and the key asked for last. */
+    private var installed: Pair<String, String>? = null
+    private var wanted: Read? = null
+    private var latest: Pair<String, String>? = null
 
     /**
      * The client whose requests may install strings ([claim]): a retired client's download, finishing late, leaves
      * [HaText] alone.
      */
     private var owner: Any? = null
+
+    /** Notified with verified start-page extra module URLs and the caller's read epoch, or null on failure/non-HA page. */
+    private var extraModulesListener: ((List<String>?, Long) -> Unit)? = null
 
     /**
      * What [HaText] holds now as this object put it there: the strings' source ([Loaded.source] with its origin and
@@ -97,14 +98,29 @@ object HaFrontend {
      * [requester] is the client now, for HA at [origin]: only its requests install strings from here on. Strings
      * another HA served are dropped (the built-in words serve until this one's are read or found in the cache).
      */
-    fun claim(requester: Any, origin: String) {
+    fun claim(requester: Any, origin: String, onExtraModules: ((List<String>?, Long) -> Unit)? = null) {
         synchronized(lock) {
             owner = requester
+            extraModulesListener = onExtraModules
             if (installed?.first != origin) HaText.reset()
             installed = null
             wanted = null
             latest = null
         }
+    }
+
+    /** Drop the page and its bound module callback, keeping the installed words for a restart on the same HA. */
+    internal fun release(requester: Any) {
+        synchronized(lock) {
+            if (owner === requester) clearOwner()
+        }
+    }
+
+    private fun clearOwner() {
+        owner = null
+        extraModulesListener = null
+        wanted = null
+        latest = null
     }
 
     /**
@@ -113,37 +129,55 @@ object HaFrontend {
      */
     internal class Loaded(val meta: JSONObject, val strings: Map<String, String>, val complete: Boolean = true, val source: String? = null)
 
-    private val APP_JS = Regex("""/frontend_latest/app\.([0-9a-f]+)\.js""")
-
     /**
      * The strings for [language] from HA at [origin] (`http(s)://host:port`), fetched off the caller's thread;
      * [done] runs after they are installed. Asking again for what is installed or on its way does nothing, unless
-     * [revalidate] (a reconnect: HA may have been upgraded) has HA's index read again; an unchanged frontend reuses
-     * its cached files.
+     * [revalidate] requests a fresh index after a reconnect. Keep at most one follow-up for the same language
+     * behind a slow read. The newest epoch supplies its callback and receives the start-page result.
      */
-    fun ensure(requester: Any, origin: String, language: String, revalidate: Boolean = false, done: () -> Unit) {
+    fun ensure(
+        requester: Any,
+        origin: String,
+        language: String,
+        revalidate: Boolean = false,
+        readEpoch: Long = 0L,
+        done: () -> Unit,
+    ) {
         val key = origin to language
-        val mine = synchronized(lock) {
+        synchronized(lock) {
             if (owner !== requester) return
             latest = key
-            if (!revalidate && (installed == key || wanted == key)) return
-            wanted = key
-            wantedRead = ++reads
-            wantedRead
-        }
-        executor.execute {
-            // A read no one waits for any more (another client claimed the requests, or another language was asked
-            // for since) reads nothing: a slow or unreachable Home Assistant would hold every later read behind it,
-            // up to its timeouts for each file.
-            val stale = synchronized(lock) {
-                (owner !== requester || latest != key).also { if (it && wanted == key && wantedRead == mine) wanted = null }
+            val pending = wanted
+            if (!revalidate && (installed == key || pending?.key == key)) return
+            if (pending != null && pending.key == key && !pending.started) {
+                // A reconnect replaces the queued read in place so afterRead still waits for it.
+                if (readEpoch >= pending.epoch) {
+                    pending.epoch = readEpoch
+                    pending.done = done
+                }
+                return
             }
-            if (stale) return@execute
-            val r = runCatching { read(origin, language) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
-            synchronized(lock) { if (wanted == key && wantedRead == mine) wanted = null }
-            if (r != null && install(requester, key, r)) done()
+            val mine = Read(key, readEpoch, done)
+            wanted = mine
+            executor.execute {
+                synchronized(lock) {
+                    if (wanted !== mine) return@execute
+                    if (owner !== requester || latest != key) {
+                        wanted = null
+                        return@execute
+                    }
+                    mine.started = true
+                }
+                val r = runCatching { read(requester, origin, language, mine.epoch) }.getOrNull()
+                    ?: runCatching { readCached(origin, language) }.getOrNull()
+                synchronized(lock) { if (wanted === mine) wanted = null }
+                if (r != null && install(requester, key, r)) mine.done()
+            }
         }
     }
+
+    /** Run after the queued language fetch, even if it failed or installed the same table. */
+    internal fun afterRead(ready: () -> Unit) = executor.execute(ready)
 
     /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
@@ -204,9 +238,7 @@ object HaFrontend {
     fun reset() {
         synchronized(lock) {
             installed = null
-            wanted = null
-            latest = null
-            owner = null
+            clearOwner()
             applied = null
             partial = null
             knownLanguages = null
@@ -216,16 +248,32 @@ object HaFrontend {
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
     internal fun load(origin: String, language: String): Boolean =
-        read(origin, language)?.also { apply(it.meta, language, it.strings) } != null
+        read(null, origin, language, 0L)?.also { apply(it.meta, language, it.strings) } != null
 
     /** Installs [language]'s strings from the cache of the frontend [origin] served last; false without one (tests). */
     internal fun loadCached(origin: String, language: String): Boolean =
         readCached(origin, language)?.also { apply(it.meta, language, it.strings) } != null
 
+    private fun notifyExtraModules(requester: Any?, urls: List<String>?, readEpoch: Long) {
+        if (requester == null) return
+        val onExtra = synchronized(lock) { if (owner === requester) extraModulesListener else null }
+        if (onExtra != null) runCatching { onExtra(urls, readEpoch) }
+    }
+
     /** Reads [language]'s strings from HA (the cache standing in for files it has); null when HA can't be read. */
-    private fun read(origin: String, language: String): Loaded? {
-        val index = fetch("$origin/")?.toString(Charsets.UTF_8) ?: return null
-        val app = APP_JS.find(index)?.groupValues?.get(1) ?: return null
+    private fun read(requester: Any?, origin: String, language: String, readEpoch: Long): Loaded? {
+        val index = fetch("$origin/")?.toString(Charsets.UTF_8)
+        if (index == null) {
+            notifyExtraModules(requester, null, readEpoch)
+            return null
+        }
+        val app = HaStartPage.appHash(index)
+        if (app == null) {
+            // Not HA's start page (e.g. a reverse proxy's 200 login page): never wipe known modules or load its scripts.
+            notifyExtraModules(requester, null, readEpoch)
+            return null
+        }
+        notifyExtraModules(requester, HaStartPage.extraModules(index, origin), readEpoch)
         val meta = cached("meta-$app.json") ?: run {
             val js = fetch("$origin/frontend_latest/app.$app.js")?.toString(Charsets.UTF_8) ?: return null
             val m = metadataOf(js) ?: return null
@@ -356,13 +404,15 @@ object HaFrontend {
     }
 
     private const val MAX_BYTES = 4 * 1024 * 1024
+    private const val MAX_REDIRECTS = 5
+    private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
-    /** v4 adds the recorder panels, v5 the words to move an item up and down. */
-    private const val STRINGS = "strings-v5"
-    private val OLDER_STRINGS = listOf("strings-v4", "strings-v3", "strings-v2", "strings")
+    /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel. */
+    private const val STRINGS = "strings-v6"
+    private val OLDER_STRINGS = listOf("strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */
-    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")
+    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")
@@ -377,26 +427,45 @@ object HaFrontend {
         "ui.panel.config.areas.dialog.reorder_failed",
     )
 
-    private fun httpGet(url: String): ByteArray? = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 5_000
-            readTimeout = 15_000
-        }
-        try {
-            if (conn.responseCode !in 200..299) return@runCatching null
-            conn.inputStream.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > MAX_BYTES) return@runCatching null
-                }
-                out.toByteArray()
+    /**
+     * Fetches [url] while staying strictly on its initial origin: cross-origin redirects are refused so a reverse
+     * proxy or redirect to another host can never supply start-page scripts or frontend metadata.
+     */
+    internal fun httpGet(url: String): ByteArray? = runCatching {
+        var target = URL(url)
+        val expectedOrigin = VitroIslandServer.originKey(target) ?: return@runCatching null
+        repeat(MAX_REDIRECTS + 1) {
+            val conn = (target.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
             }
-        } finally {
-            conn.disconnect()
+            try {
+                val status = conn.responseCode
+                if (status in REDIRECTS) {
+                    val loc = conn.getHeaderField("location") ?: return@runCatching null
+                    val next = URL(target, loc)
+                    if (VitroIslandServer.originKey(next) != expectedOrigin) return@runCatching null
+                    target = next
+                    return@repeat
+                }
+                if (status !in 200..299) return@runCatching null
+                if (VitroIslandServer.originKey(conn.url) != expectedOrigin) return@runCatching null
+                return@runCatching conn.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > MAX_BYTES) return@runCatching null
+                    }
+                    out.toByteArray()
+                }
+            } finally {
+                conn.disconnect()
+            }
         }
+        null
     }.getOrNull()
 }

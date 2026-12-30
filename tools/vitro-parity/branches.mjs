@@ -76,7 +76,7 @@ const CUSTOM = {
 };
 
 /** Custom entities rows Vitro draws, by the cards.json name of their source. */
-const CUSTOM_ROWS = { "custom:slider-entity-row": "slider-entity-row" };
+const CUSTOM_ROWS = { "custom:slider-entity-row": "slider-entity-row", "custom:multiple-entity-row": "multiple-entity-row" };
 
 export function sources() {
   const out = {
@@ -164,12 +164,26 @@ export const UNSWEPT = {
   "card:custom:clock-weather-card": "hand-written clock-weather-card* cases cover its options (source not extracted yet)",
   "card:custom:bar-card": "hand-written bar-card* cases cover its options (source not extracted yet)",
   "card:custom:gap-card": "the hand-written layout-card-gap-in-stack case shows its height, the only option it draws",
+  "card:custom:horizon-card": "hand-written horizon-card* cases and HorizonCardTest cover its options (source not extracted yet)",
   "card:custom:layout-break": "it has no options and draws nothing; layout-card-gap-in-stack has one",
   "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
   "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
   "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+  "card:energy-heat-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyResourceGraphTest covers it until the pin moves (#5264)",
+  "card:energy-resource-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyResourceGraphTest covers it until the pin moves (#5264)",
+  "card:heat-sankey": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergySankeyJanuaryTest covers it until the pin moves (#5264)",
+  "card:energy-resource-sankey": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergySankeyJanuaryTest covers it until the pin moves (#5264)",
+  "card:energy-resource-flow-sankey": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergySankeyJanuaryTest covers it until the pin moves (#5264)",
+  "card:gas-devices-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyDevicesJanuaryTest covers it until the pin moves (#5264)",
+  "card:gas-devices-detail-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyDevicesJanuaryTest covers it until the pin moves (#5264)",
+  "card:water-devices-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyDevicesJanuaryTest covers it until the pin moves (#5264)",
+  "card:water-devices-detail-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyDevicesJanuaryTest covers it until the pin moves (#5264)",
+  "card:heat-devices-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyDevicesJanuaryTest covers it until the pin moves (#5264)",
+  "card:heat-devices-detail-graph": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; EnergyDevicesJanuaryTest covers it until the pin moves (#5264)",
+  "feature:time-set": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; TileTimeSetTest covers it until the pin moves (#5266)",
+  "feature:timer-progress": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; TileTimerProgressTest covers it until the pin moves (#5266)",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
   "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
   "row:cast": "the hand-written entities-cast-row case shows each option that changes what a browser that can't cast draws (name, icon, hide_if_unavailable); view and dashboard only matter once one can",
@@ -193,9 +207,9 @@ export const UNTYPED_FIELDS = {
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
 };
-/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up and media player, drawn natively (#3362). */
+/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, media player and standalone sub-buttons. */
 const JS_CARD_FILES = {
-  "custom:bubble-card": /^src\/(cards\/(pop-up|media-player)|components\/slider)\//,
+  "custom:bubble-card": /^src\/(cards\/(pop-up|media-player|sub-buttons)|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {
@@ -616,7 +630,6 @@ function reads(sf, fields) {
     if (ts.isPropertyAccessExpression(init) && isConfigExpr(init.expression) && fields.has(init.name.text)) return init.name.text;
     if (ts.isCallExpression(init) && init.arguments.length === 1 && ts.isStringLiteral(init.arguments[0]) && fields.has(init.arguments[0].text)
       && /get|value|template/i.test(init.expression.getText())) return init.arguments[0].text;
-    if (ts.isBinaryExpression(init) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(init.operatorToken.kind)) return null;
     return null;
   };
   walk(sf, (n) => {

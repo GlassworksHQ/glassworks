@@ -14,7 +14,7 @@ describe('diagnostic summaries', () => {
     failed.error = 'private error details';
     image.state.log.push('private log details');
     const code = imageDiagnostic(image.state);
-    expect(code && DIAGNOSTICS[code]).toBe('The image download failed before Kiln could verify the file.');
+    expect(code && DIAGNOSTICS[code]).toBe('The image download stopped before Kiln could check the file.');
     await image.download();
     expect(imageDiagnostic(image.state)).toBe('verified');
   });
@@ -25,9 +25,15 @@ describe('diagnostic summaries', () => {
     ['flash-error', 'imageWrite'],
     ['flash-error-first-start', 'firstBoot'],
     ['place-undo-error', 'restore'],
+    ['place-undo-restart-error', 'restoreRestart'],
+    ['place-undo-startup', undefined],
   ] as const)('summarizes %s without the technical log', async (demo, expected) => {
     const { image } = await imageDemo(mirrorEntry, demo, true);
     expect(imageDiagnostic(image.state)).toBe(expected);
+  });
+
+  it('keeps the restore restart summary independent of any device name', () => {
+    expect(DIAGNOSTICS.restoreRestart).toBe('The device accepted every write. Kiln couldn’t confirm the restart.');
   });
 
   it('recognizes USB phases and gives connection and release failures priority', () => {

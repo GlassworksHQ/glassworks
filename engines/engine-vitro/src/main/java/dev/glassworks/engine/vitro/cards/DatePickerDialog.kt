@@ -107,12 +107,11 @@ internal class DatePickerDialog(
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->
-            w.keepPanelFullscreen(ctx.context)
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
-        d.show()
+        d.showPanelDialog(ctx.context)
         dialog = d
         view = v
         v.enter()
@@ -138,12 +137,12 @@ internal class DatePickerDialog(
         private val popover = anchor.takeIf { wide }
         private val mine = IntArray(2)
         private val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp
-        private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme)) else null
+        private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius) else null
         private val panel = LinearLayout(ctx.context)
         private val drag = SheetDrag(this, panel, ctx.dp, ::close)
-        private val year = pageText(14f, theme.secondaryTextColor)
-        private val title = pageText(20f, theme.primaryTextColor, Inter.MEDIUM)
-        private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+        private val year = pageText(ctx.pageSize(PageSize.M), theme.secondaryTextColor)
+        private val title = pageText(ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM)
+        private val heading = pageText(ctx.pageSize(PageSize.M), theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
         internal val month = MonthGrid(ctx) { pick.pick(it); render() }
         private val back: View
 
@@ -161,7 +160,7 @@ internal class DatePickerDialog(
                 isClickable = true
                 VitroAccess.notAControl(this)
                 background = GradientDrawable().apply {
-                    setColor(dialogSurface(theme))
+                    setColor(dialogSurface(theme, wide))
                     cornerRadii = FloatArray(8) { if (wide || it < 4) radius else 0f }
                 }
                 clipToOutline = true
@@ -245,12 +244,12 @@ internal class DatePickerDialog(
             year.visibility = if (day == null) View.GONE else View.VISIBLE
             if (day != null) {
                 year.text = HaFormat.formatDateYear(noon(day))
-                lineBox(ctx, year, 14f, 1.6f, gecko = true)
+                lineBox(ctx, year, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             }
             title.text = if (day == null) HaText.ui("ui.dialogs.date-picker.title") else HaFormat.formatDateShort(noon(day))
-            lineBox(ctx, title, 20f, 1.2f, gecko = true)
+            lineBox(ctx, title, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
             heading.text = HaFormat.formatDateMonthYear(noon(pick.month.atDay(1)))
-            lineBox(ctx, heading, 14f, 1.6f, gecko = true)
+            lineBox(ctx, heading, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             back.isEnabled = pick.canGoBack
             back.alpha = if (pick.canGoBack) 1f else 0.5f
             month.show(pick.month, monthWeeks(pick.month, firstWeekday), panelToday, day)

@@ -24,6 +24,9 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
@@ -41,6 +44,7 @@ import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 
@@ -69,14 +73,16 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val sensorClasses = strings(raw.optJSONArray("sensor_classes"))
     private val alertClasses = strings(raw.optJSONArray("alert_classes"))
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
-    private val tileColor: Int = raw.truthyText("color")?.let { c ->
-        HaStateColor.cssColor(ctx, c)
-    } ?: ctx.theme.stateIconColor
+    private fun iconColor() = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.iconInk
+    private var tileColor = iconColor()
     private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
+    private val sized = SizedPicture(ctx, header) {
+        PictureBox(header.width, header.height, fills = true, most = resources.displayLongerPx)
+    }
     private val headerIcon = MdiIconView(ctx.context)
-    private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
+    private val picture: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
     private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, !ctx.scope.lookOnly && raw.text("camera_view") == "live") else null
     private val alerts = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -93,8 +99,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val nameView = style.primary.let { extLabel(ctx, ctx.scaledSp(it.size), it.color, it.weight, cut = true) }
     private val secondaryView = style.secondary.let { extLabel(ctx, ctx.scaledSp(it.size), it.color, it.weight, cut = true) }
 
-    /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. */
-    private var watched: Set<String> = emptySet()
+    /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. Read on the store's thread. */
+    @Volatile private var watched: Set<String> = emptySet()
+
+    /** How often it worked out what it shows (tests). */
+    internal var renders = 0
+        private set
     private var pictureUrl: String? = null
 
     /**
@@ -108,6 +118,13 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val controls: AreaControls
 
     init {
+        style.follow(nameView, secondaryView)
+        ctx.onColors(tileIcon) {
+            tileColor = iconColor()
+            tileIcon.tintColor = tileColor
+            headerIcon.tintColor = tileColor
+            if (picture.visibility != VISIBLE && cameraView == null) header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
+        }
         if (displayType != "compact") {
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             header.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -140,18 +157,24 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             setGuardedClickListener { ctx.performAction(tap, null) }
             enablePressFeedback()
         }
-        if (displayType != "compact" && (imageTap ?: tap).action != "none") {
-            headerTap = imageTap?.takeIf { it.action != "none" }
+        val fallback = HaRelease.has(HaChange.AREA_IMAGE_ACTION, ctx.haConfig())
+        val own = imageTap?.takeIf { it.action != "none" }
+        if (displayType != "compact" && (own != null || (fallback || imageTap == null) && tap.action != "none")) {
+            headerTap = own
             header.isClickable = true
             header.setGuardedClickListener {
-                if (imageTap != null && imageTap.action != "none") ctx.performAction(imageTap, cameraEntity()) else ctx.performAction(tap, null)
+                // A camera may have appeared or gone away since the card was built.
+                val camera = cameraEntity()
+                if (own != null && (!fallback || own.action != "more-info" || !own.entity.isNullOrEmpty() || camera != null)) {
+                    ctx.performAction(own, camera)
+                } else ctx.performAction(tap, null)
             }
         }
 
-        render()
-        // The area and its entities arrive with HA's registries: the store renotifies its listeners then.
+        // Off screen it waits, and a burst of changes renders once ([observeAny]).
+        observeAny({ it in watched }) { render() }
+        // The area and its entities arrive with HA's registries: the store renotifies its listeners then. Its first call is the first render.
         observe(EntityStore.DISPLAY_KEY) { render() }
-        renewing { ctx.store.subscribeAny { changed -> if (changed.any { it in watched }) ctx.main.post { render() } } }
     }
 
     override fun onCardFailed() {
@@ -291,6 +314,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     private fun render() {
+        renders++
         val area = HaDisplay.areas[areaId]
         // hui-area-card: hui-warning instead of the card for an area Home Assistant doesn't have, deleted while it's on
         // screen too. Until the area list is in, the card waits under the area's id.
@@ -304,6 +328,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         icon?.let { headerIcon.setIcon(it, tileColor) }
 
         val ids = if (area != null) HaDisplay.areaEntityIds(areaId) else emptyList()
+        // Before any of them is read: a change from here on is told.
+        watched = (ids + controls.explicit + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
         val members = ids.filter { it !in excluded }
         val sensors = sensorLine(area, members)
         secondaryView.text = sensors
@@ -327,10 +353,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // HA selects the camera independently of the sensor and alert exclusions.
         val camera = cameraEntity(ids)
         controls.bind(members, excluded, area != null)
-        watched = (ids + controls.explicit + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
         if (displayType != "compact") {
             showPicture(if (camera == null) area?.picture else null)
             cameraView?.bind(camera)
+            // `.icon-container::before`: the tint is the icon's, and a camera has none behind it (#4466).
+            if (camera != null) header.background = null
+            else if (picture.visibility != VISIBLE) header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             headerIcon.visibility = if (camera == null && icon != null && picture.visibility != VISIBLE) VISIBLE else GONE
         }
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
@@ -366,6 +394,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
         if (url == null || PictureFallback.skip(url)) {
+            sized.clear()
             picture.setImageDrawable(null)
             picture.visibility = GONE
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
@@ -373,9 +402,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             return
         }
         val gen = PictureFallback.started()
-        ctx.loadImage(url, this) { bmp ->
+        sized.load(url) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureWanted != url) return@loadImage
+            if (pictureWanted != url) return@load
             if (bmp != null) {
                 pictureUrl = url
                 picture.setImageBitmap(bmp)
@@ -417,7 +446,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         for (id in members) {
             if (!id.startsWith("sensor.")) continue
             val s = ctx.store[id] ?: continue
-            if (s.deviceClass != cls || s.isUnavailable) continue
+            if (s.deviceClass != cls || s.isUnavailable || !s.numericFromAttributes) continue
             val v = s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
             if (unit == null) unit = s.unit
             if (s.unit == unit) {

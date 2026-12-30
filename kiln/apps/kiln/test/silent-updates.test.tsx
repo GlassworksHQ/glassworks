@@ -42,7 +42,7 @@ const until = async (what: string, f: () => boolean) => {
 };
 
 describe('the S1', () => {
-  const s1 = async (demo: 'done' | 'done-old-boot' | 'done-launchers') => {
+  const s1 = async (demo: 'done' | 'done-old-boot' | 'done-launchers' | 'done-kept-newer') => {
     const s = demoSession(s1Demo, demo);
     sessions.push(s);
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
@@ -53,21 +53,29 @@ describe('the S1', () => {
     await s1('done');
     expect(block()).toBe('Silent updatesOnUpdates from Home Assistant install automatically in the background.');
     // it lands after Done opens, so the live region says it too
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('You\'re all set. Silent updates: On.');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('You’re all set. Silent updates: On.');
   });
 
   it('Done: a tap each on a boot image from before the service, and how to add it', async () => {
     await s1('done-old-boot');
-    expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates.');
+    expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates.');
   });
 
   it('Done names another app that may take the screen, and says nothing of it when there is none', async () => {
     await s1('done-launchers');
-    expect(screen.getByText('Another app may cover Glassworks')).toBeTruthy();
-    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left it as it is.');
+    expect(screen.getByText('Another app may open over Glassworks')).toBeTruthy();
+    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left it untouched.');
     cleanup();
     await s1('done');
-    expect(screen.queryByText('Another app may cover Glassworks')).toBeNull();
+    expect(screen.queryByText('Another app may open over Glassworks')).toBeNull();
+  });
+
+  it('Done says which newer version was there and stayed, and nothing of it otherwise', async () => {
+    await s1('done-kept-newer');
+    expect(screen.getByText('Glassworks 1.4.0 was already here').closest('.note')?.textContent).toContain('Kiln kept it, with your settings');
+    cleanup();
+    await s1('done');
+    expect(screen.queryByText(/was already here/)).toBeNull();
   });
 
   it("Done in German: the frame's own word for the read-back, in the block and the live region", async () => {
@@ -174,7 +182,7 @@ describe('the Mirror', () => {
     await s.install();
     await setUp();
     await done(standard());
-    expect(block()).toBe('Silent updatesNot confirmedKiln couldn\'t read this back — check Settings → Device on the Mirror to see its status.');
+    expect(block()).toBe('Silent updatesNot confirmedKiln couldn\'t check this automatically — look under Settings → Device on the Mirror.');
     cleanup();
     render(<AppFlow session={await appDemo(mirrorEntry, 'undo-done', true)} />);
     expect(block()).toBeUndefined();

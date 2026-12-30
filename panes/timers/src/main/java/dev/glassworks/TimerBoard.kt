@@ -46,8 +46,11 @@ object TimerBoard {
         fun hot(now: Long): Boolean = active && secondsLeft(now) <= HOT_SECONDS
     }
 
-    /** A finished timer: [totalSeconds] is 0 when it wasn't known. */
-    data class Done(val name: String, val totalSeconds: Int, val at: Long)
+    /** A finished timer: [totalSeconds] is 0 and [id] "" when not known. [silenced]: Home Assistant ended its ringing, it only shows. */
+    data class Done(val name: String, val totalSeconds: Int, val at: Long, val id: String = "", val silenced: Boolean = false)
+
+    /** The done screen ended with [timers] on it. [byPerson]: a tap or the wake word, not its time running out. */
+    data class Dismissed(val timers: List<Done>, val byPerson: Boolean)
 
     const val HOT_SECONDS = 10
 
@@ -61,10 +64,10 @@ object TimerBoard {
     @Volatile var done: List<Done> = emptyList(); private set
 
     /**
-     * Called (on the thread that dismissed, the main thread for a tap) when the done screen is
-     * dismissed, so the remaining chimes can stop.
+     * Called (on the thread that dismissed: the main thread for a tap, the microphone's for the wake word) when the done screen is
+     * dismissed or its time is over, so the remaining chimes can stop. Not for [dismiss]: who calls that knows.
      */
-    @Volatile var onDismissed: (() -> Unit)? = null
+    @Volatile var onDismissed: ((Dismissed) -> Unit)? = null
 
     fun update(list: List<Entry>, now: Long = SystemClock.elapsedRealtime()) {
         timers = list.map {
@@ -74,26 +77,49 @@ object TimerBoard {
 
     /**
      * A timer finished. HA's FINISHED event removes it from the list after this runs, so its length is
-     * still in [timers]; with two timers of the same name, the one closest to its end is the one.
+     * still in [timers]. Without an [id], the one of that name closest to its end is the one.
      */
     @Synchronized
-    fun finished(name: String, now: Long = SystemClock.elapsedRealtime()) {
+    fun finished(name: String, now: Long = SystemClock.elapsedRealtime(), id: String = "") {
         val n = name.trim()
-        val match = timers.filter { it.name == n }.minByOrNull { it.secondsLeft(now) }
-        done = done + Done(n, match?.totalSeconds ?: 0, now)
+        val match = if (id.isNotEmpty()) timers.find { it.id == id } else timers.filter { it.name == n }.minByOrNull { it.secondsLeft(now) }
+        done = done + Done(n, match?.totalSeconds ?: 0, now, id)
+    }
+
+    /** Home Assistant dismissed the finished timer [id]; others stay on the done screen. False if it isn't there (any more). */
+    @Synchronized
+    fun dismiss(id: String): Boolean {
+        val rest = done.filter { it.id != id || id.isEmpty() }
+        return (rest.size < done.size).also { done = rest }
+    }
+
+    /** Home Assistant ended the ringing of the finished timer [id], which stays on screen. False if it isn't there or is silent already. */
+    @Synchronized
+    fun silence(id: String): Boolean {
+        if (id.isEmpty() || done.none { it.id == id && !it.silenced }) return false
+        done = done.map { if (it.id == id) it.copy(silenced = true) else it }
+        return true
     }
 
     /** Clears the done list (tap, or [expire]); tells [onDismissed] if there was anything to clear. */
     fun dismissFinished() {
-        val had = synchronized(this) { done.isNotEmpty().also { done = emptyList() } }
-        if (had) onDismissed?.invoke()
+        clear(byPerson = true) { true }
     }
 
     /** Ends the done screen [DONE_HOLD_MS] after the last finish; true if it did. */
-    fun expire(now: Long = SystemClock.elapsedRealtime()): Boolean {
-        val last = done.lastOrNull() ?: return false
-        if (now - last.at < DONE_HOLD_MS) return false
-        dismissFinished()
+    fun expire(now: Long = SystemClock.elapsedRealtime()): Boolean = clear(byPerson = false) { now - it.at >= DONE_HOLD_MS }
+
+    /** [dismissFinished], unless the done screen's time is over ([expire] ends it); true if it did. Any thread. */
+    fun dismissInTime(now: Long = SystemClock.elapsedRealtime()): Boolean = clear(byPerson = true) { now - it.at < DONE_HOLD_MS }
+
+    /** Clears the done list if [which] says so of the last to finish. One step: of two callers, one clears it. */
+    private inline fun clear(byPerson: Boolean, which: (Done) -> Boolean): Boolean {
+        val cleared = synchronized(this) {
+            val last = done.lastOrNull() ?: return false
+            if (!which(last)) return false
+            done.also { done = emptyList() }
+        }
+        onDismissed?.invoke(Dismissed(cleared, byPerson))
         return true
     }
 

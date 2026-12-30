@@ -1,0 +1,377 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { copy } from '../components/copy';
+import { useKilnT } from '../i18n/kiln';
+import { inspectEvidence, reopenOriginal, type BootEvidence } from './bootEvidence';
+import {
+  deleteReceipt,
+  forget,
+  HandoffError,
+  readReceipt,
+  sendOriginal,
+  tickets,
+  type FollowUp,
+  type Receipt,
+  type Ticket,
+} from './handoff';
+import { CopyReport, ReportPreview } from './CopyReport';
+import x from './handoff.module.css';
+
+type Result = NonNullable<Awaited<ReturnType<typeof inspectEvidence>>>;
+const clock = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function Request({
+  ask,
+  source,
+  busy,
+  answered,
+  paused,
+  cancel,
+}: {
+  ask: FollowUp;
+  source?: BootEvidence;
+  busy: boolean;
+  paused: boolean;
+  answered: (result?: Result) => void;
+  cancel: () => void;
+}) {
+  const t = useKilnT();
+  const [approved, approve] = useState(false);
+  const [checking, check] = useState(false);
+  const [result, setResult] = useState<Result>();
+  const [missing, markMissing] = useState(!source);
+  const file = ask.kind === 'boot';
+  const inspect = async () => {
+    check(true);
+    const value = await inspectEvidence(source, ask).catch(() => undefined);
+    check(false);
+    if (!value) markMissing(true);
+    else setResult(value);
+  };
+  return (
+    <div className={x.request}>
+      <strong>{t(`handoff.question.${ask.kind}`)}</strong>
+      <p>{t(`handoff.reason.${ask.kind}`)}</p>
+      {ask.reference && <code>{ask.reference}</code>}
+      {missing && <p role="status">{t('handoff.unavailable')}</p>}
+      {result && (
+        <div className={x.result}>
+          <strong>{t('handoff.previewResult')}</strong>
+          {file || ask.kind === 'checksum' ? (
+            <>
+              <span>{file && result.size ? t('handoff.bytes', { bytes: result.size }) : t('handoff.checksum')}</span>
+              <code>{result.value}</code>
+            </>
+          ) : (
+            <span>{t(`handoff.result.${ask.kind}.${result.value}`)}</span>
+          )}
+          {file && (
+            <>
+              <p>{t('handoff.unredacted')}</p>
+              <label className={x.consent}>
+                <input
+                  type="checkbox"
+                  checked={approved}
+                  disabled={busy}
+                  onChange={(e) => {
+                    approve(e.target.checked);
+                  }}
+                />
+                {t('handoff.consent')}
+              </label>
+            </>
+          )}
+        </div>
+      )}
+      {!busy && (
+        <div className={x.actions}>
+          {!missing &&
+            (result ? (
+              <button
+                className="btn ember"
+                disabled={file && !approved}
+                onClick={() => {
+                  approve(false);
+                  answered(result);
+                }}
+              >
+                {file ? (paused ? t('handoff.resume') : t('handoff.sendFile')) : t('handoff.sendResult')}
+              </button>
+            ) : (
+              <button
+                className="btn strong"
+                disabled={checking}
+                onClick={() => {
+                  void inspect();
+                }}
+              >
+                {checking ? t('handoff.checking') : file ? t('handoff.reviewFile') : t('handoff.inspect')}
+              </button>
+            ))}
+          <button
+            className="link"
+            disabled={checking}
+            onClick={() => {
+              answered();
+            }}
+          >
+            {t('handoff.decline')}
+          </button>
+          {paused && (
+            <button className="link" onClick={cancel}>
+              {t('handoff.cancel')}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initial?: Receipt; local?: BootEvidence }) {
+  const t = useKilnT();
+  const [receipt, setReceipt] = useState(initial);
+  const [gone, setGone] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [fraction, progress] = useState<number>();
+  const [status, error] = useState<number>();
+  const running = useRef<AbortController | null>(null);
+  /** What runs is the background refresh: a click takes its place. */
+  const polling = useRef(false);
+  const [saved] = useState(() => tickets().some((item) => item.id === ticket.id));
+  const [source] = useState(
+    () => local ?? (ticket.original?.frame === ticket.frame ? reopenOriginal(ticket.original) : undefined),
+  );
+
+  const remove = useCallback(() => {
+    running.current?.abort();
+    running.current = null;
+    forget(ticket.id);
+    setGone(true);
+    setReceipt(undefined);
+  }, [ticket.id]);
+
+  const perform = useCallback(
+    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false) => {
+      if (running.current && (quiet || !polling.current)) return;
+      running.current?.abort();
+      if (ticket.expires <= Date.now()) {
+        remove();
+        return;
+      }
+      const op = new AbortController();
+      running.current = op;
+      polling.current = quiet;
+      if (!quiet) {
+        setBusy(true);
+        error(undefined);
+      }
+      try {
+        const updated = await task(op.signal);
+        if (op.signal.aborted) return;
+        if (updated) setReceipt(updated);
+        else remove();
+        error(undefined);
+      } catch (e) {
+        if (op.signal.aborted) return;
+        if (e instanceof HandoffError && e.status === 410) remove();
+        else {
+          const code = e instanceof HandoffError ? e.status : 0;
+          // A lost response can mean a successful send. Resolve the current state before inviting a retry.
+          if (!quiet) {
+            const latest = await readReceipt(ticket, op.signal).catch(() => undefined);
+            if (running.current !== op) return;
+            if (latest) setReceipt(latest);
+            if (!latest || latest.request) error(code);
+          }
+        }
+      } finally {
+        if (running.current === op) {
+          running.current = null;
+          setBusy(false);
+          progress(undefined);
+        }
+      }
+    },
+    [ticket, remove],
+  );
+  const refresh = useCallback(
+    (quiet = false) => perform((signal) => readReceipt(ticket, signal), quiet),
+    [perform, ticket],
+  );
+
+  useEffect(() => {
+    if (gone) return;
+    if (!initial) void refresh();
+    const expires = setTimeout(remove, Math.max(0, ticket.expires - Date.now()));
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && !running.current) void refresh(true);
+    }, 20_000);
+    return () => {
+      clearTimeout(expires);
+      clearInterval(timer);
+      running.current?.abort();
+      running.current = null;
+    };
+  }, [ticket, initial, gone, refresh, remove]);
+
+  const ask = receipt?.request;
+  function answer(result?: Result) {
+    if (!ask) return;
+    if (!result) {
+      void perform((signal) => readReceipt(ticket, signal, { op: 'decline', request: ask.id }));
+    } else if (ask.kind === 'boot' && source) {
+      progress(0);
+      void perform((signal) => sendOriginal(ticket, source, ask.id, result.value, signal, progress));
+    } else {
+      void perform((signal) => readReceipt(ticket, signal, { op: 'answer', request: ask.id, value: result.value }));
+    }
+  }
+  function stop() {
+    if (!ask) return;
+    running.current?.abort();
+    running.current = null;
+    progress(undefined);
+    void perform((signal) => readReceipt(ticket, signal, { op: 'cancel', request: ask.id }));
+  }
+  if (gone) return <p role="status">{t('handoff.gone')}</p>;
+  const link = '/reports#' + ticket.id;
+  return (
+    <div className={x.details}>
+      {receipt && (
+        <>
+          <div className={x.status}>
+            <strong>{receipt.title}</strong>
+            <span>{t('handoff.arrived', { when: clock(receipt.created) })}</span>
+            <span>{receipt.opened ? t('handoff.opened', { when: clock(receipt.opened) }) : t('handoff.waiting')}</span>
+          </div>
+          {receipt.reply && (
+            <div className={x.reply}>
+              <strong>{t('handoff.reply')}</strong>
+              <p>{receipt.reply.text}</p>
+            </div>
+          )}
+          {ask && (
+            <Request
+              key={ask.id}
+              ask={ask}
+              source={source}
+              busy={busy}
+              paused={!!receipt.upload}
+              answered={answer}
+              cancel={stop}
+            />
+          )}
+          {fraction !== undefined && (
+            <>
+              <progress value={fraction} max={1} aria-label={t('handoff.upload')} />
+              <button type="button" className="link" onClick={stop}>
+                {t('handoff.cancel')}
+              </button>
+            </>
+          )}
+          {receipt.items.map((item) => (
+            <div key={item.id} className={x.item}>
+              <b>{t(`handoff.kind.${item.kind}`)}</b>
+              <span>
+                {item.declined
+                  ? t('handoff.declined')
+                  : item.kind === 'boot' && item.size
+                    ? t('handoff.bytes', { bytes: item.size })
+                    : item.kind === 'checksum'
+                      ? item.value
+                      : t(`handoff.result.${item.kind}.${item.value}`)}
+              </span>
+            </div>
+          ))}
+          <details>
+            <summary>{t('handoff.show')}</summary>
+            <ReportPreview title={receipt.title} body={receipt.body} />
+            {receipt.excerpt && (
+              <>
+                <h4>{t('handoff.log.title')}</h4>
+                <pre className={x.logText}>{receipt.excerpt}</pre>
+              </>
+            )}
+            {receipt.note && <p className={x.note}>{receipt.note}</p>}
+            {receipt.contact && <p className={x.note}>{t('handoff.contact')} · {receipt.contact}</p>}
+            <CopyReport title={receipt.title} body={receipt.body} />
+          </details>
+          <p className="small">{t('handoff.expires', { when: clock(receipt.expires) })}</p>
+          {saved ? (
+            <div className={x.links}>
+              <a className="link" href={link} rel="noreferrer" target="_blank">
+                {t('handoff.open')}
+              </a>
+              <button
+                className="link"
+                onClick={() => {
+                  void copy(location.origin + link).then(setCopied);
+                }}
+              >
+                {copied ? t('handoff.copied') : t('handoff.copyLink')}
+              </button>
+              <p className="small">{t('handoff.sameBrowser')}</p>
+            </div>
+          ) : (
+            <p className="small">{t('handoff.keepOpen')}</p>
+          )}
+        </>
+      )}
+      {status !== undefined && (
+        <p role="alert" className="status err">
+          {status === 422 ? t('handoff.changed') : t('handoff.error')}
+        </p>
+      )}
+      <div className={x.actions}>
+        <button
+          className="btn ghost"
+          disabled={busy}
+          onClick={() => {
+            void refresh();
+          }}
+        >
+          {t('handoff.refresh')}
+        </button>
+        {receipt && !confirm && (
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              setConfirm(true);
+            }}
+          >
+            {t('handoff.delete')}
+          </button>
+        )}
+      </div>
+      {confirm && (
+        <div className={x.request}>
+          <p>{t('handoff.confirm')}</p>
+          <div className={x.actions}>
+            <button
+              className="btn strong"
+              disabled={busy}
+              onClick={() => {
+                void perform((signal) => deleteReceipt(ticket, signal));
+              }}
+            >
+              {t('handoff.deleteNow')}
+            </button>
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                setConfirm(false);
+              }}
+            >
+              {t('handoff.keep')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

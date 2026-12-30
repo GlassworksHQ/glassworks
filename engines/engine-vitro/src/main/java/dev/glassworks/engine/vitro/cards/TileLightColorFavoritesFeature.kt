@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -58,9 +59,11 @@ internal fun TileCardView.buildLightColorFavoritesFeature(entityId: String): Vie
         }
     }
     renewingSubscription {
-        ctx.session.entityRegistryEntries.watch(entityId) {
-            entry = it
-            show(ctx.store[entityId])
+        ctx.whileShown.hold {
+            ctx.session.entityRegistryEntries.watch(entityId) {
+                entry = it
+                show(ctx.store[entityId])
+            }
         }
     }
     featureBinders += ::show

@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.useTestSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -41,6 +43,15 @@ class ParityHarnessSelfTest {
         c.drawColor(Color.rgb(20, 20, 24))
         c.drawRect(((10 + dx) * density).toFloat(), (10 * density).toFloat(), ((30 + dx) * density).toFloat(), (30 * density).toFloat(), Paint().apply { this.color = color })
         return b
+    }
+
+    @Test fun aHalfDevicePixelIsRoundedAsThePageDrawsIt() {
+        assertEquals("a centered dialog, as GeckoView says it", 682, WebPx.of(454.33331298828125, 1.5))
+        assertEquals(3772, WebPx.of(2514.333251953125, 1.5))
+        assertEquals("under a half stays", 681, WebPx.of(454.3, 1.5))
+        assertEquals("over it goes up", 682, WebPx.of(454.35, 1.5))
+        assertEquals("over the page's top", -10, WebPx.of(-7.0, 1.5))
+        for (css in listOf(24.0, 161.3333282470703, 526.933349609375)) assertEquals("$css", (css * 1.5 + 0.5).toInt(), WebPx.of(css, 1.5))
     }
 
     /**
@@ -231,6 +242,17 @@ class ParityHarnessSelfTest {
         assertTrue(measure(bounds = 3.0).over(Threshold()).isEmpty())
         assertEquals(listOf("bounds Δ3.1 px > 3.0"), measure(bounds = 3.1).over(Threshold()))
         assertEquals(3.0, Threshold.parse(JSONObject()).bounds, 0.0)
+    }
+
+    @Test
+    fun cornersOnlyOneSideSaysAreAStructuralFailure() {
+        val pill = slot.copy(corners = List(4) { 18.0 })
+        fun over(ha: List<CssRect>, vitro: List<CssRect>) = measure().copy(haSlots = ha, vitroSlots = vitro).over(Threshold())
+        assertEquals("cards, whose corners nobody says", emptyList<String>(), over(listOf(slot, slot), listOf(slot, slot)))
+        assertEquals(emptyList<String>(), over(listOf(slot, pill), listOf(slot, pill)))
+        // A reference captured from a release where the reader no longer finds the badge's element.
+        assertEquals(listOf("only Vitro says the corners of 1 slot(s): the page's reader didn't find HA's"), over(listOf(slot, slot), listOf(slot, pill)))
+        assertEquals(listOf("only HA says the corners of 1 slot(s)"), over(listOf(slot, pill), listOf(slot, slot)))
     }
 
     @Test
@@ -457,6 +479,27 @@ class ParityHarnessSelfTest {
         assertEquals(ParityRoute.NATIVE, route(week, "logbookPickedValue", JSONObject().put("entity_id", "light.desk")))
         assertEquals(ParityRoute.FRONTEND, route("/history", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
         assertEquals(ParityRoute.NATIVE, route("/history?entity_id=light.desk", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
+    }
+
+    @Test
+    fun energyUsesItsGeneratorToDecideTheRoute() {
+        val root = ParityFiles.committed
+        val panels = java.io.File(root, "corpus").listFiles()!!.filter { it.name.startsWith("energy-panel-") && it.extension == "json" }
+        for (file in panels) {
+            val panel = ParityCase.parse(file.nameWithoutExtension, JSONObject(file.readText()))
+            assertEquals(file.name, panel.route, ParityRoute.of(panel, root)?.first)
+        }
+        val id = "energy-panel-grid-wide"
+        val raw = JSONObject(java.io.File(root, "corpus/$id.json").readText())
+        val case = ParityCase.parse(id, raw)
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(case, root)?.first)
+        for (release in listOf("2026.10", "2026.11", "2026.12")) {
+            val expected = if (release == "2026.12") ParityRoute.NATIVE else ParityRoute.FRONTEND
+            val pinned = ParityCase.parse(id, raw.put("ha", release))
+            assertEquals(release, expected, ParityRoute.of(pinned, root)?.first)
+        }
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(case.copy(panel = "/energy"), root)?.first)
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(frontendFixture = JSONObject()), root)?.first)
     }
 
     /** A `panel` case (#1736): a page of HA's frontend by its URL, which Vitro hands to HA's frontend for now. */
@@ -734,6 +777,156 @@ class ParityHarnessSelfTest {
             assertFalse(message, "fixture-token" in message)
         } finally {
             dev.glassworks.engine.vitro.ui.ImageLoads.end(held)
+        }
+    }
+
+    @Test
+    fun aFontJobAnEarlierTestLeftBehindDoesntHoldUpARender() {
+        // #4889: an earlier test whose WebFonts job posted its result to a dropped Robolectric looper leaves
+        // WebFonts.pending up by 1; the next parity render must still settle.
+        val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+        val known = dev.glassworks.engine.vitro.fontJobsLost
+        val timeout = ParityRenderer.settleTimeoutMs
+        ParityRenderer.settleTimeoutMs = 1_500
+        count.incrementAndGet()
+        try {
+            tileRender()
+        } finally {
+            ParityRenderer.settleTimeoutMs = timeout
+            count.decrementAndGet()
+            dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
+    @Test
+    fun aFontJobStillInFlightWhenARenderStartsLandsBeforeItsFloorIsTaken() {
+        // #4889: a font job still on WebFonts' worker when the next render starts lands before that render takes its
+        // floor, rather than racing into the render's display/locale.
+        val realFetcher = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
+        val before = dev.glassworks.engine.vitro.fontWorkLeft()
+        val cache = java.nio.file.Files.createTempDirectory("parity-fonts-inflight").toFile()
+        dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+        dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ ->
+            Thread.sleep(300)
+            null
+        }
+        try {
+            dev.glassworks.engine.vitro.fonts.WebFonts.configure(
+                "http://192.0.2.10:8123",
+                listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/local/slow.css", "css")),
+                cache,
+            )
+            dev.glassworks.engine.vitro.fonts.WebFonts.lookup("SlowFace", 400, false)
+            val t0 = System.nanoTime()
+            tileRender()
+            assertTrue("the render waited for the in-flight font job to land", (System.nanoTime() - t0) / 1_000_000 >= 250)
+            assertEquals("no in-flight font job left after landing", before, dev.glassworks.engine.vitro.fonts.WebFonts.pending.get())
+        } finally {
+            dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = realFetcher
+            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+            dev.glassworks.engine.vitro.awaitWebFontJobs(before)
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aRenderStillFailsWhenItsOwnFontJobDoesNotFinish() {
+        // #4889: even with a leftover font count from an earlier test in place, a render's own unfinished font job
+        // still times out and reports only its own count.
+        val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+        val known = dev.glassworks.engine.vitro.fontJobsLost
+        val release = java.util.concurrent.CountDownLatch(1)
+        val realFetcher = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
+        val timeout = ParityRenderer.settleTimeoutMs
+        val before = dev.glassworks.engine.vitro.fontWorkLeft()
+        ParityRenderer.settleTimeoutMs = 500
+        dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+        dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ ->
+            release.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            null
+        }
+        count.incrementAndGet()
+        try {
+            org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+            val fontCase = ParityCase.parse(
+                "held-font",
+                JSONObject()
+                    .put("card", JSONObject().put("type", "tile").put("entity", "sensor.x"))
+                    .put("resources", org.json.JSONArray().put(JSONObject().put("type", "css").put("url", "${ParityCase.FIXTURE_PREFIX}fonts/held.css"))),
+            )
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                ParityRenderer(activity, frame, root, null).render(fontCase, null)
+            }
+            val message = e.message.orEmpty()
+            assertTrue(message, "0 image, 1 font and 0 graph job(s) still pending" in message)
+            assertTrue(message, "; fonts: " in message)
+        } finally {
+            ParityRenderer.settleTimeoutMs = timeout
+            dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = realFetcher
+            release.countDown()
+            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+            dev.glassworks.engine.vitro.awaitWebFontJobs(before + 1)
+            count.decrementAndGet()
+            dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
+    @Test
+    fun aDrainThatGivesUpCountsOnlyItsOwnFontJobs() {
+        // A drain without a render first (A11yCorpusRetentionTest) ignores an earlier test's leftover font count, and
+        // still fails on a font job started after the renderer was constructed.
+        val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+        val known = dev.glassworks.engine.vitro.fontJobsLost
+        count.incrementAndGet()
+        try {
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val renderer = ParityRenderer(activity, frame, java.nio.file.Files.createTempDirectory("parity").toFile(), null)
+            renderer.drainPending(android.view.View(activity), 200)
+            count.incrementAndGet()
+            try {
+                val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    renderer.drainPending(android.view.View(activity), 200)
+                }
+                val message = e.message.orEmpty()
+                assertTrue(message, "0 image, 1 font and 0 graph job(s) still pending" in message)
+                assertTrue(message, "; fonts: " in message)
+            } finally {
+                count.decrementAndGet()
+            }
+        } finally {
+            count.decrementAndGet()
+            dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
+    @Test fun aTickDuringCaptureKeepsTheReferenceMinute() {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val case = ParityCase.parse("clock", JSONObject().put("card", JSONObject().put("type", "clock").put("time_zone", "UTC")))
+        val ref = ParityReference(File(root, "none.png"), JSONObject().put("now", 539_900L))
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().use { controller ->
+            val renderer = ParityRenderer(controller.get(), frame, root, null)
+            var checked = false
+            renderer.afterLayout = { view ->
+                val clock = ParityViews.all(view).filterIsInstance<ClockCardView>().single()
+                clock.renderAt(java.util.Date(ref.now))
+                val pinned = clock.renderedTime
+                // Both instants are 100 ms from a minute. Let the attached card's own tick run.
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals(pinned, clock.renderedTime)
+                checked = true
+                renderer.afterLayout = null
+            }
+            VitroClock.freeze(59_900L)
+            try {
+                renderer.render(case, ref)
+                assertTrue(checked)
+                assertFalse(VitroClock.isFrozen)
+            } finally {
+                VitroClock.reset()
+            }
         }
     }
 
@@ -1211,9 +1404,9 @@ class ParityHarnessSelfTest {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f }
         val custom = object : android.view.View(ctx), dev.glassworks.engine.vitro.cards.DrawnTextSource {
-            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText> {
+            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.DrawnText> {
                 val layout = android.text.StaticLayout.Builder.obtain("Canvas run", 0, 10, paint, 120).build()
-                return listOf(dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
+                return listOf(dev.glassworks.engine.vitro.cards.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
             }
         }
         val slot = android.widget.FrameLayout(ctx).apply { addView(custom, android.widget.FrameLayout.LayoutParams(140, 40)) }

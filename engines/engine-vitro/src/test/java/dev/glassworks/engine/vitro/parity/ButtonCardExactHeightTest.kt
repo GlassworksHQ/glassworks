@@ -156,8 +156,8 @@ class ButtonCardExactHeightTest {
         assertEquals(73.7, exact(stack), 0.01)
     }
 
-    @Test fun aRowsShareOfAWidthNobodyKnowsIsNotExactEither() {
-        // A third of 1024 px less the gaps is 338.667 px in HA and 338 here: the row shares the 338, not the exact width.
+    @Test fun aRowsShareIsOfTheExactWidthRoundIt() {
+        // A third of 1024 px is 341.333, which a masonry column tells its cards (#4446): 4% and 40% of the row's share of it.
         val json = """{"icon":"mdi:home","name":"Lamp"}"""
         fun row(vararg cards: View) = HorizontalStackRow(activity, 8).apply { cards.forEach(::addView) }
         fun stack(vararg cards: View) = ExactStackColumn(activity).apply { for (c in cards) addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
@@ -168,8 +168,9 @@ class ButtonCardExactHeightTest {
             masonry(row).pass(1024)
             assertEquals(341, row.width)
             for (b in buttons) {
-                assertTrue("$n in a masonry column: ${exact(b)}", exact(b).isNaN())
-                assertEquals("the row still shares its px", (341f - 8 * (n - 1)) / n, ((b.parent as View).layoutParams as CarrierParams).exactWidthPx, 1e-3f)
+                val share = (1024.0 / 3 - 8 * (n - 1)) / n
+                assertEquals("the row's share", share.toFloat(), ((b.parent as View).layoutParams as CarrierParams).exactWidthPx, 1e-3f)
+                assertEquals("$n in a masonry column", 0.08 * share + 2 + 0.4 * (share - 2) + 33, exact(b), 0.06)
             }
         }
         // A `grid` card's columns are its own: a third of 486 px less two gaps, laid out in whole px.

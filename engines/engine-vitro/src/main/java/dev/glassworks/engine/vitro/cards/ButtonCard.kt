@@ -54,12 +54,15 @@ import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutInDefiniteHeight, ExactHeight {
     private val icon = MdiIconView(ctx.context)
 
+    /** `--ha-font-size-l`: the card's font, and the name's. */
+    private val namePx = ctx.pageSize(PageSize.L)
+
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
     // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
     // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
     // ([Column.spanWidth]).
-    private val label = SpanText(ctx, NAME_PX, ctx.theme.primaryTextColor)
-    private val state = SpanText(ctx, STATE_PX, ctx.theme.secondaryTextColor)
+    private val label = SpanText(ctx, namePx, ctx.cardInk)
+    private val state = SpanText(ctx, STATE_PX, ctx.secondaryInk)
 
     /** Each span's line box, device px: how far it reaches above the baseline, and its height. */
     private val labelLine = FloatArray(2)
@@ -119,6 +122,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
 
         val eid = config.entity
+        ctx.onColors(this) {
+            label.setTextColor(ctx.cardInk)
+            state.setTextColor(ctx.secondaryInk)
+            if (showIcon) icon.tintColor = iconColor(eid?.let { ctx.store[it] })
+        }
         // hui-button-card: `tap_action` defaults to toggle for HA's DOMAINS_TOGGLE, else more-info (a lock, a cover,
         // a script or a siren opens More Info and never runs on a tap nobody configured).
         val tap = config.raw.actionOr("tap_action", ActionConfig.defaultTap(eid))
@@ -141,7 +149,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 }
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor(s))
                 val name = config.name(s) ?: s?.displayName ?: eid
-                label.line(name, NAME_PX, NAME_LINE, labelLine)
+                label.line(name, namePx, NAME_LINE, labelLine)
                 // `show_state && stateObj`: no state, no span.
                 state.line(s?.plainState().orEmpty(), STATE_PX, STATE_LINE, stateLine)
                 // hui-button-card's `aria-label` is the name, drawn or not (`show_name: false`). An empty name
@@ -157,7 +165,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val iconName = config.icon?.takeIf { it.isNotBlank() }
             if (iconName != null) icon.setIcon(iconName, iconColor(null)) else iconEmpty = true
             val name = config.name(null).orEmpty()
-            label.line(name, NAME_PX, NAME_LINE, labelLine)
+            label.line(name, namePx, NAME_LINE, labelLine)
             nameWithoutEntity(name, iconName, listOfNotNull(tap, hold, doubleTap))
         }
     }
@@ -206,14 +214,14 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private fun iconColor(s: EntityState?, dimmed: Boolean = true): Int {
         val c = colorOption
         val base = when {
-            s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-            c == "none" -> ctx.theme.stateIconColor
+            s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.iconInk
+            c == "none" -> ctx.iconInk
             !c.isNullOrEmpty() ->
                 if (s == null || HaStateActive.of(s)) {
                     // A `--state-color` that isn't a color leaves `color` to inherit: the card's text color.
-                    HaStateColor.cssColor(ctx, c) ?: ctx.theme.primaryTextColor
+                    HaStateColor.cssColor(ctx, c) ?: ctx.cardInk
                 } else {
-                    ctx.theme.stateIconColor
+                    ctx.iconInk
                 }
             else -> HaStateColor.icon(ctx, s, hvacOverRgb = false)
         }
@@ -224,7 +232,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private fun pressColor(s: EntityState?): Int {
         val c = colorOption
         val none = if (c.isNullOrEmpty()) s == null else c == "none" || s != null && !HaStateActive.of(s)
-        return if (none) ctx.theme.secondaryTextColor else iconColor(s, dimmed = false)
+        return if (none) ctx.secondaryInk else iconColor(s, dimmed = false)
     }
 
     /**
@@ -285,7 +293,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val iconW = when {
             !showIcon || iconEmpty -> 0f
             iconHeightSpec != null && !iconHeightSpec.isPercent ->
-                iconHeightSpec.toDp(emFontDp = NAME_PX * ctx.theme.fontScale) * ctx.dp
+                iconHeightSpec.toDp(emFontDp = namePx * ctx.theme.fontScale) * ctx.dp
             else -> 300f * ctx.dp
         }
         val nameW = if (showName && label.text.isNotEmpty()) {
@@ -358,7 +366,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             }
             val iconWidth = 0.4f * width
             val fixedIh: Float? = iconHeightSpec?.takeIf { !it.isPercent }
-                ?.toDp(emFontDp = NAME_PX * ctx.theme.fontScale)
+                ?.toDp(emFontDp = namePx * ctx.theme.fontScale)
                 ?.times(ctx.dp)
             // The icon's intrinsic height: `icon_height` when non-percentage, else the line its svg sits on.
             val intrinsicIcon = if (!showIcon) 0f else fixedIh ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
@@ -385,6 +393,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val svg = if (ih != null) box else minOf(iconWidth, box)
                 // The glyph is the svg's 24 px view box, fit in the svg box and centered in it.
                 glyphSize = if (iconEmpty) 0f else minOf(iconWidth, svg)
+                // The height-limited SVG at 1x keeps its fractional viewBox scale inside the snapped
+                // viewport. Resolve both percentages before rounding the view that contains it.
+                icon.glyphPx = if (ctx.dp == 1f && ih == null && !iconEmpty && box < iconWidth) {
+                    val inset = if (modPadding || exactCardWidth.isNaN()) pad else share(exactCardWidth, 0.04)
+                    share((height - 2 * inset).coerceAtLeast(0f), 0.8)
+                } else 0f
                 glyphTop = iconLine(svg)[0] + (svg - glyphSize) / 2f
                 // Cut by that max, the svg is `height: 100%` of the box: a narrow icon's is taller than it's wide, its glyph
                 // in the middle. The face's own x-height, 12.68 px at 1.5x, as whole px (13) land it on another device px.
@@ -406,8 +420,16 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             svgTop += start
             labelTop += start
             stateTop += start
-            if (showIcon) icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(glyphSize.roundToInt(), MeasureSpec.EXACTLY))
+            if (showIcon) {
+                val pixels = if (icon.glyphPx > 0f) kotlin.math.ceil(icon.glyphPx).toInt() else glyphSize.roundToInt()
+                icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(pixels, MeasureSpec.EXACTLY))
+            }
             setMeasuredDimension(width, if (given) contentHeight else own.roundToInt())
+        }
+
+        private fun share(of: Float, part: Double): Float {
+            val au = 60.0 / ctx.dp
+            return (kotlin.math.floor(of * au * part + 1e-3) / au).toFloat()
         }
 
         /**
@@ -416,8 +438,6 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          */
         private fun exactHeight(iconHeight: Float?, texts: Float): Float {
             if (exactCardWidth.isNaN()) return Float.NaN
-            val au = 60.0 / ctx.dp
-            fun share(of: Float, part: Double) = (kotlin.math.floor(of * au * part + 1e-3) / au).toFloat()
             val insets = this@ButtonCardView.contentInsets
             val icon = when {
                 !showIcon -> 0f
@@ -441,7 +461,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private fun iconLine(size: Float, xHeight: Float? = null): FloatArray {
             val p = label.paint
             val fm = p.fontMetrics
-            val line = NAME_LINE * NAME_PX * ctx.dp * ctx.theme.fontScale
+            val line = NAME_LINE * namePx * ctx.dp * ctx.theme.fontScale
             val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, label.textSize, line)
             val boxTop = -(xHeight ?: android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }.height().toFloat()) / 2f - size / 2f
             val top = minOf(-above, boxTop)
@@ -496,6 +516,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val box = 0.4f * inner
             val left = insets[0] + (inner - box) / 2f
             val snappedLeft = Math.round(left)
+            if (icon.glyphPx > 0f) {
+                // xMidYMid meet centers the square in the original viewport. MdiIconView floors its own inset.
+                val target = snappedLeft + (box - icon.glyphPx) / 2f
+                return target - (this.left + kotlin.math.floor((width - icon.glyphPx) / 2f))
+            }
             val snappedWidth = Math.round(left + box) - snappedLeft
             val side = minOf(width, size)
             val target = snappedLeft + (snappedWidth - side) / 2f
@@ -599,8 +624,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }
 
     private companion object {
-        /** `--ha-font-size-l` on `--ha-line-height-condensed`: the card's font, and the name's. */
-        const val NAME_PX = 16f
+        /** `--ha-line-height-condensed`. */
         const val NAME_LINE = 1.2f
 
         /** `.state { font-size: 0.9rem }` (HA's 14 px root), on the card's line height. */

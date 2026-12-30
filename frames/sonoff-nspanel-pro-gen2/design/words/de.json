@@ -6,6 +6,14 @@
       "dat": "dem Panel",
       "gen": "des Panels"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen, damit Kiln den Zigbee-Funk wiederherstellen und eWeLink den Startbildschirm zurückgeben kann. Überspringst du diesen Schritt, stellt Kiln nur die Startsoftware wieder her. Kiln ändert nichts mehr an Glassworks oder am Funkmodul. Ein früherer Versuch hat die App möglicherweise schon entfernt oder das Funkmodul wiederhergestellt.",
+        "back": "Glassworks wurde entfernt oder deaktiviert",
+        "stillOn": "Glassworks ist noch aktiv"
+      }
+    },
+    "usbConnectStep": "**Steck ein USB-C-Datenkabel** von diesem Computer in den unteren rechten internen Anschluss (lass die hintere Relaisbasis getrennt) und **warte, bis das Panel gestartet ist**."
   }
 }

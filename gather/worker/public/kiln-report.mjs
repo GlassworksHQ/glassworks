@@ -1,0 +1,142 @@
+// Kiln and Gather share this closed vocabulary. No command, arbitrary byte range or path is a request.
+export const maxBoot = 64 * 1024 * 1024;
+export const pieceSize = 4 * 1024 * 1024;
+export const lifetime = 24 * 60 * 60 * 1000;
+export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+export const knownKeys = (object, names) =>
+  !!object &&
+  typeof object === 'object' &&
+  !Array.isArray(object) &&
+  Object.keys(object).every((k) => names.includes(k));
+const bootCheck = ['bootTail', 'resourceTail', 'missingLogo', 'missingKernelLogo', 'bootInspect', 'bootPrepare'];
+const steps = [
+  'layout',
+  'backupRead',
+  'bootMismatch',
+  'bootInspect',
+  'backupSave',
+  'backupVerify',
+  'bootPrepare',
+  'appDownload',
+  'writePlan',
+  'flash',
+  'verify',
+  'restart',
+];
+const checks = [
+  ...steps,
+  ...bootCheck,
+  'assetDownload',
+  'assetMismatch',
+  'noRelease',
+  'startup',
+  'connectStopped',
+  'installStopped',
+  'undoStopped',
+  'setupStopped',
+];
+const answerSet = {
+  blocks: ['present', 'absent', 'unknown'],
+  logo: ['present', 'absent', 'unknown'],
+  compare: ['same', 'different'],
+};
+export function validAnswer(kind, value) {
+  return kind === 'checksum' ? digest(value) : Object.hasOwn(answerSet, kind) && answerSet[kind].includes(value);
+}
+
+export function evidenceFor(check, during, loader, copy) {
+  if (loader === 'unconfirmed' || !bootCheck.includes(check)) return 'none';
+  if (copy === 'temporary' && during === 'bootInspect') return copy;
+  if (copy === 'verified' && during === 'bootPrepare') return copy;
+  return 'none';
+}
+
+// Reject unrelated fields instead of storing an opaque blob.
+export function validReport(data, files) {
+  if (
+    !knownKeys(data, [
+      'frame',
+      'check',
+      'during',
+      'loader',
+      'header',
+      'asset',
+      'status',
+      'screen',
+      'copy',
+      'note',
+      'contact',
+      'excerpt',
+    ])
+  )
+    return false;
+  const { frame, check, during, loader, header, asset, status, screen, copy } = data;
+  const { excerpt } = data;
+  if (
+    excerpt !== undefined &&
+    (!knownKeys(excerpt, ['reviewed', 'text']) ||
+      excerpt.reviewed !== true ||
+      typeof excerpt.text !== 'string' ||
+      !excerpt.text.length ||
+      excerpt.text.length > 1600)
+  )
+    return false;
+  if (typeof frame !== 'string' || !Object.hasOwn(files, frame) || !checks.includes(check)) return false;
+  if (during !== undefined && !steps.includes(during)) return false;
+  if (loader !== undefined && !['restored', 'unconfirmed'].includes(loader)) return false;
+  if (copy !== evidenceFor(check, during, loader, copy)) return false;
+  if (screen !== undefined && (check !== 'startup' || !['home', 'logo', 'blank'].includes(screen))) return false;
+  if (
+    header !== undefined &&
+    (!['bootTail', 'resourceTail'].includes(check) ||
+      !knownKeys(header, ['version', 'pageSize', 'region']) ||
+      ![0, 1, 2].includes(header.version) ||
+      ![2048, 4096, 8192, 16384].includes(header.pageSize) ||
+      !['afterBlocks', 'beforeFooter'].includes(header.region))
+  )
+    return false;
+  if (asset !== undefined || status !== undefined) {
+    if (!['assetDownload', 'assetMismatch'].includes(check)) return false;
+    if (asset !== undefined && asset !== 'manifest.json' && !files[frame].includes(asset)) return false;
+    if (status !== undefined && (!Number.isInteger(status) || status < 400 || status > 599)) return false;
+  }
+  return (
+    (data.note === undefined || (typeof data.note === 'string' && data.note.length <= 600)) &&
+    (data.contact === undefined || (typeof data.contact === 'string' && data.contact.length <= 120))
+  );
+}
+
+// Rebuild the diagnosis from fixed catalog sentences. A reviewed log excerpt stays separate.
+export function describeReport(data, words) {
+  const { frame, check, during, loader, header, asset, status, screen, copy } = data;
+  const t = (id, args = {}) => words['diagnosis.' + id].replace(/\{(\w+)\}/g, (_, key) => String(args[key]));
+  const lines = [t('check.' + check)];
+  if (asset) lines.push(t('asset', { asset }));
+  if (status) lines.push(t('http', { status }));
+  if (bootCheck.includes(check) && ['bootInspect', 'bootPrepare'].includes(during)) {
+    if (check !== during) lines.push(t('check.' + during));
+    lines.push(t('readsMatch'));
+  }
+  if (header) lines.push(t('header', header), t(header.region));
+  if (loader) lines.push(t(loader));
+  if (screen) lines.push(t('observed.' + screen));
+  if (copy !== 'none') lines.push(t('copy.' + copy));
+  return { title: t('frame', { frame }), body: lines.join('\n') };
+}
+
+// A single, outstanding, non-repeatable request. A decline cannot be undone by the other side.
+export function optionsFor(report) {
+  if (
+    report.request ||
+    report.reply ||
+    report.copy === 'none' ||
+    report.items.some((i) => i.kind === 'boot' && !i.declined)
+  )
+    return [];
+  const kinds = [];
+  if (report.check === 'bootTail' || report.check === 'resourceTail') kinds.push('blocks');
+  if (!['missingLogo', 'missingKernelLogo'].includes(report.check)) kinds.push('logo');
+  if (report.copy === 'verified') kinds.push('compare', 'checksum', 'boot');
+  return kinds.filter((kind) => !report.items.some((i) => i.kind === kind));
+}

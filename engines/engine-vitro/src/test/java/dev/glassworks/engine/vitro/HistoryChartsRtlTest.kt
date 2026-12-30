@@ -65,7 +65,9 @@ class HistoryChartsRtlTest {
     // columns, including the column past the container that a left-aligned canvas can occupy.
     private fun canvasInk(widthPx: Int, boxCss: Float = widthPx / 1.5f, insetCss: Float = 0f): IntRange {
         val ctx = chartTestContext(end)
-        val chart = ChartView(ctx.context, 1.5f)
+        // The grid supplies exactWidthCss in page units. These pixel ranges were measured at hdpi.
+        assertEquals(1.5f, ctx.dp, 0f)
+        val chart = ChartView(ctx.context, ctx.dp)
         val grid = HaGridLayout(ctx.context, 12, 12, 12, stretch = true)
         grid.addView(chart, HaGridLayout.LayoutParams(12).apply { exactWidthCss = boxCss })
         chart.setScene { w -> ChartScene().apply { rect(ChartScene.Rect(RectF(0f, 0f, w - insetCss, 8f), Color.WHITE)) } }
@@ -76,21 +78,21 @@ class HistoryChartsRtlTest {
         return ink.first()..ink.last()
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun rtlCanvasSnapsItsHalfPixelLeftEdgeTowardTheRight() {
         // w150, w324, w672 at hdpi. At w672 a 639 CSS px canvas starts at -0.5 and ends at 958.
         hebrew()
         for (width in listOf(175, 436, 958)) assertEquals(0 until width, canvasInk(width))
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun rtlPlotKeepsItsScaleInsideTheClip() {
         hebrew()
         // A point 11 CSS px from the end of the 639 px canvas lands at (639 - 11) * 1.5 = 942.
         assertEquals(0 until 942, canvasInk(958, insetCss = 11f))
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun rtlCanvasLeavesTheExtraColumnAtTheLeftOfAFractionalCell() {
         // w498: the grid cell is 497.8 CSS px. After padding and border, its 464 px canvas is
         // 696 device px wide in a 697 px box. The split lines and series start one column later.
@@ -98,7 +100,7 @@ class HistoryChartsRtlTest {
         assertEquals(1..696, canvasInk(697, 497.8f - 50f / 1.5f))
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun ltrCanvasStillStartsAtTheLeftAndRoundsItsRightEdgeUp() {
         HaLocale.set(FrontendLocale(), notify = false)
         assertEquals(0..958, canvasInk(958))
@@ -131,6 +133,28 @@ class HistoryChartsRtlTest {
         assertEquals(false, HaLineChart.scene(lineSpec(), 466f, ctx).texts.single { it.text == "hPa" }.rtl)
         hebrew()
         assertEquals(true, HaLineChart.scene(lineSpec(), 466f, ctx).texts.single { it.text == "hPa" }.rtl)
+    }
+
+    /**
+     * Sensors without a unit have the unit `" "` (`BLANK_UNIT`, data/history.ts), so their axis has a name of one space and keeps its line over
+     * the top label. No unit at all (a statistics graph's) has none.
+     */
+    @Test
+    fun aBlankUnitKeepsItsLineOverThePlot() {
+        val ctx = chartTestContext(end)
+        fun top(unit: String?, rtl: Boolean): Float {
+            if (rtl) hebrew() else HaLocale.set(FrontendLocale(), notify = false)
+            val spec = LineChartSpec(lineSpec().lines, start, end, unit, 233f, containLabel = false)
+            val pts = HaLineChart.scene(spec, 466f, ctx).strokes.first().path.approximate(0.5f)
+            return (pts.indices step 3).minOf { pts[it + 2] }
+        }
+        for (rtl in listOf(false, true)) {
+            assertEquals("as high as with a written one", top("hPa", rtl), top(" ", rtl), 0.01f)
+            assertTrue("${top(" ", rtl)} under ${top(null, rtl)}", top(" ", rtl) - top(null, rtl) > 2f)
+        }
+        val unit = dev.glassworks.engine.vitro.cards.LineUnit(" ", ArrayList())
+        val spec = dev.glassworks.engine.vitro.cards.stateHistoryLineSpec(ctx, unit, start, end, 466.0, emptyMap(), emptyMap(), true, null, null, null, false, end) { null }.first
+        assertEquals(" ", spec.unit)
     }
 
     /** Whether the leftmost ink of `°C`, drawn with [rtl], reaches the text's lower half: the C's does, the sign's doesn't. */
@@ -267,6 +291,7 @@ class HistoryChartsRtlTest {
             view.layout(0, 0, 798, Math.round(height * 1.5f))
             fun ink(t: ChartScene.Text): Bitmap {
                 view.setScene { ChartScene().apply { text(t) } }
+                settleChartLabels()
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(Canvas(bitmap))
                 return bitmap

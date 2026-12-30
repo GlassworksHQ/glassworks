@@ -223,9 +223,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 ctx.navigate(logbookPath(linked(), ctx.now()))
             }
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
-            // under them starts where the unrounded lines end, from the card's exact top.
-            listOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
+            // The title's lines are 1.2 times its size (`--ha-line-height-condensed`; 28.8 CSS px unless the theme sets another)
+            // in Gecko, whole px here: the list under them starts where the unrounded lines end, from the card's exact top.
+            listOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * ctx.titleSize() * ctx.dp * ctx.theme.fontScale) }
         }
         // `ha-alert { margin: 8px 16px 0 }`.
         col.addView(warning, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -374,12 +374,14 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /** `.no-entries`: 16 px around a centered line in the secondary color. */
-    private fun message(words: String) = show(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+    private fun message(words: String) = show(cssText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
+        ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
+        val bodySize = ctx.pageSize(PageSize.M)
         text = words
         gravity = Gravity.CENTER
         val pad = ctx.px(16f)
         setPadding(pad, pad, pad, pad)
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, bodySize, 1.6f)
     }, WRAP_CONTENT)
 
     companion object {
@@ -469,9 +471,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 internal class LogbookNode(
     context: Context,
     /** The dot's color; transparent for none (tests). */
-    internal val color: Int,
+    internal var color: Int,
     private val rail: Int,
-    private val disabled: Int,
+    private var disabled: Int,
     private val unavailable: Boolean,
     private val trimTop: Boolean,
     private val trimBottom: Boolean,
@@ -480,6 +482,13 @@ internal class LogbookNode(
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun recolor(ink: Int, disabledColor: Int) {
+        if (color == ink && disabled == disabledColor) return
+        color = ink
+        disabled = disabledColor
+        invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f

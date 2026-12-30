@@ -183,4 +183,34 @@ class SetupHotspotPolicyTest {
         asked.radioSwitchedOn(0)
         assertTrue(asked.state is SetupHotspotPolicy.State.On)
     }
+
+    @Test
+    fun `with auto off (settings PIN), the hotspot never opens by itself, only when asked, and does not reopen`() {
+        assertEquals(Decision(false, null), p.update(connected = false, now = 0, auto = false))
+        assertEquals(Decision(false, null), p.update(connected = false, now = 30 * min, auto = false))
+        // Explicit ask (after the PIN) still starts it immediately.
+        assertTrue(p.ask(connected = false, now = 31 * min, auto = false))
+        assertEquals(Decision(true, 15 * min), p.update(connected = false, now = 31 * min, auto = false))
+        // Timeout does not re-arm automatic start.
+        assertEquals(Decision(false, null), p.update(connected = false, now = 46 * min, auto = false))
+        assertEquals(Stop.TIMED_OUT, p.lastStop)
+        assertEquals(Decision(false, null), p.update(connected = false, now = 60 * min, auto = false))
+        // Configuring Wi-Fi does not arm automatic start either.
+        assertTrue(p.ask(connected = false, now = 61 * min, auto = false))
+        p.configured(now = 62 * min, auto = false)
+        assertEquals(Stop.CONFIGURED, p.lastStop)
+        assertEquals(Decision(false, null), p.update(connected = false, now = 70 * min, auto = false))
+        // Android stopping it does not re-arm automatic start.
+        assertTrue(p.ask(connected = false, now = 71 * min, auto = false))
+        p.androidStopped(now = 75 * min, auto = false)
+        assertEquals(Stop.ANDROID, p.lastStop)
+        assertEquals(Decision(false, null), p.update(connected = false, now = 90 * min, auto = false))
+    }
+
+    @Test
+    fun `turning auto off stops an unasked hotspot`() {
+        assertTrue(p.update(connected = false, now = 3 * min, auto = true).on)
+        assertEquals(Decision(false, null), p.update(connected = false, now = 4 * min, auto = false))
+        assertEquals(Stop.CANCELLED, p.lastStop)
+    }
 }

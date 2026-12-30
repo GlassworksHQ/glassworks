@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -19,15 +18,16 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.Draft
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.WaitingRoom
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
@@ -59,9 +59,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * lines) in an 8 px-padded `mwc-list`. Measured on HA's own render (the parity corpus' `todo-list`).
      */
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
-    private val titleView = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+    private val titleView = cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
         tag = CARD_TITLE
-        if (!modern) textSize = 24f
+        if (!modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.titleSize())
     }
     private val activeMenu = HaDropdownPopup()
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items")) { anchor ->
@@ -83,7 +83,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::confirmClearCompleted)
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val input = TypingField(ctx.context)
+    private val input = pageTypingField(ctx.context)
     override var draft: String
         get() = input.text?.toString().orEmpty()
         set(v) = input.setText(v)
@@ -91,6 +91,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override val typedName get() = "add"
     override fun typed(): Typed? = Typed.of(listOf(input), unsent = input.length() > 0)
     override fun putBack(typed: Typed) = typed.putIn(listOf(input)) { v, text -> v.setText(text) }
+    internal val receivedItems: Boolean get() = first.received
+    internal val standIn = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    internal override val room = WaitingRoom(this) { standIn }
+    private val first = TodoFirstRead(ctx, room)
     private var items: List<TodoItem> = emptyList()
     private var fetchGeneration = 0
     private val hideCompleted = config.raw.optBoolean("hide_completed", false)
@@ -144,7 +148,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         titleView.visibility = if (config.title != null) VISIBLE else GONE
         titleView.text = config.title.orEmpty()
         titleView.setCssLetterSpacing(-0.012f)
-        if (config.title != null) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)
+        if (config.title != null) lineBox(ctx, titleView, ctx.titleSize(), 1.2f, gecko = true)
         col.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         addRow = LinearLayout(ctx.context).apply {
@@ -155,15 +159,20 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         input.apply {
             hint = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
-            textSize = 14f
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
-            setTextColor(ctx.theme.primaryTextColor)
-            setHintTextColor(ctx.theme.secondaryTextColor)
+            // ha-input uses the same condensed M line for the value and its placeholder on all three releases.
+            val size = ctx.pageCssPx(PageSize.M)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            includeFontPadding = false
+            setLineSpacing((1.2f * textSize).roundToInt() - paint.getFontMetricsInt(null).toFloat(), 1f)
+            ctx.followTodoInput(this)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             takesOneLine()
+            alignPageStart()
             imeOptions = EditorInfo.IME_ACTION_DONE
-            setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
+            if (dev.glassworks.engine.vitro.ui.pageRtl(this)) setPadding(ctx.px(56f), 0, ctx.px(16f), 0)
+            else setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
             background = null
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -177,43 +186,28 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         plus = FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", 0xFFCCCCCC.toInt()) },
+            addView(ctx.todoIcon("mdi:plus") { ctx.formSecondary() },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
         }
-        val field = FrameLayout(ctx.context).apply {
-            // ha-input: a filled field with 4 px top corners and a 1 px indicator line along the bottom.
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable().apply {
-                    cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
-                    setColor(if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
-                },
-                GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
-            )).apply { setLayerInsetTop(1, ctx.px(55f)) }
-            addView(input, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(plus, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER_VERTICAL or Gravity.END).apply {
-                marginEnd = ctx.px(16f)
-            })
-        }
-        addRow.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(56f)))
+        // At 150 px Home Assistant's field pushes the + out of the card. Here it shrinks (docs/vitro-differences.md, #4804).
+        addRow.addView(todoAddField(ctx, input, plus), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(56f)))
         col.addView(addRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // The list starts 24 px under the field (measured: 8 px under the add row, then 16 to the first header).
-        val list = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            if (modern) setPadding(0, ctx.px(TODO_LIST_TOP), 0, 0) else setPadding(0, ctx.px(16f), 0, ctx.px(8f))
-        }
-        list.addView(activeHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(activeHeader)))
-        list.addView(activeBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        list.addView(noStatusDivider, dividerLp())
-        list.addView(noStatusHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(noStatusHeader)))
-        list.addView(noStatusBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        list.addView(completedDivider, dividerLp())
-        list.addView(completedHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(completedHeader)))
-        list.addView(completedBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (modern) standIn.setPadding(0, ctx.px(TODO_LIST_TOP), 0, 0) else standIn.setPadding(0, ctx.px(16f), 0, ctx.px(8f))
+        standIn.addView(activeHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(activeHeader)))
+        standIn.addView(activeBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        standIn.addView(noStatusDivider, dividerLp())
+        standIn.addView(noStatusHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(noStatusHeader)))
+        standIn.addView(noStatusBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        standIn.addView(completedDivider, dividerLp())
+        standIn.addView(completedHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(completedHeader)))
+        standIn.addView(completedBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(standIn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        rows.followColors(col, ::renderItems)
         renderItems()
     }
 
@@ -224,16 +218,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         topMargin = ctx.px(10f); bottomMargin = ctx.px(10f)
     }
 
-    // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
-    private fun headerCss(h: LinearLayout): Float {
-        // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
-        val em = if (h is TodoHeaderRow) 14f * ctx.theme.fontScale else 14f
-        val margin = (0.83f * em * 60f).roundToInt() / 60f
-        val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
-        return if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, title) else title
-    }
-
-    private fun headerPx(h: LinearLayout) = (headerCss(h) * ctx.dp).roundToInt()
+    private fun headerPx(h: LinearLayout) = (todoHeaderCss(ctx, h) * ctx.dp).roundToInt()
 
     /**
      * A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu, which
@@ -243,28 +228,23 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-        addView(sectionTitle().apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(todoSectionTitle(ctx, modern).apply {
+            text = title
+            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(FrameLayout(ctx.context).apply {
-            contentDescription = "$title menu"
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.primaryTextColor) },
+            contentDescription = "$title ${HaText.ui("ui.common.menu").lowercase(java.util.Locale.ROOT)}"
+            addView(ctx.todoIcon("mdi:dots-vertical") { ctx.primaryInk },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             if (onMenu != null) {
-                isClickable = true
+                dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.BUTTON)
                 applyHaRipple(this, 999f, ctx.theme.dark)
                 setGuardedClickListener { onMenu(this) }
             }
         }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
     }
 
-    /** Made while [rows] may not be yet (the headers are the card's first fields). */
-    private fun sectionTitle(): TextView = if (modern) {
-        extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale) }
-    } else {
-        // Its longest word stays whole beside the menu, as a flex item's does.
-        cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { todoSpacing(modern, 14f) }
-    }
-
-    private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
+    private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)
 
     private fun confirmClearCompleted() {
         val uids = items.filter { it.completed && it.named }.map { it.uid }
@@ -299,18 +279,24 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // While the item subscription is down, an entity change reads the list again (the old path).
         observe(eid) { s ->
             // hui-todo-list-card: hui-warning instead of the card while the list doesn't exist.
-            if (showEntityNotFound(eid, s)) return@observe
+            if (showEntityNotFound(eid, s)) {
+                first.follow(null)
+                return@observe
+            }
             applyFeatures(s)
+            if (first.follow(s)) renderItems()
             val off = s?.state == "unavailable" || s?.state == "unknown"
             if (off != unavailable) {
                 unavailable = off
                 if (off) reorder.cancelDrag()
                 input.isEnabled = !off
                 plus.isEnabled = !off
+                for (header in listOf(activeHeader, noStatusHeader, completedHeader)) header.getChildAt(1).isEnabled = !off
                 renderItems()
             }
             if (!itemsLive) fetch(eid)
         }
+        track(first.begin())
         subscribeItems(eid)
         track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); dueClock.stop(); endRead(); reorder.end(); editDialog?.close(); editDialog = null }
         dueClock.restart()
@@ -348,22 +334,20 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     /**
-     * HA's card keeps one `todo/item/subscribe` while it shows: every event is the whole list, so a rename (which
-     * leaves the entity's count alone) shows too. Rejected, it falls back to a read (and reads on entity changes)
-     * and tries again later.
+     * HA's card keeps one `todo/item/subscribe` while it shows: every event is the whole list, so a rename shows too, which
+     * leaves the entity's count alone. Rejected, it reads the list (and again on entity changes) and tries again later.
      */
     private fun subscribeItems(eid: String) {
+        if (first.ask()) renderItems()
         val mine = AtomicReference<(() -> Unit)?>(null)
         val sub = ctx.whileShown.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
             val parsed = parseItems(ev)
             ctx.main.post {
-                if (!isAttachedToWindow) return@post
+                if (!isAttachedToWindow || first.reservesSpace && itemsSub !== mine.get()) return@post
                 itemsLive = true
                 // Newer than any one-shot read still on its way.
                 fetchGeneration++
-                if (!reorder.takes(parsed)) return@post
-                items = parsed
-                renderItems()
+                if (reorder.takes(parsed)) show(parsed)
             }
         }, { _ ->
             ctx.main.post {
@@ -389,6 +373,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // A failed card reads nothing more; a healthy one whose item subscription was rejected still does. Off the screen
         // it doesn't either (an answer to a change can come that late): it reads the list again when it's back.
         if (failure != null || !isAttachedToWindow) return
+        if (first.ask()) renderItems()
         val gen = ++fetchGeneration
         val one = OneShotSubscription()
         // A newer read replaces this one: the older one's answer would be dropped anyway (an older generation).
@@ -401,18 +386,25 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (!finish()) return@subscribeWs
             val parsed = parseItems(ev)
             ctx.main.post {
-                if (gen != fetchGeneration || !reorder.takes(parsed)) return@post
-                items = parsed
-                renderItems()
+                if (gen == fetchGeneration && reorder.takes(parsed)) show(parsed)
             }
         }, { _ ->
             if (!finish()) return@subscribeWs
+            ctx.main.post { if (first.fail()) renderItems() }
             // A row added here waits for this list to get its uid: ask once more rather than leave it untoggleable.
             if (retry) ctx.main.postDelayed({
                 if (gen == fetchGeneration && isAttachedToWindow && items.any { it.pending }) fetch(eid, retry = false)
             }, RETRY_MS)
         })
         one.attach(unsub, ctx.main)
+    }
+
+    /** Home Assistant's list, live or read. */
+    private fun show(parsed: List<TodoItem>) {
+        first.received = true
+        items = parsed
+        renderItems()
+        room.end()
     }
 
     private fun toggle(item: TodoItem) {
@@ -464,6 +456,14 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
     }
 
+    internal fun openCreateDialog(): Boolean {
+        val eid = config.entity ?: return false
+        if (unavailable || features and TodoFeature.CREATE == 0 || editDialog != null) return false
+        editDialog = TodoItemEditDialog(ctx, eid, null, features, onSaved = {}, onDeleted = {},
+            onClosed = { editDialog = null }, onCreated = { if (!itemsLive) fetch(eid) }).takeIf { it.show() }
+        return editDialog != null
+    }
+
     private fun openEditDialog(item: TodoItem) {
         val eid = config.entity ?: return
         if (!item.named || unavailable || editDialog != null) return
@@ -472,8 +472,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             eid,
             item,
             features,
-            onSaved = { updated ->
-                items = items.map { if (it.uid == updated.uid) updated else it }
+            onSaved = { patch ->
+                items = items.map { if (it.uid == patch.uid) patch.apply(it) else it }
                 fetchGeneration++
                 renderItems()
             },
@@ -501,14 +501,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun addItem() {
         val eid = config.entity ?: return
         if (unavailable) return
-        val text = input.text?.toString()?.trim().orEmpty()
+        val text = input.text?.toString().orEmpty()
         if (text.isEmpty()) return
         input.setText("")
         val local = TodoItem(uid = "$LOCAL_UID${System.nanoTime()}", summary = text, completed = false, pending = true)
         items = items + local
         fetchGeneration++
         renderItems()
-        callTodo("add_item", JSONObject().put("entity_id", eid).put("item", text)) {
+        // Added while the first list is on its way, this took the place in line of the read that would bring it ([fetchGeneration]).
+        val done = { if (first.waits && !itemsLive) fetch(eid) }
+        callTodo("add_item", JSONObject().put("entity_id", eid).put("item", text), done) {
             // Rejected: take the row back out, and give the text back for another try.
             items = items.filter { it.uid != local.uid }
             renderItems()
@@ -532,7 +534,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val px = headerPx(h)
             (h.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; h.layoutParams = it }
         }
-        if (rowsChanged && items.isNotEmpty()) renderItems() else snapList()
+        if (rowsChanged && (items.isNotEmpty() || first.rows > 0)) renderItems() else snapList()
     }
 
     /** `_renderMenu`: reorder is in the first section's header, the active one's or, without it, the "No status" one's. */
@@ -562,21 +564,24 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun snapList() {
         val d = ctx.dp
         // The title's 28.8 px line box and 20 + 24 px around it, the add row's 16 + 56 + 8, the list's top padding.
-        var y = ((if (titleView.visibility == VISIBLE) 44f + 28.8f * (if (modern) ctx.theme.fontScale else 1f) else 0f) +
+        var y = ((if (titleView.visibility == VISIBLE) 44f + (if (config.title.orEmpty().collapses()) 0f else 1.2f * ctx.titleSize() * (if (modern) ctx.theme.fontScale else 1f)) else 0f) +
             (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) TODO_LIST_TOP else 16f)) * d
-        fun box(v: View, hPx: Float) {
+        fun box(v: View, hPx: Float, count: Int = 1) {
             if (v is TodoRow) v.snap(y, hPx)
-            val px = Math.round(y + hPx) - Math.round(y)
-            y += hPx
+            val top = Math.round(y)
+            // Added up row by row where one view stands in for several: a product can round to the other px.
+            repeat(count) { y += hPx }
+            val px = Math.round(y) - top
             (v.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; v.layoutParams = it }
         }
         fun header(h: LinearLayout) {
             if (h.visibility != VISIBLE) return
-            box(h, headerCss(h) * d)
+            box(h, todoHeaderCss(ctx, h) * d)
         }
         fun boxes(b: LinearLayout, css: FloatArray): Boolean {
             if (b.visibility != VISIBLE) return true
             if (b.childCount != css.size) return false
+            (b.getChildAt(0) as? TodoFirstRead.StandInRows)?.let { box(it, it.rowCss * d, it.count); return true }
             for (i in css.indices) box(b.getChildAt(i), css[i] * d)
             return true
         }
@@ -630,25 +635,31 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // Nothing left to move: the menu that ends the mode would be gone too.
         if (reorder.on && items.all { it.completed }) return reorder.end()
         rows.clear()
+        // Keep pending adds for retries, but size the waiting list from its count alone.
+        val list = if (first.waits) emptyList() else items
         // The mode has the active items and those without a status in one list.
-        val active = sortTodoItems(items.filter { it.active || reorder.on && it.noStatus }, sortMode)
-        val open = if (reorder.on) emptyList() else sortTodoItems(items.filter { it.noStatus }, sortMode)
+        val active = sortTodoItems(list.filter { it.active || reorder.on && it.noStatus }, sortMode)
+        val open = if (reorder.on) emptyList() else sortTodoItems(list.filter { it.noStatus }, sortMode)
         shown = active
         (activeHeader.getChildAt(0) as TextView).run {
             val title = HaText.ui(if (reorder.on) "ui.panel.lovelace.cards.todo-list.reorder_items" else "ui.panel.lovelace.cards.todo-list.unchecked_items")
             if (text.toString() != title) text = title
         }
-        val done = if (hideCompleted) emptyList() else sortTodoItems(items.filter { it.completed }, sortMode)
-        activeRowsCss = fill(activeBox, active)
+        val done = if (hideCompleted) emptyList() else sortTodoItems(list.filter { it.completed }, sortMode)
+        val waiting = first.rows
+        activeRowsCss = if (waiting > 0) first.fill(activeBox, rows) else fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)
         doneRowsCss = fill(completedBox, done)
+        rows.releaseRemovedRows()
         // A row that was kept says when it's due as of then.
         if (reorder.on) rows.refreshDue(ctx.now())
-        if (active.isEmpty() && open.isEmpty()) {
-            activeBox.addView(rows.todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
+        if (if (list.isEmpty()) first.saysEmpty else active.isEmpty() && open.isEmpty()) {
+            val emptySize = if (modern) ctx.pageSize(PageSize.M) else 14f
+            activeBox.addView(rows.todoLabel(emptySize, ctx.primaryInk).emptyTodoMessage(ctx, modern))
         }
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
-        show(activeHeader, active.isNotEmpty())
+        standIn.visibility = if (first.waits) INVISIBLE else VISIBLE
+        show(activeHeader, active.isNotEmpty() || waiting > 0)
         show(noStatusDivider, open.isNotEmpty() && active.isNotEmpty())
         for (v in listOf(noStatusHeader, noStatusBox)) show(v, open.isNotEmpty())
         for (v in listOf(completedDivider, completedHeader, completedBox)) show(v, done.isNotEmpty())

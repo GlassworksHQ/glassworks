@@ -4,6 +4,7 @@
 
 package dev.glassworks.relays
 
+import dev.glassworks.discovery.HaUrls
 import dev.glassworks.net.HttpClient
 import java.io.IOException
 import javax.net.ssl.SSLException
@@ -22,19 +23,31 @@ class HomeAssistantReach(private val clock: () -> Long) {
     private var failedAt = 0L
     private var checkedAt: Long? = null
     private var pageFailed = false
+    private var recoveryHint = false
 
     val unreachable: Boolean get() = gone || (pageFailed && failures > 0)
 
     /** The checks alone say so, whatever the dashboard did: for what acts in Home Assistant's place, and mustn't on one missed answer. */
     val gone: Boolean get() = failures >= FAILURES && clock() - failedAt >= GRACE_MS
 
-    /** Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. */
-    fun due(screenOn: Boolean): Boolean {
+    /** How long the checks have failed in a row, or null while they don't, or only one did. */
+    val goneForMs: Long? get() = if (failures >= FAILURES) clock() - failedAt else null
+
+    /** How long ago the first check of those that failed was, or null while they don't. */
+    val failingForMs: Long? get() = if (failures > 0) clock() - failedAt else null
+
+    /**
+     * Keep checking often through a typical restart. Only panels without local relays ([patient]) slow down
+     * after five minutes. With relays, keep asking promptly so a switch can return to Home Assistant at once.
+     */
+    fun due(screenOn: Boolean, patient: Boolean = false): Boolean {
         val last = checkedAt ?: return true
         val every = when {
             !screenOn -> ASLEEP_MS
-            failures > 0 -> FAILING_MS
-            else -> ANSWERING_MS
+            patient && recoveryHint -> 0L
+            patient && (goneForMs ?: 0L) >= LONG_OUTAGE_MS -> PATIENT_ANSWERING_MS
+            failures > 0 -> if (patient) PATIENT_FAILING_MS else FAILING_MS
+            else -> if (patient) PATIENT_ANSWERING_MS else ANSWERING_MS
         }
         return clock() - last >= every
     }
@@ -42,6 +55,7 @@ class HomeAssistantReach(private val clock: () -> Long) {
     fun checked(answered: Boolean) {
         val now = clock()
         checkedAt = now
+        recoveryHint = false
         if (answered) { failures = 0; pageFailed = false; return }
         if (failures++ == 0) failedAt = now
     }
@@ -53,14 +67,24 @@ class HomeAssistantReach(private val clock: () -> Long) {
     }
 
     /** The dashboard loaded after all: back to the full grace. */
-    fun pageLoaded() { pageFailed = false }
+    fun pageLoaded() {
+        pageFailed = false
+        recoverySignal()
+    }
+
+    /** Ask on the next awake tick after a sign of recovery. Only an answer ends the outage. */
+    fun recoverySignal() { if (gone) recoveryHint = true }
 
     /** Another Home Assistant, or none to ask: start over. */
     fun reset() {
         failures = 0
+        recoveryHint = false
         checkedAt = null
         pageFailed = false
     }
+
+    /** A blocked public request still counts as an answer for the relays. */
+    enum class Answer(val online: Boolean) { OFFLINE(false), ONLINE(true), FORBIDDEN(true), MANIFEST(true) }
 
     companion object {
         const val FAILURES = 2
@@ -68,18 +92,29 @@ class HomeAssistantReach(private val clock: () -> Long) {
         const val ANSWERING_MS = 10_000L
         const val FAILING_MS = 2_000L
         const val ASLEEP_MS = 60_000L
+        const val PATIENT_ANSWERING_MS = 30_000L
+        const val PATIENT_FAILING_MS = 5_000L
+        private const val LONG_OUTAGE_MS = 5 * 60_000L
         private const val TIMEOUT_MS = 4_000
 
         /**
          * Home Assistant at [base] answers. Asks for its web manifest, which needs no sign-in. A 5xx is a proxy whose
          * Home Assistant is down. A certificate this client refuses still means something answered. Blocking.
          */
-        fun answers(base: String, http: HttpClient = HttpClient(connectTimeoutMs = TIMEOUT_MS, readTimeoutMs = TIMEOUT_MS)): Boolean = try {
-            http.request("GET", base.trimEnd('/') + "/manifest.json", bodyIf = { false }).status < 500
+        fun check(base: String, readManifest: Boolean): Answer = try {
+            val http = HttpClient(connectTimeoutMs = TIMEOUT_MS, readTimeoutMs = TIMEOUT_MS)
+            val reply = http.request("GET", base.trimEnd('/') + "/manifest.json", maxBytes = 32 * 1024,
+                bodyIf = { readManifest && it == 200 }, withinMs = if (readManifest) TIMEOUT_MS else 0)
+            when {
+                reply.status >= 500 -> Answer.OFFLINE
+                reply.status == 403 -> Answer.FORBIDDEN
+                readManifest && !reply.tooLarge && HaUrls.looksLikeHaManifest(reply.status, reply.body.toString(Charsets.UTF_8)) -> Answer.MANIFEST
+                else -> Answer.ONLINE
+            }
         } catch (e: SSLException) {
-            true
+            Answer.ONLINE
         } catch (e: IOException) {
-            false
+            Answer.OFFLINE
         }
     }
 }

@@ -4,12 +4,10 @@
 
 package dev.glassworks.notifications
 
-import dev.glassworks.notifications.NotificationStore
-
 /**
- * Which cards are in view (#118): a low or normal card folds into the list after
- * `Delivery.foldAfterS` seconds *on screen*. Its time counts only while it is shown (one of the
- * [IN_VIEW] newest cards, not under the critical alert) and the screen is on, and adds up across
+ * A low or normal card folds into the list after `Delivery.foldAfterS` seconds. The original
+ * [IN_VIEW] newest entries still count time together, even though only the first card is drawn.
+ * Time counts while the screen is on and uncovered by a critical alert, and adds up across
  * the gaps: a card that came in the dark, or was half-read before the screen went off, is there when
  * the panel wakes. A card the person opened from the list stays until they close it, and so does one whose dashboard view
  * they use, through its updates.
@@ -80,7 +78,7 @@ class Folds {
     fun isFolded(id: Long) = id in folded
 
     companion object {
-        /** The stack shows the newest three. */
+        /** The number of cards sharing the fold clock, independent of the visible card count. */
         const val IN_VIEW = 3
     }
 }

@@ -1,0 +1,169 @@
+{
+ "title": "multiple-entity-row: a switch and an icon among the values, a second line of another entity, durations and dates, a missing entity, styles",
+ "frames": [],
+ "card": {
+  "type": "entities",
+  "title": "Garden",
+  "entities": [
+   {
+    "type": "custom:multiple-entity-row",
+    "entity": "light.pond",
+    "name": "Pond",
+    "show_state": false,
+    "secondary_info": {
+     "entity": "sensor.pump_power",
+     "name": "Uses",
+     "format": "kilo",
+     "unit": "kW"
+    },
+    "entities": [
+     {
+      "entity": "input_boolean.rain_stop",
+      "name": "Rain stop",
+      "toggle": true
+     },
+     {
+      "entity": "light.pond",
+      "name": false,
+      "icon": true,
+      "state_color": true
+     },
+     {
+      "entity": "light.pond",
+      "attribute": "brightness",
+      "name": "Level",
+      "format": "brightness"
+     }
+    ]
+   },
+   {
+    "type": "custom:multiple-entity-row",
+    "entity": "sensor.run_time",
+    "name": "Pump ran",
+    "format": "duration",
+    "entities": [
+     {
+      "entity": "sensor.greenhouse_humidity",
+      "name": "Air",
+      "styles": {
+       "font-size": "18px",
+       "color": "teal"
+      }
+     },
+     {
+      "entity": "sensor.filter_change",
+      "name": "Filter",
+      "format": "relative"
+     },
+     {
+      "entity": "sensor.pump_voltage",
+      "name": false,
+      "format": "precision1",
+      "unit": false
+     }
+    ]
+   },
+   {
+    "type": "custom:multiple-entity-row",
+    "entity": "sensor.pump_power",
+    "name": false,
+    "entities": [
+     {
+      "entity": "sensor.missing_probe",
+      "name": "Probe"
+     },
+     {
+      "entity": "sensor.pump_energy",
+      "styles": {
+       "text-align": "right",
+       "font-weight": "bold"
+      }
+     },
+     {
+      "attribute": "last-changed",
+      "name": "Changed"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.pump_power": {
+    "state": "1234.5",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Pump power",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.pump_energy": {
+    "state": "8.421",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Pump energy",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "state_class": "total"
+    }
+   },
+   "sensor.greenhouse_humidity": {
+    "state": "61",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Greenhouse humidity",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.pump_voltage": {
+    "state": "229.7",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Pump voltage",
+     "unit_of_measurement": "V"
+    }
+   },
+   "input_boolean.rain_stop": {
+    "state": "off",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Rain stop",
+     "editable": true
+    }
+   },
+   "light.pond": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Pond light",
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "sensor.filter_change": {
+    "state": "@-3d",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Filter change",
+     "device_class": "timestamp"
+    }
+   },
+   "sensor.run_time": {
+    "state": "5025",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Run time",
+     "unit_of_measurement": "s"
+    }
+   }
+  }
+ }
+}

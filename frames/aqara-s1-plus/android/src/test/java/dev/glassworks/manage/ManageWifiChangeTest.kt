@@ -17,9 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Changing the panel's Wi-Fi from the Manage page (#660): Change shows the panel's code and the sheet; Join starts the
- * change only with that code, never with a made-up or stale answer; the password goes to the join alone, never back
- * into a page or the Log; and the page then says the panel is switching. Illustrative network names only.
+ * Changing the panel's Wi-Fi from the Manage page (#660): for HA admins Change opens the sheet without a panel code
+ * after live admin verification; for offline code sessions Change also shows the panel's code and requires it. The
+ * password goes to the join alone, never back into a page or the Log; and the page then says the panel is switching.
+ * Illustrative network names only.
  */
 class ManageWifiChangeTest {
     private val home = WifiChange.Network("Brightside Home", 3)
@@ -66,11 +67,18 @@ class ManageWifiChangeTest {
     private val b = f.Browser().also { it.signInWithHa() }
     private val csrf = b.csrf()
 
-    private fun form(extra: Map<String, String> = emptyMap()) = mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to KEY) + extra
+    private fun withCode(): ManageFixture.Browser = f.Browser(remote = "192.0.2.78").also { c ->
+        c.get("/")
+        c.post("/manage/code", mapOf("next" to "/"))
+        c.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        f.now += 31_000
+    }
+
+    private fun form(extra: Map<String, String> = emptyMap(), token: String = csrf) = mapOf("csrf" to token, "section" to CoreSettings.NETWORK, "key" to KEY) + extra
     private fun wrong(code: String) = ((code.toInt() + 1) % 1_000_000).toString().padStart(6, '0')
 
-    /** Change on the row: the sheet over the page, with the panel showing a code for it. */
-    private fun opened() = b.post("/settings", form())
+    /** Change on the row: the sheet over the page. */
+    private fun opened(browser: ManageFixture.Browser = b, token: String = csrf) = browser.post("/settings", form(token = token))
 
     @Test fun theRowShowsTheNetworkAndChange() {
         val page = b.get("/network").text()
@@ -79,8 +87,20 @@ class ManageWifiChangeTest {
         assertTrue("on the panel's nav", page.contains("""href="/network""""))
     }
 
-    @Test fun changeShowsTheCodeAndTheSheetWithNearbyNetworks() {
+    @Test fun changeForAnHaAdminShowsTheSheetWithNearbyNetworksAndNoCode() {
         val r = opened()
+        assertEquals(200, r.status)
+        val t = r.text()
+        assertTrue("the sheet", t.contains(WifiSettings.HINT))
+        assertTrue("networks nearby", t.contains("""<option value="Garden Shed">Garden Shed</option>"""))
+        assertFalse("no code boxes for HA admin", t.contains("""name="code""""))
+        assertTrue("no code shown on the panel", f.shown.isEmpty())
+        assertTrue("nothing joined yet", radio.joins.isEmpty())
+    }
+
+    @Test fun changeForACodeSessionShowsTheCodeAndTheSheetWithNearbyNetworks() {
+        val c = withCode()
+        val r = opened(c, c.csrf())
         assertEquals(200, r.status)
         val t = r.text()
         assertTrue("the sheet", t.contains(WifiSettings.HINT))
@@ -96,10 +116,9 @@ class ManageWifiChangeTest {
         assertTrue("and how to avoid it", t.contains("change Wi-Fi on the panel instead"))
     }
 
-    @Test fun theRightCodeStartsTheChangeAndThePageSaysThePanelIsSwitching() {
+    @Test fun anHaAdminStartsTheChangeWithoutAPanelCodeAndThePageSaysThePanelIsSwitching() {
         val asked = opened()
-        val code = f.shown.last()!!.code
-        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "pick" to "Garden Shed", "password" to "correct horse", "code" to code)))
+        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "pick" to "Garden Shed", "password" to "correct horse")))
         assertEquals(303, r.status)
         assertEquals("/network?done=wifi", r.headers["Location"])
         assertTrue("under way", change.state is WifiChange.State.Joining)
@@ -113,20 +132,43 @@ class ManageWifiChangeTest {
         assertFalse("no Change while it runs", page.contains(""">Change</button>"""))
         assertTrue(f.events.any { it.contains("started a Wi-Fi change") })
         assertTrue("no name or password in the Log", f.events.none { "Garden" in it || "correct horse" in it || "Brightside" in it })
+        assertTrue("no panel code shown", f.shown.isEmpty())
+    }
+
+    @Test fun aStaleHaSessionCantOpenOrChangeWifi() {
+        val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        val r = opened(stale, stale.csrf())
+        assertEquals(403, r.status)
+        assertTrue(r.text().contains("needs to confirm it's you"))
+        assertTrue(radio.joins.isEmpty())
+    }
+
+    @Test fun theRightCodeStartsTheChangeForACodeSession() {
+        val c = withCode()
+        val cCsrf = c.csrf()
+        val asked = opened(c, cCsrf)
+        val code = f.shown.last()!!.code
+        val r = c.post("/settings", form(mapOf("answer" to asked.answer()!!, "pick" to "Garden Shed", "password" to "correct horse", "code" to code), cCsrf))
+        assertEquals(303, r.status)
+        assertEquals("/network?done=wifi", r.headers["Location"])
+        startDelay()
+        assertEquals(listOf("Garden Shed" to "correct horse"), radio.joins)
         assertNull("the code is used up", f.shown.last())
     }
 
     @Test fun aTypedNameWinsOverThePick() {
         val asked = opened()
-        b.post("/settings", form(mapOf("answer" to asked.answer()!!, "pick" to "Garden Shed", "network" to "Hidden Lab", "password" to "", "code" to f.shown.last()!!.code)))
+        b.post("/settings", form(mapOf("answer" to asked.answer()!!, "pick" to "Garden Shed", "network" to "Hidden Lab", "password" to "")))
         startDelay()
         assertEquals(listOf("Hidden Lab" to ""), radio.joins)
     }
 
     @Test fun aWrongCodeStartsNothingAndNeverSendsThePasswordBack() {
-        val asked = opened()
+        val c = withCode()
+        val cCsrf = c.csrf()
+        val asked = opened(c, cCsrf)
         val code = f.shown.last()!!.code
-        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to "Garden Shed", "password" to "correct horse", "code" to wrong(code))))
+        val r = c.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to "Garden Shed", "password" to "correct horse", "code" to wrong(code)), cCsrf))
         assertEquals(401, r.status)
         assertTrue(r.text().contains("That's not the code. 4 tries left.") || r.text().contains("That&#39;s not the code. 4 tries left."))
         assertTrue("the name stays", r.text().contains("""value="Garden Shed""""))
@@ -135,11 +177,10 @@ class ManageWifiChangeTest {
         assertTrue(radio.joins.isEmpty())
     }
 
-    @Test fun theCodeWithoutTheSheetsAnswerStartsNothing() {
+    @Test fun theChangeWithoutTheSheetsAnswerStartsNothing() {
         opened()
-        val code = f.shown.last()!!.code
         for (answer in listOf(null, "forged")) {
-            val r = b.post("/settings", form(mapOfNotNull("answer" to answer, "network" to "Garden Shed", "password" to "correct horse", "code" to code)))
+            val r = b.post("/settings", form(mapOfNotNull("answer" to answer, "network" to "Garden Shed", "password" to "correct horse")))
             assertEquals("the sheet again", 200, r.status)
         }
         assertTrue(change.state is WifiChange.State.Idle)
@@ -147,9 +188,11 @@ class ManageWifiChangeTest {
     }
 
     @Test fun aBadNameIsRefusedBeforeTheCodeIsUsed() {
-        val asked = opened()
+        val c = withCode()
+        val cCsrf = c.csrf()
+        val asked = opened(c, cCsrf)
         val code = f.shown.last()!!.code
-        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to "x".repeat(33), "password" to "", "code" to code)))
+        val r = c.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to "x".repeat(33), "password" to "", "code" to code), cCsrf))
         assertEquals(422, r.status)
         assertTrue(r.text().contains("at most 32 characters"))
         assertEquals("the code is still up", code, f.shown.last()!!.code)
@@ -158,19 +201,24 @@ class ManageWifiChangeTest {
     /** With nothing nearby the form has no list, so a blank name must not read as opening the sheet again. */
     @Test fun aBlankNameIsPointedOutAndKeepsTheCode() {
         radio.near = emptyList()
-        val asked = opened()
+        val c = withCode()
+        val cCsrf = c.csrf()
+        val asked = opened(c, cCsrf)
         val code = f.shown.last()!!.code
+        val before = f.shown.filterNotNull().size
         f.now += 40_000 // past the 30 s between codes: a new one could show
-        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to " ", "password" to "x", "code" to code)))
+        val r = c.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to " ", "password" to "x", "code" to code), cCsrf))
         assertEquals(422, r.status)
         assertTrue(r.text().contains("Pick a network, or type its name."))
         assertEquals("the code is still up", code, f.shown.last()!!.code)
-        assertEquals(1, f.shown.filterNotNull().size)
+        assertEquals(before, f.shown.filterNotNull().size)
     }
 
-    @Test fun whenThePanelCantShowACodeNothingStarts() {
+    @Test fun whenThePanelCantShowACodeNothingStartsForACodeSession() {
+        val c = withCode()
+        val cCsrf = c.csrf()
         f.code.canDisplay = { false }
-        val r = opened()
+        val r = opened(c, cCsrf)
         assertEquals(503, r.status)
         assertTrue(r.text().contains("Changing Wi-Fi needs it."))
         assertTrue(radio.joins.isEmpty())
@@ -178,8 +226,10 @@ class ManageWifiChangeTest {
 
     @Test fun aRefusalAfterTheCodeSaysWhyAndShowsANewCode() {
         radio.on = null
-        val asked = opened()
-        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to "Garden Shed", "password" to "x", "code" to f.shown.last()!!.code)))
+        val c = withCode()
+        val cCsrf = c.csrf()
+        val asked = opened(c, cCsrf)
+        val r = c.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to "Garden Shed", "password" to "x", "code" to f.shown.last()!!.code), cCsrf))
         assertEquals(422, r.status)
         assertTrue(r.text().contains("isn&#39;t on Wi-Fi now") || r.text().contains("isn't on Wi-Fi now"))
         assertTrue("a new code for the next try", f.shown.last() != null)
@@ -216,29 +266,44 @@ class ManageWifiChangeTest {
     /** The key of [name]'s Forget, as its row posts it. */
     private fun forgetKey(name: String) = SettingsChange.keyed(section()).first { SettingsChange.titleOf(it.item) == name }.key
 
-    private fun forget(key: String, extra: Map<String, String> = emptyMap()) = b.post("/settings", form(mapOf("key" to key, "value" to "run") + extra))
+    private fun forget(key: String, extra: Map<String, String> = emptyMap(), browser: ManageFixture.Browser = b, token: String = csrf) =
+        browser.post("/settings", form(mapOf("key" to key, "value" to "run") + extra, token))
 
-    @Test fun forgetAsksThenTakesThePanelsCodeAndNamesNoNetworkInTheLog() {
+    @Test fun forgetForAnHaAdminAsksWithoutAPanelCodeAndNamesNoNetworkInTheLog() {
         val page = b.get("/network").text()
         assertTrue(page.contains("Other saved networks") && page.contains("Old Shed") && page.contains(""">Forget</button>"""))
         val key = forgetKey("Old Shed")
         assertFalse("the key goes into the Log", "Old Shed" in key)
         val asked = forget(key)
         assertTrue(asked.text().contains("Forget Old Shed?") && asked.text().contains("The panel stays on Brightside Home."))
-        assertNull("no code before the question is answered", f.shown.lastOrNull())
-        val coded = forget(key, mapOf("answer" to asked.answer()!!))
-        assertTrue(coded.text().contains("Forgetting a saved network requires someone at the panel."))
-        assertEquals("Forget a saved Wi-Fi network", f.shown.last()!!.label)
-        val code = f.shown.last()!!.code
-        val missed = forget(key, mapOf("answer" to coded.answer()!!, "code" to wrong(code)))
-        assertEquals(401, missed.status)
-        assertEquals(listOf("Attic", "Old Shed"), radio.saved)
-        val r = forget(key, mapOf("answer" to missed.answer()!!, "code" to code))
+        assertTrue("no panel code", f.shown.isEmpty())
+        val r = forget(key, mapOf("answer" to asked.answer()!!))
         assertEquals(303, r.status)
         assertEquals(listOf("Attic"), radio.saved)
         assertFalse(b.get("/network").text().contains("Old Shed"))
         assertTrue(f.events.any { "ran Network › saved-networks › " in it })
         assertTrue("no name in the Log", f.events.none { "Shed" in it || "Attic" in it || "Brightside" in it })
+        assertTrue("still no panel code", f.shown.isEmpty())
+    }
+
+    @Test fun forgetForACodeSessionAsksThenTakesThePanelsCode() {
+        val c = withCode()
+        val cCsrf = c.csrf()
+        val key = forgetKey("Old Shed")
+        val shownBefore = f.shown.size
+        val asked = forget(key, browser = c, token = cCsrf)
+        assertTrue(asked.text().contains("Forget Old Shed?"))
+        assertEquals("no code before the question is answered", shownBefore, f.shown.size)
+        val coded = forget(key, mapOf("answer" to asked.answer()!!), browser = c, token = cCsrf)
+        assertTrue(coded.text().contains("Forgetting a saved network requires someone at the panel."))
+        assertEquals("Forget a saved Wi-Fi network", f.shown.last()!!.label)
+        val code = f.shown.last()!!.code
+        val missed = forget(key, mapOf("answer" to coded.answer()!!, "code" to wrong(code)), browser = c, token = cCsrf)
+        assertEquals(401, missed.status)
+        assertEquals(listOf("Attic", "Old Shed"), radio.saved)
+        val r = forget(key, mapOf("answer" to missed.answer()!!, "code" to code), browser = c, token = cCsrf)
+        assertEquals(303, r.status)
+        assertEquals(listOf("Attic"), radio.saved)
     }
 
     @Test fun theLastOtherNetworkSaysNothingIsLeftToGoBackTo() {
@@ -248,10 +313,14 @@ class ManageWifiChangeTest {
         assertTrue(left in forget(forgetKey("Attic")).text())
     }
 
-    @Test fun forgetNeverRunsWithoutTheCode() {
+    @Test fun forgetNeverRunsWithoutTheCodeForACodeSession() {
+        val c = withCode()
+        val cCsrf = c.csrf()
         val key = forgetKey("Attic")
-        forget(key, mapOf("answer" to forget(key).answer()!!))
-        for (extra in listOf(mapOf("code" to f.shown.last()!!.code), mapOf("answer" to "forged", "code" to f.shown.last()!!.code), emptyMap())) forget(key, extra)
+        forget(key, mapOf("answer" to forget(key, browser = c, token = cCsrf).answer()!!), browser = c, token = cCsrf)
+        for (extra in listOf(mapOf("code" to f.shown.last()!!.code), mapOf("answer" to "forged", "code" to f.shown.last()!!.code), emptyMap())) {
+            forget(key, extra, browser = c, token = cCsrf)
+        }
         assertEquals(listOf("Attic", "Old Shed"), radio.saved)
     }
 
@@ -267,8 +336,8 @@ class ManageWifiChangeTest {
     @Test fun aNetworkAndroidKeepsSaysWhy() {
         radio.forgot = WifiChange.Forgot.REFUSED
         val key = forgetKey("Attic")
-        val coded = forget(key, mapOf("answer" to forget(key).answer()!!))
-        val r = forget(key, mapOf("answer" to coded.answer()!!, "code" to f.shown.last()!!.code))
+        val asked = forget(key)
+        val r = forget(key, mapOf("answer" to asked.answer()!!))
         assertEquals(422, r.status)
         assertTrue(r.text().contains("this one was saved outside Glassworks"))
         assertTrue(f.events.none { "Attic" in it })

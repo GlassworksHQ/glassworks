@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -57,6 +58,7 @@ class ScrollPathTest {
     private val store = EntityStore()
 
     @After fun forget() {
+        VitroClock.reset()
         HaDisplay.reset()
         ScrollPath.cull = true
         ScrollPath.contentClip = true
@@ -109,10 +111,11 @@ class ScrollPathTest {
             """{"type": "tile", "entity": "light.kitchen", "card_mod": {"style": "ha-card { background: linear-gradient(90deg, #102030, #405060); border: 3px solid #ff0000; border-radius: 40px }"}}""",
             true,
         ),
+        // Its rows keep `#states`' own 16 px, as in Home Assistant.
         Triple(
             "entities with card_mod padding 0",
             """{"type": "entities", "entities": ["switch.fan"], "card_mod": {"style": "ha-card { padding: 0px; background: #223344; }"}}""",
-            true,
+            false,
         ),
     )
 
@@ -149,6 +152,7 @@ class ScrollPathTest {
      */
     private fun atOneInstant(card: CardSurface): CardSurface {
         (card as? ClockCardView)?.let {
+            VitroClock.freeze(FIXED_TIME_MS)
             it.renderAt(java.util.Date(FIXED_TIME_MS))
             idle()
         }
@@ -475,10 +479,21 @@ class ScrollPathTest {
         dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(plain)
         assertTrue(cull.skips(card))
         assertTrue(plain.culled)
-        // A picture card (a camera's): drawn again at once.
-        val picture = PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture", "image": "/local/room.png"}""")))
-        card.addView(picture)
-        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(picture)
+        // Plain picture and snapshot-only camera cards have no live surface and stay culled off screen.
+        val plainPicture = PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture", "image": "/local/room.png"}""")))
+        card.addView(plainPicture)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(plainPicture)
+        assertTrue("plain picture stays culled", cull.skips(card))
+        assertTrue(plainPicture.culled)
+        val snapshotCam = PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture-entity", "entity": "camera.hall", "camera_view": "auto"}""")))
+        card.addView(snapshotCam)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(snapshotCam)
+        assertTrue("snapshot camera stays culled", cull.skips(card))
+        assertTrue(snapshotCam.culled)
+        // A live camera picture card: drawn again at once.
+        val liveCam = PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "picture-entity", "entity": "camera.hall", "camera_view": "live"}""")))
+        card.addView(liveCam)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(liveCam)
         assertFalse("drawn again", cull.skips(card))
         assertFalse(card.culled)
         assertFalse(plain.culled)
@@ -487,6 +502,34 @@ class ScrollPathTest {
         cull.update()
         assertFalse(cull.skips(card))
         assertTrue(column.indexOfChild(card) >= 0)
+    }
+
+    @Test
+    fun aPictureElementsLiveCameraIsKeptWhileStaticOnesStayCulled() {
+        seed()
+        val vv = masonry(90, cull = true)
+        val cull = requireNotNull(vv.currentCull())
+        vv.currentScroll()!!.scrollTo(0, 0)
+        cull.update()
+        val card = generateSequence(listOf<View>(vv.currentScroll()!!)) { level ->
+            level.flatMap { v -> (v as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) } ?: emptyList() }.takeIf { it.isNotEmpty() }
+        }.flatten().filterIsInstance<dev.glassworks.engine.vitro.ui.CardColumn>().firstNotNullOf { col ->
+            (0 until col.childCount).map(col::getChildAt).lastOrNull { cull.skips(it) } as? CardSurface
+        }
+        val staticElements = PictureElementsCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/local/floor.png", "elements": [{"type": "image", "image": "/local/icon.png"}]}""")),
+        )
+        card.addView(staticElements)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(staticElements)
+        assertTrue("static picture-elements stays culled", cull.skips(card))
+        val liveElements = PictureElementsCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/local/floor.png", "elements": [{"type": "image", "camera_image": "camera.hall", "camera_view": "live"}]}""")),
+        )
+        card.addView(liveElements)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(liveElements)
+        assertFalse("live picture-elements camera is drawn again", cull.skips(card))
     }
 
     /**

@@ -13,7 +13,10 @@ import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { kilnFrame as amazonFireTabletFrame } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosignCalendarFrame } from '@glassworks/apolosign-calendar-installer/kiln';
+import { VTH_APP } from '@glassworks/dahua-vth5341g-installer';
+import { kilnFrame as vthFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
 import { GEN2_APP } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
@@ -47,11 +50,13 @@ const PACKAGES: Record<string, string> = {
   [mirror11Frame.id]: MIRROR11_APP.package,
   [android.id]: android.apps[0]!.package,
   [apolosignCalendarFrame.id]: apolosignCalendarFrame.apps[0]!.package,
+  [amazonFireTabletFrame.id]: amazonFireTabletFrame.apps[0]!.package,
   [x1iFrame.id]: X1I_APP.package,
   [x2iFrame.id]: X2I_APP.package,
   [xlFrame.id]: XL_APP.package,
   [nsPanel.id]: nsPanel.appId.package,
   [gen2Frame.id]: GEN2_APP.package,
+  [vthFrame.id]: VTH_APP.package,
 };
 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
@@ -249,7 +254,7 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     Date.now = () => (t += 5000); // the minute passes in a few reads
     try { await s.homeAssistant(); } finally { Date.now = now; }
     expect(ends.done).toBe(false);
-    expect((ends.error as Error).message).toBe('Glassworks took longer than expected to restart. Click Try again to reconnect.');
+    expect((ends.error as Error).message).toBe('Glassworks is taking longer than usual to restart. Click Try again to reconnect.');
   });
 
   it('the Panes step: the app\'s cards, and Continue answers them with panes.set (issue 621)', async () => {
@@ -298,7 +303,7 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     ];
     const text = screens.map((x) => { const r = render(x); const t = r.container.textContent ?? ''; r.unmount(); return t; }).join('\n');
     // an offer or an instruction to act on the panel itself, not a status that names it
-    const onPanel = /(do it|sign in|set up Wi-Fi) on the panel/;
+    const onPanel = /(do it|sign in|set up Wi-Fi) on the panel/i;
     if (touchOf(id)) expect(text).toMatch(onPanel);
     else expect(text).not.toMatch(onPanel);
   });

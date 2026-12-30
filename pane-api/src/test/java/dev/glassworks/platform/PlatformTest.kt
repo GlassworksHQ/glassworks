@@ -51,6 +51,8 @@ class PlatformTest {
         Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
         Triple("hasDoubleRoundRect", 29) { it.hasDoubleRoundRect },
         Triple("hasFrameCommitCallbacks", 29) { it.hasFrameCommitCallbacks },
+        Triple("hasRenderNode", 29) { it.hasRenderNode },
+        Triple("surfaceViewHidesWithParent", 29) { it.surfaceViewHidesWithParent },
         Triple("hasGestureExclusion", 29) { it.hasGestureExclusion },
         Triple("hasFallbackLineSpacing", 28) { it.hasFallbackLineSpacing },
         Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
@@ -63,6 +65,7 @@ class PlatformTest {
         Triple("hasWindowInsetsController", 30) { it.hasWindowInsetsController },
         Triple("hasWindowMetrics", 30) { it.hasWindowMetrics },
         Triple("hasStateDescription", 30) { it.hasStateDescription },
+        Triple("hasContentCaptureImportance", 30) { it.hasContentCaptureImportance },
         Triple("hasSystemCameraIndicator", 31) { it.hasSystemCameraIndicator },
         Triple("canInstallWithoutUserAction", 31) { it.canInstallWithoutUserAction },
         Triple("hasApplicationExitInfo", 30) { it.hasApplicationExitInfo },
@@ -159,6 +162,17 @@ class PlatformOnDeviceTest {
         assertEquals("test.INNER", Platform.intentExtra(outer, Intent.EXTRA_INTENT)?.action)
         assertEquals(null, Platform.intentExtra(Intent("test.EMPTY"), Intent.EXTRA_INTENT))
     }
+
+    @Test
+    fun `noContentCapture excludes a ViewGroup's descendants and a single View on Android 11+`() {
+        val app = RuntimeEnvironment.getApplication()
+        val group = android.widget.FrameLayout(app)
+        val leaf = android.view.View(app)
+        Platform.noContentCapture(group)
+        Platform.noContentCapture(leaf)
+        assertEquals(android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS, group.importantForContentCapture)
+        assertEquals(android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO, leaf.importantForContentCapture)
+    }
 }
 
 /**
@@ -195,6 +209,13 @@ class PlatformApi23Test {
         Platform.registerDefaultNetworkCallback(cm, cb)
         assertTrue(shadowOf(cm).networkCallbacks.contains(cb))
         cm.unregisterNetworkCallback(cb)
+    }
+
+    @Test
+    fun `noContentCapture is a no-op on Android 6`() {
+        val app = RuntimeEnvironment.getApplication()
+        Platform.noContentCapture(android.widget.FrameLayout(app))
+        Platform.noContentCapture(android.view.View(app))
     }
 
     /** #198: Android 6 has no Process.getStartElapsedRealtime; the start comes from /proc/self/stat (ticks since boot). */

@@ -57,6 +57,7 @@ class MoreInfoLightTest {
     private val store = EntityStore()
     private val services = ArrayList<String>()
     private var admin = false
+    private var version: String? = null
     private var entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject())
 
     @After fun tearDown() = HaDisplay.reset()
@@ -68,6 +69,7 @@ class MoreInfoLightTest {
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
         haUser = { JSONObject().put("is_admin", admin) },
+        haConfig = { JSONObject().put("version", version) },
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -81,6 +83,26 @@ class MoreInfoLightTest {
         sheet.show(ID)
         ShadowLooper.idleMainLooper()
         return sheet
+    }
+
+    /** The empty track, in the light's color at 20 %: gray while it's off, as in Home Assistant (54, 54, 54 on its dark dialog). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anOffLightsSliderIsAsPaleAsHomeAssistants() {
+        fun track(state: String, brightness: Int?): Int {
+            val slider = all(open(state, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness".takeIf { brightness != null }, "brightness" to brightness)).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+            ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS) // its color fades in
+            slider.layout(0, 0, 130, 320)
+            val bitmap = Bitmap.createBitmap(130, 320, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(0xFF1C1C1C.toInt())
+            slider.draw(Canvas(bitmap))
+            return bitmap.getPixel(65, 80)
+        }
+        fun near(want: Int, got: Int) = listOf(Color.red(want) to Color.red(got), Color.green(want) to Color.green(got), Color.blue(want) to Color.blue(got))
+            .forEach { (w, g) -> assertEquals("%06X, not %06X".format(want and 0xFFFFFF, got and 0xFFFFFF), w.toFloat(), g.toFloat(), 1f) }
+        near(0xFF363636.toInt(), track("off", null))
+        // --state-light-active-color, amber, over the level.
+        near(0xFF493D18.toInt(), track("on", 26))
     }
 
     private fun colorButton(mode: String): View {
@@ -148,6 +170,25 @@ class MoreInfoLightTest {
         ShadowLooper.idleMainLooper()
         val input = ShadowAlertDialog.getLatestAlertDialog().window!!.decorView
         assertMarkerOverTheTopEdge("the color input", input, all(input).filterIsInstance<RgbColorWheelView>().single())
+    }
+
+    @Test
+    fun aLateFontKeepsAnUnfinishedColorEditOpen() {
+        val button = colorButton("rgb")
+        val sheet = generateSequence(button) { it.parent as? View }.filterIsInstance<MoreInfoSheet>().single()
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val field = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+        field.setText("#00")
+        sheet.rebuildForFonts()
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(dialog.isShowing)
+        assertEquals("#00", field.text.toString())
+        assertTrue(services.isEmpty())
+        field.append("00FF")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
     }
 
     @Test
@@ -305,6 +346,7 @@ class MoreInfoLightTest {
     }
 
     @Test fun aLowBrightnessThatRoundsToZeroRetainsThePeakAndScalesEachChannel() {
+        version = "2027.1.0"
         val wheel = wheel("on", "rgb", listOf(64, 0, 0), brightness = 2)
         wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
         wheel.touch(MotionEvent.ACTION_UP, 13f, 50f)
@@ -321,6 +363,79 @@ class MoreInfoLightTest {
         assertEquals(green, services.last())
         assertEquals(listOf(green, green), services)
         assertEquals(128, store[ID]!!.attributes["brightness"])
+    }
+
+    @Test fun januaryKeepsThePickedRgbAndExistingWhitesAndUsesHueAndSaturationOtherwise() {
+        version = "2027.1.0"
+        for ((mode, expected) in listOf(
+            "rgb" to listOf(16, 24, 32),
+            "rgbw" to listOf(16, 24, 32, 17),
+            "rgbww" to listOf(16, 24, 32, 17, 53),
+            "hs" to listOf(210, 50),
+            "xy" to listOf(210, 50),
+        )) {
+            services.clear()
+            val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
+                "rgb_color" to listOf(32, 0, 0), "brightness" to 1,
+                "rgbw_color" to listOf(32, 0, 0, 17).takeIf { mode == "rgbw" },
+                "rgbww_color" to listOf(32, 0, 0, 17, 53).takeIf { mode == "rgbww" })
+            named(sheet, "Color").first().performClick()
+            val icon = all(sheet).filterIsInstance<MdiIconView>().single { it.isShown && it.icon == "mdi:eyedropper" }
+            (icon.parent as View).performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("#101820")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            ShadowLooper.idleMainLooper()
+            val key = if (mode == "xy") "hs_color" else "${mode}_color"
+            assertEquals(mode, """light.turn_on {"entity_id":"$ID","$key":${JSONArray(expected)}}""", services.single())
+            assertEquals("on", store[ID]!!.state)
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun aDimWheelPickKeepsItsFullColorFromJanuary() {
+        // At 30 degrees the middle channel is 127.5. Before January the picker also scales it up.
+        for (release in listOf("2026.10.5", "2026.11.2", "2026.12.0", "2027.1.0b1")) {
+            version = release
+            services.clear()
+            val wheel = wheel("on", "rgb", listOf(50, 0, 0))
+            wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+            wheel.touch(MotionEvent.ACTION_UP, 187f, 150f)
+            val january = release == "2027.1.0b1"
+            val expected = if (january) "[255,127.5,0]" else "[255,255,0]"
+            assertEquals(release, """light.turn_on {"entity_id":"$ID","rgb_color":$expected,"brightness_pct":20}""", services.single())
+            assertEquals(listOf(255, if (january) 128 else 255, 0), store[ID]!!.attributes["rgb_color"])
+            assertEquals("on", store[ID]!!.state)
+        }
+    }
+
+    @Test fun januarySendsFractionalChannelsAndOnlyRoundsWhenRestoringAnUnrepresentablePeak() {
+        version = "2027.1.0"
+        for ((peak, expected) in listOf(255 to "[255,12.75,12.75]", 10 to "[10,1,1]")) {
+            services.clear()
+            val wheel = wheel("on", "rgb", listOf(peak, 0, 0), brightness = 1)
+            wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+            wheel.touch(MotionEvent.ACTION_UP, 195f, 100f)
+            assertEquals("""light.turn_on {"entity_id":"$ID","rgb_color":$expected}""", services.single())
+            assertEquals(1, store[ID]!!.attributes["brightness"])
+            assertEquals("on", store[ID]!!.state)
+        }
+    }
+
+    @Test fun aLateReportChangesTheBrightnessButNotTheHueOfTheFinalPick() {
+        version = "2027.1.0"
+        val wheel = wheel("on", "rgb", listOf(128, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 187f, 150f)
+        val before = store[ID]!!
+        store.putLocal(before.copy(attributes = before.attributes + ("rgb_color" to listOf(0, 64, 0))))
+        ShadowLooper.idleMainLooper()
+        wheel.touch(MotionEvent.ACTION_UP, 187f, 150f)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(
+            """light.turn_on {"entity_id":"$ID","rgb_color":[255,127.5,0],"brightness_pct":50}""",
+            """light.turn_on {"entity_id":"$ID","rgb_color":[255,127.5,0],"brightness_pct":25}""",
+        ), services)
     }
 
     @Test fun wheelDragSendsTheLatestPreviewEveryHalfSecondAndReleasesOnce() {
@@ -345,9 +460,9 @@ class MoreInfoLightTest {
     }
 
     /** The color temperature slider of a 2000 to 6500 K light at 4000 K, 450 px tall: 10 K for each px (#3652). */
-    private fun temperature(): ColorTempSliderView {
+    private fun temperature(min: Int? = 2000): ColorTempSliderView {
         val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
-            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to min, "max_color_temp_kelvin" to 6500)
         all(sheet).first { it.isShown && it is LightModeButton && it.contentDescription == HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
         ShadowLooper.idleMainLooper()
         return all(sheet).filterIsInstance<ColorTempSliderView>().single { it.isShown }
@@ -361,6 +476,13 @@ class MoreInfoLightTest {
     }
 
     private fun kelvins() = services.map { JSONObject(it.removePrefix("light.turn_on ")).also { d -> assertEquals(setOf("entity_id", "color_temp_kelvin"), d.keys().asSequence().toSet()) }.getInt("color_temp_kelvin") }
+
+    @Test fun aLightWithoutAMinimumUsesHomeAssistantsWarmEnd() {
+        val temp = temperature(min = null)
+        temp.finger(MotionEvent.ACTION_DOWN, 2000) // the top edge
+        temp.finger(MotionEvent.ACTION_UP, 2000)
+        assertEquals(listOf(2700), kelvins())
+    }
 
     @Test fun theColorTemperatureIsSentToTheKelvin() {
         val temp = temperature()
@@ -589,7 +711,7 @@ class MoreInfoLightTest {
         assertTrue(hold("unavailable").isEmpty())
         assertTrue(services.isEmpty())
         admin = true
-        assertEquals(listOf("$ID info favorites (edit mode)"), hold())
+        assertEquals(listOf("$ID edit_colors favorites (edit mode)"), hold())
         assertTrue(services.isEmpty())
         assertTrue(hold("unavailable").isEmpty())
         assertTrue(services.isEmpty())

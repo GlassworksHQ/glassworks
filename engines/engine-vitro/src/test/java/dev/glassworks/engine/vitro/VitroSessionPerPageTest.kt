@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -88,13 +87,13 @@ class VitroSessionPerPageTest {
     private val engines = ArrayList<VitroEngine>()
 
     /**
-     * View 0 (masonry): an island card, a tile with its own theme and a card-mod font, and an auto-entities whose
+     * View 0 (masonry): an island card, a button with its own theme and a card-mod font, and an auto-entities whose
      * inner card has its own theme and is rebuilt when the lamp's state changes. View 1: one plain tile.
      */
     private val twoViews = """{"views": [
         {"title": "Living", "path": "living", "cards": [
           {"type": "custom:acme-wall-card", "rooms": [{"name": "Lounge"}]},
-          {"type": "tile", "entity": "light.lounge_lamp", "theme": "night",
+          {"type": "button", "entity": "light.lounge_lamp", "theme": "night",
            "card_mod": {"style": "ha-card { font-family: Georgia; }"}},
           {"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "state": "on"}]},
            "card": {"type": "entities", "theme": "night"}}
@@ -114,11 +113,7 @@ class VitroSessionPerPageTest {
         IslandFrontend.clear()
         engines.forEach { runCatching { it.islandServer.stop() } }
         opened.forEach { page ->
-            runCatching {
-                val f = page.javaClass.getDeclaredField("client")
-                f.isAccessible = true
-                (f.get(page) as? HaDashboardClient)?.close()
-            }
+            page.close()
         }
         server.shutdown()
     }
@@ -159,6 +154,40 @@ class VitroSessionPerPageTest {
         return page.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(page) as T
     }
 
+    /** The [Page] contract: a page that is closed is over, whatever is still asked of it. */
+    @Test
+    fun aClosedPageConnectsNoMoreWhateverIsAskedOfIt() {
+        server.dashboardConfig = JSONObject(twoViews)
+        for (start in listOf("$base/wall-test/living", "$base/config/dashboard")) {
+            fallback.pages.clear()
+            val page = readyPage()
+            if (!start.endsWith("living")) {
+                page.load(start)
+                awaitMain("Home Assistant's own page") { fallback.pages.isNotEmpty() }
+            }
+            page.close()
+            assertTrue("$start: its connection is closed", server.sockets.all { it.closed })
+            val asked = listOf<Pair<String, () -> Unit>>(
+                "load" to { page.load("$base/wall-test/wall") }, "loadHome" to { page.loadHome("$base/wall-test/living") },
+                "load a page of Home Assistant's" to { page.load("$base/config/dashboard") }, "reload" to { page.reload() },
+                "goBack" to { page.goBack() }, "restart" to { page.restart() },
+                "post" to { page.post(JSONObject("""{"type": "moreInfo", "entity": "light.lounge_lamp"}""")) },
+                "setActive" to { page.setActive(false); page.setActive(true) },
+                "setCovered" to { page.setCovered(true); page.setCovered(false) }, "setDark" to { page.setDark(true); page.setDark(false) },
+                "close" to { page.close() },
+            )
+            val connections = server.connectUrls.size
+            val pages = fallback.pages.size
+            for ((what, ask) in asked) {
+                ask()
+                // Past the client's first tries to connect again, on the main thread's clock and on the client's own.
+                repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)); Thread.sleep(20) }
+                assertEquals("$start, $what: no new connection", connections, server.connectUrls.size)
+                assertEquals("$start, $what: no new page of the other engine", pages, fallback.pages.size)
+            }
+        }
+    }
+
     @Test
     fun aViewsHooksActOnThatViewWhicheverViewIsOnScreen() {
         server.dashboardConfig = JSONObject(twoViews)
@@ -186,7 +215,7 @@ class VitroSessionPerPageTest {
         themedCtx.watchAllEntities()
         idle()
         assertEquals("the walk is view 0's", setOf(0), field<Set<Int>>(page, "walkedViews"))
-        assertFalse("view 1, on screen, doesn't follow every entity for it", field<Boolean>(page, "selectedFollowsAll"))
+        assertFalse("view 1, on screen, doesn't follow every entity for it", field<DashboardEntities>(page, "entities").selectedFollowsAll)
 
         // The dashboard's resources change: a report from view 0's island is about the scripts it was built with.
         val islandCard = LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-wall-card"}"""))

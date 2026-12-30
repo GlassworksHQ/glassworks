@@ -69,32 +69,20 @@ class HaGraphTest {
         assertEquals(1017.0, HaGraph.jsNumber("1017.0"), 0.0)
         assertEquals(0.0, HaGraph.jsNumber(" "), 0.0)
         assertEquals(16.0, HaGraph.jsNumber("0x10"), 0.0)
+        assertEquals(16.0, HaGraph.jsNumber("\uFEFF0x10"), 0.0)
+        for (s in listOf("0x-10", "0b+1", "0o-7", "0x\u0661", "\u001C5")) {
+            assertTrue(s, HaGraph.jsNumber(s).isNaN())
+        }
         assertTrue(HaGraph.jsNumber("unavailable").isNaN())
         assertTrue(HaGraph.jsNumber("1.0f").isNaN())
+        assertTrue(HaGraph.jsNumber("12.5 kWh").isNaN())
         // parseFloat keeps the leading number.
         assertEquals(12.5, HaHistory.parseFloatOrNull("12.5 kWh")!!, 0.0)
+        assertEquals(12.5, HaHistory.parseFloatOrNull("\uFEFF12.5 kWh")!!, 0.0)
+        assertNull(HaHistory.parseFloatOrNull("\u001C12.5"))
+        assertNull(HaHistory.parseFloatOrNull("Infinity"))
+        assertEquals(2.0, HaHistory.parseFloatOrNull("2e+")!!, 0.0)
         assertNull(HaHistory.parseFloatOrNull("unknown"))
-    }
-
-    @Test
-    fun decimalScanTakesTheStringsTheRegexDid() {
-        // The pattern jsNumber matched before it scanned by hand (java.util.regex: \d is ASCII only).
-        val regex = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$")
-        // Every string of up to 6 of these: two digits stand for all ten, plus the signs, point, exponents, a letter,
-        // a space and a non-ASCII digit (Arabic-Indic three).
-        val alphabet = "05+-.eEx \u0663"
-        var checked = 0
-        fun walk(prefix: String) {
-            assertEquals("\"$prefix\"", regex.matches(prefix), HaGraph.isDecimal(prefix))
-            checked++
-            if (prefix.length < 6) for (c in alphabet) walk(prefix + c)
-        }
-        walk("")
-        assertTrue(checked > 1_000_000)
-        for (t in listOf("1017.0", "-.5", "+5.", "1e5", "1E-5", "3.25e+10", "007", ".", "e5", "1e", "1e+", "--1", "1.2.3", "Infinity", "0x10", "\u0661\u0662")) {
-            assertEquals(t, regex.matches(t), HaGraph.isDecimal(t))
-        }
-        // And jsNumber reads them the same as before: the literal's value, NaN for the rest.
         assertEquals(-0.5, HaGraph.jsNumber("-.5"), 0.0)
         assertEquals(5.0, HaGraph.jsNumber(" +5. "), 0.0)
         assertTrue(HaGraph.jsNumber("\u0661\u0662").isNaN())
@@ -149,7 +137,7 @@ class HaGraphTest {
         assertEquals(1014.5, scale.min, 1e-9)
         assertEquals(1018.5, scale.max, 1e-9)
         assertEquals(9, scale.ticks.size)
-        val b = HaYBounds.of(1015.0, 1018.0, "hPa", false, null, null)
+        val b = HaYBounds.of(1015.0, 1018.0, "hPa", false, null, null, true)
         assertNull(b.fixMin)
         assertEquals(1, b.fractionDigits)
         assertEquals("1,018.5", HaChartFormat.number(1018.5, 1, 1))
@@ -158,8 +146,25 @@ class HaGraphTest {
         assertEquals("-3", HaChartFormat.number(-2.5, 0, 0))
         assertEquals("100", HaChartFormat.number(100.0, 0, 0))
         // A percentage close to 100 is pinned there; a positive series close to 0 is pinned at 0.
-        assertEquals(100.0, HaYBounds.of(50.0, 99.5, "%", false, null, null).fixMax!!, 0.0)
-        assertEquals(0.0, HaYBounds.of(0.5, 40.0, "W", false, null, null).fixMin!!, 0.0)
+        assertEquals(100.0, HaYBounds.of(50.0, 99.5, "%", false, null, null, true).fixMax!!, 0.0)
+        assertEquals(0.0, HaYBounds.of(0.5, 40.0, "W", false, null, null, true).fixMin!!, 0.0)
+    }
+
+    /** Averages of one value differ in their last digits: a flat line's axis, not one number on every tick. */
+    @Test
+    fun roundingNoiseIsAFlatLine() {
+        val noise = 21.4 + 3.552713678800501e-15
+        assertTrue(noise != 21.4)
+        fun of(a: Double, b: Double, unit: String? = "°C", january: Boolean = true) = HaYBounds.of(a, b, unit, false, null, null, january).let { listOf(it.fixMin, it.fixMax, it.fractionDigits) }
+        assertEquals(of(21.4, 21.4), of(21.4, noise))
+        assertEquals(listOf(10.0, 35.0, 0), of(21.4, noise))
+        assertEquals("below zero too", listOf(-35.0, -10.0, 0), of(-21.4 - 1e-14, -21.4))
+        assertEquals("the ceiling holds", 100.0, of(99.0, 99.0 + 1e-12, "%")[1])
+        // Before 2027.1 only one value is flat.
+        assertEquals(of(21.4, 21.4), of(21.4, 21.4, january = false))
+        assertEquals(listOf(null, null, 1), of(21.4, noise, january = false))
+        // A change a person could mean isn't noise.
+        assertTrue(of(21.4, 21.4001) != of(21.4, 21.4))
     }
 
     @Test
@@ -531,17 +536,10 @@ class HaGraphTest {
         assertEquals(1, exact.ticks.count { kotlin.math.abs(it - 0.3) < 1e-12 })
     }
 
+    private val left = graphWorkLeft()
+
     /** Runs the main looper until every graph job has handed its result back. */
-    private fun drainGraphWork() {
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper()
-            if (dev.glassworks.engine.vitro.cards.GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        assertEquals(0, dev.glassworks.engine.vitro.cards.GraphWork.pending.get())
-    }
+    private fun drainGraphWork() = awaitGraphWork(left)
 
     @Test fun calcCoordsClosesTheFillOnZero() {
         // coordinates.ts `calcPoints`' yAxisOrigin, which the tile's trend graph closes its fill on.

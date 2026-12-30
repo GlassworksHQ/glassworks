@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.ButtonGroup
 import dev.glassworks.engine.vitro.cards.ControlNumberButtons
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
@@ -34,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -390,8 +392,11 @@ class TileMediaPlayerFeaturesTest {
         assertTrue("tapping disabled feature must not trigger tile tap_action", calls.isEmpty())
     }
 
+    /** Its lines are the font's normal ones, as in a `<button>` that sets no `line-height`: 17.25 CSS px from label to value on HA's page at 2x, not 1.4's 18.2. */
     @Test
-    fun sourceDropdownUsesHa14LineHeightsCenteredInFeatureRow() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xhdpi")
+    fun sourceDropdownsLinesAreCenteredInTheFeatureRow() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore().apply {
             putLocal(
@@ -414,11 +419,62 @@ class TileMediaPlayerFeaturesTest {
         val label = content.getChildAt(0) as TextView
         val value = content.getChildAt(1) as TextView
         val dp = activity.resources.displayMetrics.density
-        // 12px * 1.4 = 16.8dp and 14px * 1.4 = 19.6dp, centered inside the 42dp feature box without clamping to 30dp.
-        assertEquals(Math.round(12f * 1.4f * dp), label.height)
-        assertEquals(Math.round(14f * 1.4f * dp), value.height)
+        assertEquals(17.25f, ((value.top + value.bottom) - (label.top + label.bottom)) / 2f / dp, 0.01f)
         assertEquals(label.height + value.height, content.height)
-        assertTrue("label + value stack sits centered inside 42dp row", content.top in 2..4)
+        assertTrue("label + value stack sits centered inside 42dp row", abs(2 * content.top + content.height - box.height) <= 1)
+    }
+
+    /** Label and value stand on the baselines GeckoView rounds from the row's exact start, which is half a px into one at 1.5x. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aDropdownsTextsAreRoundedOnceFromTheRowsExactStart() {
+        val hebrew = "\u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4"
+        for (dpi in listOf(160, 213, 240, 320, 420)) for (source in listOf("Demo TV", hebrew)) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val dp = activity.resources.displayMetrics.density
+            val store = EntityStore().apply {
+                putLocal(EntityState("media_player.avr", "playing", mapOf("supported_features" to 2048, "source" to source, "source_list" to listOf(source))))
+            }
+            val t = tile(activity, store, testSession(store = store), """{"type":"tile","entity":"media_player.avr","features":[{"type":"media-player-source"}]}""")
+            mount(activity, t)
+            val box = featureView(t, "media-player-source") as ViewGroup
+            val lines = (box.getChildAt(0) as ViewGroup).let { listOf(it.getChildAt(0) as TextView, it.getChildAt(1) as TextView) }
+            val heights = lines.map { it.layoutParams.height }
+            var y = t.containerMarginPx + 56f * dp + (42f * dp - heights.sum()) / 2f
+            for ((i, tv) in lines.withIndex()) {
+                val fm = tv.paint.fontMetrics
+                val own = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[1]
+                val above = maxOf(own, dev.glassworks.engine.vitro.ui.hebrewLine(tv.text, tv.textSize)?.get(0)?.toFloat() ?: 0f)
+                val at = generateSequence(tv as View) { it.parent as? View }.takeWhile { it !== t }.sumOf { it.top } + tv.drawnBaseline
+                assertEquals("$dpi dpi, $source, line $i", dev.glassworks.engine.vitro.ui.ExactOrigin.roundHalfUp((y + above).toDouble()), at)
+                y += heights[i]
+            }
+        }
+    }
+
+    /** A value in Hebrew has the taller line its font makes, and one in Latin letters after it the font's own again. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "xhdpi")
+    fun aHebrewValueHasATallerLineAndALatinOneAfterItNot() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val hebrew = "\u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4"
+        fun playing(source: String) = EntityState("media_player.avr", "playing",
+            mapOf("supported_features" to 2048, "source" to source, "source_list" to listOf(hebrew, "Demo TV")))
+        val store = EntityStore().apply { putLocal(playing("Demo TV")) }
+        val t = tile(activity, store, testSession(store = store), """{"type":"tile","entity":"media_player.avr","features":[{"type":"media-player-source"}]}""")
+        mount(activity, t)
+        val value = ((featureView(t, "media-player-source") as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(1) as TextView
+        val latin = value.layoutParams.height
+        store.putLocal(playing(hebrew))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(hebrew, value.text.toString())
+        assertEquals(dev.glassworks.engine.vitro.ui.hebrewLine(hebrew, value.textSize)!!.sum(), value.layoutParams.height)
+        assertTrue("$latin px in Latin letters", value.layoutParams.height > latin)
+        store.putLocal(playing("Demo TV"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(latin, value.layoutParams.height)
     }
 
     @Test

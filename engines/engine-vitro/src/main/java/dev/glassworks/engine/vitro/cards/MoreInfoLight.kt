@@ -13,8 +13,11 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -35,7 +38,7 @@ internal object MoreInfoLightPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoLightView(host, entityId)
         MoreInfoFlex.mount(host, view)
-        return object : MoreInfoBinding {
+        return object : LateStateBinding {
             override fun bind(state: EntityState?) = view.bind(state)
             override fun release() = view.release()
         }
@@ -184,8 +187,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callService("light", "turn_on", data, null)
         }
         favorites.onHold = {
-            // Editing the favorites is HA's: an admin's hold opens HA's dialog, where it's a hold away, as for a cover's.
-            if (ctx.haUser().optBoolean("is_admin", false)) host.inFrontend(entityId, "info", EDITS_FAVORITES) else null
+            if (ctx.haUser().optBoolean("is_admin", false)) host.inFrontend(entityId, MoreInfoKind.EDIT_COLORS.key, EDITS_FAVORITES) else null
         }
         effect.onPick = pick@{ v ->
             val s = ctx.store[entityId] ?: return@pick
@@ -261,8 +263,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             // ha-hs-color-picker keeps its 45vh row and contains the wheel within the padded width.
             if (caps.color) main.addView(picker, FrameLayout.LayoutParams(minOf(h, host.contentWidthPx), h, Gravity.CENTER))
             if (caps.colorTemp) {
-                val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
-                val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
+                val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
+                val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
                 temp = ColorTempSliderView(ctx.context, minK, maxK, ctx.theme.secondaryTextColor).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
                     bubble = SliderBubble(ctx, this)
@@ -357,7 +359,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         }
         // ha-state-control-light-brightness: the state's color, or the light's `rgb_color` lifted for contrast.
         slider.setActiveColor(brightnessColor(s))
-        slider.active = s.isActive
         // `.showHandle=${stateActive(stateObj)}`.
         slider.showHandle = s.isActive
         if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)
@@ -515,23 +516,29 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 }
                 "rgb" -> {
                     // _brightnessAdjusted moves a dim RGB peak into brightness, even during a pan.
+                    val full = if (hs != null && HaRelease.has(HaChange.LIGHT_RGB_WHEEL, ctx.haConfig())) {
+                        // January's hs2rgb keeps fractional channels on the wire. The cursor snaps saturation to 1%.
+                        LightTint.hsvToRgb(hue.toDouble(), Math.round(sat * 100) / 100.0, 255.0)
+                    } else null
                     if (cur.attributes["color_mode"] == "rgb" && peak in 1..254) {
                         val brightness = (cur.attributes["brightness"] as? Number)?.toDouble() ?: 0.0
                         val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt()
                         // Below the first representable percentage, keep the old RGB peak. Zero
                         // would switch the light off and 1% at full RGB would brighten it (#2271).
-                        val adjusted = if (pct == 0) {
-                            rgb.map { Math.round(it * peak / 255.0).toInt() }
-                        } else {
-                            rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
+                        val adjusted: List<Number> = when {
+                            full != null && pct == 0 -> full.map { Math.round(it * (peak / 255.0)).toInt() }
+                            full != null -> full
+                            pct == 0 -> rgb.map { Math.round(it * peak / 255.0).toInt() }
+                            else -> rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
                         }
                         data.put("rgb_color", JSONArray(adjusted))
-                        attrs["rgb_color"] = adjusted
+                        // Keep the rounded wheel color for drawing when the service takes fractional channels.
+                        if (full == null || pct == 0) attrs["rgb_color"] = adjusted
                         if (pct > 0) {
                             data.put("brightness_pct", pct)
                             attrs["brightness"] = Math.round(pct * 255.0 / 100).toInt()
                         }
-                    } else data.put("rgb_color", JSONArray(rgb))
+                    } else data.put("rgb_color", JSONArray(full ?: rgb))
                 }
                 else -> data.put("hs_color", JSONArray(pair))
             }

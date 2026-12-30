@@ -25,12 +25,13 @@ engine, and it runs on real Android emulators, so a new engine passes the same c
 ## What an engine must do
 
 An engine is one per process. It reads its `EngineSettings` once, at the first `open`, and `started` stays null until
-then. Every `PageHost` call comes on the main thread.
+then. Only the dashboard's address may change after that (`readdress`). Every `PageHost` call comes on the main thread.
 
 | The core does | The engine must |
 |---|---|
 | `open(activity, host, background)` | Return a page whose `view` the core adds to its layout. Opening loads nothing but an empty first page (`about:blank`) |
 | `load(dashboard URL)` | Report `onPageStart(url)`, with nothing of the dashboard before it. After it, report a first paint (`onFirstPaint`), `onPageStop(true)` and a `{"type": "ready"}` message from a top-level port the host was given in `onConnect`. The core shows the page on `ready` and keeps the other two as fallbacks, so their order among themselves is free: GeckoView paints after it stops, Vitro before |
+| `onDashboardConnection(connected)` | Optional. Once a dashboard is open, Vitro reports changes to its live connection. The browser reports the same state from the top-level Home Assistant page when Pocket asks for it. Pocket can then check other addresses for the same home while this page reconnects. A disconnect alone never counts as a failed sign-in. |
 | `load(another page)`, such as Home Assistant's sign-in | Load it and report where the page is with `onLocationChange`. An engine with a fallback opens the fallback's page for it, inside its own view |
 | `loadHome(dashboard URL)` | The Home key: load the dashboard as `load` does. An engine with a history of its own (Vitro) starts it over, so Back doesn't return to the page Home left. The default is `load` |
 | `post({"type": "navigate", "url": …})` | Move the page to that URL on the same Home Assistant (a notification's view) |
@@ -42,6 +43,7 @@ then. Every `PageHost` call comes on the main thread.
 | `keepsPageThroughLoad` | `true` when what the page shows stays on screen by itself from `onPageStart` until the new page is ready (Vitro's native view). A browser answers `false` (the default): its next document paints its own first screen, so over a page already shown the core holds a `capture` of the old page until `ready`, and shows its connecting screen when no picture comes |
 | `showsLoading` | `true` while what the page shows says itself that something is loading (Vitro's "Opening Energy"): the core keeps its own loading bar off until then. It may change at any time. `false` by default |
 | `setBottomCover(area)` | Optional: keep the page's own controls and its last row clear of a control the panel draws over the bottom edge (the audio tab), in the window's px, or `null` once it's gone. Vitro does; the default does nothing |
+| `readdress(context, done)` | Optional: take on the settings' new dashboard address and secure hosts while it runs. `done(true)` once a page loaded from then on is what it would be after a restart, with `started` saying so; `done(false)`, the default, and the app restarts. Until it's confirmed, `addressOpen` is `true`, and the core loads nothing. GeckoView does, and Vitro with the browser under it; the legacy engine takes its address once. Glassworks Pocket uses it with both, a wall panel only without Vitro. Held by `GeckoBehaviourPinTest` and `PocketModeTest`, not by the conformance test |
 | `isContentProcess(name)` | Say which of the app's processes render web content. The app's own process never does |
 | `lockedDown`, `name` | Say whether pages are held to the dashboard's origin, and name the engine for the Manage page. A locked-down engine never asks another origin for a page; an open one loads it |
 

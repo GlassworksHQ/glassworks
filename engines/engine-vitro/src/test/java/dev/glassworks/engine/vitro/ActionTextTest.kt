@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.actionOr
 import java.time.Duration
@@ -148,6 +149,22 @@ class ActionTextTest {
             // The light card's other control is its own More Info button.
             val controls = if ("\"light\"," in card) 2 else 1
             assertEquals(card, List(controls) { listOf("more-info") }, taps("{$card}"))
+        }
+    }
+
+    @Test
+    fun onlyAnOmittedTileIconActionMayUseTheDefaultCommand() {
+        val defaults = mapOf(
+            "button.gate" to "button.press", "input_button.bell" to "input_button.press",
+            "scene.desk" to "scene.turn_on", "light.desk" to "light.turn_on", "switch.desk" to "switch.turn_on",
+        )
+        for ((entity, command) in defaults) {
+            store.putLocal(EntityState(entity, "off", emptyMap()))
+            val card = """{"type":"tile","entity":"$entity","tap_action":{"action":"none"}"""
+            val missing = routedActionCard("$card}", CardTier.NATIVE_CORE)
+            val blank = routedActionCard("""$card,"icon_tap_action":null}""", CardTier.NATIVE_CORE)
+            assertEquals(entity, listOf(command), pressed(missing.raw.toString()))
+            assertEquals(entity, listOf("more-info"), pressed(blank.raw.toString()))
         }
     }
 

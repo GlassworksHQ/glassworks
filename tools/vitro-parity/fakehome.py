@@ -39,6 +39,7 @@ runs: a number is seconds from now (`-3600`), a string "@<spec>" (in an attribut
 time ("@-2h", "@+30m", "@-1d"), a local date ("@D+1"), or a local date and time ("@D+1 14:30"). See
 tools/vitro-parity/README.md.
 """
+import ast
 import datetime
 import hashlib
 import json
@@ -176,15 +177,15 @@ def fixture():
 
 
 def case_resources(items):
-    """A case's own stylesheets as HA's `lovelace/resources` lists them (`{id, type, url}`): only `type: css` files
-    under FIXTURE_PREFIX, with no query and no step out of it (lib/fixtures.mjs checks the corpus the same way)."""
+    """A case's own stylesheets and scripts as HA's `lovelace/resources` lists them (`{id, type, url}`): only `type: css`
+    files and `type: module` ones (`.js`, #3350) under FIXTURE_PREFIX, with no query and no step out of it (lib/fixtures.mjs checks the corpus the same way)."""
     out = []
     for i, r in enumerate(items or []):
         url = r.get("url") if isinstance(r, dict) else None
         rest = url[len(FIXTURE_PREFIX):] if isinstance(url, str) and url.startswith(FIXTURE_PREFIX) else ""
-        if not isinstance(r, dict) or r.get("type") != "css" or not rest or any(c in url for c in "?#%\\") or any(p in ("", ".", "..") for p in rest.split("/")):
-            raise ValueError(f"a case resource is a type: css file under {FIXTURE_PREFIX}, not {r!r}")
-        out.append({"id": f"vitro-parity-case-{i}", "type": "css", "url": url})
+        if not isinstance(r, dict) or r.get("type") not in ("css", "module") or (r["type"] == "module") != rest.endswith(".js") or not rest or any(c in url for c in "?#%\\") or any(p in ("", ".", "..") for p in rest.split("/")):
+            raise ValueError(f"a case resource is a type: css file or a type: module .js file under {FIXTURE_PREFIX}, not {r!r}")
+        out.append({"id": f"vitro-parity-case-{i}", "type": r["type"], "url": url})
     return out
 
 
@@ -220,7 +221,7 @@ def states():
 
 def transition(changes, hub):
     """A transition case's change (its `transition.states`): each entity id to its new state as a fixture writes
-    one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
+    one, or None to remove it. Applied to the served states and pushed to matching subscribe_entities subscribers as HA
     does: a changed or added entity in full (`a`), a removed one by id (`r`); then each open subscribe_condition is
     checked again and told when its answer changed."""
     import fakeha
@@ -239,17 +240,20 @@ def transition(changes, hub):
             added[eid] = fakeha.compressed(hub.states[eid])
         conns = list(hub.conns)
         after = {e: dict(s) for e, s in hub.states.items()}
-    event = {}
-    if added:
-        event["a"] = added
-    if removed:
-        event["r"] = removed
-    for c in conns:
-        for mid in list(c.entity_subs):
-            try:
-                c.event(mid, event)
-            except OSError:
-                pass
+        for c in conns:
+            for mid, wanted in c.entity_subs.items():
+                additions = fakeha.selected_entities(added, wanted)
+                removals = [eid for eid in removed if not wanted or eid in wanted]
+                event = {}
+                if additions:
+                    event["a"] = additions
+                if removals:
+                    event["r"] = removals
+                if event:
+                    try:
+                        c.event(mid, event)
+                    except OSError:
+                        pass
     # Core re-checks every subscribed condition on the change (handle_subscribe_condition), after the state event.
     recheck_conditions(conns, after)
     return {"added": sorted(added), "removed": removed}
@@ -335,6 +339,23 @@ def panels():
     if fixture().get("energy_prefs") is not None:
         out["energy"] = {"component_name": "energy", "icon": "mdi:lightning-bolt", "title": "energy", "config": None,
                          "url_path": "energy", "require_admin": False, "config_panel_domain": None}
+    extra_panels = {
+        "calendar": {"component_name": "calendar", "icon": "mdi:calendar", "title": "calendar", "config": None,
+                     "url_path": "calendar", "require_admin": False, "config_panel_domain": None},
+        "todo": {"component_name": "todo", "icon": "mdi:clipboard-list", "title": "todo", "config": None,
+                 "url_path": "todo", "require_admin": False, "config_panel_domain": None},
+        "light": {"component_name": "light", "icon": "mdi:lamps", "title": "light", "config": None,
+                  "url_path": "light", "require_admin": False, "config_panel_domain": None},
+        "climate": {"component_name": "climate", "icon": "mdi:home-thermometer", "title": "climate", "config": None,
+                    "url_path": "climate", "require_admin": False, "config_panel_domain": None},
+        "maintenance": {"component_name": "maintenance", "icon": "mdi:wrench", "title": "maintenance", "config": None,
+                        "url_path": "maintenance", "require_admin": False, "config_panel_domain": None},
+        "security": {"component_name": "security", "icon": "mdi:security", "title": "security", "config": None,
+                     "url_path": "security", "require_admin": False, "config_panel_domain": None},
+    }
+    for name in fixture().get("panels") or ():
+        if name in extra_panels:
+            out[name] = dict(extra_panels[name])
     return out
 
 
@@ -390,6 +411,23 @@ def registry_full():
                     "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
                     "translation_key": e.get("tk"), "unique_id": eid.removeprefix("script.")})
     return out
+
+
+def registry_extended():
+    """The entries as `config/entity_registry/get` and `get_entries` answer them (core's RegistryEntry.extended_dict), by
+    entity: registry_full()'s, which is also all that `list` has (as_partial_dict), and what only these two add. An
+    integration registers its entity's device class, so `original_device_class` is the fixture entry's own, else the
+    state's `device_class`; `device_class` is one the user set, which only a fixture entry can name."""
+    given = {e["ei"]: e for e in fixture().get("entities") or []}
+    states = fixture().get("states") or {}
+
+    def original(eid):
+        if "original_device_class" in given[eid]:
+            return given[eid]["original_device_class"]
+        return ((states.get(eid) or {}).get("attributes") or {}).get("device_class")
+
+    return {e["entity_id"]: dict(e, aliases=[], capabilities=None, device_class=given[e["entity_id"]].get("device_class"),
+                                 original_device_class=original(e["entity_id"]), original_icon=None) for e in registry_full()}
 
 
 def devices():
@@ -919,8 +957,30 @@ class _States:
         return iter(sorted((_TemplateState(s) for s in self._sts.values()), key=lambda x: x.entity_id))
 
 
+# helpers/template/__init__.py, _IS_NUMERIC: "047" and "1e3" aren't numbers.
+_NUMERIC = re.compile(r"^[+-]?(?!0\d)\d*(?:\.\d*)?$", re.ASCII)
+
+
+def _parse_result(text):
+    """A template's trimmed answer as HA's render_template gives it (helpers/template/__init__.py, _parse_result): a number,
+    a boolean, None, a list or a dict that is written as one in Python, else the text."""
+    try:
+        result = ast.literal_eval(text)
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        return text
+    if isinstance(result, (str, complex)):
+        return text
+    if isinstance(result, (int, float)) and not isinstance(result, bool) and not _NUMERIC.match(text):
+        return text
+    return list(result) if isinstance(result, set) else result
+
+
 def render_template(template, variables=None, *, strict=False):
+    """HA's Template.async_render: the template and its answer trimmed, the answer parsed ([_parse_result])."""
     import jinja2
+    template = template.strip()
+    if not any(mark in template for mark in ("{%", "{{", "{#")):
+        return template
     sts = states()
     from jinja2.sandbox import SandboxedEnvironment
     # Sandboxed: anything that reaches the fake's port can send a template, and a plain environment would run Python.
@@ -939,16 +999,7 @@ def render_template(template, variables=None, *, strict=False):
     env.globals.update(helpers)
     env.filters.update({"as_timestamp": helpers["as_timestamp"], "iif": helpers["iif"], "is_state": helpers["is_state"],
                         "state_attr": helpers["state_attr"], "bitwise_and": lambda v, b: int(v) & int(b)})
-    result = env.from_string(template).render(**(variables or {}))
-    # As HA's render_template parses a result that is a plain number or boolean into one.
-    stripped = result.strip()
-    if re.fullmatch(r"-?\d+", stripped) and str(int(stripped)) == stripped:
-        return int(stripped)
-    if re.fullmatch(r"-?\d+\.\d+", stripped) and repr(float(stripped)) == stripped:
-        return float(stripped)
-    if stripped in ("True", "False"):
-        return stripped == "True"
-    return result
+    return _parse_result(env.from_string(template).render(**(variables or {})).strip())
 
 
 # ---- websocket commands
@@ -960,17 +1011,16 @@ def _sub(c, m, *events):
 
 
 def _render_template(c, m):
-    from jinja2 import TemplateError
     try:
         out = render_template(m["template"], m.get("variables"), strict=m.get("strict", False))
-    except Exception as e:     # noqa: BLE001 - HA answers a broken template with an error, not a dropped socket
+    except Exception as e:     # noqa: BLE001 - HA takes whatever a template raises for a TemplateError
+        # HA accepts the subscription of a template that fails, whatever the failure (websocket_api/commands.py,
+        # handle_render_template), and tells what it was only to who asked for `report_errors`.
         if m.get("report_errors"):
-            return c.result(m["id"], None, success=False, error={"code": "template_error", "message": str(e)})
-        # HA accepts the subscription but sends no event on a strict template error without report_errors. Its page
-        # can't tell that from a slow result; `no_event`, which it ignores, tells the capture's recorder (lib/wsdata.mjs).
-        if m.get("strict") and isinstance(e, TemplateError):
-            return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
-        return _sub(c, m, {"error": str(e), "level": "ERROR"})
+            return _sub(c, m, {"error": f"{type(e).__name__}: {e}", "level": "ERROR"})
+        # Else no event comes. A page can't tell that from a slow result; `no_event`, which it ignores, tells the
+        # capture's recorder (lib/wsdata.mjs).
+        return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
     _sub(c, m, {"result": out, "listeners": {"all": False, "domains": [], "entities": sorted(states()), "time": False}})
 
 
@@ -1054,16 +1104,43 @@ def _calendar(c, m):
     _sub(c, m, {"events": out})
 
 
+class _MissingEntity(ValueError):
+    """A condition Core can't evaluate. Negating it mustn't make it true."""
+
+
+def _condition_group(kind, items, check):
+    """As helpers/condition/conditions.py: a decisive sibling wins, otherwise propagate the error."""
+    missing = []
+    matched = False
+    for item in items:
+        try:
+            result = check(item)
+        except _MissingEntity as error:
+            missing.append(str(error))
+            continue
+        if kind == "and" and result is False:
+            return False
+        if kind in ("or", "not") and result:
+            return kind == "or"
+        if kind == "any" and result:
+            # Core's state match:any checks every entity for errors even after a match.
+            matched = True
+    if missing:
+        raise _MissingEntity("\n".join(missing))
+    return matched if kind == "any" else kind != "or"
+
+
 def check_condition(cond, sts=None):
-    """HA's condition check (helpers/condition.py): state, numeric_state, template, and, or, not. On the states given
+    """HA's condition check (helpers/condition): state, numeric_state, template, and, or, not. On the states given
     (the served ones, after a transition), else the fixture's."""
     sts = states() if sts is None else sts
     if isinstance(cond, list):
-        return all(check_condition(c, sts) for c in cond)
+        cond = {"condition": "and", "conditions": cond}
+    if cond.get("enabled") is False:
+        return None  # Core's DisabledConditionChecker decides neither an AND nor an OR/NOT.
     kind = cond.get("condition")
     if kind in ("and", "or", "not"):
-        results = [check_condition(c, sts) for c in cond.get("conditions") or []]
-        return all(results) if kind == "and" else any(results) if kind == "or" else not any(results)
+        return _condition_group(kind, cond.get("conditions") or [], lambda c: check_condition(c, sts))
     if kind == "template":
         return render_template(cond.get("value_template", "")) in (True, "True", "true")
     ids = cond.get("entity_id")
@@ -1072,7 +1149,7 @@ def check_condition(cond, sts=None):
     def one(eid):
         st = sts.get(eid)
         if st is None:
-            return False
+            raise _MissingEntity(f"{kind}: unknown entity {eid}")
         value = st["attributes"].get(cond["attribute"]) if cond.get("attribute") else st["state"]
         if kind == "state":
             want = cond.get("state")
@@ -1085,7 +1162,8 @@ def check_condition(cond, sts=None):
             above, below = cond.get("above"), cond.get("below")
             return (above is None or v > float(above)) and (below is None or v < float(below))
         raise ValueError(f"condition {kind} isn't in the fake")
-    return (all if cond.get("match", "all") == "all" else any)(one(e) for e in ids)
+    match_any = kind == "state" and cond.get("match") == "any"
+    return _condition_group("any" if match_any else "and", ids, one)
 
 
 def _served(c):
@@ -1172,13 +1250,13 @@ HANDLERS = {
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
     # Some entries at once, by entity: none for an id the registry doesn't have (Vitro's calendar card reads its colors).
-    "config/entity_registry/get_entries": lambda c, m: c.result(m["id"], {
-        eid: next((e for e in registry_full() if e["entity_id"] == eid), None) for eid in m.get("entity_ids") or []}),
+    # A vacuum's More Info finds its battery by their device classes.
+    "config/entity_registry/get_entries": lambda c, m: (lambda all_: c.result(m["id"], {
+        eid: all_.get(eid) for eid in m.get("entity_ids") or []}))(registry_extended()),
     # The more-info dialog and some cards ask for one entry; the fixture's, or HA's answer for an entity without one.
     "config/entity_registry/get": lambda c, m: (lambda hit: c.result(m["id"], hit) if hit else c.result(
         m["id"], None, success=False, error={"code": "not_found", "message": "Entity not found"}))(
-        next((dict(e, aliases=[], capabilities=None, device_class=None, original_device_class=None, original_icon=None)
-              for e in registry_full() if e["entity_id"] == m.get("entity_id")), None)),
+        registry_extended().get(m.get("entity_id"))),
     # An admin's page reads HA's HTTP settings (a banner about a proxy); the fake has no proxy and no pending change.
     "http/config": _const(lambda: {"config": {}, "pending_config": None}),
     "config/device_registry/list": _const(devices),
@@ -1191,6 +1269,7 @@ HANDLERS = {
     # HA's admin tiles (the Home dashboard's repairs and discovered-devices cards): the fixture's open repairs issues,
     # and its config flows in progress, sent as HA's first, whole-list event (`type: null`). None in a made-up home.
     "repairs/list_issues": _const(lambda: {"issues": fixture().get("repairs") or []}),
+    "frontend/get_system_data": lambda c, m: c.result(m["id"], {"value": (fixture().get("system_data") or {}).get(m.get("key"))}),
     # HA's energy preferences: the fixture's `energy_prefs`, else what Home Assistant answers a home without them.
     "energy/get_prefs": lambda c, m: (c.result(m["id"], fixture()["energy_prefs"]) if fixture().get("energy_prefs") is not None
                                       else c.result(m["id"], None, success=False, error={"code": "not_found", "message": "No prefs"})),

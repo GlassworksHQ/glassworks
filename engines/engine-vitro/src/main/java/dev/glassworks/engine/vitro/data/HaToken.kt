@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.pocket.HomeConnection
 
 /**
  * What the panel's sign-in gives Vitro's connection when it asks for a token: one, or why there is none. The two
@@ -16,7 +17,7 @@ sealed class HaToken {
      * An access token to send. [signIn] names the sign-in it belongs to ([HaAuth.Access.Ok.signIn]): it changes when
      * the panel is signed in again, as another user or the same one anew, and stays the same across refreshes.
      */
-    class Ok(val token: String, val signIn: Long = 0L) : HaToken() {
+    class Ok(val token: String, val signIn: Long = 0L, val connection: HomeConnection? = null) : HaToken() {
         override fun toString() = "Ok(signIn=$signIn)"
     }
 
@@ -24,10 +25,13 @@ sealed class HaToken {
      * No token for now, for a reason that may pass: the network, a slow or restarting Home Assistant, a server error
      * from its token endpoint, or no answer in time.
      */
-    data class Transient(val reason: String) : HaToken()
+    data class Transient(val reason: String, val signIn: Long? = null) : HaToken()
 
     /** The panel isn't signed in: the sign-in was revoked at Home Assistant or deleted. */
-    data class SignedOut(val reason: String) : HaToken()
+    data class SignedOut(val reason: String, val signIn: Long? = null) : HaToken()
+
+    /** Home Assistant answered 403 (`access_denied` or plain 403): keep the sign-in, drop the session, retry later. */
+    data class Denied(val reason: String, val signIn: Long? = null) : HaToken()
 
     /**
      * The panel's token isn't for this server (a dashboard on another origin than the panel's Home Assistant). That
@@ -39,8 +43,12 @@ sealed class HaToken {
     companion object {
         /** [HaAuth]'s answer: a sign-in it deleted (Home Assistant refused the refresh token) is [SignedOut]. */
         fun of(access: HaAuth.Access): HaToken = when (access) {
-            is HaAuth.Access.Ok -> Ok(access.accessToken, access.signIn)
-            is HaAuth.Access.Failed -> if (access.signedOut) SignedOut(access.reason) else Transient(access.reason)
+            is HaAuth.Access.Ok -> Ok(access.accessToken, access.signIn, access.connection)
+            is HaAuth.Access.Failed -> when {
+                access.signedOut -> SignedOut(access.reason, access.signIn)
+                access.deniedReason != null -> Denied(access.deniedReason.orEmpty(), access.signIn)
+                else -> Transient(access.reason, access.signIn)
+            }
         }
 
         /** The panel's own sign-in ([HaAuth]), for a [dev.glassworks.engine.vitro.VitroEngine]'s token provider. */

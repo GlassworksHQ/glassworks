@@ -18,6 +18,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.TextButtonGroup
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -30,6 +31,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,6 +64,9 @@ class BlockInUseTest {
     private var dialogs = 0
     private val frontend = RecordingEngine()
 
+    /** A script tile that needs a field more than it gives: its button opens Home Assistant's form. */
+    private val asks = """{"type": "tile", "entity": "script.ask", "features": [{"type": "button", "data": {"message": "Hello"}}]}"""
+
     @Before
     fun setUp() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -72,14 +77,17 @@ class BlockInUseTest {
                 {"path": "info", "cards": [
                 {"type": "tile", "entity": "light.desk", "tap_action": {"action": "more-info"}},
                 {"type": "tile", "entity": "person.ana", "tap_action": {"action": "more-info"}},
-                {"type": "tile", "entity": "script.wash", "tap_action": {"action": "more-info"}}]}]}"""),
+                {"type": "tile", "entity": "script.wash", "tap_action": {"action": "more-info"}}]},
+                {"path": "ask", "cards": [$asks]}]}"""),
             "web" to JSONObject("""{"strategy": {"type": "areas"}}"""),
-            "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["light.desk"]}]}]}"""),
+            "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["light.desk"]}, $asks]}]}"""),
         )
         server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "cards", "title": "Cards", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.initialEntities.put("light.desk", JSONObject("""{"s": "off", "a": {"friendly_name": "Desk", "supported_color_modes": ["onoff"]}}"""))
         server.initialEntities.put("script.wash", JSONObject("""{"s": "off", "a": {"friendly_name": "Wash"}}"""))
-        server.services = JSONObject("""{"script": {"wash": {"name": "Wash", "fields": {}}}}""")
+        server.initialEntities.put("script.ask", JSONObject("""{"s": "off", "a": {"friendly_name": "Ask"}}"""))
+        server.services = JSONObject("""{"script": {"wash": {"name": "Wash", "fields": {}},
+            "ask": {"name": "Ask", "fields": {"message": {}, "room": {"required": true}}}}}""")
         server.initialEntities.put("person.ana", JSONObject("""{"s": "home", "a": {"friendly_name": "Ana"}}"""))
         server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
         val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
@@ -140,7 +148,7 @@ class BlockInUseTest {
     @Test
     fun aTapOnATileActs() {
         tap(all(open()).filterIsInstance<TileCardView>().single())
-        val call = server.commands("call_service").single()
+        val call = server.callsSent(main) { later(20) }.single()
         assertEquals("light", call.getString("domain"))
         assertTrue(call.toString(), "light.desk" in call.toString())
         handle.close()
@@ -184,6 +192,61 @@ class BlockInUseTest {
         awaitCondition("More Info", tick = { later(50) }) { main.openSheet != null }
         later(500)
         assertEquals(listOf(true), sheets)
+        handle.close()
+    }
+
+    private fun pressAsk(on: View) {
+        server.holdTypes += "config/entity_registry/get"
+        all(on).filterIsInstance<TextButtonGroup>().single().at(0).performClick()
+        later(500)
+    }
+
+    /** The tile's values, kept until its form opens. */
+    private fun kept(): Any? = ReflectionHelpers.getField(main.session!!.scriptForms, "pending")
+
+    private fun formOpen() = frontend.pages.any { p -> p.loads.any { "more-info-entity-id=script.ask" in it } }
+
+    /** The script's form open on Home Assistant's page, once the script has been read. */
+    private fun formAfterTheRead(): Boolean {
+        server.release("config/entity_registry/get")
+        later(500)
+        val answered = { server.answered.contains("get_services") }
+        awaitCondition("the script read", tick = { later(50) }) { answered() }
+        later(1_000)
+        return formOpen()
+    }
+
+    /** A notification that goes shares the page's session: a script just pressed on the dashboard still opens its form. */
+    @Test
+    fun aNotificationThatGoesLeavesTheDashboardsScriptFormComing() {
+        open("info")
+        pressAsk(main)
+        handle.close()
+        assertNotNull(kept())
+        // The server has answered before the panel has read it: wait for the form itself.
+        formAfterTheRead()
+        awaitCondition("the form", tick = { later(50) }) { formOpen() }
+        assertTrue("nothing ran", server.commands("call_service").isEmpty())
+    }
+
+    /** Its own does go with it: nothing opens for a notification nobody sees any more. */
+    @Test
+    fun aNotificationsOwnScriptFormGoesWithIt() {
+        pressAsk(open("ask"))
+        assertNotNull(kept())
+        handle.close()
+        assertNull("its values are gone at once", kept())
+        assertFalse(formAfterTheRead())
+        assertTrue("nothing ran", server.commands("call_service").isEmpty())
+    }
+
+    /** What the page does still ends any of them: its More Info closed, or its own view gone. */
+    @Test
+    fun thePageStillEndsAScriptFormThatIsComing() {
+        pressAsk(open("ask"))
+        main.closeMoreInfo()
+        assertNull(kept())
+        assertFalse(formAfterTheRead())
         handle.close()
     }
 

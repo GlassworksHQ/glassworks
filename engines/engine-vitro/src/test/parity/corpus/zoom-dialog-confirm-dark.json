@@ -3,6 +3,9 @@
  "frames": [],
  "dark": true,
  "dialog": "confirm",
+ "device_viewports": [
+  "narrow"
+ ],
  "card": {
   "type": "tile",
   "entity": "light.hall_lamp",

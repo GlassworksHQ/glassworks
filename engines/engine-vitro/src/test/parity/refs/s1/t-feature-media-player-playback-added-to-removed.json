@@ -3,8 +3,11 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "d0678e019ba95286e00836edaa7b98096ab89e0fda92e3c991ad11ecc3560046",
+ "oraclePatch": "#4287",
+ "oraclePatchSha256": "92c3c45d2b1c39ff2a6a3d6b8a253285c6042c2841f2cadfc94c4563972f5aa7",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

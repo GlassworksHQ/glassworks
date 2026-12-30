@@ -60,6 +60,9 @@ internal class CalendarListView(
     private val narrow: Boolean,
     private val shift: (Float) -> Float,
 ) : ScrollView(ctx.context) {
+    /** `--ha-font-size-l`, the days' headers'. Before [content], which builds them. */
+    private val headerCss = ctx.pageSize(PageSize.L)
+
     private val content = Content(days)
 
     /** Where to scroll once laid out: the same days drawn again stay where they were. */
@@ -160,7 +163,7 @@ internal class CalendarListView(
                     r.title.measure(exact(inner - time - 24f * dp - r.dotPx), any)
                     r.dot.measure(exact(r.dotPx), exact(r.dotPx))
                     r.top = y
-                    r.height = 24f * dp + max(r.time.lineCount, r.title.lineCount) * ROW_LINE * ctx.theme.fontScale * dp
+                    r.height = 24f * dp + max(r.time.lineCount, r.title.lineCount) * ctx.fixedTextSize(ROW_LINE) * ctx.theme.fontScale * dp
                     r.button.measure(exact(w.toFloat()), exact(r.height))
                     y += r.height
                 }
@@ -172,7 +175,7 @@ internal class CalendarListView(
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val dp = ctx.dp
             val inner = max(0f, width - 24f * dp)
-            val line = ROW_LINE * ctx.theme.fontScale * dp
+            val line = ctx.fixedTextSize(ROW_LINE) * ctx.theme.fontScale * dp
             for (d in shown) {
                 val top = d.header.top.roundToInt()
                 d.header.layout(0, top, width, (d.header.top + d.header.exactHeight).roundToInt())
@@ -205,17 +208,17 @@ internal class CalendarListView(
     private inner class Header(day: CalendarListDay) : ViewGroup(ctx.context) {
         private val names = listOf(day.weekday, day.date).map { name ->
             CssWrapText(ctx.context).apply {
-                style(this, 16f)
+                style(this, headerCss)
                 cssWrap()
                 transformationMethod = PageParagraph
                 gravity = Gravity.TOP or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                 text = name
-                lineBox(ctx, this, 16f, HEADER_LINE, gecko = true)
+                lineBox(ctx, this, headerCss, HEADER_LINE, gecko = true)
             }.also { addView(it) }
         }
         private val line = CardSurface.borderPx(1f, ctx.dp)
         private val rule = Paint().apply { color = ctx.theme.dividerColor }
-        private val lineHeight = 16f * HEADER_LINE * ctx.theme.fontScale * ctx.dp
+        private val lineHeight = headerCss * HEADER_LINE * ctx.theme.fontScale * ctx.dp
 
         /** Where it starts in the content and how tall it is, device px, unrounded. */
         var top = 0f
@@ -271,7 +274,7 @@ internal class CalendarListView(
 
     /** A narrow row's text: wrapped as GeckoView wraps it, a word too wide broken ([anywhere]) or cut on its line. */
     private fun wrapText(s: String, anywhere: Boolean): TextView = GeckoWrapText(ctx.context).apply {
-        style(this, 14f)
+        style(this, ctx.fixedTextSize(14f))
         breakWord = anywhere
         breakHyphens = true
         pageParagraph = true
@@ -280,7 +283,7 @@ internal class CalendarListView(
 
     /** A wide row's one line, cut at its box: with a "…" (the time) or without (the title, [clip]). */
     private fun lineText(s: String, clip: Boolean): TextView = GeckoCutText(ctx.context).apply {
-        style(this, 14f)
+        style(this, ctx.fixedTextSize(14f))
         maxLines = 1
         pageParagraph = true
         if (clip) this.clip = true else ellipsize = android.text.TextUtils.TruncateAt.END
@@ -292,12 +295,13 @@ internal class CalendarListView(
         // GeckoView sets it with the letters of "fl" and "fi" apart (#2809), which can take a title to one more line.
         v.cssNoOptionalLigatures()
         v.text = s
-        lineBox(ctx, v, 14f, ROW_LINE / 14f, gecko = true)
+        lineBox(ctx, v, ctx.fixedTextSize(14f), ROW_LINE / 14f, gecko = true)
     }
 
     private fun style(v: TextView, sizeCss: Float) {
         v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(sizeCss))
-        v.setTextColor(ctx.theme.primaryTextColor)
+        v.setTextColor(ctx.primaryInk)
+        ctx.onColors(v) { v.setTextColor(ctx.primaryInk) }
         v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(sizeCss))
         v.includeFontPadding = false
     }
@@ -315,37 +319,43 @@ internal class CalendarListView(
  */
 internal class CalendarEmptyList(private val ctx: VitroCardContext, words: String, private val shift: (Float) -> Float) : ViewGroup(ctx.context) {
     private val text = TextView(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
-        setTextColor(ctx.theme.primaryTextColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(14f))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        setTextColor(ctx.primaryInk)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(ctx.pageSize(PageSize.M)))
         includeFontPadding = false
         cssWrap()
         gravity = Gravity.LEFT
         transformationMethod = PageParagraph
         this.text = words
-        lineBox(ctx, this, 14f, 1.6f, gecko = true)
+        lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
     }.also { addView(it) }
 
     init {
-        val c = ctx.theme.primaryTextColor
-        background = GradientDrawable().apply {
-            setColor(Color.argb((Color.alpha(c) * 0.08f).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)))
-            cornerRadius = 4f * ctx.dp
+        val fill = GradientDrawable().apply { cornerRadius = 4f * ctx.dp }
+        background = fill
+        fun update() {
+            val c = ctx.primaryInk
+            text.setTextColor(c)
+            fill.setColor(Color.argb((Color.alpha(c) * 0.08f).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)))
         }
+        update()
+        ctx.onColors(this) { update() }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         text.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         // As tall as it's given, or its words' line and 60 px over and under it.
-        val own = (text.lineCount * 14f * 1.6f * ctx.theme.fontScale + 120f) * ctx.dp
-        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) own.roundToInt() else MeasureSpec.getSize(heightMeasureSpec))
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) ownPx().roundToInt() else MeasureSpec.getSize(heightMeasureSpec))
     }
 
+    private fun ownPx(): Float = (text.lineCount * ctx.pageSize(PageSize.M) * 1.6f * ctx.theme.fontScale + 120f) * ctx.dp
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val line = 14f * 1.6f * ctx.theme.fontScale * ctx.dp
+        val line = ctx.pageSize(PageSize.M) * 1.6f * ctx.theme.fontScale * ctx.dp
         val from = shift(width / ctx.dp)
-        val lineTop = from + (height - from - text.lineCount * line) / 2f
+        // In less room than that it keeps its 60 px over the words, and its end is cut off.
+        val lineTop = from + (maxOf(height - from, ownPx()) - text.lineCount * line) / 2f
         val textWidth = (0 until text.lineCount).maxOf { text.layout.getLineWidth(it) }
         val x = (width - textWidth) / 2f
         val left = x.roundToInt()

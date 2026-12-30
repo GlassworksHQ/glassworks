@@ -5,11 +5,14 @@
 package dev.glassworks.manage
 
 import dev.glassworks.brand.Tokens
+import dev.glassworks.theme.Themes
+import dev.glassworks.web.PageShell
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A status chip looks the same wherever it sits (2026-11-15): on the Overview's Panes card, `.row span` beat
+ * A status chip looks the same wherever it sits (2026-11-15): on what was the Overview's Panes card, `.row span` beat
  * `.chip`, so the chip lost its inline-flex and gap, and its dot touched its word ("●Running"). A small
  * cascade over [ManagePages.MANAGE_CSS] (specificity, then order) for each place a chip is drawn, at desktop
  * and phone width.
@@ -27,17 +30,37 @@ class ManageCssTest {
         val chip = El("span", "chip")
         // Ancestors from the outside in, as ManagePages draws them.
         val places = mapOf(
-            "Overview pane row" to listOf(El("section", "card", "list"), El("a", "row"), chip),
+            "settings row" to listOf(El("section", "card", "list"), El("a", "row"), chip),
             "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act"), chip),
             "nav item" to listOf(El("nav"), El("a", "ni"), chip),
-            "pane heading" to listOf(El("div", "phr"), El("span", "pchip"), chip),
-            "Overview legacy chip" to listOf(El("section", "card", "hero"), El("div", "ht"), El("p", "meta", "lgm"), El("span", "lg"), El("button", "chip")),
+            "Overview legacy chip" to listOf(El("div", "hdr"), El("div"), El("div", "say"), El("p", "meta", "lgm"), El("span", "lg"), El("button", "chip")),
         )
-        val all = rules(ManagePages.MANAGE_CSS)
+        val all = rules(PAGE)
         for (phone in listOf(false, true)) {
             val rules = all.filter { phone || it.media?.contains("max-width") != true }
             for ((place, path) in places) for ((prop, value) in want) {
                 assertEquals("$place, ${if (phone) "phone" else "desktop"}: $prop", value, computed(rules, path, prop))
+            }
+        }
+    }
+
+    /** A chip's dot is [Tokens.Chip.DOT] with only the chip's gap beside it, in the stylesheet the signed-in pages carry. */
+    @Test
+    fun chipDotKeepsItsSizeInEveryRow() {
+        val dot = listOf(El("span", "chip"), El("i", "dot", "ok"))
+        val places = mapOf(
+            "settings row" to listOf(El("section", "card", "list"), El("a", "row")) + dot,
+            "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act")) + dot,
+        )
+        val all = rules(PAGE)
+        for (phone in listOf(false, true)) {
+            val rules = all.filter { phone || it.media?.contains("max-width") != true }
+            for ((place, path) in places) {
+                val at = "$place, ${if (phone) "phone" else "desktop"}"
+                assertEquals("$at: width", "${Tokens.Chip.DOT}px", computed(rules, path, "width"))
+                assertEquals("$at: height", "${Tokens.Chip.DOT}px", computed(rules, path, "height"))
+                assertEquals("$at: margin", null, computed(rules, path, "margin-right"))
+                assertEquals("$at: border", null, computed(rules, path, "border"))
             }
         }
     }
@@ -49,7 +72,7 @@ class ManageCssTest {
      */
     @Test
     fun menuButtonRulesStayOnTheButton() {
-        val rules = rules(ManagePages.MANAGE_CSS)
+        val rules = rules(PAGE)
         val menu = listOf(El("header", "top"), El("details", "menu"))
         val button = menu + El("summary")
         assertEquals("28px", computed(rules, button, "width"))
@@ -70,8 +93,8 @@ class ManageCssTest {
     /** #29: the Legacy chip's limits stay hidden until hover, focus or a tap; then they sit under the chip, above the page. */
     @Test
     fun legacyTipIsHiddenAtRest() {
-        val all = rules(ManagePages.MANAGE_CSS)
-        val tip = listOf(El("section", "card", "hero"), El("p", "meta", "lgm"), El("span", "lg"), El("span", "tip"))
+        val all = rules(PAGE)
+        val tip = listOf(El("div", "hdr"), El("div", "say"), El("p", "meta", "lgm"), El("span", "lg"), El("span", "tip"))
         for (phone in listOf(false, true)) {
             val rules = all.filter { phone || it.media?.contains("max-width") != true }
             assertEquals("display, ${if (phone) "phone" else "desktop"}", "none", computed(rules, tip, "display"))
@@ -80,13 +103,67 @@ class ManageCssTest {
         assertEquals("relative", computed(all, listOf(El("p", "meta", "lgm")), "position"))
     }
 
+    /** "Home Assistant & Dashboard" is wider than the sidebar in some languages: it takes a second line, as on the panel. */
+    @Test
+    fun longNamesInTheMenuWrapInsteadOfBeingCut() {
+        val name = listOf(El("nav"), El("a", "ni"), El("span", "nt"))
+        val rules = rules(PAGE)
+        for (prop in listOf("white-space", "text-overflow", "overflow")) assertEquals(prop, null, computed(rules, name, prop))
+    }
+
+    /** Uplight (#4449): only the lamp glows, nothing has a drop shadow, and status colors stay on their dots. */
+    @Test
+    fun nothingButTheLampGlows() {
+        val rules = rules(PAGE)
+        val shadow = rules.filter { it.decls["box-shadow"]?.let { v -> v != "none" && !v.startsWith("0 0 0") && !v.startsWith("inset") } == true }.map { it.selector }
+        assertEquals(listOf(".lamp::after"), shadow)
+        for (lit in listOf("--amber", "--green")) {
+            val on = rules.filter { r -> r.decls.any { (p, v) -> p in listOf("background", "border", "border-color") && lit in v } && !r.selector.contains("dot") && !r.selector.endsWith("::before") }
+            assertEquals("$lit off a dot", emptyList<String>(), on.map { it.selector })
+        }
+        // Daylight has no glow: the slit is a line, longer the higher the lamp.
+        val day = rules.filter { it.media?.contains("light") == true }
+        assertEquals("none", computed(day, listOf(El("div", "lamp"), El("after")), "box-shadow", pseudoElement = ".lamp::after"))
+    }
+
+    /** With the system's own colors, a picked tab and a switch that's on are the system's, whatever style comes later. */
+    @Test
+    fun whatIsOnShowsInTheSystemsColors() {
+        val rules = rules(PAGE + ManagePages.PANELS_CSS).filter { it.media == null || "forced-colors" in it.media }
+        val html = El("html")
+        for (on in listOf(listOf(html, El("button", "pc", "on")), listOf(html, El("button", "tg", "on")), listOf(html, El("nav"), El("a", "ni", "on")))) {
+            assertEquals(on.last().classes.toString(), "Highlight", computed(rules, on, "background"))
+        }
+        assertEquals("HighlightText", computed(rules, listOf(html, El("button", "tg", "on"), El("i")), "background"))
+        assertEquals("ButtonText", computed(rules, listOf(html, El("button", "tg", "mix"), El("i")), "background"))
+    }
+
+    /** The keyboard's focus ring: sky is under 2:1 on the ground by day, so every ring is sky ink. Kiln's: focus-ring.test.ts. */
+    @Test
+    fun theFocusRingStandsOutByDayToo() {
+        val usb = ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/usb.html")!!.use { it.readBytes().toString(Charsets.UTF_8) }
+        val css = PageShell.qrPage("", "", "", PageShell.Look.START) + PAGE + ManagePages.PANELS_CSS + ManageAppearance.CSS + ManageStage.CSS + usb
+        val rings = Regex("""outline(?:-color)?:[^;}]*var\((--[\w-]+)\)""").findAll(css).map { it.groupValues[1] }.toList()
+        assertTrue("rings found: ${rings.size}", rings.size > 10)
+        assertEquals(setOf("--ink-sky"), rings.toSet())
+        for (t in listOf(Tokens.DAY, Tokens.NIGHT)) for (ground in listOf(t.bg, t.bg2)) {
+            assertTrue("${t.inkSky.css} on ${ground.css}", Themes.contrast(t.inkSky.argb, ground.argb) >= 3)
+        }
+        assertTrue("why it isn't sky by day", Themes.contrast(Tokens.SKY.argb, Tokens.DAY.bg.argb) < 2)
+    }
+
     /** The cascade keeps up with the stylesheet: a row's text still gets its own look. */
     @Test
     fun rowTextStillStyled() {
-        val rules = rules(ManagePages.MANAGE_CSS).filter { it.media == null }
+        val rules = rules(PAGE).filter { it.media == null }
         val detail = listOf(El("a", "row"), El("div"), El("span"))
         assertEquals("block", computed(rules, detail, "display"))
         assertEquals("15px", computed(rules, detail, "font-size"))
+    }
+
+    private companion object {
+        /** What the signed-in pages carry. */
+        val PAGE = ManagePages.MANAGE_CSS + ManagePages.LAMP_CSS + ManagePages.DIALOG_CSS
     }
 
     private class El(val tag: String, vararg classes: String) {
@@ -96,8 +173,8 @@ class ManageCssTest {
     private class Rule(val selector: String, val decls: Map<String, String>, val media: String?, val order: Int)
 
     /** The winning value of [prop] on the last element of [path]: !important, then specificity, then order. */
-    private fun computed(rules: List<Rule>, path: List<El>, prop: String): String? = rules
-        .filter { prop in it.decls && matches(it.selector, path) }
+    private fun computed(rules: List<Rule>, path: List<El>, prop: String, pseudoElement: String? = null): String? = rules
+        .filter { prop in it.decls && if (pseudoElement != null) it.selector == pseudoElement else matches(it.selector, path) }
         .maxWithOrNull(compareBy<Rule>({ it.decls[prop]!!.endsWith("!important") }, { specificity(it.selector) }, { it.order }))
         ?.decls?.get(prop)?.removeSuffix("!important")
 
@@ -106,11 +183,12 @@ class ManageCssTest {
         while (true) {
             val open = css.indexOf('{', i).takeIf { it >= 0 } ?: break
             val head = css.substring(i, open).trim()
-            if (head.startsWith("@media")) {
+            if (head.startsWith("@")) {
                 var depth = 1
                 var j = open + 1
                 while (depth > 0) { if (css[j] == '{') depth++ else if (css[j] == '}') depth--; j++ }
-                rules(css.substring(open + 1, j - 1), head, out)
+                // A keyframe's steps (from, 50%) are no selectors.
+                if (head.startsWith("@media")) rules(css.substring(open + 1, j - 1), head, out)
                 i = j
             } else {
                 val close = css.indexOf('}', open)

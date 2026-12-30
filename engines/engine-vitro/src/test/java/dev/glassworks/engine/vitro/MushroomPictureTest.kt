@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -130,8 +129,9 @@ class MushroomPictureTest {
     @Test
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi") // the Mirror's
     fun aVerticalCardStraightInASectionGridKeepsTheFixedInfoHeight() {
-        // `fixed-info-height`: the primary is centered in a 32 px box, so the secondary sits lower than outside a grid.
+        // `fixed-info-height`: the primary is centered in a 32 px box, so the secondary sits lower than the 90.4 px outside a
+        // grid: border 1 + padding 12 - 1, .content's 10, the 36 px shape, a 2 px gap, the box and 2 px under it.
         val (_, secondary, _) = verticalGeometry(layout = "grid")
-        assertNotEquals(90.4f, secondary, 3f)
+        assertEquals(94f, secondary, 1f)
     }
 }

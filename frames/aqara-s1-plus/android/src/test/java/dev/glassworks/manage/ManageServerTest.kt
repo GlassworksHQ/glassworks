@@ -37,10 +37,11 @@ class ManageServerTest {
 
     @Test fun theQrPagesWorkWithoutASessionAndKeepTheirPaths() {
         val b = f.Browser()
-        for (p in listOf("/signin", "/signin/continue", "/callback", "/thread", "/thread/continue", "/thread/callback")) {
+        for (p in listOf("/signin", "/signin/continue", "/callback", "/signin/panel", "/thread", "/thread/continue", "/thread/callback")) {
             assertTrue(b.get(p).text().contains("QR $p"))
         }
-        assertEquals(6, f.qrSeen.size)
+        assertEquals(7, f.qrSeen.size)
+        assertTrue(b.post("/signin/panel", mapOf("action" to "later")).text().contains("QR /signin/panel"))
     }
 
     @Test fun beforeSetupTheRootIsTheQrSignInAfterItTheManagePage() {
@@ -63,7 +64,7 @@ class ManageServerTest {
         b.get("/log")
         b.post("/manage/code", mapOf("next" to "/"))
         assertEquals("/", b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code)).headers["Location"])
-        assertTrue(b.get("/").text().contains("Running"))
+        assertTrue(b.get("/").text().contains("Everything's working"))
         assertTrue("others still get the QR sign-in", f.Browser().get("/").text().contains("QR /"))
     }
 
@@ -99,7 +100,7 @@ class ManageServerTest {
         val r = b.get("/", mapOf("sec-fetch-site" to "cross-site"))
         assertTrue(r.text().contains("http-equiv=\"refresh\""))
         b.cookies[ManageServer.SESSION] = cookie!!
-        assertTrue(b.get("/", mapOf("sec-fetch-site" to "same-origin")).text().contains("Running"))
+        assertTrue(b.get("/", mapOf("sec-fetch-site" to "same-origin")).text().contains("Everything's working"))
     }
 
     @Test fun onlyThePanelsOwnNamesAreServed() {
@@ -147,7 +148,7 @@ class ManageServerTest {
 
     @Test fun theQrPagesAnswerOnlyToThePanelsOwnNamesToo() {
         // DNS rebinding reaches /signin, /signin/continue and /callback as well: refused before the QR pages see them.
-        for (p in listOf("/signin", "/signin/continue", "/callback", "/thread")) {
+        for (p in listOf("/signin", "/signin/continue", "/callback", "/signin/panel", "/thread")) {
             assertEquals(p, 400, f.Browser(host = "attacker.example:8099").get(p).status)
         }
         f.setUp = false
@@ -231,7 +232,7 @@ class ManageServerTest {
         assertTrue(b.get("/").text().contains("Manage this panel</h1>"))
         b.signInWithHa()
         assertNotEquals("chosen-by-an-attacker-0123456789", b.cookies[ManageServer.SESSION])
-        assertTrue(b.get("/").text().contains("Running"))
+        assertTrue(b.get("/").text().contains("Everything's working"))
     }
 
     @Test fun sessionsEndWhenThePanelsHaAddressChanges() {
@@ -316,9 +317,35 @@ class ManageServerTest {
         assertEquals(429, f.Browser().post("/manage/code", mapOf("next" to "/")).status)
     }
 
-    @Test fun rebootingNeedsTheCodeOnThePanelAtThatMoment() {
+    @Test fun rebootingForAnAdministratorConfirmsInBrowserWithoutAPanelCode() {
         val b = f.Browser()
         b.signInWithHa()
+        val csrf = b.csrf()
+        val ask = b.post("/action/reboot", mapOf("csrf" to csrf))
+        assertEquals(200, ask.status)
+        assertTrue(ask.text().contains("Reboot the panel?"))
+        assertTrue(ask.text().contains("""class="pill primary danger" type="submit">Reboot the panel<"""))
+        assertTrue("no panel code shown", f.shown.isEmpty())
+        assertTrue(f.ran.isEmpty())
+        assertEquals("forged answer asks again", 200, b.post("/action/reboot", mapOf("csrf" to csrf, "answer" to "forged")).status)
+        assertTrue(f.ran.isEmpty())
+        val ok = b.post("/action/reboot", mapOf("csrf" to csrf, "answer" to ask.answer()!!))
+        assertEquals(303, ok.status)
+        assertEquals("/?done=reboot", ok.headers["Location"])
+        assertEquals(listOf("reboot"), f.ran)
+        assertTrue("still no panel code", f.shown.isEmpty())
+
+        val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        assertEquals(403, stale.post("/action/reboot", mapOf("csrf" to stale.csrf())).status)
+        assertEquals(listOf("reboot"), f.ran)
+    }
+
+    @Test fun rebootingNeedsTheCodeOnThePanelForACodeSession() {
+        val b = f.Browser()
+        b.get("/")
+        b.post("/manage/code", mapOf("next" to "/"))
+        b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        f.now += 31_000
         val csrf = b.csrf()
         assertEquals("/confirm/reboot", b.post("/action/reboot", mapOf("csrf" to csrf)).headers["Location"])
         val shown = f.shown.last()!!
@@ -338,9 +365,11 @@ class ManageServerTest {
         assertEquals(503, r.status)
         assertTrue(r.text().contains("The panel can't show a code right now."))
         assertTrue(f.shown.isEmpty())
-        // Signed in, Reboot can't ask for one either: it says so and doesn't reboot.
+        // Signed in with a code, Reboot still needs one: it says so and doesn't reboot.
         f.code.canDisplay = { true }
-        b.signInWithHa()
+        b.post("/manage/code", mapOf("next" to "/"))
+        b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        f.now += 31_000
         f.code.canDisplay = { false }
         assertEquals("/?done=nocode", b.post("/action/reboot", mapOf("csrf" to b.csrf())).headers["Location"])
         assertTrue(b.get("/?done=nocode").text().contains("Rebooting needs it."))
@@ -426,7 +455,23 @@ class ManageServerTest {
         val other = f.sessions.list(f.haBase).first { it.browser == "Chrome on Windows" }
         assertEquals(303, a.post("/security/signout", mapOf("csrf" to a.csrf(), "id" to other.id)).status)
         assertTrue(b.get("/").text().contains("Manage this panel</h1>"))
-        assertTrue(a.get("/").text().contains("Running"))
+        assertTrue(a.get("/").text().contains("Everything's working"))
+    }
+
+    /** A warning has a dot and its word for a screen reader, not a color alone; the picked level says it's the one. */
+    @Test fun theLogSaysWhichLinesAreWarnings() {
+        val b = f.Browser()
+        b.signInWithHa()
+        f.log.append(LogEntry(f.now, LogEntry.Level.WARNING, "Radio", "ZHA <disconnected>"))
+        f.log.append(LogEntry(f.now, LogEntry.Level.ERROR, "my.Thing", "gone"))
+        val all = b.get("/log").text()
+        assertTrue(all.contains("""<b><i class="dot work" role="img" aria-label="Warning"></i>Radio</b><span lang="en">ZHA &lt;disconnected&gt;</span>"""))
+        assertTrue("an unknown source is a name, in English", all.contains("""<b lang="en"><i class="dot bad" role="img" aria-label="Error"></i>my.Thing</b>"""))
+        assertTrue(all.contains("""<a href="/log" aria-current="true">All</a><a href="/log?level=warning">Warnings</a>"""))
+        val errors = b.get("/log?level=error&q=gone").text()
+        assertTrue("a search keeps the level", errors.contains("""<input type="hidden" name="level" value="error">"""))
+        assertTrue("a level keeps the search", errors.contains("""<a href="/log?level=error&amp;q=gone" aria-current="true">Errors</a>"""))
+        assertFalse(errors.contains("disconnected"))
     }
 
     @Test fun theDiagnosticsFileHasNoTokensOrKeys() {

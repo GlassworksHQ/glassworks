@@ -39,7 +39,7 @@ describe('the S1: times and recovery steps from its data', () => {
     await show('connect');
     expect(s1.time?.total).toBe('about 10 minutes');
     expect(screen.getByText('Usually about 10 minutes')).toBeTruthy();
-    const list = screen.getByRole('list', { name: 'Recovery mode, by hand' });
+    const list = screen.getByRole('list', { name: 'Recovery mode steps' });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(s1.recoverySteps!.length);
     // the action in bold, from the frame's **…**
@@ -76,7 +76,7 @@ describe('the S1: times and recovery steps from its data', () => {
 
   it('the way back\'s Connect keeps the steps, without the install\'s time', async () => {
     await show('undo-connect');
-    expect(screen.getByRole('list', { name: 'Recovery mode, by hand' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
     expect(screen.queryByText(/^Usually /)).toBeNull();
   });
 
@@ -86,7 +86,7 @@ describe('the S1: times and recovery steps from its data', () => {
     expect(meter.getAttribute('aria-valuenow')).toBe('68');
     expect(meter.querySelector('i')?.style.width).toBe('68%');
     const rows = within(screen.getByRole('list', { name: /./ })).getAllByRole('listitem');
-    const restart = rows.find((r) => r.textContent?.includes('Restart the panel'))!;
+    const restart = rows.find((r) => r.textContent?.includes('Restart your panel'))!;
     expect(restart.querySelector('.pmeta')?.textContent).toBe('1–2 minutes');
     // the backup, the patch and the write have no timed source: no time, rather than a guess
     for (const r of rows.filter((x) => x !== restart && x.className.includes('next'))) expect(r.querySelector('.pmeta')?.textContent).toBe('');
@@ -94,7 +94,7 @@ describe('the S1: times and recovery steps from its data', () => {
 
   it('the first start\'s wait says how long it usually takes and counts', async () => {
     await show('first-boot');
-    expect(screen.getByRole('heading', { name: 'Starting the panel' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Starting your panel' })).toBeTruthy();
     expect(screen.getByText('The panel is starting its new software')).toBeTruthy();
     expect(screen.getByText('Usually 1–2 minutes')).toBeTruthy();
     expect(screen.getByText(/so far$/)).toBeTruthy();
@@ -104,7 +104,7 @@ describe('the S1: times and recovery steps from its data', () => {
     const { time: _, recoverySteps: __, ...bare } = s1;
     await show('connect', bare as KilnFrame);
     expect(screen.queryByText(/^Usually /)).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Recovery mode, by hand' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull();
     expect(document.querySelector('.recview')).toBeTruthy();
     expect(firstStart(bare as KilnFrame)).toEqual({ phase: 'waiting', note: 'The panel is starting its new software' });
   });

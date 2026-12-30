@@ -1,0 +1,219 @@
+{
+ "case": "more-info-water-heater-unknown",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "f6a8163aca5530f80ca9308eb77b2105f4992c3dc5c671ffb00d0ac7943d8ca6",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 516
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 500,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water heater",
+   "x": 60,
+   "y": 22,
+   "w": 114.56,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Target",
+   "x": 266.94,
+   "y": 229.48,
+   "w": 46.11,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "60",
+   "x": 248.61,
+   "y": 258.08,
+   "w": 63.52,
+   "h": 67,
+   "size": 57,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ".0",
+   "x": 312.13,
+   "y": 289.08,
+   "w": 19.25,
+   "h": 28,
+   "size": 23.94,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 312.13,
+   "y": 265.52,
+   "w": 18.77,
+   "h": 22,
+   "size": 18.81,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "water_heater.tank": {
+   "s": "unknown",
+   "a": {
+    "friendly_name": "Water heater",
+    "min_temp": 35,
+    "max_temp": 70,
+    "temperature": 60,
+    "supported_features": 1
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "water_heater"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "water_heater": {
+     "_": {
+      "default": "mdi:water-boiler",
+      "state": {
+       "off": "mdi:water-boiler-off"
+      },
+      "state_attributes": {
+       "operation_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "eco": "mdi:leaf",
+         "electric": "mdi:lightning-bolt",
+         "gas": "mdi:fire-circle",
+         "heat_pump": "mdi:heat-wave",
+         "high_demand": "mdi:finance",
+         "off": "mdi:power",
+         "performance": "mdi:rocket-launch"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.water_heater.entity_component._.state.eco": "Eco",
+    "component.water_heater.entity_component._.state.electric": "Electric",
+    "component.water_heater.entity_component._.state.gas": "Gas",
+    "component.water_heater.entity_component._.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state.off": "Off",
+    "component.water_heater.entity_component._.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.away_mode.name": "Away mode",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.on": "On",
+    "component.water_heater.entity_component._.state_attributes.current_operation.name": "Current operation",
+    "component.water_heater.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.water_heater.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.water_heater.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.name": "Operation mode",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.eco": "Eco",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.electric": "Electric",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.gas": "Gas",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.water_heater.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "water_heater.tank"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
+}

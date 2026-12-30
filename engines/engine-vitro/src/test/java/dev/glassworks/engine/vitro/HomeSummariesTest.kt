@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HomeSummaries
 import dev.glassworks.engine.vitro.model.HomeSummaries.AlertEntity
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,12 +55,37 @@ class HomeSummariesTest {
     private fun src(states: List<EntityState> = home, reg: Map<String, HaDisplay.Entry> = registry, a: List<HaDisplay.Area> = areas) =
         HomeSummaries.Sources(states, reg, a)
 
-    private fun say(summary: String, s: HomeSummaries.Sources = src(), alerts: List<AlertEntity> = emptyList()) =
-        HomeSummaries.state(summary, alerts, s,
+    private fun say(
+        summary: String, s: HomeSummaries.Sources = src(), alerts: List<AlertEntity> = emptyList(),
+        exclusions: HomeSummaries.Exclusions? = null,
+    ) =
+        HomeSummaries.state(summary, alerts, s, exclusions = exclusions,
             localize = { key, n -> if (n == null) HaText.ui(key) else HaText.ui(key, "count" to n, language = "en") },
             formatDegrees = { HaFormat.formatNumber(it, options = HaFormat.NumberOptions(1, 1)) })
 
     private fun with(id: String, state: String) = home.map { if (it.entityId == id) it.copy(state = state) else it }
+
+    @Test fun januaryFollowsHiddenGroupMembersAndChargingSensorsWithoutCountingThem() {
+        val exclusions = HomeSummaries.Exclusions(setOf("light.middle", "binary_sensor.remote_charging"))
+        val group = src(listOf(
+            st("light.outer", "on", "entity_id" to listOf("light.middle")),
+            st("light.middle", "on", "entity_id" to listOf("light.inner")), st("light.inner", "off"),
+        ))
+        assertEquals("All off", say("light", group, exclusions = exclusions))
+        val hiddenMember = HomeSummaries.Exclusions(setOf("light.inner", "light.middle"))
+        assertEquals("1 on", say("light", group, exclusions = hiddenMember))
+        val charging = src(with("binary_sensor.remote_charging", "on"))
+        assertFalse(say("maintenance", charging, exclusions = exclusions).contains("low battery"))
+        assertTrue(say("maintenance", exclusions = exclusions).contains("1 low battery"))
+    }
+
+    @Test fun januaryLeavesAnActiveWarningOnSecurityAndOffTheAlertsCard() {
+        val alerts = listOf(AlertEntity("binary_sensor.garage_door", null))
+        val exclude = HomeSummaries.Exclusions(setOf("lock.front_door", "alarm_control_panel.home"))
+        assertEquals("1 active alert", say("alerts", alerts = alerts))
+        assertEquals("", say("alerts", alerts = alerts, exclusions = exclude))
+        assertEquals("1 warning", say("security", alerts = alerts, exclusions = exclude))
+    }
 
     @Test fun aJsonNullSeverityOrEntityIsNoValue() {
         // `{severity: null}`: the default severity, not the text "null" (an active warning then counts as one). The
@@ -120,6 +146,80 @@ class HomeSummariesTest {
         assertEquals("1 low battery, 1 problem, 1 unavailable device", say("maintenance", src(charging, noDevice)))
     }
 
+    /** A home of 2,000 entities, a hundred of them low batteries on devices of their own, half of which charge (diagnostic, as such a sensor often is). */
+    private val large = (0 until 100).flatMap {
+        listOf(st("sensor.battery_$it", "5", "device_class" to "battery"), st("binary_sensor.charging_$it", if (it % 2 == 0) "on" else "off", "device_class" to "battery_charging"))
+    } + (0 until 1_800).map { st("sensor.power_$it", "$it", "device_class" to "power") }
+    private val largeRegistry = large.associate { s ->
+        val n = s.entityId.substringAfterLast('_')
+        s.entityId to when {
+            "battery" in s.entityId -> entry(device = "dev-$n")
+            "charging" in s.entityId -> entry(category = "diagnostic", device = "dev-$n")
+            else -> entry()
+        }
+    }
+
+    /** The registry, which counts how often somebody walks through it. */
+    private class Walked(private val all: Map<String, HaDisplay.Entry>) : Map<String, HaDisplay.Entry> by all {
+        var walks = 0
+        override val entries get() = all.entries.also { walks++ }
+        override val keys get() = all.keys.also { walks++ }
+        override val values get() = all.values.also { walks++ }
+    }
+
+    /** #4654: none walks through the registry, but for the one time that sorts it by device, however many low batteries there are. */
+    @Test fun aSummaryReadsOnlyWhatItCounts() {
+        val byId = large.associateBy { it.entityId }
+        val ids = large.map { it.entityId }
+        val walked = Walked(largeRegistry)
+        val entries = HaDisplay.Entries(walked)
+        var read = 0
+        fun live() = HomeSummaries.Sources(ids, { id -> read++; byId[id] }, entries, areas)
+        for (summary in HomeSummaries.ALL - "maintenance") {
+            read = 0
+            say(summary, live())
+            assertEquals("$summary: the registry", 0, walked.walks)
+            assertTrue("$summary: $read states read", read <= large.count { it.entityId.startsWith("binary_sensor.") } * 2)
+        }
+        repeat(3) {
+            read = 0
+            assertEquals("50 low batteries", say("maintenance", live()))
+            assertEquals("once, not for each battery or each time", 1, walked.walks)
+            assertTrue("$read states read for ${ids.size}", read < 2 * ids.size + 10 * 100)
+            assertEquals(200, HomeSummaries.maintenanceEntities(live()).size)
+        }
+    }
+
+    /** The summaries' own reading of a filter is that of HA's rule in full ([dev.glassworks.engine.vitro.model.HomeEntityFilters]). */
+    @Test fun aFilterMatchesAsTheFullRuleDoes() {
+        val filters = HomeSummaries.LIGHT + HomeSummaries.SECURITY + HomeSummaries.MEDIA_PLAYERS + HomeSummaries.MAINTENANCE + HomeSummaries.PERSONS + HomeSummaries.Filter()
+        val domains = listOf("light", "camera", "alarm_control_panel", "lock", "cover", "binary_sensor", "sensor", "media_player", "person", "light_group")
+        var matched = 0
+        for (domain in domains) for (dc in listOf<Any?>(null, "", "battery", "door", "tamper", "problem", "none", false, 7)) for (e in listOf(null, entry(), entry(hidden = true), entry(category = "diagnostic"), entry(category = "config"))) {
+            val s = st("$domain.a", "on", "device_class" to dc)
+            val full = dev.glassworks.engine.vitro.model.HomeEntityFilters.Registries(
+                listOfNotNull(e).associate { s.entityId to dev.glassworks.engine.vitro.model.HomeEntityFilters.Entity(s.entityId, hidden = it.hidden, category = it.category) }, emptyMap(), emptyList(), emptyList(),
+            )
+            for (f in filters) {
+                val want = dev.glassworks.engine.vitro.model.HomeEntityFilters.filter(f.entityFilter, full, { dc }, { true })(s.entityId)
+                assertEquals("$domain, $dc, $e, $f", want, HomeSummaries.matches(f, s, src(listOf(s), listOfNotNull(e).associateBy { s.entityId })))
+                if (want) matched++
+            }
+        }
+        assertTrue("$matched", matched > 100)
+    }
+
+    /** HA's `findBatteryChargingEntity` takes the device's first charging sensor in the registry's order, a hidden or diagnostic one too. */
+    @Test fun theFirstChargingSensorOfTheDeviceCounts() {
+        fun charger(id: String, state: String) = st("binary_sensor.$id", state, "device_class" to "battery_charging")
+        val battery = st("sensor.b", "5", "device_class" to "battery")
+        val states = listOf(battery, charger("z", "on"), charger("a", "off"))
+        fun reg(vararg order: String) = order.associateWith { entry(device = "d", category = "diagnostic", hidden = it.startsWith("binary")) }
+        assertEquals("All good", say("maintenance", src(states, reg("sensor.b", "binary_sensor.z", "binary_sensor.a"))))
+        assertEquals("1 low battery", say("maintenance", src(states, reg("binary_sensor.a", "sensor.b", "binary_sensor.z"))))
+        assertEquals("one without a state is passed over", "All good", say("maintenance", src(states, reg("binary_sensor.gone", "sensor.b", "binary_sensor.z"))))
+    }
+
     @Test fun mediaPeopleAndAlertsCountWhatIsActive() {
         assertEquals("1 playing", say("media_players"))
         assertEquals("No media playing", say("media_players", src(with("media_player.living_room", "paused"))))
@@ -153,6 +253,11 @@ class HomeSummariesTest {
 
     @Test fun parseFloatReadsTheNumberAtTheStartAsJavaScriptDoes() {
         assertEquals(21.5, HomeSummaries.jsParseFloat(" 21.5 °C"), 0.0)
+        assertEquals(21.5, HomeSummaries.jsParseFloat("\uFEFF21.5 °C"), 0.0)
+        assertTrue(HomeSummaries.jsParseFloat("\u001C21.5").isNaN())
+        assertEquals(Double.POSITIVE_INFINITY, HomeSummaries.jsParseFloat("Infinity"), 0.0)
+        assertEquals(Double.NEGATIVE_INFINITY, HomeSummaries.jsParseFloat("-Infinity ms"), 0.0)
+        assertEquals(12.0, HomeSummaries.jsParseFloat("12\u0661"), 0.0)
         assertEquals(19.0, HomeSummaries.jsParseFloat("19"), 0.0)
         assertTrue(HomeSummaries.jsParseFloat("unknown").isNaN())
         assertEquals(-3.0, HomeSummaries.jsParseFloat("-3e0x"), 0.0)

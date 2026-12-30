@@ -110,11 +110,18 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
     /** Manage's Shards page is the shared one ([page]); there's nothing to upload, link or update here. */
     override fun manage(context: Context, restart: () -> Unit): ManageExtensions = NoInstalls
 
+    override fun diagnostics(context: Context): List<dev.glassworks.manage.ShardDiagnostic> {
+        val st = state(context)
+        return BuiltInShards.ALL.map { b ->
+            shardDiagnostic(b.id, b.name, b.version, st.on(b.id), b.uses)
+        }
+    }
+
     private object NoInstalls : ManageExtensions {
         override val uploadPath = "/shards/upload"
         override val actions = emptySet<String>()
         override fun checkUpdates() {}
-        override fun content(session: String, viewer: ManagePages.Viewer) = ManageExtensions.Content("", "")
+        override fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String>) = ManageExtensions.Content("", "")
         override fun post(server: ManageServer, req: HttpRequest, session: Session, viewer: ManagePages.Viewer): HttpResponse =
             HttpResponse.text(404, "")
     }

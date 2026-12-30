@@ -13,43 +13,46 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
+import dev.glassworks.dashboard.DashboardCheck
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
-import dev.glassworks.settings.S1Settings
 
 private val T = Catalog("onboarding")
 
 internal class SetupDashboard(
     private val context: Context,
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
-    private val compatibility: (List<Dashboard>) -> Map<String, Int> = DashboardCompatibility::results,
+    private val compatibility: (List<Dashboard>, Int?) -> Map<String, DashboardCheck> = DashboardCompatibility::results,
 ) {
     private val prefs = KioskPrefs(context)
     private val setup = SetupPrefs(context)
 
     private fun dashboards() = Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty()
 
-    fun choices(check: Boolean): DashboardChoices? {
+    fun choices(check: Boolean, firstDashboard: Int? = null): DashboardChoices? {
         if (!signedIn()) return null
         val base = prefs.settingBase ?: return null
         if (Dashboards.latest == null) HaAuth.ensureDashboards()
         val list = dashboards()
         val current = DashboardOptions.currentOption(prefs.urlSetting, base, list)
+        val results = if (check) compatibility(list, firstDashboard) else emptyMap()
         return DashboardChoices(
             engine = (if (prefs.vitroEnabled) DisplayEngine.VITRO else DisplayEngine.BROWSER).wire,
             dashboards = DashboardOptions.pickerOptions(list, current),
             dashboard = current,
-            compatibility = if (check) compatibility(list) else emptyMap(),
+            compatibility = buildMap { for ((label, result) in results) result.count?.let { put(label, it) } },
+            outlines = buildMap { for ((label, result) in results) result.outline?.let { put(label, it) } },
         )
     }
 
     fun step(runtime: Glassworks) = DashboardStep(
-        choices = { choices(check = true) },
+        choices = { choices(check = true, firstDashboard = it) },
         answered = { setup.dashboardAnswered },
         markAnswered = { if (!setup.dashboardAnswered) setup.dashboardAnswered = true },
         save = { label, mode ->
             val result = save(label, DisplayEngine.entries.single { it.wire == mode })
-            if (result.restart) S1Settings.restartLater(runtime, context)
+            // What draws the dashboard is the process's from its start: one restart, at setup's very end.
+            if (result.restart) runtime.restartAfterSetup = true
             else result.reload(runtime)
             result.error
         },

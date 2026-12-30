@@ -1,5 +1,5 @@
 {
- "title": "Narrow overlay sidebar drawer open (light, narrow, #2211).",
+ "title": "Open sidebar drawer with the current dashboard's row selected (light, narrow, #2211, #2859).",
  "frames": [],
  "dark": false,
  "device_viewports": [
@@ -46,6 +46,7 @@
     "ei": "conversation.home_assistant",
     "pl": "conversation"
    }
-  ]
+  ],
+  "show_in_sidebar": true
  }
 }

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaTimestamp
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -77,6 +78,8 @@ internal object HaStateDisplay {
         "valve" to listOf("state", "current_position"),
     )
 
+    internal fun defaults(domain: String): List<String> = DEFAULT_CONTENT[domain] ?: listOf("state")
+
     /** HA's `HIDDEN_ZERO_ATTRIBUTES_DOMAINS`: attributes left out while they're 0. */
     private val HIDDEN_ZERO = mapOf(
         "valve" to setOf("current_position"), "cover" to setOf("current_position"),
@@ -92,7 +95,6 @@ internal object HaStateDisplay {
     )
 
     private val TIMESTAMP_STATE_PROPS = setOf("last_updated", "last_changed")
-    private val TIMESTAMP_CONTENTS = TIMESTAMP_STATE_PROPS + "last_triggered"
     private val TIMESTAMP_DOMAIN_CONTENTS = mapOf(
         "calendar" to setOf("start_time", "end_time"),
         "input_datetime" to setOf("timestamp"),
@@ -133,7 +135,7 @@ internal object HaStateDisplay {
         name: String? = null,
         timeFormat: String? = null,
     ): Display {
-        val contents = content ?: DEFAULT_CONTENT[s.domain] ?: listOf("state")
+        val contents = content ?: defaults(s.domain)
         var tick: Long? = null
         fun ticks(ms: Long) { tick = tick?.let { minOf(it, ms) } ?: ms }
         val values = contents.mapNotNull { c ->
@@ -150,7 +152,7 @@ internal object HaStateDisplay {
     /** HA's `formatEntityState`: the translated state, numbers in the user's format with their unit. */
     fun formatEntityState(s: EntityState): String = s.plainState()
 
-    private fun part(
+    internal fun part(
         s: EntityState,
         content: String,
         nowMs: Long,
@@ -171,20 +173,35 @@ internal object HaStateDisplay {
         NAME_CONTENT_TYPES[content]?.let { nameType ->
             return HaEntityName.format(JSONObject().put("type", nameType), s.entityId, s.friendlyName)?.takeIf { it.isNotEmpty() }
         }
+        if (content in TIMESTAMP_STATE_PROPS) {
+            val sec = if (content == "last_changed") s.lastChanged else s.lastUpdated
+            if (sec > 0.0) return formatTimestamp((sec * 1000).roundToLong(), timeFormat, nowMs, ticks)
+        }
+        if (content == "remaining_time" && domain == "timer") return timerDisplay(s, nowMs, ticks)
+        if (content == "install_status" && domain == "update") return updateDisplay(s)
 
+        return attribute(s, content, nowMs, config, timeFormat, ticks)
+    }
+
+    /** A named attribute stays an attribute even when it is called state or remaining_time. */
+    internal fun attribute(
+        s: EntityState,
+        content: String,
+        nowMs: Long,
+        config: JSONObject,
+        timeFormat: String?,
+        ticks: (Long) -> Unit,
+    ): String? {
+        val domain = s.domain
         var ts: Long? = null
         var hasTs = false
         when {
-            content in TIMESTAMP_STATE_PROPS -> {
-                val sec = if (content == "last_changed") s.lastChanged else s.lastUpdated
-                if (sec > 0.0) { ts = (sec * 1000).roundToLong(); hasTs = true }
-            }
             domain == "input_datetime" && content == "timestamp" -> {
                 val v = s.attributes["timestamp"]
                 // `timestamp * 1000`: NaN (no timestamp) isn't a time, 0 is.
                 if (v is Number) { ts = (v.toDouble() * 1000).roundToLong(); hasTs = true }
             }
-            content in TIMESTAMP_CONTENTS || TIMESTAMP_DOMAIN_CONTENTS[domain]?.contains(content) == true -> {
+            content == "last_triggered" || TIMESTAMP_DOMAIN_CONTENTS[domain]?.contains(content) == true -> {
                 when (val v = s.attributes[content]) {
                     null -> Unit
                     is Number -> { ts = v.toLong(); hasTs = true }
@@ -206,9 +223,6 @@ internal object HaStateDisplay {
                 else -> return shown(null)
             }
         }
-
-        if (content == "remaining_time" && domain == "timer") return timerDisplay(s, nowMs, ticks)
-        if (content == "install_status" && domain == "update") return updateDisplay(s)
 
         val attribute = s.attributes[content] ?: return null
         if (HIDDEN_ZERO[domain]?.contains(content) == true && isFalsy(attribute)) return null
@@ -291,7 +305,7 @@ internal object HaStateDisplay {
     }
 
     /** HA's `durationToSeconds` ("0:04:30" -> 270): hours, minutes and seconds, a fraction kept. */
-    private fun durationToSeconds(duration: String): Double {
+    internal fun durationToSeconds(duration: String): Double {
         val parts = duration.split(":").map { it.trim().toDoubleOrNull() ?: Double.NaN }
         if (parts.size < 3) return Double.NaN
         return parts[0] * 3600 + parts[1] * 60 + parts[2]
@@ -399,14 +413,14 @@ internal object HaStateDisplay {
         return (HaDisplay.attributeLabel(s, attribute, text, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, config)) ?: text) to ""
     }
 
-    /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "02:03". */
     private fun durationDigital(v: Double): String {
-        val h = floor(v / 3600).toLong()
-        val m = floor((v % 3600) / 60).toLong()
-        val s = v % 60
-        val sec = HaFormat.formatNumber(s, HaLocale.current, HaFormat.NumberOptions(maximumFractionDigits = 0)).padStart(2, '0')
-        val min = m.toString().padStart(2, '0')
-        return if (h > 0) "$h:$min:$sec" else "$min:$sec"
+        if (!v.isFinite()) return jsString(v)
+        val seconds = kotlin.math.abs(floor(v)).toLong()
+        val h = seconds / 3600
+        val min = (seconds / 60 % 60).toString().padStart(2, '0')
+        val sec = HaFormat.formatNumber(seconds % 60).padStart(2, '0')
+        val sign = if (v < 0 && seconds > 0) "-" else ""
+        return sign + if (h > 0) "$h:$min:$sec" else "$min:$sec"
     }
 
     /** HA's `getWeatherUnit`. */
@@ -427,8 +441,7 @@ internal object HaStateDisplay {
 
     /** JavaScript's `String(value)` for a scalar. */
     private fun jsString(v: Any): String = when (v) {
-        is Double -> if (v == floor(v) && !v.isInfinite() && kotlin.math.abs(v) < 1e21) v.toLong().toString() else v.toString()
-        is Float -> jsString(v.toDouble())
+        is Number -> VisibilityCondition.jsNumber(v.toDouble())
         else -> v.toString()
     }
 
@@ -438,7 +451,7 @@ internal object HaStateDisplay {
         is Map<*, *> -> v.entries.joinToString(",", "{", "}") { (k, x) -> JSONObject.quote(k.toString()) + ":" + jsonStringify(x) }
         is List<*> -> v.joinToString(",", "[", "]") { jsonStringify(it) }
         is String -> JSONObject.quote(v)
-        is Number -> jsString(v)
+        is Number -> if (v.toDouble().isFinite()) jsString(v) else "null"
         else -> v.toString()
     }
 

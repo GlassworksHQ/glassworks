@@ -7,10 +7,13 @@
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
-import { stripCssComments } from "./vitroCss";
+import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
+import { shadowKind } from "./vitroCssShadow";
+import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
+import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -67,6 +70,17 @@ export class YamlError extends Error {
   }
 }
 
+/** Something Home Assistant puts in that the text doesn't have: `!include card.yaml`, `!secret url`, a template's `_global.room`. */
+export interface Unchecked {
+  what: string;
+  /** Its line, unless the text was filled in from a template first. */
+  line?: number;
+}
+
+/** A Home Assistant tag that stands for something the text doesn't have. `!file` only adds the time to a path. */
+const TAG = /^!(?!!|file(\s|$))\S/;
+const FILE_TAG = /^!file\s+/;
+
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 interface Row {
@@ -77,10 +91,6 @@ interface Row {
 }
 
 /** Cut a trailing ` # comment` that isn't inside quotes. */
-/** The engine's ViewConfig.badges: a view's badges, each a bare entity id or a config (ViewConfig.isSectionsLayout). */
-const hasBadges = (v: Record<string, unknown>): boolean =>
-  Array.isArray(v.badges) && v.badges.some((b) => typeof b === "string" || isObj(b));
-
 function stripComment(s: string): string {
   let quote = "";
   for (let i = 0; i < s.length; i++) {
@@ -103,7 +113,7 @@ function stripComment(s: string): string {
 /** Index of the `:` that ends a block-map key, or -1 when the text isn't a `key: value` line. */
 function keyColon(text: string): number {
   const first = text[0];
-  if (first === "[" || first === "{" || first === "|" || first === ">" || first === "*") return -1;
+  if (first === "[" || first === "{" || first === "|" || first === ">" || first === "*" || first === "!") return -1;
   let i = 0;
   if (first === '"' || first === "'") {
     for (i = 1; i < text.length; i++) {
@@ -147,7 +157,7 @@ function scalar(s: string, line: number): Json {
 }
 
 /** Reads one flow collection or scalar from `s`, starting at `pos`. */
-function flow(s: string, pos: { i: number }, line: number): Json {
+function flow(s: string, pos: { i: number }, line: number, tags: Unchecked[]): Json {
   const skip = () => {
     while (pos.i < s.length && /\s/.test(s[pos.i])) pos.i++;
   };
@@ -163,7 +173,7 @@ function flow(s: string, pos: { i: number }, line: number): Json {
         pos.i++;
         return out;
       }
-      out.push(flow(s, pos, line));
+      out.push(flow(s, pos, line, tags));
       skip();
       if (s[pos.i] === ",") pos.i++;
       else if (s[pos.i] !== "]") throw new YamlError("expected , or ] in a flow list", line);
@@ -185,7 +195,7 @@ function flow(s: string, pos: { i: number }, line: number): Json {
       if (s[pos.i] === ":") {
         pos.i++;
         skip();
-        if (s[pos.i] !== "," && s[pos.i] !== "}") value = flow(s, pos, line);
+        if (s[pos.i] !== "," && s[pos.i] !== "}") value = flow(s, pos, line, tags);
       }
       out[String(key)] = value;
       skip();
@@ -193,8 +203,23 @@ function flow(s: string, pos: { i: number }, line: number): Json {
       else if (s[pos.i] !== "}") throw new YamlError("expected , or } in a flow map", line);
     }
   }
-  return flowScalar(s, pos, line, false);
+  // `!file` only adds the time to a path: the path is what the card gets
+  const file = s.slice(pos.i).match(FILE_TAG);
+  if (file) {
+    pos.i += file[0].length;
+    return flow(s, pos, line, tags);
+  }
+  const start = pos.i;
+  const value = flowScalar(s, pos, line, false);
+  // only a word written without quotes is a tag
+  if (typeof value !== "string" || !TAG.test(s.slice(start))) return value;
+  const what = value.slice(0, 80);
+  tags.push({ what, line: line + s.slice(0, start).split("\n").length - 1 });
+  return what;
 }
+
+/** A scalar written over several lines, on one. */
+const folded = (s: string) => s.replace(/\s*\n\s*/g, " ");
 
 function flowScalar(s: string, pos: { i: number }, line: number, isKey: boolean): Json {
   const start = pos.i;
@@ -210,17 +235,17 @@ function flowScalar(s: string, pos: { i: number }, line: number, isKey: boolean)
     }
     if (i >= s.length) throw new YamlError("unterminated quoted string", line);
     pos.i = i + 1;
-    return unquote(s.slice(start, i + 1), line);
+    return unquote(folded(s.slice(start, i + 1)), line);
   }
   let i = start;
   while (i < s.length) {
     const ch = s[i];
     if (ch === "," || ch === "]" || ch === "}") break;
-    if (isKey && ch === ":" && (s[i + 1] === " " || s[i + 1] === "," || s[i + 1] === "}" || i + 1 === s.length)) break;
+    if (isKey && ch === ":" && (/\s/.test(s[i + 1] ?? "") || s[i + 1] === "," || s[i + 1] === "}" || i + 1 === s.length)) break;
     i++;
   }
   pos.i = i;
-  const raw = s.slice(start, i);
+  const raw = folded(s.slice(start, i));
   // An alias inside [ ] or { } (a value, a map key, or either side of an implicit pair) would read as the text
   // "*name": refuse it instead.
   if (/(^|:\s+)\*[^\s,\]}]+(\s|$)/.test(raw.trim())) {
@@ -255,6 +280,8 @@ class Reader {
   private raws: string[];
   private p = 0; // next raw line
   private anchors = new Map<string, Json>();
+  /** The tags that stand for something the text doesn't have. Their values stay the text they're written with. */
+  readonly tags: Unchecked[] = [];
 
   constructor(source: string) {
     this.raws = source.replace(/^﻿/, "").split(/\r?\n/);
@@ -319,11 +346,6 @@ class Reader {
       const row = this.peek();
       if (!row || row.indent !== indent || !(row.text === "-" || row.text.startsWith("- "))) break;
       let rest = row.text.slice(1).trimStart();
-      if (rest === "") {
-        this.p++;
-        out.push(this.block(indent + 1));
-        continue;
-      }
       let anchor: string | null = null;
       const am = rest.match(/^&(\S+)\s*/);
       if (am) {
@@ -401,20 +423,36 @@ class Reader {
       return this.anchors.get(name)!;
     }
     const block = text.match(/^([|>])([+-]?)(\d?)([+-]?)$/);
-    if (block) return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent);
+    if (block) {
+      if (block[3] === "0" || (block[2] && block[4])) throw new YamlError("invalid block scalar header", no);
+      return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent, Number(block[3]));
+    }
+
+    if (FILE_TAG.test(text)) return this.inline(text.replace(FILE_TAG, ""), parentIndent, no);
+    if (TAG.test(text)) {
+      const [tag] = text.split(/\s/, 1);
+      const rest = text.slice(tag.length).trim();
+      // `!include [card.yaml, {entity: light.porch}]`, or the same as a list on the lines below
+      let args: Json = null;
+      if (/^[[{"']/.test(rest)) args = flow(this.closed(rest, no), { i: 0 }, no, []);
+      else if (rest === "") {
+        const below = this.peek();
+        if (below && below.indent > parentIndent) args = this.block(below.indent);
+      }
+      const name = Array.isArray(args) ? args[0] : args;
+      const what = (typeof name === "string" ? `${tag} ${name}` : text).slice(0, 80);
+      this.tags.push({ what, line: no });
+      return what;
+    }
 
     if (text[0] === "[" || text[0] === "{" || text[0] === '"' || text[0] === "'") {
-      let joined = text;
-      while (isOpen(joined)) {
-        if (this.p >= this.raws.length) throw new YamlError("unterminated flow collection or quoted string", no);
-        const next = this.raws[this.p++].trim();
-        joined += text[0] === '"' || text[0] === "'" ? ` ${next}` : ` ${stripComment(next)}`;
-      }
-      const t = stripComment(joined);
+      const t = this.closed(text, no);
       if (text[0] === "[" || text[0] === "{") {
         const pos = { i: 0 };
-        const v = flow(t, pos, no);
+        const v = flow(t, pos, no, this.tags);
         if (t.slice(pos.i).trim() !== "") throw new YamlError("unexpected text after a flow collection", no);
+        // `{% include … %}` isn't a map: read as one, it would hide the cards it stands for
+        if (t.startsWith("{%")) throw new YamlError("a value can't start with {%, put quotes around it", no);
         return v;
       }
       return scalar(t, no);
@@ -432,44 +470,45 @@ class Reader {
     return scalar(value, no);
   }
 
-  private blockScalar(fold: boolean, chomp: string, parentIndent: number): string {
-    const lines: string[] = [];
-    let blockIndent = -1;
+  /** A flow collection or quoted string to its end, which may be some lines on. */
+  private closed(text: string, no: number): string {
+    let joined = text;
+    while (isOpen(joined)) {
+      if (this.p >= this.raws.length) throw new YamlError("unterminated flow collection or quoted string", no);
+      const next = this.raws[this.p++].trim();
+      joined += text[0] === '"' || text[0] === "'" ? ` ${next}` : `\n${stripComment(next)}`;
+    }
+    return stripComment(joined);
+  }
+
+  private blockScalar(fold: boolean, chomp: string, parentIndent: number, width: number): string {
+    let blockIndent = width ? Math.max(0, parentIndent) + width : undefined;
+    let body = "";
+    let breaks = 0;
+    let indented = false;
     while (this.p < this.raws.length) {
       const raw = this.raws[this.p];
-      if (raw.trim() === "") {
-        lines.push("");
-        this.p++;
-        continue;
-      }
       const indent = raw.match(/^ */)![0].length;
-      if (indent <= parentIndent) break;
-      if (blockIndent === -1) blockIndent = indent;
-      if (indent < blockIndent) break;
-      lines.push(raw.slice(blockIndent));
-      this.p++;
-    }
-    // trailing blank lines are chomping, not content
-    let trailing = 0;
-    while (lines.length > 0 && lines[lines.length - 1] === "") {
-      lines.pop();
-      trailing++;
-    }
-    if (lines.length === 0) return "";
-    let body: string;
-    if (fold) {
-      body = "";
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (i === 0) body = l;
-        else if (l === "") body += "\n";
-        else if (lines[i - 1] === "" || l.startsWith(" ") || lines[i - 1].startsWith(" ")) body += (lines[i - 1] === "" ? "" : "\n") + l;
-        else body += ` ${l}`;
+      if (indent < raw.length) {
+        if (indent <= parentIndent) break;
+        blockIndent ??= indent;
+        if (indent < blockIndent) break;
       }
-    } else body = lines.join("\n");
-    if (chomp === "-") return body;
-    if (chomp === "+") return `${body}\n${"\n".repeat(trailing)}`;
-    return `${body}\n`;
+      const line = blockIndent === undefined ? "" : raw.slice(blockIndent);
+      if (line) {
+        const more = /^[ \t]/.test(line);
+        if (fold && body && !indented && !more) body += breaks === 1 ? " " : "\n".repeat(breaks - 1);
+        else body += "\n".repeat(breaks);
+        body += line;
+        indented = more;
+        breaks = 0;
+      }
+      // split() leaves an empty final element after a newline. Only count actual separators.
+      this.p++;
+      if (this.p < this.raws.length) breaks++;
+    }
+    if (chomp === "+") return body + "\n".repeat(breaks);
+    return chomp !== "-" && body && breaks ? body + "\n" : body;
   }
 }
 
@@ -477,18 +516,103 @@ export function parseYaml(source: string): unknown {
   return new Reader(source).parseDocument();
 }
 
-/** Parses pasted dashboard text: JSON first, then YAML. */
-export function parseDashboardText(input: string): unknown {
+/** Parses pasted dashboard text: JSON first, then YAML, whose tags may stand for something it doesn't have. */
+export function parseDashboardText(input: string): { data: unknown; tags: Unchecked[] } {
   const t = input.trim();
   if (t === "") throw new Error("Paste a dashboard first.");
   if (t[0] === "{" || t[0] === "[") {
     try {
-      return JSON.parse(t);
+      return { data: JSON.parse(t), tags: [] };
     } catch {
       // flow-style YAML looks the same at the first character
     }
   }
-  return parseYaml(input);
+  const reader = new Reader(input);
+  return { data: reader.parseDocument(), tags: reader.tags };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Template code outside a value: a dashboard for lovelace_gen, which fills it in before Home Assistant reads the YAML.
+// ---------------------------------------------------------------------------------------------
+
+/** Run on the open dashboard, it prints the config Home Assistant sends its frontend, includes and templates filled in. The audit script's EXPORT_COMMAND. */
+export const EXPORT_COMMAND =
+  'document.querySelector("home-assistant").hass.callWS({type: "lovelace/config", url_path: location.pathname.split("/")[1]}).then(c => console.log(JSON.stringify(c, null, 2)))';
+
+/** What the checker says about such a dashboard, before the steps to export the finished one. The audit script's template_error. */
+export const templateError = (line: number) =>
+  `Line ${line} is template code, such as lovelace_gen's. Home Assistant gets this dashboard with its templates already filled in, and this check can't do that. Check the finished dashboard instead.`;
+
+/**
+ * Whether to fill the text in before the check. lovelace_gen fills in a file whose first line says so. Without that line,
+ * only text that isn't YAML and has template code outside a value. Never anything else: a normal dashboard's Markdown and
+ * card_mod templates are Home Assistant's own.
+ */
+export function isTemplate(input: string): boolean {
+  if (/^\uFEFF?# lovelace_gen/i.test(input)) return true;
+  if (!templateLine(input)) return false;
+  try {
+    parseDashboardText(input);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The first line of template code that isn't in a value, or 0: a `{% … %}` line, or lovelace_gen's own first line. Only for
+ * text that isn't valid YAML, so it goes by the lines alone: what is indented under a value belongs to it, and so does
+ * text that slipped out of a block, up to the next key or list item. The audit script's template_line, rule for rule
+ * (vitroTemplateCases.json).
+ */
+export function templateLine(source: string): number {
+  // the value the lines below may carry on: its key's column, whether it's a block, and the quote still open
+  let value: { col: number; block: boolean; quote: string } | null = null;
+  const lines = source.replace(/^﻿/, "").split(/\r?\n/);
+  for (let n = 0; n < lines.length; n++) {
+    const text = lines[n].trim();
+    if (text === "") continue;
+    let col = lines[n].search(/\S/);
+    if (value?.quote) {
+      if (quoteEnd(text, value.quote, 0) >= 0) {
+        value.block = true;
+        value.quote = "";
+      }
+      continue;
+    }
+    if (value && (col > value.col || (value.block && !/^-(\s|$)/.test(text) && !KEY.test(text)))) continue;
+    value = null;
+    if (text.startsWith("{%") || (col === 0 && /^#\s*lovelace_gen\b/i.test(text))) return n + 1;
+    if (text[0] === "#") continue;
+    let rest = text;
+    let dash = col;
+    for (let item = rest.match(/^-\s+/); item; item = rest.match(/^-\s+/)) {
+      dash = col;
+      col += item[0].length;
+      rest = rest.slice(item[0].length);
+    }
+    const key = rest.match(KEY);
+    if (key) rest = rest.slice(key[0].length).trim();
+    else col = dash;
+    if (rest === "" || rest === "-") continue;
+    const open = rest[0] === '"' || rest[0] === "'" ? quoteEnd(rest, rest[0], 1) < 0 : false;
+    value = { col, block: /^([&!]\S+\s+)*[|>][-+\d]*(\s+#.*)?$/.test(rest), quote: open ? rest[0] : "" };
+  }
+  return 0;
+}
+
+const KEY = /^[^\s#{[%].*?:(?=\s|$)/;
+
+/** Where `quote` closes in `text`, from `from` on, or -1. */
+function quoteEnd(text: string, quote: string, from: number): number {
+  for (let i = from; i < text.length; i++) {
+    if (quote === '"' && text[i] === "\\") i++;
+    else if (text[i] === quote) {
+      if (quote === "'" && text[i + 1] === "'") i++;
+      else return i;
+    }
+  }
+  return -1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -510,6 +634,8 @@ export interface ViewAudit {
   tier2: number;
   tier3: number;
   native: boolean;
+  /** True when part of it isn't in the text (`!include card.yaml`), so there's no verdict. */
+  unchecked: boolean;
   /** True when no static Tier 3 triggers were found, but the view's cards are generated at run time (`original-states`) and must be checked on the panel. */
   checkOnPanel: boolean;
   triggers: TriggerItem[];
@@ -519,6 +645,14 @@ export interface ViewAudit {
 export interface VitroAuditResult {
   ok: boolean;
   error?: string;
+  /** The line of template code that kept the dashboard from being read (templateLine). */
+  templateLine?: number;
+  /** The text's templates were filled in first. */
+  filled?: boolean;
+  /** Why its templates couldn't be filled in. */
+  template?: Exclude<Filled, { ok: true }> | { reason: "unreadable"; detail: string };
+  /** What Home Assistant puts in that the text doesn't have. With any of it, `isFullyNative` is false: the check can't say. */
+  unchecked: Unchecked[];
   isFullyNative: boolean;
   /** True when no static Tier 3 triggers were found, but one or more views are generated at run time and must be checked on the panel. */
   checkOnPanel: boolean;
@@ -533,7 +667,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 const has = <T>(o: Record<string, T>, k: string): k is string => Object.prototype.hasOwnProperty.call(o, k);
 
 function fail(error: string): VitroAuditResult {
-  return { ok: false, error, isFullyNative: false, checkOnPanel: false, totals: { tier1: 0, tier2: 0, tier3: 0 }, views: [], triggers: [], warnings: [] };
+  return { ok: false, error, isFullyNative: false, checkOnPanel: false, totals: { tier1: 0, tier2: 0, tier3: 0 }, views: [], triggers: [], warnings: [], unchecked: [] };
 }
 
 /** org.json's `optString`: the value as text, or `fallback` when it's missing or null. */
@@ -618,7 +752,8 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   if (type === "entity-filter") {
     const inner: Obj = isObj(card.card) ? { ...card.card } : {};
     if (!("type" in inner)) inner.type = "entities";
-    if (Array.isArray(card.entities)) {
+    // One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+    if (Array.isArray(card.entities) && !NATIVE_OPTIONS.filterSingleCards?.includes(String(inner.type))) {
       inner.entities = card.entities.map((e) => {
         if (!isObj(e) || (!("state_filter" in e) && !("conditions" in e))) return e;
         const copy: Obj = { ...e };
@@ -704,7 +839,8 @@ const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
 /** A Bubble card's sub-buttons, in groups or not. */
 function subButtons(card: Obj): Obj[] {
-  const given = card.sub_button;
+  const sub = card.sub_button;
+  const given = card.card_type === "sub-buttons" ? (isObj(sub) ? sub.bottom : []) : sub;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
   return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
 }
@@ -720,7 +856,7 @@ function bubbleSubReasons(card: Obj): string[] {
   const menus = buttons.filter((b) => (b.sub_button_type == null ? /^(input_)?select$/.test(domain(b)) || Boolean(b.select_attribute) : b.sub_button_type === "select"));
   const lists: Record<string, string[] | undefined> = NATIVE_OPTIONS.bubbleMenus;
   const unknown = menus.some((b) => !lists[domain(b)]?.includes(String(b.select_attribute || "")));
-  const menu = unknown ? "bubbleSubMenu" : menus.some(stacked) && "bubbleMenuStack";
+  const menu = unknown && "bubbleSubMenu";
   const short = card.card_layout === "large-2-rows" && buttons.some(stacked);
   return [menu, short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }
@@ -732,7 +868,15 @@ function opensItself(card: Obj): boolean {
   return popUps.some(({ trigger, trigger_entity, trigger_state }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger ? true : !!trigger_entity && !!trigger_state));
 }
 
-const buildsOneThatOpensItself = (card: Obj): boolean => (drawsNothing(card) ? opensItself(card) : producedCards(card, true).some(([, c]) => buildsOneThatOpensItself(c)));
+function bubbleFrontendReason(card: Obj): string | null {
+  if (drawsNothing(card)) return opensItself(card) ? "a Bubble Card pop-up that opens itself (`trigger`)" : null;
+  if (card.type === BUBBLE && card.card_type === "sub-buttons" && card.footer_mode) return "a fixed Bubble Card footer needs the whole dashboard";
+  for (const [, child] of producedCards(card, true)) {
+    const why = bubbleFrontendReason(child);
+    if (why) return why;
+  }
+  return null;
+}
 
 /** The hashes of the pop-ups in a card, or in any card it builds, that a link can open. */
 function popUpHashes(card: Obj): string[] {
@@ -741,7 +885,7 @@ function popUpHashes(card: Obj): string[] {
   return popUps.map((p) => p.hash).filter((h): h is string => typeof h === "string" && h.length > 1 && h.startsWith("#"));
 }
 
-const MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers";
+export const MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers";
 
 /** Whether a card Vitro draws has a `#…` link none of `hashes` answers (BubblePopUps.hasStrayLink). A bare `#` closes the open one. */
 function hasStrayLink(value: unknown, hashes: Set<string>): boolean {
@@ -837,6 +981,12 @@ interface Verdict {
   notes: string[];
 }
 
+/** Why a custom card Vitro has no renderer for gets a browser view, and an `iframe` card's page. */
+export const NO_RENDERER = (type: string) => `\`${type}\` is a custom card with no native renderer`;
+/** And why a view with a built-in card Vitro has none for opens in Home Assistant's page. */
+export const NO_BUILT_IN = (type: string) => `the built-in \`${type}\` card`;
+export const IFRAME_PAGE = "its page runs in a browser view of its own (the view stays native)";
+
 /** A card the island can't draw (CardCompat.staysNative): built in, or a custom card Vitro draws with one inside. */
 const staysNative = (card: Obj, type: string) => CORE.has(type) || (HACS.has(type) && needsHaFrontend(card));
 
@@ -847,7 +997,7 @@ function verdict(card: Obj): Verdict {
   // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (isUnknownBuiltIn(type)) return { native: true, frontend: false, reasons: [], notes: [] };
-  if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
+  if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [NO_BUILT_IN(type)], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (!CORE.has(type) && !HACS.has(type)) {
@@ -858,12 +1008,14 @@ function verdict(card: Obj): Verdict {
   if (follower) return { native: false, frontend: true, reasons: [`a \`${follower}\` card that follows Home Assistant's energy date picker`], notes: [] };
   if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
-    reasons.add(`\`${type}\` is a custom card with no native renderer`);
+    reasons.add(NO_RENDERER(type));
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
-  const opens: Verdict = { native: false, frontend: true, reasons: ["a Bubble Card pop-up that opens itself (`trigger`)"], notes: [] };
+  if (drawsNothing(card) || type === BUBBLE) {
+    const why = bubbleFrontendReason(card);
+    if (why) return { native: false, frontend: true, reasons: [why], notes: [] };
+  }
   if (drawsNothing(card)) {
-    if (opensItself(card)) return opens;
     const why = popUpReason(card);
     return { native: true, reasons: [], notes: why ? [`the pop-up opens in Home Assistant's frontend: ${why}`] : [] };
   }
@@ -895,13 +1047,16 @@ function verdict(card: Obj): Verdict {
   // summary. A built-in card stays native for its card_mod, and so does a custom card Vitro draws with a built-in card
   // inside it.
   if (reasons.size > 0 && frontendOnly) {
-    const why = CORE.has(type) ? "the island can't draw built-in cards yet" : "the island can't draw the built-in cards inside it yet";
-    for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
+    const why = CORE.has(type) ? "a browser view can't draw built-in cards yet" : "a browser view can't draw the built-in cards inside it yet";
+    for (const r of reasons) notes.add(`would need a browser view for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
-  if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
+  if (reasons.size > 0) {
+    const why = bubbleFrontendReason(card);
+    if (why) return { native: false, frontend: true, reasons: [why], notes: [] };
+  }
   // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
-  if (reasons.size === 0 && type === BUBBLE && optString(card, "styles", "").toLowerCase().includes("var(")) notes.add("colors from your theme: check on the panel");
+  if (reasons.size === 0 && type === BUBBLE && hasCssVar(optString(card, "styles", ""))) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 
@@ -915,7 +1070,6 @@ function hasNestedQuantifier(pattern: string): boolean {
   let depth = 0;
   let inCharClass = false;
   const isRepeatAt = (idx: number): boolean => {
-    if (idx >= pattern.length) return false;
     const c = pattern[idx];
     return c === "*" || c === "+" || c === "{";
   };
@@ -1052,7 +1206,6 @@ function knownNavigation(path: string): boolean {
   const panel = segments[0] ?? "";
   const sub = segments[1];
   if (panel === "config" && sub === "areas" && segments[2] === "area" && segments[3]) return true;
-  if (panel === "config" && sub === "devices" && segments[2] === "device" && segments[3]) return true;
   if (panel === "config" && sub !== undefined && CONFIG_ROUTES.has(sub)) return true;
   return sub !== undefined && sub.startsWith("areas-");
 }
@@ -1105,7 +1258,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const list = isObj(sections.forecast_list) ? sections.forecast_list : null;
       if (list && "gradient" in list) {
         const g = list.gradient;
-        // Each channel a number ("." and "1.2.3" aren't), as ClockWeatherCardModel.rgb reads it.
         // The card's own check (`mu`, `/^rgba?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i`) reads three numbers and
         // nothing after them (no closing paren needed); a channel is a number as ClockWeatherCardModel.rgb reads it
         // (Kotlin's toDoubleOrNull: "1.", ".5", "12.5", never "." or "1.2.3").
@@ -1227,14 +1379,26 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const drawable = (raw: string): boolean => {
         const v = kotlinTrim(raw);
         if (v.toLowerCase() === "currentcolor" || isPlainCssColor(v)) return true;
-        if (!v.includes("var(") || v.length > 200) return false;
+        if (!hasCssVar(v) || v.length > 200) return false;
         if (MINI_GRAPH_OF_VARIABLES.test(v)) return true;
-        const m = MINI_GRAPH_VARIABLE.exec(v);
-        return m !== null && (kotlinTrim(m[1] ?? "") === "" || drawable(m[1]));
+        if (!startsWithCssVar(v) || findCssVarClose(v, 4) !== v.length - 1) return false;
+        const comma = findCssVarComma(v, 4, v.length - 1);
+        if (cssCustomPropertyName(v, 4, comma >= 0 ? comma : v.length - 1) === null) return false;
+        if (comma < 0) return true;
+        const fallback = v.slice(comma + 1, v.length - 1);
+        return kotlinTrim(fallback) === "" || drawable(fallback);
       };
       if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
-      const own = [card.card_mod, card.style].map((v) => (v == null ? "" : coerce(v))).join(" ");
-      if (colors.some((c) => [...c.matchAll(/var\([ \t\r\n]*(--[A-Za-z0-9_-]+)/g)].some((m) => own.includes(m[1])))) {
+      const ownCss: string[] = [];
+      const collectStrings = (v: unknown) => {
+        if (typeof v === "string") ownCss.push(v);
+        else if (Array.isArray(v)) for (const item of v) collectStrings(item);
+        else if (isObj(v)) for (const item of Object.values(v)) collectStrings(item);
+      };
+      collectStrings(card.card_mod);
+      collectStrings(card.style);
+      const ownNames = new Set(ownCss.flatMap(cssDeclaredVarNames));
+      if (ownNames.size > 0 && colors.some((c) => cssVarNames(c).some((name) => ownNames.has(name)))) {
         reasons.add("mini-graph-card color from a variable its own card_mod sets");
       }
       break;
@@ -1242,8 +1406,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
   }
 }
 
-/** MiniGraphCompat's patterns of the same names. */
-const MINI_GRAPH_VARIABLE = /^var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*(?:,(.+))?\)$/;
+/** MiniGraphCompat's pattern of the same name. */
 const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
 
 /**
@@ -1421,23 +1584,6 @@ function isCssColor4Function(s: string): boolean {
   return false;
 }
 
-/** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
-function isKotlinWhitespace(c: number): boolean {
-  return (
-    c === 0x20 ||
-    (c >= 0x09 && c <= 0x0d) ||
-    (c >= 0x1c && c <= 0x1f) ||
-    c === 0xa0 ||
-    c === 0x1680 ||
-    (c >= 0x2000 && c <= 0x200a) ||
-    c === 0x2028 ||
-    c === 0x2029 ||
-    c === 0x202f ||
-    c === 0x205f ||
-    c === 0x3000
-  );
-}
-
 function kotlinTrim(s: string): string {
   let a = 0;
   let b = s.length;
@@ -1470,30 +1616,23 @@ function parseHexDouble(m: RegExpExecArray): number {
 
 function resolveVarFallback(raw: string): string {
   let s = raw;
-  for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
+  for (let depth = 0; depth < 8 && hasCssVar(s); depth++) {
     let out = "";
     let i = 0;
     while (i < s.length) {
-      const at = s.indexOf("var(", i);
+      const at = indexOfCssVar(s, i);
       if (at < 0) { out += s.slice(i); break; }
       out += s.slice(i, at);
-      let d = 1;
-      let j = at + 4;
-      let comma = -1;
-      while (j < s.length && d > 0) {
-        if (s[j] === "(") d++;
-        else if (s[j] === ")") d--;
-        else if (s[j] === "," && d === 1 && comma < 0) comma = j;
-        if (d > 0) j++;
-      }
-      if (d !== 0) { out += s.slice(at); break; }
-      const name = kotlinTrim(s.slice(at + 4, comma >= 0 ? comma : j));
-      if (!name.startsWith("--")) {
-        out += s.slice(at, j + 1);
+      const close = findCssVarClose(s, at + 4);
+      if (close < 0) { out += s.slice(at); break; }
+      const comma = findCssVarComma(s, at + 4, close);
+      const name = cssCustomPropertyName(s, at + 4, comma >= 0 ? comma : close);
+      if (name === null) {
+        out += s.slice(at, close + 1);
       } else {
-        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, j)) : "";
+        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, close)) : "";
       }
-      i = j + 1;
+      i = close + 1;
     }
     if (out === s) break;
     s = out;
@@ -1517,87 +1656,7 @@ function markdownReasons(content: string): string[] {
     const tag = m[1].toLowerCase();
     if (has(UNDRAWN_MARKDOWN_TAGS, tag)) reasons.add(`Markdown \`<${tag}>\` (${UNDRAWN_MARKDOWN_TAGS[tag]}) isn't drawn natively`);
   }
-  for (const reason of markdownFormReasons(content)) reasons.add(reason);
   return [...reasons];
-}
-
-const MD_ALERT = /\[!(?:caution|important|note|tip|warning)\]/i;
-const MD_ITEM = /^( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|$)/;
-const MD_FENCE = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/;
-const MD_HEADING = /^ {0,3}#{1,6}(?: |$)/;
-
-/** A rule across the card: three or more of one mark. */
-const isRule = (s: string) => /^ {0,3}[-*_]/.test(s) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(s.replace(/ /g, ""));
-
-/** Whether [rest] ends the paragraph above it. */
-const startsBlock = (rest: string) =>
-  /^ {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])/.test(rest) || MD_HEADING.test(rest) || MD_FENCE.test(rest) || isRule(rest);
-
-/**
- * GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
- * the audit script's markdown_form_reasons). An alert is a quote whose first line says so.
- */
-function markdownFormReasons(content: string): string[] {
-  let alert = false;
-  let task = false;
-  let paragraph = false;
-  let fence: { mark: string; depth: number; first: boolean } | null = null;
-  // The quotes (width 0) and list items the line is in, and whether each still waits for its first line.
-  const boxes: { width: number; first: boolean }[] = [];
-  for (const raw of content.split("\n")) {
-    let rest = raw.replace(/\t/g, "    ").trimEnd();
-    const spaces = () => rest.length - rest.trimStart().length;
-    let inside = 0;
-    for (; inside < boxes.length; inside++) {
-      const { width } = boxes[inside];
-      const quote = width === 0 ? /^ {0,3}> ?/.exec(rest) : null;
-      if (width === 0 ? !quote : rest !== "" && spaces() < width) break;
-      rest = rest.slice(quote ? quote[0].length : width);
-    }
-    if (fence && inside < fence.depth) fence = null;
-    if (fence) {
-      const code = rest.trimStart();
-      if (spaces() < 4 && code.length >= fence.mark.length && code === fence.mark[0].repeat(code.length)) fence = null;
-      else if (fence.first && MD_ALERT.test(rest)) alert = true;
-      continue;
-    }
-    if (inside < boxes.length) {
-      // A paragraph goes on without its quote's or item's marks.
-      if (paragraph && rest !== "" && !startsBlock(rest) && !MD_ITEM.test(rest)) continue;
-      boxes.length = inside;
-      paragraph = false;
-    }
-    while (rest !== "") {
-      const quote = /^ {0,3}> ?/.exec(rest);
-      const item = quote || isRule(rest) || (paragraph && !startsBlock(rest)) ? null : MD_ITEM.exec(rest);
-      if (!quote && !item) break;
-      for (const box of boxes) box.first = false;
-      paragraph = false;
-      const spacing = item?.[2].length ?? 0;
-      const width = item ? item[1].length + (spacing > 4 || spacing === 0 ? 1 : spacing) : 0;
-      boxes.push({ width, first: !item });
-      rest = rest.slice(quote ? quote[0].length : width);
-      if (item && /^ {0,3}\[[ xX]\] +[^ ]/.test(rest)) task = true;
-    }
-    if (rest === "") {
-      paragraph = false;
-      continue;
-    }
-    const box = boxes[boxes.length - 1];
-    const first = box?.first ?? false;
-    if (box) box.first = false;
-    const open = MD_FENCE.exec(rest);
-    if (open) {
-      fence = { mark: open[1] ?? open[2], depth: boxes.length, first };
-    } else if (first && MD_ALERT.test(rest)) {
-      alert = true;
-    }
-    paragraph = !open && !isRule(rest) && !MD_HEADING.test(rest) && (paragraph || spaces() < 4);
-  }
-  return [
-    ...(alert ? ["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] : []),
-    ...(task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : []),
-  ];
 }
 
 // ---- card_mod ----
@@ -1731,28 +1790,6 @@ function splitDeclarations(body: string): string[] {
     }
   }
   out.push(body.slice(start));
-  return out;
-}
-
-/** Splits `s` at `sep` outside brackets, parentheses and quotes. */
-function splitTopLevel(s: string, sep: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quote = "";
-  let b = 0;
-  for (let k = 0; k < s.length; k++) {
-    const c = s[k];
-    if (quote) {
-      if (c === quote) quote = "";
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "(" || c === "[") depth++;
-    else if (c === ")" || c === "]") depth--;
-    else if (c === sep && depth === 0) {
-      out.push(s.slice(b, k));
-      b = k + 1;
-    }
-  }
-  out.push(s.slice(b));
   return out;
 }
 
@@ -1911,7 +1948,6 @@ const MEDIA_CONDITION = /^\(\s*(?:(?:min|max)-(?:width|height)\s*:\s*\d+(?:\.\d+
  * list of conditions joined with `and`, after `screen` or `all` or on their own. One it can't read never applies its rules.
  */
 function readsMediaQuery(query: string): boolean {
-  if (query === "") return true;
   return query.split(",").every((one) => {
     const parts = one.trim().split(/\s+and\s+/i);
     const conditions = parts.length > 1 && /^(?:screen|all)$/i.test(parts[0]) ? parts.slice(1) : parts;
@@ -1920,7 +1956,7 @@ function readsMediaQuery(query: string): boolean {
 }
 
 type Sel =
-  | { kind: "honored"; host: boolean }
+  | { kind: "honored"; host: boolean; datePart?: string }
   | { kind: "benign" }
   | { kind: "unchecked"; selector: string }
   | { kind: "noted"; selector: string; gap: string }
@@ -2060,7 +2096,7 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
   if (restLink && sheet !== "card" && sheet !== "stack") return { kind: "noted", selector: sel, gap: ":link" };
   if (sheet === "card") return { kind: "unsupported", selector: sel, why: "it reaches inside the card, whose DOM Vitro doesn't model" };
   if (sheet === "stack") return { kind: "unsupported", selector: sel, why: "it reaches inside the stack, whose DOM Vitro doesn't model" };
-  return { kind: "honored", host: false };
+  return { kind: "honored", host: false, datePart: sheet === "clockDigital" ? clockDatePart(sel) : undefined };
 }
 
 // Same two targets and specificity as CardModClasses. Only matching rules can pin a card.
@@ -2192,13 +2228,20 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
       else if (v.kind === "unchecked") notes.add(gap("templated selector", `card_mod \`${shownKey}\` \`${redactAttributeValues(v.selector)}\``));
       else if (v.kind === "noted") notes.add(gap(v.gap, `card_mod \`${shownKey}\` \`${redactAttributeValues(v.selector)}\``));
     }
-    const honored = verdicts.filter((v): v is { kind: "honored"; host: boolean } => v.kind === "honored");
+    const honored = verdicts.filter((v): v is Extract<Sel, { kind: "honored" }> => v.kind === "honored");
     if (honored.length === 0) continue;
     const host = honored.some((v) => v.host);
     const ignoresFontWeight =
       type === "custom:mushroom-template-card" &&
       (!("features" in card) || card.features == null || (Array.isArray(card.features) && card.features.length === 0));
-    checkDeclarations(type, key, decls, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
+    const dateParts = new Set(honored.flatMap((v) => (v.datePart === undefined ? [] : [v.datePart])));
+    for (const { name, value } of decls) {
+      for (const part of dateParts) {
+        if (clockDateUndrawn(part, name, value, isCheckable(value)) && !clockDateHasNoWidth(name, value, decls)) propertyReasons.add(`card_mod \`${key}\` \`${part} { ${name}: ${shownValue(value)} }\` isn't drawn natively`);
+      }
+    }
+    const others = dateParts.size > 0 && honored.every((v) => v.datePart !== undefined) ? decls.filter((d) => !clockDateSettles(d.name)) : decls;
+    checkDeclarations(type, key, others, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
   }
 }
 
@@ -2226,10 +2269,18 @@ function shownValue(value: string): string {
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
-  if (name === "--ha-card-box-shadow") return value.includes("inset");
-  if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
+  if (name === "--ha-card-border-radius") {
+    // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
+    return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
+      || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
+  }
+  if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
+  if (name !== "--ha-card-border-width") return false;
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
+
+/** A templated or var() value can't be checked here: the property alone decides. */
+const isCheckable = (value: string): boolean => !value.toLowerCase().includes(TPL) && !hasCssVar(value);
 
 /** Checks one rule's declarations against what Vitro draws for its sheet (CardCompat.checkDeclarations). */
 function checkDeclarations(
@@ -2256,8 +2307,12 @@ function checkDeclarations(
     // On the card itself only the placement that wins the cascade counts.
     if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
-    const checkable = !value.includes(TPL) && !value.includes("var(");
+    const checkable = isCheckable(rawValue);
     if (name.startsWith("--")) {
+      if (type === "custom:horizon-card" && name.startsWith("--hc-")) {
+        reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);
+        continue;
+      }
       if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
         const problem = value.includes("url(") || value.includes("image-set(")
           ? "isn't drawn natively (background images)"
@@ -2289,7 +2344,7 @@ function checkDeclarations(
       continue;
     }
     if (!checkable) continue;
-    const problem = asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
+    const problem = asCard && type === "clock" && name.startsWith("margin") && clockMarginUndrawn(value) ? "isn't drawn natively" : asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
     if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
   }
 }
@@ -2344,7 +2399,7 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
       return "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)";
     case "box-shadow":
       if (value === "none") return null;
-      if (value.includes("inset")) return "isn't drawn natively (inset shadow)";
+      if (shadowKind(value) === "browser") return "isn't drawn natively (a length or a color only a browser reads)";
       if (GLOW.test(value)) notes.add(gap("box-shadow: glow", shown()));
       return null;
     default:
@@ -2478,7 +2533,6 @@ function validRadialPosition(pos: string): boolean {
 
 function validLinearGradient(body: string): boolean {
   const args = splitTopLevel(body, ",").map((x) => x.trim());
-  if (!args.length) return false;
   const first = args[0].toLowerCase();
   const hasDir =
     /^(-?[\d.]+)(deg|turn|rad)$/.test(first) ||
@@ -2488,7 +2542,6 @@ function validLinearGradient(body: string): boolean {
 
 function validRadialGradient(body: string): boolean {
   const args = splitTopLevel(body, ",").map((x) => x.trim());
-  if (!args.length) return false;
   const head = args[0].toLowerCase();
   const firstTok = splitTopLevel(head, " ")[0]?.trim() ?? "";
   const isShape = !isGradientColor(head) && !isGradientColor(firstTok);
@@ -2567,9 +2620,25 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
   }
   if (!last) return false;
   const lower = last.toLowerCase();
-  if (lower.includes("var(")) return false;
+  if (hasCssVar(last)) return false;
   if (lower.includes("url(") || lower.includes("image-set(") || lower.includes("conic-gradient") || lower.includes("repeating-")) return true;
   return lower.includes("gradient(") && !isSupportedStrictGradient(last);
+}
+
+/** The engine's NamedIcons.NOTE: what a native card with an icon of another set than MDI is native on. */
+export const NAMED_ICON_NOTE =
+  "its icon comes from another icon set, which Vitro reads on the panel: a set it can't find or read opens the view in Home Assistant's frontend";
+const NAMED_ICON = /^\s*(?!(?:mdi|hass|hassio|hademo):)[a-z][a-z0-9_-]*:[a-z0-9_-]+\s*$/i;
+const SENT = new Set(["data", "service_data"]);
+
+/** NamedIcons.own: an `icon` in a card's own config, not in a card it holds or in what an action sends. */
+function namesIcon(o: Obj): boolean {
+  return Object.entries(o).some(([key, value]) => {
+    if (SENT.has(key) || key.endsWith("_action")) return false;
+    if (typeof value === "string") return (key === "icon" || key.endsWith("_icon")) && NAMED_ICON.test(value);
+    if (Array.isArray(value)) return key !== "cards" && value.some((v) => isObj(v) && namesIcon(v));
+    return key !== "card" && isObj(value) && namesIcon(value);
+  });
 }
 
 /** The checker sees the dashboard, not what's in a theme it names. */
@@ -2595,7 +2664,11 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
-  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
+  // The engine expands a button-card's templates before it looks.
+  const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
+  if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
+  if (NATIVE_OPTIONS.themedCards?.includes(type) && namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
+  for (const note of cardGridNotes(NATIVE_OPTIONS, type, card)) view.warnings.push(`${loc}: ${note}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2604,7 +2677,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   if (type === "iframe" && card.url) {
     // The view stays native, but the frame's own page runs in a GeckoView island: it isn't browser-free.
     view.tier3++;
-    view.triggers.push({ view: view.name, path: loc, type, reasons: ["its page runs in a GeckoView island (the view stays native)"] });
+    view.triggers.push({ view: view.name, path: loc, type, reasons: [IFRAME_PAGE] });
     return;
   }
   if (holdsGenerated >= 0 && CARDS_FIELD.has(type)) {
@@ -2617,22 +2690,25 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     else view.tier2++;
   }
   const param = type === "custom:auto-entities" ? generatedParam(card) : undefined;
-  const explicit = param === "cards" ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
+  let explicit = -1;
   if (param) {
     // The cards a filter rule's `options` build aren't listed (they depend on live states), but the engine routes them,
     // so one Vitro can't draw sends the view to HA's frontend or itself to an island, as listed cards do.
     // The explicit entries come first, and the inner card's walk below lists them.
-    const entries = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
+    if (param === "cards") explicit = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
     // Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
     const off: [Obj, Verdict][] = [];
+    const grids = new Set<string>();
     const scan = (c: Obj) => {
       const v = verdict(c);
+      if (v.native) for (const note of cardGridNotes(NATIVE_OPTIONS, cardType(c), c)) grids.add(note);
       if (!v.native) off.push([c, v]);
       // An iframe's page runs in a GeckoView island, as a listed one's does.
-      else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
+      else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: [IFRAME_PAGE], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
-    for (const [, g] of producedCards(card, true).slice(children.length + (explicit >= 0 ? entries : 0))) scan(g);
+    for (const [, g] of producedCards(card, true).slice(children.length + Math.max(0, explicit))) scan(g);
+    for (const note of grids) view.warnings.push(`${loc}.generated: ${note}`);
     const first = off.find(([, v]) => v.frontend) ?? off[0];
     if (first) {
       const [g, gv] = first;
@@ -2668,7 +2744,7 @@ function isOriginalStates(v: Obj): boolean {
 }
 
 /** How a reason that sends the whole view to Home Assistant's frontend (WebFallback) starts. */
-const FRONTEND = "Home Assistant's frontend draws this view:";
+export const FRONTEND = "Home Assistant's frontend draws this view:";
 
 /** Finds the `{ views: [...] }` object in a pasted Lovelace config or a lovelace/config response. */
 function unwrap(data: unknown): unknown {
@@ -2683,19 +2759,47 @@ function unwrap(data: unknown): unknown {
 }
 
 /** The view's type as the engine infers it: its `type`, else `panel` with `panel: true`, `sections` with sections. */
-function viewType(v: Obj, sections: Obj[]): string {
+function viewType(v: Obj): string {
   const explicit = optString(v, "type", "");
   if (explicit) return explicit;
   // `panel` as org.json's optBoolean reads it: true, or the text "true" in any case.
   if (v.panel === true || (typeof v.panel === "string" && v.panel.toLowerCase() === "true")) return "panel";
-  return sections.length > 0 ? "sections" : "masonry";
+  // getViewType sees even an empty array. original-states supplies cards at runtime.
+  return v.sections || (!v.cards && !isOriginalStates(v)) ? "sections" : "masonry";
 }
 
-export function auditDashboard(input: string): VitroAuditResult {
+/** The result for a template, from what filling it in gave. */
+export function auditTemplate(input: string, filled: Filled): VitroAuditResult {
+  if (!filled.ok) {
+    const line = (filled.reason === "error" && filled.line) || templateLine(input) || 1;
+    return { ...fail(templateError(line)), templateLine: line, template: filled };
+  }
+  const result = auditDashboard(filled.text, filled.missing);
+  if (result.ok) return { ...result, filled: true };
+  return { ...result, template: { reason: "unreadable", detail: result.error ?? "" } };
+}
+
+/** Whether one of `tags`, the texts the reader left for something the dashboard doesn't have, is anywhere in it. */
+function hasTag(v: unknown, tags: Set<string>): boolean {
+  if (typeof v === "string") return tags.has(v);
+  return tags.size > 0 && typeof v === "object" && v !== null && Object.values(v).some((x) => hasTag(x, tags));
+}
+
+/** `missing`: names and files a template needed and the text didn't have. */
+export function auditDashboard(input: string, missing?: string[]): VitroAuditResult {
   let data: unknown;
+  let unchecked: Unchecked[];
+  let tags: Set<string>;
   try {
-    data = unwrap(parseDashboardText(input));
+    const read = parseDashboardText(input);
+    data = unwrap(read.data);
+    tags = new Set(read.tags.map(({ what }) => what));
+    // a line of the filled-in text says nothing about the pasted one
+    unchecked = missing ? [...new Set([...missing, ...tags])].map((what) => ({ what })) : read.tags;
   } catch (e) {
+    // the text of a filled-in template still has lovelace_gen's first line
+    const line = missing ? 0 : templateLine(input);
+    if (line) return { ...fail(templateError(line)), templateLine: line };
     return fail(e instanceof Error ? e.message : "Couldn't read that as JSON or YAML.");
   }
   // A dashboard-level strategy comes first, views or not: HA's frontend and Vitro (WebFallback.dashboardReason,
@@ -2704,17 +2808,21 @@ export function auditDashboard(input: string): VitroAuditResult {
     return fail(AUTO_GENERATED_DASHBOARD_ERROR);
   }
   if (!isObj(data) || !Array.isArray(data.views)) {
+    // `views: !include views.yaml`
+    if (hasTag(isObj(data) ? data.views : data, tags)) return { ...fail(""), ok: true, error: undefined, unchecked };
     return fail("Expected a Lovelace dashboard with a top-level `views` list.");
   }
 
   buttonCardTemplates = isObj(data.button_card_templates) ? data.button_card_templates : {};
   const views: ViewAudit[] = [];
+  // a missing value or button-card template can be used in any view
+  const anywhere = !!missing?.length || hasTag({ ...data, views: null }, tags);
   data.views.forEach((v, vi) => {
     if (!isObj(v)) return;
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);
-    const type = viewType(v, sections);
-    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, checkOnPanel: false, triggers: [], warnings: [] };
+    const type = viewType(v);
+    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, unchecked: anywhere || hasTag(v, tags), checkOnPanel: false, triggers: [], warnings: [] };
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
     // A view with `strategy: original-states` is expanded natively by the engine (OriginalStatesStrategy) before
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
@@ -2732,6 +2840,8 @@ export function auditDashboard(input: string): VitroAuditResult {
     if (own.length > 0) {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });
+    } else if (v.type === "custom:grid-layout") {
+      for (const note of gridNotes(NATIVE_OPTIONS, v.layout, v.cards)) view.warnings.push(`${name}: ${note}`);
     }
     const roots: [Obj, string][] = [];
     const root = (card: Obj, loc: string) => {
@@ -2741,7 +2851,8 @@ export function auditDashboard(input: string): VitroAuditResult {
     const each = (list: unknown, loc: (i: number) => string) => {
       (Array.isArray(list) ? list : []).forEach((card, i) => {
         if (isObj(card)) root(card, loc(i));
-        else view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
+        // a card from another file is already among the missing parts
+        else if (!hasTag(card, tags)) view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
       });
     };
     // The cards the engine builds for a view: a panel view's first card, a sections view's section cards (its
@@ -2756,7 +2867,7 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (cardObjects.length > 1) {
         view.warnings.push(`${name}: a panel view shows only its first card, so the other ${cardObjects.length - 1} aren't checked`);
       }
-    } else if (type === "sections" && (sections.length > 0 || isObj(v.sidebar) || (isObj(v.header) && isObj(v.header.card)) || (isObj(v.footer) && isObj(v.footer.card)) || hasBadges(v))) {
+    } else if (type === "sections") {
       sections.forEach((sec, si) => each(sec.cards, (ci) => `${name}/section[${si}]/card[${ci}]`));
       const sidebar = isObj(v.sidebar) ? objects(v.sidebar.sections) : [];
       sidebar.forEach((sec, si) => each(sec.cards, (ci) => `${name}/sidebar/section[${si}]/card[${ci}]`));
@@ -2764,6 +2875,12 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (isObj(v.footer) && isObj(v.footer.card)) root(v.footer.card, `${name}/footer/card`);
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
+    }
+    // NamedIcons.of: a panel view draws no badges, nor does a layout of layout-card's.
+    if (type !== "panel" && !type.startsWith("custom:")) {
+      (Array.isArray(v.badges) ? v.badges : []).forEach((badge, bi) => {
+        if (isObj(badge) && namesIcon(badge)) view.warnings.push(`${name}/badge[${bi}]: ${NAMED_ICON_NOTE}`);
+      });
     }
     // A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
     const hashes = new Set(roots.flatMap(([card]) => popUpHashes(card)));
@@ -2773,9 +2890,11 @@ export function auditDashboard(input: string): VitroAuditResult {
       view.triggers.push({ view: name, path: stray[1], type: cardType(stray[0]), reasons: [`${FRONTEND} ${MISSING_POP_UP}`] });
     }
     view.checkOnPanel = view.tier3 === 0 && originalStates;
-    view.native = view.tier3 === 0 && !originalStates;
+    view.native = view.tier3 === 0 && !originalStates && !view.unchecked;
     views.push(view);
   });
+  if (!views.length && unchecked.length > 0) return { ...fail(""), ok: true, error: undefined, unchecked };
+  if (!views.length) return fail("Expected at least one view in the dashboard's `views` list.");
 
   const totals = { tier1: 0, tier2: 0, tier3: 0 };
   for (const v of views) {
@@ -2786,12 +2905,13 @@ export function auditDashboard(input: string): VitroAuditResult {
   const checkOnPanel = totals.tier3 === 0 && views.some((v) => v.checkOnPanel);
   return {
     ok: true,
-    isFullyNative: totals.tier3 === 0 && !checkOnPanel,
+    isFullyNative: totals.tier3 === 0 && !checkOnPanel && unchecked.length === 0,
     checkOnPanel,
     totals,
     views,
     triggers: views.flatMap((v) => v.triggers),
     warnings: views.flatMap((v) => v.warnings),
+    unchecked,
   };
 }
 
@@ -2810,10 +2930,10 @@ views:
             columns: 2
             cards:
               - type: tile
-                entity: light.lamp # Tier 1
+                entity: light.lamp # drawn by Vitro
                 features:
                   - type: light-brightness
-              - type: custom:mushroom-light-card # Tier 2
+              - type: custom:mushroom-light-card # drawn by Vitro
                 entity: light.shelf
           - type: conditional
             conditions:
@@ -2829,7 +2949,7 @@ views:
     path: wall
     panel: true
     cards:
-      - type: custom:button-card # Tier 3: boots GeckoView
+      - type: custom:button-card # opens in a browser view
         entity: light.lamp
         card_mod:
           style: |

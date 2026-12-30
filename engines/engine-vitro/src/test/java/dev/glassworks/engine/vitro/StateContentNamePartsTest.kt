@@ -66,14 +66,14 @@ class StateContentNamePartsTest {
             .put(o().put("ei", "sensor.unregistered").put("di", JSONObject.NULL).put("ai", JSONObject.NULL))))
     }
 
-    private fun context(store: EntityStore) = VitroCardContext(
+    private fun context(store: EntityStore, version: String? = null) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         now = { 1_794_499_680_000L },
-        haConfig = { JSONObject() },
+        haConfig = { JSONObject().put("version", version) },
     )
 
     private fun View.texts(): List<String> {
@@ -123,11 +123,19 @@ class StateContentNamePartsTest {
 
     @Test
     fun tileCardShowsNamePartsAndUpdatesWhenRegistriesArrive() {
+        // Since 2027.1 the names beside each other read as one.
+        for ((version, line) in listOf("2026.12.0" to "On · Desk Lamp · Zigbee Bridge · Upstairs", "2027.1.0" to "On · Desk Lamp Zigbee Bridge Upstairs")) {
+            HaDisplay.reset()
+            tileFollowsTheRegistries(version, line)
+        }
+    }
+
+    private fun tileFollowsTheRegistries(version: String, line: String) {
         val store = EntityStore().apply {
             putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
         }
         val raw = JSONObject("""{"type":"tile","entity":"light.desk","state_content":["state","device_name","parent_device_name","floor_name"]}""")
-        val view = TileCardView(context(store), CardConfig("tile", raw))
+        val view = TileCardView(context(store, version), CardConfig("tile", raw))
         mount(view)
         // Before registries arrive, only state resolves.
         assertTrue(view.texts().toString(), "On" in view.texts())
@@ -136,7 +144,7 @@ class StateContentNamePartsTest {
         populateRegistries()
         store.renotifyAll()
         ShadowLooper.idleMainLooper()
-        assertTrue(view.texts().toString(), "On · Desk Lamp · Zigbee Bridge · Upstairs" in view.texts())
+        assertTrue("$version ${view.texts()}", line in view.texts())
     }
 
     @Test

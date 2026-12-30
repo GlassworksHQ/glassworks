@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.clarity.ClarityCameras
+import dev.glassworks.engine.vitro.clarity.ClarityOpening
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * Clarity's camera task on Vitro (docs/perf.md "Vitro"): the hooks on each [CameraStream] a measured factory makes, and
@@ -91,6 +93,23 @@ class ClarityCamerasTest {
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream = FakeStream(ctx).also { made += it }
     })
 
+    @Test fun measuringForClarityForwardsBothPreparationAndCancellation() {
+        var callback: (() -> Unit)? = null
+        val measured = ClarityCameras.measured(object : CameraStreamFactory {
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+            override fun whenPreparing(ready: () -> Unit): () -> Unit {
+                callback = ready
+                return { callback = null }
+            }
+        })
+        var told = false
+        val cancel = checkNotNull(measured.whenPreparing { told = true })
+        checkNotNull(callback).invoke()
+        assertTrue(told)
+        cancel()
+        assertNull(callback)
+    }
+
     /** The view's cards: one per camera here, each holding its streams' pictures. */
     private val cards = LinkedHashMap<String, FrameLayout>()
 
@@ -134,6 +153,54 @@ class ClarityCamerasTest {
             }
             at += 1000.0 / fps
         }
+    }
+
+    @Test
+    fun openingCountsOnlyRecentPicturesOnOpenStreamsOfThisView() {
+        val rtc = open("camera.a", WEB_RTC, 0.0)
+        val hls = open("camera.b", HLS, 0.0)
+        play(rtc, 100.0, 100.0)
+        play(hls, 1100.0, 1100.0)
+        assertEquals(2 to 1, cams.streamCounts(VIEW, 1101.0))
+        assertEquals(0 to 0, cams.streamCounts(VIEW + 1, 1101.0))
+        hls.close()
+        assertEquals(1 to 0, cams.streamCounts(VIEW, 1101.0))
+    }
+
+    @Test
+    fun theScriptReportsEvenWhenTheMainThreadNeverDrawsOrAnswers() {
+        val done = CountDownLatch(1)
+        val samples = mutableListOf<JSONObject>()
+        val opening = ClarityOpening(0.0, { t }, { error("no main-thread work") }) {
+            samples.add(it)
+            if (samples.size == 2) done.countDown()
+        }
+        assertTrue(opening.await(done, 5000, intervalMs = 1))
+        assertEquals(2, samples.size)
+        assertFalse(samples.last().has("last_draw_ms"))
+        assertFalse(samples.last().has("live"))
+        assertEquals("[0,0,0,0,0]", samples.last().getJSONArray("waits").toString())
+        assertFalse(opening.await(CountDownLatch(1), 1))
+    }
+
+    @Test
+    fun aStalledOpeningKeepsItsLastDrawAndTheCompletedProbes() {
+        val progress = ClarityOpening(100.0, { t }, { 4 to 3 }) {}
+        t = 110.0
+        progress.onDraw()
+        progress.probe(110.0, 118.0, 118.0)
+        progress.probe(118.0, 134.0, 118.0)
+        progress.probe(134.0, 184.0, 118.0)
+        progress.probe(184.0, 285.0, null)
+        t = 5100.0
+        val latest = progress.snapshot()
+        assertEquals("[1,1,1,0,1]", latest.getJSONArray("waits").toString())
+        assertEquals(101, latest.getInt("max_wait_ms"))
+        assertEquals(66, latest.getInt("best_streak_ms"))
+        assertEquals(10, latest.getInt("last_draw_ms"))
+        assertEquals(5000, latest.getInt("elapsed_ms"))
+        assertEquals(3, latest.getInt("live"))
+        assertEquals(4, latest.getInt("open"))
     }
 
     private fun window(cameras: List<String>, expected: Int, path: CameraStreamKind, nav: Double, t0: Double, t1: Double) =
@@ -404,5 +471,59 @@ class ClarityCamerasTest {
         val w = window(names, 3, WEB_RTC, 1000.0, 4000.0, 34_000.0)
         assertEquals(3, w.getInt("found"))
         assertTrue(cams.allPlaying(VIEW, names, WEB_RTC, 1000.0))
+    }
+
+    @Test
+    fun allActiveSinceRequiresAnOpenStreamWithAFrameAtOrAfterSince() {
+        val names = listOf("camera.clarity_cam_0", "camera.clarity_cam_1")
+        val a = open(names[0], WEB_RTC, 1100.0)
+        val b = open(names[1], WEB_RTC, 1100.0)
+        play(a, 1500.0, 5000.0)
+        play(b, 1500.0, 5000.0)
+        // Camera 1 rested and closed before repositioning at 20 s; camera 0 stayed open with rendering off.
+        t = 12_000.0
+        b.close()
+        t = 20_000.0
+        assertFalse(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+        // Camera 0 draws a fresh frame once back on screen, but camera 1 has only reopened with no frame yet.
+        val b2 = open(names[1], WEB_RTC, 20_100.0)
+        t = 20_150.0
+        inner(a).listener!!.onFrameRendered()
+        assertFalse(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+        // Once camera 1's woken stream renders its first frame, both are active since 20 s.
+        t = 20_600.0
+        inner(b2).listener!!.onFirstFrame(500)
+        assertTrue(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+    }
+
+    @Test
+    fun deferredCameraGradesFirstFrameFromWakeScrollAndReportsFromNavSeparately() {
+        val names = listOf("camera.clarity_cam_0", "camera.clarity_cam_1", "camera.clarity_cam_2")
+        // Cam 0 opened at nav; Cam 1 woken by positionLive at 10_000; Cam 2 woken by cameraWindow scroll at 22_000.
+        val c0 = open(names[0], WEB_RTC, 1100.0)
+        play(c0, 1500.0, 35_000.0)
+        val c1 = open(names[1], WEB_RTC, 10_050.0)
+        play(c1, 10_400.0, 35_000.0)
+        val c2 = open(names[2], WEB_RTC, 22_050.0)
+        play(c2, 22_450.0, 35_000.0)
+
+        val w = cams.window(
+            VIEW, names, 3, WEB_RTC, nav = 1000.0, t0 = 23_000.0, t1 = 33_000.0, fps = 15.0,
+            deferred = setOf(names[1], names[2]), scrollAts = listOf(10_000.0, 22_000.0),
+        )
+        val s0 = stream(w, 0)
+        val s1 = stream(w, 1)
+        val s2 = stream(w, 2)
+        assertEquals(500.0, s0.getDouble("first_frame_ms"), 0.01)
+        assertFalse(s0.optBoolean("deferred", false))
+        assertFalse(s0.has("first_frame_from_nav_ms"))
+
+        assertEquals(400.0, s1.getDouble("first_frame_ms"), 0.01)
+        assertTrue(s1.getBoolean("deferred"))
+        assertEquals(9_400.0, s1.getDouble("first_frame_from_nav_ms"), 0.01)
+
+        assertEquals(450.0, s2.getDouble("first_frame_ms"), 0.01)
+        assertTrue(s2.getBoolean("deferred"))
+        assertEquals(21_450.0, s2.getDouble("first_frame_from_nav_ms"), 0.01)
     }
 }
