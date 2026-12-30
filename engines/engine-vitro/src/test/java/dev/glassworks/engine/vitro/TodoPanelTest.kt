@@ -31,10 +31,12 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.WebContexts
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -58,6 +60,7 @@ class TodoPanelTest {
     private val calls = mutableListOf<JSONObject>()
     private var events: ((JSONObject) -> Unit)? = null
     private var answer: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+    private val followed = linkedSetOf<String>()
     private var remembered: String? = null
     private var pageContext: String? = null
     private var admin = false
@@ -100,6 +103,7 @@ class TodoPanelTest {
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callService = { _, _, _, _ -> error("Unexpected service") },
         callWs = { msg, done -> calls += msg; answer = done },
+        watchEntity = { followed += it },
         subscribeWs = { msg, event, _ ->
             assertEquals("todo/item/subscribe", msg.getString("type"))
             val id = msg.getString("entity_id")
@@ -245,6 +249,85 @@ class TodoPanelTest {
         assertEquals("Bread", editor.summaryField.editor.text.toString())
         assertEquals(1, calls.size)
         assertTrue(web.isEmpty())
+    }
+
+    /** The dashboard follows only its lamp, and nothing of the entity registry is in. */
+    private fun onlyTheLampFollowed() {
+        store.clear()
+        store.resetSnapshot()
+        store.markSnapshot(setOf("light.lamp"))
+    }
+
+    private fun registry(vararg ids: String) {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(ids.map { JSONObject().put("ei", it) })))
+        store.renotifyAll()
+        idle()
+    }
+
+    /** Home Assistant, which has [lists], answers what the page asked: every state, then the ones it follows. */
+    private fun answerStates(vararg lists: String) {
+        if (calls.lastOrNull()?.optString("type") == "get_states") {
+            answer!!(true, JSONArray((lists.map { "todo.$it" } + "light.lamp").map { JSONObject().put("entity_id", it).put("state", "1") }), null)
+            idle()
+        }
+        lists.filter { "todo.$it" in followed }.forEach { list(it, it.replaceFirstChar(Char::uppercase)) }
+        store.markSnapshot(followed.toSet())
+        idle()
+    }
+
+    private fun shows(label: String) = all(root).any { it.isShown && it.contentDescription == label }
+
+    @Test fun openedBeforeTheRegistryItStillOpensTheCreateEditor() {
+        onlyTheLampFollowed()
+        show("/todo?add_item=true")
+        assertTrue(root.isLoading)
+        registry("todo.garden", "todo.chores")
+        answerStates("garden", "chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        assertNotNull("the create editor", card.editDialog)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun withoutAnyAnswerHomeAssistantsPageTakesOver() {
+        onlyTheLampFollowed()
+        show("/todo?add_item=true")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertEquals(listOf("/todo?add_item=true"), web)
+    }
+
+    @Test fun aListWithoutARegistryEntryIsInThePicker() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        answerStates("garden", "chores")
+        assertTrue(shows("Garden"))
+        assertTrue(shows("Chores"))
+    }
+
+    /** An earlier dashboard left it in the store, as the Calendar page's `gone`. */
+    @Test fun aListHomeAssistantNoLongerHasIsNotOffered() {
+        onlyTheLampFollowed()
+        list("old", "Old")
+        registry("todo.garden")
+        remembered = "todo.old"
+        show()
+        answerStates("garden")
+        assertFalse(shows("Old"))
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        show("/todo?entity_id=todo.old")
+        answerStates("garden")
+        assertEquals(listOf("/todo?entity_id=todo.old"), web)
+    }
+
+    @Test fun aLinkedListShowsWithoutWaitingForEveryState() {
+        onlyTheLampFollowed()
+        list("chores", "Chores")
+        show("/todo?entity_id=todo.chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        if (calls.isNotEmpty()) answer!!(false, null, null)
+        idle()
+        assertTrue(web.isEmpty())
+        assertTrue(card.isShown)
     }
 
     @Test fun editingWhileTheListChangesDoesNotResendOrOverwriteAnotherField() {
