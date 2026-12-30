@@ -137,9 +137,12 @@ approval of 2026-11-15; this note keeps the evidence.
 - Panel night mode at run time: `tools/blueprints/night-mode-run.sh /tmp/ha/bin/python` (step 8, about
   4 minutes).
 
+- Timers in every room at run time: `tools/blueprints/timers-run.sh /tmp/ha/bin/python` (2026-12-30, Home Assistant core
+  2026.12.4, about 80 s). Home Assistant's own timer lists, triggers and actions, with stand-ins for five panels.
+
 ## Open questions
 
-- None of the five blueprints has run against a real panel and a real home. Panel night mode's plan
+- None of the six blueprints has run against a real panel and a real home. Panel night mode's plan
   for the S1 is in #473's PR. The doorbell hasn't met a
   real doorbell.
 - The dashboard opens the instance's `/_my_redirect/...` in place (the content script's `navigate`).
