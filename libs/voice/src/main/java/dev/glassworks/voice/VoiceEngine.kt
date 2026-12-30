@@ -587,6 +587,8 @@ public class VoiceEngine internal constructor(
         val state = c?.currentState
         val streaming = state == VoiceAssistantController.State.STARTING || state == VoiceAssistantController.State.STREAMING
         if (streaming && !muted) {
+            // A mute arriving at the exact instant a frame is being written to the socket cannot recall that frame;
+            // checking [muted] right after stops the run and wipes any buffered audio so nothing further goes out.
             c?.onMicAudio(frame.toPcm())
             if (muted) c?.onMuted() // just now: nothing stays behind
             // For an orb or a meter (after micGain, i.e. what Home Assistant receives).
