@@ -100,7 +100,8 @@ export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolea
 export type GenericPhase =
   | { step: 'read' }
   | { step: 'apk'; stage: 'copy' | 'install' }
-  | { step: 'grant' }
+  /** `kept`: the newer version the device already had, which stayed */
+  | { step: 'grant'; kept?: string }
   | { step: 'updates' }
   /** each grant and silent updates, as read back from the device */
   | { step: 'granted'; grants: Grant[]; silentUpdates: SilentUpdatesResult }
@@ -500,7 +501,7 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   if (!version) throw new Error(`Android says it installed the APK, but ${app.name} (${app.package}) isn't there.`);
   r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${keptNewer ? 'kept' : plan.installed ? 'updated' : 'installed'}`);
 
-  phase({ step: 'grant' });
+  phase({ step: 'grant', ...(keptNewer ? { kept: keptNewer } : {}) });
   const grants = await grant(r, app, o.apk, device.sdk);
 
   phase({ step: 'updates' });

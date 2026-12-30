@@ -71,7 +71,8 @@ export interface UsbInstalled {
 export type UsbPhase =
   | { step: 'read' }
   | { step: 'apk'; stage: 'copy' | 'install' }
-  | { step: 'grant' }
+  /** `kept`: the newer version the device already had, which stayed */
+  | { step: 'grant'; kept?: string }
   | { step: 'updates' }
   | { step: 'granted'; grants: UsbGrant[]; silentUpdates: UsbSilentUpdates }
   | { step: 'start' }

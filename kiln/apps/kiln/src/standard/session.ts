@@ -225,9 +225,11 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /**
    * A frame's own install is through and left the device connected with the app on it: the standard flow starts at its
    * first step. `changed`: the install wrote to the device, so a later failure must not say nothing was.
+   * `keptNewer`: the newer version of the app the install found and left there, for Done.
    */
-  handOver(panel: PanelShell): Promise<void> {
+  handOver(panel: PanelShell, o: { keptNewer?: string } = {}): Promise<void> {
     this.began = true;
+    this.keptNewer = o.keptNewer;
     this.panel = panel;
     this.hasApp = true;
     this.dispatch({ type: 'changed', by: 'written' });
