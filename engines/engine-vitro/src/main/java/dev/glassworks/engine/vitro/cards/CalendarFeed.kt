@@ -9,8 +9,11 @@ import dev.glassworks.engine.vitro.data.subscriptionDisconnected
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.i18n.Catalog
 import java.util.TimeZone
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /** One calendar event: times in epoch ms, an all-day event from its first day's local midnight. */
 data class CalendarEvent(
@@ -25,7 +28,13 @@ data class CalendarEvent(
     val description: String? = null,
     /** How it repeats (an iCalendar RRULE), for its details. */
     val rrule: String? = null,
-)
+) {
+    /**
+     * What's shown for [summary]. An event without one has a word for it, as in Home Assistant 2027.1
+     * (event-title.ts). Its order is still the empty title's ([inHaOrder]).
+     */
+    val title: String get() = summary.ifBlank { T("vitro.calendar.untitled") }
+}
 
 /**
  * HA's event order (`defaultEventOrder`, "start,-duration,allDay,title"): start, longer first, a timed one before an

@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.CompatReport
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -73,6 +74,9 @@ internal class CalendarPanelView(
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
     private var discovered: Set<String>? = null
+
+    /** The store's calendars that weren't in Home Assistant's answer, until it sends them again. */
+    private var gone = emptyMap<String, EntityState>()
     private var generation = 0
     private val timeout = Runnable { if (card == null && isAttachedToWindow) handOff() }
     private val refresh = Runnable { if (isAttachedToWindow && !leaving) update() }
@@ -194,6 +198,7 @@ internal class CalendarPanelView(
                     if (gen != generation || leaving || store.answeredAll) return@post
                     if (ids == null) handOff() else {
                         discovered = ids
+                        gone = store.orderedIds().filter { it.startsWith("calendar.") && it !in ids }.mapNotNull { store[it] }.associateBy { it.entityId }
                         update()
                     }
                 }
@@ -253,7 +258,7 @@ internal class CalendarPanelView(
             before?.invoke()
         }
         if (width == 0 || card == null && ids.any { !ctx.store.isAnswered(it) }) return
-        val next = ctx.calendarChoices()
+        val next = ctx.calendarChoices(if (ctx.store.answeredAll) emptyMap() else gone)
         if (card != null && choices.size == next.size && choices.indices.all { choices[it].sameCalendar(next[it]) }) {
             if (choices != next) {
                 choices = next
@@ -295,7 +300,7 @@ internal class CalendarPanelView(
         val selected = excluded.remove(id)
         if (!selected) excluded.add(id)
         card?.selectCalendar(id, selected)
-        HaPageStorage.changeLater(context, ctx.haBase, EXCLUDED, JSONArray(excluded).toString())
+        HaPageStorage.changeLater(context, ctx.haBase, EXCLUDED, JSONArray(excluded).toString(), ctx.session.pageContext)
         rows.forEach { if (it.calendarId == id) it.render() }
     }
 

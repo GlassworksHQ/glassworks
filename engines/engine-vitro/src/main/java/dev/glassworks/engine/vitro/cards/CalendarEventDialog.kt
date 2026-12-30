@@ -87,7 +87,7 @@ internal class CalendarEventDialog(
     }
 
     @SuppressLint("ViewConstructor")
-    private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, private val frontend: (() -> Unit)?, onClose: () -> Unit) : HaDialogView(ctx, event.summary, 580f, onClose) {
+    private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, private val frontend: (() -> Unit)?, onClose: () -> Unit) : HaDialogView(ctx, event.title, 580f, onClose) {
         init {
             val id = event.calendarId
             val user = handoffUser(id)

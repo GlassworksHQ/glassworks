@@ -3,6 +3,7 @@
   "vitro.calendar.edit": "Bewerken in Home Assistant",
   "vitro.calendar.open": "Openen in Home Assistant",
   "vitro.calendar.opens": "Opent Agenda. Zoek deze afspraak in ‘{calendar}’.",
+  "vitro.calendar.untitled": "Afspraak zonder titel",
   "vitro.cast.requires_https": "Cast vereist HTTPS",
   "vitro.cast.unavailable": "Cast-API niet beschikbaar",
   "vitro.error.entity_unavailable": "Entiteit is niet beschikbaar: {entity}",

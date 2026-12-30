@@ -3,6 +3,7 @@
   "vitro.calendar.edit": "Edytuj w Home Assistant",
   "vitro.calendar.open": "Otwórz w Home Assistant",
   "vitro.calendar.opens": "Otworzy się Kalendarz. Znajdź to wydarzenie w kalendarzu „{calendar}”.",
+  "vitro.calendar.untitled": "Wydarzenie bez tytułu",
   "vitro.cast.requires_https": "Cast wymaga HTTPS",
   "vitro.cast.unavailable": "Cast API niedostępne",
   "vitro.error.entity_unavailable": "Encja niedostępna: {entity}",

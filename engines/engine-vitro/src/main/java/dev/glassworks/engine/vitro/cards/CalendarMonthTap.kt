@@ -52,6 +52,63 @@ internal class CalendarWeeksView(
 
     fun discard(view: View) = removeViewInLayout(view)
 
+    /** A month's, whose weeks may not all fit. */
+    var scroll: CalendarWeeksScroll? = null
+
+    override fun canScrollVertically(direction: Int): Boolean = scroll?.can(direction) ?: false
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = scroll?.intercept(ev) ?: false
+
+    override fun computeScroll() { scroll?.tick() }
+
+    override fun onDetachedFromWindow() {
+        scroll?.stop()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val s = scroll
+        if (s != null && event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            s.stop()
+            if (s.by(-event.getAxisValue(MotionEvent.AXIS_VSCROLL) * WHEEL_CSS * dp) != 0f) return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (scroll?.scrolls != true) return
+        info.isScrollable = true
+        if (canScrollVertically(1)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (canScrollVertically(-1)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val way = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 1
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -1
+            else -> 0
+        }
+        val s = scroll
+        if (way == 0 || s == null) return super.performAccessibilityAction(action, arguments)
+        s.stop()
+        if (s.by(way * height * 0.8f) == 0f) return false
+        sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        return true
+    }
+
+    /** Scrolls until the rows from [top] to [bottom] (px, in this view) are in sight. */
+    fun reveal(top: Float, bottom: Float) {
+        val s = scroll ?: return
+        s.stop()
+        s.by(if (top < 0f) top else (bottom - height).coerceIn(0f, maxOf(top, 0f)))
+    }
+
+    private companion object {
+        /** What a step of a mouse wheel scrolls, Android's own (`listPreferredItemHeight`). */
+        const val WHEEL_CSS = 64f
+    }
+
     var monthTap: CalendarMonthTap? = null
         set(value) {
             field = value
@@ -65,8 +122,14 @@ internal class CalendarWeeksView(
         monthTap?.syncFocusAfterLayout()
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean =
-        monthTap?.onTouchEvent(event) ?: super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val tap = monthTap ?: return super.onTouchEvent(event)
+        if (scroll?.touch(event) == true) {
+            tap.forgetTouch()
+            return true
+        }
+        return tap.onTouchEvent(event) || scroll?.scrolls == true
+    }
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? = monthTap?.provider
 
@@ -169,7 +232,7 @@ internal class CalendarWeeksView(
  * click). Drags past touch slop, long presses, multi-touch and cancellations are ignored.
  */
 internal class CalendarMonthTap(
-    private val weeks: ViewGroup,
+    private val weeks: CalendarWeeksView,
     private val cols: Int,
     private val rows: Int,
     private val dp: Float,
@@ -201,6 +264,12 @@ internal class CalendarMonthTap(
     private var keyboardFocused = NO_NODE
     private var pendingFocusNode = NO_NODE
     private var pendingConfirmKey = 0
+
+    /** The finger scrolls the weeks: it opens no day. */
+    fun forgetTouch() {
+        downIndex = -1
+        moved = true
+    }
 
     fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -410,6 +479,12 @@ internal class CalendarMonthTap(
         weeks.invalidate()
     }
 
+    /** Scrolls day [index]'s week into sight, for the keys. */
+    private fun reveal(index: Int) {
+        val top = bodyTopInWeeks() + rowTops[index / cols] * dp
+        weeks.reveal(top, top + rowHs[index / cols] * dp)
+    }
+
     private fun focusTarget(target: Target, fromTouch: Boolean = false): Boolean = when (target) {
         is Target.Day -> {
             val node = target.index + 1
@@ -528,9 +603,11 @@ internal class CalendarMonthTap(
         val items = orderedTargets(byDay)
         val pos = items.indexOf(current)
         if (pos < 0) return false
-        val next = pos + delta
-        if (next !in items.indices) return false
-        return focusTarget(items[next])
+        items.getOrNull(pos + delta)?.let { return focusTarget(it) }
+        val day = (if (current is Target.Day) current.index else (current as Target.Child).dayIndex) + delta
+        if (day !in days.indices) return false
+        reveal(day)
+        return focusTarget(if (delta > 0) Target.Day(day) else childrenByDay()[day]?.lastOrNull()?.let { Target.Child(it, day) } ?: Target.Day(day))
     }
 
     /** Moves visually left (`visualDir == -1`) or right (`+1`), stepping across same-row dots before changing column. */
@@ -578,7 +655,9 @@ internal class CalendarMonthTap(
                 }
             }
             val nextIdx = dayIndex + cols
-            if (nextIdx !in days.indices || visibleCellRect(nextIdx) == null) return false
+            if (nextIdx !in days.indices) return false
+            reveal(nextIdx)
+            if (visibleCellRect(nextIdx) == null) return false
             return focusTarget(Target.Day(nextIdx))
         }
         return when (current) {
@@ -594,8 +673,10 @@ internal class CalendarMonthTap(
             }
             is Target.Day -> {
                 val prevIdx = current.index - cols
-                if (prevIdx < 0 || visibleCellRect(prevIdx) == null) return false
-                val prevChildren = byDay[prevIdx].orEmpty()
+                if (prevIdx < 0) return false
+                reveal(prevIdx)
+                if (visibleCellRect(prevIdx) == null) return false
+                val prevChildren = childrenByDay()[prevIdx].orEmpty()
                 if (prevChildren.isNotEmpty()) focusTarget(Target.Child(prevChildren.last(), prevIdx))
                 else focusTarget(Target.Day(prevIdx))
             }

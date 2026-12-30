@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -50,10 +51,11 @@ internal fun calendarStateIds(states: JSONArray): Set<String> = buildSet {
 }
 
 /** data/calendar.ts getCalendars assigns color indices in entity ID order, before the user's exclusions. */
-internal fun VitroCardContext.calendarChoices(): List<CalendarChoice> {
+internal fun VitroCardContext.calendarChoices(gone: Map<String, EntityState> = emptyMap()): List<CalendarChoice> {
     val formatted = HaRelease.has(HaChange.DEFAULT_NAME_FROM_REGISTRY, haConfig())
+    // [gone]: calendars Home Assistant no longer has, which an earlier dashboard left in the store.
     return store.orderedIds().asSequence().filter { it.startsWith("calendar.") && HaDisplay.registry[it]?.hidden != true }
-        .sorted().mapNotNull { store[it] }.filter { it.state != "unavailable" }
+        .sorted().mapNotNull { store[it] }.filter { it !== gone[it.entityId] }.filter { it.state != "unavailable" }
         .map {
             val features = (it.attributes["supported_features"] as? Number)?.toInt() ?: 0
             CalendarChoice(it.entityId, if (formatted) it.displayName else it.friendlyName, MdiIcons.resolveIconName(null, it), features and 1 != 0)

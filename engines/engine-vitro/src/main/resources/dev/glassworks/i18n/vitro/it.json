@@ -3,6 +3,7 @@
   "vitro.calendar.edit": "Modifica in Home Assistant",
   "vitro.calendar.open": "Apri in Home Assistant",
   "vitro.calendar.opens": "Si apre il Calendario. Cerca questo evento in «{calendar}».",
+  "vitro.calendar.untitled": "Evento senza titolo",
   "vitro.cast.requires_https": "Cast richiede HTTPS",
   "vitro.cast.unavailable": "API Cast non disponibile",
   "vitro.error.entity_unavailable": "Entità non disponibile: {entity}",

@@ -1614,6 +1614,10 @@ export async function pageProbe(opts, topLevelViewCards) {
   const solidOver = (e, stop, b) => {
     const st = getComputedStyle(e);
     if (rgba(st.backgroundColor)?.a !== 1) return false;
+    // One plain box, filled to its edges: a line of text broken in two, a table's part, a fill that stops at the
+    // padding, a cut-out or another corner shape can leave the text in sight.
+    if (st.backgroundClip !== 'border-box' || (st.clip || 'auto') !== 'auto' || st.display.startsWith('table')) return false;
+    if ((st.cornerShape || 'round') !== 'round' || e.getClientRects().length !== 1) return false;
     const r = e.getBoundingClientRect();
     if (b.x < r.left || b.y < r.top || b.x + b.w > r.right || b.y + b.h > r.bottom) return false;
     const radii = [st.borderTopLeftRadius, st.borderTopRightRadius, st.borderBottomLeftRadius, st.borderBottomRightRadius];
@@ -1628,6 +1632,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (p.nodeType !== 1) continue;
       const s = getComputedStyle(p);
       if (s.opacity !== '1' || s.transform !== 'none' || s.filter !== 'none' || s.mixBlendMode !== 'normal') return false;
+      if ([s.rotate, s.scale, s.translate, s.offsetPath].some((v) => (v || 'none') !== 'none')) return false;
       if ((s.maskImage || 'none') !== 'none' || (s.clipPath || 'none') !== 'none') return false;
     }
     return true;
