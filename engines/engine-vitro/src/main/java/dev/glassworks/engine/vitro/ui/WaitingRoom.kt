@@ -40,7 +40,7 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
     private var counting = false
     private val reveal = Runnable {
         counting = false
-        if (waits?.invoke() != true) return@Runnable
+        if (!canShow()) return@Runnable end()
         shapes = Shapes().also { card.overlay.add(it) }
         ctx.session.loadingSlots?.announce(card.cardScope.build.viewIndex)
     }
@@ -59,15 +59,17 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
 
     /** Starts the half second: as the card asks, as its state says there's something to wait for, and as it's seen again. */
     fun count() {
-        if (counting || shapes != null || card.paused || waits?.invoke() != true) return
+        if (counting || shapes != null || !canShow()) return
         val loading = ctx.session.loadingSlots ?: return
         loading.rooms.add(this)
         counting = true
         ctx.main.postDelayed(reveal, 500L)
     }
 
+    private fun canShow() = card.failure == null && !card.paused && card.isShown && waits?.invoke() == true
+
     /** No timer or shapes while the card is out of sight, even if its page hides while it is scrolled off. */
-    fun setPaused(paused: Boolean) = if (paused) end() else count()
+    fun visibilityChanged() = if (canShow()) count() else end()
 
     /** The answer is in, the wait stopped, or the card went away. */
     fun end() {
@@ -101,6 +103,8 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
         override fun draw(canvas: Canvas) {
             val view = standIn()
             if (view.visibility != View.INVISIBLE || view.width == 0 || view.height == 0) return
+            var parent = view.parent
+            while (parent !== card) parent = parent?.parent ?: return
             room.set(0, 0, view.width, view.height)
             card.offsetDescendantRectToMyCoords(view, room)
             paint.color = ctx.componentInk("ha-skeleton-color") ?: ctx.componentInk("ha-color-fill-neutral-normal-resting")

@@ -106,7 +106,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      */
     private var firstRead = false
     internal val standIn: View get() = forecastScroll
-    internal val room = WaitingRoom(this) { forecastScroll }
+    internal override val room = WaitingRoom(this) { forecastScroll }
 
     /** The sliced forecast currently shown (empty without one, or with `show_forecast: false`). */
     private var forecast: List<ForecastDay> = emptyList()
@@ -264,7 +264,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             isClickable = true
             bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
             observe(eid) { s ->
-                if (showEntityNotFound(eid, s)) return@observe room.end()
+                if (showEntityNotFound(eid, s)) {
+                    if (firstRead) currentState = null
+                    return@observe room.end()
+                }
                 currentState = s
                 val state = s?.state.orEmpty()
                 setUnavailable(isHaWeatherCard && state == "unavailable")
@@ -322,11 +325,6 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 }
             }
         }
-    }
-
-    override fun onPausedChanged(paused: Boolean) {
-        super.onPausedChanged(paused)
-        room.setPaused(paused)
     }
 
     /** January's `_subscribeForecastEvents`: every answer counts, an empty one and a refusal too. */

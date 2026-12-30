@@ -92,7 +92,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override fun putBack(typed: Typed) = typed.putIn(listOf(input)) { v, text -> v.setText(text) }
     internal val receivedItems: Boolean get() = first.received
     internal val standIn = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    internal val room = WaitingRoom(this) { standIn }
+    internal override val room = WaitingRoom(this) { standIn }
     private val first = TodoFirstRead(ctx, room)
     private var items: List<TodoItem> = emptyList()
     private var fetchGeneration = 0
@@ -127,7 +127,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        room.setPaused(paused)
         dueClock.restart()
     }
 
@@ -286,7 +285,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // While the item subscription is down, an entity change reads the list again (the old path).
         observe(eid) { s ->
             // hui-todo-list-card: hui-warning instead of the card while the list doesn't exist.
-            if (showEntityNotFound(eid, s)) return@observe room.end()
+            if (showEntityNotFound(eid, s)) {
+                first.follow(null)
+                return@observe
+            }
             applyFeatures(s)
             if (first.follow(s)) renderItems()
             val off = s?.state == "unavailable" || s?.state == "unknown"

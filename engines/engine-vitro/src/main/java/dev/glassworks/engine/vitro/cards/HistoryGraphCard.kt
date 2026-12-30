@@ -145,7 +145,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The width the room was last laid out for, px. */
     private var heldWidth = 0
     internal val standIn: View get() = charts
-    internal val room = WaitingRoom(this) { charts }
+    internal override val room = WaitingRoom(this) { charts }
 
     /** What `expectedHistoryCharts` counts, once Home Assistant has said every entity's state. Kept: a state that changes meanwhile moves nothing. */
     private fun expected(): HistoryResult? {
@@ -168,6 +168,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             stateHistoryLineSpec(ctx, it, start, end, chartWidthCss(width), names, colors, showNames, unit, null, null, false, end)
         }, names, start, end))
         charts.visibility = INVISIBLE
+        room.count()
     }
 
     /** The first history is drawn, empty or refused. */
@@ -285,7 +286,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         // says. One redraw for a burst of changes.
         for (id in entityIds.distinct()) {
             observe(id) { s ->
-                // The last state the room waited for ([expected]).
+                // A prepared chart may have changed kind or unit before its page opens.
+                if (firstRead && !room.started) {
+                    expectedHistory = null
+                    heldWidth = 0
+                }
                 if (firstRead && heldWidth == 0 && isLaidOut) requestLayout()
                 if (history == null || awaitingStats) return@observe
                 val shownState = legendStates[id]
@@ -319,7 +324,6 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        room.setPaused(paused)
         redraw.setPaused(paused)
         // Lines on their way see to it themselves ([render]).
         if (!paused && !work.waiting && (renderPending || old())) catchUp()
@@ -371,7 +375,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val s = HaGraph.Stream(hours)
         stream = s
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
-        val holds = room.follow { firstRead }
+        val holds = room.follow { firstRead && heldWidth > 0 }
         val follows = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(entityIds, hours, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
