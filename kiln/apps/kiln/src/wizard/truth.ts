@@ -21,7 +21,7 @@ export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'> & {
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recoveryNote' | 'recoverySteps' | 'recipe' | 'short'> & {
   app?: KilnFrame['app'];
   wayBack?: KilnFrame['wayBack'];
   undo?: KilnFrame['undo'];
@@ -524,13 +524,17 @@ export function onDeviceStageTruth(screen: TabletScreen, releaseFailed: boolean)
 }
 
 /** Frame- and OS-specific step texts for Nothing found, shared by Failure and announce(). */
+/** The frame says itself which cable and hub it needs (a panel that needs a powered one): Kiln's own "not a hub" would contradict it. */
+const ownCableAdvice = (frame?: Partial<Pick<KilnFrame, 'recoveryNote'>>) => frame?.recoveryNote?.scope === 'cable';
+
 export function notFoundStepTexts(
   t: KilnT,
   os: ClientOs,
-  frame?: Partial<Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>>,
+  frame?: Partial<Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods' | 'recoveryNote'>>,
 ): { step1: string; step2: string; step3: string; showGuide: boolean } {
   const isUart = Boolean(frame?.recovery?.uart);
-  const step1 = isUart ? t('failure.notPicked.step1.uart') : t('failure.notPicked.step1');
+  const step1 = isUart ? t('failure.notPicked.step1.uart')
+    : ownCableAdvice(frame) ? t('failure.notPicked.step1.cable') : t('failure.notPicked.step1');
   const step2 = isUart
     ? t('failure.notPicked.step2.uart')
     : frame?.recoveryMethods?.some((m) => m.action === 'adb-loader')
@@ -753,6 +757,7 @@ export function failureAdvice(
     } else if (isSerialConnect && isClaimed && (fixKey === 'explain.claimed.fix' || fixKey === 'explain.otherProgram.fix')) {
       fix = t('explain.denied.fixSerial');
     }
+    if (ownCableAdvice(frame) && (fixKey === 'explain.disconnected.fix' || fixKey === 'explain.unsteady.fix')) fix = t('explain.cable.fix');
     if (wroteBeforeBackup && (fixKey === 'explain.fix.undo' || fixKey === 'explain.fix.thenUndo')) {
       fix = patchedThisRun ? t('explain.fix.retryPatched') : t('explain.fix.retryNoBackup');
     }
@@ -764,6 +769,7 @@ export function failureAdvice(
     if (isSerialConnect && tk === 'explain.tips.clean.driver.title') {
       return [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')];
     }
+    if (ownCableAdvice(frame) && tk === 'explain.tips.clean.cable.title') return [tx(title), t('explain.tips.clean.cable.own')];
     if (isBackupRefused) {
       if (tk === 'explain.tips.written.recovery.title') {
         return [tx(title), t('explain.tips.written.recoveryRefused.body')];

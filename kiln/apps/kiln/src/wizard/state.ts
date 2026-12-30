@@ -95,6 +95,8 @@ export interface Failure {
   at: number;
   /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
   connectHelp?: boolean;
+  /** The panel has to be put in recovery mode, so Failure shows the frame's steps for it: `again`, or it still ran Android */
+  startOver?: 'android' | 'again';
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */

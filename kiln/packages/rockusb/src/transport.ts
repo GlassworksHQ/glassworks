@@ -30,6 +30,17 @@ export const ROCKCHIP_VID = 0x2207;
  */
 export const ROCKUSB_PIDS = [0x110a, 0x281a, 0x290a, 0x300a, 0x310a, 0x320a, 0x330a, 0x350a] as const;
 
+/**
+ * Rockchip product ids of a panel that runs Android, all seen on the RockUSB frames (their research notes): file
+ * transfer (0x0001, 0x0007), adb (0x0006), and both (0x0011). Their Loaders are 0x330d and 0x350a.
+ */
+const ANDROID_PIDS: readonly number[] = [0x0001, 0x0006, 0x0007, 0x0011];
+
+/** Whether a Rockchip device runs Android, where nothing answers the RockUSB protocol. Any id not seen in Android is no. */
+export function runsAndroid(device: USBDevice): boolean {
+  return isRockchip(device) && ANDROID_PIDS.includes(device.productId);
+}
+
 /** A `USBDeviceFilter` (or an array of them) for `navigator.usb.requestDevice`. */
 export function rockUsbFilters(): USBDeviceFilter[] {
   return [{ vendorId: ROCKCHIP_VID }];
@@ -48,7 +59,8 @@ export function isMaskromDevice(device: USBDevice): boolean {
 /** Same spirit as the FEL transport's 10 s: one 64 KiB LBA transfer at the slowest seen speed is ~1 s. */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-class UsbTimeoutError extends Error {
+/** The device didn't answer in time, or an earlier transfer already hadn't. */
+export class UsbTimeoutError extends Error {
   override name = 'UsbTimeoutError';
 }
 
@@ -84,7 +96,7 @@ export class WebUsbRockUsb implements RockUsbTransport {
 
   private checkUsable(): void {
     if (this.poisoned) {
-      throw new Error('USB session timed out on an earlier transfer; close and reopen the device before sending another command');
+      throw new UsbTimeoutError('USB session timed out on an earlier transfer; close and reopen the device before sending another command');
     }
   }
 

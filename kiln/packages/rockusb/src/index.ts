@@ -3,11 +3,13 @@
 export {
   ROCKCHIP_VID,
   ROCKUSB_PIDS,
+  UsbTimeoutError,
   WebUsbRockUsb,
   isMaskromDevice,
   isRockchip,
   openWebUsbRockUsb,
   rockUsbFilters,
+  runsAndroid,
   type RockUsbTransport,
 } from './transport.ts';
 export {

@@ -3,12 +3,14 @@ import { INSTALLERS } from '@glassworks/frames/catalog';
 import { AdbAuthTimeout, AdbBusy, type PanelShell } from '@glassworks/adb';
 import {
   AssetError,
+  LoaderStopped,
   OwnFrameRefused,
   ProxyError,
   readFirmwareVersion,
   Refused,
   StartupUnconfirmed,
   WrongImage,
+  type LoaderStopWhy,
 } from '@glassworks/kiln-core';
 import {
   abandonReasons,
@@ -29,6 +31,7 @@ import {
   type Milestone,
   type Outcome,
 } from '../../../../../gather/worker/public/install-stats.mjs';
+import { KeyBlocked } from '../device/usbKey';
 import { NoRelease } from '../release/apk';
 import { usbRefusal } from '../wizard/explain';
 import type { WizardState } from '../wizard/state';
@@ -66,10 +69,19 @@ function reason(code: string | undefined) {
   return code && Object.hasOwn(errors, code) ? code : 'other';
 }
 
-export type WizardBootStage = 'boot' | 'reconnect' | 'waitAdb';
+export type WizardBootStage = 'key' | 'boot' | 'reconnect' | 'waitAdb';
 
 /** Thrown when an active USB/ADB connection disappears during a USB install step. */
 export class UsbDisconnectedError extends Error {}
+
+const LOADER_STOPS: Record<LoaderStopWhy, string> = {
+  android: 'stillAndroid',
+  maskrom: 'maskrom',
+  silent: 'usbSilent',
+  garbled: 'usbGarbled',
+  refused: 'loaderRefused',
+  lost: 'usbLost',
+};
 
 function errorMessage(error: unknown, raw?: string): string {
   if (error instanceof Error && error.message) return error.message;
@@ -80,6 +92,8 @@ function errorMessage(error: unknown, raw?: string): string {
 /** Maps a thrown error or plain error message into a closed-set install-stats error code. */
 export function classifyError(error?: unknown, raw?: string): string | undefined {
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
+  if (error instanceof LoaderStopped) return reason(LOADER_STOPS[error.why]);
+  if (error instanceof KeyBlocked) return 'browserKey';
   if (error instanceof UsbDisconnectedError) return 'usbLost';
   if (error instanceof AssetError) return reason(error.check);
   if (error instanceof StartupUnconfirmed) return 'startup';
@@ -90,6 +104,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (error instanceof NoRelease) return 'noRelease';
 
   const msg = errorMessage(error, raw);
+  if (/\bADB key\b/.test(msg)) return 'browserKey';
   const refusal = error !== undefined ? usbRefusal(error) : undefined;
   if (refusal === 'denied' || /access denied/i.test(msg)) return 'usbDenied';
   if (refusal === 'claimed' || /unable to claim interface|adb kill-server|another program holds/i.test(msg)) {
@@ -160,6 +175,9 @@ const DOWNLOAD_CODES = new Set(['assetDownload', 'assetMismatch', 'noRelease', '
 const TRANSPORT_CODES = new Set(['usbDenied', 'usbClaimed', 'usbNotPicked', 'usbLost', 'adbAuth']);
 const APK_ERROR_CODES = new Set(['apkConflict', 'apkRestricted', 'storageFull']);
 
+/** The connect step still reads the panel: it hasn't begun to start a loader (kiln-core's bootFromFel, by its progress). */
+const checkingPanel = (s: WizardState) => s.progress.overall < 0.01;
+
 export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBootStage) {
   const d = s.failure?.diagnosis;
   const raw = s.failure?.raw;
@@ -188,10 +206,12 @@ export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBoot
             ? 'matched'
             : 'connected';
   const fallback =
-    stage === 'reconnect'
+    stage === 'key'
+      ? 'browserKey'
+      : stage === 'reconnect'
       ? 'loaderReconnect'
       : stage === 'boot'
-        ? 'loaderStart'
+        ? checkingPanel(s) ? 'deviceCheck' : 'loaderStart'
         : stage === 'waitAdb'
           ? 'startup'
           : phase === 'boot'
