@@ -120,6 +120,17 @@ class CardShapeTest {
         assertEquals(dark.primaryTextColor, direct.cardBorderColor)
     }
 
+    @Test fun anEmptyDividerTakesTheCurrentTextColorOnEveryAnswer() {
+        val card = show(tile("ha-card { }")).single()
+        val before = card.cardTheme.cardBorderColor
+        card.applyStyleCss("ha-card { --divider-color: ; --primary-text-color: cyan; }")
+        assertEquals(Color.CYAN, card.cardTheme.cardBorderColor)
+        card.applyStyleCss("ha-card { --divider-color: ; --primary-text-color: cyan; color: red; }")
+        assertEquals(Color.RED, card.cardTheme.cardBorderColor)
+        card.applyStyleCss("ha-card { }")
+        assertEquals(before, card.cardTheme.cardBorderColor)
+    }
+
     @Test fun resettingBothFallbacksUsesTheLiteralHaCardDefaults() {
         for (value in listOf("initial", "var(--missing)")) {
             val reset = page.withCardShape(mapOf("card-background-color" to value, "divider-color" to value))

@@ -40,7 +40,13 @@ internal object CardShape {
                 put(key, value)
             }
         }
-        return base.withCardShape(shape)
+        val styled = base.withCardShape(shape)
+        if (!styled.cardBorderUsesInk) return styled
+        // A template's new answer precedes the update of the live layer. Read its own text color first.
+        val primary = "primary-text-color"
+        val local = own[primary] ?: if (live != null) live.local(primary) else scope.cardVars[primary]
+        val ink = scope.surfaceColor ?: local?.let(CssColors::parse) ?: styled.primaryTextColor
+        return if (ink == styled.cardBorderColor) styled else styled.copy(cardBorderColor = ink)
     }
 
     /** What a stack that is a panel view's one card gives its cards back from the view (hui-stack-card.ts `:host([ispanel]) #root`). */
@@ -76,14 +82,14 @@ internal object CardShape {
             }
             if (name !in out.cardShape && name in theme.themeDeclared && name in theme.vars) return
             val v = specified(name) ?: when {
-                fallback == null || fallback !in out.cardShape -> null
+                fallback == null || fallback !in out.cardShape -> return use("")
                 // Both variables are missing. ha-card.ts supplies literal defaults here.
                 fallback == FILL -> specified(fallback) ?: "white"
                 else -> specified(fallback) ?: "#e0e0e0"
             }
             // Empty is a valid substitution, unlike a missing variable. The property then takes its initial color.
-            if (v != null && v.isEmpty() && fallback != null) use(if (name == BACKGROUND) "transparent" else "currentcolor")
-            else if (v.orEmpty().lowercase(Locale.ROOT) !in KEPT_WORDS) use(v.orEmpty())
+            if (v.isEmpty() && fallback != null) use(if (name == BACKGROUND) "transparent" else "currentcolor")
+            else if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(v)
         }
         value(BACKGROUND, FILL) { v ->
             if (mod.backgroundColor != null || mod.backgroundGradient != null || mod.backgroundLayers != null) return@value
@@ -105,7 +111,9 @@ internal object CardShape {
             else out.copy(cardBorderWidthDp = 0f, cardBorderDrawnDp = word ?: MEDIUM, cardBorderInitial = word == null)
         }
         value(COLOR, DIVIDER) { v ->
-            if (mod.borderColor == null) (if (v.isEmpty()) theme.dividerColor else color(v, theme.primaryTextColor, theme))?.let { out = out.copy(cardBorderColor = it) }
+            if (mod.borderColor != null) return@value
+            val border = if (v.isEmpty()) theme.dividerColor else color(v, theme.primaryTextColor, theme) ?: return@value
+            out = out.copy(cardBorderColor = border, cardBorderUsesInk = v.equals("currentcolor", true))
         }
         value(SHADOW) { v ->
             val css = if (v.isEmpty() || !shadow(v)) "none" else v
