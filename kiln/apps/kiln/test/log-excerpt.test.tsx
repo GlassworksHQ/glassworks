@@ -125,4 +125,14 @@ it('accepts ordinary writing characters and names the offending field when a cha
   fireEvent.change(contact, { target: { value: 'owner-fixed@example.invalid' } });
   expect(screen.queryByText(/Type your contact info again instead of pasting it/)).toBeNull();
   expect(screen.queryByText(/Check your connection/)).toBeNull();
+
+  // An older Gather worker returning a bare 400 without { field } still points at the field holding newly allowed marks or a tab.
+  send.mockResolvedValueOnce(new Response('', { status: 400 }));
+  fireEvent.change(note, { target: { value: 'Step 1\t🤷‍♂️' } });
+  fireEvent.click(sendBtn());
+  await vi.waitFor(() => expect(screen.getByText(/Type your note again instead of pasting it/)).toBeTruthy());
+  expect(screen.queryByText(/Check your connection/)).toBeNull();
+  fireEvent.change(note, { target: { value: 'Step 1' } });
+  expect(screen.queryByText(/Type your note again instead of pasting it/)).toBeNull();
+  expect(screen.queryByText(/Check your connection/)).toBeNull();
 });

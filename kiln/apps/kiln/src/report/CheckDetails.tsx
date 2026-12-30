@@ -49,7 +49,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   const [contact, setContact] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
-  const [badField, setBadField] = useState<string>();
+  const [badFields, setBadFields] = useState<{ note?: boolean; contact?: boolean }>({});
   const op = useRef<AbortController | null>(null);
   const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
@@ -66,8 +66,8 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
         excerpt,
       )
     : undefined;
-  const contactError = fieldProblems.contact || (status === 400 && badField === 'contact') ? t('handoff.badContact') : undefined;
-  const noteError = fieldProblems.note || (status === 400 && badField === 'note') ? t('handoff.badNote') : undefined;
+  const contactError = fieldProblems.contact || (status === 400 && badFields.contact) ? t('handoff.badContact') : undefined;
+  const noteError = fieldProblems.note || (status === 400 && badFields.note) ? t('handoff.badNote') : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);
   useEffect(
     () => () => {
@@ -82,7 +82,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
     op.current = controller;
     setBusy(true);
     setStatus(undefined);
-    setBadField(undefined);
+    setBadFields({});
     try {
       const ticket = delivery?.ticket ?? (await newTicket(preview.facts, source));
       if (controller.signal.aborted) return;
@@ -95,8 +95,20 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
       setDelivery({ ...saved, receipt });
     } catch (e) {
       if (!controller.signal.aborted) {
-        setStatus(e instanceof HandoffError ? e.status : 0);
-        setBadField(e instanceof HandoffError ? e.field : undefined);
+        const code = e instanceof HandoffError ? e.status : 0;
+        setStatus(code);
+        if (e instanceof HandoffError && e.status === 400) {
+          if (e.field === 'contact') setBadFields({ contact: true });
+          else if (e.field === 'note') setBadFields({ note: true });
+          else if (!e.field) {
+            // An older Gather worker returns a bare 400 for tabs or joiner/direction marks: point at the field that has them.
+            const newlyAllowed = /[\t\u061c\u200c\u200d\u200e\u200f]/;
+            setBadFields({
+              ...(newlyAllowed.test(preview.facts.note ?? '') ? { note: true } : {}),
+              ...(newlyAllowed.test(preview.facts.contact ?? '') ? { contact: true } : {}),
+            });
+          }
+        }
       }
     } finally {
       op.current = null;
@@ -124,9 +136,10 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                 disabled={busy}
                 onChange={(event) => {
                   setContact(event.target.value);
-                  if (badField === 'contact') {
-                    setBadField(undefined);
-                    setStatus(undefined);
+                  if (badFields.contact) {
+                    const next = { ...badFields, contact: undefined };
+                    setBadFields(next);
+                    if (!next.note) setStatus(undefined);
                   }
                 }}
               />
@@ -146,9 +159,10 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                     value={note}
                     onChange={(e) => {
                       setNote(e.target.value);
-                      if (badField === 'note') {
-                        setBadField(undefined);
-                        setStatus(undefined);
+                      if (badFields.note) {
+                        const next = { ...badFields, note: undefined };
+                        setBadFields(next);
+                        if (!next.contact) setStatus(undefined);
                       }
                     }}
                   />
