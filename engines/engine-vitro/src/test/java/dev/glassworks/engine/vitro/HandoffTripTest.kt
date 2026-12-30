@@ -609,7 +609,7 @@ class HandoffTripTest {
         server.haConfig.put("state", "NOT_RUNNING").put("version", "2026.12.2").put("components", JSONArray().put("energy"))
         server.otherPanels = emptyMap()
         notifyConfig()
-        repeat(10) { Thread.sleep(20); after(50) }
+        awaitCondition("Vitro knows that Home Assistant is starting", tick = { after(50) }) { native.session!!.haConfig().optString("state") == "NOT_RUNNING" }
         open(url)
         awaitCondition("HA's page while starting", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == url }
         val doc = document(url).also { it.says("ready") }
@@ -625,6 +625,8 @@ class HandoffTripTest {
         val before = server.commands(slow).size
         if (reconnect) {
             val connections = server.connectUrls.size
+            // Home Assistant's config comes after Vitro has decided to read the panel again: it goes by the sign-in's release (#5468).
+            server.answerDelayMs = { if (it == "get_config") 500L else 0L }
             server.dropConnection()
             server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > connections }
         } else notifyConfig()
