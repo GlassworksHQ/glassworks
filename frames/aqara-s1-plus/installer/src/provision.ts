@@ -203,7 +203,7 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
   if (opts.keyboardApk) {
     r.step('Keyboard');
     phase({ step: 'apk', apk: 'keyboard', stage: 'copy' });
-    const out = await r.tryInstall('keyboard', opts.keyboardApk, false, () => phase({ step: 'apk', apk: 'keyboard', stage: 'install' }));
+    const out = await r.tryInstall('keyboard', opts.keyboardApk, false, () => { phase({ step: 'apk', apk: 'keyboard', stage: 'install' }); });
     if (isDowngrade(out)) r.detail('a newer keyboard is already there: kept');
     else if (!/Success/.test(out)) throw new Error(`installing keyboard failed: ${out.trim()}`);
     const ime = (await r.try('ime list -a -s')).split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.includes('baidu'));
