@@ -448,7 +448,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         }
 
     /** Cached GPU compositing layer of the static base scene while [over] is active (API 29+). */
-    private var baseCache: Any? = null
+    internal var baseCache: Any? = null
+        private set
 
     private fun clearBaseCache() {
         val c = baseCache ?: return

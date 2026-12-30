@@ -107,19 +107,20 @@ private class TapCache {
     private var lastLocale: FrontendLocale? = null
     private var lastTzId: String? = null
     private var lastLabelRev = -1L
+    private var lastInfo = 0
     private var lastStates: Array<EntityState?>? = null
     private var lastTapped: ChartTapWords.Tapped? = null
 
     fun hit(
         scene: ChartScene, time: Double, x: Float, y: Float, colors: List<Int>,
-        locale: FrontendLocale, tzId: String, labelRev: Long, skipHover: Boolean,
+        info: Int, locale: FrontendLocale, tzId: String, labelRev: Long, skipHover: Boolean,
         stateCount: Int, stateAt: (Int) -> EntityState?,
     ): ChartTapWords.Tapped? {
         val cached = lastTapped ?: return null
         val plot = scene.plot ?: return null
         val own = scene.xOf(time)
         if (own < plot.left - 0.5f || own > plot.right + 0.5f) return null
-        if (scene !== lastScene || time != lastTime || locale != lastLocale || tzId != lastTzId || labelRev != lastLabelRev) return null
+        if (info != lastInfo || scene !== lastScene || time != lastTime || locale != lastLocale || tzId != lastTzId || labelRev != lastLabelRev) return null
         val prev = lastStates ?: return null
         if (prev.size != stateCount) return null
         for (i in 0 until stateCount) if (stateAt(i) !== prev[i]) return null
@@ -129,11 +130,11 @@ private class TapCache {
 
     fun store(
         scene: ChartScene, time: Double, allLit: Boolean, under: Int?,
-        locale: FrontendLocale, tzId: String, labelRev: Long,
+        info: Int, locale: FrontendLocale, tzId: String, labelRev: Long,
         stateCount: Int, stateAt: (Int) -> EntityState?, tapped: ChartTapWords.Tapped,
     ) {
         lastScene = scene; lastTime = time; lastAllLit = allLit; lastUnder = under
-        lastLocale = locale; lastTzId = tzId; lastLabelRev = labelRev
+        lastInfo = info; lastLocale = locale; lastTzId = tzId; lastLabelRev = labelRev
         val states = lastStates?.takeIf { it.size == stateCount } ?: arrayOfNulls<EntityState?>(stateCount).also { lastStates = it }
         for (i in 0 until stateCount) states[i] = stateAt(i)
         lastTapped = tapped
@@ -212,7 +213,7 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val locale = HaLocale.current
         val tzId = HaLocale.timeZone(locale).id
         val labelRev = HaDisplay.labelRevision
-        cache.hit(scene, time, x, y, p.colors, locale, tzId, labelRev, skipHover = false, p.said.size) {
+        cache.hit(scene, time, x, y, p.colors, ctx.liveColor("info-color"), locale, tzId, labelRev, skipHover = false, p.said.size) {
             ctx.store[p.said[it].history!!.entity.entityId]
         }?.let { return it }
         val rows = ArrayList<ChartTip.Row>(p.said.size * 2)
@@ -228,7 +229,7 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val under = if (allLit) null else scene.under(x, y, p.colors)
         val marks = line(scene, time, x, ctx, points, dots = true, under = under)
         val out = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, listOf(plain(time(time))) + rows))), marks, level = false)
-        cache.store(scene, time, allLit, under, locale, tzId, labelRev, p.said.size, { ctx.store[p.said[it].history!!.entity.entityId] }, out)
+        cache.store(scene, time, allLit, under, ctx.liveColor("info-color"), locale, tzId, labelRev, p.said.size, { ctx.store[p.said[it].history!!.entity.entityId] }, out)
         return out
     }
 
@@ -351,7 +352,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
         val locale = HaLocale.current
         val tzId = HaLocale.timeZone(locale).id
         val labelRev = HaDisplay.labelRevision
-        cache.hit(scene, time, x, y, p.colors, locale, tzId, labelRev, skipHover = out.bars != null, p.count) {
+        cache.hit(scene, time, x, y, p.colors, ctx.liveColor("info-color"), locale, tzId, labelRev, skipHover = out.bars != null, p.count) {
             ctx.store[out.made[it].first]
         }?.let { return it }
         val u = input.unit
@@ -372,7 +373,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
         val allLit = out.bars != null || allColorsPresent(p.colors, points)
         val under = if (allLit) null else scene.under(x, y, p.colors)
         val tapped = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, x, ctx, points, under = under), level = false)
-        cache.store(scene, time, allLit, under, locale, tzId, labelRev, p.count, { ctx.store[out.made[it].first] }, tapped)
+        cache.store(scene, time, allLit, under, ctx.liveColor("info-color"), locale, tzId, labelRev, p.count, { ctx.store[out.made[it].first] }, tapped)
         return tapped
     }
 
