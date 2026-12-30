@@ -30,14 +30,14 @@ object PageShell {
 
     /**
      * Headers every page carries. No scripts at all and nothing loaded from outside: only the page's own
-     * inline style, and the panel's font. [formAction]: where its forms may post (`'none'` on the QR pages, which have no forms;
+     * inline style, and the panel's font and icon ([PageIcon]). [formAction]: where its forms may post (`'none'` on the QR pages, which have no forms;
      * `'self'` on the Manage page, plus HA's origin on the sign-in page, whose form redirects there). No
      * framing, no sniffing, no caching. No referrer to other sites (the OAuth callback's URL holds a code);
      * `same-origin`, not `no-referrer`, because with `no-referrer` Chromium sends `Origin: null` on the
      * page's own forms and the Manage page's origin check refuses them (seen 2026-11-12).
      */
     fun securityHeaders(formAction: String = "'self'"): Map<String, String> = mapOf(
-        "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; " +
+        "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; " +
             "frame-ancestors 'none'; form-action $formAction",
         "X-Content-Type-Options" to "nosniff",
         "X-Frame-Options" to "DENY",
@@ -108,7 +108,7 @@ svg.mk rect{stroke:var(--pl);stroke-width:2.4}.p0{stroke-opacity:.7}.p1{stroke-o
     /** A whole page: [css] after the tokens, [body] as given. */
     fun document(title: String, css: String, body: String, bodyClass: String = "", head: String = ""): String =
         """<!doctype html><html lang="${Language.current}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">$head
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">${PageIcon.HEAD}$head
 <title>${esc(title)}</title><style>$TOKENS
 $css</style></head><body${if (bodyClass.isNotEmpty()) " class=\"$bodyClass\"" else ""}>$body</body></html>"""
 

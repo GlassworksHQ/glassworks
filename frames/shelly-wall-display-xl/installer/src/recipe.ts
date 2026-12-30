@@ -9,7 +9,7 @@
 //    whole and read back whole, then Copy A put back to stock and read back with Copy B, and a reset into Android.
 //    vbmeta is never written: the stock vbmeta already doesn't enforce verification (research/hardware.md).
 // 4. Provisioning over adb (provision.ts).
-import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import { compareBootImages, isMagiskPatched, isWholeBootImage, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import {
   BackupRefused, RockUsbLoader, copyAName,
   type AppResult, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe, type RockUsbLayout,
@@ -67,6 +67,10 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       installAssets: ['magisk', 'xl-rc', 'xl-frame-sh', 'loader-sh', 'agent-lib-sh', 'xl-agent-sh', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys'],
       optionalInstallAssets: XL_RROS.map((n) => `xl-rro-${n}` as const),
       brandingAssets: ['xl-bootanimation', 'xl-splash'],
+      async checkpoint(dev) {
+        const f = dev.found ?? await dev.read(layout, temporaryLoader);
+        return { part: copyA, data: f.stock };
+      },
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
       // Copy A restarts back into the same RockUSB Loader VID:PID (2207:350a) in ~5–6 s; give WebUSB auto-reconnect
@@ -89,6 +93,8 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       idPrefix: 'shelly-xl-backup',
       db: 'shelly-xl-backups',
       isPatched,
+      compareBoot: compareBootImages,
+      isWholeBoot: isWholeBootImage,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
       async checkUndo(fb, files) {
         const want = files.get(copyA);

@@ -1,10 +1,12 @@
 import { part } from './uplight.mjs';
-import { times, phases, lastSteps, errors, versionLabel } from './install-stats.mjs';
+import { times, phases, lastSteps, errors, abandonReasons, apkLines, apkAbis, versionLabel } from './install-stats.mjs';
 
 const week = 7 * 86400_000;
 const step = new Map(Object.entries(phases));
-const reasons = new Map(Object.entries(errors));
+const reasons = new Map([...Object.entries(errors), ...Object.entries(abandonReasons)]);
 const milestones = new Map(Object.entries(lastSteps));
+const lineNames = new Map(Object.entries(apkLines));
+const abiNames = new Map(Object.entries(apkAbis));
 const number = (n) => n.toLocaleString();
 // Five digits don't fit over a column on a phone. The exact count is in the week's label.
 const short = (n) => (n < 10_000 ? number(n) : n.toLocaleString(undefined, { notation: 'compact' }));
@@ -32,6 +34,7 @@ function groups(rows, keyOf) {
 
 // One stop in 500 is not 100%, and one success in 500 is not 0%.
 function rate(done, all) {
+  if (!all) return '—';
   const percent = Math.round((100 * done) / all);
   if (done < all) return Math.min(99, done ? Math.max(1, percent) : 0) + '%';
   return percent + '%';
@@ -69,39 +72,91 @@ function summary(rows, frame, nameOf) {
   const done = total(only(rows, 'success'));
   const stops = only(rows, 'failure');
   const stopped = total(stops);
+  const abandoned = only(rows, 'abandoned');
+  const abandonedCount = total(abandoned);
+  const downloads = only(rows, 'download');
+  const downloadCount = total(downloads);
   const all = done + stopped;
-  const completion = stat('Completion rate', rate(done, all), number(done) + ' of ' + number(all) + ' completed');
-  completion.append(share(done, stopped));
+  const completionDetail = all
+    ? number(done) +
+      ' of ' +
+      number(all) +
+      ' completed' +
+      (abandonedCount ? ' (excl. ' + number(abandonedCount) + ' abandoned)' : '')
+    : 'No completed or failed installs yet';
+  const completion = stat('Completion rate', rate(done, all), completionDetail);
+  if (all) completion.append(share(done, stopped));
   const [cause] = groups(stops, (row) => row.reason);
-  const [largest] = groups(rows, frame ? versionLabel : (row) => nameOf(row.frame));
+  const installRows = rows.filter((row) => row.result !== 'download');
+  const [largest] = groups(installRows.length ? installRows : rows, frame ? versionLabel : (row) => nameOf(row.frame));
   const kinds = groups(rows, frame ? versionLabel : (row) => row.frame).length;
-  return box(
-    'stats',
-    stat('Results', number(all), number(done) + '\u00a0completed, ' + number(stopped) + '\u00a0stopped'),
+  const resultDetail =
+    number(done) +
+    '\u00a0completed, ' +
+    number(stopped) +
+    '\u00a0stopped' +
+    (abandonedCount ? ', ' + number(abandonedCount) + '\u00a0abandoned' : '');
+  const cards = [
+    stat('Results', number(all + abandonedCount), resultDetail),
     completion,
     cause
       ? stat('Most common stop', reasons.get(cause[0]), number(total(cause[1])) + ' of ' + number(stopped) + ' stopped installs', 'words')
       : stat('Most common stop', 'None', 'Nothing stopped in this period', 'words'),
-    stat(frame ? 'Versions' : 'Frames', number(kinds), (kinds > 1 ? 'Most results: ' : '') + largest[0]),
-  );
+  ];
+  if (abandonedCount) {
+    const byReason = groups(abandoned, (row) => reasons.get(row.reason) ?? row.reason)
+      .map(([label, some]) => label + ' (' + number(total(some)) + ')')
+      .join(' · ');
+    cards.push(stat('Abandoned', number(abandonedCount), byReason));
+  }
+  if (downloadCount) {
+    const byLine = groups(downloads, (row) => lineNames.get(row.apkLine) ?? row.apkLine)
+      .map(([label, some]) => label + ' (' + number(total(some)) + ')')
+      .join(' · ');
+    cards.push(stat('APK downloads', number(downloadCount), byLine));
+  }
+  cards.push(stat(frame ? 'Versions' : 'Frames', number(kinds), (kinds > 1 ? 'Most results: ' : '') + largest[0]));
+  const cls = cards.length === 4 ? 'stats' : 'stats cols-' + cards.length;
+  return box(cls, ...cards);
 }
 
 function trend(weeks, from) {
   const slots = [0, 1, 2, 3].map((i) => {
     const start = from + i * week;
     const rows = weeks.filter((row) => row.week === start);
-    return { start, current: i === 3, done: total(only(rows, 'success')), stopped: total(only(rows, 'failure')) };
+    return {
+      start,
+      current: i === 3,
+      done: total(only(rows, 'success')),
+      stopped: total(only(rows, 'failure')),
+      abandoned: total(only(rows, 'abandoned')),
+      downloaded: total(only(rows, 'download')),
+    };
   });
+  const hasAbandoned = slots.some((slot) => slot.abandoned > 0);
+  const hasDownloads = slots.some((slot) => slot.downloaded > 0);
   // A floor on the scale keeps one or two results from filling the chart.
-  const ceiling = Math.max(5, ...slots.flatMap((slot) => [slot.done, slot.stopped]));
+  const ceiling = Math.max(
+    5,
+    ...slots.flatMap((slot) => [
+      slot.done,
+      slot.stopped,
+      ...(hasAbandoned ? [slot.abandoned] : []),
+      ...(hasDownloads ? [slot.downloaded] : []),
+    ]),
+  );
   const chart = box('chart');
-  for (const { start, current, done, stopped } of slots) {
+  for (const { start, current, done, stopped, abandoned, downloaded } of slots) {
     const plot = box('plot');
-    for (const [cls, count] of [
+    const empty = !done && !stopped && !abandoned && !downloaded;
+    const series = [
       ['success', done],
       ['failure', stopped],
-    ]) {
-      if (!done && !stopped) continue;
+      ...(hasAbandoned ? [['abandoned', abandoned]] : []),
+      ...(hasDownloads ? [['download', downloaded]] : []),
+    ];
+    for (const [cls, count] of series) {
+      if (empty) continue;
       const column = box('column', part('span', short(count), count ? '' : 'zero'));
       if (count) {
         const bar = part('i', '', cls);
@@ -110,7 +165,7 @@ function trend(weeks, from) {
       }
       plot.append(column);
     }
-    if (!done && !stopped) plot.append(part('span', 'No results', 'zero'));
+    if (empty) plot.append(part('span', 'No results', 'zero'));
     const slot = box('week', plot, part('b', day(start)), part('small', current ? 'So far' : ''));
     slot.role = 'img';
     slot.title =
@@ -121,11 +176,19 @@ function trend(weeks, from) {
       number(done) +
       ' completed, ' +
       number(stopped) +
-      ' stopped';
+      ' stopped' +
+      (hasAbandoned ? ', ' + number(abandoned) + ' abandoned' : '') +
+      (hasDownloads ? ', ' + number(downloaded) + ' APK downloads' : '');
     slot.setAttribute('aria-label', slot.title);
     chart.append(slot);
   }
-  const key = box('key', part('span', 'Completed', 'success'), part('span', 'Stopped', 'failure'));
+  const key = box(
+    'key',
+    part('span', 'Completed', 'success'),
+    part('span', 'Stopped', 'failure'),
+    ...(hasAbandoned ? [part('span', 'Abandoned', 'abandoned')] : []),
+    ...(hasDownloads ? [part('span', 'APK downloads', 'download')] : []),
+  );
   return box('panel', box('head', part('h2', 'By week'), key), chart);
 }
 
@@ -206,6 +269,28 @@ function completions(rows) {
   return list;
 }
 
+function apkDownloads(rows) {
+  const list = part('ul', '', 'outcomes');
+  for (const [, same] of groups(rows, (row) => [row.apkLine, row.abi].join())) {
+    const { apkLine, abi } = same[0];
+    const versions = groups(same, versionLabel);
+    const label = (lineNames.get(apkLine) ?? apkLine) + ' · ' + (abiNames.get(abi) ?? abi);
+    const item = part('li');
+    item.append(
+      part('strong', number(total(same))),
+      part('b', label),
+      part(
+        'small',
+        versions
+          .map(([v, some]) => v + (versions.length > 1 ? ' (' + number(total(some)) + ')' : ''))
+          .join(' · '),
+      ),
+    );
+    list.append(item);
+  }
+  return list;
+}
+
 function outcome(label, cls, rows, render, empty) {
   const title = part('h4', label, cls);
   title.append(part('span', number(total(rows))));
@@ -214,7 +299,9 @@ function outcome(label, cls, rows, render, empty) {
 
 function breakdown(rows, nameOf) {
   const list = groups(rows, (row) => row.frame).sort(
-    (a, b) => total(only(b[1], 'failure')) - total(only(a[1], 'failure')),
+    (a, b) =>
+      total(only(b[1], 'failure')) - total(only(a[1], 'failure')) ||
+      total(only(b[1], 'abandoned')) - total(only(a[1], 'abandoned')),
   );
   const section = part('section', '', 'breakdown');
   const head = box('head', part('h2', 'By frame'));
@@ -223,17 +310,34 @@ function breakdown(rows, nameOf) {
   for (const [frame, own] of list) {
     const done = only(own, 'success');
     const stopped = only(own, 'failure');
-    const card = part('article', '', 'device');
-    const count = total(own);
+    const abandoned = only(own, 'abandoned');
+    const downloaded = only(own, 'download');
+    const installCount = total(done) + total(stopped);
+    const abandonedCount = total(abandoned);
+    const downloadCount = total(downloaded);
+    const extraOutcomes = (abandonedCount ? 1 : 0) + (downloadCount ? 1 : 0);
+    const card = part('article', '', extraOutcomes ? 'device extra-' + extraOutcomes : 'device');
+    const parts = [];
+    if (installCount > 0) {
+      parts.push(
+        number(installCount) +
+          (installCount === 1 ? ' result · ' : ' results · ') +
+          rate(total(done), installCount) +
+          ' completed',
+      );
+    }
+    if (abandonedCount > 0) parts.push(number(abandonedCount) + ' abandoned');
+    if (downloadCount > 0) {
+      parts.push(number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads'));
+    }
+    const about = box('about', part('h3', nameOf(frame)), part('small', parts.join(' · ')));
+    if (installCount > 0) about.append(share(total(done), total(stopped)));
     card.append(
-      box(
-        'about',
-        part('h3', nameOf(frame)),
-        part('small', number(count) + (count === 1 ? ' result · ' : ' results · ') + rate(total(done), count) + ' completed'),
-        share(total(done), total(stopped)),
-      ),
+      about,
       outcome('Stopped', 'failure', stopped, stops, 'No stopped installs.'),
       outcome('Completed', 'success', done, completions, 'No completed installs yet.'),
+      ...(abandonedCount ? [outcome('Abandoned', 'abandoned', abandoned, stops, '')] : []),
+      ...(downloadCount ? [outcome('APK downloads', 'download', downloaded, apkDownloads, '')] : []),
     );
     section.append(card);
   }
@@ -288,9 +392,16 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
     const matches = (row) =>
       (!chosen.frame || row.frame === chosen.frame) && (!chosen.version || versionLabel(row) === chosen.version);
     const shown = rows.filter(matches);
-    const count = total(shown);
+    const installCount = total(shown.filter((row) => row.result !== 'download'));
+    const downloadCount = total(only(shown, 'download'));
     clear.hidden = !chosen.frame;
-    status.textContent = number(count) + (count === 1 ? ' result' : ' results') + ' since ' + day(from) + ', UTC';
+    const summaryText =
+      installCount > 0
+        ? number(installCount) +
+          (installCount === 1 ? ' result' : ' results') +
+          (downloadCount ? ' · ' + number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads') : '')
+        : number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads');
+    status.textContent = summaryText + ' since ' + day(from) + ', UTC';
     results.replaceChildren(
       summary(shown, chosen.frame, nameOf),
       box('panels', trend(weeks.filter(matches), from), durations(only(shown, 'success'))),
