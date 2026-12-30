@@ -561,7 +561,7 @@ internal class GeneratedDashboards(
                 val more = commands(config) - all.keys
                 if (more.isNotEmpty()) return@settle ask(more)
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
-                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, done)
+                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, loadEnergyWords, done)
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 // An older Home Assistant without floors answers `unknown_command`: no floors, as `hass.floors` is then.

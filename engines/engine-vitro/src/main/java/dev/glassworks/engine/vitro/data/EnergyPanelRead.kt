@@ -23,16 +23,24 @@ internal object EnergyPanelRead {
     fun available(config: JSONObject?) =
         config != null && StrategyPanels.energySupported(config) && HomeOverviewRead.loaded(config, EnergyPanel.PANEL)
 
-    /** A dropped connection is retried by the next generation. A refused or incomplete setup belongs to HA. */
+    /**
+     * A dropped connection is retried by the next generation. A refused or incomplete setup belongs to HA. After an update of
+     * Home Assistant the words can still be the last frontend's, without a new tab's: [loadWords] waits for the new ones, once.
+     */
     fun finish(
         config: JSONObject,
         answers: Map<String, JSONObject?>,
         registries: JSONObject,
         onPrefs: (EnergyPrefs) -> Unit = {},
+        loadWords: ((() -> Unit) -> Unit)? = null,
         done: (JSONObject?, String?) -> Unit,
     ) {
         if (answers.values.any { it == null || HaDashboardClient.isTransportError(it) }) return done(null, null)
-        val built = if (available(config)) build(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries, config) else null
+        var wordless = false
+        val built = if (!available(config)) null else build(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries, config) { key ->
+            HaText.ui(key).also { if (it.isEmpty()) wordless = true }
+        }
+        if (built == null && wordless && loadWords != null) return loadWords { finish(config, answers, registries, onPrefs, null, done) }
         if (built != null) onPrefs(built.second)
         done(built?.first, if (built == null) HaDashboardClient.CONFIG_NOT_FOUND else null)
     }
@@ -57,7 +65,7 @@ internal object EnergyPanelRead {
     fun generate(preferences: JSONObject, settings: JSONObject, registries: JSONObject = JSONObject()): JSONObject? =
         build(preferences, settings, registries)?.first
 
-    private fun build(preferences: JSONObject, settings: JSONObject, registries: JSONObject, config: JSONObject? = null): Pair<JSONObject, EnergyPrefs>? {
+    private fun build(preferences: JSONObject, settings: JSONObject, registries: JSONObject, config: JSONObject? = null, text: (String) -> String = { HaText.ui(it) }): Pair<JSONObject, EnergyPrefs>? {
         val prefs = preferences.takeIf { it.optBoolean("success") }?.optJSONObject("result") ?: return null
         // A malformed answer mustn't become a smaller home when EnergyPrefs skips a bad entry.
         val parsed = EnergyPrefs.parse(prefs, config)
@@ -71,7 +79,7 @@ internal object EnergyPanelRead {
         val value = settings.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONObject("value")
         val hidden = value?.optJSONArray("hidden_cards")
         val keys = if (hidden == null) emptySet() else (0 until hidden.length()).mapNotNull { hidden.opt(it) as? String }.toSet()
-        val dashboard = EnergyPanel.dashboard(parsed, keys, { areaOf(registries, it) }, co2Entities(registries)) { HaText.ui(it) } ?: return null
+        val dashboard = EnergyPanel.dashboard(parsed, keys, { areaOf(registries, it) }, co2Entities(registries), text) ?: return null
         return dashboard to parsed
     }
 }
