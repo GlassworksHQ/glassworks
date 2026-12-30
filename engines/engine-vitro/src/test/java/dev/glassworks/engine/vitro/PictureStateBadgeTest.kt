@@ -92,7 +92,7 @@ class PictureStateBadgeTest {
     @Test
     fun theWholeBadgeFollowsThePagesTextSize() {
         store.putLocal(EntityState("sensor.t", "21.5", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C")))
-        store.putLocal(EntityState("sensor.long", "1234.5", mapOf("friendly_name" to "Hall north", "unit_of_measurement" to "kilowatt")))
+        store.putLocal(EntityState("sensor.long", "1234.5", mapOf("friendly_name" to "Hall north wall", "unit_of_measurement" to "kilowatt")))
         val settings = listOf(
             Triple(emptyMap(), 1f, 10f), Triple(mapOf("ha-font-size-scale" to "1.25"), 1.25f, 12.5f),
             Triple(mapOf("ha-font-size-m" to "20px"), 20f / 14f, 10f), Triple(mapOf("ha-font-size-xs" to "14px"), 1f, 14f),
