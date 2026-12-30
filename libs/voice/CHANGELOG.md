@@ -25,6 +25,8 @@ publish the matching section below as the release notes.
 - **Another client that takes over the voice subscription ends the run of the one before it.** The run used to go on, with
   its audio going to the new client. A client that unsubscribes and subscribes again on the same connection within a second,
   as Home Assistant does to change its flags, keeps its run.
+- **`setMuted(true)` throws away the sound that wasn't sent yet.** A run that sent none ends with `Idle`, also one Home
+  Assistant hasn't answered yet. One that did goes on with what Home Assistant has.
 
 ## [0.3.0] - 2026-12-27
 

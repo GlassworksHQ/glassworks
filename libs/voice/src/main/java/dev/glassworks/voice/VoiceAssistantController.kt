@@ -129,8 +129,6 @@ public class VoiceAssistantController(
     private var microphoneLent = false
     /** Home Assistant's subscription, when the server tells which one ([VoiceSubscriptionHandler]). */
     @Volatile private var subscription: VoiceSubscription? = null
-    /** The run that began with the wake word's audio: only this subscription may hear the rest. */
-    private var runOwner: VoiceSubscription? = null
     /**
      * The subscription that ended in the middle of a run while its connection stayed open, and when: Home Assistant is
      * changing its flags and subscribes again at once ([RESUBSCRIBE_MS]). ESPHome's loop bridges the same gap.
@@ -138,42 +136,65 @@ public class VoiceAssistantController(
     private var leaving: Pair<VoiceSubscription, Long>? = null
     /** Since when Home Assistant checks the wake word of the current run, or null. The run is [State.STREAMING]. */
     private var checkSince: Long? = null
-    /** Home Assistant answered the current run's request. */
-    private var answered = false
-    /** The current run's RUN_START came. */
-    private var started = false
-
-    /** A check that is over here, [since] when, and not yet at [owner]'s end. [answered] and [started]: as the current run's. */
-    private class Ending(val since: Long, val owner: VoiceSubscription?, var answered: Boolean, var started: Boolean)
 
     /**
-     * The checks whose RUN_END is still to come from Home Assistant, oldest first. Nothing it sends says which run it is
-     * about, but the order does (aioesphomeapi's client.py, esphome/assist_satellite.py; 2026.12.4 and dev):
+     * One request for a run, and what is known of that run. Nothing Home Assistant sends says which one it is about, but the
+     * order does (aioesphomeapi's client.py, esphome/assist_satellite.py; 2026.12.4 and dev):
      * - Every request gets one response, in the order of the requests ([startResponse]).
      * - Runs follow each other. A stopped one closes with one RUN_END, an error or a verdict only before it, and the next
      *   run says RUN_START after that. So everything until one of the two is the oldest one's ([ofEndingRun]).
+     */
+    private class Request(
+        val message: ProtoWriter,
+        /** Whose run it is, or null when the server doesn't say. */
+        var client: VoiceSubscription?,
+        /** It began with the wake word's audio: only [client] may hear the rest. */
+        val bound: Boolean,
+    ) {
+        /** It went out. */
+        var sent = false
+        var answered = false
+        /** Its RUN_START came. */
+        var started = false
+        /** Some of its sound went out. */
+        var heard = false
+        /** Its client subscribed anew since it was sent. What came in between was lost, maybe this one's answer. */
+        var gap = false
+        /** Refused, or ended by Home Assistant: nothing more comes of it. */
+        var over = false
+        /** When it was stopped here, or last had a [gap] that may have swallowed its answer. */
+        var stoppedAt = 0L
+
+        /** The next response is this one's, unless an older one still waits for its own. */
+        val awaitsAnswer get() = sent && !answered && !gap
+    }
+
+    /** The current run's request, or the last one's. */
+    private var request: Request? = null
+
+    /**
+     * The stopped runs whose RUN_END is still to come from Home Assistant, oldest first: checks, and what mute ended.
      *
      * Not every RUN_END comes: dev keeps it to itself once the next request is there. And of two checks stopped in a row, the
      * second waits for the first to close: on dev it is then never heard of, on 2026.12.4 it still starts, and ends.
      */
-    private val ending = ArrayDeque<Ending>()
+    private val ending = ArrayDeque<Request>()
 
     /**
-     * This Home Assistant starts a run before it answers the request, unless another run still closes. dev does, 2026.12.4
-     * never. So with dev, a check that was answered and hadn't started when it was stopped never starts.
+     * The client that was seen to start a run before it answered the request. dev does unless another run still closes,
+     * 2026.12.4 never. So with dev, a check that was answered and hadn't started when it was stopped never starts.
      */
-    private var startsFirst = false
+    private var startsFirst: VoiceSubscription? = null
 
-    /** A check's stop that found Home Assistant between two subscriptions. It goes to the next one of the same client. */
+    /** The client of a run whose stop found it between two subscriptions. It goes to its next one. */
     private var stopOwed: VoiceSubscription? = null
-
-    /**
-     * The request of the run that began while [ending]: it goes out with the old run's end, or after [END_WAIT_MS]. 2026.12.4
-     * has one audio queue and one task for both. Its sound waits in [preroll], and [state] is [State.STARTING].
-     */
-    private var waiting: ProtoWriter? = null
     private var state = State.IDLE
     private var stateSince = clock()
+    /**
+     * The run began while [ending]: its request goes out with the old run's end, or after [END_WAIT_MS]. 2026.12.4 has one
+     * audio queue and one task for both. Its sound waits in [preroll].
+     */
+    private val waiting: Boolean get() = state == State.STARTING && request?.sent == false
     private val preroll = ArrayDeque<ByteArray>()
     private var conversationId = ""
     private var conversationAt = Long.MIN_VALUE / 2
@@ -222,15 +243,20 @@ public class VoiceAssistantController(
     private fun setState(s: State) {
         if (s != state) VoiceLog.d("voice: $state -> $s")
         if (s != State.STREAMING) {
-            if (checkSince != null) ending.addLast(Ending(clock(), runOwner, answered, started))
+            if (checkSince != null) request?.let(::awaitEnd)
             checkSince = null
         }
-        if (s != State.STARTING) waiting = null
         if (s != State.STARTING && s != State.STREAMING) preroll.clear() // nobody gets that sound any more
         if (s != State.STARTING && s != State.STREAMING && s != State.AWAITING) leaving = null
-        if (s != State.STREAMING && s != State.AWAITING) runOwner = null
         state = s
         stateSince = clock()
+    }
+
+    /** [stopped] ends here, and Home Assistant still closes it. */
+    private fun awaitEnd(stopped: Request) {
+        if (!stopped.sent || stopped.over) return
+        stopped.stoppedAt = clock()
+        ending.addLast(stopped)
     }
 
     /** Side effects collected under the lock and run after it is released. */
@@ -314,19 +340,19 @@ public class VoiceAssistantController(
         streamingTts = false
         continueConversation = false
         discardRun = false
-        answered = false
-        started = false
         // Their ends never came, and won't be mistaken for anything any more.
-        ending.removeAll { clock() - it.since > START_TIMEOUT_MS }
-        if (checked != null) return startCheck(checked, req)
+        ending.removeAll { clock() - it.stoppedAt > START_TIMEOUT_MS }
+        val next = Request(req, subscription ?: leaving?.first, bound = checked != null)
+        request = next
+        if (checked != null) return startCheck(checked, next)
         setState(State.STARTING)
         if (!endWaited()) {
-            waiting = req
             VoiceLog.i("voice: the run waits for the end of the last one")
             fx += { emit(if (phrase != null) VoiceEvent.WakeDetected else VoiceEvent.Listening) }
             return true
         }
-        if (!send(Msg.VOICE_ASSISTANT_REQUEST, req)) {
+        next.sent = send(Msg.VOICE_ASSISTANT_REQUEST, req)
+        if (!next.sent) {
             setState(State.IDLE)
             fx += { emit(VoiceEvent.Error("Could not request a pipeline run")) }
             return false
@@ -336,16 +362,16 @@ public class VoiceAssistantController(
         return true
     }
 
-    /** Nothing to wait for: the end of the last stopped check came, or took too long. */
-    private fun endWaited(): Boolean = ending.lastOrNull()?.let { clock() - it.since >= END_WAIT_MS } != false
+    /** Nothing to wait for: the ends of the stopped runs came, or took too long. */
+    private fun endWaited(): Boolean = ending.all { clock() - it.stoppedAt >= END_WAIT_MS }
 
     /** Sends the request that waited, once it may go. While its client changes its flags it stays ([leaving]). */
     private fun sendWaiting(fx: MutableList<() -> Unit>) {
-        val req = waiting ?: return
-        if (!endWaited() || leaving != null) return
-        waiting = null
+        val next = request ?: return
+        if (!waiting || !endWaited() || leaving != null) return
         setState(State.STARTING) // its time limit starts here
-        if (send(Msg.VOICE_ASSISTANT_REQUEST, req)) return
+        next.sent = send(Msg.VOICE_ASSISTANT_REQUEST, next.message)
+        if (next.sent) return
         // A send that finds the connection gone ends the run right here (onSubscribe).
         if (state == State.STARTING) {
             setState(State.IDLE)
@@ -353,7 +379,7 @@ public class VoiceAssistantController(
         }
     }
 
-    /** True if [type] is about a check that is [ending], and not for the run there is now. */
+    /** True if [type] is about a run that is [ending], and not for the run there is now. */
     private fun ofEndingRun(type: Int, fx: MutableList<() -> Unit>): Boolean {
         if (ending.isEmpty()) return false
         when (type) {
@@ -364,25 +390,31 @@ public class VoiceAssistantController(
             VoiceEventType.RUN_START -> {
                 if (ending.first().started) ending.removeFirst() // the next run begins, so that one's end won't come
                 val next = ending.firstOrNull()
-                val out = state != State.IDLE && waiting == null
-                if (next == null || out && (answered || next.answered && startsFirst)) {
+                val out = state != State.IDLE && !waiting && request !in ending // an announcement plays after a stopped run
+                if (next == null || out && (request?.answered == true || neverStarts(next))) {
                     ending.clear() // those never start any more
                     return false
                 }
-                if (!next.answered) startsFirst = true
+                if (next.awaitsAnswer) startsFirst = next.client
                 next.started = true
             }
         }
         return true
     }
 
+    /** The next RUN_START isn't [old]'s: it was lost in a gap or never comes, or Home Assistant works that way ([startsFirst]). */
+    private fun neverStarts(old: Request): Boolean =
+        old.gap && clock() - old.stoppedAt >= END_WAIT_MS ||
+            old.answered && subscription?.let { startsFirst?.sameClient(it) } == true
+
     /** Sends the request, the wake word and what followed it, in that order. Without a word to the UI. */
-    private fun startCheck(match: WakeWordMatch, req: ProtoWriter): Boolean {
-        req.string(6, match.id).uint32(7, match.audio.size).float(8, match.score).float(9, match.cutoff)
+    private fun startCheck(match: WakeWordMatch, next: Request): Boolean {
+        next.message.string(6, match.id).uint32(7, match.audio.size).float(8, match.score).float(9, match.cutoff)
         setState(State.STREAMING)
-        runOwner = match.owner
         checkSince = clock()
-        val sent = match.owner.send(Msg.VOICE_ASSISTANT_REQUEST, req) && sendPcm(match.owner, match.audio)
+        next.sent = match.owner.send(Msg.VOICE_ASSISTANT_REQUEST, next.message)
+        next.heard = next.sent
+        val sent = next.sent && sendPcm(match.owner, match.audio)
         // A send that finds the connection gone ends the run right here (onSubscribe).
         if (sent && checkSince != null) checkSince = clock()
         if (!sent || !sendPcm(match.owner, match.after)) {
@@ -408,23 +440,35 @@ public class VoiceAssistantController(
      */
     private fun endCheck(why: String, stop: Boolean) {
         VoiceLog.i("voice: $why")
-        if (stop && !sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter())) stopOwed = runOwner?.takeIf { it.connected }
+        if (stop) stopRun()
         discardRun = true
         setState(State.IDLE)
     }
 
+    /** Tells Home Assistant to stop the current run. Between two subscriptions nobody hears it, so the next one gets it. */
+    private fun stopRun() {
+        val run = request?.takeIf { it.sent } ?: return
+        if (!sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter())) stopOwed = run.client?.takeIf { it.connected }
+    }
+
     /**
-     * The microphone is muted: a check still running ends, and so does a run that Home Assistant hasn't been asked for yet
-     * ([waiting]), with the sound kept for it. A run that was accepted or asked for goes on as before.
+     * The microphone is muted: nothing goes out from here on, so the sound still kept goes. A check ends, and so does a run
+     * that sent no sound yet. One that did goes on with what Home Assistant has.
      */
-    internal fun dropCheck() {
+    internal fun onMuted() {
         locked {
-            if (checkSince != null) endCheck("wake word check stopped", stop = true)
-            if (waiting != null) {
-                VoiceLog.i("voice: muted before the run was requested")
-                setState(State.IDLE)
-                add { emit(VoiceEvent.Idle) }
-            }
+            if (checkSince != null) return@locked endCheck("wake word check stopped", stop = true)
+            preroll.clear()
+            if (state != State.STARTING && state != State.STREAMING) return@locked
+            val run = request?.takeIf { !it.heard } ?: return@locked
+            VoiceLog.i("voice: muted before any sound was sent")
+            stopRun()
+            // A send that finds the connection gone ends the run right here (onSubscribe).
+            if (state == State.IDLE) return@locked
+            awaitEnd(run)
+            discardRun = true
+            setState(State.IDLE)
+            add { emit(VoiceEvent.Idle) }
         }
     }
 
@@ -437,7 +481,8 @@ public class VoiceAssistantController(
     }
 
     /** To the subscription that heard the wake word, if this run has one, else to whoever is subscribed. */
-    private fun sendRun(type: Int, payload: ProtoWriter): Boolean = runOwner?.send(type, payload) ?: send(type, payload)
+    private fun sendRun(type: Int, payload: ProtoWriter): Boolean =
+        request?.takeIf { it.bound }?.client?.send(type, payload) ?: send(type, payload)
 
     /** One chunk of 16 kHz s16le mono audio from the microphone (80 ms chunks, as ESPHome sends). */
     public fun onMicAudio(pcm: ByteArray) {
@@ -473,6 +518,7 @@ public class VoiceAssistantController(
         while (true) {
             val chunk = preroll.firstOrNull() ?: return
             if (!sendRun(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, chunk))) return
+            request?.heard = true
             preroll.removeFirst()
         }
     }
@@ -496,8 +542,7 @@ public class VoiceAssistantController(
         locked {
             when (state) {
                 State.IDLE -> return@locked
-                State.STARTING, State.STREAMING, State.AWAITING -> if (waiting == null)
-                    sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter()) // start=false: HA stops the pipeline
+                State.STARTING, State.STREAMING, State.AWAITING -> stopRun()
                 State.RESPONDING, State.ANNOUNCING -> {
                     playGen++ // the player's onDone (stopped) is ignored
                     send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
@@ -531,7 +576,7 @@ public class VoiceAssistantController(
             if (leftForGood(this)) return@locked
             val age = clock() - stateSince
             when (state) {
-                State.STARTING -> if (waiting != null) sendWaiting(this) else if (age > START_TIMEOUT_MS) {
+                State.STARTING -> if (waiting) sendWaiting(this) else if (age > START_TIMEOUT_MS) {
                     setState(State.IDLE)
                     add { emit(VoiceEvent.Error("Home Assistant did not start the pipeline")) }
                 }
@@ -557,7 +602,10 @@ public class VoiceAssistantController(
     override fun onSubscribe(subscribed: Boolean) {
         locked {
             this@VoiceAssistantController.subscribed = subscribed
-            if (!subscribed) endRunOfLostClient(this)
+            if (!subscribed) {
+                endRunOfLostClient(this)
+                ending.clear()
+            }
         }
     }
 
@@ -590,28 +638,45 @@ public class VoiceAssistantController(
                 leftForGood(this) // back too late: the old run is over, this subscription starts afresh
                 val before = leaving?.first ?: current
                 this@VoiceAssistantController.subscription = subscription
-                if (before != null && !subscription.sameClient(before)) {
-                    endRunOfLostClient(this)
-                    startsFirst = false
-                }
+                if (before != null && !subscription.sameClient(before)) endRunOfLostClient(this)
                 leaving = null
-                ending.removeAll { it.owner?.sameClient(subscription) == false } // their ends won't be heard here
-                if (runOwner != null) runOwner = subscription
+                ending.removeAll { it.client?.sameClient(subscription) == false } // their ends won't be heard here
                 this@VoiceAssistantController.subscribed = true
                 val owed = stopOwed
                 stopOwed = null
                 if (owed?.sameClient(subscription) == true) subscription.send(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter())
+                afterGap(subscription)
                 if (state == State.STREAMING) sendKept() // last: it can end this subscription ([sendKept])
             } else {
                 if (subscription !== current) return@locked
                 this@VoiceAssistantController.subscribed = false
                 this@VoiceAssistantController.subscription = null
-                if (!subscription.connected) {
-                    endRunOfLostClient(this)
-                    startsFirst = false
-                } else if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) leaving = subscription to clock()
+                if (!subscription.connected) endRunOfLostClient(this)
+                else if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) leaving = subscription to clock()
             }
         }
+    }
+
+    /**
+     * The same client subscribed anew, as [to]. What it sent in between is lost, so nobody knows any more how many old
+     * answers are still to come: a request counts on its own answer only if it goes out after [END_WAIT_MS] from here.
+     */
+    private fun afterGap(to: VoiceSubscription) {
+        val unsure = ending.any { it.awaitsAnswer }
+        for (old in ending) {
+            if (!old.answered) old.stoppedAt = clock()
+            old.gap = true
+        }
+        val run = request?.takeIf { it.client?.sameClient(to) == true } ?: return
+        run.client = to
+        if (!run.sent) return
+        run.gap = true
+        if (!unsure || state != State.STARTING || run.answered) return
+        // The next answer may be a stopped run's or this one's. So this one is stopped too, and asked for again.
+        stopRun()
+        if (state != State.STARTING) return // the connection is gone
+        awaitEnd(run)
+        request = Request(run.message, to, bound = false)
     }
 
     /** As the call without [subscription], for the one subscribed now. */
@@ -627,7 +692,7 @@ public class VoiceAssistantController(
     private fun startResponse(from: VoiceSubscription?, port: Int, error: Boolean) {
         locked {
             if (from != null && from !== subscription) return@locked
-            ending.firstOrNull { !it.answered }?.let { old ->
+            ending.firstOrNull { it.awaitsAnswer }?.let { old ->
                 old.answered = true
                 if (error) { // no run began, so none ends
                     ending.remove(old)
@@ -635,11 +700,12 @@ public class VoiceAssistantController(
                 }
                 return@locked
             }
-            if (waiting != null) return@locked // not asked yet
-            answered = true
+            if (waiting) return@locked // not asked yet
+            request?.answered = true
             if (error && checkSince != null) {
+                if (request?.gap == true) return@locked // maybe an older one's. A check has its own time limit.
+                request?.over = true
                 endCheck("Home Assistant could not check the wake word", stop = false)
-                ending.removeLast() // no run began, so none ends
             }
             if (state != State.STARTING) return@locked
             if (port != 0) VoiceLog.w("voice: HA offered UDP audio on port $port; streaming over the API instead")
@@ -661,6 +727,7 @@ public class VoiceAssistantController(
     private fun event(from: VoiceSubscription?, type: Int, data: Map<String, String>) {
         locked {
             if (from != null && from !== subscription) return@locked
+            val alone = ending.isEmpty()
             if (ofEndingRun(type, this)) return@locked
             if (checkSince != null && type != VoiceEventType.RUN_START) {
                 onCheckEvent(type, data, this)
@@ -668,8 +735,10 @@ public class VoiceAssistantController(
             }
             when (type) {
                 VoiceEventType.RUN_START -> {
-                    if (state != State.IDLE && !answered) startsFirst = true
-                    started = true
+                    request?.let {
+                        if (alone && state != State.IDLE && it.awaitsAnswer) startsFirst = it.client
+                        it.started = true
+                    }
                     runStartUrl = data["url"]?.takeIf { it.isNotEmpty() }
                     streamingTts = false
                 }
@@ -719,7 +788,7 @@ public class VoiceAssistantController(
                     val message = data["message"].orEmpty()
                     VoiceLog.w("voice: pipeline error ${code.takeIf(ERROR_CODE::matches) ?: "unknown"}")
                     if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) {
-                        if (state != State.AWAITING) sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter()) // start=false
+                        if (state != State.AWAITING) stopRun()
                         setState(State.IDLE)
                         add { emit(VoiceEvent.Error("$code: $message")) }
                     }
@@ -740,8 +809,8 @@ public class VoiceAssistantController(
             }
             VoiceEventType.WAKE_WORD_REJECTED -> endCheck("wake word rejected", stop = false)
             VoiceEventType.RUN_END -> {
+                request?.over = true
                 endCheck("no answer to the wake word check", stop = false)
-                ending.removeLast()
             }
             VoiceEventType.ERROR -> {
                 val code = data["code"].orEmpty()
@@ -788,7 +857,7 @@ public class VoiceAssistantController(
                 send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                 return@locked
             }
-            if ((state == State.STARTING || state == State.STREAMING) && waiting == null) sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter())
+            if (state == State.STARTING || state == State.STREAMING) stopRun()
             val gen = ++playGen
             setState(State.ANNOUNCING)
             val urls = listOf(preannounceMediaId, mediaId).filter { it.isNotEmpty() }.map(resolveUrl)
