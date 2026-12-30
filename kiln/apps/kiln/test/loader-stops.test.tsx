@@ -245,6 +245,8 @@ describe('the private report after a second stop', () => {
     expect(screen.queryByRole('button', { name: 'Review for Gather' })).toBeNull(); // offered once, not twice
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See the report' })); });
     const dialog = screen.getByRole('dialog');
+    const about = screen.getByText(/^The report is in English so the maintainers can read it\./);
+    expect(about.compareDocumentPosition(document.querySelector('.report-preview')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); // said before the text
     for (const line of ['First read · No answer over USB', 'Try · 2 tries', 'Computer · Other system']) expect(dialog.textContent).toContain(line);
     expect(reports).toEqual([]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); }); });
@@ -274,6 +276,7 @@ describe('the private report after a second stop', () => {
     expect(card()).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' })); });
     expect(screen.getByRole('dialog').textContent).not.toMatch(/No answer over USB|Computer ·/);
+    expect(screen.queryByText(/^The report is in English/)).toBeNull(); // its report has no try, system or version
   });
 
   it('on the pages without a wizard: a card above, or the link, never both', () => {
