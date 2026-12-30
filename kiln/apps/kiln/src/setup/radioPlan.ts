@@ -20,7 +20,7 @@ export interface PanelApp { version?: string; code?: number }
  * Thread router gets its network.
  */
 export function radioPlan(mode: string, panelIp: string | undefined, haUrl: string, allowed: string | undefined, app: PanelApp = {}): RadioPlan | undefined {
-  const ip = panelIp ?? '<panel IP>'; // a place to fill in, when the panel hasn't said
+  const ip = panelIp ?? 'PANEL_IP'; // a place to fill in, when the panel hasn't said
   const ha = haUrl ? new URL(haUrl).origin : '';
   const zhaAdd = ha ? `${ha}/config/zha/add` : 'https://my.home-assistant.io/redirect/integration/?domain=zha';
   // Home Assistant's own pages when the panel knows its address (frontend 2026.11), else My Home Assistant.
