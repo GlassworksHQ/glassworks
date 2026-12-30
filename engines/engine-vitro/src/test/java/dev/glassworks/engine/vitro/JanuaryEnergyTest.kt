@@ -51,11 +51,7 @@ internal fun januaryEnergy() = JSONObject("""{
 }
 
 /** 2027.1's words for heat, over the tests' own, which are the pinned frontend's. [HaText.reset] ends them. */
-internal fun januaryWords() = HaText.install("en", mapOf(
-    "ui.panel.energy.title.heat" to "Heat", "ui.panel.energy.cards.energy_heat_graph_title" to "Heat consumption",
-    "ui.panel.energy.cards.heat_sankey_title" to "Heat flow", "ui.panel.energy.cards.heat_flow_sankey_title" to "Current heat flow",
-    "ui.panel.lovelace.cards.energy.heat_total_title" to "Heat power",
-))
+internal fun januaryWords() = HaText.install("en", newerWords().getJSONObject("2027.1").let { o -> o.keys().asSequence().associateWith(o::getString) })
 
 internal fun januaryWithHeat() = januaryEnergy().apply {
     getJSONArray("sources").put(JSONObject("""{"resource":"heat","type":"meter","stat_energy_from":"sensor.heat"}"""))

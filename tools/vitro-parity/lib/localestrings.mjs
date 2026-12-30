@@ -70,6 +70,15 @@ export function usedKeys(sources, built = BUILT_KEYS) {
 }
 
 /**
+ * [missing], the keys the pinned frontend doesn't have, against [newer], the English of keys a later release brought, by
+ * release (newer-en.json): [missing] left over, and [stale], the entries there the pinned frontend has by now or nothing uses.
+ */
+export function newerKeys(newer, keys, missing) {
+  const listed = Object.values(newer).flatMap((words) => Object.keys(words));
+  return { missing: missing.filter((k) => !listed.includes(k)), stale: listed.filter((k) => !missing.includes(k) || !keys.includes(k)) };
+}
+
+/**
  * The test string files for [keys] from the frontend at [frontend]: `{ files: { 'strings-en.json': text, … },
  * missing }`, [missing] the keys HA's English doesn't have. Each language's core translations first, then its
  * fragments in HaFrontend's order. Unrelated panel files must not fill gaps in the runtime table.

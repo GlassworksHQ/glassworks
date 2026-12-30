@@ -28,7 +28,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
         POWER("power-total", EnergyTotals.POWER, "mdi:home-lightning-bolt", "ui.panel.lovelace.cards.energy.power_total_title"),
         GAS("gas-total", EnergyTotals.GAS, "mdi:fire", "ui.panel.lovelace.cards.energy.gas_total_title"),
         WATER("water-total", EnergyTotals.WATER, "mdi:water", "ui.panel.lovelace.cards.energy.water_total_title"),
-        HEAT("energy-rate-total", EnergyTotals.HEAT, "mdi:radiator", "ui.panel.lovelace.cards.energy." + "heat_total_title"), // Not in the pinned frontend's words yet.
+        HEAT("energy-rate-total", EnergyTotals.HEAT, "mdi:radiator", "ui.panel.lovelace.cards.energy.heat_total_title"),
     }
 
     // A badge that fails on its data mustn't keep the collection's cards from theirs.

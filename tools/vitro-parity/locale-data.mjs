@@ -53,7 +53,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assertFirefoxMajor, captureInFirefox, parseGeckoMajor, parseGeckoPin } from './lib/localefirefox.mjs';
-import { kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
+import { kotlinFiles, newerKeys, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -86,15 +86,18 @@ function sources() {
 function strings() {
   const { keys, stale } = usedKeys(sources());
   const { files, missing } = testStrings(FRONTEND, keys);
-  return { keys, files, missing, stale };
+  // The app may ask for words of a release after the pinned one: those are listed there until the pin has them.
+  const newer = newerKeys(JSON.parse(readFileSync(join(TEST_OUT, 'newer-en.json'), 'utf8')), keys, missing);
+  return { keys, files, missing: newer.missing, stale, old: newer.stale };
 }
 
 const CHECK = process.argv.includes('--check');
 const STRINGS_ONLY = process.argv.includes('--strings');
 if (CHECK || STRINGS_ONLY) {
   // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
-  const { keys, files, missing, stale } = strings();
+  const { keys, files, missing, stale, old } = strings();
   const problems = [];
+  if (old.length) problems.push(`keys in newer-en.json that HA's frontend ${FRONTEND_VERSION} has, or nothing uses:\n  ${old.join('\n  ')}`);
   if (missing.length) problems.push(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:\n  ${missing.join('\n  ')}`);
   if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   if (STRINGS_ONLY) {

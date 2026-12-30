@@ -22,15 +22,16 @@ internal object EnergyPowerViews {
         "power-sankey" to "ui.panel.energy.cards.power_sankey_title",
         "water-flow-sankey" to "ui.panel.energy.cards.water_flow_sankey_title",
         "gas-flow-sankey" to "ui.panel.energy.cards.gas_flow_sankey_title",
+        "energy-heat-graph" to "ui.panel.energy.cards.energy_heat_graph_title",
+        "heat-sankey" to "ui.panel.energy.cards.heat_sankey_title",
+        "heat-flow-sankey" to "ui.panel.energy.cards.heat_flow_sankey_title",
     )
-    private val tabs = mapOf("gas" to "ui.panel.energy.title.gas", "water" to "ui.panel.energy.title.water")
+    private val tabs = mapOf("gas" to "ui.panel.energy.title.gas", "water" to "ui.panel.energy.title.water", "heat" to "ui.panel.energy.title.heat")
 
     /**
-     * The title of a card by its key: the resources' device charts are called as electricity's. Heat's words came with 2027.1, and
-     * the frontend the tests' words are from doesn't have them yet: they're put together, as `localize`'s own callers do.
+     * The title of a card by its key: the resources' device charts are called as electricity's.
      */
     private fun titleOf(key: String): String? = titles[key] ?: when {
-        key == "energy-heat-graph" || key == "heat-sankey" || key == "heat-flow-sankey" -> CARDS + key.replace('-', '_') + "_title"
         key.endsWith("-devices-detail-graph") -> "ui.panel.energy.cards.energy_devices_detail_graph_title"
         key.endsWith("-devices-graph") -> "ui.panel.energy.cards.energy_devices_graph_title"
         else -> null
@@ -51,8 +52,6 @@ internal object EnergyPowerViews {
         }
         return item(type, collection).put("resource", resource)
     }
-
-    private const val CARDS = "ui.panel.energy.cards."
 
     private fun item(type: String, key: String) = JSONObject().put("type", type).put("collection_key", key)
     private fun grid(cards: JSONArray) = JSONObject().put("type", "grid").put("cards", cards)
@@ -81,7 +80,7 @@ internal object EnergyPowerViews {
     }
 
     fun utility(type: String, prefs: EnergyPrefs, cards: List<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
-        val title = text(tabs[type] ?: "ui.panel.energy.title.$type").ifEmpty { return null }
+        val title = text(tabs.getValue(type)).ifEmpty { return null }
         val sectionCards = JSONArray().put(item("energy-compare", EnergyPanel.DATED).put("grid_options", width(36)))
         val devices = prefs.devicesOf(type)
         for (cardType in cards) {

@@ -27,7 +27,7 @@ internal object EnergyPanelRead {
     const val WORDS_UNREAD = "words_unread"
 
     /** A word 2027.1 added for this panel. Every language has it: Home Assistant fills what isn't translated yet with English. */
-    private const val JANUARY_WORD = "ui.panel.energy.title." + "heat"
+    private const val JANUARY_WORD = "ui.panel.energy.title.heat"
 
     /**
      * A dropped connection is retried by the next generation. A refused or incomplete setup belongs to HA. After an update of
