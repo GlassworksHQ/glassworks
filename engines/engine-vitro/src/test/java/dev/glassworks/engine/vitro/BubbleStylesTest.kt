@@ -568,6 +568,8 @@ class BubbleStylesTest {
     @Test fun unsupportedRenderedDeclarationsUseTheWebCard() {
         val replies = mutableListOf<(JSONObject) -> Unit>()
         val host = conditionalHost("#123456", replies)
+        replies.single()(JSONObject().put("result", ""))
+        ShadowLooper.idleMainLooper()
         assertEquals(1, host.bubble())
         replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
         ShadowLooper.idleMainLooper()

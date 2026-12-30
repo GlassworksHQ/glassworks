@@ -4,7 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.compat.NativeOptions
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
@@ -118,4 +123,25 @@ internal class BubbleTemplates {
         val ENTITY = Regex("""(?:^|[^A-Za-z_0-9])(?:entity|config)(?![A-Za-z_0-9])""")
         val USER = Regex("""(?:^|[^A-Za-z_0-9])user(?![A-Za-z_0-9])""")
     }
+}
+
+/** Check each result, including the colors its variables name in this theme. An empty branch clears the styles. */
+internal fun renderedBubbleColors(css: String, ctx: VitroCardContext, card: CardConfig): BubbleLook? {
+    if ("{%" in css || NativeOptions.defReasons("bubbleButtonColors", css).isNotEmpty()) return null
+    return BubbleLook.of(BubbleStyles.parse(css), ctx.theme, ctx.cardVars, BubbleUses(card.raw, card.entity))
+        .takeUnless { it.unreadable }
+}
+
+/** Keep the slot the parent measured. The web card owns future updates until a rebuild
+ * (including a theme change) tries the native card again. */
+internal fun CardBuild.conditionalBubble(look: BubbleLook): FrameLayout {
+    val slot = FrameLayout(ctx.context)
+    val button = BubbleCardView(ctx, card, look) {
+        val native = slot.getChildAt(0) as? BubbleCardView ?: return@BubbleCardView
+        slot.removeView(native)
+        releaseBuildListeners(native)
+        slot.addView(island())
+    }
+    slot.addView(button, MATCH_PARENT, MATCH_PARENT)
+    return slot
 }

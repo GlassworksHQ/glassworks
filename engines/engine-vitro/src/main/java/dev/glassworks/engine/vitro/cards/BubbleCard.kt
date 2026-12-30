@@ -18,8 +18,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
-import dev.glassworks.engine.vitro.compat.NativeOptions
-import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -597,18 +595,10 @@ class BubbleCardView internal constructor(
         // tools/style-processor.js asks HA for the whole sheet when no JavaScript splits it.
         // Repaint the existing controls so an answer cannot interrupt a slider drag or dismiss a menu.
         if (conditional != null) templates.watch(conditional, eid) { css ->
-            // Checking the branches at build time cannot validate a particular rendered sheet
-            // or a var() that resolves to a gradient in the current theme.
-            if ("{%" in css || NativeOptions.defReasons("bubbleButtonColors", css).isNotEmpty()) {
+            colors = renderedBubbleColors(css, ctx, config) ?: run {
                 showWebCard?.invoke()
                 return@watch
             }
-            val next = BubbleLook.of(BubbleStyles.parse(css), ctx.theme, ctx.cardVars, BubbleUses(raw, eid))
-            if (next.unreadable) {
-                showWebCard?.invoke()
-                return@watch
-            }
-            colors = next
             surface?.setColor(colors.background(BubbleStyles.CARD, inline = true) ?: 0)
             name.setTextColor(colors.paint(BubbleStyles.NAME, "color", textColor) ?: textColor)
             val stateColor = colors.paint(BubbleStyles.STATE, "color", textColor) ?: textColor
@@ -781,18 +771,7 @@ internal object BubbleCardSpec : CardSpec(
         val look = BubbleLook.of(ctx, card)
         when {
             look.unreadable || BubbleFrame.of(card, ctx.theme, ctx.cardVars).unreadable -> island()
-            card.raw.text("styles")?.contains("{%") == true -> {
-                // Keep the slot the parent measured. The web card owns future updates until a rebuild
-                // (including a theme change) tries the native card again.
-                val slot = FrameLayout(ctx.context)
-                slot.addView(BubbleCardView(ctx, card, look) {
-                    val native = slot.getChildAt(0) as? BubbleCardView ?: return@BubbleCardView
-                    slot.removeView(native)
-                    releaseBuildListeners(native)
-                    slot.addView(island())
-                }, MATCH_PARENT, MATCH_PARENT)
-                slot
-            }
+            card.raw.text("styles")?.contains("{%") == true -> conditionalBubble(look)
             else -> BubbleCardView(ctx, card, look)
         }
     },

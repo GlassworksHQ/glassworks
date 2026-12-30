@@ -142,7 +142,10 @@ that renders the word `state` displays that word. Pending items still follow Bub
 A button can also use Jinja to choose fixed colors on `ha-card`, `.bubble-button-background`, `.bubble-icon`,
 `.bubble-name` and `.bubble-state`. Write each `if`, `elif`, `else`, `endif` or assignment with `set` on its own
 line. The engine, site and audit script check all branches together against `bubbleButtonColors`. HA renders the
-whole stylesheet and the existing controls repaint in place. Substitutions that can generate arbitrary properties,
+whole stylesheet and the existing controls repaint in place. Vitro checks each answer against the same color rules
+and resolves its variables in the current theme. If the answer falls outside those rules or a color resolves to a
+gradient, the web card takes over until the view is rebuilt. A theme change builds the card again.
+Substitutions that can generate arbitrary properties,
 values or selectors still need the web card.
 
 Bubble's JavaScript interpolation in `styles` uses `${…}` and can read HA state, call helpers, update icons and
