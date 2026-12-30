@@ -268,17 +268,22 @@ object HaAuth {
             return AuthChange(prev, next, cache.generation(), beforeToken, true, wasRefused, wasDenied, changed = true, cleared = true)
         }
         if (prev != null && beforeRemove != null && !beforeRemove(prev)) return unchanged()
+        // First: screens read these without the lock, and must not find them beside a sign-in that's gone.
+        val refusedBefore = refused
+        val deniedBefore = accessDenied
+        val wasRefused = clearRefusedLocked()
+        val wasDenied = clearDeniedLocked()
         try {
             // Deliberate sign-out clears the page even after expiry already removed the token.
             if (write) target.storeAuth(null, retire = deliberate)
         } catch (e: SignInNotStored) {
             // The panel may already have revoked the token. Refresh on demand, in the same sign-in.
             cache.drop()
+            refused = refusedBefore
+            accessDenied = deniedBefore
             AuthLog.w("${e.message}; the sign-in stays")
             return unchanged()
         }
-        val wasRefused = clearRefusedLocked()
-        val wasDenied = clearDeniedLocked()
         clearBackoffLocked()
         target.dashboardsJson = ""
         cache.clear()
@@ -1804,8 +1809,10 @@ object HaAuth {
             if (homes.signIn(home)?.refreshToken != ended?.refreshToken) return ended != null && homes.signInsReadable
             if (homes.current?.id == home) {
                 if (expectedEpoch != null && cache.generation() != expectedEpoch) return false
+                val leftBefore = leftHome
+                if (asked && ended != null) leftHome = home // before the sign-in goes: Pocket reads both without the lock
                 val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch, deliberate = asked)
-                if (asked && change.cleared && ended != null) leftHome = home
+                if (!change.cleared) leftHome = leftBefore
                 openChange = change
                 return@synchronized change.cleared
             }

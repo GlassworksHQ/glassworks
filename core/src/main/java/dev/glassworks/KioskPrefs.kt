@@ -511,7 +511,8 @@ class KioskPrefs(
          */
         set(v) = storeAuth(v, retire = false)
 
-    internal fun storeAuth(v: StoredAuth?, retire: Boolean) {
+    /** [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). */
+    fun storeAuth(v: StoredAuth?, retire: Boolean) {
         homes?.let { h ->
             // Signed in with no home there: its Home Assistant is the first one.
             if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
@@ -519,7 +520,7 @@ class KioskPrefs(
             return
         }
         // Even a failed commit publishes the edit in memory. Preserve the sealed bytes as stored.
-        val before = listOf("refresh_token", "ha_base", "client_id").associateWith { authSp.raw.getString(it, null) }
+        val before = authSp.raw.all
         val e = authSp.edit()
         val reset = if (retire) {
             // A panel can borrow any Pocket home's space, including one at another home's host.
@@ -532,7 +533,7 @@ class KioskPrefs(
         else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
         if (!e.commit()) {
             val back = authSp.raw.edit()
-            before.forEach { (key, value) -> back.putString(key, value) }
+            for (key in listOf("refresh_token", "ha_base", "client_id")) back.putString(key, before[key] as String?)
             reset?.rollback(back)
             back.commit()
             throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
