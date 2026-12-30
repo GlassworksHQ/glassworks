@@ -182,6 +182,18 @@ class KioskPrefs(
     val settingBase: String?
         get() = (if (isAutoUrl) null else OAuth.origin(urlSetting)) ?: haUrl.takeIf { it.isNotEmpty() }
 
+    /**
+     * What Home Assistant calls this panel, as the engine last heard it ([dev.glassworks.engine.PageHost.onOwnDevice]): the
+     * Manage page says which panel it is with it. Kept with the home it came from ([settingBase]), so another one never
+     * shows it. Null when nobody said: GeckoView's page keeps the device list to itself.
+     */
+    var nameInHome: String?
+        get() = sp.getString(KEY_NAME_IN_HOME, null)?.takeIf { settingBase != null && sp.getString(KEY_NAME_HOME, null) == settingBase }
+        set(v) {
+            if (v == nameInHome) return
+            sp.edit().putString(KEY_NAME_IN_HOME, v).putString(KEY_NAME_HOME, settingBase.takeIf { v != null }).apply()
+        }
+
     // ---- first-boot setup screen + dashboard select (docs/onboarding.md, steps 4-5)
 
     /** Home Assistant has subscribed to the panel's ESPHome states at least once (it added the panel). */
@@ -974,6 +986,8 @@ class KioskPrefs(
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
         const val KEY_FOLLOW_HA_DARK = "overlay_follow_ha_dark"
+        private const val KEY_NAME_IN_HOME = "name_in_home"
+        private const val KEY_NAME_HOME = "name_in_home_base"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"
 

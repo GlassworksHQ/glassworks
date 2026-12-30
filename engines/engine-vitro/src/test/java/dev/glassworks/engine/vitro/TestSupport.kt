@@ -847,6 +847,8 @@ class RecordingHost : PageHost {
     }
     override var hasAssistPane = false
     override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
+    val ownDeviceNames = CopyOnWriteArrayList<String?>()
+    override fun onOwnDevice(name: String?) { ownDeviceNames += name }
     var typeInstead: (() -> Unit)? = null
     override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
         this.typeInstead = typeInstead

@@ -118,7 +118,7 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         val n = settingsNav(s.sections, s.panes, OWN_PAGES)
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
-        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
+        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(s.frame)}</small></div></div>
 <nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
@@ -136,8 +136,8 @@ ${foot(viewer)}"""
 
     /**
      * The browser tab's title on a signed-in page: which panel first, since tabs show little more than their start and
-     * several panels may be open, then [page] (the Overview has none). The panel has no name of its own but the product's,
-     * so it goes by its model. Signed out, a page's title is only the product's name.
+     * several panels may be open, then [page] (the Overview has none). A panel nobody named goes by its model.
+     * Signed out, a page's title is only the product's name.
      */
     fun tab(s: PanelStatus, page: String? = null): String {
         val panel = if (s.name == PageShell.PRODUCT_NAME && s.frame.isNotBlank()) s.frame else s.name

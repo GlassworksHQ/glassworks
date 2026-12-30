@@ -2649,6 +2649,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 link?.optString(0) == "mac" && link.optString(1).replace(":", "").equals(own, ignoreCase = true)
             }
         }
+        override fun onOwnDevice(name: String?) { prefs.nameInHome = name }
 
         override val assistMicMuted: Boolean
             get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)

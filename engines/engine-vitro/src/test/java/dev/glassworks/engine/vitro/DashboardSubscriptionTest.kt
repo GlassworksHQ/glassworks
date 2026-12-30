@@ -105,6 +105,30 @@ class DashboardSubscriptionTest {
         awaitMain("other views deferred after first snapshot") { vitroView(page).scheduler.awaitingOtherViewsStates }
     }
 
+    /** The panel's own name for its Manage page (#5463), out of the device list the cards' names come from. */
+    @Test
+    fun theHostHearsWhatHomeAssistantCallsThePanel() {
+        val devices = "config/device_registry/list"
+        fun say(json: String) { server.deviceRegistry = JSONArray(json) }
+        fun changed() = server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": null}]""")
+        readyPage()
+        awaitMain("the panel's name") { host.ownDeviceNames.isNotEmpty() }
+        assertEquals(listOf<String?>("Aqara S1 Plus"), host.ownDeviceNames.toList())
+        assertEquals("no request of its own", 1, server.commands(devices).size)
+
+        say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": "Kitchen"}]""")
+        changed()
+        awaitMain("its new name") { host.ownDeviceNames.size == 2 }
+        assertEquals("Kitchen", host.ownDeviceNames.last())
+        assertEquals("one read per change, as before", 2, server.commands(devices).size)
+
+        say("""[{"id": "lamp", "name": "Lamp"}]""") // removed from Home Assistant
+        changed()
+        awaitMain("no name any more") { host.ownDeviceNames.size == 3 }
+        assertEquals(null, host.ownDeviceNames.last())
+    }
+
     private val lost = "Connection lost. Reconnecting…"
 
     private fun reconnectWithOldStates(): VitroView {

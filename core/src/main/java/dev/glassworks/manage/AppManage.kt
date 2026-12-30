@@ -43,6 +43,7 @@ import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
+import dev.glassworks.frame.friendlyName
 import dev.glassworks.platform.WifiLink
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
@@ -313,7 +314,7 @@ open class AppManage(
                 null
             }
             return PanelStatus(
-                name = name,
+                name = givenPanelName(prefs.nameInHome, runtime.frame.friendlyName()) ?: name, // [name] is for any browser, this one for a signed-in page
                 frame = model.frame,
                 version = version,
                 // The app's, as the line it sits on is the app's: the device's is in the diagnostics (#263).
@@ -681,3 +682,10 @@ open class AppManage(
         }
     }
 }
+
+/**
+ * What people call the panel Home Assistant lists as [inHome] ([dev.glassworks.KioskPrefs.nameInHome]), or null when nobody
+ * named it: [own] is the name the panel gives itself there, which says only its model.
+ */
+internal fun givenPanelName(inHome: String?, own: String): String? =
+    inHome?.filter { !it.isISOControl() }?.trim()?.take(PanelScreen.MAX_NAME)?.trim()?.takeUnless { it.isEmpty() || it == own }
