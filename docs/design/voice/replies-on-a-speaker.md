@@ -50,8 +50,12 @@ its numbers in `docs/research/`:
 | *Plays* | The speaker gets the reply. After a question: **Tap to answer** |
 | *Plays and listens* | The same, and the panel listens by itself once it knows the speaker is quiet |
 
-**The table starts empty.** While it is, the setting isn't shown: it would do nothing. So 1.3.0 has this feature only if at
-least one kind is tested before it. A group is its own kind (`group`), whatever is in it.
+A group is its own kind (`group`), whatever is in it. **`esphome` is two kinds:** Glassworks panels, and everything else.
+They share the integration but not the player, and only the panels can be tested without a real speaker (below). A panel is
+an `esphome` device whose model names our app, as `PanelDevice` sends it.
+
+While the table is empty, the setting isn't shown: it would do nothing. So 1.3.0 has this feature only if at least one kind
+is tested before it. Another Glassworks panel is the first candidate.
 
 Manage offers only players of a kind in the table. For a typed ID that isn't, the setting says: *"We haven't tested this
 kind of speaker yet, so replies stay on this panel."*
@@ -97,7 +101,8 @@ action never counts. What to expect from each kind once it is tested, as far as 
 | Player | What Home Assistant tells | Listens by itself after a question? |
 |---|---|---|
 | Cast | An answer once accepted, then `playing` and back | Yes, if nothing was playing |
-| ESPHome | An answer at once, then `playing` and back | Yes, if nothing was playing |
+| Another Glassworks panel | An answer at once, then `playing` and back | Yes, if nothing was playing |
+| Other ESPHome speakers | The same, but some say they're done while the buffer still plays | Only if a test shows that 1 s is enough |
 | Sonos | An answer when the clip is accepted. The state doesn't change | **No**, until a test shows a usable end |
 | Apple TV, HomePod | An answer after the sound (`stream_file`). `playing`: to test | Only if `playing` shows. The answer alone isn't enough |
 | Music Assistant | Its server decides both, perhaps an answer after the sound | Only if `playing` shows |
@@ -197,6 +202,31 @@ sound. Only the test sentences are recorded, with nobody in the room.
 | Which states show with an announcement, also with music on | Whether the four steps for "quiet" ever hold there |
 | What `media_stop` does during the reply | What a tap can promise |
 | Sonos: anything that marks the clip's end | Whether Sonos can listen by itself. Without it: Tap to answer |
+
+### Another Glassworks panel, in software
+
+This one doesn't have to wait for speakers: a throwaway Home Assistant in a container, with two emulated panels. One asks,
+the other's media player speaks, over the real ESPHome integration. The sound is taken from the emulator's audio output, so
+its real start and end are known without a microphone. Same sentences, same table, and the numbers go to `docs/research/`.
+It also has to show the panel's own player being refused, a missing permission, and a connection that drops in between.
+
+What it can't show is the time a real panel's sound hardware adds after the app is done. The 1 s covers that until a panel is
+measured.
+
+### Other ESPHome speakers
+
+These wait for a real one. Read in ESPHome 2026.12.3, not tried:
+
+- **There is no player to test on a computer.** The `speaker` media player only builds for the ESP32, and ESPHome has no
+  sound output for its `host` platform.
+- **The newer player says it's done too early.** `speaker_source` leaves *announcing* when its source is idle, and its own
+  comment says that the speaker then *"still plays its buffered audio"*. An I2S speaker's buffer is 500 ms by default and
+  can be set longer. The older `speaker` player waits until its speaker has stopped.
+- Both say *announcing* before there is any sound, while they still load the reply. ESPHome sends that as `playing`.
+
+So a passed test with two panels says nothing about these.
+
+### What a kind needs
 
 *Plays* needs the first, third and fourth rows. *Plays and listens* also needs the second. No kind skips the four steps for
 "quiet", tested or not.
