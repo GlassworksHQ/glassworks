@@ -1990,7 +1990,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   return {
     ...(lockPulse ? { lockPulse } : {}),
     ...(opts?.panelInfo?.missingStrategyText ? { missingStrategyText: true } : {}),
-    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, ...(dialogSwitchProblem ? { dialogSwitchProblem } : {}), panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, ...(dialogSwitchProblem ? { dialogSwitchProblem } : {}), panelPending, panelZoomPending, chromePending, ...(opts?.chromeInfo?.overflowReason ? { overflowReason: opts.chromeInfo.overflowReason } : {}), overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -3108,24 +3108,37 @@ export function chromeState(opts, panelInfo) {
   let menuEl = null;
   let menuOpen = false;
   let overflowTap;
+  let overflowReason;
   if (opts.chrome.action === 'overflow') {
     const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
     // ha-dropdown.showMenu selects the trigger, but ha-icon-button paints its circle *behind*
     // ha-button's .button. Its :active fill covers the circle until release and then fades (#5270).
-    const selected = () => {
-      if (!trigger.hasAttribute('selected')) return false;
+    const selectedProblem = () => {
+      if (!trigger.hasAttribute('selected')) return 'not selected';
       const button = trigger.shadowRoot?.querySelector('ha-button');
       const base = button?.shadowRoot?.querySelector('.button');
-      if (!base || base.matches(':active')) return false;
+      if (!base) return 'no button';
+      if (base.matches(':active')) return 'still :active';
       const fill = getComputedStyle(base).backgroundColor;
-      return (fill === 'rgba(0, 0, 0, 0)' || fill === 'transparent') && getComputedStyle(button, '::after').opacity === '0.1';
+      if (fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent') return `fill not clear (${fill})`;
+      const circleOpacity = getComputedStyle(button, '::after').opacity;
+      if (circleOpacity !== '0.1') return `not selected (circle opacity ${circleOpacity})`;
+      return null;
     };
-    if (dropdownEl && dropdownEl.open && shown(menuEl) && selected()) {
+    const problem = !dropdownEl
+      ? 'no dropdown'
+      : !dropdownEl.open
+        ? 'menu closed'
+        : !shown(menuEl)
+          ? 'menu hidden'
+          : selectedProblem();
+    if (!problem) {
       menuOpen = true;
     } else {
       pending++;
+      overflowReason = problem;
       // Android taps the trigger once. Scripted showMenu() or click() leaves the first item :focus-visible.
       if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger)) {
         const r = trigger.getBoundingClientRect();
@@ -3134,7 +3147,7 @@ export function chromeState(opts, panelInfo) {
     }
   }
 
-  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, sidebarEl, sidebarVisible };
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, overflowReason, sidebarEl, sidebarVisible };
 }
 
 /**

@@ -25,8 +25,8 @@ LICENSE = "Apache-2.0"
 
 # release: (frontend build, its wheel's SHA-256, the HA core release the fake reports and takes texts and icons from)
 RELEASES = {
-    # The 2026.12 line's build HA 2026.12.2 requires (#2949).
-    "2026.12": ("20261125.5", "a926b04318d8a086a86892f6ca69b81e0d8cad70f2408ceeb3303be86b6d1b74", "2026.12.2"),
+    # The 2026.12 line's build HA 2026.12.4 requires (#5245).
+    "2026.12": ("20261125.7", "2b39eb9d0d38b666a9b793fc3943f9da1437c30af509e4e266cc5beb0c4760c5", "2026.12.4"),
     # The 2026.11 line's last build, which HA 2026.11.3 requires (#2949).
     "2026.11": ("20261028.8", "6df9f0fd2c39d108ad7ce6cffae42f3ca421a226e3328f3dec1111515f44f06d", "2026.11.3"),
 }

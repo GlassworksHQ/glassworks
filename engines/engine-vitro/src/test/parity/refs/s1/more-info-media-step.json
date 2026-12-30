@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "b07f3c8e4b57e574f1eac14fb5e42f0c34af8ad147451122b71fe666873472b0",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Midday",
    "x": 32,
    "y": 246.22,

@@ -2,10 +2,10 @@
  "case": "s-feature-precipitation-forecast-color-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7d1abb31044a39582c842a92d607b2ea778db89c20bbf973551e5487777b2ac3",
+ "pngSha256": "5b2ebaa049a4d8d60faf3d85372c07443f36728e118e1309140fe6276548e366",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

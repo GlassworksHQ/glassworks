@@ -2,9 +2,10 @@
  "case": "heading-button-badge",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2650d80ffe199d616bbc6a929cb395f36d1c6f41d2ab687a160dec083440a4d3",
+ "pngSha256": "447e1baf11c99189c55f6822ecb0e2e802ee3d0d33d830e69e35c35e272b95bf",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
