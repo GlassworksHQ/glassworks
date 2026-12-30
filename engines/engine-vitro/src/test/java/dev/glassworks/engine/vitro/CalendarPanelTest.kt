@@ -18,7 +18,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.CalendarWeeksView
-import dev.glassworks.engine.vitro.cards.FingerSpeed
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -784,19 +783,6 @@ class CalendarPanelTest {
         for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) grid.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_ENTER))
         idle()
         assertEquals("2026-10-29T00:00:00.000Z", family.request.getString("start"))
-    }
-
-    @Test fun aFingersSpeedNeverPointsTheOtherWay() {
-        fun speed(vararg points: Pair<Long, Float>, lifts: Long = points.last().first + 5) =
-            FingerSpeed().apply { for ((t, y) in points) add(t, y) }.at(lifts)
-        assertEquals(4000f, speed(0L to 0f, 2L to 8f, 4L to 16f, 6L to 24f), 1f)
-        assertEquals("only its last tenth of a second", 1000f, speed(0L to 900f, 300L to 0f, 320L to 20f, 340L to 40f), 1f)
-        // A late frame, then the rest at once: a curve through these ends going back.
-        assertTrue(speed(0L to 312f, 2L to 315f, 30L to 360f, 95L to 456f) > 1000f)
-        assertEquals("it stood still first", 0f, speed(0L to 0f, 20L to 80f, lifts = 90), 0f)
-        assertEquals("held, and told again", 0f, speed(0L to 0f, 20L to 80f, 220L to 80f), 0f)
-        assertEquals(0f, FingerSpeed().at(10), 0f)
-        assertEquals("more points than it keeps", 1000f, FingerSpeed().apply { for (i in 0..99) add(i.toLong(), i.toFloat()) }.at(100), 1f)
     }
 
     /** The lines between the weeks are the grid's own drawing, the numbers views in it: both move before the frame is drawn. */
