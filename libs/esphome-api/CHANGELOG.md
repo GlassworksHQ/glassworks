@@ -10,6 +10,9 @@ publish the matching section below as the release notes.
 ### Added
 - **Wake word verification over the voice API.** `VoiceSubscriptionHandler` offers the subscription flags and a sender tied to the client that requested the audio. Existing voice handlers continue to receive the same callbacks.
 
+### Fixed
+- **A number command that is no number is left out.** `NumberEntity` no longer calls `set` with NaN, and ignores infinity.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

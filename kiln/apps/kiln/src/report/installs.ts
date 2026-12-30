@@ -146,7 +146,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   // NotFoundError("The device was disconnected."), which is a disconnect error, never a canceled picker.
   if (
     (error instanceof DOMException && error.name.toLowerCase() === 'networkerror') ||
-    /\bdisconnect|\btransfer|\bLIBUSB|\bstall\b|device was lost|stopped answering|didn\x27t answer|did not answer in time|isn\x27t on USB|USB connection|timed out|not connected/i.test(
+    /\bdisconnect|\btransfer|\bLIBUSB|\bstall\b|device was lost|stopped answering|didn\x27t answer|did not answer in time|isn\x27t on USB|USB connection|connection ended|timed out|not connected/i.test(
       msg,
     )
   ) {

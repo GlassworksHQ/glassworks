@@ -141,7 +141,7 @@ internal class DateRangePicker(
         private val radius = (if (sheet) DialogCorners.plainSheet(theme) else DialogCorners.popover(theme)) * ctx.dp
         private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, medium = true)
         private val month = MonthGrid(ctx) { days.tap(it); render() }
-        private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM)
+        private val heading = pageText(ctx.pageSize(PageSize.M), theme.primaryTextColor, Inter.MEDIUM)
         private val surface: LinearLayout = LinearLayout(ctx.context)
         private val list = LinearLayout(ctx.context)
         private val drag = SheetDrag(this, surface, ctx.dp, ::close)
@@ -217,7 +217,7 @@ internal class DateRangePicker(
         private fun presetList(): View = list.apply {
             orientation = LinearLayout.VERTICAL
             presets.forEachIndexed { i, name ->
-                addView(pageText(14f, theme.primaryTextColor).apply {
+                addView(pageText(ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
                     text = name
                     gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -236,7 +236,7 @@ internal class DateRangePicker(
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
                 presets.forEachIndexed { i, name ->
-                    addView(pageText(12f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                    addView(pageText(ctx.pageSize(PageSize.S), theme.primaryTextColor, Inter.MEDIUM).apply {
                         text = name
                         gravity = Gravity.CENTER
                         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
@@ -280,7 +280,7 @@ internal class DateRangePicker(
 
         private fun render() {
             heading.text = HaFormat.formatDateMonthYear(noon(days.month.atDay(1)))
-            lineBox(ctx, heading, 14f, 1.6f, gecko = true)
+            lineBox(ctx, heading, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             month.show(days.month, monthWeeks(days.month, days.firstWeekday), days.browserToday, days.first, days.last, beside = true)
         }
 

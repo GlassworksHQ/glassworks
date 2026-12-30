@@ -124,7 +124,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     }
 
     /** The label, 10 px over a value and 14 px in an empty field, in `--secondary-text-color`. */
-    fun label(text: String): TextView = cssText(ctx, 10f, ctx.secondaryInk).apply { this.text = text }
+    fun label(text: String): TextView = cssText(ctx, ctx.pageSize(PageSize.XS), ctx.secondaryInk).apply { this.text = text }
 
     /** Wrap between the two 16 px insets, keeping the longest word whole even in a narrower field. */
     fun measureLabel(label: TextView, width: Int) {
@@ -140,7 +140,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     fun <T : TextView> value(view: T): T = view.apply {
         background = null
         setPadding(0, 0, 0, 0)
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
         pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         setTextColor(ctx.inputInk())
@@ -531,7 +531,7 @@ internal class HaInputField(
         val raised = focused || shown.text.isNotEmpty() || (labeled && !typed?.hint.isNullOrEmpty())
         label.visibility = if (labeled) VISIBLE else GONE
         label.setTextColor(labelColor())
-        val size = if (raised) 10f else 14f
+        val size = ctx.pageSize(if (raised) PageSize.XS else PageSize.M)
         label.tag = raised
         label.pageTextSize(ctx, size)
         label.text = labelText

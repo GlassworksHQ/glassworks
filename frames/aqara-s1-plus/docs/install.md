@@ -341,7 +341,7 @@ When adb has root (`su -c id` succeeds), the installer coordinates a secure in-m
 
 Keep two requirements in mind when switching manually:
 
-- **Version floor:** Android checks `versionCode` before checking the signing key, so you cannot switch to a lower version. Plain `assembleDebug` uses version 1; build with `./gradlew :kiosk:assembleDebug -Ps1Version=<current version>` if switching back to a debug build.
+- **Version floor:** Android checks `versionCode` before checking the signing key, so you cannot switch to a lower version. If the panel has a newer Glassworks with the same key, both Kiln and `install.sh` keep it, with its settings, and go on. Plain `assembleDebug` uses version 1; build with `./gradlew :kiosk:assembleDebug -Ps1Version=<current version>` if switching back to a debug build.
 - **Recovery:** If installing the new APK fails, the installer automatically puts the previous build back (and restores its data when rooted, keeping a root-only backup in `/data/s1kiosk/switch` if restore fails). If an interrupted switch leaves port `6053` firewalled, rebooting the panel clears the temporary rule.
 
 ## Time zone

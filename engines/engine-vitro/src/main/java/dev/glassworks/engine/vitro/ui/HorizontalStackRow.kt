@@ -23,7 +23,7 @@ import android.widget.LinearLayout
  * second card there starts at 379, not 380).
  */
 internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight, dev.glassworks.engine.vitro.cards.CssMinContent, HaStack, DrawsInBox {
-    override var heightIsDefinite = false
+    override var heightIsDefinite: Boolean? = null
 
     init { orientation = HORIZONTAL }
 

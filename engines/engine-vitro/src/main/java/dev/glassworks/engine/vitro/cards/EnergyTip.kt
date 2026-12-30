@@ -60,7 +60,7 @@ internal object EnergyTip {
         if (shown?.isShowing == true) return close()
         if (!OpenWindows.canOpen(ctx.context, from)) return
         val text = TextView(ctx.context).apply {
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
             includeFontPadding = false
@@ -68,7 +68,7 @@ internal object EnergyTip {
             transformationMethod = PageParagraph
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             this.text = words
-            lineBox(ctx, this, 14f, 1.2f, gecko = true)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, gecko = true)
             setPadding(ctx.px(7f), ctx.px(3.5f), ctx.px(7f), ctx.px(3.5f))
             maxWidth = ctx.px(236f)
             background = GradientDrawable().apply {

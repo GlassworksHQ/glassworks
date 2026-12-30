@@ -324,7 +324,7 @@ internal class CalendarMorePopover(
 
     private fun textLabel(sp: Float, color: Int, weight: Int, clip: Boolean = false): TextView =
         (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else TextView(ctx.context)).apply {
-            val scaled = ctx.scaledSp(sp)
+            val scaled = ctx.scaledSp(ctx.fixedTextSize(sp)) // FullCalendar's own px
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)

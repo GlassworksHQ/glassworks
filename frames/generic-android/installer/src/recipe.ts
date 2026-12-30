@@ -13,7 +13,7 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, answer, answerLines, apkInfo, apkPermissions, compileInBackground, dropAdmin, firstLine, isInstalled, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { ConnectionEnded, OtherKey, Steps, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isDowngrade, isInstalled, kioskVersion, limitReads, mustAnswer, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
@@ -94,13 +94,14 @@ export interface SilentUpdatesResult {
  */
 export type ScreenLock = 'secure' | 'none';
 
-export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolean; grants: Grant[]; silentUpdates: SilentUpdatesResult; home: HomeResult; handoff: Handoff; screenLock?: ScreenLock }
+export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolean; keptNewer?: string; grants: Grant[]; silentUpdates: SilentUpdatesResult; home: HomeResult; handoff: Handoff; screenLock?: ScreenLock }
 
 /** The parts of install the screen follows, in order. `home` with `pick`: waiting for the person's tap. */
 export type GenericPhase =
   | { step: 'read' }
   | { step: 'apk'; stage: 'copy' | 'install' }
-  | { step: 'grant' }
+  /** `kept`: the newer version the device already had, which stayed */
+  | { step: 'grant'; kept?: string }
   | { step: 'updates' }
   /** each grant and silent updates, as read back from the device */
   | { step: 'granted'; grants: Grant[]; silentUpdates: SilentUpdatesResult }
@@ -133,7 +134,7 @@ export interface GenericOptions {
    * chooser if it still doesn't take), `'skip-chooser'` to finish immediately with `state: 'unconfirmed'`
    * (for OSes where no Android home chooser exists), or `'chooser'` for the default chooser wait.
    */
-  onSetHomeFailed?: (ctx: { plan: Plan; note: string }) => Promise<'retry' | 'skip-chooser' | 'chooser'>;
+  onSetHomeFailed?: (ctx: { plan: Plan; note: string }) => Promise<{ retry: string } | 'skip-chooser' | 'chooser'>;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -197,7 +198,6 @@ function installError(out: string, app: GenericApp): Error {
   if (/UPDATE_INCOMPATIBLE|INCONSISTENT_CERTIFICATES/.test(out)) {
     return new Refused(`${app.name} on this device is signed with another key, so Android won't update it. Uninstall it first (its settings go with it), then install this one. (${why})`);
   }
-  if (/VERSION_DOWNGRADE/.test(out)) return new Refused(`This device has a newer ${app.name} than this APK. (${why})`);
   if (/USER_RESTRICTED/.test(out)) return new Refused(`The device refused an install over USB. Some vendor builds have an "Install via USB" switch in Developer options: turn it on and try again. (${why})`);
   if (/INSUFFICIENT_STORAGE/.test(out)) return new Refused(`The device is out of space for ${app.name}. (${why})`);
   if (/NO_MATCHING_ABIS/.test(out)) return new Refused(`This APK has no code for this device's processor. (${why})`);
@@ -246,9 +246,15 @@ async function grant(r: Steps, app: GenericApp, apk: Uint8Array, sdk: number): P
   }
 
   // read back: what Android says now, whatever the commands answered
-  const dump = await r.try(`dumpsys package ${pkg}`);
-  const ops = overlay ? await r.try(`appops get ${pkg} SYSTEM_ALERT_WINDOW`) : '';
-  const admins = app.admin ? await r.try('dumpsys device_policy') : '';
+  const p = mustAnswer(r.p);
+  const read = async (cmd: string) => {
+    try { return (await p.run(cmd)).out; } catch (e) {
+      throw e instanceof ConnectionEnded ? new Error(`Check the cable, then try again. ${app.name} is installed, but the connection ended before Kiln could read what Android allows it (${cmd}).`, { cause: e }) : e;
+    }
+  };
+  const dump = await read(`dumpsys package ${pkg}`);
+  const ops = overlay ? await read(`appops get ${pkg} SYSTEM_ALERT_WINDOW`) : '';
+  const admins = app.admin ? await read('dumpsys device_policy') : '';
   const out: Grant[] = [];
   const result = (what: Grant['what'], on: boolean): Grant =>
     on ? { what, result: 'granted' } : { what, result: 'refused', detail: answers.get(what) ?? 'Android says it is still off' };
@@ -279,7 +285,8 @@ export const SILENT_LINES = {
 
 /** "Install unknown apps" for the app, as `appops get` answers; `failed` when it doesn't. */
 async function readInstallOp(p: PanelShell, app: GenericApp): Promise<'allow' | 'off' | { failed: string }> {
-  const res = await p.run(`appops get ${app.package} ${INSTALL_OP}`);
+  const res = await p.run(`appops get ${app.package} ${INSTALL_OP}`).catch((e: unknown) => { if (e instanceof ReadTimeout) return e; throw e; });
+  if (res instanceof ReadTimeout) return { failed: 'the device didn\'t answer in time' };
   if (res.code !== 0) return { failed: `couldn't read it: ${firstLine(res.out) || `exit ${res.code}`}` };
   return new RegExp(`${INSTALL_OP}: allow`).test(res.out) ? 'allow' : 'off';
 }
@@ -347,13 +354,16 @@ export async function undoSilentUpdates(p: PanelShell, o: { onStep?: StepFn } = 
  * pick. Read-only. Undefined when the lookup fails or names no component.
  */
 export async function currentHome(p: PanelShell, sdk: number): Promise<string | undefined> {
-  if (sdk >= 24) {
-    const r = await p.run(`cmd package resolve-activity --brief ${HOME_INTENT}`);
-    const last = answerLines(r.out).at(-1) ?? '';
-    if (r.code === 0 && /^[\w.]+\/[\w.$]+$/.test(last)) return last;
-    return undefined;
-  }
+  if (sdk >= 24) return (await readHome(p)).home;
   return parsePreferredHome((await p.run('dumpsys package preferred-activities')).out);
+}
+
+/** [currentHome] on Android 7+, or why it can't be read: that isn't "another app is the home screen". */
+async function readHome(p: PanelShell): Promise<{ home: string; why?: undefined } | { home?: undefined; why: string }> {
+  const r = await p.run(`cmd package resolve-activity --brief ${HOME_INTENT}`);
+  const last = answerLines(r.out).at(-1) ?? '';
+  if (r.code === 0 && /^[\w.]+\/[\w.$]+$/.test(last)) return { home: last };
+  return { why: firstLine(r.out) || `exit ${r.code}` };
 }
 
 /**
@@ -370,12 +380,13 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
   let note: string | undefined;
   if (sdk >= 24) {
     phase({ step: 'home', how: 'set-home-activity' });
-    const trySetHome = async (): Promise<{ ok: true; home: string } | { ok: false; note: string }> => {
+    const trySetHome = async (): Promise<{ ok: true; home: string } | { ok: false; note: string; unread?: string }> => {
       const res = await p.run(`cmd package set-home-activity ${app.home}`);
-      const home = await currentHome(p, sdk);
+      const { home, why } = await readHome(p);
       if (home && ours(home)) return { ok: true, home };
       return {
         ok: false,
+        ...(why === undefined ? {} : { unread: why }),
         note: res.code !== 0 || !/Success/i.test(res.out)
           ? `set-home-activity: ${firstLine(res.out) || `exit ${res.code}`}`
           : `set-home-activity answered, but Android opens ${home ?? 'something else'}`,
@@ -386,9 +397,13 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
     note = first.note;
     r.detail(note);
     if (o.onSetHomeFailed) {
+      // the hook may turn the maker's own home screen off: never without knowing which one Android opens now
+      if (first.unread !== undefined) throw new Error(`Check the cable, then try again. Kiln couldn't read which home screen Android opens (${first.unread}), so it left the others as they are. ${app.name} is installed.`);
       const action = await o.onSetHomeFailed({ plan, note });
-      if (action === 'retry') {
-        const second = await trySetHome();
+      if (typeof action === 'object') {
+        const second = await trySetHome().catch((e: unknown) => ({ ok: false as const, note: '', unread: e instanceof ReadTimeout ? `no answer to ${e.cmd}` : e instanceof Error ? e.message : String(e) }));
+        // what the hook did stays: the same install again finds it and goes on, and Undo takes it back
+        if (!second.ok && second.unread !== undefined) throw new Error(`Check the cable, then run this again. ${app.name} is installed and ${action.retry}, but Kiln couldn't read which home screen Android opens (${second.unread}).`);
         if (second.ok) { r.detail(`home screen: ${second.home}`); return { how: 'set-home-activity', state: 'set', home: second.home }; }
         note = second.note;
         r.detail(note);
@@ -406,7 +421,8 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
   await r.run(`am start ${HOME_INTENT}`);
   const until = Date.now() + (o.homeTimeoutMs ?? 180_000);
   for (;;) {
-    const home = await currentHome(p, sdk);
+    // no answer yet is no choice yet: the person may still be at Android's question
+    const home = await currentHome(p, sdk).catch((e: unknown) => { if (e instanceof ReadTimeout) return undefined; throw e; });
     if (ours(home)) { r.detail(`home screen: ${home}`); return { how: 'chooser', state: 'set', home, ...(note ? { note } : {}) }; }
     if (Date.now() >= until) {
       r.detail(`home screen not confirmed (Android opens ${home ?? 'the chooser'})`);
@@ -468,7 +484,8 @@ export function parseScreenLock(dump: string, user?: number): ScreenLock | undef
  * here leaves the lock unknown, not the install failed.
  */
 async function readScreenLock(r: Steps): Promise<ScreenLock | undefined> {
-  const quiet = (cmd: string) => r.p.run(cmd).catch(() => undefined);
+  let stalled = false;
+  const quiet = async (cmd: string) => (stalled ? undefined : r.p.run(cmd).catch((e: unknown) => { stalled = e instanceof ReadTimeout; return undefined; }));
   const current = await quiet('am get-current-user');
   const id = current?.code === 0 ? answer(current.out) : '';
   const user = /^\d+$/.test(id) ? Number(id) : undefined;
@@ -482,7 +499,8 @@ async function readScreenLock(r: Steps): Promise<ScreenLock | undefined> {
  * Installs Glassworks (or its legacy build) on any Android 6+ device, grants what adb can, makes it the home
  * screen and hands over to setup. Throws Refused, with nothing changed, when the device or the APK is wrong.
  */
-export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<GenericInstalled> {
+export async function installGeneric(shell: PanelShell, o: GenericOptions): Promise<GenericInstalled> {
+  const p = limitReads(shell);
   const r = new Steps(p, o.onStep);
   const phase = o.onPhase ?? (() => {});
   phase({ step: 'read' });
@@ -495,12 +513,14 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   r.step(plan.installed ? `Update ${app.name} (${plan.installed.name ?? plan.installed.code})` : `Install ${app.name}`);
   phase({ step: 'apk', stage: 'copy' });
   const out = await r.tryInstall('glassworks', o.apk, true, () => phase({ step: 'apk', stage: 'install' }));
-  if (!/Success/.test(out)) throw installError(out, app);
+  const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, app).catch((e: unknown) => { throw e instanceof OtherKey ? new Refused(e.message) : e; }) : undefined;
+  if (!keptNewer && !/Success/.test(out)) throw installError(out, app);
+  await r.ensureOn(app, 'the device');
   const version = await kioskVersion(p, undefined, app);
   if (!version) throw new Error(`Android says it installed the APK, but ${app.name} (${app.package}) isn't there.`);
-  r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${plan.installed ? 'updated' : 'installed'}`);
+  r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${keptNewer ? 'kept' : plan.installed ? 'updated' : 'installed'}`);
 
-  phase({ step: 'grant' });
+  phase({ step: 'grant', ...(keptNewer ? { kept: keptNewer } : {}) });
   const grants = await grant(r, app, o.apk, device.sdk);
 
   phase({ step: 'updates' });
@@ -522,16 +542,19 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   }
   const screenLock = await readScreenLock(r);
   await compileInBackground(r, app);
-  return { plan, app: version, updated: !!plan.installed, grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}) };
+  return { plan, app: version, updated: !!plan.installed && !keptNewer, ...(keptNewer ? { keptNewer } : {}), grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}) };
 }
 
 const FIRE_LAUNCHER_PKG = 'com.amazon.firelauncher';
 
+/** A read that failed, as an answer that says nothing. One that timed out stops Undo instead: it is no answer at all. */
+const unlessLate = (e: unknown): undefined => { if (e instanceof ReadTimeout) throw e; return undefined; };
+
 async function isConfirmedNonFireDevice(p: PanelShell): Promise<boolean> {
-  const mfg = await p.run('getprop ro.product.manufacturer').catch(() => undefined);
+  const mfg = await p.run('getprop ro.product.manufacturer').catch(unlessLate);
   const brand = mfg?.code === 0 ? answer(mfg.out) : '';
   if (!brand || brand.toLowerCase() === 'amazon') return false;
-  const pkgs = await p.run(`pm list packages ${FIRE_LAUNCHER_PKG}`).catch(() => undefined);
+  const pkgs = await p.run(`pm list packages ${FIRE_LAUNCHER_PKG}`).catch(unlessLate);
   if (pkgs?.code !== 0) return false;
   return !pkgs.out.split(/\r?\n/).some((line) => line.trim() === `package:${FIRE_LAUNCHER_PKG}`);
 }
@@ -558,7 +581,7 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
 
 /** Refuses when removing Glassworks would take the last home screen, whoever turned the other one off. */
 async function keepLastHome(p: PanelShell): Promise<void> {
-  const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch(() => 'error' as const);
+  const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch((e: unknown) => { unlessLate(e); return 'error' as const; });
   if (other === 'no') {
     throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.');
   }
@@ -574,8 +597,29 @@ async function keepLastHome(p: PanelShell): Promise<void> {
  * `moreToRestore`: the caller puts settings back after this. A connection lost once an app is removed then stays an
  * error, so the caller's Undo runs again and finishes. Without it nothing is left to do, and the result says what was
  * removed and what couldn't be checked.
+ *
+ * A read that times out before an app is removed stops Undo: nothing that follows may rest on it.
  */
-export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean; moreToRestore?: boolean } = {}): Promise<UsbUndoResult> {
+export async function undoGeneric(shell: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean; moreToRestore?: boolean } = {}): Promise<UsbUndoResult> {
+  const found: Found = { removed: [] };
+  try { return await undoWith(limitReads(shell), o, found); } catch (e) { throw whereUndoStopped(e, found.removed.length ? 'removed' : found.there ? 'there' : 'unknown'); }
+}
+
+/** What Undo knows so far. `there`: Android said that the app is on the device. */
+interface Found { removed: GenericApp[]; there?: true }
+
+/** [e], or when a read got no answer, how far Undo got and that running it again finishes it. `app`: only what was really read. */
+export function whereUndoStopped(e: unknown, app: 'removed' | 'there' | 'unknown'): unknown {
+  if (!(e instanceof ReadTimeout || e instanceof ConnectionEnded)) return e;
+  const silent = `The device didn't answer${e instanceof ReadTimeout ? ' in time' : ''} (${e.cmd})`;
+  return new ReadTimeout(e.cmd, 0, app === 'unknown'
+    ? `Check the cable, then run Undo again. ${silent}, so Kiln couldn't check what's left to undo. Nothing was removed this time.`
+    : app === 'removed' ? `Check the cable, then run Undo again to finish. Glassworks was removed, but the device didn't answer after that (${e.cmd}).`
+    : `Check the cable, then run Undo again. ${silent}, so Glassworks is still installed.`);
+}
+
+async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGeneric>[1]>, found: Found): Promise<UsbUndoResult> {
+  const { removed } = found;
   const r = new Steps(p, o.onStep);
   if (!o.allowDisabledVendorLauncher) {
     let prev: { out: string; code: number } | undefined;
@@ -583,6 +627,7 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
     try {
       prev = await p.run('settings get secure glassworks_prev_firelauncher_state');
     } catch (e) {
+      unlessLate(e);
       readErr = e instanceof Error ? e.message : 'read failed';
     }
     const lines = answerLines(prev?.out ?? '');
@@ -598,7 +643,6 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
       throw new Refused(`Unexpected saved Amazon Fire Launcher state (${lines.join(', ') || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
     }
   }
-  const removed: GenericApp[] = [];
   const left: UsbUndoLeft[] = [];
   for (const app of APPS) {
     // no version read: gone only when Android says so, not when the connection was
@@ -611,11 +655,14 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
       left.push({ what: 'glassworks-apk', why: 'unknown' });
       continue;
     }
+    found.there = true;
     if (!removed.length && !o.allowDisabledVendorLauncher) await keepLastHome(p);
     r.step(`Removing ${app.name}`);
-    r.detail(await dropAdmin(p, o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
+    r.detail(await dropAdmin(mustAnswer(p), o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
     await r.try(`am force-stop ${app.package}`);
-    const out = await r.try(`pm uninstall ${app.package}`);
+    const { out, code } = await p.run(`pm uninstall ${app.package}`);
+    // no exit code: Android may have done it, or not
+    if (code < 0) throw new Error(`Check the cable, then run Undo again. The connection ended while ${app.name} was being removed, so Kiln couldn't tell whether it's gone.`);
     if (!/Success/.test(out)) throw new Error(`${app.name} could not be removed: ${firstLine(out) || 'no answer'}. Open Settings → Security → Device admin apps, turn ${app.name} off, then try again.`);
     removed.push(app);
   }

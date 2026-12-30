@@ -9,6 +9,7 @@ import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
+import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
@@ -1949,7 +1950,7 @@ function readsMediaQuery(query: string): boolean {
 }
 
 type Sel =
-  | { kind: "honored"; host: boolean }
+  | { kind: "honored"; host: boolean; datePart?: string }
   | { kind: "benign" }
   | { kind: "unchecked"; selector: string }
   | { kind: "noted"; selector: string; gap: string }
@@ -2089,7 +2090,7 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
   if (restLink && sheet !== "card" && sheet !== "stack") return { kind: "noted", selector: sel, gap: ":link" };
   if (sheet === "card") return { kind: "unsupported", selector: sel, why: "it reaches inside the card, whose DOM Vitro doesn't model" };
   if (sheet === "stack") return { kind: "unsupported", selector: sel, why: "it reaches inside the stack, whose DOM Vitro doesn't model" };
-  return { kind: "honored", host: false };
+  return { kind: "honored", host: false, datePart: sheet === "clockDigital" ? clockDatePart(sel) : undefined };
 }
 
 // Same two targets and specificity as CardModClasses. Only matching rules can pin a card.
@@ -2221,13 +2222,20 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
       else if (v.kind === "unchecked") notes.add(gap("templated selector", `card_mod \`${shownKey}\` \`${redactAttributeValues(v.selector)}\``));
       else if (v.kind === "noted") notes.add(gap(v.gap, `card_mod \`${shownKey}\` \`${redactAttributeValues(v.selector)}\``));
     }
-    const honored = verdicts.filter((v): v is { kind: "honored"; host: boolean } => v.kind === "honored");
+    const honored = verdicts.filter((v): v is Extract<Sel, { kind: "honored" }> => v.kind === "honored");
     if (honored.length === 0) continue;
     const host = honored.some((v) => v.host);
     const ignoresFontWeight =
       type === "custom:mushroom-template-card" &&
       (!("features" in card) || card.features == null || (Array.isArray(card.features) && card.features.length === 0));
-    checkDeclarations(type, key, decls, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
+    const dateParts = new Set(honored.flatMap((v) => (v.datePart === undefined ? [] : [v.datePart])));
+    for (const { name, value } of decls) {
+      for (const part of dateParts) {
+        if (clockDateUndrawn(part, name, value, isCheckable(value)) && !clockDateHasNoWidth(name, value, decls)) propertyReasons.add(`card_mod \`${key}\` \`${part} { ${name}: ${shownValue(value)} }\` isn't drawn natively`);
+      }
+    }
+    const others = dateParts.size > 0 && honored.every((v) => v.datePart !== undefined) ? decls.filter((d) => !clockDateSettles(d.name)) : decls;
+    checkDeclarations(type, key, others, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
   }
 }
 
@@ -2265,6 +2273,9 @@ function undrawnShape(name: string, value: string): boolean {
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
 
+/** A templated or var() value can't be checked here: the property alone decides. */
+const isCheckable = (value: string): boolean => !value.toLowerCase().includes(TPL) && !hasCssVar(value);
+
 /** Checks one rule's declarations against what Vitro draws for its sheet (CardCompat.checkDeclarations). */
 function checkDeclarations(
   type: string,
@@ -2290,7 +2301,7 @@ function checkDeclarations(
     // On the card itself only the placement that wins the cascade counts.
     if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
-    const checkable = !value.includes(TPL) && !hasCssVar(rawValue);
+    const checkable = isCheckable(rawValue);
     if (name.startsWith("--")) {
       if (type === "custom:horizon-card" && name.startsWith("--hc-")) {
         reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);
@@ -2327,7 +2338,7 @@ function checkDeclarations(
       continue;
     }
     if (!checkable) continue;
-    const problem = asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
+    const problem = asCard && type === "clock" && name.startsWith("margin") && clockMarginUndrawn(value) ? "isn't drawn natively" : asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
     if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
   }
 }
