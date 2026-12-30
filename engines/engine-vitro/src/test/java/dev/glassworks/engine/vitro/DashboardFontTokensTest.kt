@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +33,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * The dashboard's cards draw each text in the size variable Home Assistant's own styles name for it (#4804): `--ha-font-size-scale`
@@ -39,6 +42,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DashboardFontTokensTest {
     private val store = EntityStore().apply {
         putLocal(EntityState("weather.home", "sunny", mapOf(
@@ -68,9 +72,10 @@ class DashboardFontTokensTest {
                 ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars + ("a" to "b")))).put("default_theme", "T").put("default_dark_theme", "T")),
                 dark = true, overrideTheme = "T",
             )
-            val ctx = testContext(activity, store = store, theme = theme, session = testSession(store = store, haConfig = { JSONObject().put("version", "2026.12.0") }))
+            val ctx = testContext(activity, store = store, theme = theme, session = testSession(store = store, subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", JSONArray())); {} }, haConfig = { JSONObject().put("version", "2026.12.0") }))
             val card = view(ctx, config)
             activity.setContentView(card)
+            ShadowLooper.idleMainLooper()
             val exactly = View.MeasureSpec.EXACTLY
             val h = heightCss?.let { View.MeasureSpec.makeMeasureSpec(ctx.px(it.toFloat()), exactly) } ?: View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             card.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(width.toFloat()), exactly), h)
