@@ -760,6 +760,24 @@ describe('answers that get lost', () => {
     expect(p.installed).toBeUndefined();
   });
 
+  it.each([['it is on', true], ['it is still off', false]])('Undo: turning Amazon\'s launcher on has no exit code, and the read after it says %s', async (_, on) => {
+    const p = new FakeFireTablet({ installed: 700 }), run = p.run.bind(p);
+    p.packages.set(FIRE_LAUNCHER_PKG, 'disabled');
+    p.secure.set(PREV_FIRE_LAUNCHER_KEY, 'enabled');
+    p.run = async (cmd) => {
+      if (cmd !== `pm enable ${FIRE_LAUNCHER_PKG}`) return run(cmd);
+      if (on) await run(cmd); else p.cmds.push(cmd);
+      return { out: '', code: -1 };
+    };
+    if (on) {
+      expect((await undoFireTablet(p)).restored).toContain('firelauncher');
+      expect(p.installed).toBeUndefined();
+    } else {
+      await expect(undoFireTablet(p)).rejects.toThrow(/Keeping Glassworks installed/);
+      expect(p.installed).toBe(700);
+    }
+  });
+
   it('install: Amazon\'s launcher went off, but that got no answer: it says so', async () => {
     const lost = await loseEach(make, install, (c) => /^pm list packages -[ed] com\.amazon\.firelauncher$/.test(c), advance);
     const after = lost.filter((x) => x.before.includes(LAUNCHER_OFF));

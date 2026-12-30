@@ -60,6 +60,20 @@ it.each([['Android 14', {}, fakeGenericApk()], ['Android 6, with its chooser', {
   }
 });
 
+it.each([`dumpsys package ${GENERIC.package}`, `appops get ${GENERIC.package} SYSTEM_ALERT_WINDOW`, 'dumpsys device_policy'])('install: what Android allows can\'t be read (%s has no exit code): it stops, and calls nothing refused', async (cmd) => {
+  const p = new FakeAndroid(), run = p.run.bind(p), said: string[] = [], phases: string[] = [];
+  let at = -1;
+  p.run = async (c) => {
+    if (at < 0 && c === cmd && p.cmds.some((x) => x.startsWith('dpm set-active-admin'))) { at = p.cmds.length; p.cmds.push(c); return { out: '', code: -1 }; }
+    return run(c);
+  };
+  await expect(installGeneric(p, { apk: fakeGenericApk(), handoff: false, onStep: (s, d) => said.push(s, d ?? ''), onPhase: (x) => phases.push(x.step) }))
+    .rejects.toThrow(/^Check the cable, then try again\. Glassworks is installed, but the connection ended before Kiln could read what Android allows it \(/);
+  expect(p.cmds.slice(at + 1)).toEqual([]);
+  expect(said.join('\n')).not.toMatch(/refused|still off/);
+  expect(phases).not.toContain('granted');
+});
+
 it('a write is never cut off: the run waits for its answer, and sends nothing meanwhile', async () => {
   const undo = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p), (c) => !isRead(c), advance);
   const install = await loseEach(() => new FakeAndroid(), (p) => installGeneric(p, { apk: fakeGenericApk(), handoff: false }), (c) => !isRead(c) && !c.startsWith('push '), advance);

@@ -246,9 +246,15 @@ async function grant(r: Steps, app: GenericApp, apk: Uint8Array, sdk: number): P
   }
 
   // read back: what Android says now, whatever the commands answered
-  const dump = await r.try(`dumpsys package ${pkg}`);
-  const ops = overlay ? await r.try(`appops get ${pkg} SYSTEM_ALERT_WINDOW`) : '';
-  const admins = app.admin ? await r.try('dumpsys device_policy') : '';
+  const p = mustAnswer(r.p);
+  const read = async (cmd: string) => {
+    try { return (await p.run(cmd)).out; } catch (e) {
+      throw e instanceof ConnectionEnded ? new Error(`Check the cable, then try again. ${app.name} is installed, but the connection ended before Kiln could read what Android allows it (${cmd}).`, { cause: e }) : e;
+    }
+  };
+  const dump = await read(`dumpsys package ${pkg}`);
+  const ops = overlay ? await read(`appops get ${pkg} SYSTEM_ALERT_WINDOW`) : '';
+  const admins = app.admin ? await read('dumpsys device_policy') : '';
   const out: Grant[] = [];
   const result = (what: Grant['what'], on: boolean): Grant =>
     on ? { what, result: 'granted' } : { what, result: 'refused', detail: answers.get(what) ?? 'Android says it is still off' };
@@ -573,7 +579,7 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
 
 /** Refuses when removing Glassworks would take the last home screen, whoever turned the other one off. */
 async function keepLastHome(p: PanelShell): Promise<void> {
-  const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch((e: unknown) => unlessLate(e) ?? 'error' as const);
+  const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch((e: unknown) => { unlessLate(e); return 'error' as const; });
   if (other === 'no') {
     throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.');
   }

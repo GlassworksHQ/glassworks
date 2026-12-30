@@ -525,7 +525,8 @@ async function ensureFireLauncherBeforeUninstall(
     if (state.ok && state.value === 'disabled') {
       const enabled = await shell.run(`pm enable ${FIRE_LAUNCHER_PKG}`);
       const after = await readPackageState(shell, FIRE_LAUNCHER_PKG);
-      if (enabled.code === 0 && after.ok && after.value === 'enabled') {
+      // without an exit code (-1) the read-back alone says it
+      if (enabled.code <= 0 && after.ok && after.value === 'enabled') {
         restored?.push(FIRE_LAUNCHER_SPEC.what);
         const cleaned = await removeSavedCopy(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
         onStep?.(
@@ -630,6 +631,7 @@ async function applyFireOsTweaks(
   opts: { allowStayAwake: boolean; onStep?: (step: string, detail?: string) => void },
 ): Promise<void> {
   let late = false;
+  const stopped = () => late;
   const failed = (label: string, e: unknown) => {
     late = stoppedAnswering(e);
     opts.onStep?.(...changeStopped(label, e));
@@ -641,7 +643,7 @@ async function applyFireOsTweaks(
     } catch (e) { failed(spec.label, e); }
   };
   await apply(SCREENSAVER_SPEC);
-  if (opts.allowStayAwake || late) {
+  if (opts.allowStayAwake || stopped()) {
     await apply(STAY_AWAKE_SPEC);
   } else {
     const at: RestoreAt = {};
