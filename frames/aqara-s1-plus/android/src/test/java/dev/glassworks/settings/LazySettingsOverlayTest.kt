@@ -464,4 +464,76 @@ class LazySettingsOverlayTest {
         assertNotNull("lock wired", menu.lock)
         assertNotNull("theme wired", menu.theme)
     }
+
+    @Test
+    fun openingAndClosingSettingsCoversAndUncoversThePage() = GeckoPinHarness(prefs = {
+        it.urlSetting = dash
+        it.haSeen = true
+    }).use { h ->
+        val pageView = h.rootChildren().first()
+        val wasA11y = pageView.importantForAccessibility
+        val cover = field("cover", h.activity)!!
+        fun isCovered(): Boolean = field("covered", cover) as Boolean
+        assertFalse("not covered before settings opens", isCovered())
+
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.advance(300)
+        val menu = h.menuOrNull()!!
+        assertTrue("showing", menu.isShowing)
+        assertTrue("covered while settings is open", isCovered())
+        assertEquals("hidden from TalkBack while settings covers it", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, pageView.importantForAccessibility)
+
+        @Suppress("DEPRECATION")
+        h.activity.onBackPressed()
+        // Uncovers immediately when hide() begins, before the 200 ms fade-out finishes.
+        assertFalse("uncovered before fade-out finishes", isCovered())
+        assertEquals("TalkBack restored", wasA11y, pageView.importantForAccessibility)
+    }
+
+    @Test
+    fun settledOpaqueSettingsOccludesLowerRootChildrenDuringDrawAndRestoresOnHide() = GeckoPinHarness(prefs = {
+        it.urlSetting = dash
+        it.haSeen = true
+    }).use { h ->
+        val root = field("root", h.activity) as ViewGroup
+        val pageView = h.rootChildren().first()
+        val drawChild = ViewGroup::class.java.getDeclaredMethod("drawChild", android.graphics.Canvas::class.java, View::class.java, Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val bmp = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        var pageDraws = 0
+        val probe = object : View(h.activity) {
+            override fun onDraw(c: android.graphics.Canvas) { pageDraws++ }
+        }
+        root.addView(probe, 0, ViewGroup.LayoutParams(16, 16))
+        root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1280, 800)
+
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.advance(300)
+        val menu = h.menuOrNull()!!
+        root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1280, 800)
+        menu.alpha = 1f
+        assertTrue("menu fills root and is opaque", menu.isOpaqueCover)
+        assertNull("full-screen overlay casts no offscreen elevation shadow", menu.outlineProvider)
+
+        pageDraws = 0
+        drawChild.invoke(root, canvas, probe, 0L)
+        assertEquals("lower child skipped while settings is settled opaque", 0, pageDraws)
+
+        // While fading (alpha < 1) or once hide() begins, lower children draw again for smooth fade parity.
+        menu.alpha = 0.5f
+        drawChild.invoke(root, canvas, probe, 0L)
+        assertEquals("lower child draws during fade", 1, pageDraws)
+
+        menu.alpha = 1f
+        @Suppress("DEPRECATION")
+        h.activity.onBackPressed()
+        assertFalse("not opaque cover once hide begins", menu.isOpaqueCover)
+        drawChild.invoke(root, canvas, probe, 0L)
+        assertEquals("lower child draws immediately when hide begins", 2, pageDraws)
+        assertNotNull("page view untouched", pageView)
+        bmp.recycle()
+    }
 }
