@@ -54,6 +54,17 @@ describe('Mirror 1.1 Undo', () => {
     }
   });
 
+  it('the demo\'s Undo goes all the way through, like a Mirror\'s', async () => {
+    const s = await show('undo');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
+    await vi.waitFor(() => { expect(s.store.state.screen).toBe('connect'); });
+    void s.connectFel(); // it waits for the second device list below
+    await vi.waitFor(() => { expect(s.store.state.ask).toMatchObject({ kind: 'fastboot', busy: false }); }, { timeout: 10_000 });
+    void s.asks.click();
+    await vi.waitFor(() => { expect(s.store.state.screen === 'error' ? s.store.state.failure?.raw : s.store.state.screen).toBe('done'); }, { timeout: 15_000 });
+    s.close();
+  }, 30_000);
+
   it('Done says what to do when it doesn\'t restart by itself', async () => {
     const s = await show('undo-done');
     expect(text()).toContain('If it doesn\'t restart, unplug it and plug it in again.');
