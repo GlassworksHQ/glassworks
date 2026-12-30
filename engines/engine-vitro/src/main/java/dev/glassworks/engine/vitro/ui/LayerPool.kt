@@ -127,12 +127,20 @@ internal class LayerPool(context: Context) {
      * One built view's card layers and the bytes they take ([layerBytes]), against [limit] ([cacheCardAsLayer]). A card claims its
      * layer's bytes when it's laid out at a size that wants one, and gets it only if every layer of the view still fits.
      * A card that leaves the view ([roots]: its tree and its pinned cards) or loses its layer ([liftLayersAbove]) gives
-     * its share back. In a panel view a chart takes the room of other cards ([PanelLayers]). Main thread.
+     * its share back. In a panel view a chart takes the room of other cards ([PanelLayers]). In a masonry view a card
+     * takes that of the cards after it in the config, in a sections view that of the cards further down the page, so the layers don't depend on which cards were built first: a page
+     * prepared in advance builds its simple cards long before the others ([PreparedMasonry]). Main thread.
      */
     class CardLayerBudget(val limit: Long) {
-        private class Share(val bytes: Long, val rank: Int)
+        /** [place]: the card's place in its view's config; null where the first one laid out goes first. */
+        private class Share(val bytes: Long, val rank: Int, val place: Int?) {
+            fun before(other: Share) = rank > other.rank || rank == other.rank && place != null && other.place != null && place < other.place
+        }
 
         private val held = LinkedHashMap<View, Share>()
+
+        /** Cards with a place that wanted a layer when none was left: a claim that frees more than it takes leaves them the rest. */
+        private val waiting = LinkedHashMap<View, Share>()
         private var usedBytes = 0L
         private var pruneAt = MIN_PRUNE_SIZE
 
@@ -151,6 +159,7 @@ internal class LayerPool(context: Context) {
             prune()
             parked = held.keys.toList().onEach { it.setLayerType(View.LAYER_TYPE_NONE, null) }
             held.clear()
+            waiting.clear()
             usedBytes = 0
             pruneAt = MIN_PRUNE_SIZE
         }
@@ -166,34 +175,55 @@ internal class LayerPool(context: Context) {
 
         /**
          * [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share
-         * replaced). Cards of a lower [rank] give theirs up for it, the lowest and last ones first, if that makes room.
+         * replaced). Cards of a lower [rank], or as high and with a later [place], give theirs up for it, the lowest and
+         * last ones first, if that makes room.
          */
-        fun claim(card: View, w: Int, h: Int, rank: Int = 0): Boolean {
+        fun claim(card: View, w: Int, h: Int, rank: Int = 0, place: Int? = null): Boolean {
             VitroThreads.assertMain("CardLayerBudget.claim")
             if (parked != null) return false
             remove(card)
-            val bytes = layerBytes(w, h)
-            if (held.size >= pruneAt || bytes > limit - usedBytes) prune()
-            if (bytes > limit - usedBytes && !makeRoom(bytes, rank)) return false
-            held[card] = Share(bytes, rank)
-            usedBytes += bytes
+            val share = Share(layerBytes(w, h), rank, place)
+            if (held.size >= pruneAt || share.bytes > limit - usedBytes) prune()
+            val gone = if (share.bytes > limit - usedBytes) roomFor(share) else emptyList()
+            if (gone == null) {
+                if (place != null) waiting[card] = share
+                return false
+            }
+            for (other in gone) {
+                val lost = held.getValue(other)
+                remove(other)
+                if (lost.place != null) waiting[other] = lost
+                other.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+            held[card] = share
+            usedBytes += share.bytes
+            if (gone.isNotEmpty()) {
+                // On its layer first: the claims that follow may look for cards that lost theirs ([prune]).
+                card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                offerRest()
+            }
             return true
         }
 
-        /** Evict none if even all the lower ranks wouldn't suffice. */
-        private fun makeRoom(bytes: Long, rank: Int): Boolean {
+        /** The cards to leave for [share], none if even all of those after it wouldn't suffice: null then. */
+        private fun roomFor(share: Share): List<View>? {
+            if (share.bytes > limit) return null
             var room = limit - usedBytes
-            if (rank == 0 || bytes > limit) return false
-            val candidates = held.entries.filter { it.value.rank < rank }.reversed().sortedBy { it.value.rank }
-            var count = 0
-            while (room < bytes && count < candidates.size) room += candidates[count++].value.bytes
-            if (room < bytes) return false
-            for (i in 0 until count) {
-                val card = candidates[i].key
-                remove(card)
-                card.setLayerType(View.LAYER_TYPE_NONE, null)
+            val gone = ArrayList<View>()
+            val after = held.entries.filter { share.before(it.value) }.reversed()
+            for ((other, theirs) in after.sortedWith(compareBy({ it.value.rank }, { -(it.value.place ?: 0) }))) {
+                if (room >= share.bytes) break
+                room += theirs.bytes
+                gone += other
             }
-            return true
+            return gone.takeIf { room >= share.bytes }
+        }
+
+        /** What a claim freed and didn't take goes to the first cards it fits, each by its own rule ([LayerPool.again]). */
+        private fun offerRest() {
+            for ((card, share) in waiting.entries.sortedBy { it.value.place }.map { it.toPair() }) {
+                if (share.bytes <= limit - usedBytes) (card.getTag(R.id.vitro_layer_check) as? LayerCheck)?.pool?.again(card)
+            }
         }
 
         /**
@@ -209,9 +239,11 @@ internal class LayerPool(context: Context) {
                 entries.remove()
             }
             pruneAt = maxOf(MIN_PRUNE_SIZE, held.size * 2)
+            if (roots.isNotEmpty()) waiting.keys.retainAll(::inView)
         }
 
         private fun remove(card: View) {
+            waiting.remove(card)
             held.remove(card)?.let { usedBytes -= it.bytes }
         }
 

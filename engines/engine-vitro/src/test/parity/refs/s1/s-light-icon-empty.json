@@ -2,10 +2,10 @@
  "case": "s-light-icon-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "312dc3e92e4bbe303885178c27bf490c3f37ba8e9974522d45c70184ff209f04",
+ "pngSha256": "ab7dff2ae3168046a251df42bd2b26341bae7a947699e0fa63bfb0d67a68c3a8",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

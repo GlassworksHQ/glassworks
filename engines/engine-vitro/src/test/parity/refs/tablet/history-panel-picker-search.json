@@ -5,7 +5,7 @@
  "pngSha256": "39bc159669e0db941bd0e7b4e33259fbe4fc3b5f0973742c2abe966b14f9fe4f",
  "captureEnv": 4,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -154,6 +154,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Entities",
    "x": 33,
    "y": 386,
@@ -167,6 +173,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Ceiling",
    "x": 81,
    "y": 424.39,
@@ -180,6 +192,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Kitchen",
    "x": 81,
    "y": 445.78,
@@ -193,6 +211,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Light",
    "x": 372.36,
    "y": 445.78,
@@ -206,6 +230,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Island",
    "x": 81,
    "y": 489.97,
@@ -219,6 +249,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Kitchen",
    "x": 81,
    "y": 511.36,
@@ -232,6 +268,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Light",
    "x": 372.36,
    "y": 511.36,
@@ -245,6 +287,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Coffee Maker",
    "x": 81,
    "y": 555.55,
@@ -258,6 +306,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Kitchen",
    "x": 81,
    "y": 576.94,
@@ -271,6 +325,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Switch",
    "x": 363.14,
    "y": 576.94,
@@ -284,6 +344,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Devices",
    "x": 33,
    "y": 613.13,
@@ -297,6 +363,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 17,
+    "y": 379,
+    "w": 398,
+    "h": 284
+   },
    "text": "Coffee Maker",
    "x": 33,
    "y": 651.52,
@@ -1706,6 +1778,7 @@
      "component.hue.entity.sensor.zigbee_connectivity.state.connected": "Connected",
      "component.hue.entity.sensor.zigbee_connectivity.state.connectivity_issue": "Connectivity issue",
      "component.hue.entity.sensor.zigbee_connectivity.state.disconnected": "Disconnected",
+     "component.hue.entity.sensor.zigbee_connectivity.state.pending_discovery": "Pending discovery",
      "component.hue.entity.sensor.zigbee_connectivity.state.unidirectional_incoming": "Unidirectional incoming",
      "component.hue.entity.switch.light_sensor_enabled.name": "Light sensor enabled",
      "component.hue.entity.switch.motion_aware.name": "MotionAware",

@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "2f32c75056319d53f14431e23892af8cf2f1e4dfff1181e050f5608b73a4c5f3",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -62,6 +63,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "Entities",
    "x": 57,
    "y": 136.8,
@@ -75,6 +82,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "Front Door",
    "x": 73,
    "y": 180.8,
@@ -88,6 +101,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "Kitchen",
    "x": 73,
    "y": 236.8,
@@ -101,6 +120,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "Add target",
    "x": 53,
    "y": 294,
@@ -114,6 +139,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "Type",
    "x": 40,
    "y": 350.8,
@@ -127,6 +158,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "Integrations",
    "x": 40,
    "y": 399.8,
@@ -140,6 +177,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "1",
    "x": 128.55,
    "y": 402,
@@ -153,6 +196,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 370
+   },
    "text": "grou",
    "x": 39,
    "y": 448,

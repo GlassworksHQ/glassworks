@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "292048f87542d09b8c9f7f5837c2076ec954fd5fd236da00732d606ffe9d9aff",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,6 +52,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Garage left open",
    "x": 72,
    "y": 92.41,
@@ -64,6 +71,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "3 hours ago",
    "x": 72,
    "y": 112.2,
@@ -77,6 +90,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Idle",
    "x": 913.47,
    "y": 103.8,
@@ -90,6 +109,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "History",
    "x": 24,
    "y": 152,
@@ -103,6 +128,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Show more",
    "x": 865.72,
    "y": 155.8,
@@ -116,6 +147,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Activity",
    "x": 24,
    "y": 268,
@@ -129,6 +166,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Show more",
    "x": 865.72,
    "y": 271.8,
@@ -142,6 +185,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Today · November 12, 2026",
    "x": 24,
    "y": 323,
@@ -155,6 +204,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Idle",
    "x": 60,
    "y": 353.69,
@@ -168,6 +223,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "7:08:00 AM",
    "x": 843.2,
    "y": 354.88,
@@ -181,6 +242,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Acknowledged",
    "x": 60,
    "y": 393.69,
@@ -194,6 +261,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "6:08:00 AM",
    "x": 843.2,
    "y": 394.88,

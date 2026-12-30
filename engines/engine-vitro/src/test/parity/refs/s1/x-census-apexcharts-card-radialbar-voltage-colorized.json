@@ -2,9 +2,10 @@
  "case": "x-census-apexcharts-card-radialbar-voltage-colorized",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b22216b79c59e80013e1f48390bd4ed488b886fa127759b3c2e046ebcbe700d2",
+ "pngSha256": "68ebd1ec1c554e50d40f1ea0a5c7598dbcb8f0ce4622ed697b6d33035c2ba1aa",
  "captureEnv": 3,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

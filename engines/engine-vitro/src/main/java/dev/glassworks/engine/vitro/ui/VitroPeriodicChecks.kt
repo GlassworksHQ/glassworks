@@ -102,3 +102,19 @@ internal fun VitroView.scheduleTick() {
     cancelPeriodicTick()
     if (postDelayed(periodicTick, delay)) nextTickUptime = due
 }
+
+internal fun VitroView.followConditionTime(
+    gate: CardGate?,
+    check: PeriodicCheck,
+    conditions: List<VisibilityCondition>,
+): () -> Unit {
+    val cancel = gate?.whenPreparedViewOpens {
+        check(true)
+        addPeriodicCheck(check, secondBoundaries(conditions))
+    }
+    if (cancel == null) addPeriodicCheck(check, secondBoundaries(conditions))
+    return {
+        cancel?.invoke()
+        removePeriodicCheck(check)
+    }
+}

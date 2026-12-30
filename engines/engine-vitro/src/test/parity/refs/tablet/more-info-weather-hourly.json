@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "84f2ac54b382d913da3aa5b8f1475900c1ca0c27b5d86d7cae31034a9138195b",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -241,7 +242,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    6
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -280,7 +285,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    6
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -319,7 +328,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -358,7 +371,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -397,7 +414,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -436,7 +457,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -475,7 +500,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -514,7 +543,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,

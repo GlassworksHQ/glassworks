@@ -38,6 +38,8 @@ internal object CardSpecs {
         EnergySolarGraphCardSpec,
         EnergyGasGraphCardSpec,
         EnergyWaterGraphCardSpec,
+        EnergyHeatGraphCardSpec,
+        EnergyResourceGraphCardSpec,
         EnergyDevicesDetailGraphCardSpec,
         EnergyDevicesGraphCardSpec,
         PowerSourcesGraphCardSpec,

@@ -21,7 +21,36 @@ import org.json.JSONObject
  *
  * Shown, hidden and tied on the main thread. Subscriptions start and end on any.
  */
-class CardGate internal constructor(private val outer: CardGate?, shown: Boolean) {
+class CardGate internal constructor(
+    private val outer: CardGate?,
+    shown: Boolean,
+    private val onEntity: ((String) -> Unit)? = null,
+) {
+    private var beforeShow: MutableSet<() -> Unit>? = null
+
+    /** Time conditions need one catch-up before opening. They do not need a timer while waiting. */
+    internal fun whenPreparedViewOpens(check: () -> Unit): (() -> Unit)? {
+        if (outer != null) return outer.whenPreparedViewOpens(check)
+        if (pendingEntities == null) return null
+        val checks = beforeShow ?: linkedSetOf<() -> Unit>().also { beforeShow = it }
+        checks += check
+        return { checks.remove(check) }
+    }
+
+    private var pendingEntities = onEntity?.let { linkedSetOf<String>() }
+    internal val watchEntity: ((String) -> Unit)? = if (onEntity == null) outer?.watchEntity else ::follow
+
+    /** Only a prepared view owns a queue. A nested card shares the same runtime entity budget. */
+    private fun follow(id: String) {
+        synchronized(this) {
+            pendingEntities?.let {
+                if (it.size < dev.glassworks.engine.vitro.MAX_RUNTIME_ENTITIES) it += id
+                return
+            }
+        }
+        onEntity?.invoke(id)
+    }
+
     /** One thing that runs while the gate is open: [start] makes it, and [handle] ends it. Its lock is the gate's. */
     private class Held(val start: () -> (() -> Unit)) {
         var handle: (() -> Unit)? = null
@@ -50,9 +79,26 @@ class CardGate internal constructor(private val outer: CardGate?, shown: Boolean
     internal val holds: Int get() = synchronized(this) { held.size }
     internal val within: Int get() = inner.size
 
-    internal fun show() = set { shown = true }
+    internal fun show() {
+        val waiting = synchronized(this) { pendingEntities.also { pendingEntities = null } }
+        val checks = beforeShow
+        beforeShow = null
+        checks?.toList()?.forEach { it() }
+        if (waiting != null) waiting.forEach(checkNotNull(onEntity))
+        set { shown = true }
+    }
 
     internal fun hide() = set { shown = false }
+
+    /** The grace period only protects a subscription that already started. */
+    internal fun follow(visible: Boolean, main: Handler, close: Runnable) {
+        main.removeCallbacks(close)
+        when {
+            visible -> show()
+            isOpen -> main.postDelayed(close, KEEP_MS)
+            else -> hide()
+        }
+    }
 
     /** Follows the gate around it, until what this returns is called: the card left the page, or never came on it. */
     internal fun tie(): () -> Unit {
