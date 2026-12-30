@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           Our browser installer, Kiln, shares <a href="#kiln-stats">anonymous install statistics</a> by default.
           You can turn sharing off before installing.
         </p>
-        <p className={s.small}>Last updated December 29, 2026.</p>
+        <p className={s.small}>Last updated December 30, 2026.</p>
       </header>
 
       <section className={s.section}>
@@ -184,6 +184,15 @@ export default function PrivacyPage() {
             To limit spam, Kiln&rsquo;s reporting service holds a hash of your IP address in memory for up to an hour.
           </li>
         </ul>
+      </section>
+
+      <section className={s.section}>
+        <h2>Checking a dashboard for Vitro</h2>
+        <p>
+          The <Link href="/vitro#vitro-check">checker on this site</Link> runs in your browser, and your dashboard stays
+          there. We also have an online check for scripts and AI agents, at <code>/api/vitro/check</code>. A dashboard
+          sent there goes to our server. We check it in memory and don&rsquo;t store or log it.
+        </p>
       </section>
 
       <section className={s.section}>

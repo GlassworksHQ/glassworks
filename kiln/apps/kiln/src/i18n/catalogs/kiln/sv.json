@@ -308,6 +308,8 @@
   "done.backup.dumpHint": "Den här ZIP-filen går inte att använda för Ångra och kan innehålla privata uppgifter från din panel. Håll den privat. Lämnar du den här sidan tas kopian bort.",
   "done.next.title": "Sedan, i Home Assistant",
   "done.undo": "Ångra",
+  "done.keptNewer.title": "{app} {version} fanns redan här",
+  "done.keptNewer.body": "Den är nyare än versionen som Kiln installerar, så Kiln behöll den med dina inställningar.",
   "done.launchers.title": "En annan app kan öppnas över {app}",
   "done.launchers.body": "{apps} kan öppna av sig själv när panelen startar. Kiln lämnade den orörd. Tar den över skärmen, avinstallera den eller stäng av dess autostart.",
   "done.backToKiln": "Tillbaka till Kiln",

@@ -60,9 +60,9 @@ object FullCalendarLocale {
      * line breaks ("Toute la\njournée"); the list's time cell doesn't (`white-space: nowrap`), so it reads "Toute la
      * journée" there, and so does this.
      */
-    fun of(language: String): Words {
+    fun of(language: String, renamed: Boolean = false): Words {
         val en = locales.optJSONObject("en")
-        val resolved = code(language)
+        val resolved = code(if (renamed) RENAMED[language] ?: language else language)
         val raw = resolved?.let { locales.optJSONObject(it) }
         fun word(key: String, fallback: String): String =
             (raw?.optString(key)?.takeIf { it.isNotEmpty() } ?: en?.optString(key)?.takeIf { it.isNotEmpty() } ?: fallback)
@@ -73,4 +73,7 @@ object FullCalendarLocale {
     }
 
     private val WHITESPACE = Regex("\\s+")
+
+    /** 2027.1's `fullcalendar-locale.ts`: HA languages FullCalendar has under another code, or in another script. */
+    private val RENAMED = mapOf("hy" to "hy-am", "sr" to "sr-cyrl", "ta" to "ta-in", "zh-Hans" to "zh-cn", "zh-Hant" to "zh-tw")
 }

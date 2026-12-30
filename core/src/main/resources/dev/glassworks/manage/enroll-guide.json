@@ -1,0 +1,37 @@
+{
+  "about": "Ask the panel's owner for a token. It works only after a Home Assistant administrator of this panel approves it.",
+  "method": "POST",
+  "path": "/manage/api/clients/enroll",
+  "body": {
+    "name": "My AI agent",
+    "scopes": ["diagnostics"],
+    "expires_in": 604800,
+    "service": "manage-api"
+  },
+  "scopes": {
+    "diagnostics": "Read health, logs and settings, and preview a change",
+    "settings": "Change settings",
+    "actions": "Reload the dashboard, restart the app or the panel, show the panel's name on its screen",
+    "software": "Install official updates and shards",
+    "screen": "Take screenshots"
+  },
+  "approve": {
+    "path": "/security",
+    "how": "Give the owner the full address of this page and the verification_code from the answer. They sign in with Home Assistant, check the code, and approve or deny."
+  },
+  "poll": {
+    "method": "POST",
+    "path": "/manage/api/clients/enroll/poll",
+    "body": { "request_id": "<from the answer>", "poll_token": "<from the answer>" },
+    "every_seconds": 2,
+    "statuses": {
+      "202": "Waiting for the owner. Poll again.",
+      "200": "Approved. Only this answer has the token, so save it in a private file.",
+      "403": "The owner said no. Don't ask again unless they want you to.",
+      "410": "The request ran out, or its token was already picked up. Start a new one.",
+      "401": "The poll_token is wrong."
+    }
+  },
+  "use": "Send the token with every request: Authorization: Bearer <token>",
+  "docs": "https://www.glassworks.dev/agents/panel.md"
+}

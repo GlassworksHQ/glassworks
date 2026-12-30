@@ -54,6 +54,19 @@ class FullCalendarLocaleTest {
     }
 
     @Test
+    fun from202701FiveMoreLanguagesFindTheirWords() {
+        fun allDay(language: String, renamed: Boolean) = FullCalendarLocale.of(language, renamed).allDay
+        for ((language, before, after) in listOf(
+            Triple("hy", "All-day", "Ամբողջ օր"), Triple("ta", "All-day", "நாள் முழுவதும்"), Triple("zh-Hans", "All-day", "全天"),
+            Triple("zh-Hant", "All-day", "整天"), Triple("sr", "Cеo dan", "Цео дан"), Triple("sr-Latn", "Cеo dan", "Cеo dan"),
+            Triple("de", "Ganztägig", "Ganztägig"),
+        )) {
+            assertEquals("$language before", before, allDay(language, false))
+            assertEquals("$language from 2027.1", after, allDay(language, true))
+        }
+    }
+
+    @Test
     fun aLanguageFindsItsLongestLowercasePrefix() {
         assertEquals("pt-br", FullCalendarLocale.code("pt-BR"))
         assertEquals("Dia inteiro", FullCalendarLocale.of("pt-BR").allDay)

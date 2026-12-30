@@ -70,6 +70,7 @@
   "manage.api.serviceMismatch": "Il token del client non è valido per questo servizio.",
   "manage.api.tokenExpired": "Il token del client è scaduto. Registra di nuovo il client.",
   "manage.api.tokenRevoked": "Il token del client è stato revocato.",
+  "manage.api.unauthorized": "Serve un token di accesso approvato dal proprietario del pannello.",
   "manage.auth.adminRequired": "Solo gli amministratori di Home Assistant possono gestire i pannelli.",
   "manage.auth.again": "Ricomincia dalla pagina Gestisci.",
   "manage.auth.back": "Torna all’accesso",
