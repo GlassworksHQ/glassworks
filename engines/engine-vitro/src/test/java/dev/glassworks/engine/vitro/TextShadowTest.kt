@@ -226,6 +226,21 @@ class TextShadowTest {
         assertEquals(listOf<CssTextShadow?>(null), shadows(weather("ha-card { text-shadow: 0 0 4px rgba(0, 0, 0, 0); }")).distinct())
     }
 
+    /** A bold word, an italic one, a link and its underline are runs of their own: each has the shadow's color in the shadow and its own above it. */
+    @Test
+    fun everyRunOfALineIsInASharpShadow() {
+        val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "HH **HH** *HH* [HH](/lovelace/0)"), "ha-card { color: #00f; --primary-color: #00f; text-shadow: 0 60px #f00; }")
+        val card = show(MarkdownCardView(testContext(activity, store), c), c)
+        val bitmap = Bitmap.createBitmap(card.width, card.height + 150, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        val moved = (60 * activity.resources.displayMetrics.density).toInt()
+        fun solid(rows: IntRange) = rows.flatMap { y -> (0 until bitmap.width).map { x -> x to bitmap.getPixel(x, y) } }.filter { Color.alpha(it.second) > 200 }
+        val text = solid(0 until moved)
+        val shadow = solid(moved until bitmap.height)
+        assertEquals("the letters", emptyList<Int>(), text.filter { Color.blue(it.second) < 200 || Color.red(it.second) > 40 }.map { it.first })
+        assertEquals("their shadow", emptyList<Int>(), shadow.filter { Color.red(it.second) < 200 || Color.blue(it.second) > 40 }.map { it.first })
+        assertEquals("as wide as the line", text.maxOf { it.first }.toFloat(), shadow.maxOf { it.first }.toFloat(), 1f)
+    }
+
     /** What isn't text casts none: a task's checkbox, a word's background and a picture are drawn once, with a sharp shadow too. */
     @Test
     fun aSharpShadowMovesOnlyLetters() {

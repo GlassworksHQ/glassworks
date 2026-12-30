@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -151,6 +152,15 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         return (color and 0xFFFFFF) or (Math.round(Color.alpha(color) * (1f - less)) shl 24)
     }
 
+    /**
+     * Android copies a text's paint for each of its runs, the native half as it is, and a filter gets there only once something
+     * is drawn with that paint: without the empty box, every run after the first kept its own color (Android 10).
+     */
+    private fun color(paint: Paint, filter: ColorFilter?, canvas: Canvas) {
+        paint.colorFilter = filter
+        canvas.drawRect(0f, 0f, 0f, 0f, paint)
+    }
+
     fun draw(canvas: Canvas, view: View, text: () -> Unit) {
         val save = if (opacity >= 1f) canvas.save() else canvas.saveLayerAlpha(
             view.scrollX - reach, view.scrollY - reach, view.scrollX + view.width + reach, view.scrollY + view.height + reach,
@@ -167,11 +177,11 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
             val paint = (view as? TextView)?.paint
             val filter = paint?.colorFilter
             val pass = sharpPass
-            paint?.colorFilter = sharp
+            paint?.let { color(it, sharp, canvas) }
             sharpPass = true
             try { text() } finally {
                 sharpPass = pass
-                paint?.colorFilter = filter
+                paint?.let { color(it, filter, canvas) }
             }
             canvas.restoreToCount(under)
         }
