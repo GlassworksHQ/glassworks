@@ -356,7 +356,7 @@ internal class MediaPanelView(
     override fun play(item: MediaItem) {
         if (leaving) return
         if (!MediaRoute.ours(item.id)) return handOff()
-        val now = SystemClock.uptimeMillis()
+        val now = SystemClock.elapsedRealtime()
         if (playerBar.expects || now - playedAt < SAME_TAP_MS) return
         if (!ctx.haConnected()) return ctx.showToast(HaToast(HaText.ui("ui.notification_toast.connection_lost")))
         playedAt = now
@@ -364,7 +364,7 @@ internal class MediaPanelView(
         val data = JSONObject().put("entity_id", player).put("media_content_id", item.id.id).put("media_content_type", item.id.type)
         ctx.callServiceWithOutcome("media_player", "play_media", data, null, ctx.session.connection()) { outcome ->
             // The toast with Home Assistant's own words comes with the refusal.
-            if (outcome != ServiceCallOutcome.ACCEPTED && playedAt == now) playerBar.arrived()
+            if (outcome != ServiceCallOutcome.ACCEPTED && playedAt == now && isAttachedToWindow && !leaving) playerBar.arrived()
         }
     }
 
