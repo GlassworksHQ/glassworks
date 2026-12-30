@@ -1325,6 +1325,8 @@ function securityFrom2027(name = "security") {
   delete p.panelHolds["hui-root"];
   const PENCIL = 'ha-icon-button[slot="actionItems"]', DONE = 'ha-button[slot="actionItems"]';
   const clicks = { pencil: 0, done: 0 };
+  const toasts = [];
+  p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
   const panel = p.lovelace.wrappedJSObject = { _editMode: false, _pendingSaves: 0 };
   const render = () => {
     delete p.panelHolds[PENCIL]; delete p.panelHolds[DONE];
@@ -1342,7 +1344,12 @@ function securityFrom2027(name = "security") {
       frames();
     },
     edit(on) { panel._editMode = on; render(); p.mutated(); frames(); },
-    toast(duration = 0) { p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-" + name); },
+    // Home Assistant's notification-manager takes a duration of 0 for "close the last message" and shows none.
+    toast(duration = 0) {
+      p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-" + name);
+      if (duration !== 0) toasts.push({ wrappedJSObject: { labelText: "Failed" } });
+    },
+    unsaved: () => p.posted.filter((m) => m.type === "headerClosed").map((m) => m.message),
   };
 }
 
@@ -1382,12 +1389,49 @@ test("a change that fails to save after Done keeps HA's page, which says so, unt
   s.panel._pendingSaves = 1;
   s.edit(false);
   s.panel._pendingSaves = 0;
-  s.toast();
+  s.toast(-1);
   s.p.advance(5_000); s.frames();
   assert.equal(s.closes(), 0, "the message would go with the page");
   s.edit(true);
   s.edit(false);
-  assert.equal(s.closes(), 1, "a second try that works goes back");
+  assert.deepEqual(s.unsaved(), [undefined], "a second try that works goes back, and says nothing");
+});
+
+test("an error Home Assistant never shows takes the page back, and Vitro gets its words", () => {
+  for (const name of ["security", "maintenance"]) for (const early of [true, false]) {
+    const what = `${name}, ${early ? "before" : "after"} Done`;
+    const s = securityFrom2027(name);
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.panel._pendingSaves = 1;
+    if (early) s.toast();
+    s.edit(false);
+    if (!early) s.toast();
+    s.p.advance(500); s.frames();
+    assert.equal(s.closes(), 0, `${what}: it may still come`);
+    s.p.advance(2_000); s.frames();
+    assert.equal(s.closes(), 0, `${what}: another change is being saved`);
+    s.panel._pendingSaves = 0;
+    s.p.advance(100); s.frames();
+    assert.deepEqual(s.unsaved(), ["Failed"], what);
+  }
+  // Edited again and saved: there's nothing to say any more.
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false); s.edit(true);
+  s.p.advance(6_000); s.edit(false); s.frames();
+  assert.deepEqual(s.unsaved(), [undefined]);
+  // A visible one that Home Assistant takes away for one it doesn't show.
+  const taken = securityFrom2027();
+  let toasts = [{ wrappedJSObject: { labelText: "Failed" } }];
+  taken.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
+  taken.p.send({ type: "headerAction", key: "ui.common.edit" });
+  taken.toast(-1); taken.edit(false);
+  taken.p.advance(5_000); taken.frames();
+  assert.equal(taken.closes(), 0);
+  const [last] = toasts; toasts = [];
+  taken.p.emit("toast-closed", { reason: "programmatic" }, [last]);
+  taken.p.advance(1_000); taken.frames();
+  assert.deepEqual(taken.unsaved(), ["Failed"]);
 });
 
 test("a save that fails inside the editor changes nothing: its dialog stays, and Done still goes back", () => {
@@ -1407,7 +1451,7 @@ test("settings HA can't read again end its editor, and the page stays with the m
   const s = securityFrom2027();
   s.p.send({ type: "headerAction", key: "ui.common.edit" });
   s.panel._editMode = false; // the button is drawn away a moment later
-  s.toast();
+  s.toast(-1);
   s.p.mutated(); s.frames();
   s.edit(false);
   s.p.advance(1_000); s.frames();
@@ -1436,14 +1480,67 @@ test("a save that fails while the editor is on keeps the page if its message is 
     showing(dismissed, [{ wrappedJSObject: { labelText: "Saved" } }]);
     assert.equal(done(dismissed), 1, `${name}: dismissed`);
 
-    // Nothing on the page tells: right before Done it counts, later it doesn't.
+    // One Home Assistant doesn't show: Vitro says it if it's from right before Done, and nobody does later.
+    if (duration !== 0) continue;
     const fresh = start();
     fresh.p.advance(4_000);
-    assert.equal(done(fresh), 0, `${name}: just now`);
+    done(fresh);
+    assert.deepEqual(fresh.unsaved(), ["Failed"], `${name}: just now`);
     const old = start();
     old.p.advance(6_000);
-    assert.equal(done(old), 1, `${name}: a while ago`);
+    done(old);
+    assert.deepEqual(old.unsaved(), [undefined], `${name}: a while ago`);
   }
+});
+
+test("an error that kept the page after Done lets it go once it's dismissed or its time is over", () => {
+  for (const name of ["security", "climate"]) for (const reason of ["dismiss", "timeout"]) for (const early of [true, false]) {
+    const what = `${name}, ${reason}, ${early ? "before" : "after"} Done`;
+    const s = securityFrom2027(name);
+    const toast = { wrappedJSObject: { labelText: "Failed" } }, another = { wrappedJSObject: { labelText: "Failed" } };
+    let toasts = [toast];
+    s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
+    const closed = (el, why, text) => { s.p.emit("toast-closed", { reason: why }, [el ?? { wrappedJSObject: { labelText: text } }]); s.frames(); };
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    if (early) s.toast();
+    else s.panel._pendingSaves = 1; // Done while the last change is still being saved
+    s.edit(false);
+    if (!early) { s.toast(); s.panel._pendingSaves = 0; }
+    s.p.advance(60_000); s.frames();
+    assert.equal(s.closes(), 0, `${what}: it's still there`);
+    closed(null, reason, "Saved");
+    assert.equal(s.closes(), 0, `${what}: another message`);
+    toasts = [toast, another];
+    closed(another, reason);
+    assert.equal(s.closes(), 0, `${what}: one of two`);
+    toasts = [toast];
+    closed(toast, "programmatic"); // HA's own doing: nobody has read it
+    assert.equal(s.closes(), 0, `${what}: not by itself`);
+    closed(toast, reason);
+    assert.equal(s.closes(), 1, what);
+  }
+  // Editing again, dismissing the old message is no way back.
+  const s = securityFrom2027();
+  const toast = { wrappedJSObject: { labelText: "Failed" } };
+  s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => [toast] } };
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false); s.edit(true);
+  s.p.emit("toast-closed", { reason: "dismiss" }, [toast]); s.frames();
+  assert.equal(s.closes(), 0);
+});
+
+test("a second try after a failed save has the message's whole second again", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false);
+  s.p.advance(500); s.frames();
+  s.edit(true);
+  s.p.advance(100);
+  s.toast(); s.edit(false);
+  s.p.advance(200); s.frames(); // the first try's second is over
+  assert.equal(s.closes(), 0, "this one's message may still come");
+  s.p.advance(900); s.frames();
+  assert.deepEqual(s.unsaved(), ["Failed"]);
 });
 
 test("a panel somebody moved on to while the pencil was awaited is left alone", () => {
@@ -1492,7 +1589,7 @@ test("Lights, Climate and Maintenance have the same editor from 2027.1, pressed 
     s.edit(false);
     assert.equal(s.closes(), 0, `${name}: a device is being hidden`);
     s.panel._pendingSaves = 0;
-    s.toast();
+    s.toast(-1);
     s.p.advance(1_000); s.frames();
     assert.equal(s.closes(), 0, `${name}: that failed, and the page says so`);
     s.edit(true); s.edit(false);
@@ -1531,6 +1628,41 @@ test("a Security page without a pencil goes back by itself, and no other page's 
     for (let i = 0; i < 110; i++) p.advance(50);
     assert.equal(clicks, 0);
     assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
+});
+
+test("the welcome's Learn more is Home Assistant's own button, pressed once, and its dialog goes back when it closes", () => {
+  const key = "ui.panel.home.banner.learn_more";
+  for (const there of [true, false]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/overview" });
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    let clicks = 0;
+    p.send({ type: "headerAction", key });
+    p.advance(500);
+    assert.equal(closes(), 0, "the page is still coming");
+    if (there) p.panelHolds[".banner ha-button"] = { click: () => { clicks++; p.emit("show-dialog", { dialogTag: "dialog-new-overview" }); } };
+    for (let i = 0; i < 110; i++) p.advance(50);
+    assert.equal(clicks, there ? 1 : 0);
+    assert.equal(closes(), there ? 0 : 1, "dismissed elsewhere: nothing to open");
+    if (!there) continue;
+    p.emit("dialog-closed", { dialog: "dialog-new-overview" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("the dashboard settings link in the welcome's dialog leads there, and isn't overtaken by the way back", () => {
+  for (const href of ["/config/lovelace/dashboards", null]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/overview" });
+    p.panelHolds[".banner ha-button"] = { click: () => p.emit("show-dialog", { dialogTag: "dialog-new-overview" }) };
+    p.send({ type: "headerAction", key: "ui.panel.home.banner.learn_more" });
+    p.advance(500);
+    // Any other place in the dialog, or its button: that only closes it.
+    p.emit("click", {}, [{ localName: "span" }, { localName: "a", getAttribute: () => href }, { localName: "ha-dialog" }]);
+    p.emit("dialog-closed", { dialog: "dialog-new-overview" });
+    for (let i = 0; i < 4; i++) p.frame();
+    p.advance(2_000);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, href ? 0 : 1);
   }
 });
 

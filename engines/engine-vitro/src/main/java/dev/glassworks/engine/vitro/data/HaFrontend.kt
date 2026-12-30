@@ -23,7 +23,8 @@ import java.util.concurrent.Executors
  * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
  *    panels and the History panel's filters, keep only the words Vitro draws ([KEPT_CONFIG_KEYS]).
  *
- * 4. The History and Activity panels use the advertised `history` and `logbook` fragments with the same language hash.
+ * 4. The History and Activity panels use the advertised `history` and `logbook` fragments with the same language hash,
+ *    and Home its `home` fragment for the welcome.
  *
  * These files are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
  * frontend version and language, and a panel that can't reach HA starts from the last ones it read. [HaText] serves
@@ -427,12 +428,12 @@ object HaFrontend {
     private const val MAX_REDIRECTS = 5
     private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
-    /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel. */
-    private const val STRINGS = "strings-v6"
-    private val OLDER_STRINGS = listOf("strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
+    /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel, v7 Home's welcome. */
+    private const val STRINGS = "strings-v7"
+    private val OLDER_STRINGS = listOf("strings-v6", "strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */
-    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy")
+    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy", "home")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

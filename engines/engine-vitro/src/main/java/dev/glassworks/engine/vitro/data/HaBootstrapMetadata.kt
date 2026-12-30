@@ -318,7 +318,8 @@ internal class HaBootstrapMetadata(
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(
         transport, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
-        { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport, ::readWords),
+        { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport) { ensureStrings(revalidate = true, it) },
+        { home, version -> listener.onHomeSettings(home, version) }, { listener.homeVersionWanted() },
     ) { listener.onEnergyPrefs(it) }
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
@@ -754,14 +755,6 @@ internal class HaBootstrapMetadata(
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
             localeChanged()
-        }
-    }
-
-    /** Reads HA's strings again; [ready] is told whether they were all there. A language picked meanwhile is waited for too. */
-    private fun readWords(ready: (Boolean) -> Unit) {
-        val language = HaLocale.current.language
-        ensureStrings(revalidate = true) { read ->
-            if (!read && !closed.get() && HaLocale.current.language != language) readWords(ready) else ready(read)
         }
     }
 

@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Home Assistant's words for the Energy panel, read again where a panel lacks some: after an update they're the last release's. */
 internal class EnergyWords(
     private val transport: HaWsTransport,
-    /** Reads HA's strings again, and says whether HA gave them all. */
-    private val read: ((Boolean) -> Unit) -> Unit,
+    /** Reads HA's strings in the user's language again, and says whether HA gave them all. */
+    private val request: ((Boolean) -> Unit) -> Unit,
 ) {
     enum class Read {
         ALL,
@@ -38,6 +38,12 @@ internal class EnergyWords(
             transport.schedule(wait) { if (connection == transport.generation) again() }
         }
         ready(how)
+    }
+
+    /** A language picked meanwhile is waited for too. */
+    private fun read(ready: (Boolean) -> Unit) {
+        val language = HaLocale.current.language
+        request { all -> if (!all && HaLocale.current.language != language) read(ready) else ready(all) }
     }
 
     /** Reads them before a panel is begun, whatever comes of it. */

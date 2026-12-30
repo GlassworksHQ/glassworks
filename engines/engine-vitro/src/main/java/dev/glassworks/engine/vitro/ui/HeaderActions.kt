@@ -44,6 +44,8 @@ internal enum class HeaderAction(val icon: String, val key: String) {
     EDIT_PANEL("pencil", "ui.common.edit"),
     /** A device's button on Home's Other devices: the page's own event, with the device ([HeaderHandoff]). Not a toolbar button. */
     ASSIGN_AREA("home-plus", "ui.panel.lovelace.strategy.home-other-devices.assign_area"),
+    /** "Learn more" on Home's welcome ([HomeWelcome]): content.js presses HA's own button. Not a toolbar button. */
+    WELCOME("home-assistant", "ui.panel.home.banner.learn_more"),
     /** ha-sidebar's hold on its menu: HA's own sidebar editor (showEditSidebarDialog). Not a toolbar button. */
     EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 

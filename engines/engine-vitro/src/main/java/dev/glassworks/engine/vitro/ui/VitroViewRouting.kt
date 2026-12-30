@@ -765,5 +765,6 @@ internal fun VitroView.wrapViewInScroller(view: ViewConfig, ctx: VitroCardContex
     }
     scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
-    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
+    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll,
+        banner = if (drawnDashboard() == dev.glassworks.engine.vitro.model.HomeDashboardStrategy.PANEL) HomeWelcomeBanner(context, this, inSubview = true) else null) else scroll
 }
