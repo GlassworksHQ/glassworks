@@ -2602,8 +2602,22 @@ class VitroFallbackReturnTest {
         awaitMain("the page with its new favorite") { vitroView(page).isShown && firstSecurityEntity(page) == "lock.back" }
         assertNative(page, fp)
         assertEquals("$base/security?historyBack=1", host.locations.last())
+        assertEquals("nothing went wrong, nothing is said", emptyList<String>(), vitroView(page).toastMessages)
         assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
         assertEquals(0, server.commands("call_service").size)
+    }
+
+    /** Home Assistant's editor doesn't show that a change wasn't saved (`duration: 0`). Its words come along, and Vitro shows them. */
+    @Test fun aChangeHomeAssistantCouldNotSaveIsSaidOnTheWayBack() {
+        val fb = RecordingEngine()
+        val page = securityPage(fb)
+        pencil(page)!!.performClick()
+        awaitMain("HA's Security") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val haHost = fb.fallbackOpen().host
+        val doc = headerPage(haHost, "$base/security?historyBack=1") {}
+        haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed").put("message", "Failed to save: made up"))
+        awaitMain("back on Vitro's page") { vitroView(page).isShown }
+        assertEquals(listOf("Failed to save: made up"), vitroView(page).toastMessages)
     }
 
     /** The role is read once per connection, so a switch comes with a reconnect. The page stays as it is around the pencil. */
@@ -2629,6 +2643,48 @@ class VitroFallbackReturnTest {
         idle()
         assertTrue("the same page", built === view.viewCache[view.currentViewIndex])
         assertTrue(fb.opens.isEmpty())
+    }
+
+    private fun welcome(page: Page) = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.HomeWelcomeBanner>().filter { it.isShown }
+
+    /** Home's welcome: the dialog and what closing it saves are Home Assistant's own. */
+    @Test fun learnMoreOpensHomeAssistantsWelcomeAndComesBackToHomeWithoutIt() {
+        server.systemData.remove("core")
+        server.haConfig.put("state", "RUNNING")
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        awaitMain("the welcome") { welcome(page).size == 1 }
+        welcome(page).single().button.performClick()
+        awaitMain("HA's Home") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals(listOf("$base/home/overview"), fp.loads.toList())
+        val asked = ArrayList<String>()
+        val haHost = fb.fallbackOpen().host
+        val doc = headerPage(haHost, "$base/home/overview") { asked += it.getString("key") }
+        assertEquals(listOf("ui.panel.home.banner.learn_more"), asked)
+        assertFallback(page, fp)
+        server.systemData["home"] = JSONObject().put("welcome_banner_dismissed", true)
+        haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed"))
+        awaitMain("Home again") { vitroView(page).isShown && vitroView(page).currentViewOnScreen }
+        repeat(20) { Thread.sleep(10); idle() }
+        assertNative(page, fp)
+        assertTrue(welcome(page).isEmpty())
+        assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
+    }
+
+    @Test fun aHomeWithItsOldOverviewHasNoWelcome() {
+        server.systemData.remove("core")
+        server.haConfig.put("state", "RUNNING")
+        server.yamlPanels = setOf("lovelace")
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        server.otherPanels = summaryPanels + ("home" to "home")
+        server.pushPanelsUpdated()
+        page.load("$base/home/overview")
+        awaitMain("Home") { host.locations.last() == "$base/home/overview" && vitroView(page).drawnDashboard() == "home" && vitroView(page).currentViewOnScreen }
+        repeat(20) { Thread.sleep(10); idle() }
+        assertTrue(welcome(page).isEmpty())
+        assertEquals("nothing asked for it", 0, server.commands("frontend/get_system_data").count { it.optString("key") == "core" })
     }
 
     /** Lights, Climate and Maintenance on 2027.1, each with one device in the lounge. */

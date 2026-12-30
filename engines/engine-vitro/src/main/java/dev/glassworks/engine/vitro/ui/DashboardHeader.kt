@@ -38,6 +38,8 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private fun px(value: Int) = (value * dp).roundToInt()
     val menu = HeaderMenu(owner)
     var invokeAction: (HeaderAction) -> Unit = {}
+    /** Home's one-time welcome below this header. */
+    val welcome = HomeWelcome(owner)
     /** "Assign area" on Home's Other devices ([HeaderAction.ASSIGN_AREA]). */
     var assignArea: (deviceId: String) -> Unit = {}
     var yamlDashboard: () -> Boolean = { false }
@@ -106,8 +108,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         }
     }
 
-    fun clear() {
+    /** [gone]: the dashboard goes with it. Without it the same one is built again, which is no opening for the [welcome]. */
+    fun clear(gone: Boolean = false) {
         menu.close()
+        if (gone) welcome.close()
         if (childCount == 0 && visibility == GONE && config == null) return
         removeAllViews()
         navigation = null
