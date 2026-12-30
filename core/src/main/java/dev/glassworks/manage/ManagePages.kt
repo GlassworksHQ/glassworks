@@ -53,7 +53,8 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
      * The signed-in browser, for the nav's foot and the forms' CSRF field. [homeAssistant]: it signed in with
      * Home Assistant (a blueprints card says what the panel's code can't do).
      */
-    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true)
+    /** [host]: the panel's address this browser uses, with its port. */
+    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
     // ------------------------------------------------------------------ sign in
 
@@ -615,6 +616,8 @@ ${foot(viewer)}"""
         dialog: Dialog? = null, problem: String? = null,
         clients: List<ManageClient> = emptyList(),
         pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
+        /** A token just created here, shown this once. */
+        newToken: String? = null,
     ): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
@@ -653,18 +656,66 @@ ${foot(viewer)}"""
             }
             CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
         }
+        val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false) else ""
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
         val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
-<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard${ownCard(v, s, SECURITY)}$more"""
+<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
         return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
     }
 
+    /**
+     * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
+     * [made]: the one just created, shown this once. Only reading is ticked at first.
+     */
+    fun createToken(v: Viewer, made: String?, mcpOnly: Boolean): String = made?.let {
+        CLIENTS.fill("token", "title" to manageText("manage.token.made"), "text" to manageText("manage.token.once"), "token" to it)
+    }.orEmpty() + CLIENTS.fill(
+        "create", "csrf" to v.csrf, "title" to manageText("manage.token.title"), "text" to manageText("manage.token.text"),
+        "name" to manageText("manage.token.name"),
+        "service_html" to if (mcpOnly) CLIENTS.fill("mcp") else
+            CLIENTS.fill("service", "use" to manageText("manage.token.for"), "mcp" to manageText("manage.token.mcp"), "api" to manageText("manage.token.api")),
+        "may" to manageText("manage.oauth.may"), "make" to manageText("manage.token.create"),
+        "scopes_html" to ManageScope.entries.joinToString("") { scope ->
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"), "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+        },
+    )
+
     fun about(s: PanelStatus, v: Viewer): String {
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
         val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>${ownCard(v, s, "about")}<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
+    }
+
+    /** An app asks to use the MCP server ([ManageOAuth]). Only reading is ticked at first, whatever it asked for. */
+    fun oauth(name: String, v: Viewer, ask: ManageOAuth.Ask, problem: String?): String {
+        val rows = ManageScope.entries.filter { it in ask.scopes }.joinToString("") { scope ->
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"),
+                "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+        }
+        val form = OAUTH.fill("form", "csrf" to v.csrf, "request" to ask.id, "scopes_html" to rows, "may" to manageText("manage.oauth.may"),
+            "connect" to manageText("manage.oauth.connect"), "cancel" to manageText("manage.cancel"))
+        val text = problem ?: manageText("manage.oauth.goes", "name" to ask.app.name, "where" to ask.goesTo)
+        return PageShell.qrPage(name, manageText("manage.oauth.title", "name" to ask.app.name), esc(text), if (problem != null) Look.PROBLEM else Look.START,
+            button = form, extraCss = SIGN_IN_CSS + OAUTH_CSS).inPanelLanguage()
+    }
+
+    /** The answer, on its way back to the app at [to]. A link too: a browser may ask before it opens an app by itself. */
+    fun oauthDone(name: String, ask: ManageOAuth.Ask, to: String, connected: Boolean): String {
+        val title = if (connected) manageText("manage.oauth.done") else manageText("manage.oauth.refused")
+        val button = OAUTH.fill("back", "to" to to, "text" to manageText("manage.oauth.back", "name" to ask.app.name))
+        return PageShell.qrPage(name, title, esc(manageText("manage.oauth.close")), if (connected) Look.DONE else Look.START, button = button)
+            .replaceFirst("<title>", OAUTH.fill("go", "to" to to) + "<title>").inPanelLanguage()
+    }
+
+    /** What to type into Home Assistant's MCP integration. [secret]: null for a browser that isn't an administrator's. */
+    fun addToHomeAssistant(address: String, id: String, secret: String?): String {
+        fun value(title: String, value: String) = OAUTH.fill("value", "title" to title, "value" to value)
+        val rows = if (secret == null) OAUTH.fill("note", "text" to manageText("manage.oauth.ha.admin")) else
+            value(manageText("manage.oauth.ha.address"), address) + value(manageText("manage.oauth.ha.id"), id) + value(manageText("manage.oauth.ha.secret"), secret) +
+                OAUTH.fill("open", "to" to ADD_MCP, "text" to manageText("manage.oauth.ha.open"))
+        return OAUTH.fill("card", "title" to manageText("manage.oauth.ha.title"), "text" to manageText("manage.oauth.ha.text"), "rows_html" to rows)
     }
 
     /** Backup, its cards made by [ManageBackup]. */
@@ -751,6 +802,7 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         private val LOG = Fragments("/dev/glassworks/manage/log.html")
         private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
         private val CLIENTS = Fragments("/dev/glassworks/manage/clients.html")
+        private val OAUTH = Fragments("/dev/glassworks/manage/oauth.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -825,6 +877,13 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
                 else -> manageText("manage.duration.minutes", "min" to min)
             }
         }
+
+        /** Home Assistant's own setup for an MCP server, in whichever Home Assistant this browser uses. */
+        const val ADD_MCP = "https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp"
+
+        private const val OAUTH_CSS = """
+.may{display:grid;gap:14px;margin:0 0 22px;padding:0;border:0}.may legend{color:var(--faint);font-size:13px;padding:0 0 12px}.may .sw{color:var(--fg)}
+.two{display:flex;gap:18px;align-items:center;flex-wrap:wrap}"""
 
         private const val SIGN_IN_CSS = """h1{font-size:30px}@media (min-width:720px){h1{font-size:52px;letter-spacing:-.03em}.copy p{font-size:18px}}
 .rem{margin-top:18px}.alt{font-size:15px}.act form{margin:0}"""

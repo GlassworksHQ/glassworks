@@ -361,8 +361,11 @@ object HaDisplay {
      * HA's `computeEntityEntryNameParts` follows `next_name_part` from entity to device to parent. A device
      * still names its unnamed main entity. The area can come from the parent even when its name is omitted.
      */
-    fun nameParts(entityId: String, friendlyName: String): NameParts {
-        val entry = registry[entityId] ?: return NameParts(null, null, friendlyName)
+    fun nameParts(entityId: String, friendlyName: String): NameParts =
+        nameParts(registry[entityId], friendlyName)
+
+    internal fun nameParts(entry: Entry?, friendlyName: String): NameParts {
+        if (entry == null) return NameParts(null, null, friendlyName)
         val ownName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
         val linked = entry.nextNamePart == "device"
         val deviceId = entry.deviceId

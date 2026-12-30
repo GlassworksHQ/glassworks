@@ -657,8 +657,10 @@ private const val STATS_WAIT_MS = 500L
 internal fun historyEntry(ctx: VitroCardContext, child: View, timeline: Boolean, first: Boolean, timelineTopMargin: Float = 16f): View {
     val box = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     if (!first) {
-        box.addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(2f * ctx.dp)))
+        box.addView(View(ctx.context).apply {
+            setBackgroundColor(ctx.liveColor("divider-color"))
+            ctx.onColors(this) { setBackgroundColor(ctx.liveColor("divider-color")) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(2f * ctx.dp)))
     }
     if (!timeline) box.setPadding(0, if (first) Math.round(8f * ctx.dp) else 0, 0, 0)
     box.addView(child, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

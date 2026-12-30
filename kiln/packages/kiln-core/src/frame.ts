@@ -7,6 +7,7 @@ import type { AskKind } from './flow';
 import type { Devices } from './flow';
 import type { LoaderDevice, Recipe, StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
+import type { UsbUndoLeft } from './usb';
 
 /** Done's Silent updates block for one state: a word in the grants list's colours (y on, n neutral, w attention), and one line. */
 export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string }
@@ -100,6 +101,8 @@ export interface GiveBackResult {
   /** A separate launcher enable step can fail or lose USB after the app is already gone. */
   launcher?: 'enabled' | 'unconfirmed' | 'not-tried';
   adminRetained?: boolean;
+  /** Settings of the device's own that couldn't be confirmed as put back. They never stop Undo; Done names them. */
+  left?: UsbUndoLeft[];
 }
 
 export class LauncherError extends Error {
@@ -136,6 +139,11 @@ export interface FrameCode {
   updateStates: readonly string[];
   /** Skipping Android also skips restoring the firmware of a separate controller. */
   restoresControllerFirmwareOnRemoval?: boolean;
+  /**
+   * The maker's name, on a frame whose first start turns the maker's own launcher off before Glassworks is on: only
+   * giveBack turns it back on, so without it the restored device may have no home app. The step says when to skip it, and Done how to get the launcher back.
+   */
+  launcherOffIfSkipped?: string;
   /** Display name when the recipe reports launcher enablement separately. */
   undoLauncher?: string;
   /**

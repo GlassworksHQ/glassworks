@@ -1950,7 +1950,7 @@ class WebFallbackTest {
         // From 2026.12 on.
         "gas-sankey", "gas-flow-sankey",
         // From 2027.1 on.
-        "energy-heat-graph", "energy-resource-graph",
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
         "entity-filter", "error", "home-summary", "shortcut", "discovered-devices", "repairs", "alert", "updates", "gauge",
         "history-graph", "horizontal-stack", "distribution", "humidifier", "iframe", "logbook", "map", "markdown", "clock",
         "date", "media-control", "picture-elements", "picture-entity", "picture-glance", "picture", "plant-status",
@@ -2005,7 +2005,7 @@ class WebFallbackTest {
         "energy-devices-detail-graph", "power-sources-graph",
         "energy-sources-table", "energy-grid-balance", "energy-sankey", "power-sankey",
         "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey" -> """{"type": "$type"}"""
-        "energy-heat-graph", "energy-resource-graph" -> """{"type": "$type", "resource": "heat"}"""
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey" -> """{"type": "$type", "resource": "heat"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""

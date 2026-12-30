@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.HaToast
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -38,6 +39,8 @@ class MoreInfoActionsTest {
     private val store = EntityStore()
     private var admin = true
     private var version = "2026.12.2"
+    private var directions: ((Double, Double) -> Boolean)? = null
+    private val notices = mutableListOf<String>()
     private val went = ArrayList<String>()
     private val registryAnswers = ArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
     private val userWatches = ArrayList<() -> Unit>()
@@ -64,8 +67,9 @@ class MoreInfoActionsTest {
         val session = testSession(
             store = store, haUser = { JSONObject().put("is_admin", admin) }, haConfig = { JSONObject().put("version", version) },
             callWs = { m, done -> if (m.optString("type") == "config/entity_registry/get" && m.optString("entity_id").startsWith("script.")) registryAnswers += done else done(false, null, null) },
-            navigate = { went += it }, watchToken = { on -> userWatches += on; { userWatches -= on } },
+            showToast = { notices += it.message }, navigate = { went += it }, watchToken = { on -> userWatches += on; { userWatches -= on } },
         )
+        session.page = dev.glassworks.engine.vitro.ui.PageControls({}, {}) { directions }
         return MoreInfoSheet(testContext(activity, store, session = session, viewIndex = -1)) { went += "closed" }.also {
             it.actions.sidebarInView = sidebar
             if (frontend) it.inFrontend = { e, view, _ -> went += "$e at $view" }
@@ -105,6 +109,146 @@ class MoreInfoActionsTest {
         admin = false
         edit.performClick()
         assertTrue(went.isEmpty())
+    }
+
+    private fun locate(lat: Any, lon: Any) {
+        store.putLocal(EntityState("sensor.power", "5", mapOf("latitude" to lat, "longitude" to lon)))
+        idleMainLooper()
+    }
+
+    @Test fun directionsReturnWhenPocketResumesWithoutAnEntityChange() {
+        version = "2027.1.0"
+        admin = false
+        locate(12.5, -34)
+        val sheet = open("sensor.power")
+        assertTrue(button(sheet, HaText.ui("ui.common.menu")) == null)
+        hideWindow(activity.window.decorView)
+        directions = { _, _ -> true }
+        showWindow(activity.window.decorView)
+        idleMainLooper()
+        assertTrue(button(sheet, HaText.ui("ui.common.menu")) != null)
+        assertTrue("Directions" in rows(menu(sheet)))
+    }
+
+    @Test fun aRestoredScriptKeepsItsEditorLink() {
+        version = "2027.1.0"
+        store.putLocal(EntityState("script.night", "unavailable", mapOf("restored" to true)))
+        val sheet = open("script.night")
+        assertEquals(1, registryAnswers.size)
+        registryAnswers.single()(true, JSONObject().put("entity_id", "script.night").put("unique_id", "goodnight")
+            .put("platform", "script").put("disabled_by", JSONObject.NULL), null)
+        idleMainLooper()
+        assertTrue(word("edit_domain.script") in rows(menu(sheet)))
+    }
+
+    @Test fun directionsNeedJanuaryAHostAndAValidLocation() {
+        admin = false
+        fun noMenu() {
+            val sheet = open("sensor.power")
+            assertTrue(button(sheet, HaText.ui("ui.common.menu")) == null)
+            sheet.dismiss()
+        }
+        locate(12.5, -34)
+        version = "2027.1.0"
+        noMenu()
+        directions = { _, _ -> error("unexpected directions") }
+        for (release in listOf("", "2026.10.0", "2026.11.0", "2026.12.0")) {
+            version = release
+            noMenu()
+        }
+        version = "2027.1.0"
+        for ((lat, lon) in listOf("12" to 3, 91 to 0, 0 to -181, Double.NaN to 0, 0 to Double.POSITIVE_INFINITY)) {
+            locate(lat, lon)
+            noMenu()
+        }
+    }
+
+    @Test fun theSameAdminMenuOffersDirectionsOnlyWhileTheHostCanOpenThem() {
+        version = "2027.1.0"
+        locate(0, 0)
+        val sheet = open("sensor.power")
+        for (enabled in listOf(false, true)) {
+            directions = if (enabled) ({ _, _ -> error("stale handler") }) else null
+            val popup = menu(sheet)
+            assertEquals(enabled, "Directions" in rows(popup))
+            sheet.moreInfoPicture("directions-$enabled", popup.contentView)
+            if (enabled) {
+                directions = null
+                all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+            } else popup.dismiss()
+            idleMainLooper()
+        }
+        assertTrue(went.isEmpty())
+    }
+
+    @Test fun directionsReadTheLocationOnlyOnTheExplicitTap() {
+        version = "2027.1.0b1"
+        admin = false
+        var calls = 0
+        directions = { lat, lon ->
+            assertTrue(lat == -12.5 && lon == 34.0)
+            calls++
+            true
+        }
+        val sheet = open("sensor.power")
+        assertTrue(button(sheet, HaText.ui("ui.common.menu")) == null)
+        locate(0, 0)
+        val popup = menu(sheet)
+        assertEquals(listOf("Directions"), rows(popup))
+        locate(-12.5, 34)
+        assertEquals(0, calls)
+        all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        idleMainLooper()
+        assertTrue(calls == 1 && went.isEmpty())
+    }
+
+    @Test fun anOpenMenuCannotLaunchDirectionsAfterChangingToAnOlderServer() {
+        version = "2027.1.0"
+        directions = { _, _ -> error("stale server") }
+        locate(0, 0)
+        val sheet = open("sensor.power")
+        val popup = menu(sheet)
+        version = "2026.12.0"
+        all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        assertTrue(sheet.failure == null && notices.isEmpty() && went.isEmpty())
+    }
+
+    @Test fun aLocationThatDisappearsWhileTheMenuIsOpenCannotLaunchDirections() {
+        version = "2027.1.0"
+        directions = { _, _ -> error("stale directions") }
+        locate(90, -180)
+        val popup = menu(open("sensor.power"))
+        assertEquals("Directions", rows(popup).first())
+        store.putLocal(EntityState("sensor.power", "5", emptyMap()))
+        idleMainLooper()
+        all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        assertTrue(went.isEmpty())
+        assertEquals(listOf(HaToast.unsupported().message), notices)
+    }
+
+    @Test fun noMapAppLeavesTheSheetOpenWithOnlyTheUnsupportedNotice() {
+        version = "2027.1.0"
+        directions = { _, _ -> false }
+        locate(0, 0)
+        val popup = menu(open("sensor.power"))
+        all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        assertEquals(listOf(HaToast.unsupported().message), notices)
+        assertTrue(went.isEmpty())
+    }
+
+    @Test fun onlyTheEarlierWideDialogEnlargesOnATitleTap() {
+        for (release in listOf("2026.12.0", "2027.1.0")) {
+            version = release
+            val sheet = open("sensor.power")
+            val title = all(sheet.headerChromeView).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.isNotEmpty() }
+            val width = sheet.surface.width
+            val earlier = release == "2026.12.0"
+            assertEquals(earlier, (title.parent as View).performClick())
+            idleMainLooper()
+            assertEquals(earlier, sheet.surface.width > width)
+            sheet.moreInfoPicture("title-$release")
+            sheet.dismiss()
+        }
     }
 
     @Test fun anAdministratorsGearAndMenuLeadWhereHomeAssistantsDo() {

@@ -44,12 +44,12 @@ class EnergySourcesTable(
     val costs: Boolean = sources.any { (type, all) ->
         val keys = when (type) {
             "grid" -> listOf("stat_cost", "entity_energy_price", "number_energy_price", "stat_compensation", "entity_energy_price_export", "number_energy_price_export")
-            "gas", "water" -> listOf("stat_cost", "entity_energy_price", "number_energy_price")
+            "gas", "water", "heat" -> listOf("stat_cost", "entity_energy_price", "number_energy_price")
             else -> emptyList()
         }
         data.prefs.fixedCosts.any { it.sourceType == type } || all.any { s ->
             keys.any { truthy(s.raw.opt(it)) } ||
-                data.prefs.byResource && (type == "gas" || type == "water") && s.raw.opt("number_energy_price") is Number
+                data.prefs.byResource && type in METERED && s.raw.opt("number_energy_price") is Number
         }
     }
 
@@ -91,7 +91,8 @@ class EnergySourcesTable(
         val gas = meters("gas", data.gasUnit.orEmpty())
         val water = meters("water", data.waterUnit.orEmpty())
         // HA adds them in this order, which changed in 2027.1. Another order can round a half cent differently.
-        val paid = if (data.prefs.byResource) listOfNotNull(grid, gas, water) else listOfNotNull(gas, grid, water)
+        val heat = if (data.prefs.byResource) meters("heat", "kWh") else null
+        val paid = if (data.prefs.byResource) listOfNotNull(grid, gas, water, heat) else listOfNotNull(gas, grid, water)
         if (paid.size > 1) add(Row(null, word("total_costs"), null, null, "", null, paid.sumOf { it.first }, paid.sumOf { it.second }, total = true))
     }
 
@@ -105,8 +106,8 @@ class EnergySourcesTable(
         var energy = 0.0
         var compared = 0.0
         var cost: Pair<Double, Double>? = null
-        // Water follows its meters' decimals since 2027.1, as gas already did.
-        val precise = type == "gas" || type == "water" && data.prefs.byResource
+        // Every metered resource follows its meters' decimals since 2027.1, as gas already did.
+        val precise = type == "gas" || type in METERED && data.prefs.byResource
         fun decimals(id: String?) = id?.takeIf { precise }?.let(shown)?.let { (u, p) -> p.takeIf { u == unit } }
         for ((i, s) in all.withIndex()) {
             val id = s.stat("stat_energy_from")
@@ -209,8 +210,9 @@ class EnergySourcesTable(
         /** `colorPropertyMap`. */
         val COLORS = mapOf(
             "grid_return" to "--energy-grid-return-color", "grid_consumption" to "--energy-grid-consumption-color", "battery_in" to "--energy-battery-in-color",
-            "battery_out" to "--energy-battery-out-color", "solar" to "--energy-solar-color", "gas" to "--energy-gas-color", "water" to "--energy-water-color", "home" to "--primary-color",
+            "battery_out" to "--energy-battery-out-color", "solar" to "--energy-solar-color", "gas" to "--energy-gas-color", "water" to "--energy-water-color", "heat" to "--energy-heat-color", "home" to "--primary-color",
         )
+        val METERED = setOf("gas", "water", "heat")
         val GRID = listOf("grid_consumption", "grid_return")
         val GRID_WORDS = listOf("named_grid_imported", "named_grid_exported")
 

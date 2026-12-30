@@ -22,10 +22,20 @@ import {
   parseStayAwakeSetting,
   planFireTablet,
   readPackageState,
-  undoFireTablet,
+  undoFireTablet as realUndo,
 } from '../src/index';
 import { kilnFrame } from '../src/kiln';
 import { kilnSim } from '../src/sim';
+
+/** Every Undo here: a setting it left, couldn't tell or couldn't confirm is never named as put back. */
+const undoFireTablet: typeof realUndo = async (...args) => {
+  const r = await realUndo(...args);
+  for (const x of r.left ?? []) expect(r.restored ?? []).not.toContain(x.what);
+  return r;
+};
+
+/** What Android's linker writes into any command's output on some builds. */
+const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
 
 /** FakeAndroid extended with Fire OS secure/global settings, package enable/disable, and protected-package lockouts. */
 class FakeFireTablet extends FakeAndroid {
@@ -137,6 +147,10 @@ describe('parsers and helpers', () => {
     ['2\n', undefined],
     ['', undefined],
     ['SecurityException\n', undefined],
+    [`${NOISE}1\n`, '1'],
+    [`null\n${NOISE}`, 'unset'],
+    [NOISE, undefined],
+    ['0\n1\n', undefined],
   ])('parseBinarySetting(%j) -> %s', (raw, expected) => {
     expect(parseBinarySetting(raw)).toBe(expected);
   });
@@ -149,6 +163,9 @@ describe('parsers and helpers', () => {
     ['8\n', undefined],
     ['-1\n', undefined],
     ['abc\n', undefined],
+    [`${NOISE}3\n`, '3'],
+    [`null\n${NOISE}`, 'unset'],
+    ['WARNING: something else\n3\n', undefined],
   ])('parseStayAwakeSetting(%j) -> %s', (raw, expected) => {
     expect(parseStayAwakeSetting(raw)).toBe(expected);
   });
@@ -447,6 +464,43 @@ describe('amazon-fire-tablet installer', () => {
     expect(tablet.secure.has(PREV_STAY_AWAKE_KEY)).toBe(false);
   });
 
+  it.each<[string, (out: string) => string]>([
+    ['before', (out) => NOISE + out],
+    ['after', (out) => out + NOISE],
+    ['around, with CRLF', (out) => (NOISE + out + NOISE).replace(/\n/g, '\r\n')],
+  ])('adb\'s linker warnings %s every answer: installs, saves and undoes the same', async (_, around) => {
+    const tablet = new FakeFireTablet();
+    tablet.fireLauncherBlocksHome = true;
+    // another launcher, so a saved state Kiln can't read would let Undo go on without the Fire Launcher
+    tablet.otherHomeActivities = ['com.example.launcher/.Home'];
+    const before = { secure: new Map(tablet.secure), global: new Map(tablet.global), packages: new Map(tablet.packages) };
+    const plain = tablet.run.bind(tablet);
+    tablet.run = async (cmd) => { const r = await plain(cmd); return { ...r, out: around(r.out) }; };
+
+    const installed = await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(installed.home.state).toBe('set');
+    expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
+    expect(tablet.packages.get(FIRE_KSO_PKG)).toBe('disabled');
+    expect(tablet.global.get('stay_on_while_plugged_in')).toBe(STAY_AWAKE_TARGET);
+    expect(tablet.secure.get(PREV_STAY_AWAKE_KEY)).toBe('0');
+
+    const undone = await undoFireTablet(tablet);
+    expect(undone.removed.map((a) => a.package)).toEqual(['dev.glassworks.generic_android']);
+    expect(undone.left).toBeUndefined();
+    expect({ secure: tablet.secure, global: tablet.global, packages: tablet.packages }).toEqual(before);
+  });
+
+  it('undoes an install made before the warnings started, without another launcher', async () => {
+    const tablet = new FakeFireTablet();
+    tablet.fireLauncherBlocksHome = true;
+    await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    const plain = tablet.run.bind(tablet);
+    tablet.run = async (cmd) => { const r = await plain(cmd); return { ...r, out: NOISE + r.out }; };
+    expect((await undoFireTablet(tablet)).left).toBeUndefined();
+    expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
+    expect(tablet.installed).toBeUndefined();
+  });
+
   it('SAFETY GATE: refuses to uninstall Glassworks on Undo if com.amazon.firelauncher cannot be re-enabled', async () => {
     const tablet = new FakeFireTablet();
     tablet.fireLauncherBlocksHome = true;
@@ -616,8 +670,8 @@ describe('amazon-fire-tablet installer', () => {
     // Reconnect and re-run Undo: finishes restoring KSO and all settings.
     tablet.run = orig;
     const second = await undoFireTablet(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['kso', 'lockscreen-ads', 'stay-awake', 'screensaver'] });
+    expect((await undoFireTablet(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.packages.get(FIRE_KSO_PKG)).toBe('enabled');
     expect(tablet.global.get('LOCKSCREEN_AD_ENABLED')).toBe('1');
     expect(tablet.global.get('stay_on_while_plugged_in')).toBe('0');

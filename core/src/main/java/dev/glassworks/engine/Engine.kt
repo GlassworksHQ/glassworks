@@ -277,6 +277,9 @@ interface PageHost {
      */
     fun sidebarRows(): List<SidebarRow> = emptyList()
 
+    /** Only a host that can leave the dashboard offers Directions. False if no app can open the point. */
+    val openDirections: ((latitude: Double, longitude: Double) -> Boolean)? get() = null
+
     /** The panel's microphone switch applies to both the pane and the browser dialog. */
     val assistMicMuted: Boolean get() = false
     /**
