@@ -333,7 +333,7 @@ internal fun VitroView.makeCard(
     val inside = ArrayList<View>()
     buildFrames.set(inside)
     val built = try {
-        buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid).also { view ->
+        buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid, themedCtx).also { view ->
             if (template != null && ctx.scope.colors?.subscribed == false && view is android.view.ViewGroup) {
                 ctx.followStack(view, card, template)
             }
@@ -453,6 +453,7 @@ internal fun VitroView.buildCardWithVars(
     childBuilder: CardBuilder,
     stackMod: CardModStyle,
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
+    hostContext: VitroCardContext = ctx,
 ): View {
     val verticalGap = cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap")
     val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
@@ -514,7 +515,7 @@ internal fun VitroView.buildCardWithVars(
                 return ConditionalColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
             }
         }
-        val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)
+        val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host, hostContext)
         // Built-in HA cards (Tier 1) and popular HACS cards (Tier 2) by their specs; any other type, or one Vitro
         // only sizes, in an island.
         spec?.build?.invoke(b) ?: b.island()

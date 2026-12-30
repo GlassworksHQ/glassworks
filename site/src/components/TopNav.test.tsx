@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientText } from "../i18n/ClientText";
-import { LANG_KEY, OTHER_LANGS } from "../i18n/langs";
+import { LANG_KEY, OTHER_LANGS, linkIn } from "../i18n/langs";
 import { SOURCES } from "../lib/routes";
 import { SiteFooter } from "./SiteFooter";
 import { TopNav } from "./TopNav";
@@ -99,9 +99,10 @@ describe("the top bar", () => {
       show(lang === "en" ? "/shards" : `/${lang}/shards`, { lang });
       const mobileLinks = [...mobile().querySelectorAll("a")].map((a) => a.getAttribute("href"));
       for (const page of ["/buying-guide", "/dashboards"]) {
-        expect(hrefs(bar), `${lang} bar`).toContain(page);
-        expect(mobileLinks, `${lang} menu`).toContain(page);
-        expect(hrefs("footer"), `${lang} footer`).toContain(page);
+        const expected = linkIn(lang, page);
+        expect(hrefs(bar), `${lang} bar`).toContain(expected);
+        expect(mobileLinks, `${lang} menu`).toContain(expected);
+        expect(hrefs("footer"), `${lang} footer`).toContain(expected);
       }
     }
   });
@@ -117,6 +118,7 @@ describe("the top bar", () => {
 
   it.each([
     ["/buying-guide", "/buying-guide"],
+    ["/de/buying-guide", "/de/buying-guide"],
     ["/frames/aqara-s1-plus", "/frames"],
     ["/dashboards/rooms", "/dashboards"],
     ["/de/panes/assist", "/de/panes"],
@@ -139,9 +141,9 @@ describe("the top bar", () => {
 
   it("goes back to the picked language from a page in English only", () => {
     localStorage.setItem(LANG_KEY, "fr");
-    show("/buying-guide");
+    show("/docs");
     expect(hrefs("header")).toContain("/fr/frames");
-    expect(hrefs("header")).toContain("/buying-guide");
+    expect(hrefs("header")).toContain("/docs");
   });
 
   it("points to a fresh post in the bar and in the mobile menu, only while there is one", () => {

@@ -9,7 +9,7 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
-import dev.glassworks.engine.vitro.model.SecurityPanel
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.PageControls
@@ -60,7 +60,7 @@ internal data class FrontendVisit(
 ) {
     /** A tap can wait while the page changes under it. One page's action opens nothing on another ([panel], [view]: their paths). */
     fun actsOn(panel: String?, view: String?): Boolean = when (action) {
-        HeaderAction.EDIT_SECURITY -> panel == SecurityPanel.PANEL
+        HeaderAction.EDIT_PANEL -> panel in StrategyPanels.SINGLE
         HeaderAction.EDIT_AREA -> panel == HomeDashboardStrategy.PANEL && view?.startsWith("areas-") == true
         HeaderAction.ASSIGN_AREA -> panel == HomeDashboardStrategy.PANEL && view == HomeDashboardStrategy.OTHER_DEVICES && device != null
         else -> true

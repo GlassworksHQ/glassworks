@@ -326,9 +326,12 @@ class VitroSession(
     /** By the view that asked: one beside the page (over the photos) has its own, and takes only that along. Main thread. */
     internal val energyChecks = LinkedHashMap<Any, () -> Unit>()
 
-    /** The Energy settings as last read, kept when the collection that read them goes: Home Assistant still has them. */
+    /**
+     * The Energy settings as last read, kept when the collection that read them goes: Home Assistant still has them. Those of
+     * another release don't count: the next card reads them again.
+     */
     private var energyPrefs: EnergyPrefs? = null
-    internal val energyResources get() = energyPrefs?.let { EnergyResources.check(haConfig(), it) }
+    internal val energyResources get() = haConfig().let { config -> energyPrefs?.takeIf { it.fits(config) }?.let { EnergyResources.check(config, it) } }
 
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
@@ -341,6 +344,7 @@ class VitroSession(
         EnergyCollection(
             key, callWs, watchConnection,
             haConfig = haConfig,
+            watchConfig = { changed -> watchConfig { changed() } },
             zones = {
                 val local = HaLocale.deviceTimeZone().toZoneId()
                 val server = (haConfig().optString("time_zone").ifEmpty { null } ?: HaLocale.serverTimeZone)
