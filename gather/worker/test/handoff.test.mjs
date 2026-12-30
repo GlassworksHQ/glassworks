@@ -290,3 +290,10 @@ test('expiry removes the receipt and file, even if nobody is watching', async (t
   assert.deepEqual(await ok(c.team()), []);
   assert.equal((await (await s.mf.getR2Bucket('FILES')).list()).objects.length, 0);
 });
+
+test('a stop that left the panel in recovery mode can be reported', async () => {
+  const c = client();
+  const { id } = await ok(c.create({ frame: 'shelly-wall-display-xl', check: 'backupRead', during: 'backupRead', loader: 'kept', copy: 'none' }));
+  const { body } = await ok(c.team(id));
+  assert.match(body, /kept the panel in recovery mode/);
+});
