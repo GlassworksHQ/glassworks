@@ -229,7 +229,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       )}
       {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
-          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
+          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : frame.recipe.backup.erasesStorage ? t('connect.undo.stillErases', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
         </Note>
       )}
       {methods && methods.length > 1 && (
@@ -835,6 +835,11 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           {d.left.some((l) => l.what === 'adb-key-timeout') && <span>{t('undo.done.leftKeyTimeout')}</span>}
         </Note>
       )}
+      {isUndo && d.waiting && (
+        <Note tone="turn" title={t('undo.done.waiting')}>
+          {rich(t, 'undo.done.waitingBody', { request: <code>{[d.waiting.command, ...d.waiting.args].join(' ')}</code> })}
+        </Note>
+      )}
       {isUndo && d.launcherOff && (
         <Note tone="info" title={t('undo.done.launcherOff', { maker: d.launcherOff })}>
           {t('undo.done.launcherOffBody', { maker: d.launcherOff, app: frame.app })}
@@ -1145,7 +1150,7 @@ export function Undo({ s, session, frame }: P) {
         <div className={`${x.footRow} ${x.undoFootRow}`}>
           <BackButton go={{ href: '/' }} />
           <span className={x.footSpacer} />
-          <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
+          {frame.help.undoCli && <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>}
         </div>
         <Collapsible.Content className={x.undoCliBox}>
           <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
@@ -1211,6 +1216,7 @@ export function UndoRemove({ s, session, frame }: P) {
       {!canGoOn && canSkip && (
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app })
           : frame.launcherOffIfSkipped ? t('undo.remove.skipLauncher', { maker: frame.launcherOffIfSkipped, app: frame.app })
+          : frame.recipe.backup.erasesStorage ? t('undo.remove.skipErases', { the, app: frame.app })
           : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
@@ -1401,7 +1407,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             ) : (
               <button type="button" className="btn ember" onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
             )}
-            {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
+            {advice.secondaryByHand && help?.undoCli && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
             {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={answer} />}
@@ -1417,7 +1423,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {help?.undoCli && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>

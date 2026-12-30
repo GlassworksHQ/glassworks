@@ -41,7 +41,7 @@ export interface FrameWords {
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
   drivers: { win: string; winHelp?: string; linux: string };
-  help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string; pendingReset?: string };
+  help: { recovery: string; undo: string; undoCli?: string; drivers: string; learn: string; pendingReset?: string };
   /**
    * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
    * apps over adb. `lede`: what the Remove screen tells the person; `giving`: while it runs; `back`: when it's done;
@@ -270,7 +270,8 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   for (const k of ['fastboot', 'adb', 'connect'] satisfies AskKind[]) need(o.asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
   need(o.drivers, 'drivers.', ['win', 'linux']);
   if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
-  need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
+  need(o.help, 'help.', ['recovery', 'undo', 'drivers', 'learn']);
+  if (o.help.undoCli !== undefined) need(o.help, 'help.', ['undoCli']); // none on a frame without tested steps by hand
   if (o.help.pendingReset !== undefined) need(o.help, 'help.', ['pendingReset']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);

@@ -32,8 +32,12 @@ Using its images on this board could leave the Mirror unable to boot.
 (`mirror_v1_1`) and keeps its **stock Android 10**, without touching `boot0` or `super`. No Raspberry Pi is
 needed—Glassworks reuses the Mirror's built-in Android board. The display has **no touchscreen**, so you control
 dashboards through Home Assistant, voice, or automations. The full browser install is verified on a real Mirror
-1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard. Undo is built and covered by
-tests, but we haven't confirmed it on a real Mirror 1.1 yet.
+1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard.
+
+**Undo hasn't run on a real Mirror 1.1 yet.** It changed on 2026-12-30: it now erases the Mirror's app storage before it
+restores the original start-up software, because the Mirror's own system can't open storage that Glassworks set up. The
+Mirror's apps then start fresh, without your Wi-Fi or settings. It's covered by tests on a simulated Mirror that loses power
+at every step ([how it works](research/undo.md)).
 
 ## Which Mirror do I have?
 

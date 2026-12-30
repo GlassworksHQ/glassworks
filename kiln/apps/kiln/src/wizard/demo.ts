@@ -224,6 +224,7 @@ function fakeFastboot(parts: readonly string[]): Fastboot {
       await chunked(d.length, (x, t) => on?.('verify', x, t));
       data.set(p, d);
     },
+    eraseStorage: async () => { await wait(400); },
     reboot: async () => {},
   };
   return fb as unknown as Fastboot;

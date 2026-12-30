@@ -4,6 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
+  APP_STORAGE,
   BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
@@ -318,9 +319,13 @@ export class Session extends StandardSession {
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+    const { waiting } = await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
+      }
+      if (part === APP_STORAGE) { // before the first part, so the bars start after it
+        this.ui.progress({ overall: 0.05, phase: 'flash', phasePct: 0, title: t('undo.restoring.title'), sub: t('undo.restoring.erasing'), bars: { flash: 0, verify: 0 } });
+        return;
       }
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
@@ -340,7 +345,7 @@ export class Session extends StandardSession {
     const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
       ? { ...this.s.undo, resetWaiting: true as const }
       : this.s.undo;
-    this.dispatch({ type: 'done', done: undoDone(doneUndo, this.d.frame) });
+    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(waiting ? { waiting } : {}) } });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------

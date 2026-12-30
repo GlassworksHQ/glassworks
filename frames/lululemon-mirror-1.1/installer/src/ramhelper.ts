@@ -215,6 +215,37 @@ while true; do
           done_msg "ok"
         fi
         ;;
+      # Undo's erase, a step of its own. format-userdata above is the install's and has run on a real Mirror, so it stays
+      # as it is. Once a real Undo has shown this one works, the install should take it too.
+      # - Refused, with nothing written, unless /data is in RAM and nothing has userdata mounted.
+      # - Android sets storage up fresh only when its first 4 KiB is all zero. So that goes first and is flushed on its
+      #   own: if the power goes any time after it, the next start still finds storage it can set up.
+      # - All 4 MiB is read back from the eMMC and compared with the SHA-256 of 4 MiB of zeros.
+      erase-userdata)
+        dst=/dev/block/by-name/userdata
+        real=$(readlink -f "$dst" 2>/dev/null)
+        data=$(grep ' /data ' /proc/mounts 2>/dev/null | tail -n 1)
+        zeros=bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8
+        if [ ! -b "$dst" ]; then
+          done_msg "err: not started: userdata block device missing"
+        elif [ "\${data%% *}" != "/dev/block/ram0" ]; then
+          done_msg "err: not started: /data is not in RAM"
+        elif [ -z "$real" ] || grep -q "^$real " /proc/mounts; then
+          done_msg "err: not started: userdata is in use"
+        elif ! dd if=/dev/zero of="$dst" bs=4096 count=1 conv=notrunc 2>/dev/null || ! sync; then
+          done_msg "err: userdata erase failed at the start"
+        else
+          blockdev --flushbufs "$dst" 2>/dev/null || true
+          if ! dd if=/dev/zero of="$dst" bs=1048576 count=4 conv=notrunc 2>/dev/null || ! sync; then
+            done_msg "err: userdata erase failed"
+          else
+            blockdev --flushbufs "$dst" 2>/dev/null || true
+            echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+            sum=$(dd if="$dst" bs=1048576 count=4 2>/dev/null | sha256sum)
+            if [ "\${sum%% *}" = "$zeros" ]; then done_msg "ok"; else done_msg "err: userdata read-back is not empty"; fi
+          fi
+        fi
+        ;;
       reboot)
         done_msg "ok"
         sync

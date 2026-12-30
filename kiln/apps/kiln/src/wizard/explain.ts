@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, PendingReset, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, StorageNotErased, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
@@ -51,6 +51,9 @@ const rules = (): Rule[] => [
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
+  // undo's erase of the app storage: nothing is restored yet, and another run starts over with it
+  { test: (e) => e instanceof StorageNotErased && e.started, title: t('explain.storage.title'), fix: t('explain.storage.fix') },
+  { test: (e) => e instanceof StorageNotErased, title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fix') },
   // undo's checkRestorable, before any write; the reason is in `raw`, under More help. First, because
   // its words ("install") match the disconnect rule's /stall/.
   { test: (e) => e instanceof BackupRefused, title: t('explain.backupRefused.title'), fix: t('explain.backupRefused.fix') },
@@ -125,7 +128,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     };
   }
   const diagnosis = diagnose(e, stop);
-  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
+  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed) && !(e instanceof StorageNotErased)
     ? diagnosisAdvice(diagnosis) : undefined;
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const rule = installed && named('NotFoundError')(e)
@@ -137,6 +140,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   const said = stop?.loader === 'unconfirmed' ? t('diagnosis.unconfirmed')
     : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
+    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : t('explain.said.wipeRefused'))
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
@@ -147,7 +151,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : t('explain.said.nothing');
   // a refused backup: the way on is another backup or undo by hand, not this one again.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
-  const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed
+  const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased
     ? rule!.fix
     : before && named('NotFoundError')(e) && at === pickAt
     ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])

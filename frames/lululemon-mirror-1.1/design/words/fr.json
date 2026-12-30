@@ -52,13 +52,13 @@
     "undo": {
       "factory": {
         "title": "Restaurer le démarrage d’origine du Mirror",
-        "detail": "Remet en place le logiciel de démarrage de ta sauvegarde pour que le Mirror redémarre sur son propre système. Les données de tes applis restent intactes sauf si tu restaures une sauvegarde eMMC complète à la main.",
-        "restored": "Ton Mirror redémarre sur son propre système."
+        "detail": "Efface le stockage des applis du Mirror avec tout ce qu’il contient, supprime Glassworks et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi ni tes réglages. Chaque annulation efface à nouveau le stockage.",
+        "restored": "Ton Mirror redémarre sur son propre système. Son stockage des applis a été effacé, donc ses applis repartent de zéro."
       },
       "keep": {
         "title": "Réactiver les applis Mirror et restaurer le démarrage",
-        "detail": "Réactive les applis propres au Mirror, supprime Glassworks et remet en place le logiciel de démarrage de ta sauvegarde.",
-        "restored": "Ton Mirror redémarre sur son propre système avec ses applis activées."
+        "detail": "Efface le stockage des applis du Mirror avec tout ce qu’il contient, supprime Glassworks et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi ni tes réglages. Chaque annulation efface à nouveau le stockage.",
+        "restored": "Ton Mirror redémarre sur son propre système. Son stockage des applis a été effacé, donc ses applis repartent de zéro."
       },
       "giveBack": {
         "lede": "Laisse ton miroir allumé et branché en USB. Kiln supprime Glassworks et réactive les applications du Mirror avant de restaurer ta sauvegarde.",

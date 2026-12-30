@@ -48,13 +48,13 @@
     "undo": {
       "factory": {
         "title": "Återställ Mirrorns ursprungliga start",
-        "detail": "Lägger tillbaka startprogramvaran från din säkerhetskopia så att Mirror startar sitt eget system igen. Dina appdata finns kvar om du inte återställer en fullständig eMMC-säkerhetskopia för hand.",
-        "restored": "Din Mirror startar om i sitt eget system."
+        "detail": "Raderar Mirrors applagring med allt som finns sparat i den, tar bort Glassworks och lägger tillbaka startprogramvaran från din säkerhetskopia. Mirrors egna appar börjar sedan om från början, utan ditt wifi och dina inställningar. Varje gång du kör Ångra raderas lagringen igen.",
+        "restored": "Din Mirror startar om i sitt eget system. Applagringen är raderad, så apparna börjar om från början."
       },
       "keep": {
         "title": "Aktivera Mirror-apparna igen och återställ start",
-        "detail": "Slår på Mirrors egna appar igen, tar bort Glassworks och lägger tillbaka startprogramvaran från din säkerhetskopia.",
-        "restored": "Din Mirror startar om i sitt eget system med sina appar aktiverade."
+        "detail": "Raderar Mirrors applagring med allt som finns sparat i den, tar bort Glassworks och lägger tillbaka startprogramvaran från din säkerhetskopia. Mirrors egna appar börjar sedan om från början, utan ditt wifi och dina inställningar. Varje gång du kör Ångra raderas lagringen igen.",
+        "restored": "Din Mirror startar om i sitt eget system. Applagringen är raderad, så apparna börjar om från början."
       },
       "giveBack": {
         "lede": "Låt din spegel vara på och inkopplad via USB. Kiln tar bort Glassworks och slår på Mirrors egna appar igen innan din säkerhetskopia återställs.",

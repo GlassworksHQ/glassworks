@@ -7,7 +7,7 @@ import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { restartAfterVerification } from './rockusb';
-import { PendingReset, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe } from './wipe';
+import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, type BootMessage } from './wipe';
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
@@ -461,14 +461,19 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  * takes Android's bootloader message (wipe.ts), for undo's factory reset. It is read and checked with the backup, before
  * anything is written, and written last, after every restore part, so a refusal or a failed write leaves the original
  * software back without the reset rather than a reset without the original software.
+ *
+ * A plan that `erasesStorage` has the app storage erased first, after every check: the original system can't open what
+ * ours saved there, so a stop between the two must never leave the original system with ours. `onProgress` hears of it
+ * as the part APP_STORAGE. Returns the request waiting in the plan's `bootMessage`, which undo only reads.
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string): Promise<void> {
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string): Promise<{ waiting?: BootMessage }> {
   let wipeRead: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
     await plan.checkUndo?.(fb, files);
+    if (plan.erasesStorage && !fb.eraseStorage) throw new StorageNotErased('this connection can\'t erase the app storage. Nothing was written.', false);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
   } catch (err) {
@@ -487,6 +492,13 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
     throw err;
   }
+  const waiting = plan.bootMessage ? await waitingRequest(fb, plan.bootMessage, log) : undefined;
+  if (plan.erasesStorage) {
+    onProgress?.(APP_STORAGE, 'write', 0, 1);
+    await fb.eraseStorage!();
+    onProgress?.(APP_STORAGE, 'verify', 1, 1);
+    log('app storage erased and read back');
+  }
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
     log(`${part} restored and verified`);
@@ -500,6 +512,22 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
   }
   await restartAfterVerification(fb.reboot(), log);
+  return waiting ? { waiting } : {};
+}
+
+/** `onProgress`'s name for the app storage while undo erases it (BackupPlan.erasesStorage). */
+export const APP_STORAGE = 'app storage';
+
+/** What waits in the bootloader message, read and logged. It's only reported, so a failed read never stops undo. */
+async function waitingRequest(fb: InstallerLink, part: string, log: (s: string) => void): Promise<BootMessage | undefined> {
+  try {
+    const m = readBootMessage(await fb.readPartition(part));
+    log(m ? `${part}: a request is waiting for the next start: ${[m.command, ...m.args].join(' ')}` : `${part}: no request is waiting`);
+    return m;
+  } catch (e) {
+    log(`${part}: couldn't read whether a request is waiting (${e instanceof Error ? e.message : String(e)})`);
+    return undefined;
+  }
 }
 
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */

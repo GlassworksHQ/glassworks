@@ -4,11 +4,12 @@
 // Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super byte-exact stock. Writes ONLY:
 //   - boot_b (64 MiB), read back and verified byte-for-byte before touching uboot_env
 //   - uboot_env (4 KiB at 0x400000 / LBA 0x2000), read back and verified byte-for-byte
-//   - userdata (mke2fs -O encrypt) once when installing a patched boot image (software Keymaster)
+//   - the first 4 MiB of userdata, zeroed so Android sets its app storage up fresh: by the install right after boot_b
+//     (Glassworks starts Android with the software key store), and by Undo before anything else (eraseStorage)
 import { Panel, loadOrCreateAdbKey, type PanelShell } from '@glassworks/adb';
 import { isMagiskPatched } from '@glassworks/bootpatch';
 import { Fastboot } from '@glassworks/fastboot';
-import { Assets, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
+import { Assets, StorageNotErased, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
 import {
   BOOT_A_LBA,
   DTBO_A_LBA,
@@ -433,6 +434,20 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     if (target === 'boot_b' && name === 'boot' && await isMagiskPatched(data)) {
       this.log('Formatting userdata for stock software Keymaster (boot_a stays untouched)…');
       await this.runRamOp('format-userdata');
+    }
+  }
+
+  /**
+   * Undo's first write: the start of userdata zeroed and read back by the helper (its erase-userdata), so the stock
+   * system sets its app storage up fresh. A helper that answers `not started` wrote nothing; any other end may have.
+   */
+  async eraseStorage(): Promise<void> {
+    this.log('Erasing the app storage and reading it back…');
+    try {
+      await this.runRamOp('erase-userdata');
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      throw new StorageNotErased(why, !why.includes('err: not started:'));
     }
   }
 

@@ -631,7 +631,8 @@ export function failureAdvice(
   // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
-  const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
+  const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title';
+  const isWipeRefused = titleKey === 'explain.wipeRefused.title' || (happenedKey === 'explain.said.wipeRefused' && !isStorage);
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
   const pendingReset = f.pendingReset;
   const canFinishFactory = Boolean(
@@ -682,6 +683,8 @@ export function failureAdvice(
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {
     fix = t('explain.wipeFailed.fix');
+  } else if (isStorage) {
+    fix = t(titleKey === 'explain.storage.title' ? 'explain.storage.fix' : 'explain.storageRefused.fix');
   } else {
     if (isDenied) {
       const replacement = isSerialConnect

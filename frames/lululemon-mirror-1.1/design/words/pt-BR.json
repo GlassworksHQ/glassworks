@@ -54,13 +54,13 @@
     "undo": {
       "factory": {
         "title": "Restaurar a inicialização original do Mirror",
-        "detail": "Coloca de volta o software de inicialização do seu backup para o Mirror voltar a iniciar no próprio sistema. Os dados dos apps continuam intactos, a menos que você restaure um backup completo da eMMC à mão.",
-        "restored": "Seu Mirror está reiniciando no próprio sistema."
+        "detail": "Apaga o armazenamento de apps do Mirror com tudo o que está salvo nele, remove o Glassworks e coloca de volta o software de inicialização do seu backup. Depois, os próprios apps do Mirror começam do zero, sem seu Wi-Fi nem suas configurações. Cada vez que você desfaz, o armazenamento é apagado de novo.",
+        "restored": "Seu Mirror está reiniciando no próprio sistema. O armazenamento de apps foi apagado, então os apps dele começam do zero."
       },
       "keep": {
         "title": "Reativar os apps do Mirror e restaurar a inicialização",
-        "detail": "Reativa os próprios apps do Mirror, remove o Glassworks e coloca de volta o software de inicialização do seu backup.",
-        "restored": "Seu Mirror está reiniciando no próprio sistema com seus apps ativados."
+        "detail": "Apaga o armazenamento de apps do Mirror com tudo o que está salvo nele, remove o Glassworks e coloca de volta o software de inicialização do seu backup. Depois, os próprios apps do Mirror começam do zero, sem seu Wi-Fi nem suas configurações. Cada vez que você desfaz, o armazenamento é apagado de novo.",
+        "restored": "Seu Mirror está reiniciando no próprio sistema. O armazenamento de apps foi apagado, então os apps dele começam do zero."
       },
       "giveBack": {
         "lede": "Mantenha o espelho ligado e conectado via USB. O Kiln remove o Glassworks e reativa os apps do Mirror antes de restaurar seu backup.",

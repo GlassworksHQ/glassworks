@@ -10,7 +10,7 @@ import { cap } from '../i18n/made';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
 import type { Diagnosis } from './diagnosis';
-import type { AppPhase, AppSettings, GiveBackResult, KilnFrame, UndoDepth, UsbUndoLeft } from '@glassworks/kiln-core';
+import type { AppPhase, AppSettings, BootMessage, GiveBackResult, KilnFrame, UndoDepth, UsbUndoLeft } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
 /**
@@ -170,6 +170,8 @@ export interface DoneState {
   radioSkipped?: boolean;
   /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. Done then says how to get it back, whether it is off or not. */
   launcherOff?: string;
+  /** A request for recovery was waiting before Undo started (BackupPlan.bootMessage), and Undo only reads it. */
+  waiting?: BootMessage;
   /** Settings Undo couldn't confirm are back as they were: named here. */
   left?: readonly UsbUndoLeft[];
   removal?: UndoState['removal'];

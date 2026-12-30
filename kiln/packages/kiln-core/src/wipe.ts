@@ -50,13 +50,39 @@ export class PendingReset extends Error {
   }
 }
 
+/**
+ * Undo's erase of the app storage (InstallerLink.eraseStorage) didn't finish or couldn't be confirmed, so nothing was
+ * restored. `started` false: it was refused before its first write. Running Undo again starts over with the erase.
+ */
+export class StorageNotErased extends Error {
+  constructor(message: string, readonly started: boolean) { super(message); this.name = 'StorageNotErased'; }
+}
+
+/** A waiting bootloader message: its command, and what it asks of recovery, line by line (`--wipe_data`, `--reason=…`). */
+export interface BootMessage { command: string; args: string[] }
+
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** The command field as text, for a refusal: what someone else asked of the bootloader. */
-function command(head: Uint8Array): string {
-  const c = head.subarray(COMMAND.at, COMMAND.at + COMMAND.size);
+/** A field's C string as text. Line breaks stay; anything else that isn't printable ASCII becomes `?`. */
+function text(head: Uint8Array, field: { at: number; size: number }): string {
+  const c = head.subarray(field.at, field.at + field.size);
   const end = c.indexOf(0);
-  return new TextDecoder().decode(c.subarray(0, end < 0 ? c.length : end)).replace(/[^\x20-\x7e]/g, '?');
+  return new TextDecoder().decode(c.subarray(0, end < 0 ? c.length : end)).replace(/[^\x20-\x7e\n]/g, '?');
+}
+
+/** The command field as text, for a refusal: what someone else asked of the bootloader. */
+const command = (head: Uint8Array): string => text(head, COMMAND).replace(/\n/g, '?');
+
+/** Whether the command field holds one: a NUL-started string and unwritten flash (0xFF) mean nothing is waiting. */
+const waits = (head: Uint8Array): boolean =>
+  head[COMMAND.at] !== 0 && !head.subarray(COMMAND.at, COMMAND.at + COMMAND.size).every((b) => b === 0xff);
+
+/** The request waiting in raw bytes read from the bootloader message's partition, or undefined when none is. */
+export function readBootMessage(data: Uint8Array): BootMessage | undefined {
+  if (data.length < BCB_BYTES) throw new Error(`the bootloader message is ${data.length} bytes, not ${BCB_BYTES}`);
+  if (!waits(data)) return undefined;
+  const [first, ...args] = text(data, RECOVERY).split('\n').map((l) => l.trim());
+  return { command: command(data), args: first === 'recovery' ? args.filter(Boolean) : [] };
 }
 
 /**
@@ -83,8 +109,7 @@ export function assertNoPendingReset(data: Uint8Array, part: string): void {
     throw new Error(`Kiln couldn't check ${part} for a waiting reset because it is smaller than expected (${data.length} bytes). Nothing was changed.`);
   }
   const head = data.subarray(0, BCB_BYTES);
-  const cmdBytes = head.subarray(COMMAND.at, COMMAND.at + COMMAND.size);
-  if (cmdBytes.at(0) === 0 || cmdBytes.every((b) => b === 0xff)) return;
+  if (!waits(head)) return;
   const cmd = command(head);
   if (equal(head, wipeMessage())) {
     throw new PendingReset(

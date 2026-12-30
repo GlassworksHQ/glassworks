@@ -48,13 +48,13 @@
     "undo": {
       "factory": {
         "title": "Oorspronkelijke boot van de Mirror terugzetten",
-        "detail": "Zet de opstartsoftware uit je back-up terug zodat de Mirror weer op zijn eigen systeem opstart. Je app-gegevens blijven staan tenzij je handmatig een volledige eMMC-back-up terugzet.",
-        "restored": "Je Mirror start opnieuw op in zijn eigen systeem."
+        "detail": "Wist de app-opslag van de Mirror met alles wat erin staat, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi en je instellingen. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem. De app-opslag is gewist, dus de apps beginnen opnieuw."
       },
       "keep": {
         "title": "Mirror-apps weer inschakelen en boot terugzetten",
-        "detail": "Zet de eigen apps van de Mirror weer aan, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug.",
-        "restored": "Je Mirror start opnieuw op in zijn eigen systeem met zijn apps ingeschakeld."
+        "detail": "Wist de app-opslag van de Mirror met alles wat erin staat, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi en je instellingen. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem. De app-opslag is gewist, dus de apps beginnen opnieuw."
       },
       "giveBack": {
         "lede": "Laat je spiegel aan staan en aangesloten via USB. Kiln verwijdert Glassworks en zet de eigen apps van de Mirror weer aan voordat je back-up wordt teruggezet.",

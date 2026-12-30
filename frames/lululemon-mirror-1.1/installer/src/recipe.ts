@@ -14,9 +14,12 @@
 //    at 0x400000 (`bootdelay=2`, `bootcmd` booting `boot_b` + `dtbo_a`) and read back to verify.
 // 6. Provision `:generic-android` over ADB (provision.ts).
 //
-// Undo restores `boot_b` and blanks `uboot_env` (0x400000), returning U-Boot to stock `boota mmc2`.
+// Undo, over the same RAM helper: checks the backup against this Mirror, erases the app storage (stock Android's hardware
+// key store can't open storage made with Glassworks' software one, and would wait in recovery), puts back `uboot_env`
+// (blank on a stock Mirror, so U-Boot runs its own `boota mmc2`), then `boot_b`, and restarts. In that order the Mirror
+// starts wherever Undo stops: before `uboot_env`, Glassworks on empty storage, as after the install; after it, stock.
 import { isMagiskPatched, magiskBusybox, patchBoot, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
-import type { AppResult, InstallerLink, LoaderDevice, PatchContext, Recipe } from '@glassworks/kiln-core';
+import { BackupRefused, type AppResult, type InstallerLink, type LoaderDevice, type PatchContext, type Recipe } from '@glassworks/kiln-core';
 import {
   BOOT_A_LBA,
   DTBO_A_LBA,
@@ -138,15 +141,30 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
 
     backup: {
       // Read stock boot_a (as 'boot', read twice!) plus boot_b, uboot_env (0x400000), dtbo_a, vbmeta_a, misc.
-      // Undo puts back the saved stock boot_b and original uboot_env; boot_a, boot0, boot1, dtbo_a, vbmeta_a, super stay untouched.
+      // Undo puts back the original uboot_env, then the saved stock boot_b; boot_a, boot0, boot1, dtbo_a, vbmeta_a, misc, super stay untouched.
       parts: ['uboot_env', 'dtbo_a', 'vbmeta_a', 'misc', 'boot_b', 'boot'],
-      restore: ['boot_b', 'uboot_env'],
+      restore: ['uboot_env', 'boot_b'],
+      erasesStorage: true,
+      bootMessage: 'misc',
       restoreBoot: 'boot_b',
       idPrefix: 'mirror11-backup',
       db: 'mirror11-backups',
       isPatched,
       ours: {
         uboot_env: { what: 'U-Boot environment', is: isGlassworksUbootEnv },
+      },
+      // The app storage goes first, so everything after it has to fit before anything is erased.
+      async checkUndo(fb, files) {
+        for (const part of ['uboot_env', 'boot_b']) {
+          const [have, want] = [files.get(part)?.length ?? 0, await fb.partitionSize(part)];
+          if (have !== want) throw new BackupRefused(`this backup's ${part} is ${have} bytes, not ${want}. Nothing was written.`);
+        }
+        // vbmeta_a signs the stock system Undo goes back to: the same bytes mean the same firmware (not the same Mirror)
+        const saved = files.get('vbmeta_a');
+        const now = await fb.readPartition('vbmeta_a');
+        if (!saved || saved.length !== now.length || !saved.every((b, i) => b === now[i])) {
+          throw new BackupRefused('this backup is from a Mirror with other firmware. Nothing was written.');
+        }
       },
     },
 

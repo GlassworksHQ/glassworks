@@ -19,7 +19,10 @@ export interface LoaderDevice {
  * What the install step reads and writes the device through: U-Boot's fastboot by default, or the frame's own link that
  * answers the same calls (`FrameCode.usb`, kiln-core rockusb.ts). Every write is read back before it returns.
  */
-export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 'readPartition' | 'flashVerified' | 'reboot'>;
+export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 'readPartition' | 'flashVerified' | 'reboot'> & {
+  /** Erases the app storage so Android sets it up fresh, and reads it back (BackupPlan.erasesStorage). Throws `StorageNotErased`. */
+  eraseStorage?(): Promise<void>;
+};
 
 /**
  * A connect step that writes before the backup (a loader that has to be on flash to start, unlike FEL's RAM boot). Its
@@ -128,6 +131,13 @@ export interface BackupPlan {
    * matches the connected device's untouched backup copy). Throw to refuse the backup before writing boot.
    */
   checkUndo?(fb: InstallerLink, files: ReadonlyMap<string, Uint8Array>): Promise<void>;
+  /**
+   * Undo erases the app storage (InstallerLink.eraseStorage) after every check and before its first write, because the
+   * original system can't open what ours saved there. Every run erases it, and the frame's `undo` words say so.
+   */
+  erasesStorage?: true;
+  /** The partition with Android's bootloader message. Undo reads it, logs it and reports a waiting request; never written. */
+  bootMessage?: string;
   /**
    * Optional default-pick tie-breaker when a newer candidate shows signs of an unfinished install (e.g. a partition
    * written by `writesBeforeBoot` before `boot` was touched). Given `candidate` and strictly `older` saved candidates
