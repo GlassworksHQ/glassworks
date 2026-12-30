@@ -173,7 +173,7 @@ internal fun errorCardContent(
     // Each block slotted into hui-warning has its own non-wrapping line (mini-graph-card's
     // heading and one block per missing series). Ordinary titles still have just one line.
     fun titleLine() = GeckoCutText(ctx.context).apply {
-        val size = ctx.scaledSp(14f)
+        val size = ctx.scaledSp(ctx.pageSize(PageSize.M))
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
@@ -186,7 +186,7 @@ internal fun errorCardContent(
         !showTitle -> null
         title != null && '\n' in title -> {
             val lines = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-            val height = ctx.scaledSp(14f) * ctx.dp * 1.6f
+            val height = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp * 1.6f
             title.lines().forEachIndexed { i, line ->
                 val row = titleLine().apply { text = line; gravity = Gravity.CENTER_VERTICAL }
                 lines.addView(row, MATCH_PARENT, ((i + 1) * height).roundToInt() - (i * height).roundToInt())

@@ -61,7 +61,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** The legend in its scroller ([scrollingLegend]): what the card lays out and a fixed slot caps. */
     private val legendBox = scrollingLegend(legend)
-    private val info = cssText(ctx, 14f, ctx.secondaryInk).apply {
+    private val info = cssText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
         ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
     }
     private val hideLegend = config.raw.optBoolean("hide_legend", false)

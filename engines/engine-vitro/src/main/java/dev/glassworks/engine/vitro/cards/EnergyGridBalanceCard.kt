@@ -75,14 +75,14 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         val title = config.raw.truthyText("title") ?: word("title")
         content.addView(LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+            addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                 (this as? GeckoCutText)?.pageParagraph = true
                 text = title
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-                setCssLetterSpacing(0.1f / 14f)
-                lineBox(ctx, this, 14f, 1.6f, gecko = true)
+                setCssLetterSpacing(ctx.spacingEm(0.1f, ctx.pageSize(PageSize.M)))
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(equation, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -145,12 +145,12 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             return exact.measureText(words) * t.textSize / EM
         }
 
-        fun say(words: String, color: Int, tip: String?) = addView(cssText(ctx, 12f, color).apply {
+        fun say(words: String, color: Int, tip: String?) = addView(cssText(ctx, ctx.pageSize(PageSize.S), color).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             text = words
             maxLines = 1
             setCssLetterSpacing(SPACING)
-            lineBox(ctx, this, 12f, 1.2f, gecko = true)
+            lineBox(ctx, this, ctx.pageSize(PageSize.S), 1.2f, gecko = true)
             if (tip != null) {
                 VitroAccess.role(this, A11yRole.BUTTON, tip)
                 setGuardedClickListener { EnergyTip.toggle(ctx, this, tip, above = true) }
@@ -158,8 +158,8 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         })
 
         /** ha-tile-info's exact lines, px: the title's 22.4 CSS px over these, 14.4 each. */
-        private val above = 1.6f * 14f * ctx.dp * ctx.theme.fontScale
-        private val line = 1.2f * 12f * ctx.dp * ctx.theme.fontScale
+        private val above = 1.6f * ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale
+        private val line = 1.2f * ctx.pageSize(PageSize.S) * ctx.dp * ctx.theme.fontScale
 
         /** The top of line [n], px down from here: snapped from the title's exact bottom, not lines of whole px (21.6 at 1.5x). */
         private fun lineTop(n: Int): Int = Math.round(above + n * line) - Math.round(above)

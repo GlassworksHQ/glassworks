@@ -103,11 +103,11 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
         }
         raw.truthyText("content")?.let { content ->
-            column.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            column.addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply {
                 text = content
                 gravity = Gravity.CENTER
                 cssWrap()
-                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
         }
         val buttons = raw.optJSONArray("buttons")
@@ -181,7 +181,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
         }
         val spinner = HaSpinner(ctx, 48f).apply { alpha = 0f; animate().alpha(1f).setStartDelay(500L).setDuration(150L).start() }
         column.addView(spinner, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { bottomMargin = ctx.px(20f) })
-        column.addView(cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        column.addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
             text = HaText.ui("ui.panel.lovelace.cards.starting.description")
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))

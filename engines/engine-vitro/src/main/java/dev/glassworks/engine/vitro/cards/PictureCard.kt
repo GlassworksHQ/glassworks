@@ -493,7 +493,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val stateText = if (showsEntityState) {
                 GeckoCutText(ctx.context).apply {
                     pageParagraph = true
-                    val scaled = ctx.scaledSp(12f)
+                    val scaled = ctx.scaledSp(ctx.pageSize(PageSize.S))
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                     setTextColor(captions.barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)

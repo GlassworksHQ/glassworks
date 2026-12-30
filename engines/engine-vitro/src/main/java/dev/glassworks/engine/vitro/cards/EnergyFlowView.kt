@@ -190,7 +190,7 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
     private fun part(icon: String?, iconCss: Float, words: String?, top: Float, color: Int): Part {
         val image = icon?.let { name -> MdiIconView(ctx.context).apply { setIcon(name, color) }.also { addView(it) } }
         val text = words?.let { s ->
-            cssText(ctx, 12f, color).apply { text = s; maxLines = 1 }.also { addView(it) }
+            cssText(ctx, ctx.pageSize(PageSize.S), color).apply { text = s; maxLines = 1 }.also { addView(it) }
         }
         // A 24 px icon's words (the charge) are 14.4 px tall in the middle of its 26; the others 12, a hair under their row's top.
         return if (iconCss == 24f) Part(image, 24f, text, top, top + 5.8f, 14.4f) else Part(image, 12f, text, top, if (icon == null) top else top + 0.167f, 12f)
@@ -199,7 +199,7 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
     private fun circle(color: Int, parts: List<Part>, label: String?, above: Boolean, said: String, tap: Boolean = false): Circle {
         for (p in parts) listOfNotNull(p.icon, p.text).forEach { it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         val name = label?.let { s ->
-            cssText(ctx, 12f, theme.secondaryTextColor, exactEllipsis = true).apply {
+            cssText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor, exactEllipsis = true).apply {
                 (this as? GeckoCutText)?.pageParagraph = true
                 text = s
                 maxLines = 1

@@ -96,7 +96,8 @@ class DashboardFontTokensTest {
             for ((words, css) in sizes) {
                 val text = shown[words] ?: throw AssertionError("$what: no '$words' in ${shown.keys}")
                 assertEquals("$what at $dpi dpi: '$words'", css, text.css, 0.05f)
-                assertTrue("$what at $dpi dpi: '$words' has the height of a line", text.height >= css * dpi / 160f)
+                // A line's height can round down to a whole px.
+                assertTrue("$what at $dpi dpi: '$words' has the height of a line", text.height > css * dpi / 160f - 1f)
             }
         }
     }

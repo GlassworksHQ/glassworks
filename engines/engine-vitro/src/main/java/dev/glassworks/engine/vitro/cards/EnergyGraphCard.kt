@@ -364,7 +364,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun say(start: Long) {
         val today = HaFormat.formatDate(start) == HaFormat.formatDate(ctx.now())
         words.text = word(if (today) "no_data" else "no_data_period")
-        lineBox(ctx, words, 14f, 1.6f, gecko = true)
+        lineBox(ctx, words, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         if (kind == Kind.DEVICES) message.visibility = View.GONE
     }
 
@@ -630,12 +630,12 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
 }
 
 /** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. It wraps between words where it has to. */
-internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
     text = words
     tag = words
     setCssLetterSpacing(HEADER_SPACING * 24f / 14f)
     // The header's line height.
-    lineBox(ctx, this, 14f, 1.2f, cumulative = true, gecko = true)
+    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
     setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
     background = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.theme.dividerColor) }
