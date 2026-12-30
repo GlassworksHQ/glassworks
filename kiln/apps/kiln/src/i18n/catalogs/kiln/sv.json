@@ -475,6 +475,8 @@
   "handoff.deleteNow": "Ta bort nu",
   "handoff.gone": "Den här rapporten har gått ut eller tagits bort. Din lokala säkerhetskopia är oförändrad.",
   "handoff.error": "Gather kunde inte bekräfta leveransen. Kontrollera din anslutning och försök igen. Inget publiceras offentligt.",
+  "handoff.badContact": "Skriv in dina kontaktuppgifter igen i stället för att klistra in dem. De innehåller dolda tecken som Kiln inte kan skicka.",
+  "handoff.badNote": "Skriv in din anteckning igen i stället för att klistra in den. Den innehåller dolda tecken som Kiln inte kan skicka.",
   "handoff.changed": "Kopian kunde inte verifieras. Ingen fil lades till. Håll din säkerhetskopia privat.",
   "handoff.later": "Gather är upptagen. Försök igen senare.",
   "handoff.show": "Vad du delade",

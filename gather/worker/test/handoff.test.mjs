@@ -329,10 +329,42 @@ test('ordinary writing characters are accepted in notes, contacts and replies wh
   assert.equal(newlineContact.status, 400);
   assert.deepEqual(await newlineContact.json(), { field: 'contact' });
 
+  // Allowed marks or tabs that hide something redact() would catch must still be refused.
+  for (const [label, masked] of [
+    ['addr-zwj', 'panel at 192.\u200d0.2.10'],
+    ['addr-zwnj', 'panel at 192.\u200c0.2.10'],
+    ['addr-lrm', 'panel at 192.\u200e0.2.10'],
+    ['addr-rlm', 'panel at 192.\u200f0.2.10'],
+    ['addr-alm', 'panel at 192.\u061c0.2.10'],
+    ['addr-tab', 'panel at 192.\t0.2.10'],
+    ['mac-zwj', 'aa\u200d:bb:cc:dd:ee:ff'],
+    ['token-zwj', 'eyJ\u200dabcdef1234.abcdef1234.sig'],
+    ['kv-zwj', 'tok\u200den=fictional'],
+  ]) {
+    const nRes = await client().create({ ...example, note: masked });
+    assert.equal(nRes.status, 400, label);
+    assert.deepEqual(await nRes.json(), { field: 'note' }, label);
+    const cRes = await client().create({ ...example, contact: masked });
+    assert.equal(cRes.status, 400, label);
+    assert.deepEqual(await cRes.json(), { field: 'contact' }, label);
+  }
+
+  // Real emoji and Persian next to an already-redacted address pass; an unredacted address still fails.
+  const emojiPersianRedacted = 'Stuck 🤷‍♂️ می‌خواهم [address]';
+  const okRedacted = client();
+  const okRes = await okRedacted.create({ ...example, note: emojiPersianRedacted });
+  assert.equal(okRes.status, 201);
+  assert.equal((await okRes.json()).note, emojiPersianRedacted);
+  assert.equal((await okRedacted.owner({ op: 'delete' })).status, 204);
+  const rawAddrRes = await client().create({ ...example, note: 'Stuck 🤷‍♂️ می‌خواهم 192.0.2.10' });
+  assert.equal(rawAddrRes.status, 400);
+  assert.deepEqual(await rawAddrRes.json(), { field: 'note' });
+
   const c = client();
   const { id } = await ok(c.create(example));
   assert.equal((await c.team(id, { op: 'reply', text: 'bad\u202ereply' })).status, 400);
   assert.equal((await c.team(id, { op: 'reply', text: 'bad\u001breply' })).status, 400);
+  assert.equal((await c.team(id, { op: 'reply', text: '192.\u200d0.2.10' })).status, 400);
   assert.equal((await c.owner({ op: 'delete' })).status, 204);
 });
 

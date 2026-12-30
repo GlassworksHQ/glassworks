@@ -100,20 +100,29 @@ it('accepts ordinary writing characters and names the offending field when a cha
   expect(sendBtn().disabled).toBe(false);
   expect(screen.getByText(/owner 👩‍💻/)).toBeTruthy();
 
-  // Refused character in note names the note field and disables Send without hiding the dialog fields.
+  // Refused character in note names the note field and stays visible outside <details> even if collapsed.
   fireEvent.change(note, { target: { value: 'bad\u202enote' } });
-  expect(screen.getByText(/Your note contains unsupported/)).toBeTruthy();
+  const details = note.closest('details')!;
+  details.open = false;
+  const noteAlert = screen.getByText(/Type your note again instead of pasting it/);
+  expect(noteAlert.closest('details')).toBeNull();
+  expect(noteAlert.closest('details:not([open])')).toBeNull();
+  expect(noteAlert.hidden).toBe(false);
+  expect(getComputedStyle(noteAlert).display).not.toBe('none');
   expect(sendBtn().disabled).toBe(true);
 
   // Refused character in contact names the contact field.
   fireEvent.change(note, { target: { value: 'clean note' } });
   fireEvent.change(contact, { target: { value: 'bad\u2066contact' } });
-  expect(screen.getByText(/Your contact info contains unsupported/)).toBeTruthy();
+  expect(screen.getByText(/Type your contact info again instead of pasting it/)).toBeTruthy();
   expect(sendBtn().disabled).toBe(true);
 
-  // If Gather still refuses with 400 { field }, Kiln names that field too.
+  // If Gather still refuses with 400 { field }, Kiln names that field; editing it clears the error without showing a connection error.
   fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
   expect(sendBtn().disabled).toBe(false);
   fireEvent.click(sendBtn());
-  await vi.waitFor(() => expect(screen.getByText(/Your contact info contains unsupported/)).toBeTruthy());
+  await vi.waitFor(() => expect(screen.getByText(/Type your contact info again instead of pasting it/)).toBeTruthy());
+  fireEvent.change(contact, { target: { value: 'owner-fixed@example.invalid' } });
+  expect(screen.queryByText(/Type your contact info again instead of pasting it/)).toBeNull();
+  expect(screen.queryByText(/Check your connection/)).toBeNull();
 });

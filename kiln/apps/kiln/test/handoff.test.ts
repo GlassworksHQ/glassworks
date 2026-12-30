@@ -187,6 +187,31 @@ describe('private transfer evidence', () => {
     expect(previewFacts(frame.id, facts, undefined, source('temporary'), 'bad\u202enote')).toBeUndefined();
     expect(previewFacts(frame.id, facts, undefined, source('temporary'), '', 'bad\u001bcontact')).toBeUndefined();
 
+    // Allowed marks or tabs that hide something redact() would catch are refused in both preview and field checks.
+    for (const masked of [
+      '192.\u200d0.2.10',
+      '192.\u200c0.2.10',
+      '192.\u200e0.2.10',
+      '192.\u200f0.2.10',
+      '192.\u061c0.2.10',
+      '192.\t0.2.10',
+      'aa\u200d:bb:cc:dd:ee:ff',
+      'eyJ\u200dabcdef1234.abcdef1234.sig',
+      'tok\u200den=fictional',
+    ]) {
+      expect(reportFieldProblems(masked, ''), masked).toEqual({ note: true });
+      expect(reportFieldProblems('', masked), masked).toEqual({ contact: true });
+      expect(previewFacts(frame.id, facts, undefined, source('temporary'), masked), masked).toBeUndefined();
+      expect(previewFacts(frame.id, facts, undefined, source('temporary'), '', masked), masked).toBeUndefined();
+    }
+
+    // Real emoji and Persian text next to a normal address still redact the address and stay accepted.
+    const mixed = 'Stuck 🤷‍♂️ می‌خواهم 192.0.2.10';
+    expect(reportFieldProblems(mixed, '')).toEqual({});
+    expect(previewFacts(frame.id, facts, undefined, source('temporary'), mixed)?.facts.note).toBe(
+      'Stuck 🤷‍♂️ می‌خواهم [address]',
+    );
+
     // Server 400 with { field } is surfaced on HandoffError.field.
     const ticket = await newTicket(facts);
     vi.stubGlobal(

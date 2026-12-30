@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { redact } from '../../../tools/remote-bench/policy.mjs';
 import { reviewedLog } from '../../../tools/remote-bench/log-excerpt.mjs';
 import {
+  cleanReportText,
   describeReport,
   digest,
   knownKeys,
@@ -14,7 +15,6 @@ import {
   pieceSize,
   validAnswer,
   validReport,
-  validReportText,
 } from '../public/kiln-report.mjs';
 import { reportFiles, reportWords } from './local-catalog.mjs';
 
@@ -22,7 +22,7 @@ const maxReports = 256;
 const retryCleanup = 60_000;
 const staleUpload = 30 * 60_000;
 const problem = (status, data) => (data === undefined ? { status } : { status, data });
-const clean = (s, length, multiline = true) => validReportText(s, length, multiline) && redact(s) === s;
+const clean = (s, length, multiline = true) => cleanReportText(s, length, multiline, redact);
 
 function snapshot(r, owner) {
   // Object keys, incomplete bytes and credentials never reach the inbox, receipt or any other participant.
@@ -33,14 +33,14 @@ function snapshot(r, owner) {
 
 function prepare(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: problem(400) };
-  const contact = typeof input.contact === 'string' ? normalizeContact(input.contact) : input.contact;
-  const normalized = contact === input.contact ? input : { ...input, contact };
-  if (normalized.note !== undefined && !clean(normalized.note, 600, true)) {
+  if (input.note !== undefined && !clean(input.note, 600, true)) {
     return { error: problem(400, { field: 'note' }) };
   }
-  if (normalized.contact !== undefined && !clean(normalized.contact, 120, false)) {
+  if (input.contact !== undefined && !clean(input.contact, 120, false)) {
     return { error: problem(400, { field: 'contact' }) };
   }
+  const contact = typeof input.contact === 'string' ? normalizeContact(input.contact) : input.contact;
+  const normalized = contact === input.contact ? input : { ...input, contact };
   if (!validReport(normalized, reportFiles)) return { error: problem(400) };
   if (normalized.excerpt !== undefined && !reviewedLog(normalized.excerpt)) {
     return { error: problem(400, { field: 'excerpt' }) };

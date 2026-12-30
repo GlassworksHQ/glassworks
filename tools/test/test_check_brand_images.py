@@ -69,6 +69,40 @@ class CheckBrandImagesTest(unittest.TestCase):
         self.assertEqual(self.check(local_brand=('new.svg', 'old.svg'), changed_brand=('new.svg', 'old.svg'))[0], 1)
         self.assertFalse(cb.pending_deploy('https://www.glassworks.dev/brand/..', {'site/public/brand/..'}))
 
+    def test_a_url_with_extra_path_after_the_file_name_fails(self):
+        typo = f'{NEW}/typo'
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / 'README.md'
+            page.write_text(f'![]({typo})\n', encoding='utf-8')
+            brand_dir = Path(tmp) / 'site' / 'public' / 'brand'
+            brand_dir.mkdir(parents=True)
+            (brand_dir / 'new.svg').write_text('<svg/>', encoding='utf-8')
+            diff = f'@@ -0,0 +1 @@\n+![]({typo})\n'
+            with patch.object(cb, 'ROOT', Path(tmp)), patch.object(cb, 'status', lambda u: (404, None)), \
+                    patch.object(cb, 'markdown_diff', lambda commit: diff), \
+                    patch.object(cb, 'brand_diff', lambda commit: {'site/public/brand/new.svg'}), \
+                    contextlib.redirect_stdout(out):
+                code = cb.main(['--added-since', 'HEAD^1', str(page)])
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn(f'{typo}: not on glassworks.dev (404)', out.getvalue())
+
+    def test_brand_diff_disables_rename_detection_so_git_mv_counts_as_added(self):
+        seen = []
+
+        class Result:
+            stdout = 'site/public/brand/renamed.svg\n'
+
+        def fake_run(cmd, **kwargs):
+            seen.append(cmd)
+            return Result()
+
+        with patch.object(cb.subprocess, 'run', fake_run):
+            got = cb.brand_diff('HEAD^1')
+        self.assertEqual(got, {'site/public/brand/renamed.svg'})
+        self.assertIn('--no-renames', seen[0])
+        self.assertIn('--diff-filter=AM', seen[0])
+
     def test_ci_checks_everything_but_on_a_pull_request(self):
         yml = (HERE.parents[1] / '.github/workflows/pr.yml').read_text(encoding='utf-8')
         self.assertIn("check-brand-images.py ${{ github.event_name == 'pull_request' && '--added-since HEAD^1' || '' }}\n", yml)

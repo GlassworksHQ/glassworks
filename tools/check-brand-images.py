@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-URL = re.compile(r'https?://(?:www\.)?glassworks\.dev/brand/[A-Za-z0-9._-]+')
+URL = re.compile(r'https?://(?:www\.)?glassworks\.dev/brand/[A-Za-z0-9._/-]+')
 MISSING = {404, 410}
 TRIES = 3
 
@@ -41,9 +41,11 @@ def markdown_diff(commit):
 
 
 def brand_diff(commit):
-    """Relative paths under site/public/brand/ added or updated since [commit]."""
-    out = subprocess.run(['git', 'diff', '--name-only', '--diff-filter=AM', commit, '--', 'site/public/brand/'],
-                         cwd=ROOT, capture_output=True, encoding='utf-8', check=True).stdout
+    """Relative paths under site/public/brand/ added, updated, or renamed since [commit]."""
+    out = subprocess.run(
+        ['git', 'diff', '--name-only', '--no-renames', '--diff-filter=AM', commit, '--', 'site/public/brand/'],
+        cwd=ROOT, capture_output=True, encoding='utf-8', check=True,
+    ).stdout
     return {line.strip() for line in out.splitlines() if line.strip()}
 
 

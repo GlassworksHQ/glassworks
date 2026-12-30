@@ -6,6 +6,7 @@ export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.t
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 // Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
 // and weak direction marks (ALM/LRM/RLM). Bidi overrides/isolates and all other control/format chars stay refused.
+const allowedMarks = /[\u061c\u200c\u200d\u200e\u200f]/g;
 const allowedInText = /[\t\n\u061c\u200c\u200d\u200e\u200f]/g;
 const allowedInLine = /[\u061c\u200c\u200d\u200e\u200f]/g;
 export const normalizeContact = (value) => value.replaceAll('\t', ' ');
@@ -16,6 +17,17 @@ export function validReportText(value, maxLength, multiline = true) {
     value.length <= maxLength &&
     !/[\p{Cc}\p{Cf}]/u.test(value.replace(multiline ? allowedInText : allowedInLine, ''))
   );
+}
+// Reject text whose allowed marks or tabs hide something redact() would catch without them.
+export function cleanReportText(value, maxLength, multiline, redact) {
+  if (typeof value !== 'string') return false;
+  const normalized = multiline ? value : normalizeContact(value);
+  if (!validReportText(normalized, maxLength, multiline)) return false;
+  if (redact(value) !== value || redact(normalized) !== normalized) return false;
+  const withoutMarks = value.replace(allowedMarks, '');
+  const asSpaces = withoutMarks.replaceAll('\t', ' ');
+  const withoutTabs = withoutMarks.replaceAll('\t', '');
+  return redact(asSpaces) === asSpaces && redact(withoutTabs) === withoutTabs;
 }
 export const knownKeys = (object, names) =>
   !!object &&

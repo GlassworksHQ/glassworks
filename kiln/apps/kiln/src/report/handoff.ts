@@ -6,6 +6,7 @@ import { toHex } from '@glassworks/kiln-core';
 import { redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { reviewedLog } from '../../../../../tools/remote-bench/log-excerpt.mjs';
 import {
+  cleanReportText,
   describeReport,
   digest,
   evidenceFor,
@@ -14,7 +15,6 @@ import {
   pieceSize,
   reportId,
   validReport,
-  validReportText,
   type Receipt,
   type ReportFacts,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
@@ -27,10 +27,10 @@ export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../..
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
   const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
-  const cleanContact = contact.trim() ? redact(normalizeContact(contact).trim()).slice(0, 120) : '';
+  const cleanContact = contact.trim() ? redact(contact.trim()).slice(0, 120) : '';
   return {
-    ...(cleanNote && !validReportText(cleanNote, 600, true) ? { note: true } : {}),
-    ...(cleanContact && !validReportText(cleanContact, 120, false) ? { contact: true } : {}),
+    ...(cleanNote && !cleanReportText(cleanNote, 600, true, redact) ? { note: true } : {}),
+    ...(cleanContact && !cleanReportText(cleanContact, 120, false, redact) ? { contact: true } : {}),
   };
 }
 
@@ -55,8 +55,16 @@ export function previewFacts(
   if (d.status && Number.isInteger(d.status) && d.status >= 400 && d.status <= 599) facts.status = d.status;
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
-  if (note.trim()) facts.note = redact(note.trim()).slice(0, 600);
-  if (contact.trim()) facts.contact = redact(normalizeContact(contact).trim()).slice(0, 120);
+  if (note.trim()) {
+    const cleanNote = redact(note.trim()).slice(0, 600);
+    if (!cleanReportText(cleanNote, 600, true, redact)) return;
+    facts.note = cleanNote;
+  }
+  if (contact.trim()) {
+    const cleanContact = redact(contact.trim()).slice(0, 120);
+    if (!cleanReportText(cleanContact, 120, false, redact)) return;
+    facts.contact = normalizeContact(cleanContact);
+  }
   if (excerpt) {
     facts.excerpt = { reviewed: true, text: excerpt };
     if (!reviewedLog(facts.excerpt)) return;

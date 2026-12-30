@@ -475,6 +475,8 @@
   "handoff.deleteNow": "Nu verwijderen",
   "handoff.gone": "Dit rapport is verlopen of verwijderd. Je lokale back-up is ongewijzigd.",
   "handoff.error": "Gather kon de bezorging niet bevestigen. Controleer je verbinding en probeer het opnieuw. Er wordt niets openbaar geplaatst.",
+  "handoff.badContact": "Typ je contactgegevens opnieuw in plaats van ze te plakken. Ze bevatten verborgen tekens die Kiln niet kan versturen.",
+  "handoff.badNote": "Typ je notitie opnieuw in plaats van die te plakken. Die bevat verborgen tekens die Kiln niet kan versturen.",
   "handoff.changed": "De kopie kon niet worden gecontroleerd. Er is geen bestand toegevoegd. Houd je back-up privé.",
   "handoff.later": "Gather is druk. Probeer het later opnieuw.",
   "handoff.show": "Wat je hebt gedeeld",

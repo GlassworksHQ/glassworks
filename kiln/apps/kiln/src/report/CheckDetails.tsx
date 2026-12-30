@@ -124,7 +124,10 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                 disabled={busy}
                 onChange={(event) => {
                   setContact(event.target.value);
-                  if (badField === 'contact') setBadField(undefined);
+                  if (badField === 'contact') {
+                    setBadField(undefined);
+                    setStatus(undefined);
+                  }
                 }}
               />
               {preview.facts.contact && preview.facts.contact !== contact.trim() && (
@@ -143,17 +146,20 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                     value={note}
                     onChange={(e) => {
                       setNote(e.target.value);
-                      if (badField === 'note') setBadField(undefined);
+                      if (badField === 'note') {
+                        setBadField(undefined);
+                        setStatus(undefined);
+                      }
                     }}
                   />
                 </label>
-                {noteError && (
-                  <p role="alert" className="status err">
-                    {noteError}
-                  </p>
-                )}
                 <p className="small">{t('handoff.noSecrets')}</p>
               </details>
+              {noteError && (
+                <p role="alert" className="status err">
+                  {noteError}
+                </p>
+              )}
               {preview.facts.note && (
                 <p className={x.note}>
                   {t('handoff.note')} · {preview.facts.note}
