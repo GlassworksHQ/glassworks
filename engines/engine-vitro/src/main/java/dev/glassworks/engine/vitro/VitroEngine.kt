@@ -1581,8 +1581,11 @@ class VitroEngine(
                 main.post { if (generation == clientGeneration) block() }
             }
 
-            /** [post] for Home Assistant's answers about the dashboard: in order, once the kept look is on ([WarmStart.afterLook]). */
-            private fun answer(block: () -> Unit) = post { warm.afterLook(block) }
+            /**
+             * [post] for what Home Assistant says about the dashboard: in its order, once the kept look is on ([WarmStart.afterLook]).
+             * Several can run in one go then, and one before may have replaced the client.
+             */
+            private fun answer(block: () -> Unit) = post { warm.afterLook { if (generation == clientGeneration) block() } }
 
             override fun onViewSnapshot(ids: Set<String>) = post { entities.onSnapshot(ids) }
             override fun onConnected(haVersion: String) {
@@ -1775,8 +1778,8 @@ class VitroEngine(
                 if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative
             }
 
-            override fun onDashboardEdited(urlPath: String?) = post { edited.updated(urlPath) }
-            override fun onEnergyPrefs(prefs: EnergyPrefs) = post { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
+            override fun onDashboardEdited(urlPath: String?) = answer { edited.updated(urlPath) }
+            override fun onEnergyPrefs(prefs: EnergyPrefs) = answer { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
 
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
@@ -1820,8 +1823,8 @@ class VitroEngine(
 
             // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
             override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
-                post {
-                    if (urlPath != currentDashboardPath) return@post edited.unread(urlPath)
+                answer {
+                    if (urlPath != currentDashboardPath) return@answer edited.unread(urlPath)
                     overviewHome = currentOrigin
                     currentUrl?.let(HomeDashboardStrategy::sentHome)?.let {
                         loadPage(it, PageVisit.REPLACE, keepPending = true)
