@@ -68,7 +68,7 @@ class SaverRowMenuTest {
         o.tap("Photos")
         assertTrue(texts(o).any { it.text.toString() == "Not in use. Choose it on the Screen page." })
         o.tap("Not in use. Choose it on the Screen page.")
-        assertTrue("the Screen page", texts(o).any { it.text.toString() == "Wake when someone's near" })
+        assertTrue("the Screen page", texts(o).any { it.text.toString() == "Sleep mode" })
         prefs.screensaver = "photos"
         o.tap("Photos")
         assertTrue("at once, before the menu's next refresh", texts(o).any { it.text.toString() == "When it starts and more, on the Screen page" })

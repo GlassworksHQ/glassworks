@@ -1,3 +1,4 @@
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { HOME, PKG, VENDOR_APPS } from '../src/app';
@@ -140,4 +141,12 @@ describe('Undo and a lost connection', () => {
     expect(panel.disabled).toEqual(off);
     expect(panel.loaderRebootQueued).toBe(false);
   });
+});
+
+it('a newer Glassworks stays, with its settings, and set-up goes on with it', async () => {
+  const panel = withNewer(new FakeX2iAndroid(), PKG);
+  panel.installed.add(PKG);
+  expect(await provision(panel, { apk: new Uint8Array([1, 2, 3]) })).toMatchObject({ keptNewer: '9.9.9' });
+  expect(panel.home).toBe(HOME);
+  expect(panel.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
 });

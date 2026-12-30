@@ -275,9 +275,9 @@ class GenericAppTest {
         val screen = items.map(dev.glassworks.pane.SettingsChange::titleOf)
         for (row in listOf("Presence range", dev.glassworks.settings.CoreSettings.AUTO_BRIGHTNESS_TITLE)) assertFalse(screen.toString(), row in screen)
         assertTrue(screen.toString(), dev.glassworks.settings.CoreSettings.BRIGHTNESS_TITLE in screen)
-        assertTrue(screen.toString(), "Turn off when idle" in screen)
+        assertTrue(screen.toString(), "Sleep mode" in screen)
         // Its camera could tell the screen someone's near (#463): the row says so and opens the Camera page.
-        val wake = items.first() as dev.glassworks.pane.SettingsItem.Link
+        val wake = items.filterIsInstance<dev.glassworks.pane.SettingsItem.Link>().first()
         assertEquals("Turn on the Camera pane to use it", wake.detail)
         assertEquals("camera", wake.section)
     }

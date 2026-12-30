@@ -3,11 +3,11 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import { OtherKey, RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
 import type { UsbUndoLeft } from '@glassworks/kiln-core';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
-  type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isDowngrade, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
+  type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
 } from './switch';
 
 export { deviceInfo, q, type StepFn } from '@glassworks/app-adb';
@@ -90,7 +90,8 @@ export interface SwitchResult {
 }
 
 /** What provision found and did: the panel's Wi-Fi address, if it has one, and any key switch. */
-export interface Provisioned { ip?: string; switched?: SwitchResult }
+/** `keptNewer`: the panel had this newer version of the app, which stayed. */
+export interface Provisioned { ip?: string; switched?: SwitchResult; keptNewer?: string }
 
 /** Android won't update the installed Glassworks with this APK (other signing key), and no switch was made. */
 export class KeyMismatchError extends Error {
@@ -150,7 +151,11 @@ export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: S
   const pmOut = await r.tryInstall('glassworks', opts.kioskApk, true, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }));
   if (!/Success/.test(pmOut)) {
     if (isDowngrade(pmOut)) {
-      throw new Error('Glassworks on the panel is a newer version than this one, and Android won\'t install an older version over a newer one. Nothing was changed.');
+      const keptNewer = await r.keepNewer(opts.kioskApk, S1_KIOSK).catch((e: unknown) => {
+        // not the shared advice: Undo leaves the app there when it may have saved the Wi-Fi, and the next install would end here again
+        throw e instanceof OtherKey ? new Error(`Install a build at least as new as the one on the panel (${e.there}): Kiln can switch to that one. Android won't put this older one over it, and it was signed with another key. Or remove it by hand: run Undo, then "adb uninstall ${PKG}" on a computer, and install again. The panel then forgets its Wi-Fi, and your settings go too.`, { cause: e }) : e;
+      });
+      return { ...await afterInstall(p, r, opts, phase, undefined, sleep), keptNewer };
     }
     if (!isKeyMismatch(pmOut)) throw new Error(`installing Glassworks failed: ${pmOut.trim()}`);
     const plan = await planSwitch(p);
@@ -178,6 +183,7 @@ export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: S
 /** Everything after the app is installed (or switched): permissions, HOME, preferences, the start, the hand-backs. */
 async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, phase: (ph: AppPhase) => void,
   sw: SwitchOutcome | undefined, sleep: (ms: number) => Promise<void>): Promise<Provisioned> {
+  await r.ensureOn(S1_KIOSK); // before Aqara's launcher goes off
   phase({ step: 'home' });
   await grantPermissions(r, S1_KIOSK);
   // PackageInstaller fallback on Android 10 (without the root update service): Aqara's ROM ships no Android Settings
@@ -201,7 +207,9 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
   if (opts.keyboardApk) {
     r.step('Keyboard');
     phase({ step: 'apk', apk: 'keyboard', stage: 'copy' });
-    await r.install('keyboard', opts.keyboardApk, false, () => phase({ step: 'apk', apk: 'keyboard', stage: 'install' }));
+    const out = await r.tryInstall('keyboard', opts.keyboardApk, false, () => { phase({ step: 'apk', apk: 'keyboard', stage: 'install' }); });
+    if (isDowngrade(out)) r.detail('a newer keyboard is already there: kept');
+    else if (!/Success/.test(out)) throw new Error(`installing keyboard failed: ${out.trim()}`);
     const ime = (await r.try('ime list -a -s')).split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.includes('baidu'));
     if (ime) {
       await r.run(`ime enable ${q(ime)}`);

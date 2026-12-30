@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
+import dev.glassworks.engine.vitro.ui.headerBackground
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1007,12 +1008,12 @@ class WebFallbackTest {
         )
         val glass = theme("ha-card-background" to "transparent")
         assertEquals("the card itself is transparent", Color.TRANSPARENT, glass.cardBackgroundColor and 0xFF000000.toInt())
-        assertEquals("HA's dark --card-background-color", 0xFF1C1C1C.toInt(), vv.headerBackground(glass))
-        assertEquals(0xFFFFFFFF.toInt(), vv.headerBackground(theme("ha-card-background" to "rgba(0, 0, 0, 0)", dark = false)))
+        assertEquals("HA's dark --card-background-color", 0xFF1C1C1C.toInt(), headerBackground(glass))
+        assertEquals(0xFFFFFFFF.toInt(), headerBackground(theme("ha-card-background" to "rgba(0, 0, 0, 0)", dark = false)))
         // A theme's own header, or its sidebar, wins, as in HA.
-        assertEquals(0xFF123456.toInt(), vv.headerBackground(theme("ha-card-background" to "transparent", "app-header-background-color" to "#123456")))
-        assertEquals(0xFF654321.toInt(), vv.headerBackground(theme("sidebar-background-color" to "#654321")))
-        assertEquals(0xFF222233.toInt(), vv.headerBackground(theme("card-background-color" to "#222233")))
+        assertEquals(0xFF123456.toInt(), headerBackground(theme("ha-card-background" to "transparent", "app-header-background-color" to "#123456")))
+        assertEquals(0xFF654321.toInt(), headerBackground(theme("sidebar-background-color" to "#654321")))
+        assertEquals(0xFF222233.toInt(), headerBackground(theme("card-background-color" to "#222233")))
     }
 
     @Test fun aColdStartWithoutAnAnswerBuildsAfterTheWait() {

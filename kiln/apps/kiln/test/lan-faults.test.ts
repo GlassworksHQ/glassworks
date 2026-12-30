@@ -117,7 +117,7 @@ it('a second browser must pair separately and cannot end the first pairing', asy
   expect(b.paired).toBe(false);
   expect(a.paired).toBe(true);
   await first.saveHa('http://homeassistant.local:8123'); // its channel is gone, and signed out it doesn't resend
-  expect(first.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
+  expect(first.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^Check .+, then try again\. The connection dropped/) } });
   await first.saveHa('http://homeassistant.local:8123');
   expect(a.asked.filter(op => op === 'set_ha')).toHaveLength(1);
   expect(b.asked).not.toContain('set_ha');
@@ -135,7 +135,7 @@ it('#5289 a lost set_ha reply must not overwrite the other browser’s newer add
   await vi.advanceTimersByTimeAsync(15_000);
   await saving;
   expect(b.st.ha.url).toBe(newer);
-  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
+  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/^Check .+, then try again\. The connection dropped/) } });
 });
 
 it.each([
@@ -186,7 +186,7 @@ for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
       await vi.advanceTimersByTimeAsync(36_000);
       await work;
       expect(p.asked.filter(name => name === op)).toHaveLength(1);
-      expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/^The connection dropped/) } });
+      expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/^Check .+, then try again\. The connection dropped/) } });
     });
   }
 }
