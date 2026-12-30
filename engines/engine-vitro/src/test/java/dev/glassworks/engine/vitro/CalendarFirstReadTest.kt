@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.CalendarWeeksView
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.StandInShapes
 import org.json.JSONArray
 import org.json.JSONObject
@@ -161,7 +162,8 @@ class CalendarFirstReadTest {
         p.subscriptions("calendar/event/subscribe").last { it.message.getString("entity_id") == "calendar.b" }.failed(JSONObject().put("code", "not_found"))
         p.idle(600)
         assertFalse(p.card.room.shows)
-        assertTrue("${p.texts()}", "Could not retrieve events for calendars" in p.texts() && "15" in p.texts())
+        assertTrue("the warning", p.shown().any { it is ErrorCardRow })
+        assertTrue("${p.texts()}", "15" in p.texts())
     }
 
     @Test fun outOfSightNothingWaits() {
