@@ -842,7 +842,7 @@ def main(argv=None):
     ap.add_argument("--tz", help="HA time_zone (e.g. Europe/Madrid)")
     ap.add_argument("--location", help="HA location_name")
     ap.add_argument("--port", type=int, default=8091)
-    ap.add_argument("--audit", action="store_true", help="Run audit_vitro_dashboard.py first and fail on Tier 3 triggers")
+    ap.add_argument("--audit", action="store_true", help="Run audit_vitro_dashboard.py first and stop unless Vitro draws every card itself")
     ap.add_argument("--no-frontend", action="store_true", help="API/WebSocket only (skip pinned HA frontend download)")
     ap.add_argument("--standalone", action="store_true", help="Force standalone server even inside a Glassworks checkout")
     args = ap.parse_args(argv)

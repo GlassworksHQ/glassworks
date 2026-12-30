@@ -17,6 +17,7 @@ import android.util.Log
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
+import dev.glassworks.screen.ScreenReason
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -439,7 +440,7 @@ class UpdateManager(
         if (!model.updateAvailable) { Log.i(TAG, "install ignored: ${model.statusText()}"); return }
         val v = model.latestOffer?.version
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            runtime.screen.wake("update")
+            runtime.screen.wake(ScreenReason.UPDATE)
             val opened = playIntents(id).any { i -> runCatching { ctx.startActivity(i) }.isSuccess }
             Log.i(TAG, if (opened) "asked Android to open Google Play for $v" else "cannot open Google Play for $v")
             onUpdateThread {

@@ -286,7 +286,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "names" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "names" || it == "notNull")) && !(form.single() == "sheet" && it == "controlLine") && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
@@ -297,7 +297,12 @@ class NativeOptionsTest {
                         }
                         "list" -> walk(spec.get("list"), "$at[]")
                         "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border", "mix"))
-                        "sheet" -> spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
+                        "sheet" -> {
+                            if (spec.has("controlLine")) {
+                                assertEquals("$at: unknown sheet control", "jinja", spec.get("controlLine"))
+                            }
+                            spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
+                        }
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))

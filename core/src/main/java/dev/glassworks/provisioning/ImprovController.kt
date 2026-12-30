@@ -27,6 +27,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.OAuth
 import dev.glassworks.frame.Input
 import dev.glassworks.glassworks
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.setup.ImprovFacts
 import dev.glassworks.setup.InstallerWifi
 import dev.glassworks.setup.WifiStep
@@ -317,7 +318,7 @@ object ImprovController {
         status = "starting ($why)"
         Log.i(TAG, "Improv started: $why; window ${WINDOW_MS / 60000} min; ${wifi.status()}")
         if (selfAuth) Log.i(TAG, "authorized by $NO_TOUCH_WINDOW")
-        if (!quiet) app.glassworks.screen.wake("improv")
+        if (!quiet) app.glassworks.screen.wake(ScreenReason.IMPROV)
         refreshOverlay()
         main.removeCallbacks(tick)
         main.post(tick)
@@ -377,7 +378,7 @@ object ImprovController {
         installerWifi = InstallerWifi(ssid, InstallerWifi.Phase.CONNECTING, via = via)
         installerJoining = true
         joinPath.sent(via, ssid)
-        app.glassworks.screen.wake("installer wifi")
+        app.glassworks.screen.wake(ScreenReason.INSTALLER_WIFI)
         app.glassworks.setupHotspot?.configured() // off first: on most devices the radio can't join while it runs (#197)
         refreshOverlay()
         join(ssid, psk, hidden) { outcome -> onInstallerOutcome(seq, ssid, via, outcome); done?.invoke(outcome) }
@@ -547,7 +548,7 @@ object ImprovController {
 
         override fun identify() {
             Log.i(TAG, "identify")
-            app.glassworks.screen.wake("improv identify")
+            app.glassworks.screen.wake(ScreenReason.IMPROV_IDENTIFY)
             if (inline()) {
                 inlineHost?.onImprovIdentify()
             } else {
@@ -608,7 +609,7 @@ object ImprovController {
         override fun onClientConnected(address: String) {
             Log.i(TAG, "client connected: $address")
             if (session != null) clients += address
-            if (session != null && quiet) app.glassworks.screen.wake("improv") // now it has something to ask
+            if (session != null && quiet) app.glassworks.screen.wake(ScreenReason.IMPROV) // now it has something to ask
             refreshOverlay()
         }
 

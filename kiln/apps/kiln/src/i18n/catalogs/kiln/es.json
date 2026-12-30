@@ -498,6 +498,8 @@
   "handoff.deleteNow": "Eliminar ahora",
   "handoff.gone": "Este informe ha caducado o se ha eliminado. Tu copia de seguridad local no ha cambiado.",
   "handoff.error": "Gather no pudo confirmar la entrega. Comprueba tu conexión y vuelve a intentarlo. No se publica nada.",
+  "handoff.badContact": "Quita los emojis o caracteres especiales de tus datos de contacto y vuelve a enviar.",
+  "handoff.badNote": "Quita los emojis o caracteres especiales de tu nota y vuelve a enviar.",
   "handoff.changed": "No se pudo verificar la copia. No se añadió ningún archivo. Mantén en privado tu copia de seguridad.",
   "handoff.later": "Gather está ocupado. Vuelve a intentarlo más tarde.",
   "handoff.show": "Qué compartiste",

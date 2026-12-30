@@ -48,9 +48,10 @@ internal class BubbleMediaPlayer(
 
     /** `.bubble-media-info-container`: two 14 px lines with 2 px over and under each, where the name otherwise is. */
     private val scrolls = raw.optBoolean("scrolling_effect", true)
+    private val inherited = look.paint(BubbleStyles.PLAIN_CONTAINER, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor
     private val title = line(600)
     private val artist = line(400)
-    private fun line(weight: Int) = BubbleTextLine(ctx, BubbleLook.TextLook(12f, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolls, lineHeight = 14f, spills = false)
+    private fun line(weight: Int) = BubbleTextLine(ctx, BubbleLook.TextLook(12f, weight, 1f, inherited, 0f, null), scrolls, lineHeight = 14f, spills = false)
     val info = BubbleLines(ctx.context).apply {
         for (l in listOf(title, artist)) addView(l, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dpx(2f); bottomMargin = dpx(2f) })
         visibility = View.GONE

@@ -658,8 +658,8 @@ def noise(every):
 
 
 def page(nonce):
-    def gw(obj):
-        page_log(dict(obj, run=1, nonce=nonce), split=not os.environ.get("FAKE_NO_SPLIT"), record=False)
+    def gw(obj, at=None):
+        page_log(dict(obj, run=1, nonce=nonce), split=not os.environ.get("FAKE_NO_SPLIT"), record=False, at=at)
 
     gw({"t": "hello", "ua": "Mozilla/5.0 (Android 10; Mobile; rv:159.0) Gecko/159.0 Firefox/159.0", "load": {"lcp_ms": 420}})
     gw({"t": "js", "runs": 30, "median_ms": 9.5, "p95_ms": 12.0, "checksum": 7, "expected": 7})
@@ -670,7 +670,7 @@ def page(nonce):
         gw({"t": "warmup", "stage": stage, "n": n})
         C.sleep(0.05)
         a = now()
-        gw({"t": "measure", "stage": stage, "n": n})
+        gw({"t": "measure", "stage": stage, "n": n}, at=a)
         C.sleep(0.6)
         paint(a, now())
         gw({"t": "step", "stage": stage, "n": n, "window_ms": 600, "scrolled_px": 600 if stage == "scroll" else None,
@@ -721,9 +721,9 @@ def refdash(nonce, url):
         line("GeckoSession", "handleMessage GeckoView:PageStart uri=http://192.0.2.10:8123/lovelace?external_auth=1")
     # Protocol 4: the frontend stays loaded; the view opens by navigation, so no page load is logged.
     clk, tie = page_clock()
-    origin = clk() - 5000
-    nav = clk() - origin
     a = now()
+    origin = clk(a) - 5000
+    nav = 5000.0
     paint(a + 0.15, a + 0.5)
     save("asked.json", {})
     stale = state("last_nonce.json")
@@ -776,7 +776,8 @@ def refdash(nonce, url):
     C.sleep(0.3)
     # The runner's window opens at the measure line's stamp, so the line carries the time the frames
     # start from: stamped when printed, a fake 100 ms late on a busy machine had no frame in the window.
-    m0, t0 = now(), clk() - origin
+    m0 = now()
+    t0 = clk(m0) - origin
     paint(m0, m0 + 0.5)      # each change on screen within a frame or two
     if os.environ.get("FAKE_DROP_UPDATES_MEASURE") not in ("1", tier):
         gw({"t": "measure", "stage": "updates", "n": 1, "moving": 12, "offscreen": 0, "targets": 10, "update_every_ms": 200,
@@ -876,7 +877,7 @@ def refdash(nonce, url):
             continue
         s0 = now()
         paint(s0, s0 + 0.5)   # the swipe and its fling
-        gw({"t": "measure", "stage": "scroll", "n": i})
+        gw({"t": "measure", "stage": "scroll", "n": i}, at=s0)
         C.sleep(0.5)
         gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 500, "scrolled_px": 700, "hit_edge": False, "changes_during": 3, "first_scroll_ms": 40,
             "raf": {"n": 30, "median_ms": 16.67, "p95_ms": 16.67, "jank_pct": 0, "frozen_pct": 0, "fps": 60},
@@ -931,10 +932,17 @@ def refdash(nonce, url):
 def page_clock():
     """The page's clock and the fields that tie it to logcat's. The web harness's: performance.now() after its
     timeOrigin, tied by Date.now() on the line (origin_epoch_ms, epoch_ms). Vitro's (VitroClarity): CLOCK_MONOTONIC,
-    the fake's now(), after origin_mono_ms (`clock: monotonic`)."""
+    the fake's now(), after origin_mono_ms (`clock: monotonic`). Both derive from the monotonic clock (plus the
+    process's fixed wall_minus_mono offset for epoch_ms) so a host wall-clock step or a scheduling pause between
+    now() and clk() can't drift the page's timeline off SurfaceFlinger's (#5438)."""
     if vitro():
-        return (lambda: now() * 1000), (lambda origin: {"engine": "vitro", "clock": "monotonic", "origin_mono_ms": origin})
-    return (lambda: C.now() * 1000), (lambda origin: {"origin_epoch_ms": origin, "epoch_ms": C.now() * 1000})
+        return (lambda at=None: (now() if at is None else at) * 1000), (
+            lambda origin, at=None: {"engine": "vitro", "clock": "monotonic", "origin_mono_ms": origin}
+        )
+    offset = wall_minus_mono()
+    return (lambda at=None: ((now() if at is None else at) + offset) * 1000), (
+        lambda origin, at=None: {"origin_epoch_ms": origin, "epoch_ms": ((now() if at is None else at) + offset) * 1000}
+    )
 
 
 def child_proc():
