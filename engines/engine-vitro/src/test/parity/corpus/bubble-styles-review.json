@@ -1,0 +1,77 @@
+{
+ "title": "Bubble icon inheritance, inline slider and sub-button widths (#3545)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.desk",
+    "styles": ".bubble-container { color: #ef0066 }",
+    "name": "Off",
+    "icon": "mdi:desk"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.desk",
+    "styles": ".bubble-sub-button-icon { color: #ef0066; --mdc-icon-size: 18px }",
+    "name": "Gain",
+    "sub_button": [
+     {
+      "entity": "input_number.gain",
+      "sub_button_type": "slider",
+      "always_visible": true,
+      "show_button_info": true,
+      "icon": "mdi:volume-high"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.desk",
+    "styles": ".bubble-sub-button { width: 80px }",
+    "name": "Switch",
+    "sub_button": [
+     {
+      "icon": "mdi:desk"
+     },
+     {
+      "icon": "mdi:fan"
+     },
+     {
+      "icon": "mdi:lamp"
+     },
+     {
+      "icon": "mdi:pump"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.desk": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "input_number.gain": {
+    "state": "37",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   }
+  }
+ }
+}
