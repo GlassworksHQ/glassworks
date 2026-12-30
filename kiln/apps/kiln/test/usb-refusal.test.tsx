@@ -3,12 +3,17 @@
 // the wrong driver on Windows), or whose interface another program holds (NetworkError "Unable to claim interface":
 // often adb): calm words, not "the panel disconnected" or the browser's message, and the frame's one-time USB setup
 // for this computer on its fastboot screens (installer.json `device.drivers`).
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import type { DemoFrame } from '@glassworks/kiln-core';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
+import { kilnSim as mirror11Sim } from '@glassworks/lululemon-mirror-1.1-installer/sim';
+import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
 import { explain, usbRefusal, usbRefusalText } from '../src/wizard/explain';
@@ -19,6 +24,7 @@ import { ImageFlow } from '../src/device/DevicePage';
 import { AppSession } from '../src/device/appSession';
 import { imageDemo } from '../src/device/imageDemo';
 import { mirrorEntry, mirrorFrame } from './mirror-frame';
+import { demoFrame as s1Demo, frame as s1Frame } from './s1-frame';
 
 const DENIED = () => new DOMException('Failed to execute \'open\' on \'USBDevice\': Access denied.', 'SecurityError');
 const CLAIMED = () => new DOMException('Failed to execute \'claimInterface\' on \'USBDevice\': Unable to claim interface.', 'NetworkError');
@@ -113,7 +119,7 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     const connect = demoSession(xlDemo, 'connect');
     render(<Wizard session={connect} frame={xlFrame} base="/shelly-wall-display-xl" />);
     await act(() => enterDemo(connect, xlDemo, 'connect'));
-    expect(screen.queryByText('One-time USB setup on Windows')).toBeNull();
+    // only its folded title on Windows, below
     expect(screen.queryByText(xlFrame.drivers.win)).toBeNull();
     expect(screen.queryByText(xlFrame.drivers.winHelp!)).toBeNull();
     expect(screen.queryByText(xlFrame.recoveryHelp!.title)).toBeNull();
@@ -136,5 +142,67 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     expect(screen.queryByText(xlFrame.recoveryHelp!.title)).toBeNull();
     expect(screen.queryByText(xlFrame.drivers.winHelp!)).toBeNull();
     disconnect.close();
+  });
+
+  const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/154.0';
+  const title = 'One-time USB setup on Windows';
+  const onConnect = async (demo: DemoFrame) => {
+    const s = demoSession(demo, 'connect');
+    render(<Wizard session={s} frame={demo.frame} base={`/${demo.frame.id}`} />);
+    await act(() => enterDemo(s, demo, 'connect'));
+    return s;
+  };
+
+  it.each([
+    ['the XL', xlFrame, xlSim, xlFrame.drivers.winHelp!],
+    ['the S1 Plus, which has the short text only', s1Frame, s1Demo.sim, s1Frame.drivers.win],
+  ])('on Windows, Connect names the one-time setup in one folded line: %s', async (_name, frame, sim, line) => {
+    as(WINDOWS);
+    const s = await onConnect({ frame, sim: sim });
+    const fold = screen.getByRole('button', { name: title });
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(document.body.textContent).not.toContain(line);
+    fireEvent.click(fold);
+    expect(document.body.textContent).toContain(line);
+    expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(frame.help.drivers);
+    expect(screen.queryByRole('alert')).toBeNull(); // a note, no warning
+    s.close();
+  });
+
+  it.each([
+    ['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/154.0'],
+    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64) Chrome/154.0'],
+    ['a Chromebook', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/154.0'],
+    ['Android', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/154.0 Mobile Safari/537.36'],
+  ])('%s sees nothing of it on Connect', async (_name, ua) => {
+    as(ua);
+    const s = await onConnect({ frame: xlFrame, sim: xlSim });
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/One-time USB setup|Zadig|WinUSB/);
+    expect(screen.queryByRole('link', { name: 'Setup guide' })).toBeNull();
+    s.close();
+  });
+
+  it('a device that connects over a serial port first has none: WinUSB would take that port away', async () => {
+    as(WINDOWS);
+    const s = await onConnect({ frame: mirror11Frame, sim: mirror11Sim });
+    expect(document.body.textContent).not.toMatch(/One-time USB setup|Zadig|WinUSB/);
+    s.close();
+  });
+
+  it('the Zadig step goes back into recovery mode the way the device does, in every language of the XL', () => {
+    expect(xlFrame.drivers.winHelp).toMatch(/hold the top end of the upper bezel button while plugging it back in\.$/);
+    expect(x1iFrame.drivers.winHelp).toMatch(/hold the small pinhole button on the back while plugging it back in\.$/);
+    // the button's name as the recovery steps have it, so both texts mean the same one
+    const button: Record<string, RegExp> = {
+      de: /obere Ende der oberen Rahmentaste/, es: /extremo superior del botón de arriba del marco/, fr: /l’extrémité haute du bouton supérieur du cadre/,
+      it: /l’estremità superiore del pulsante più in alto sulla cornice/, nl: /het bovenste uiteinde van de bovenste randknop/,
+      pl: /górny koniec górnego przycisku na ramce/, 'pt-BR': /a ponta de cima do botão superior da moldura/, sv: /den övre änden av den övre ramknappen/,
+    };
+    for (const [lang, name] of Object.entries(button)) {
+      const { words } = JSON.parse(readFileSync(`${process.cwd()}/../../../frames/shelly-wall-display-xl/design/words/${lang}.json`, 'utf8')) as { words: { drivers: { winHelp: string }; recoverySteps: string[] } };
+      expect(words.recoverySteps.join(' '), lang).toMatch(name);
+      expect(words.drivers.winHelp, lang).toMatch(name);
+    }
   });
 });
