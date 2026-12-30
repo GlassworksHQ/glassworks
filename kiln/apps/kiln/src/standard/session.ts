@@ -65,8 +65,8 @@ export interface StandardDeps {
   wayBack?: () => void;
 }
 
-/** The device that came back is another frame's. */
-class OtherFrame extends Error {
+/** The device that came back is another frame's: refused, with nothing written to it. */
+export class OtherFrame extends Error {
   constructor(readonly detected: DetectedFrame) { super(detected.name); }
 }
 
@@ -186,14 +186,18 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected savedThisRun?: SavedBackup;
   // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
   protected rawDump?: { id: string; files: BackupFile[] };
+  // Most recent thrown error passed to `fail()`, used for closed-set anonymous install statistics.
+  protected lastError?: unknown;
 
   retryConnection() {
     this.rawDump = undefined;
+    this.lastError = undefined;
     this.dispatch({ type: 'go', screen: 'connect' });
   }
 
   protected fail(at: number, e: unknown, installed = false, stop?: InstallStop) {
     console.error(e);
+    this.lastError = e;
     // the screen says it in Kiln's words: the log keeps the original
     if (e instanceof Error && e.cause) this.ui.note(e.cause instanceof Error ? `${e.cause.name}: ${e.cause.message}` : String(e.cause));
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
@@ -325,13 +329,15 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Dismisses the wrong-frame popup without switching frames. */
   dismissWrongFrame(): void {
-    if (!this.s.wrongFrame) return;
+    const { wrongFrame } = this.s;
+    if (!wrongFrame) return;
     this.dispatch({ type: 'wrong-frame', detected: undefined });
     if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
       const fix = t('standard.paused.fix', { the: this.standard.the });
       // what this session did to the device it started on. `wrote` is off as in every stop of set-up (explain's `installed`)
       const happened = this.s.changed === 'written' || this.s.wrote || this.s.touched ? t('explain.said.installed')
         : this.s.changed === 'apps' ? t('explain.said.earlierApps') : this.s.changed === 'unknown' ? t('explain.said.unsure') : t('usb.undo.nothing');
+      this.lastError = new OtherFrame(wrongFrame);
       this.dispatch({ type: 'fail', failure: {
         at: 3, wrote: false, title: t('standard.paused.title'), body: fix, happened,
         fix, raw: '', tips: [],
@@ -462,9 +468,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
       }
       if (this.closed || this.s.screen !== 'setup') return; // connecting again said why, or the person left
       if (e instanceof Error && e.cause) this.ui.note(e.cause instanceof Error ? e.cause.message : String(e.cause));
+      this.onAppInstallError(e);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, error: (e as Error).message });
     }
   }
+
+  /** Subclasses may record a failed App-step attempt (including pre-step disconnects in ensurePanel). */
+  protected onAppInstallError(_error: unknown): void {}
 
   // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Shards, Panes and the radio ----
 
