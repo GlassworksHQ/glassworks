@@ -138,6 +138,15 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
 
+    /** FullCalendar 7 places bars before dots in the panel's narrow month. */
+    CALENDAR_MONTH_ORDER(2026, 11),
+
+    /** A calendar's day and week headers have the day of the month: "Thursday 12", "Thu 12". */
+    CALENDAR_HEADER_DATES(2026, 11),
+
+    /** The calendar panel's wide picker uses end checkboxes and a filled create button. */
+    CALENDAR_LIST_OPTIONS(2026, 12),
+
     /** Home rooms leave tile names to the cards and label their area power buttons. */
     HOME_AREA_NAMES(2026, 11),
 
@@ -324,6 +333,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A failed read ends the wait for a state without saying the entity is absent. */
     ENTITY_LOADING(2027, 1),
+
+    /** The calendar's own words come in Armenian, Cyrillic Serbian, Tamil and Chinese too. */
+    CALENDAR_LANGUAGES(2027, 1),
 
     /** A cover's More Info writes its tilt at 0 % while the cover is open. */
     COVER_TILT_ZERO(2027, 1),

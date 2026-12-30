@@ -1,0 +1,94 @@
+{
+ "title": "Calendar panel, hebrew (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": false,
+ "route": "native",
+ "panel": "/calendar",
+ "fixture": {
+  "admin": true,
+  "panels": [
+   "calendar"
+  ],
+  "states": {
+   "calendar.family": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "משפחה",
+     "supported_features": 7
+    }
+   },
+   "calendar.work": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "עבודה",
+     "supported_features": 0
+    }
+   },
+   "calendar.missing": {
+    "state": "unavailable",
+    "attributes": {
+     "friendly_name": "Away",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "משפחה",
+    "op": {
+     "calendar": {
+      "color": "purple"
+     }
+    }
+   },
+   {
+    "ei": "calendar.work",
+    "pl": "local_calendar",
+    "en": "עבודה"
+   },
+   {
+    "ei": "calendar.missing",
+    "pl": "local_calendar",
+    "en": "Away"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "חופשה",
+     "start": "@D+1",
+     "end": "@D+4"
+    },
+    {
+     "summary": "מוזיאון",
+     "start": "@D+0 14:30",
+     "end": "@D+0 15:30",
+     "location": "Lobby"
+    }
+   ],
+   "calendar.work": [
+    {
+     "summary": "תכנון",
+     "start": "@D+0 09:00",
+     "end": "@D+0 09:30",
+     "status": "tentative"
+    }
+   ]
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}
