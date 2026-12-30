@@ -1046,7 +1046,7 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
         }
     }
 
-    private fun pill(v: Double): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    private fun pill(v: Double): TextView = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
         // `${favorite}%`: JavaScript's number, a fraction kept ("33.5%").
         text = "${MoreInfoCoverView.jsNumber(v)}%"
         maxLines = 1

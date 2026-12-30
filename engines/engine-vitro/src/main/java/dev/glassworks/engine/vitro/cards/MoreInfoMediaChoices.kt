@@ -87,7 +87,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
                 choices.getChildAt(i).visibility = if (matches == null || i in matches) View.VISIBLE else View.GONE
             }
         }
-        fun newRow(value: String) = cssLine(ctx, 16f, ctx.theme.primaryTextColor).apply {
+        fun newRow(value: String) = cssLine(ctx, ctx.pageSize(PageSize.L), ctx.theme.primaryTextColor).apply {
             tag = value
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             isFocusable = true

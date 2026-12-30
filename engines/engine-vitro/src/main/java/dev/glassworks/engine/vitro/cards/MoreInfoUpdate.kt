@@ -88,13 +88,13 @@ internal class MoreInfoUpdateView(
 ) : LinearLayout(ctx.context) {
     private val row = MoreInfoStateRow(ctx, entityId)
     private val progress = HaProgressBar(ctx)
-    private val title = cssText(ctx, 16.38f, ctx.theme.primaryTextColor, 700)
+    private val title = cssText(ctx, 16.38f * (ctx.pageSize(PageSize.M) / 14f), ctx.theme.primaryTextColor, 700)
     private val error = HaAlert(ctx)
-    private val installedKey = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val installedValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val latestKey = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val latestValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val link = cssText(ctx, 14f, ctx.theme.primaryColor, view = UnderlinedCutText(ctx.context)).apply {
+    private val installedKey = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val installedValue = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val latestKey = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val latestValue = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val link = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryColor, view = UnderlinedCutText(ctx.context)).apply {
         isClickable = true
         isFocusable = true
     }
@@ -449,19 +449,19 @@ internal class MoreInfoUpdateView(
  */
 internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val entityId: String) : MirrorLinearLayout(ctx.context) {
     private val badge = MoreInfoBadge(ctx, entityId)
-    private val name = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val name = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     // state-info's `.time-ago`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (state-info.ts:121-128).
-    private val time = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+    private val time = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     private val times = StateTimesTip(ctx, time)
-    private val value = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val value = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
     }

@@ -135,14 +135,14 @@ internal open class HaDialogView(
             setOnClickListener { onClose() }
         }
         addClose(closeButton)
-        addTitle(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        addTitle(cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             text = title
             maxLines = 1
             // `text-overflow` is on a box around it (`ha-dialog-header`), so it's cut with no "…".
             (this as? GeckoCutText)?.clip = true
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-            lineBox(ctx, this, 20f, 1.2f, gecko = true)
+            lineBox(ctx, this, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
         }, end = if (action == null) ctx.span(0f, 8f) else 0)
         action?.let { addView(it, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { setMargins(ctx.px(6f), 0, ctx.px(6f), 0) }) }
     }

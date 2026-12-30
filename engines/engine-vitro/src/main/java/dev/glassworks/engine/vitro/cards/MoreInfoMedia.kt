@@ -58,8 +58,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private val theme = ctx.theme
     private val gap = ctx.px(24f)
     private val cover = MediaCover(ctx)
-    private val title = marquee(20f, theme.primaryTextColor, 700)
-    private val artist = marquee(16f, theme.secondaryTextColor, Inter.REGULAR)
+    private val title = marquee(ctx.pageSize(PageSize.XL), theme.primaryTextColor, 700)
+    private val artist = marquee(ctx.pageSize(PageSize.L), theme.secondaryTextColor, Inter.REGULAR)
     private val info = object : LinearLayout(ctx.context) {
         init {
             orientation = VERTICAL
@@ -352,7 +352,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
     private fun LinearLayout.space(weight: Float = 1f) = addView(View(context), LayoutParams(0, 0, weight))
 
-    private fun badge(count: Int) = cssLine(ctx, 10f, Color.WHITE).apply {
+    private fun badge(count: Int) = cssLine(ctx, ctx.pageSize(PageSize.XS), Color.WHITE).apply {
         text = count.toString()
         setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
         background = pill(theme.primaryColor)

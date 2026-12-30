@@ -433,12 +433,12 @@ internal class ConfirmView(
     private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp)
     private var fade: android.animation.ValueAnimator? = null
 
-    val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+    val titleView: TextView = cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
         text = words.title
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    val textView: TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
+    val textView: TextView = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
         text = words.text
         cssWrap()
     }
@@ -485,7 +485,7 @@ internal class ConfirmView(
             }
             clipToOutline = true
         }
-        lineBox(ctx, titleView, 20f, 1.2f, gecko = true)
+        lineBox(ctx, titleView, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
         // dialog-box.ts sets only margin and color on <p>. Use the browser's normal line height.
         val fm = textView.paint.fontMetrics
         val normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textView.textSize)[0]

@@ -40,14 +40,14 @@ import kotlin.math.roundToInt
 internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val icon = MdiIconView(ctx.context)
     private val next = MdiIconView(ctx.context)
-    private val label = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+    private val label = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.4f / 12f)
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.cleaning")
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val value = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val value = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(VALUE_LETTER_SPACING_EM)
@@ -63,8 +63,8 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
-            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
+            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.pageSize(PageSize.S), 1.4f)))
+            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.pageSize(PageSize.M), 1.4f)))
         }
         addView(content, LayoutParams(0, MATCH_PARENT, 1f))
         addView(next, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
@@ -269,7 +269,7 @@ internal class VacuumCleanAreasView(
         sections.forEachIndexed { i, section ->
             content.addView(sectionView(section, labels, i), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
-        val hint = cssBlockText(ctx, 12f, theme.secondaryTextColor).apply {
+        val hint = cssBlockText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
             // The hint has a normal line box on every line, including a translated hint that wraps.
@@ -316,7 +316,7 @@ internal class VacuumCleanAreasView(
                 header.addView(MdiIconView(ctx.context).apply { setIcon(VacuumAreas.floorIcon(f), theme.secondaryTextColor) },
                     LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(8f) })
             }
-            val name = cssText(ctx, 14f, theme.secondaryTextColor, Inter.MEDIUM).apply {
+            val name = cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.MEDIUM).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")
@@ -350,14 +350,14 @@ internal class VacuumCleanAreasView(
             setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
         }
         empty.addView(MdiIconView(ctx.context).apply { setIcon("mdi:texture-box", theme.secondaryTextColor) }, LayoutParams(ctx.px(48f), ctx.px(48f)))
-        val title = cssBlockText(ctx, 16f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        val title = cssBlockText(ctx, ctx.pageSize(PageSize.L), theme.primaryTextColor, Inter.MEDIUM).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.no_areas_header")
             // HA's `<p class="empty-title">` and `<p>`: `line-height: normal` lines (#2908).
             normalLines(this, 16f)
         }
         empty.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f); bottomMargin = ctx.px(8f) })
-        val text = cssBlockText(ctx, 14f, theme.secondaryTextColor).apply {
+        val text = cssBlockText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui(if (admin) "ui.dialogs.more_info_control.vacuum.no_areas_text" else "ui.dialogs.more_info_control.vacuum.no_areas_text_non_admin")
             normalLines(this, 14f)
@@ -469,11 +469,11 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
     private val radius = theme.cardBorderRadiusDp * ctx.dp
     private val iconView = MdiIconView(ctx.context)
     private val iconName = icon
-    private val nameView = cssBlockText(ctx, 14f, theme.primaryTextColor).apply {
+    private val nameView = cssBlockText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         text = name
     }
-    private val badge = cssText(ctx, 10f, theme.color("text-primary-color"), Inter.MEDIUM).apply {
+    private val badge = cssText(ctx, ctx.pageSize(PageSize.XS), theme.color("text-primary-color"), Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.primaryColor) }
         visibility = GONE
@@ -494,7 +494,7 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
             addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         nameView.minHeight = ctx.px(32f)
-        lineBox(ctx, nameView, 14f, 1.2f, cumulative = true)
+        lineBox(ctx, nameView, ctx.pageSize(PageSize.M), 1.2f, cumulative = true)
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         // Absolutely placed: 6 px inside the border, independent of the 12 px padding.
         addView(badge, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.TOP or Gravity.END).apply {

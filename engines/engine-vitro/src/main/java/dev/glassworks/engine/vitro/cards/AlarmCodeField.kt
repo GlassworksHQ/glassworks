@@ -36,7 +36,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     private val quiet get() = ctx.formLine()
     private val valueColor get() = ctx.primaryInk
     private val inset = ctx.px(16f)
-    private val digits = extLabel(ctx, 14f, valueColor).apply { maxLines = 1 }
+    private val digits = extLabel(ctx, ctx.pageCssPx(PageSize.M), valueColor).apply { maxLines = 1 }
     private val dotInk = Rect()
     private var raised = false
 

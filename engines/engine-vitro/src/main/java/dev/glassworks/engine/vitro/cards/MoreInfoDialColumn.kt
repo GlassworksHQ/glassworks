@@ -388,7 +388,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
      */
     private fun exactContent(): Pair<Float, Float> {
         val dp = ctx.dp
-        val row = if (current.measuredHeight > 0) ((14f + 20f) * 1.2f * ctx.theme.fontScale + 4f) * dp else 0f
+        val row = if (current.measuredHeight > 0) ((ctx.pageSize(PageSize.M) + ctx.pageSize(PageSize.XL)) * 1.2f * ctx.theme.fontScale + 4f) * dp else 0f
         val above = row + 40f * dp
         val toggleShown = toggle?.visibility == VISIBLE
         val rows = if (selects.measuredHeight > 0) (selects.measuredHeight + ctx.px(12f)) / (ctx.px(48f) + ctx.px(12f)) else 0
@@ -404,22 +404,22 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
      * where Gecko's centred advance starts ([GeckoCutText.centreExactly]), as the value's does.
      */
     protected inner class CurrentValue {
-        val label = (cssLine(ctx, 14f, ctx.theme.primaryTextColor) as GeckoCutText).apply {
+        val label = (cssLine(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor) as GeckoCutText).apply {
             alpha = 0.8f
             setCssLetterSpacing(0.4f / 14f)
             gravity = Gravity.CENTER
             centreExactly = true
         }
         private var labelText: String? = null
-        val value: TextView = (cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM) as GeckoCutText).apply {
+        val value: TextView = (cssLine(ctx, ctx.pageSize(PageSize.XL), ctx.theme.primaryTextColor, Inter.MEDIUM) as GeckoCutText).apply {
             gravity = Gravity.CENTER
             centreExactly = true
         }
         val root = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.2f)).apply { bottomMargin = ctx.px(4f) })
-            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 20f, 1.2f)))
+            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.pageSize(PageSize.M), 1.2f)).apply { bottomMargin = ctx.px(4f) })
+            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.pageSize(PageSize.XL), 1.2f)))
         }
 
         fun bind(s: EntityState, attribute: String): Boolean {
@@ -430,7 +430,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             if (name != labelText) {
                 labelText = name
                 label.text = name
-                lineBox(ctx, label, 14f, 1.2f, gecko = true)
+                lineBox(ctx, label, ctx.pageSize(PageSize.M), 1.2f, gecko = true)
                 // A fixed-size TextView takes a new text without a layout: one, so the line is placed again.
                 label.requestLayout()
             }

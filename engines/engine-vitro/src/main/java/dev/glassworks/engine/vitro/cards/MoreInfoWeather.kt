@@ -72,20 +72,20 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     /** `ha-state-icon` (64 px, in the text color) where HA has no picture for the state (unavailable, unknown). */
     private val stateIcon = MdiIconView(ctx.context)
-    private val stateText = text(28f, theme.primaryTextColor, ellipsize = true)
-    private val timeAgo = text(14f, theme.secondaryTextColor, ellipsize = true)
+    private val stateText = text(ctx.pageSize(PageSize.XXXL), theme.primaryTextColor, ellipsize = true)
+    private val timeAgo = text(ctx.pageSize(PageSize.M), theme.secondaryTextColor, ellipsize = true)
     private val times = StateTimesTip(ctx, timeAgo)
-    private val temp = text(28f, theme.primaryTextColor)
-    private val tempUnit = text(24f, theme.primaryTextColor)
+    private val temp = text(ctx.pageSize(PageSize.XXXL), theme.primaryTextColor)
+    private val tempUnit = text(ctx.pageSize(PageSize.XXL), theme.primaryTextColor)
     private val attrIcon = MdiIconView(ctx.context)
-    private val attrText = text(14f, theme.secondaryTextColor, ellipsize = true)
+    private val attrText = text(ctx.pageSize(PageSize.M), theme.secondaryTextColor, ellipsize = true)
     private val header = WeatherHeader()
     private val rows = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-    private val section = text(16.8f, theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
+    private val section = text(16.8f * (ctx.pageSize(PageSize.M) / 14f), theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
     private val tabs = WeatherTabs()
     private val forecastRow = ForecastRow()
     private val forecastBox = ForecastFadeBox(ctx.context).apply(SliderAccess::lockSheet)
-    private val attribution = text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
+    private val attribution = text(ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
 
     private var state: EntityState? = null
     private var forecastType: String? = null
@@ -331,9 +331,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             val r = FrameLayout(ctx.context)
             val i = MdiIconView(ctx.context).apply { setIcon(iconName, theme.stateIconColor) }
             r.addView(i, inset(ctx.px(8f)).apply { width = ctx.px(24f); height = ctx.px(24f) })
-            val name = text(14f, theme.primaryTextColor, ellipsize = true).apply { text = HaText.ui(labelKey) }
+            val name = text(ctx.pageSize(PageSize.M), theme.primaryTextColor, ellipsize = true).apply { text = HaText.ui(labelKey) }
             r.addView(name, inset(ctx.px(56f)))
-            val v = text(14f, theme.primaryTextColor).apply { text = ltr(this, value); maxLines = 1 }
+            val v = text(ctx.pageSize(PageSize.M), theme.primaryTextColor).apply { text = ltr(this, value); maxLines = 1 }
             r.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or end))
             rows.addView(r, LayoutParams(MATCH_PARENT, ctx.px(32f)))
         }
@@ -470,7 +470,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 shown = types
                 removeAllViews()
                 for (t in if (pageRtl(this)) types.asReversed() else types) {
-                    val tab = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                    val tab = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor, Inter.MEDIUM).apply {
                         text = HaText.ui(
                             when (t) {
                                 "hourly" -> "ui.card.weather.hourly"
@@ -524,7 +524,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     private inner class ForecastRow : ViewGroup(ctx.context) {
         private inner class Item(val day: ForecastDay, header: Boolean, val hourly: Boolean, val dayNight: Boolean) {
-            val label = text(14f, if (header) theme.secondaryTextColor else theme.primaryTextColor).apply {
+            val label = text(ctx.pageSize(PageSize.M), if (header) theme.secondaryTextColor else theme.primaryTextColor).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 cssWrap()
             }
@@ -535,8 +535,8 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                     if (cond.isNotEmpty()) contentDescription = conditionLabel(cond)
                 }
             }
-            val temp = text(16f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            val low = day.templow?.let { text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
+            val temp = text(ctx.pageSize(PageSize.L), theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            val low = day.templow?.let { text(ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
 
             init {
                 val ms = EntityStore.parseIsoEpochSeconds(day.datetime)?.let { (it * 1000).toLong() }
@@ -597,7 +597,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             // `.forecast-day-header` asks for `var(--ha-font-weight-semi-bold)`, which HA 20261125.1 never defines, so the browser falls back to regular (400).
             val headerWeight = theme.vars["ha-font-weight-semi-bold"]?.trim()?.toIntOrNull() ?: Inter.REGULAR
             groups = byDay.values.map { days ->
-                val header = if (!showHeader) null else text(14f, theme.primaryTextColor, weight = headerWeight).apply {
+                val header = if (!showHeader) null else text(ctx.pageSize(PageSize.M), theme.primaryTextColor, weight = headerWeight).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     text = EntityStore.parseIsoEpochSeconds(days[0].datetime)?.let { HaFormat.formatDateWeekdayShort((it * 1000).toLong()) }.orEmpty()
                     normalLineBox(this)

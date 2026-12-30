@@ -318,13 +318,13 @@ internal class CameraStreamInfo(
         setIcon(name, primary)
     }
     private fun pill(color: Int) = GradientDrawable().apply { cornerRadius = 999f; setColor(color) }
-    private fun tag(value: String, color: Int, fill: Int) = text(value, 10f, color, Inter.MEDIUM, 1.6f).apply {
+    private fun tag(value: String, color: Int, fill: Int) = text(value, ctx.pageSize(PageSize.XS), color, Inter.MEDIUM, 1.6f).apply {
         background = pill(fill)
         setPadding(ctx.px(8f), ctx.px(2f), ctx.px(8f), ctx.px(2f))
     }
 
     private fun text(
-        value: String, size: Float = 14f, color: Int = secondary, weight: Int = Inter.REGULAR, line: Float? = null,
+        value: String, size: Float = ctx.pageSize(PageSize.M), color: Int = secondary, weight: Int = Inter.REGULAR, line: Float? = null,
     ) = cssText(ctx, size, color, weight).apply {
         text = value
         cssWrap()
