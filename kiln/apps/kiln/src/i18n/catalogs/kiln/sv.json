@@ -1371,6 +1371,7 @@
   "usb.refused.older": "Kiln hittade inte legacy-versionen av {app} som den här enheten behöver för Android {version}.",
   "usb.refused.release": "Utgåvans {abi}-bygge kan inte installeras på {the}: {reason}.",
   "usb.refused.unreadable": "Utgåvans {abi}-bygge kan inte installeras på {the}: det gick inte att läsa.",
+  "usb.refused.nothing": "{why} Inget har ändrats.",
   "file.reportProblem": "Rapportera problemet",
   "file.couldNotVerify": "Kiln kunde inte verifiera {file} för {name}.",
   "file.couldNotDownload": "Kiln kunde inte ladda ner {file} för {name}.",

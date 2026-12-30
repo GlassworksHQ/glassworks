@@ -1371,6 +1371,7 @@
   "usb.refused.older": "Kiln no encontró la compilación legacy de {app} que este dispositivo necesita para Android {version}.",
   "usb.refused.release": "La compilación {abi} de la versión no se puede instalar en {the}: {reason}.",
   "usb.refused.unreadable": "La compilación {abi} de la versión no se puede instalar en {the}: no se ha podido leer.",
+  "usb.refused.nothing": "{why} No se ha cambiado nada.",
   "file.reportProblem": "Informar del problema",
   "file.couldNotVerify": "Kiln no ha podido verificar {file} para {name}.",
   "file.couldNotDownload": "Kiln no ha podido descargar {file} para {name}.",

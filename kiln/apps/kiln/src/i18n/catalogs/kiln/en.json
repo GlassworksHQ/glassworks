@@ -1410,6 +1410,7 @@
   "usb.refused.older": "Kiln couldn’t find the legacy build of {app}, which this device needs for Android {version}.",
   "usb.refused.release": "The release's {abi} build can't go on {the}: {reason}.",
   "usb.refused.unreadable": "The release's {abi} build can't go on {the}: it couldn't be read.",
+  "usb.refused.nothing": "{why} Nothing was changed.",
   "file.reportProblem": "Report this",
   "file.couldNotVerify": "Kiln couldn’t verify {file} for {name}.",
   "file.couldNotDownload": "Kiln couldn’t download {file} for {name}.",

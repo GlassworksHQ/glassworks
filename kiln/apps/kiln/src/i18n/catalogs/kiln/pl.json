@@ -1371,6 +1371,7 @@
   "usb.refused.older": "Kiln nie znalazł wersji legacy aplikacji {app}, której to urządzenie potrzebuje do Androida {version}.",
   "usb.refused.release": "Wersji {abi} z wydania nie można zainstalować na {the.loc}: {reason}.",
   "usb.refused.unreadable": "Wersji {abi} z wydania nie można zainstalować na {the.loc}: nie udało się jej odczytać.",
+  "usb.refused.nothing": "{why} Nic nie zostało zmienione.",
   "file.reportProblem": "Zgłoś problem",
   "file.couldNotVerify": "Kiln nie mógł zweryfikować pliku {file} dla {name}.",
   "file.couldNotDownload": "Kiln nie mógł pobrać pliku {file} dla {name}.",

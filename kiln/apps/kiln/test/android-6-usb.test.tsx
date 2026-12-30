@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 // Android 6 and 7 over USB, with the release's APK: once Kiln has read the device, it takes the legacy build from its own
 // release line. The first screen's download is for Android 8 and newer, since nothing is known of the device yet.
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
 import { GENERIC, LEGACY, undoGeneric } from '@glassworks/generic-android-installer';
+import { readFileSync } from 'node:fs';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { demoRelease, fakeReleaseRoute, type FakeRelease } from '../src/release/demo';
+import { I18nProvider } from '../src/i18n/I18n';
 import { registry } from '../src/wizard/registry';
 import { Screens } from '../src/device/UsbPage';
 import { android, ANDROID_BASE, androidDemo, AndroidSession } from './android-frame';
@@ -46,6 +48,13 @@ async function run(tablets: FakeAndroid | FakeAndroid[], r = releases()) {
   s.toSteps();
   await s.connect();
   return { s, r };
+}
+/** From the stop back to the first screen, with the next tablet. */
+async function next(s: AndroidSession) {
+  s.restart();
+  await s.find();
+  s.toSteps();
+  await s.connect();
 }
 const old = (o: Partial<ConstructorParameters<typeof FakeAndroid>[0]> = {}) => new FakeAndroid({ sdk: 23, release: '6.0.1', picksAfter: 1, ...o });
 
@@ -151,6 +160,79 @@ describe('Android 6 and 7 over USB', () => {
     await s.connect();
     expect(s.state).toMatchObject({ screen: 'done', plan: { app: LEGACY, abi: 'arm64-v8a' } });
     expect(r.asked.filter((u) => u.endsWith('/latest'))).toHaveLength(2);
+  });
+
+  it('an older tablet, a newer one, then an older one: each gets its own build', async () => {
+    const fails = { installFails: 'Failure [INSTALL_FAILED_USER_RESTRICTED]' };
+    const { s } = await run([old(fails), new FakeAndroid({ sdk: 33, release: '13', ...fails }), old()]);
+    expect(s.state).toMatchObject({ screen: 'error', plan: { app: LEGACY } });
+    await next(s);
+    expect(s.state).toMatchObject({ screen: 'error', plan: { app: GENERIC } });
+    await next(s);
+    expect(s.state).toMatchObject({ screen: 'done', plan: { app: LEGACY } });
+  });
+
+  it('a legacy build GitHub gives no SHA-256 for is never downloaded', async () => {
+    const tablet = old();
+    const { s, r } = await run(tablet, releases('undigested'));
+    expect(s.state).toMatchObject({ screen: 'error', release: { state: 'looking' } });
+    expect(s.state.error).toMatch(/GitHub.s list didn.t give one/);
+    expect(r.files()).toEqual([demoRelease('generic-android').apk]);
+    expect(tablet.cmds.filter((c) => !reads(c))).toEqual([]);
+  });
+
+  // another app's APK under our name, then the release put right
+  const other = (app: typeof GENERIC) => Object.fromEntries(ABIS.map((a) => [a, fakeGenericApk({ app, package: 'com.example.other', abis: [a] })]));
+  it.each([
+    ['the legacy build', old({ abilist: 'armeabi-v7a,armeabi' }), OLD, LEGACY],
+    ['another processor\'s build, on Android 8 and newer', new FakeAndroid({ abilist: 'armeabi-v7a,armeabi' }), 'generic-android', GENERIC],
+  ])('%s refused: Try again is open, and looks the release up anew', async (_, tablet, line, app) => {
+    const good = releases();
+    let fixed = false;
+    const bad = fakeReleaseRoute('out', { ...builds(app), 'armeabi-v7a': other(app)['armeabi-v7a']! }, async () => {}, line);
+    const get = (async (u: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await good.get(u, init); // notes what was asked for
+      return !fixed && String(u).includes(`/${line}`) || !fixed && String(u).includes('armeabi-v7a') ? bad(u, init) : answer;
+    }) as typeof fetch;
+    const { s } = await run(tablet, { ...good, get });
+    expect(s.state.error).toMatch(/^The release's armeabi-v7a build can't go on .*com\.example\.other.*Nothing was changed\.$/);
+    expect(tablet.cmds.filter((c) => !reads(c))).toEqual([]);
+    render(<Screens session={s} base={ANDROID_BASE} />);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Try again' }).disabled).toBe(false);
+    const looked = () => good.asked.filter((u) => u.endsWith(`/${line}/latest`)).length;
+    const before = looked();
+    fixed = true;
+    await act(() => s.connect());
+    expect(looked()).toBe(before + 1);
+    expect(s.state).toMatchObject({ screen: 'done', plan: { app, abi: 'armeabi-v7a' } });
+  });
+
+  it('what became of one tablet\'s build says nothing of the next one', async () => {
+    const { s } = await run([old(), old({ abilist: 'x86' })], releases('none'));
+    expect(s.state).toMatchObject({ older: true, release: { state: 'none' } });
+    await next(s);
+    expect(s.state.error).toMatch(/runs x86/);
+    render(<Screens session={s} base={ANDROID_BASE} />);
+    expect(screen.queryByRole('link', { name: 'See the steps' })).toBeNull();
+  });
+
+  it('nor does it when the next one stops answering after its version was read', async () => {
+    const gone = old();
+    const run0 = gone.run.bind(gone);
+    gone.run = async (c, ...more) => { if (c.includes('abilist')) throw new DOMException('The device was disconnected.', 'NetworkError'); return run0(c, ...more); };
+    const { s } = await run([old(), gone], releases('none'));
+    await next(s);
+    expect(s.state).toMatchObject({ screen: 'error', older: true });
+    render(<Screens session={s} base={ANDROID_BASE} />);
+    expect(screen.queryByRole('link', { name: 'See the steps' })).toBeNull();
+  });
+
+  it('in German, a refusal is German to its last word', async () => {
+    const de = (ns: string): Record<string, string> => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8')) as Record<string, string>;
+    const { s } = await run(old(), releases('none'));
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln') } }}><Screens session={s} base={ANDROID_BASE} /></I18nProvider>);
+    const lede = document.querySelector('.lede')?.textContent;
+    expect(lede).toMatch(/^Kiln hat den Legacy-Build von .* nicht gefunden, den dieses Gerät für Android 6\.0 braucht\. Es wurde nichts geändert\.$/);
   });
 
   it('the first screen says Android 6, with the release\'s APK too', () => {

@@ -1371,6 +1371,7 @@
   "usb.refused.older": "O Kiln não encontrou a versão legacy do {app} de que este dispositivo precisa para o Android {version}.",
   "usb.refused.release": "A build {abi} da versão não pode ir {the.em}: {reason}.",
   "usb.refused.unreadable": "A build {abi} da versão não pode ir {the.em}: não foi possível lê-la.",
+  "usb.refused.nothing": "{why} Nada foi alterado.",
   "file.reportProblem": "Relatar o problema",
   "file.couldNotVerify": "O Kiln não conseguiu verificar {file} para {name}.",
   "file.couldNotDownload": "O Kiln não conseguiu baixar {file} para {name}.",

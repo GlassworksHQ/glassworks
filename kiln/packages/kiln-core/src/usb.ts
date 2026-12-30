@@ -97,7 +97,8 @@ export interface OwnFrame { frame: string; name: string; route: string; hardware
 
 /** Refused before anything changed on the device. */
 export class Refused extends Error {
-  constructor(why: string) { super(`${why} Nothing was changed.`); }
+  /** `why` alone, so a page can show the whole of it in the person's language. */
+  constructor(readonly why: string) { super(`${why} Nothing was changed.`); }
 }
 
 /** Refused because the device has a frame of its own, which installs from its own page in Kiln; `why` is the frame's words. */
