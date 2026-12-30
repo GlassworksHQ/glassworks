@@ -203,10 +203,14 @@ export function demoBootImage(size = 1 << 20): Uint8Array {
   return img;
 }
 
-/** U-Boot's fastboot on the simulated panel: the recipe's partitions, scaled down so the demo is quick. */
-function fakeFastboot(parts: readonly string[]): Fastboot {
+/**
+ * U-Boot's fastboot on the simulated panel: the recipe's partitions, scaled down so the demo is quick. `backup`: the
+ * partitions as this backup has them, for a frame whose Undo compares the two before it writes.
+ */
+function fakeFastboot(parts: readonly string[], backup: readonly BackupFile[] = []): Fastboot {
   const sizes = new Map<string, number>(parts.map((p) => [p, p === 'boot' ? 1 << 20 : 256 << 10]));
   const data = new Map<string, Uint8Array>([['boot', demoBootImage()]]);
+  for (const f of backup) { sizes.set(f.part, f.data.length); data.set(f.part, f.data); }
   const chunked = async (n: number, on?: (d: number, t: number) => void) => {
     for (let i = 1; i <= 8; i++) { await wait(60); on?.((n * i) / 8, n); }
   };
@@ -360,7 +364,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
       knownFastboot: async () => undefined,
-      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts)),
+      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts, sim.recipe.backup.erasesStorage && which.startsWith('undo') && demoBackups[0] ? demoFilesFor(demoBackups[0]) : [])),
       knownAdb: async () => (adbAllowed ? connectedPanel() : undefined),
       requestAdb: async () => { adbAllowed = true; return connectedPanel(); },
     },
