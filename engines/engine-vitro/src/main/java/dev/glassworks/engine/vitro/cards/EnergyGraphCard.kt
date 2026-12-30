@@ -14,10 +14,12 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs
@@ -78,9 +80,18 @@ private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)
  */
 class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) : EnergyCardView(ctx, config, kind.parts) {
     internal enum class Kind(val parts: Set<EnergyPart>) {
-        USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
+        USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), HEAT(BARS), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
 
-        val meter: EnergyMeter? get() = when (this) { SOLAR -> EnergyMeter.SOLAR; GAS -> EnergyMeter.GAS; WATER -> EnergyMeter.WATER; else -> null }
+        val meter: EnergyMeter? get() = when (this) { SOLAR -> EnergyMeter.SOLAR; GAS -> EnergyMeter.GAS; WATER -> EnergyMeter.WATER; HEAT -> EnergyMeter.HEAT; else -> null }
+
+        companion object {
+            /**
+             * The chart of the resource [config] names, for a card whose own is [own]: none for `energy-resource-graph`. Before
+             * 2027.1 HA doesn't read `resource`.
+             */
+            fun metered(config: CardConfig, haConfig: JSONObject, own: Kind?): Kind =
+                METERED[config.raw.opt("resource") as? String].takeIf { own == null || HaRelease.hasReported(HaChange.ENERGY_RESOURCES, haConfig) } ?: own ?: GAS
+        }
     }
 
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -198,7 +209,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
-        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, gasOptions(d)) })
+        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
         if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx::watchEntity) }
         showChips(g, d)
@@ -399,30 +410,43 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         chips.removeAllViews()
         val total = g.total?.takeIf { it != 0.0 }
         val locale = HaLocale.current
-        val whole = total?.let { said(it, g.unit, gasOptions(d)) }.orEmpty()
+        val whole = total?.let { said(it, g.unit, meterOptions(d, g.unit)) }.orEmpty()
         fun chip(text: String, tip: String = whole) {
             chips.addView(energyChip(ctx, text, tip))
+        }
+        fun cost(key: String) {
+            val currency = ctx.haConfig().optString("currency").ifEmpty { null } ?: return
+            g.cost?.let { HaFormat.formatCurrency(it, currency, locale) }?.let { chip(it, word(key, mapOf("cost" to it))) }
         }
         when (kind) {
             Kind.USAGE -> {
                 total?.let { HaFormat.formatNumber(it, locale) }?.let { chip(word("energy_usage_graph.total_usage", mapOf("num" to it))) }
-                val currency = ctx.haConfig().optString("currency").ifEmpty { null }
-                g.cost?.takeIf { currency != null }?.let { HaFormat.formatCurrency(it, currency!!, locale) }?.let { chip(it, word("energy_usage_graph.total_cost", mapOf("cost" to it))) }
+                cost("energy_usage_graph.total_cost")
             }
-            Kind.SOLAR, Kind.GAS, Kind.WATER -> total?.let { chip(HaFormat.formatNumberWithUnit(it, g.unit.orEmpty(), locale, gasOptions(d))) }
+            Kind.SOLAR, Kind.GAS, Kind.WATER, Kind.HEAT -> {
+                total?.let { chip(HaFormat.formatNumberWithUnit(it, g.unit.orEmpty(), locale, meterOptions(d, g.unit))) }
+                cost("energy_resource_graph.total_cost")
+            }
             else -> Unit
         }
     }
 
-    /** The decimals of the gas chart's totals, as its meters are displayed. */
-    private fun gasOptions(d: EnergyData) = if (kind == Kind.GAS) gasPrecision(ctx, d)?.let { HaFormat.NumberOptions(it, it) } else null
+    /** The decimals of a chart's totals, as its meters are displayed: gas alone before 2027.1, then every metered resource. */
+    private fun meterOptions(d: EnergyData, unit: String?): HaFormat.NumberOptions? {
+        val type = kind.meter?.type ?: return null
+        if (kind == Kind.SOLAR || kind != Kind.GAS && !d.prefs.byResource) return null
+        return meterPrecision(ctx, d, type, unit)?.let { HaFormat.NumberOptions(it, it) }
+    }
 
     /** `_formatTotal`: "Total consumed 4.3 m³". */
     private fun said(total: Double, unit: String?, options: HaFormat.NumberOptions?): String {
+        // 2027.1 has one text for every metered resource, and no longer sends the gas and water charts' own.
+        val shared = data?.prefs?.byResource == true
         val key = when (kind) {
             Kind.SOLAR -> "energy_solar_graph.total_produced"
-            Kind.GAS -> "energy_gas_graph.total_consumed"
-            Kind.WATER -> "energy_water_graph.total_consumed"
+            Kind.GAS -> if (shared) RESOURCE_TOTAL else "energy_gas_graph.total_consumed"
+            Kind.WATER -> if (shared) RESOURCE_TOTAL else "energy_water_graph.total_consumed"
+            Kind.HEAT -> RESOURCE_TOTAL
             else -> "energy_usage_graph.total_consumed"
         }
         return word(key, mapOf("num" to HaFormat.formatNumber(total, HaLocale.current, options), "unit" to unit))
@@ -430,6 +454,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private companion object {
         const val PREFIX = "ui.panel.lovelace.cards.energy."
+        const val RESOURCE_TOTAL = "energy_resource_graph.total_consumed"
+        val METERED = mapOf("gas" to Kind.GAS, "water" to Kind.WATER, "heat" to Kind.HEAT)
     }
 }
 
@@ -633,14 +659,29 @@ internal object EnergySolarGraphCardSpec : CardSpec(
 
 internal object EnergyGasGraphCardSpec : CardSpec(
     type = "energy-gas-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.GAS) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.GAS)) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
 
 internal object EnergyWaterGraphCardSpec : CardSpec(
     type = "energy-water-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.WATER) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.WATER)) },
+    masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
+)
+
+/** 2027.1's. An earlier Home Assistant has neither this card nor the next, and its page says so ([dev.glassworks.engine.vitro.compat.NewerCards]). */
+internal object EnergyHeatGraphCardSpec : CardSpec(
+    type = "energy-heat-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.HEAT)) },
+    masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
+)
+
+internal object EnergyResourceGraphCardSpec : CardSpec(
+    type = "energy-resource-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), null)) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )

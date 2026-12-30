@@ -18,8 +18,8 @@ class EnergySourcesTable(
     types: Set<String>?,
     private val totalsOnly: Boolean,
     combine: Boolean,
-    /** The unit a gas meter is in and the decimals it's shown with, by its statistic. */
-    private val gas: (String) -> Pair<String?, Int?>,
+    /** The unit a meter is in and the decimals it's shown with, by its statistic. */
+    private val shown: (String) -> Pair<String?, Int?>,
 ) {
     /** A row: a source's, or a [total]. Null energies and costs are cells with nothing in them. */
     class Row(
@@ -35,6 +35,7 @@ class EnergySourcesTable(
     private val combine = combine && !totalsOnly
     private val stats = data.stats
     private val before = data.statsCompare
+    private val spending = EnergyCosts(data)
 
     /** Whether the rows have the compared period's numbers under their own. */
     val comparing: Boolean = before != null
@@ -46,7 +47,10 @@ class EnergySourcesTable(
             "gas", "water" -> listOf("stat_cost", "entity_energy_price", "number_energy_price")
             else -> emptyList()
         }
-        all.any { s -> keys.any { truthy(s.raw.opt(it)) } }
+        data.prefs.fixedCosts.any { it.sourceType == type } || all.any { s ->
+            keys.any { truthy(s.raw.opt(it)) } ||
+                data.prefs.byResource && (type == "gas" || type == "water") && s.raw.opt("number_energy_price") is Number
+        }
     }
 
     private fun truthy(v: Any?): Boolean = when (v) { is String -> v.isNotEmpty(); is Number -> v.toDouble() != 0.0; else -> v == true }
@@ -85,7 +89,9 @@ class EnergySourcesTable(
         batteries()
         val grid = grid()
         val gas = meters("gas", data.gasUnit.orEmpty())
-        val paid = listOfNotNull(gas, grid, meters("water", data.waterUnit.orEmpty()))
+        val water = meters("water", data.waterUnit.orEmpty())
+        // HA adds them in this order, which changed in 2027.1. Another order can round a half cent differently.
+        val paid = if (data.prefs.byResource) listOfNotNull(grid, gas, water) else listOfNotNull(gas, grid, water)
         if (paid.size > 1) add(Row(null, word("total_costs"), null, null, "", null, paid.sumOf { it.first }, paid.sumOf { it.second }, total = true))
     }
 
@@ -99,6 +105,9 @@ class EnergySourcesTable(
         var energy = 0.0
         var compared = 0.0
         var cost: Pair<Double, Double>? = null
+        // Water follows its meters' decimals since 2027.1, as gas already did.
+        val precise = type == "gas" || type == "water" && data.prefs.byResource
+        fun decimals(id: String?) = id?.takeIf { precise }?.let(shown)?.let { (u, p) -> p.takeIf { u == unit } }
         for ((i, s) in all.withIndex()) {
             val id = s.stat("stat_energy_from")
             val costId = if (type == "solar") null else costOf(s.id("stat_cost"), id)
@@ -108,10 +117,10 @@ class EnergySourcesTable(
             compared += v.compared
             if (costId != null) cost = (cost?.first ?: 0.0) + v.cost to (cost?.second ?: 0.0) + v.comparedCost
             if (totalsOnly || few(type)) continue
-            val precision = if (type == "gas" && id != null) gas(id).let { (u, p) -> p.takeIf { u == unit } } else null
-            add(row(color, i, id, s.name(), v.energy, v.compared, unit, precision, if (costId == null) null else v.cost to v.comparedCost))
+            add(row(color, i, id, s.name(), v.energy, v.compared, unit, decimals(id), if (costId == null) null else v.cost to v.comparedCost))
         }
-        val precision = if (type != "gas") null else all.mapNotNull { s -> s.stat("stat_energy_from")?.let(gas)?.let { (u, p) -> p.takeIf { u == unit } } }.maxOrNull()
+        if (type != "solar") cost = fixedRows(type, color, cost)
+        val precision = all.mapNotNull { decimals(it.stat("stat_energy_from")) }.maxOrNull()
         val alone = totalsOnly || few(type)
         add(Row(if (alone) EnergyColor(color, 0) else null, word("${type}_total"), energy, compared, unit, precision, cost?.first, cost?.second, total = !alone))
         return cost
@@ -170,23 +179,28 @@ class EnergySourcesTable(
             val name = if (all.any { it.id(SIDES[1 - k].first) != null }) word(GRID_WORDS[k], kind("grid")) else kind("grid")
             add(Row(EnergyColor(COLORS.getValue(GRID[k]), 0), name, c[0], c[1], "kWh", null, c[2], c[3], total = false))
         }
-        val now = netCost(all, stats)
-        val then = before?.let { netCost(all, it) }
-        val cost = if (now == null && then == null) null else (now ?: 0.0) to (then ?: 0.0)
-        if (all.any { it.id("stat_energy_from") != null || it.id("stat_energy_to") != null }) {
-            add(Row(if (totalsOnly) EnergyColor(COLORS.getValue(GRID[0]), 0) else null, word("grid_total"), energy, compared, "kWh", null, cost?.first, cost?.second, total = !totalsOnly))
+        val now = spending.gridNet(all, stats)
+        val then = before?.let { spending.gridNet(all, it) }
+        val net = if (now == null && then == null) null else (now ?: 0.0) to (then ?: 0.0)
+        val color = COLORS.getValue(GRID[0])
+        val cost = fixedRows("grid", color, net)
+        val metered = all.any { it.id("stat_energy_from") != null || it.id("stat_energy_to") != null }
+        if (metered || cost != null) {
+            add(Row(if (totalsOnly) EnergyColor(color, 0) else null, word("grid_total"),
+                energy.takeIf { metered }, compared.takeIf { metered }, "kWh", null, cost?.first, cost?.second, total = !totalsOnly))
         }
         return cost
     }
 
-    private fun netCost(all: List<EnergyPrefs.Source>, stats: Map<String, List<StatisticValue>>): Double? {
-        var total: Double? = null
-        for (s in all) for (k in 0..1) {
-            val id = s.id(SIDES[k].first) ?: continue
-            val costId = costOf(s.id(SIDES[k].second), id) ?: continue
-            val cost = growth(stats, costId) ?: 0.0
-            if (growth(stats, id) == null && cost == 0.0) continue
-            total = (total ?: 0.0) + (if (k == 0) 1 else -1) * cost
+    /** HA places charges after the selected meters and before the resource total, even with combined sources. */
+    private fun MutableList<Row>.fixedRows(type: String, color: String, initial: Pair<Double, Double>?): Pair<Double, Double>? {
+        var total = initial
+        for (charge in spending.charges(type)) {
+            total = (total?.first ?: 0.0) + (charge.current ?: 0.0) to (total?.second ?: 0.0) + (charge.previous ?: 0.0)
+            if (totalsOnly) continue
+            val bullet = EnergyColor(color, sources.getValue(type).size + charge.index)
+            add(Row(bullet, charge.name?.ifEmpty { null } ?: names.label(charge.sensor), null, null, "", null,
+                charge.current, charge.previous, total = false, opens = charge.sensor.takeUnless { ':' in it }))
         }
         return total
     }

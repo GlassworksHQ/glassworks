@@ -268,7 +268,7 @@ class JanuaryLateAnswersTest {
         session.energyCollection("energy_three").subscribe {}
         answer(januaryWithHeat())
         assertNotNull(session.energyResources)
-        session.updateEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs.parse(januaryEnergy())) {}
+        session.updateEnergyPrefs(januaryPrefs(januaryEnergy())) {}
         assertNull("the panel's own read", session.energyResources)
         session.energyCollection("energy_four").subscribe {}
         answer(januaryWithHeat())

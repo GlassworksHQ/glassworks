@@ -81,6 +81,8 @@ NATIVE_CORE_TYPES = {
     "energy-solar-graph",
     "energy-gas-graph",
     "energy-water-graph",
+    "energy-heat-graph",
+    "energy-resource-graph",
     "energy-devices-graph",
     "energy-devices-detail-graph",
     "power-sources-graph",
