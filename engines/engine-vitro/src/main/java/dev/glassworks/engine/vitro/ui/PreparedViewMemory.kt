@@ -15,7 +15,11 @@ internal class PreparedViewMemory(private val owner: VitroView) {
 
     fun clear() = rejected.clear()
 
-    fun minimum(index: Int): Long = rejected[index] ?: IdleViewPreparer.MIN_VIEW_BYTES
+    /**
+     * What [index] needs to be tried. One that didn't fit needs [AGAIN_BYTES] more than it took then: a waiting page takes memory
+     * itself, so there's less free once it's built and more again once it's gone, and it would be built over and over.
+     */
+    fun minimum(index: Int): Long = rejected[index]?.plus(AGAIN_BYTES) ?: IdleViewPreparer.MIN_VIEW_BYTES
 
     /** Whether [next] can start beside the waiting views, without the ones in [leaving]. */
     fun fits(next: Int, budget: IdleViewPreparer.Budget, leaving: List<Int>): Boolean {
@@ -33,7 +37,7 @@ internal class PreparedViewMemory(private val owner: VitroView) {
         cache.preparedBytes[index] = size
         val used = cache.preparedViews.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES }
         if (used <= budget.maxBytes && cache.preparedViews.size <= budget.maxViews) return true
-        rejected[index] = maxOf(minimum(index), size)
+        rejected[index] = maxOf(rejected[index] ?: 0L, size)
         owner.keptViews.drop(index)
         return false
     }
@@ -69,6 +73,7 @@ internal class PreparedViewMemory(private val owner: VitroView) {
     }
 
     private companion object {
+        private const val AGAIN_BYTES = 4L shl 20
         private const val BASE_TREE_BYTES = 2L shl 20
         private const val PER_VIEW_BYTES = 4L shl 10
         private const val PER_CARD_BYTES = 64L shl 10
