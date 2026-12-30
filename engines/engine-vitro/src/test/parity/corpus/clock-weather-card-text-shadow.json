@@ -13,7 +13,7 @@
    }
   },
   "card_mod": {
-   "style": "ha-card { background: linear-gradient(135deg, #f4e7c5, #7fa7c9); --primary-text-color: #fff; text-shadow: 0 0 4px #000; }"
+   "style": "ha-card { background: #4f7a63; --primary-text-color: #fff; text-shadow: 0 0 4px #000; }"
   }
  },
  "fixture": {

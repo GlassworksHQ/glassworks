@@ -15,6 +15,7 @@ import android.text.style.CharacterStyle
 import android.text.style.UpdateAppearance
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
@@ -83,8 +84,9 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         view.invalidate()
     }
 
-    fun blurOn(paint: Paint, textColor: Int) {
-        val color = shadow.color ?: textColor
+    fun blurOn(paint: Paint, textColor: Int, letters: Boolean = true) {
+        val full = shadow.color ?: textColor
+        val color = if (letters) asLetters(full, paint.textSize) else full
         // Android fades an opaque shadow with its text's own alpha, and one a step less opaque it doesn't: CSS never does.
         val own = if (Color.alpha(color) == 255 && Color.alpha(textColor) < 255) (color and 0xFFFFFF) or (254 shl 24) else color
         paint.setShadowLayer(blurRadius(shadow.blur * dp), shadow.dx * dp, shadow.dy * dp, own)
@@ -92,7 +94,18 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
 
     /** The shadow of a drawn shape: a list's bullet, a link's underline. Before Android 9 hardware draws none for those. */
     fun blurShape(paint: Paint, color: Int) {
-        if (shadow.blur > 0f && Platform.hasHardwareShapeShadows) blurOn(paint, color)
+        if (shadow.blur > 0f && Platform.hasHardwareShapeShadows) blurOn(paint, color, letters = false)
+    }
+
+    /**
+     * The browser blurs letters drawn in the shadow's color, whose edges are thinner the darker it is; Android blurs even ones
+     * ([letters] is the same for a sharp shadow). What the edges are of a letter goes with its size: measured beside
+     * GeckoView at 1.5x, a black shadow's darkest pixel is within 1 of 255 of it so, for 14 px text, a heading and a clock.
+     */
+    private fun asLetters(color: Int, sizePx: Float): Int {
+        val light = (0.2126f * Color.red(color) + 0.7152f * Color.green(color) + 0.0722f * Color.blue(color)) / 255f
+        val less = (EDGE_PX * (1f - light) / sizePx.coerceAtLeast(1f)).coerceAtMost(0.15f)
+        return (color and 0xFFFFFF) or (Math.round(Color.alpha(color) * (1f - less)) shl 24)
     }
 
     fun draw(canvas: Canvas, view: View, text: () -> Unit) {
@@ -119,6 +132,8 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
     }
 
     companion object {
+        private const val EDGE_PX = 1.4f
+
         /**
          * The radius [Paint.setShadowLayer] takes for a text's CSS blur of [blurPx] device px, whose Gaussian's sigma is half
          * of it. Android's sigma is 0.57735 times the radius and 0.5 px (hwui/utils/Blur.cpp). Before Android 9 (Skia's
@@ -154,6 +169,7 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
 
         /** [set]s every text in [group]. What holds a shadowed text no longer cuts at its edges, but for what scrolls, as in CSS. */
         fun setAll(group: ViewGroup, shadow: CssTextShadow?, dp: Float) {
+            if (shadow != null) handDownOpacity(group)
             for (i in 0 until group.childCount) when (val v = group.getChildAt(i)) {
                 is TextView -> set(v, shadow, dp)
                 is ViewGroup -> setAll(v, shadow, dp)
@@ -161,18 +177,27 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
             if (shadow != null) letOut(group)
         }
 
-        fun letOut(group: ViewGroup) {
-            if (group is ScrollView || group is HorizontalScrollView) return
+        private fun letOut(group: ViewGroup) {
+            if (group is ScrollView || group is HorizontalScrollView) {
+                // Android has the box around a view cut it, and that one doesn't anymore.
+                group.outlineProvider = ViewOutlineProvider.BOUNDS
+                group.clipToOutline = true
+                return
+            }
             group.clipChildren = false
             group.clipToPadding = false
-            // A see-through box is drawn as a picture of its own size, which would cut what runs past it.
-            if (group.alpha < 1f && Platform.hasForcedOverlap) Overlap.none(group)
         }
-    }
 
-    /** Android 7's call, in a class of its own for Android 6's verifier. */
-    private object Overlap {
-        fun none(view: View) = view.forceHasOverlappingRendering(false)
+        /**
+         * A see-through box is drawn as a picture of its own size, which would cut a shadow that runs past it. Its parts, which
+         * don't overlap, fade alike instead, each text with its shadow as one ([opacity]).
+         */
+        private fun handDownOpacity(group: ViewGroup) {
+            val opacity = group.alpha
+            if (opacity >= 1f) return
+            group.alpha = 1f
+            for (i in 0 until group.childCount) group.getChildAt(i).alpha *= opacity
+        }
     }
 }
 

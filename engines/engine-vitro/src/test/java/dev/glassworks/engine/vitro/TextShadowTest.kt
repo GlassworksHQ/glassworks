@@ -12,6 +12,8 @@ import android.graphics.Color
 import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
@@ -210,5 +212,23 @@ class TextShadowTest {
             texts(card).forEach { it.setTextColor(Color.RED) }
             strongest().let { assertTrue("$css: red", Color.red(it) > 200 && Color.blue(it) < 40) }
         }
+    }
+
+    /** The hourly strip scrolls, so it still cuts at its edges, shadows too; a see-through row fades each text with its shadow as one. */
+    @Test
+    fun whatScrollsStillCutsAndAFadedRowFadesTextAndShadowAsOne() {
+        val text = CastingText(activity).apply { text = "60%"; alpha = 0.5f }
+        val icon = View(activity)
+        val row = LinearLayout(activity).apply { alpha = 0.6f; addView(text); addView(icon) }
+        val strip = HorizontalScrollView(activity).apply { addView(row) }
+        val card = LinearLayout(activity).apply { addView(strip) }
+        val shadow = CssTextShadow(0f, 0f, 4f, Color.BLACK)
+        repeat(2) { TextCast.setAll(card, shadow, 1f) }
+        assertTrue(strip.clipToOutline && !card.clipChildren && !row.clipChildren)
+        assertEquals(listOf(1f, 1f, 0.6f), listOf(row.alpha, text.alpha, icon.alpha))
+        assertEquals(0.3f, text.cast!!.opacity, 0.001f)
+        TextCast.setAll(card, null, 1f)
+        assertNull(text.cast)
+        assertEquals(0.3f, text.alpha, 0.001f)
     }
 }
