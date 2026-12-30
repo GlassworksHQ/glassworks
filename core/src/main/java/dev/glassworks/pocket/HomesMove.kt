@@ -78,6 +78,7 @@ internal object HomesMove {
             put(HA_URL_ID, home?.address?.id)
             e.putBoolean(HA_URL_CHOSEN, home?.address?.chosen == true)
             put(DASHBOARDS, home?.dashboards)
+            put(KioskPrefs.KEY_NAME_IN_HOME, null)
             put(KioskPrefs.KEY_HA_COLORS, home?.colors)
             put(KioskPrefs.KEY_HA_DARK, home?.dark?.let(KioskPrefs::darkText))
             if (!e.commit()) return false

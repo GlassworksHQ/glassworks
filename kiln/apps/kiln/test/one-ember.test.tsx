@@ -51,6 +51,7 @@ describe('one ember action per screen', () => {
     ['undo-still-on', 'Try again'],
     ['undo-reset-no-usb', 'Go to recovery'],
     ['undo-apps-back', 'Connect'],
+    ['undo-in-recovery', 'Connect'],
     ['undo-connect', 'Connect'],
     ['error', 'Try again'],
     ['error-written', 'Undo install'],
