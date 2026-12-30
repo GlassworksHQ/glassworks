@@ -4,6 +4,9 @@
 
 package dev.glassworks.assist
 
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
+import dev.glassworks.OpenDecoders
 import android.app.Application
 import androidx.media3.common.C
 import org.junit.Assert.assertEquals
@@ -75,6 +78,30 @@ class ExoAudioPlayerTest {
         }
         assertFalse(player.built)
         assertEquals(false, played)
+    }
+
+    /** Before the app ends itself ([OpenDecoders]): asked only while something is loaded, and it answers. */
+    @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
+        player.warmUp()
+        player.waitForItsThread()
+        assertFalse("an idle player holds none", OpenDecoders.any)
+        player.enqueue("file:///none")
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        // The clock stands still: this is the player's answer, not the limit.
+        val until = System.nanoTime() + 5_000_000_000
+        while (!ended && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertTrue("the player said its decoders are free", ended)
+        player.stop()
+        player.releaseAndWait()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("stopped, it holds none", OpenDecoders.any)
+    }
+
+    private fun ExoAudioPlayer.waitForItsThread() {
+        val done = CountDownLatch(1)
+        play(emptyList()) { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
     }
 
     /** Everything asked before the release, and by [behind] after it, has run once the thread ends. */

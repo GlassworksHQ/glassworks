@@ -18,6 +18,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import dev.glassworks.OpenDecoders
+import dev.glassworks.freeDecoders
 
 /**
  * [VideoEngine] on Media3 ExoPlayer, the player the core's audio already uses: it fetches over HTTP in the app
@@ -29,6 +31,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEngine {
     private val app = context.applicationContext
     private var player: ExoPlayer? = null
+    /** While a video is loaded ([OpenDecoders]). */
+    private var open: AutoCloseable? = null
     private var http: DefaultHttpDataSource.Factory? = null
     private var surface: SurfaceView? = null
     private var master = 1f
@@ -102,6 +106,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             listener?.failed(VideoProblem.UNSUPPORTED, e.javaClass.simpleName)
             return
         }
+        if (open == null) open = OpenDecoders.opened("video") { done -> p.freeDecoders(done) }
         p.playWhenReady = true
         p.prepare()
     }
@@ -118,13 +123,17 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     private fun volume() = master * stream * if (ducked) DUCKED else 1f
 
     override fun stop() {
-        player?.run { stop(); clearMediaItems() }
+        val was = open
+        open = null
+        player?.run { freeDecoders { was?.close() }; clearMediaItems() } // stops it
     }
 
     /** Lets go of the player itself (the pane stopped). */
     fun release() {
         player?.run { removeListener(events); release() }
         player = null
+        open?.close()
+        open = null
     }
 
     override fun positionMs(): Long = player?.currentPosition ?: 0

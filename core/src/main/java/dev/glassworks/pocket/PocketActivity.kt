@@ -31,6 +31,7 @@ import android.widget.Toast
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
+import dev.glassworks.OpenDecoders
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -285,10 +286,13 @@ class PocketActivity : Activity() {
 
     /** The app starts again in a new process, in its mode: the engine reads the mode and its settings once. */
     private fun restart() = runtime.engine.beforeRestart {
+        if (OpenDecoders.leaving) return@beforeRestart
         VitroSentinel.restarting()
         RestartActivity.start(this, PocketMode.activity(this, runtime))
-        finishAffinity()
-        exit()
+        OpenDecoders.releaseThen {
+            finishAffinity()
+            exit()
+        }
     }
 
     /** An empty page with no history, under everything else, in place of the one there was. */

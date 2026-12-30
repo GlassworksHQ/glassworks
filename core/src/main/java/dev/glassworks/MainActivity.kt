@@ -101,7 +101,6 @@ import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import org.json.JSONObject
-import kotlin.system.exitProcess
 
 private val T = Catalog("panel")
 
@@ -2513,6 +2512,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * where the app may.
      */
     private fun killAndRestart() {
+        if (OpenDecoders.leaving) return
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(setupShowing && !setupPreview && setupOverlay?.model?.step != SetupFlow.DONE)
@@ -2531,7 +2531,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Platform.backgroundStartOptions(),
             )
             (getSystemService(ALARM_SERVICE) as AlarmManager)
-                .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
+                // After this process has gone, also when it waits for its decoders: the start would land in it.
+                .set(AlarmManager.RTC, System.currentTimeMillis() + 600 + if (OpenDecoders.any) OpenDecoders.LIMIT_MS else 0, pi)
         }
         // Let Android put the handoff window on screen before taking ours away. Its own bounded
         // wait still covers a process that never gets onStop.
@@ -2539,6 +2540,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             exitWhenCovered = true
             return
         }
+        endProcess()
+    }
+
+    /** RestartActivity is on its way already: the new process starts meanwhile, and it ends this one if this hangs. */
+    private fun endProcess() = OpenDecoders.releaseThen {
         finishAffinity()
         RestartActivity.exit()
     }
@@ -2549,10 +2555,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         super.onStop()
         stopped = true
         handler.removeCallbacks(deniedRetry)
-        if (exitWhenCovered) {
-            finishAffinity()
-            exitProcess(0)
-        }
+        if (exitWhenCovered) return endProcess()
         if (leavesCovered && !isChangingConfigurations) finish()
     }
 

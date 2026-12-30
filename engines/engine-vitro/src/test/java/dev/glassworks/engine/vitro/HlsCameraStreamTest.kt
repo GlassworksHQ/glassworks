@@ -27,6 +27,7 @@ import androidx.media3.test.utils.FakeMediaSource
 import androidx.media3.test.utils.FakeTimeline
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
+import dev.glassworks.OpenDecoders
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.HlsCameraStream
 import org.json.JSONObject
@@ -36,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
@@ -103,6 +105,23 @@ class HlsCameraStreamTest {
         detachOutput = { p, _ -> outputs += "detach"; p.clearVideoSurface() },
         hasSurface = { surface() },
     )
+
+    /** Before the app ends itself ([OpenDecoders]): it answers, and once closed it isn't asked any more. */
+    @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
+        val s = stream()
+        assertFalse("nothing open before it starts", OpenDecoders.any)
+        s.start()
+        shadowOf(Looper.getMainLooper()).idle() // Home Assistant's answer, with the address
+        assertTrue(OpenDecoders.any)
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        // The clock stands still: this is the player's answer, not the limit.
+        val until = System.nanoTime() + 5_000_000_000
+        while (!ended && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertTrue("the player said its decoders are free", ended)
+        s.close()
+        assertFalse(OpenDecoders.any)
+    }
 
     @Test
     fun itAsksHaForTheStreamPlaysItMutedAndReportsItsFrames() {

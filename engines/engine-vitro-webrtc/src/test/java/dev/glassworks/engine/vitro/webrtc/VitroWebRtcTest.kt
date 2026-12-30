@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.webrtc
 
+import dev.glassworks.OpenDecoders
 import android.os.Handler
 import android.os.Looper
 import android.view.TextureView
@@ -59,6 +60,27 @@ class VitroWebRtcTest {
         val dialog = requireNotNull(players.createForTalk("camera.front_door"))
         assertNotNull(dialog.microphone)
         dialog.close()
+    }
+
+    /** Before the app ends itself ([OpenDecoders]): here without libwebrtc, so with a player that never got a decoder. */
+    @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
+        VitroWebRtc.register()
+        val stream = CameraStreamFactories.provider(CameraStreamKind.WEB_RTC)!!(host).create("camera.front_door", CameraStreamKind.WEB_RTC)!!
+        assertFalse("nothing open before it starts", OpenDecoders.any)
+        stream.start()
+        assertTrue(OpenDecoders.any)
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        // The clock stands still: this is the player's answer, not the limit.
+        val until = System.nanoTime() + 5_000_000_000
+        while (!ended && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertTrue("the player said its decoders are free", ended)
+        stream.close()
+        assertFalse(OpenDecoders.any)
+        val never = CameraStreamFactories.provider(CameraStreamKind.WEB_RTC)!!(host).create("camera.front_door", CameraStreamKind.WEB_RTC)!!
+        never.close()
+        never.start()
+        assertFalse("closed before it started", OpenDecoders.any)
     }
 
     @Test
