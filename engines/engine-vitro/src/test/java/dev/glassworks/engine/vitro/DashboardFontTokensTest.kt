@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.cards.MediaControlCardView
@@ -53,6 +54,8 @@ class DashboardFontTokensTest {
             ),
         )))
         putLocal(EntityState("sensor.power", "42", mapOf("friendly_name" to "Power")))
+        putLocal(EntityState("sensor.hall", "21.5", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C")))
+        putLocal(EntityState("media_player.group", "playing", mapOf("friendly_name" to "All", "supported_features" to 524289, "group_members" to listOf("media_player.den", "media_player.group"))))
         putLocal(EntityState("climate.hall", "heat", mapOf(
             "friendly_name" to "Hall", "hvac_modes" to listOf("off", "heat"), "temperature" to 21, "current_temperature" to 19, "min_temp" to 7, "max_temp" to 35, "supported_features" to 1,
         )))
@@ -91,6 +94,7 @@ class DashboardFontTokensTest {
         when (it.type) {
             "weather-forecast" -> WeatherCardView(ctx, it)
             "gauge" -> GaugeCardView(ctx, it)
+            "entity" -> EntityCardView(ctx, it)
             "glance" -> GlanceCardView(ctx, it)
             "thermostat" -> ThermostatCardView(ctx, it)
             "calendar" -> CalendarCardView(ctx, it)
@@ -142,6 +146,10 @@ class DashboardFontTokensTest {
 
     /** `.short .state { font-size: 24px }`: no variable. */
     @Test fun aShortWeatherCard() = follows(weather, mapOf("Sunny" to (24f to null), "12" to (24f to null), "°C" to (24f to xxl)), heightCss = 80)
+
+    @Test fun anEntityCard() = follows("""{"type":"entity","entity":"sensor.hall"}""", mapOf("Hall" to (16f to l), "21.5" to (28f to xxxl), "°C" to (16f to l)), most = 2.51f) // the name's line is 40 px
+
+    @Test fun aSpeakerGroupsCount() = follows("""{"type":"media-control","entity":"media_player.group"}""", mapOf("All" to (14f to m), "2" to (10f to xs)))
 
     @Test fun aGaugeCard() = follows("""{"type":"gauge","entity":"sensor.power"}""", mapOf("Power" to (14f to m)))
 

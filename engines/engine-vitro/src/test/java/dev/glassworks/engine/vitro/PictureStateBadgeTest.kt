@@ -88,6 +88,37 @@ class PictureStateBadgeTest {
         assertEquals(true, badge.measuredHeight > ceil((56.7f + 12.6f) * dp).toInt())
     }
 
+    /** HA's badge is 1.5em of `--ha-font-size-m`, and its ring, label and name em of that. Only a long value has a variable of its own (#4804). */
+    @Test
+    fun theWholeBadgeFollowsThePagesTextSize() {
+        store.putLocal(EntityState("sensor.t", "21.5", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C")))
+        store.putLocal(EntityState("sensor.long", "1234.5", mapOf("friendly_name" to "Hall north", "unit_of_measurement" to "kilowatt")))
+        val settings = listOf(
+            Triple(emptyMap(), 1f, 10f), Triple(mapOf("ha-font-size-scale" to "1.25"), 1.25f, 12.5f),
+            Triple(mapOf("ha-font-size-m" to "20px"), 20f / 14f, 10f), Triple(mapOf("ha-font-size-xs" to "14px"), 1f, 14f),
+        )
+        for (dpi in listOf(160, 213, 240, 320, 420)) for ((vars, em, xs) in settings) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val ctx = testContext(controller.get(), store, theme = testTheme().copy(vars = vars), session = testSession(store, now = { now }))
+                for ((id, value) in listOf("sensor.t" to 18.9f * em, "sensor.long" to xs)) {
+                    val at = "$id, $dpi dpi, $vars"
+                    val badge = PictureStateBadge(ctx, JSONObject("""{"type": "state-badge", "entity": "$id"}""")).also { it.bind(store[id], gone = false) }
+                    badge.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
+                    badge.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(badge.width, badge.height, android.graphics.Bitmap.Config.ARGB_8888)))
+                    assertEquals(at, 63f * em * ctx.dp, badge.width.toFloat(), 1f)
+                    val label = if (id == "sensor.long") 10.5f * 0.9f else 10.5f
+                    assertEquals(at, listOf(12.6f * em, value, label * em).map { Math.round(it * ctx.dp * 100) }, badge.textPaints.map { Math.round(it.textSize * 100) })
+                    val lines = badge.nameLines.size
+                    assertEquals(at, if (id == "sensor.long") 2 else 1, lines)
+                    val name = badge.nameLayout!!
+                    assertEquals("$at: the ring, 1em and the name's lines", (56.7f + 12.6f) * em * ctx.dp + name.height, badge.height.toFloat(), 3f)
+                }
+            }
+        }
+    }
+
     @Test
     fun iconDomainsShowTheirIconAndUnavailableShowsItsShortWord() {
         store.putLocal(EntityState("binary_sensor.door", "on", mapOf("friendly_name" to "Door", "device_class" to "door")))

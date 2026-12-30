@@ -334,7 +334,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                     setGuardedClickListener { eid?.let { if (ctx.scope.lookOnly) ctx.openMoreInfo(it) else GroupSpeakersDialog.show(ctx, it) } }
                 }
                 val members = (s.attributes["group_members"] as? List<*>)?.size ?: 0
-                if (members > 1) join.addView(label(12f, Inter.REGULAR).showGroupCount(ctx, members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))
+                if (members > 1) join.addView(label(ctx.pageSize(PageSize.XS), Inter.REGULAR).showGroupCount(ctx, members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(maxOf(16f, 1.6f * ctx.pageCssPx(PageSize.XS))), Gravity.TOP or Gravity.END))
                 end.addView(join, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
         }

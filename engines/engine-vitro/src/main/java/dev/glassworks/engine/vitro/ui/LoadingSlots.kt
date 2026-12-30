@@ -12,13 +12,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
-import dev.glassworks.engine.vitro.cards.ENTITY_VALUE_PX
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.componentInk
-import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
@@ -58,24 +57,24 @@ internal class LoadingSlots(private val page: VitroView) {
     }
 
     /**
-     * An entity card's unit comes with its state, on the value's line. At the theme's or the card's own size it can be larger than
-     * the value and make the card taller, where its slot doesn't hold it.
+     * An entity card's unit (`--ha-font-size-l`) comes with its state, on the value's line (`--ha-font-size-3xl`). At the theme's or
+     * the card's own sizes it can be larger than the value and make the card taller, where its slot doesn't hold it.
      */
     private fun unitFits(view: ViewConfig, root: CardRouter.ViewRoot): Boolean {
         if (root.card.type != "entity" || holdsAnything(root)) return true
         val card = root.card.asRefused() ?: root.card
-        val large = PageSize.L
+        val sizes = listOf(PageSize.L, PageSize.XXXL)
         val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
         val theme = page.effectiveTheme(card, ctx)
-        if (theme.themeDeclared["card-mod-card"]?.let { large.variable in it && ("{{" in it || "{%" in it) } == true) return false
+        if (theme.themeDeclared["card-mod-card"]?.let { css -> sizes.any { it.variable in css } && ("{{" in css || "{%" in css) } == true) return false
         // As the card is built ([makeCard]): without its own style while a template in it is unanswered. The answer can then still
         // bring another size, by that variable or through one of the style's own.
         val template = templatedCardMod(card, inModCard = false)
-        if (template != null && (large.variable in template || SETS_VARIABLE.containsMatchIn(template))) return false
+        if (template != null && (sizes.any { it.variable in template } || SETS_VARIABLE.containsMatchIn(template))) return false
         val themed = VitroCardContext(ctx.session, if (theme === ctx.theme) ctx.scope else ctx.scope.withCardTheme(theme))
         val mod = if (template == null) cardModAround(card, theme, themed.styleVars(), inModCard = false) else cardModUntilAnswered(card, themed)
         val own = VitroCardContext(ctx.session, themed.scope.withLocalVars(mod.declarations))
-        return own.pageSize(large) <= ENTITY_VALUE_PX
+        return own.pageCssPx(PageSize.L) <= own.pageCssPx(PageSize.XXXL)
     }
 
     private fun first(config: ViewConfig, pending: MutableSet<String>) =

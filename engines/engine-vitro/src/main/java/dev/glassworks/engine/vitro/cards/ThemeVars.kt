@@ -186,9 +186,6 @@ internal enum class PageSize(val variable: String, val css: Float) {
     XXXXXL("ha-font-size-5xl", 40f),
 }
 
-/** The entity card's value, CSS px. Its unit is [PageSize.L]. */
-internal const val ENTITY_VALUE_PX = 28f
-
 internal enum class PageWeight(val variable: String, val css: Int) {
     NORMAL("ha-font-weight-normal", Inter.REGULAR), MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD),
 }
