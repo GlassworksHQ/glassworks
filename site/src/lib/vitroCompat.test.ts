@@ -1,20 +1,27 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Environment } from "minijinja-js";
 import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
+  EXPORT_COMMAND,
   MATCHED_ROWS_NOTE,
   NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
+  type VitroAuditResult,
   auditDashboard,
+  auditTemplate,
+  isTemplate,
   parseYaml,
   stripCssComments,
+  templateError,
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
+import { renderTemplate } from "./vitroTemplate";
 import { cssPaint } from "./vitroCssPaint";
 import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
 import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes, gridNotes } from "./vitroNativeOptions";
@@ -657,6 +664,67 @@ describe("parseYaml", () => {
   it("refuses tabs and stray indentation", () => {
     expect(() => parseYaml("a:\n\t- 1\n")).toThrow(/tabs/);
     expect(() => parseYaml("a: 1\n  b: 2\n")).toThrow(/YAML line 2/);
+  });
+});
+
+describe("a dashboard with template code in it", () => {
+  // the audit script reads the same cases (test_audit_vitro_dashboard.py)
+  interface Case { what: string; yaml: string; unchecked?: string[] }
+  const { cases, fill, fail }: {
+    cases: (Case & { template?: number; error?: boolean })[];
+    fill: (Case & { filled: string; native?: boolean })[];
+    fail: (Case & { line?: number; missing?: string[]; slow?: boolean })[];
+  } = JSON.parse(readFileSync(join(import.meta.dirname, "vitroTemplateCases.json"), "utf8"));
+  const whats = (r: VitroAuditResult) => r.unchecked.map((u) => u.what);
+
+  it.each(cases)("$what", ({ yaml, template, error, unchecked = [] }) => {
+    const r = auditDashboard(yaml);
+    // only a template is ever filled in: everything else is read as it's written
+    expect(isTemplate(yaml)).toBe(!!template);
+    expect(r.templateLine).toBe(template);
+    if (template) expect(r.error).toBe(templateError(template));
+    else if (error) expect(r.error).toMatch(/^YAML line/);
+    else {
+      expect(r.ok, r.error).toBe(true);
+      expect(whats(r)).toEqual(unchecked);
+      expect(r.isFullyNative).toBe(unchecked.length === 0);
+      expect(r.views.some((v) => v.native)).toBe(unchecked.length === 0);
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
+  // `filled` is jinja2's own text. MiniJinja differs from it in two ways that can't change a verdict: `loop.last`,
+  // `loop.length` and `loop.revindex` over the letters of a string (it doesn't count them first), and `tojson` keeps a
+  // map's order where jinja2 sorts its keys.
+  it.each(fill)("filled in like jinja2: $what", ({ yaml, filled, native, unchecked = [] }) => {
+    expect(isTemplate(yaml)).toBe(true);
+    const text = renderTemplate(yaml, new Environment());
+    expect(text).toMatchObject({ ok: true, text: filled });
+    const r = auditTemplate(yaml, text);
+    expect(r.ok, r.error).toBe(true);
+    expect(r.filled).toBe(true);
+    expect(whats(r).sort()).toEqual([...unchecked].sort());
+    expect(r.isFullyNative).toBe(!!native && unchecked.length === 0);
+    if (native === false) expect(r.totals.tier3).toBe(1);
+  });
+
+  it.each(fail)("can't be filled in: $what", ({ yaml, line, missing = [], slow }) => {
+    const filled = renderTemplate(yaml, new Environment());
+    expect(filled).toMatchObject(slow ? { ok: false, reason: "slow" } : { ok: false, reason: "error", line, missing });
+    const r = auditTemplate(yaml, filled);
+    expect(r.ok).toBe(false);
+    expect(r.templateLine).toBe(line ?? 1);
+  });
+
+  it("says which line it can't fill in where jinja2 could", () => {
+    for (const code of ["{% macro m() %}{{ varargs | length }}{% endmacro %}{{ m(1) }}", "{{ '%02d' % 3 }}", "{% set l = [] %}{{ l.append(1) }}"]) {
+      expect(renderTemplate(`# lovelace_gen\n${code}\n`, new Environment()), code).toMatchObject({ ok: false, reason: "error", line: 2, missing: [], detail: expect.stringMatching(/^[a-z %]+/) });
+    }
+  });
+
+  it("gives the audit script's export line", () => {
+    const literals = (name: string) => [...python.match(new RegExp(`^${name} = \\(\\n((?:    '.*'\\n)+)\\)`, "m"))![1].matchAll(/'(.*)'/g)].map((m) => m[1]).join("");
+    expect(literals("EXPORT_COMMAND")).toBe(EXPORT_COMMAND);
   });
 });
 

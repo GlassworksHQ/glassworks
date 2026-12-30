@@ -1,7 +1,8 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
-import { SAMPLE_DASHBOARD, auditDashboard, type VitroAuditResult } from "@/lib/vitroCompat";
+import { Fragment, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { EXPORT_COMMAND, SAMPLE_DASHBOARD, auditDashboard, auditTemplate, isTemplate, type VitroAuditResult } from "@/lib/vitroCompat";
+import { fillTemplate } from "@/lib/vitroTemplateFill";
 import { useT } from "@/i18n/client";
 import { rich } from "@/i18n/rich";
 import { manage as m } from "./Manage";
@@ -16,11 +17,35 @@ function Ticked({ text }: { text: string }) {
   );
 }
 
+/** The text's result, or `busy` while a template is being filled in. */
+function useAudit(text: string): VitroAuditResult | "busy" | null {
+  const template = useMemo(() => isTemplate(text), [text]);
+  const plain = useMemo(() => (text.trim() === "" || template ? null : auditDashboard(text)), [text, template]);
+  const [done, setDone] = useState<{ text: string; result: VitroAuditResult } | null>(null);
+  useEffect(() => {
+    if (!template) return;
+    let cancel = () => {};
+    // not for every key pressed
+    const wait = setTimeout(() => {
+      const job = fillTemplate(text);
+      cancel = job.cancel;
+      void job.result.then((filled) => { setDone({ text, result: auditTemplate(text, filled) }); });
+    }, 250);
+    return () => {
+      clearTimeout(wait);
+      cancel();
+    };
+  }, [text, template]);
+  if (!template) return plain;
+  return done?.text === text ? done.result : "busy";
+}
+
 export function VitroAudit({ featured = false }: { featured?: boolean }) {
   const t = useT();
   const [text, setText] = useState("");
   const deferred = useDeferredValue(text);
-  const result = useMemo(() => (deferred.trim() === "" ? null : auditDashboard(deferred)), [deferred]);
+  const state = useAudit(deferred);
+  const result = state === "busy" ? null : state;
 
   return (
     <section id="vitro-check" className={featured ? `${s.section} ${s.featured}` : s.section} aria-labelledby="vitro-check-heading">
@@ -77,12 +102,17 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
         />
 
         <div className={s.result} role="status" aria-live="polite">
-          {!result && <p className={s.hint}>{featured ? t("audit.live") : "Paste a dashboard above, or load the sample. The result shows up as you type."}</p>}
+          {state === "busy" && <p className={s.hint}>{t("audit.template.busy")}</p>}
+          {!state && <p className={s.hint}>{featured ? t("audit.live") : "Paste a dashboard above, or load the sample. The result shows up as you type."}</p>}
 
-          {result && !result.ok && <p className={s.error} lang="en">{result.error}</p>}
+          {result && !result.ok && (result.templateLine || result.template
+            ? <TemplateHelp result={result} />
+            : <p className={s.error} lang="en">{result.error}</p>)}
 
           {result?.ok && (
             <>
+              {result.filled && <p className={s.hint}>{t("audit.template.filled")}</p>}
+              {result.unchecked.length > 0 && <MissingParts result={result} />}
               {featured ? <CardBreakdown result={result} /> : <TechnicalBreakdown result={result} />}
 
               {result.triggers.length > 0 && (
@@ -126,11 +156,78 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
   );
 }
 
+/** Why a dashboard's templates couldn't be filled in, and how to get the finished one from Home Assistant. */
+function TemplateHelp({ result }: { result: VitroAuditResult }) {
+  const t = useT();
+  const { template, templateLine: line = 1 } = result;
+  const why = () => {
+    if (template?.reason === "slow") return t("audit.template.slow");
+    if (template?.reason === "error" || template?.reason === "unreadable") {
+      const detail = <code lang="en">{template.detail}</code>;
+      if (template.reason === "unreadable") return rich(t, "audit.template.unreadable", { detail });
+      if (template.missing.length > 0) return rich(t, "audit.template.needs", { parts: <Parts parts={template.missing.map((what) => ({ what }))} />, detail }, { line });
+      return rich(t, "audit.template.error", { detail }, { line });
+    }
+    return t("audit.template", { line });
+  };
+  return (
+    <div className={s.template}>
+      <p className={s.check}>{why()}</p>
+      <ExportSteps />
+    </div>
+  );
+}
+
+function Parts({ parts }: { parts: VitroAuditResult["unchecked"] }) {
+  const t = useT();
+  return parts.map(({ what, line }, i) => (
+    <Fragment key={`${what}-${i}`}>
+      {i > 0 && ", "}
+      <code>{what}</code>
+      {line !== undefined && ` (${t("audit.partial.line", { line })})`}
+    </Fragment>
+  ));
+}
+
+/** What the text doesn't have. Without it there's no verdict, whatever the rest gives. */
+function MissingParts({ result }: { result: VitroAuditResult }) {
+  const t = useT();
+  return (
+    <div className={s.template}>
+      <p className={s.check}>
+        <strong>{t("audit.partial")}</strong> {rich(t, "audit.partial.parts", { parts: <Parts parts={result.unchecked} /> })}
+      </p>
+      <details>
+        <summary>{t("audit.partial.how")}</summary>
+        <ExportSteps />
+      </details>
+    </div>
+  );
+}
+
+function ExportSteps() {
+  const t = useT();
+  return (
+    <>
+      <ol>
+        <li>{t("audit.template.open")}</li>
+        <li>{t("audit.template.console")}</li>
+        <li>
+          {t("audit.template.run")}
+          <pre className={s.command}><code>{EXPORT_COMMAND}</code></pre>
+        </li>
+        <li>{rich(t, "audit.template.paste", { open: <code>{"{"}</code>, close: <code>{"}"}</code> })}</li>
+      </ol>
+      <p>{t("audit.template.private")}</p>
+    </>
+  );
+}
+
 function CardBreakdown({ result }: { result: VitroAuditResult }) {
   const t = useT();
   const { tier1, tier2, tier3 } = result.totals;
   const native = tier1 + tier2;
-  if (!result.views.length) return <p className={s.hint}>{t("audit.noViews")}</p>;
+  if (!result.views.length) return result.unchecked.length > 0 ? null : <p className={s.hint}>{t("audit.noViews")}</p>;
   return (
     <>
       {native + tier3 > 0 && (
@@ -150,7 +247,7 @@ function CardBreakdown({ result }: { result: VitroAuditResult }) {
         {result.views.map((view, index) => (
           <li key={`${view.name}-${index}`}>
             <span>{view.name}</span>
-            <span>{view.checkOnPanel ? t("audit.onDevice") : view.native ? t("audit.native") : t("audit.web.count", { count: view.tier3 })}</span>
+            <span>{view.checkOnPanel ? t("audit.onDevice") : view.native ? t("audit.native") : view.tier3 === 0 ? t("audit.partial.view") : t("audit.web.count", { count: view.tier3 })}</span>
           </li>
         ))}
       </ul>
@@ -159,16 +256,19 @@ function CardBreakdown({ result }: { result: VitroAuditResult }) {
 }
 
 function TechnicalBreakdown({ result }: { result: VitroAuditResult }) {
+  const t = useT();
+  const partial = result.totals.tier3 === 0 && result.unchecked.length > 0;
+  if (partial && !result.views.length) return null;
   return (
     <>
-      <p className={result.isFullyNative ? s.pass : result.checkOnPanel ? s.check : s.fail}>
+      {!partial && <p className={result.isFullyNative ? s.pass : result.checkOnPanel ? s.check : s.fail}>
         <strong>{result.isFullyNative ? "PASS" : result.checkOnPanel ? "CHECK ON PANEL" : "FAIL"}</strong>
         {result.isFullyNative
           ? " 100% Vitro-native — zero GeckoView triggers"
           : result.checkOnPanel
             ? " — zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel)"
             : ` ${result.totals.tier3} card${result.totals.tier3 === 1 ? "" : "s"} will boot GeckoView`}
-      </p>
+      </p>}
       <p className={s.totals}>
         Tier 1 (core) {result.totals.tier1} · Tier 2 (native HACS) {result.totals.tier2} · Tier 3 (GeckoView) {result.totals.tier3}
       </p>
@@ -194,8 +294,8 @@ function TechnicalBreakdown({ result }: { result: VitroAuditResult }) {
                   <td>{v.tier1}</td>
                   <td>{v.tier2}</td>
                   <td>{v.tier3}</td>
-                  <td className={v.native ? s.okInk : v.checkOnPanel ? s.checkInk : s.workInk}>
-                    {v.native ? "Native" : v.checkOnPanel ? "Check on the panel" : "Boots GeckoView"}
+                  <td className={v.native ? s.okInk : v.checkOnPanel || v.tier3 === 0 ? s.checkInk : s.workInk}>
+                    {v.native ? "Native" : v.checkOnPanel ? "Check on the panel" : v.tier3 === 0 ? t("audit.partial.view") : "Boots GeckoView"}
                   </td>
                 </tr>
               ))}

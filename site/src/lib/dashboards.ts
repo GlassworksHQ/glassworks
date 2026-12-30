@@ -1,7 +1,7 @@
 import { links, SITE } from "./links";
 
 // Source of the snapshots in public/dashboards (see site/README.md).
-const revision = "323596f7197c9afc1d8224d959c45982b95bcbc4";
+const revision = "50b575a4f9e0fa1038ab69a42f19e7e17ba3bdca";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 
@@ -19,7 +19,7 @@ export const dashboards = [
     searchDescription: "Dim lights and adjust the heat room by room. Preview this responsive Home Assistant dashboard on a phone or wall panel and download the YAML.",
     description: "Tap a bulb to switch a light, or open a room to dim it and adjust the heat, blinds and music.",
     screen: "Phones, tablets and wide panels",
-    cards: "Built-in cards · Home Assistant 2026.12 or later",
+    cards: "Built-in cards · Home Assistant 2026.10 or later",
     cover: "xl-home-dark",
     theme: "rooms-canvas-theme.yaml",
     artwork: "rooms",
@@ -38,7 +38,7 @@ export const dashboards = [
   },
 ] as const;
 
-const rooms = `Keep Rooms’ lamps, light and dark artwork, and relative navigation between the overview and room views. Use only core sections, picture-elements and tile cards. Home Assistant 2026.12 or later is required for view_columns. Keep all three layouts in each retained view (portrait phone, 16:10 and 2:1 panels). Keep each room’s images, labels, conditions, dimmer actions and transparent tap targets aligned. Tapping a room opens it and tapping a bulb toggles it. Remove unused rooms, including their chevrons, targets and views. Check every layout for removed tiles and broken links.
+const rooms = `Keep Rooms’ lamps, light and dark artwork, and relative navigation between the overview and room views. Use only core sections, picture-elements and tile cards. Home Assistant 2026.10 or later is required for view_columns. Keep all three layouts in each retained view (portrait phone, 16:10 and 2:1 panels). Keep each room’s images, labels, conditions, dimmer actions and transparent tap targets aligned. Tapping a room opens it and tapping a bulb toggles it. Remove unused rooms, including their chevrons, targets and views. Check every layout for removed tiles and broken links.
 
 Use Glassworks Uplight and Rooms canvas. See the Helpers section for Time & Date and the weather and brightness templates. Use my own lights and weather entity in any templates. No HACS cards.
 Uplight theme: ${raw}/themes/glassworks-uplight.yaml`;
