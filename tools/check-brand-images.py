@@ -22,7 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-URL = re.compile(r'https?://(?:www\.)?glassworks\.dev/brand/[A-Za-z0-9._/-]+')
+URL = re.compile(r'https?://(?:www\.)?glassworks\.dev/brand/[A-Za-z0-9._/%-]+')
+BRAND_FILE = re.compile(r'[A-Za-z0-9._-]+')
 MISSING = {404, 410}
 TRIES = 3
 
@@ -51,8 +52,11 @@ def brand_diff(commit):
 
 def pending_deploy(url, changed_brand):
     """True when [url]'s brand file was added or updated in this change and exists in site/public/brand/."""
-    name = url.rsplit('/brand/', 1)[1]
-    if '/' in name or name in ('', '.', '..'):
+    parts = url.split('/brand/', 1)
+    if len(parts) != 2:
+        return False
+    name = parts[1]
+    if not BRAND_FILE.fullmatch(name) or name in ('.', '..'):
         return False
     rel = f'site/public/brand/{name}'
     return rel in changed_brand and (ROOT / rel).is_file()

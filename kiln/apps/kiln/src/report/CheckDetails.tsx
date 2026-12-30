@@ -56,6 +56,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
     deliveries.get(failure),
   );
   const [note, setNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
   const [contact, setContact] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
@@ -79,6 +80,9 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   const contactError = fieldProblems.contact || (status === 400 && badFields.contact) ? t('handoff.badContact') : undefined;
   const noteError = fieldProblems.note || (status === 400 && badFields.note) ? t('handoff.badNote') : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);
+  useEffect(() => {
+    if (noteError) setNoteOpen(true);
+  }, [noteError]);
   useEffect(
     () => () => {
       op.current?.abort();
@@ -156,7 +160,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                 <p className={x.note}>{t('handoff.contactPreview', { contact: preview.facts.contact })}</p>
               )}
               {!!log?.length && <LogReview log={log} busy={busy} included={!!excerpt} change={setExcerpt} />}
-              <details className={x.optional} open={!!noteError || undefined}>
+              <details className={x.optional} open={noteOpen} onToggle={(e) => setNoteOpen(e.currentTarget.open)}>
                 <summary>{t('handoff.optional')}</summary>
                 <label>
                   {t('handoff.note')}

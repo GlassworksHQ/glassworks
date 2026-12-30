@@ -70,22 +70,22 @@ class CheckBrandImagesTest(unittest.TestCase):
         self.assertFalse(cb.pending_deploy('https://www.glassworks.dev/brand/..', {'site/public/brand/..'}))
 
     def test_a_url_with_extra_path_after_the_file_name_fails(self):
-        typo = f'{NEW}/typo'
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as tmp:
-            page = Path(tmp) / 'README.md'
-            page.write_text(f'![]({typo})\n', encoding='utf-8')
-            brand_dir = Path(tmp) / 'site' / 'public' / 'brand'
-            brand_dir.mkdir(parents=True)
-            (brand_dir / 'new.svg').write_text('<svg/>', encoding='utf-8')
-            diff = f'@@ -0,0 +1 @@\n+![]({typo})\n'
-            with patch.object(cb, 'ROOT', Path(tmp)), patch.object(cb, 'status', lambda u: (404, None)), \
-                    patch.object(cb, 'markdown_diff', lambda commit: diff), \
-                    patch.object(cb, 'brand_diff', lambda commit: {'site/public/brand/new.svg'}), \
-                    contextlib.redirect_stdout(out):
-                code = cb.main(['--added-since', 'HEAD^1', str(page)])
-        self.assertEqual(code, 1, out.getvalue())
-        self.assertIn(f'{typo}: not on glassworks.dev (404)', out.getvalue())
+        for bad in (f'{NEW}/typo', f'{NEW}/brand/new.svg', f'{NEW}%2Ftypo'):
+            out = io.StringIO()
+            with tempfile.TemporaryDirectory() as tmp:
+                page = Path(tmp) / 'README.md'
+                page.write_text(f'![]({bad})\n', encoding='utf-8')
+                brand_dir = Path(tmp) / 'site' / 'public' / 'brand'
+                brand_dir.mkdir(parents=True)
+                (brand_dir / 'new.svg').write_text('<svg/>', encoding='utf-8')
+                diff = f'@@ -0,0 +1 @@\n+![]({bad})\n'
+                with patch.object(cb, 'ROOT', Path(tmp)), patch.object(cb, 'status', lambda u: (404, None)), \
+                        patch.object(cb, 'markdown_diff', lambda commit: diff), \
+                        patch.object(cb, 'brand_diff', lambda commit: {'site/public/brand/new.svg'}), \
+                        contextlib.redirect_stdout(out):
+                    code = cb.main(['--added-since', 'HEAD^1', str(page)])
+            self.assertEqual(code, 1, f'{bad}: {out.getvalue()}')
+            self.assertIn(f'{bad}: not on glassworks.dev (404)', out.getvalue())
 
     def test_brand_diff_disables_rename_detection_so_git_mv_counts_as_added(self):
         seen = []
