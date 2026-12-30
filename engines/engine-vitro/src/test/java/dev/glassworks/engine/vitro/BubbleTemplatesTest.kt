@@ -38,7 +38,7 @@ class BubbleTemplatesTest {
     private var user = "Sam"
     private val asked = mutableListOf<Ask>()
 
-    private class Ask(val request: JSONObject, private val reply: (JSONObject) -> Unit) {
+    private class Ask(val request: JSONObject, private val reply: (JSONObject) -> Unit, val reject: (JSONObject?) -> Unit) {
         var ended = false
         val vars get() = request.optJSONObject("variables")
         fun answer(value: Any) {
@@ -50,7 +50,7 @@ class BubbleTemplatesTest {
     private fun card(body: String): BubbleCardView {
         val ctx = testContext(activity, session = testSession(
             store, haUser = { JSONObject().put("name", user) },
-            subscribeWs = { msg, receive, _ -> Ask(msg, receive).let { a -> asked += a; { a.ended = true } } },
+            subscribeWs = { msg, receive, error -> Ask(msg, receive, error).let { a -> asked += a; { a.ended = true } } },
             watchToken = { w -> watchers += w; { watchers -= w } },
         ))
         return BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card", $body}""")))
@@ -58,6 +58,41 @@ class BubbleTemplatesTest {
 
     private fun descendants(v: View): List<View> = if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else listOf(v)
     private fun lines(v: View) = descendants(v).filterIsInstance<BubbleTextLine>().map { it.line }
+
+    @Test fun aRefusedSubscriptionRetriesOnlyWhileShown() {
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        val view = card(""""card_type":"button","button_type":"name","name":"{{ user }}"""")
+        root.addView(view)
+        val first = asked.single()
+        val loop = shadowOf(Looper.getMainLooper())
+        first.reject(null)
+        loop.idleFor(9, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(1, asked.size)
+        loop.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(2, asked.size)
+        assertTrue(first.ended)
+        asked.last().reject(null)
+        loop.idle()
+        root.removeView(view)
+        loop.idleFor(60, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun separatorNameRepositionsItsSubButtonsWithoutResizingTheCard() {
+        val view = card(""""card_type":"separator","name":"{{ user }}","sub_button":[{"icon":"mdi:fan","width":90}]""")
+        val sub = view.subLayer!!.views.values.single()
+        fun position(): Int {
+            view.measure(View.MeasureSpec.makeMeasureSpec(104, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            return sub.left
+        }
+        val before = position()
+        asked.single().answer("Hall")
+        assertEquals(before + 30, position())
+        asked.single().answer("")
+        assertEquals(before, position())
+    }
 
     @Test fun aPlainNameNeverRunsAsCode() {
         val expression = "\${state}"
@@ -109,6 +144,7 @@ class BubbleTemplatesTest {
         asked.last().answer("Detached")
         assertFalse("Detached" in lines(view))
         root.addView(view)
+        assertTrue("keep the last answer while resubscribing", "Hi" in lines(view))
         asked.last().answer("Back")
         assertTrue("Back" in lines(view))
     }
