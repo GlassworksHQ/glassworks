@@ -112,7 +112,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     /** `getNumberPrecision(step)` from HA/Mushroom (`ha/common/number/round.ts`). */
     private fun stepPrecision(step: Double): Int =
-        BigDecimal.valueOf(step).stripTrailingZeros().scale().coerceAtLeast(0)
+        if (!step.isFinite()) 0 else BigDecimal.valueOf(step).stripTrailingZeros().scale().coerceAtLeast(0)
 
     /** `round(value, precision)` (`ha/common/number/round.ts`): JS `Math.round` rounds halves toward +∞ (`-7.5 -> -7`). */
     private fun jsRound(value: Double, precision: Int): Double {
@@ -125,6 +125,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     /** Serializes [v] at [precision] decimals without cutting at 6 decimals; whole numbers stay integral. */
     private fun jsonNumber(v: Double, precision: Int): Number {
+        if (!v.isFinite()) return v
         val bd = BigDecimal.valueOf(v).setScale(precision, RoundingMode.HALF_UP).stripTrailingZeros()
         return if (bd.scale() <= 0 && bd.abs() <= MAX_LONG_BD) bd.longValueExact() else bd.toDouble()
     }
@@ -187,15 +188,16 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private fun step(dir: Int) {
-        // `input-number.ts`: disabled while unavailable, and returns early when value == null (including unknown).
+        // `input-number.ts`: disabled while unavailable, and returns early when value == null (including unknown / NaN).
         val s = eid?.let { ctx.store[it] }?.takeIf { it.state != "unavailable" } ?: return
-        val cur = shownValue ?: s.state.toDoubleOrNull() ?: return
-        val stepSize = (s.attributes["step"] as? Number)?.toDouble() ?: 1.0
+        val cur = shownValue ?: s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return
+        val stepSize = (s.attributes["step"] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: 1.0
         val precision = stepPrecision(stepSize)
         val rawNext = jsRound(cur + dir * stepSize, precision)
-        val min = (s.attributes["min"] as? Number)?.toDouble()
-        val max = (s.attributes["max"] as? Number)?.toDouble()
+        val min = (s.attributes["min"] as? Number)?.toDouble()?.takeIf { it.isFinite() }
+        val max = (s.attributes["max"] as? Number)?.toDouble()?.takeIf { it.isFinite() }
         val next = rawNext.let { v -> min?.let { maxOf(v, it) } ?: v }.let { v -> max?.let { minOf(v, it) } ?: v }
+        if (!next.isFinite()) return
         if (next != cur) {
             shownValue = next
             pending = true
@@ -213,6 +215,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private fun setValue(v: Double, precision: Int, onAnswer: ((Boolean) -> Unit)? = null) {
+        if (!v.isFinite()) return
         val id = eid ?: return
         if (ctx.store[id]?.state.let { it == null || it == "unavailable" }) return
         val domain = id.substringBefore('.')
@@ -235,8 +238,8 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val opts = when {
             displayPrecision != null -> HaFormat.NumberOptions(displayPrecision, displayPrecision)
             step != null -> {
-                val stateN = s.state.toDoubleOrNull()
-                val whole = step.isFinite() && step == Math.floor(step) && stateN != null && stateN.isFinite() && stateN == Math.floor(stateN)
+                val stateN = s.state.toDoubleOrNull()?.takeIf { it.isFinite() }
+                val whole = step.isFinite() && step == Math.floor(step) && stateN != null && stateN == Math.floor(stateN)
                 HaFormat.NumberOptions(maximumFractionDigits = if (whole) 0 else stepPrecision(step))
             }
             else -> s.state.takeIf { '.' in it }?.substringAfter('.')?.length?.let { HaFormat.NumberOptions(it, it) }
@@ -262,7 +265,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:tune", color, s != null && !s.isUnavailable)
         setSecondary(s?.formattedState() ?: "…")
         val (min, max, _) = bounds(s)
-        val v = s?.state?.toDoubleOrNull()
+        val v = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() }
         if (s == null || s.state == "unavailable") {
             dropPending()
         } else if (queuedValue != null) {

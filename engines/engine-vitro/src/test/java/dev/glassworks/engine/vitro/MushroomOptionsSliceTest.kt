@@ -245,15 +245,17 @@ class MushroomOptionsSliceTest {
         assertEquals(1f, label.alpha, 0.001f)
         assertTrue("unavailable drops pending press", calls.isEmpty())
 
-        // Unknown stays enabled visually (Mushroom isAvailable), shows "-", and sends nothing on click.
-        store.putLocal(EntityState(id, "unknown", mapOf("min" to 39.5, "max" to 40.5, "step" to 0.5)))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("-", label.text.toString())
-        assertTrue(minus.isEnabled)
-        assertTrue(plus.isEnabled)
-        plus.performClick()
-        shadowOf(Looper.getMainLooper()).idleFor(2_500, TimeUnit.MILLISECONDS)
-        assertTrue("unknown sends nothing", calls.isEmpty())
+        // Unknown, NaN, and Infinity stay enabled visually, show "-", and send nothing on click without throwing.
+        for (nonFinite in listOf("unknown", "NaN", "Infinity")) {
+            store.putLocal(EntityState(id, nonFinite, mapOf("min" to 39.5, "max" to 40.5, "step" to 0.5)))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("$nonFinite shows dash", "-", label.text.toString())
+            assertTrue(minus.isEnabled)
+            assertTrue(plus.isEnabled)
+            plus.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(2_500, TimeUnit.MILLISECONDS)
+            assertTrue("$nonFinite sends nothing", calls.isEmpty())
+        }
 
         // Missing min/max does not clamp to 0..100, and detach flushes pending press once (matching Mushroom).
         store.putLocal(EntityState(id, "250", emptyMap()))
