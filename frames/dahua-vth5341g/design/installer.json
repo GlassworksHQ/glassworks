@@ -63,7 +63,7 @@
     ],
     "felPick": "Rockchip MaskROM / Loader (2207:330d)",
     "drivers": {
-      "win": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
+      "win": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
       "linux": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {

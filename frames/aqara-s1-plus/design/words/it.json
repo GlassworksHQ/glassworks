@@ -46,7 +46,7 @@
       "**Rilascia dopo 2 secondi.** Uno schermo scuro è normale."
     ],
     "drivers": {
-      "win": "Se USB Device (1f3a:efe8) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e ricollegalo.",
+      "win": "Se USB Device (1f3a:efe8) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e rimettilo in modalità di ripristino.",
       "linux": "Se USB Device (1f3a:efe8) non compare o non si apre, aggiungi una regola udev una volta sola per 1f3a:efe8 / 1f3a:1010, poi scollega il pannello e ricollegalo."
     },
     "undo": {
