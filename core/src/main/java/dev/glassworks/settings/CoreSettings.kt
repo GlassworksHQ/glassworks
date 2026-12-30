@@ -272,7 +272,7 @@ class CoreSettings(
                 prefs.wakeOnApproach = true
             }
             done(null)
-        }.keyed("sleep_mode")
+        }.keyed(SLEEP_KEY)
     }
 
     private fun dimsToBlack() = dimFloor == null && prefs.dimBrightness <= 0f
@@ -389,9 +389,10 @@ class CoreSettings(
     }.keyed(RETURN_KEY)
 
     /**
-     * The two rows [sleep] replaced and the one None hides, for the Manage API, backups and panels on an older version: always
-     * there, by the keys and with the values they had. Never and off still mean None, and a time or on takes the screen out of it; a screen that dims
-     * goes on dimming.
+     * The two rows [sleep] replaced and the ones the page hides by mode, for the Manage API, backups and panels on an older
+     * version. Always there: a copy or a restore plans its changes once, before it sets the mode. The old ones have the keys and
+     * the values they had: Never and off still mean None, and a time or on takes the screen out of it; a screen that dims goes on
+     * dimming.
      */
     fun apiRows(): List<SettingsItem> = listOfNotNull(
         SettingsItem.Duration(
@@ -406,6 +407,7 @@ class CoreSettings(
             if (it) { follow(); prefs.wakeOnApproach = true } else { prefs.screenMode = "always"; live.screenAwake() }
         }.keyed(WAKE_KEY),
         returnToDashboard(),
+        dimTo(),
     )
 
     private fun follow() { if (prefs.screenMode != "dim") prefs.screenMode = "presence" }
@@ -835,9 +837,10 @@ class CoreSettings(
         /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
         const val RANGE_MAX_M = 2.5f
         /** The [sleep] choice's ids. */
-        private const val OFF = "off"
+        internal const val SLEEP_KEY = "sleep_mode"
+        internal const val OFF = "off"
         private const val DIM = "dim"
-        private const val NONE = "none"
+        internal const val NONE = "none"
         private const val DIM_MAX = 50f
         /** The idle timeout until someone picks one ([KioskPrefs.idleOffSec]). */
         private const val IDLE_DEFAULT = 120

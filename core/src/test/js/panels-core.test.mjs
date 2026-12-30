@@ -98,6 +98,40 @@ test('copying sends only what differs and the other panel can take; the rest say
   assert.ok(!rows.some((r) => r.section === 'dashboard'), "nothing the kitchen lacks is touched");
 });
 
+const IDLE = 'Turn off when idle';
+const WAKE = "Wake when someone's near";
+/** A panel's Screen page as the API lists it: its sleep mode (null: from before it), the old rows, and how dark Dim gets. */
+const sleeper = (mode, idle, wake, dim = '5') => panel('1.3', [sec('screen', 'Screen', [
+  ...(mode === null ? [] : [{ key: 'sleep_mode', title: 'Sleep mode', path: 'Sleep mode', kind: 'choice', value: mode, shown: mode, options: [['off', 'Off'], ['dim', 'Dim'], ['none', 'None']] }]),
+  dur(IDLE, idle, [60, 120, 300, 0]), sw(WAKE, wake),
+  ...(mode === null ? [] : [{ key: 'dim_brightness', title: 'Dim to', kind: 'slider', value: dim, min: '0', max: '50', step: '5', shown: dim + ' %' }]),
+])]);
+const sent = (from, to) => plan(from, to).rows.filter((r) => r.state === 'send').map((r) => [r.key, r.value]);
+
+test('a dimming panel copied to one that turns off or stays on brings how dark it gets (#5399)', () => {
+  for (const dim of ['0', '20']) {
+    assert.deepEqual(sent(sleeper('dim', 300, 'on', dim), sleeper('off', 120, 'on')), [['sleep_mode', 'dim'], [IDLE, '300'], ['dim_brightness', dim]]);
+    assert.deepEqual(sent(sleeper('dim', 300, 'on', dim), sleeper('none', 0, 'off')), [['sleep_mode', 'dim'], [IDLE, '300'], ['dim_brightness', dim]]);
+  }
+});
+
+test("a panel's sleep mode goes along without the old rows it replaced", () => {
+  assert.deepEqual(sent(sleeper('off', 300, 'off'), sleeper('none', 0, 'off')), [['sleep_mode', 'off'], [IDLE, '300']]);
+  assert.deepEqual(sent(sleeper('off', 300, 'off'), sleeper('off', 300, 'on')), [], 'the old switch alone would keep the screen on');
+  assert.deepEqual(sent(sleeper('none', 0, 'off'), sleeper('off', 300, 'on')), [['sleep_mode', 'none']]);
+  const { rows, same } = plan(sleeper('dim', 300, 'on', '0'), sleeper(null, 0, 'off'));
+  assert.deepEqual(rows.map((r) => [r.key, r.state]), [['sleep_mode', 'missing'], [IDLE, 'send'], [WAKE, 'send'], ['dim_brightness', 'missing']], 'a panel from before it still gets them');
+  assert.equal(same, 0);
+});
+
+test('a panel from before Sleep mode means Off when its screen turns off', () => {
+  const [row] = plan(sleeper(null, 300, 'on'), sleeper('dim', 300, 'on')).rows;
+  assert.deepEqual([row.key, row.state, row.value, row.label, row.from], ['sleep_mode', 'send', 'off', 'Screen › Sleep mode', 'Off']);
+  assert.deepEqual(sent(sleeper(null, 300, 'on'), sleeper('none', 0, 'off')), [['sleep_mode', 'off'], [IDLE, '300']]);
+  assert.deepEqual(sent(sleeper(null, 0, 'off'), sleeper('dim', 300, 'on')), [[IDLE, '0'], [WAKE, 'off']], 'one that stays on says so by itself');
+  assert.deepEqual(sent(sleeper(null, 300, 'on'), sleeper(null, 0, 'off')), [[IDLE, '300'], [WAKE, 'on']]);
+});
+
 test('a setting whose kind changed between versions is not sent', () => {
   const a = panel('2', [sec('screen', 'Screen', [sw('Brightness', 'on')])]);
   const b = panel('1', [sec('screen', 'Screen', [{ key: 'Brightness', kind: 'slider', value: '0.5', min: '0', max: '1', step: '0.1', shown: '50 %' }])]);

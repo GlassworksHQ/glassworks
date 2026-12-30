@@ -309,7 +309,7 @@ class ScreenByFrameTest {
             override fun get(url: String, maxBytes: Int) = 0 to ""
         })
         val status = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs).status()
-        assertEquals(listOf("Turn off when idle", "Wake when someone's near", "Return to dashboard when idle"), status.apiRows.getValue("screen").map { it.copyKey })
+        assertEquals(listOf("Turn off when idle", "Wake when someone's near", "Return to dashboard when idle", "dim_brightness"), status.apiRows.getValue("screen").map { it.copyKey })
     }
 
     private fun lock(secure: Boolean) = shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(secure)

@@ -385,6 +385,78 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /** A sensor reports about once a second all night: the window hears only of a level it doesn't have. */
+    @Test fun whileDimmedTheWindowHearsOnlyOfAnotherBrightness() {
+        val light = FakeSource()
+        val screen = policy(light = light, settings = Settings(screenMode = "dim").apply { idleOffSec = 5; dimBrightness = 0.2f })
+        screen.start(context)
+        try {
+            light.lux!!(500f)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            val lit = mutableListOf<Float>()
+            screen.onBrightness = { lit += it }
+            lit.clear()
+            for (lux in listOf(400f, 700f, 300f, 999f)) { light.lux!!(lux); advance(1_000) }
+            assertEquals(emptyList<Float>(), lit)
+            repeat(3) { light.lux!!(0f); advance(1_000) }
+            assertEquals("darker than Dim: once", listOf(0.1f), lit)
+            light.lux!!(999f)
+            assertEquals(listOf(0.1f, 0.2f), lit)
+            screen.wake("touch")
+            assertEquals("and the room's newest level after", 1f, lit.last(), 0.001f)
+        } finally { screen.stop() }
+    }
+
+    /** No brightness of the panel's own: Dim lies under Android's, never over it, and gives the window back to it. */
+    @Test fun dimWhileFollowingAndroidsOwnBrightness() {
+        val settings = Settings(autoBrightness = false, screenMode = "dim").apply { idleOffSec = 5; dimBrightness = 0.2f }
+        val screen = policy(settings = settings)
+        fun android(level: Int) = android.provider.Settings.System.putInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, level)
+        android(204)
+        var window = Float.NaN
+        screen.start(context)
+        screen.onBrightness = { window = it }
+        try {
+            assertEquals("Android's", -1f, window, 0f)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            assertEquals(0.2f, window, 0f)
+            android(26)
+            advance(1_000)
+            assertEquals("Android's is lower now", 26 / 255f, window, 0.001f)
+            screen.wake("touch")
+            assertEquals(-1f, window, 0f)
+        } finally { screen.stop() }
+    }
+
+    /** The Shelly XL's side button (#5399): on a dimmed screen the first press wakes, as every key does, and the next turns it off. */
+    @Test fun theScreenButtonWakesADimmedScreenFirst() {
+        val button = object : ScreenButtonSource {
+            lateinit var press: () -> Unit
+            override fun start(onPress: () -> Unit) { press = onPress }
+            override fun stop() {}
+        }
+        for (level in listOf(0.05f, 0f)) {
+            val screen = policy(settings = dims().apply { dimBrightness = level }, screenButton = button)
+            var keep = true
+            screen.onKeepScreenOn = { keep = it }
+            screen.start(context)
+            try {
+                advance(6_000)
+                assertEquals("$level", level > 0f, screen.dimmed)
+                assertEquals("$level", level == 0f, screen.blackout)
+                button.press()
+                assertFalse(screen.dimmed || screen.blackout)
+                assertTrue(screen.screenOn && keep)
+                assertFalse(screen.offByRequest)
+                button.press()
+                assertTrue(screen.offByRequest)
+                assertFalse(keep)
+            } finally { screen.stop() }
+        }
+    }
+
     /** Dim's lowest step is the Mirror's own sleep on any panel: display on, black over the page, and any wake ends it. */
     @Test fun dimAtItsLowestStepIsBlackWithTheDisplayOn() {
         val presence = FakeSource()

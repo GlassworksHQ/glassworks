@@ -164,6 +164,21 @@ export function accepts(item, value) {
 }
 
 /**
+ * The Screen page's [items] for a panel that has a sleep mode ([theirs]). It says what the old switch for waking and Never
+ * did, so neither goes along: they would put the screen on None after it. A panel from before it, whose screen turns off,
+ * means Off, which its time alone wouldn't tell a screen that dims. A backup does the same (SettingsBackup.kt).
+ */
+function asleep(items, theirs) {
+  const said = (key) => (items.find((i) => i.key === key) || {}).value;
+  const own = said('sleep_mode');
+  const mode = own ?? (Number(said('Turn off when idle')) > 0 && said("Wake when someone's near") !== 'off' ? 'off' : null);
+  if (!theirs || mode == null) return items;
+  const left = items.filter((i) => i.key !== "Wake when someone's near" && !(i.key === 'Turn off when idle' && (mode === 'none' || i.value === '0')));
+  const off = (theirs.options || []).find((o) => o[0] === 'off');
+  return own != null || !off ? left : [{ ...theirs, value: 'off', shown: off[1] }, ...left];
+}
+
+/**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
  * settings is one of:
  * - `send`: [to] has it, with another value it can take;
@@ -171,7 +186,7 @@ export function accepts(item, value) {
  * - `cant`: [to] has it, but not that value (an option its version lacks), so it is never sent;
  * - `skip`: a sign-in, whose password never leaves a panel;
  * - `own`: the panel's own connection (its Home Assistant address, `copy: false`), never copied.
- * [same] counts the ones that already match. Nothing on [to] that [from] lacks is touched.
+ * [same] counts the ones that already match. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
  */
 export function plan(from, to) {
   const theirs = new Map();
@@ -179,7 +194,7 @@ export function plan(from, to) {
   const rows = [];
   let same = 0;
   for (const s of from.sections) {
-    for (const i of s.items) {
+    for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
       const row = { section: s.id, key: i.key, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
       const t = theirs.get(s.id + '\n' + i.key);
       // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).

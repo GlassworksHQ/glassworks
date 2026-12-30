@@ -418,7 +418,8 @@ class ScreenPolicy(
         luxAt = -1L
         light?.start(ctx, ::onLux)
         screenButton?.start {
-            if (screenOn) {
+            // The first press on a dimmed screen only wakes it, as any key's does.
+            if (screenOn && !dimmed) {
                 intercom.cancelOff()
                 requestSleep("screen button")
             } else wake("screen button")
@@ -1170,7 +1171,8 @@ class ScreenPolicy(
         // The last step goes all the way: a share of what's left never gets there.
         val arrives = jump || abs(left) * (1f - EASE_SHARE) <= EASE_MIN
         brightness = if (arrives) target else brightness + left * EASE_SHARE
-        sendBrightness()
+        // Dimmed, the room's light goes on being followed underneath, mostly without the window's changing.
+        if (!dimmed || windowBrightness != sentBrightness) sendBrightness()
         if (!arrives) {
             easing = true
             handler.postDelayed(ease, EASE_MS)

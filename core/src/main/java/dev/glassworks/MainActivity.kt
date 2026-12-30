@@ -465,13 +465,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.stayOn(NOT_READY, notReady)
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
-        // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
+        // computer's steps: wake it if it was asleep/blacked out/dimmed and keep it on for as long as the setup screen is up.
         val noTouchSetup = input == Input.NONE && setupShowing && !setupPreview
         glassworks.screen.stayReadable(SETUP_NO_TOUCH, noTouchSetup)
         // Someone past the PIN types on their phone, not here: the screen going off would lock Wi-Fi setup under them.
         glassworks.screen.stayOn(WIFI_SETUP, wifiSetupUnlocked && setupHotspotRuns())
         val wakeForSetup = noTouchSetup || (!presenceSensor && setupShowing && setupOverlay?.needsHomeAssistant == true && !setupPreview)
-        if (wakeForSetup && !setupWakeHeld && !glassworks.screen.screenOn) {
+        if (wakeForSetup && !setupWakeHeld && (!glassworks.screen.screenOn || glassworks.screen.dimmed)) {
             glassworks.screen.wake(SETUP_NO_TOUCH)
         }
         setupWakeHeld = wakeForSetup
