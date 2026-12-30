@@ -136,11 +136,12 @@ export class RockUsbDevice {
         throw new MalformedResetStatus(e.message, { cause: e });
       }
       if (csw.tag !== tag) throw new UnexpectedAnswer(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
+      const name = `0x${(cdb[0] ?? 0).toString(16).padStart(2, '0')}`;
       if (csw.status !== 0) {
-        throw new CommandRefused(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);
+        throw new CommandRefused(`RockUSB command ${name} failed (CSW status ${csw.status})`);
       }
       if (csw.residue !== 0 && !allowResidue) {
-        throw new UnexpectedAnswer(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} returned nonzero CSW residue (${csw.residue} bytes)`);
+        throw new UnexpectedAnswer(`RockUSB command ${name} returned nonzero CSW residue (${csw.residue} bytes)`);
       }
       return data;
     });
