@@ -28,7 +28,7 @@ import { devicePlan, loadCases } from './corpus.mjs';
 import { decodePng } from './pngpixels.mjs';
 import { CHECK_DIR, VERDICTS, dumpDiffers, verdict } from './reusecheck.mjs';
 import { changedInputs, isWebCacheEligible, webCacheGlobalHash } from './webcache.mjs';
-import { FRESH, downloadTo, github, line, say } from './webset.mjs';
+import { downloadTo, FRESH, github, GitHubError, line, say } from './webset.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
@@ -93,6 +93,10 @@ export function findSet({ key, baseKey = null, changed = [], set, notes, now }) 
   return base ? { state: 'prove', ...base } : { state: 'none', why: 'the base has no usable set either' };
 }
 
+/** What a run says when it couldn't find out whether there are stored pictures ([why]). */
+const unread = ({ why, github: theirs }) => `${theirs ? "GitHub didn't answer, so this run doesn't know" : "The stored sets couldn't be read, so this run doesn't know"} `
+  + `whether there are stored pictures (${why}): ${FRESH}. Run this job again to look once more.`;
+
 const WINDOW = 'it merges only from about 08:00 UTC until the nightly starts, which stores new ones';
 
 /**
@@ -107,6 +111,7 @@ export function mergeRule(changed, state) {
   const own = `This pull request changes the stored pictures' key, but only by the parity run's own code (${names(changed)}).`;
   if (state === 'prove') return `${own} It can merge at any time once its draw has proved that the pictures still fit: the job vitro-parity-kept says so.`;
   if (state === 'kept' || state === 'own') return `${own} The pictures are proved to fit already, so it can merge at any time.`;
+  if (state === 'unread') return `${own} The stored pictures couldn't be looked up, so nothing is proved yet: run vitro-parity-select again. Until then ${WINDOW}.`;
   return `${own} There are no stored pictures its draw could prove, so ${WINDOW}.`;
 }
 
@@ -241,7 +246,9 @@ if (command === 'find') {
     changed = base.changed ?? [];
     found = findSet({ key, ...base, set, notes: notesOf(process.env.REPO, artifacts), now: Date.now() });
   } catch (e) {
-    found = { state: 'none', why: `the stored sets couldn't be read (${line(e)})` };
+    // Not knowing isn't "there are none": it says whose error it is, and that another run can find them.
+    found = { state: 'unread', why: line(e), github: e instanceof GitHubError };
+    console.error(`::warning title=Stored pictures::${unread(found)}`);
   }
   console.log([`own=${key}`, `key=${full ? key : found.from ?? ''}`, `set=${found.id ?? ''}`, `digest=${found.digest ?? ''}`, `run=${found.run ?? ''}`,
     `prove=${found.state === 'prove'}`, `replaced=${full ? found.from ?? '' : ''}`,
@@ -252,6 +259,7 @@ if (command === 'find') {
     kept: `Home Assistant's pictures come from ${from}, with key \`${found.from}\`. It was proved to fit this run's key \`${key}\`.`,
     prove: `This pull request changes the stored pictures' key to \`${key}\`. Its draw checks whether ${from}, with key \`${found.from}\`, still fits.`,
     none: `No stored pictures: ${FRESH} (${found.why}).`,
+    unread: unread(found),
   }[found.state]);
 } else if (command === 'sample') {
   const { screens } = devicePlan(CORPUS, loadCases(CORPUS));
