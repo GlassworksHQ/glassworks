@@ -11,6 +11,8 @@ import dev.glassworks.esphome.HomeAssistantStateId
 import dev.glassworks.esphome.WakeWordInfo
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.paneRow
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.ui.Mockup
 import dev.glassworks.voice.VoiceAssistantController
@@ -70,7 +72,7 @@ class ReplySpeakerMockups {
 
     private fun line(pane: AssistPane): String {
         fun all(items: List<SettingsItem>): List<SettingsItem> = items.flatMap { if (it is SettingsItem.Group) all(it.items) else listOf(it) }
-        return all(section(pane).items).filterIsInstance<SettingsItem.Info>().single { it.key == "replies-status" }.detail()
+        return all(section(pane).items).filterIsInstance<SettingsItem.Info>().single { it.copyKey == "replies-status" }.detail()
     }
 
     /** Home Assistant with one other panel, idle. When it doesn't allow actions it never answers, as the real one. */
@@ -101,7 +103,7 @@ class ReplySpeakerMockups {
     }
 
     @Test @Config(qualifiers = "w1280dp-h1400dp-port-mdpi") fun wide() = panel("wide", 1280, 1400)
-    @Test @Config(qualifiers = "w360dp-h1300dp-port-xhdpi") fun phone() = panel("phone", 720, 2600)
+    @Test @Config(qualifiers = "w360dp-h1750dp-port-xhdpi") fun phone() = panel("phone", 720, 3500)
 
     private fun panel(size: String, w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
