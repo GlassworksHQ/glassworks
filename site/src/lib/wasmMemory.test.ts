@@ -16,6 +16,9 @@ it("gives a module's memory a maximum that the engine holds it to", () => {
   expect(memory(small).grow(3)).toBe(1);
   expect(() => memory(limitMemory(small, 3)).grow(3)).toThrow(RangeError);
   expect(memory(limitMemory(small, 300)).grow(3)).toBe(1);
+  // a maximum of its own stays when it's lower
+  expect(() => memory(limitMemory(limitMemory(small, 3), 300)).grow(3)).toThrow(RangeError);
+  expect(() => memory(limitMemory(limitMemory(small, 300), 3)).grow(3)).toThrow(RangeError);
   expect(() => limitMemory(small.slice(0, 8), 3)).toThrow("no memory");
 });
 

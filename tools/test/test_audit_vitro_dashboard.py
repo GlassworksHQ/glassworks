@@ -109,6 +109,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual([f"!include {n}" for n in missing], unchecked)
             self.assertNotIn("hunter2", str(cards))
             self.assertEqual(["!include itself.yaml"], read("cards/itself.yaml")[1])
+            (home / "cards/latin.yaml").write_bytes("type: markdown\ncontent: caf\u00e9\n".encode("latin-1"))
+            self.assertEqual(["!include cards/latin.yaml"], read("cards/latin.yaml")[1])
+            with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError("no access")):
+                self.assertEqual("!include cards/tap.yaml", auditor.DashboardFile(dash)._include(home, "cards/tap.yaml", 0))
+            for bad in (home / "cards/latin.yaml", home / "nowhere.yaml", home):
+                err = io.StringIO()
+                with self.subTest(bad=bad.name), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ex:
+                    auditor.read_dashboard(str(bad))
+                self.assertEqual(2, ex.exception.code)
+                self.assertTrue(err.getvalue().startswith("error: can't read "))
             with unittest.mock.patch.object(auditor, "MAX_INCLUDED_CHARS", 100):
                 self.assertEqual(["!include cards/tile.yaml"], read(*["cards/tile.yaml"] * 3)[1])
 

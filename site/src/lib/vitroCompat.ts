@@ -78,6 +78,7 @@ export interface Unchecked {
 
 /** A Home Assistant tag that stands for something the text doesn't have. `!file` only adds the time to a path. */
 const TAG = /^!(?!!|file(\s|$))\S/;
+const FILE_TAG = /^!file\s+/;
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -201,10 +202,23 @@ function flow(s: string, pos: { i: number }, line: number, tags: Unchecked[]): J
       else if (s[pos.i] !== "}") throw new YamlError("expected , or } in a flow map", line);
     }
   }
+  // `!file` only adds the time to a path: the path is what the card gets
+  const file = s.slice(pos.i).match(FILE_TAG);
+  if (file) {
+    pos.i += file[0].length;
+    return flow(s, pos, line, tags);
+  }
+  const start = pos.i;
   const value = flowScalar(s, pos, line, false);
-  if (typeof value === "string" && TAG.test(value)) tags.push({ what: value.slice(0, 80), line });
-  return value;
+  // only a word written without quotes is a tag
+  if (typeof value !== "string" || !TAG.test(s.slice(start))) return value;
+  const what = value.slice(0, 80);
+  tags.push({ what, line: line + s.slice(0, start).split("\n").length - 1 });
+  return what;
 }
+
+/** A scalar written over several lines, on one. */
+const folded = (s: string) => s.replace(/\s*\n\s*/g, " ");
 
 function flowScalar(s: string, pos: { i: number }, line: number, isKey: boolean): Json {
   const start = pos.i;
@@ -220,17 +234,17 @@ function flowScalar(s: string, pos: { i: number }, line: number, isKey: boolean)
     }
     if (i >= s.length) throw new YamlError("unterminated quoted string", line);
     pos.i = i + 1;
-    return unquote(s.slice(start, i + 1), line);
+    return unquote(folded(s.slice(start, i + 1)), line);
   }
   let i = start;
   while (i < s.length) {
     const ch = s[i];
     if (ch === "," || ch === "]" || ch === "}") break;
-    if (isKey && ch === ":" && (s[i + 1] === " " || s[i + 1] === "," || s[i + 1] === "}" || i + 1 === s.length)) break;
+    if (isKey && ch === ":" && (/\s/.test(s[i + 1] ?? "") || s[i + 1] === "," || s[i + 1] === "}" || i + 1 === s.length)) break;
     i++;
   }
   pos.i = i;
-  const raw = s.slice(start, i);
+  const raw = folded(s.slice(start, i));
   // An alias inside [ ] or { } (a value, a map key, or either side of an implicit pair) would read as the text
   // "*name": refuse it instead.
   if (/(^|:\s+)\*[^\s,\]}]+(\s|$)/.test(raw.trim())) {
@@ -413,6 +427,7 @@ class Reader {
       return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent, Number(block[3]));
     }
 
+    if (FILE_TAG.test(text)) return this.inline(text.replace(FILE_TAG, ""), parentIndent, no);
     if (TAG.test(text)) {
       const [tag] = text.split(/\s/, 1);
       const rest = text.slice(tag.length).trim();
@@ -424,8 +439,8 @@ class Reader {
         if (below && below.indent > parentIndent) args = this.block(below.indent);
       }
       const name = Array.isArray(args) ? args[0] : args;
-      const what = typeof name === "string" ? `${tag} ${name}` : text;
-      this.tags.push({ what: what.slice(0, 80), line: no });
+      const what = (typeof name === "string" ? `${tag} ${name}` : text).slice(0, 80);
+      this.tags.push({ what, line: no });
       return what;
     }
 
@@ -460,7 +475,7 @@ class Reader {
     while (isOpen(joined)) {
       if (this.p >= this.raws.length) throw new YamlError("unterminated flow collection or quoted string", no);
       const next = this.raws[this.p++].trim();
-      joined += text[0] === '"' || text[0] === "'" ? ` ${next}` : ` ${stripComment(next)}`;
+      joined += text[0] === '"' || text[0] === "'" ? ` ${next}` : `\n${stripComment(next)}`;
     }
     return stripComment(joined);
   }
@@ -2747,21 +2762,23 @@ export function auditTemplate(input: string, filled: Filled): VitroAuditResult {
   return { ...result, template: { reason: "unreadable", detail: result.error ?? "" } };
 }
 
-/** Whether a tag for something the text doesn't have is anywhere in it. */
-function hasTag(v: unknown): boolean {
-  if (typeof v === "string") return TAG.test(v);
-  return typeof v === "object" && v !== null && Object.values(v).some(hasTag);
+/** Whether one of `tags`, the texts the reader left for something the dashboard doesn't have, is anywhere in it. */
+function hasTag(v: unknown, tags: Set<string>): boolean {
+  if (typeof v === "string") return tags.has(v);
+  return tags.size > 0 && typeof v === "object" && v !== null && Object.values(v).some((x) => hasTag(x, tags));
 }
 
 /** `missing`: names and files a template needed and the text didn't have. */
 export function auditDashboard(input: string, missing?: string[]): VitroAuditResult {
   let data: unknown;
   let unchecked: Unchecked[];
+  let tags: Set<string>;
   try {
     const read = parseDashboardText(input);
     data = unwrap(read.data);
+    tags = new Set(read.tags.map(({ what }) => what));
     // a line of the filled-in text says nothing about the pasted one
-    unchecked = missing ? [...new Set([...missing, ...read.tags.map(({ what }) => what)])].map((what) => ({ what })) : read.tags;
+    unchecked = missing ? [...new Set([...missing, ...tags])].map((what) => ({ what })) : read.tags;
   } catch (e) {
     // the text of a filled-in template still has lovelace_gen's first line
     const line = missing ? 0 : templateLine(input);
@@ -2775,20 +2792,20 @@ export function auditDashboard(input: string, missing?: string[]): VitroAuditRes
   }
   if (!isObj(data) || !Array.isArray(data.views)) {
     // `views: !include views.yaml`
-    if (unchecked.length > 0 && hasTag(isObj(data) ? data.views : data)) return { ...fail(""), ok: true, error: undefined, unchecked };
+    if (hasTag(isObj(data) ? data.views : data, tags)) return { ...fail(""), ok: true, error: undefined, unchecked };
     return fail("Expected a Lovelace dashboard with a top-level `views` list.");
   }
 
   buttonCardTemplates = isObj(data.button_card_templates) ? data.button_card_templates : {};
   const views: ViewAudit[] = [];
   // a missing value or button-card template can be used in any view
-  const anywhere = !!missing?.length || (unchecked.length > 0 && hasTag({ ...data, views: null }));
+  const anywhere = !!missing?.length || hasTag({ ...data, views: null }, tags);
   data.views.forEach((v, vi) => {
     if (!isObj(v)) return;
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);
     const type = viewType(v);
-    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, unchecked: anywhere || (unchecked.length > 0 && hasTag(v)), checkOnPanel: false, triggers: [], warnings: [] };
+    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, unchecked: anywhere || hasTag(v, tags), checkOnPanel: false, triggers: [], warnings: [] };
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
     // A view with `strategy: original-states` is expanded natively by the engine (OriginalStatesStrategy) before
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
@@ -2818,7 +2835,7 @@ export function auditDashboard(input: string, missing?: string[]): VitroAuditRes
       (Array.isArray(list) ? list : []).forEach((card, i) => {
         if (isObj(card)) root(card, loc(i));
         // a card from another file is already among the missing parts
-        else if (!hasTag(card)) view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
+        else if (!hasTag(card, tags)) view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
       });
     };
     // The cards the engine builds for a view: a panel view's first card, a sections view's section cards (its

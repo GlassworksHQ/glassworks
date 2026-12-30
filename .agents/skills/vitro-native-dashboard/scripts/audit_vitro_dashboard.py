@@ -1791,15 +1791,18 @@ class DashboardFile:
         what = f"!include {name}"
         if folder is None or self.root is None or not isinstance(name, str):
             return self.note(what)
-        file = (folder / name).resolve()
-        # nothing outside the dashboard's own folder, and never the secrets
-        if not file.is_relative_to(self.root) or file.name.lower().startswith("secrets.") or not file.is_file():
+        try:
+            file = (folder / name).resolve()
+            # nothing outside the dashboard's own folder, and never the secrets
+            if not file.is_relative_to(self.root) or file.name.lower().startswith("secrets.") or not file.is_file():
+                return self.note(what)
+            self.includes += 1
+            self.chars += file.stat().st_size
+            if depth > 20 or self.includes > MAX_INCLUDES or self.chars > MAX_INCLUDED_CHARS:
+                return self.note(what)
+            raw = file.read_text(encoding="utf-8")
+        except (OSError, ValueError):  # no access, not a possible name, or not UTF-8
             return self.note(what)
-        self.includes += 1
-        self.chars += file.stat().st_size
-        if depth > 20 or self.includes > MAX_INCLUDES or self.chars > MAX_INCLUDED_CHARS:
-            return self.note(what)
-        raw = file.read_text(encoding="utf-8")
         # a file lovelace_gen fills in
         return self.note(what) if _GENERATED.match(raw) else self.load(raw, file.parent, depth + 1)
 
@@ -1820,8 +1823,8 @@ class DashboardFile:
             value = f" {node.value}" if isinstance(node, yaml.ScalarNode) and node.value else ""
             if suffix == "include" and value:
                 return source._include(folder, node.value, depth)
-            # `!file` only adds the time to a path. Any other tag stands for something that isn't here
-            return f"!file{value}" if suffix == "file" else source.note(f"!{suffix}{value}"[:80])
+            # `!file` only adds the time to a path, which is what the card gets. Any other tag stands for something that isn't here
+            return value.strip() if suffix == "file" else source.note(f"!{suffix}{value}"[:80])
 
         Loader.add_multi_constructor("!", tagged)
         return yaml.load(text, Loader=Loader)  # nosec B506: a SafeLoader
@@ -1829,7 +1832,11 @@ class DashboardFile:
 
 def read_dashboard(path: str) -> tuple[object, DashboardFile]:
     """The dashboard as data with what's missing in it, or SystemExit(2) with the reason."""
-    raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    try:
+        raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError) as err:
+        sys.stderr.write(f"error: can't read {path}: {err}\n")
+        sys.exit(2)
     file = DashboardFile(None if path == "-" else Path(path))
     try:
         data = json.loads(raw)

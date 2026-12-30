@@ -2,7 +2,7 @@
 export const pagesOf = (mb: number) => mb * 16;
 
 /**
- * The module with a maximum for its own memory. Without one, a program can take up to 4 GB before anything stops it. With
+ * The module with a maximum for its own memory, or the one it has if that's lower. Without one, a program can take up to 4 GB before anything stops it. With
  * one, the browser refuses to go past it, whatever the module does. Throws when there's no memory of its own to limit.
  */
 export function limitMemory(wasm: Uint8Array, pages: number): Uint8Array<ArrayBuffer> {
@@ -24,7 +24,8 @@ export function limitMemory(wasm: Uint8Array, pages: number): Uint8Array<ArrayBu
       // the memory section: how many (one), whether there's a maximum, and the pages it starts with
       const [count, flags] = [wasm[body], wasm[body + 1]];
       if (count !== 1 || flags > 1) break;
-      const limited = [1, 1, ...write(read(body + 2)[0]), ...write(pages)];
+      const [initial, next] = read(body + 2);
+      const limited = [1, 1, ...write(initial), ...write(flags ? Math.min(pages, read(next)[0]) : pages)];
       const section = [5, ...write(limited.length), ...limited];
       const out = new Uint8Array(at + section.length + wasm.length - (body + size));
       out.set(wasm.subarray(0, at));

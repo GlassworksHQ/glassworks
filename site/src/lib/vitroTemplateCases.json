@@ -140,6 +140,18 @@
     {
       "what": "text that only looks like a tag",
       "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: \"!important: close the porch\"\n"
+    },
+    {
+      "what": "a player's background behind !file, which takes no spaces",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: custom:mini-media-player\n        entity: media_player.cabin\n        background: !file /local/cabin/dusk.png\n"
+    },
+    {
+      "what": "the same on one line, and in quotes",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - {type: custom:mini-media-player, entity: media_player.cabin, background: !file /local/cabin/dusk.png}\n      - type: custom:mini-media-player\n        entity: media_player.cabin\n        background: !file \"/local/cabin/dusk.png\"\n"
+    },
+    {
+      "what": "a quoted text on one line that only looks like a tag",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - {type: markdown, content: \"!important: close the porch\"}\n"
     }
   ],
   "fill": [

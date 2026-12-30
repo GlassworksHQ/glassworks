@@ -693,6 +693,22 @@ describe("a dashboard with template code in it", () => {
     }
   });
 
+  it("leaves a text alone that only looks like a tag, also beside a real one", () => {
+    const quoted = (content: string) => auditDashboard(`views:\n  - cards:\n      - {type: markdown, content: ${content}}\n`);
+    expect(whats(quoted('"!important: close the porch"'))).toEqual([]);
+    expect(whats(quoted("!secret porch"))).toEqual(["!secret porch"]);
+    const r = auditDashboard('views:\n  - title: A\n    cards:\n      - type: markdown\n        content: "!important: close the porch"\n      - "!important"\n  - title: B\n    cards:\n      - !include porch.yaml\n');
+    expect(r.views.map((v) => [v.name, v.native, v.unchecked])).toEqual([["A", true, false], ["B", false, true]]);
+    expect(r.warnings).toEqual(["A/card[1]: not a card (expected a map with a type), skipped"]);
+  });
+
+  it("gives a tag in a list over several lines its own line", () => {
+    const r = auditDashboard('views:\n  - cards: [\n      {type: markdown, content: "one\n        two"},  # a note\n\n      !include porch.yaml,\n      {type:\n        tile, entity: light.porch}]\n');
+    expect(r.unchecked).toEqual([{ what: "!include porch.yaml", line: 6 }]);
+    expect(r.totals.tier1).toBe(2);
+    expect(parseYaml("a: [one\n  two, 'three\n  four', {b:\n  5}]\n")).toEqual({ a: ["one two", "three four", { b: 5 }] });
+  });
+
   // `filled` is jinja2's own text. MiniJinja differs from it in two ways that can't change a verdict: `loop.last`,
   // `loop.length` and `loop.revindex` over the letters of a string (it doesn't count them first), and `tojson` keeps a
   // map's order where jinja2 sorts its keys.
