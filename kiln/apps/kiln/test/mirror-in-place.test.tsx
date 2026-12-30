@@ -1024,6 +1024,7 @@ describe('a second install keeps the way back to the original system', () => {
     expect(r.image.state.undo).toMatchObject({ source: 'file', kind: 'changed' });
     show(r);
     expect(text()).toContain('This won\'t bring back the original system');
+    expect(text()).not.toContain('puts lululemon’s system back as it was');
     expect(button('Restart over USB').disabled).toBe(true);
     cleanup();
     await r.image.undoRestart(); // nor past the button
@@ -1170,6 +1171,7 @@ describe('a second install keeps the way back to the original system', () => {
       show(r);
       expect(text()).toContain('Another restore point here can\'t be used');
       expect(text()).not.toContain('Restore point found');
+      expect(text()).not.toContain('use its buttons instead');
       expect(button('Use buttons instead').disabled).toBe(true);
       expect(button('Restart over USB').disabled).toBe(false);
       r.image.undoByHand();
@@ -1557,6 +1559,7 @@ describe('a second install keeps the way back to the original system', () => {
       // said before the steps and the button, not after them
       const page = document.querySelector('section.card')!.textContent!;
       expect(page.indexOf('This won\'t bring back')).toBeLessThan(page.indexOf('Switch the Mirror off'));
+      expect(page.indexOf('I understand that this isn\'t the original')).toBeLessThan(page.indexOf('Switch the Mirror off'));
       // the write back stops too, and the page reloads: the same restore point goes on, still named for what it is
       const torn = rig({ dev: two.dev, store: two.store, progress: two.progress, fail: (w) => w === 'flash userdata' });
       Object.assign(two.image, { d: (torn.image as unknown as { d: unknown }).d });
