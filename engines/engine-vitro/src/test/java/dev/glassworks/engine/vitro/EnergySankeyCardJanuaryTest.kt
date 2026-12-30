@@ -22,7 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,8 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EnergySankeyCardJanuaryTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-    private val store = EntityStore()
-    private val watched = mutableSetOf<String>()
+    private val store = EntityStore().apply { markSnapshot(emptySet()) }
     private val now = 1_800_000_000_000L
     private val left = graphWorkLeft()
     private val readings = mapOf("sensor.grid" to 6, "sensor.pump" to 2, "sensor.gas" to 3, "sensor.heat" to 5, "sensor.power" to 1)
@@ -73,11 +72,11 @@ class EnergySankeyCardJanuaryTest {
     private fun plain(text: CharSequence) = text.toString().replace('\u00A0', ' ').replace('\u202F', ' ')
 
     private fun page(card: String, version: String, late: Boolean = false, badges: String = ""): List<View> {
-        val answer = JSONObject().put("version", version).put("time_zone", "UTC").put("location_name", "Home")
-        var config = if (late) JSONObject() else answer
+        val reported = JSONObject().put("version", version).put("time_zone", "UTC").put("location_name", "Home")
+        var config = if (late) JSONObject() else reported
         val listeners = mutableSetOf<(JSONObject) -> Unit>()
         val view = VitroView(activity, store, Color.BLACK).apply {
-            session = testSession(store, haConfig = { config }, now = { now }, callWs = ::answer, watchEntity = { watched += it },
+            session = testSession(store, haConfig = { config }, now = { now }, callWs = ::answer,
                 watchConfig = { listener -> listeners.add(listener); { listeners.remove(listener) } })
             holdFirstBuildForStatesMs = 0
         }
@@ -86,19 +85,20 @@ class EnergySankeyCardJanuaryTest {
         if (late) {
             shadowOf(Looper.getMainLooper()).idle()
             val first = all(view).filterIsInstance<EnergySankeyCardView>().single()
-            config = answer
+            config = reported
             view.applyThemeConfig(config)
             listeners.toList().forEach { it(config) }
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(version, version == "2027.1.0", first === all(view).filterIsInstance<EnergySankeyCardView>().single())
         }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
         awaitGraphWork(left)
         return all(view)
     }
 
     private fun flow(card: String, version: String = "2027.1.0", late: Boolean = false): String {
         val chart = page(card, version, late).filterIsInstance<ChartView>().single()
-        assertTrue(chart.isShown)
+        assertTrue("$version $card", chart.isShown)
         return plain(chart.contentDescription)
     }
 
@@ -131,10 +131,17 @@ class EnergySankeyCardJanuaryTest {
     @Test fun thePowerFlowDoesNotFollowTheHeatMeter() {
         put("sensor.power", "Grid", 400, "W")
         put("sensor.heat_rate", "Boiler", 750, "W")
-        val said = flow("""{"type":"power-sankey"}""")
-        assertTrue(said, "Home 400 W" in said)
-        assertTrue("sensor.power" in watched)
-        assertFalse("sensor.heat_rate" in watched)
+        val chart = page("""{"type":"power-sankey"}""", "2027.1.0").filterIsInstance<ChartView>().single()
+        assertTrue("Home 400 W" in plain(chart.contentDescription))
+        val scene = requireNotNull(chart.builtScene)
+        fun update(id: String, name: String) {
+            put(id, name, 900, "W")
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2100))
+        }
+        update("sensor.heat_rate", "Boiler")
+        assertSame(scene, chart.builtScene)
+        update("sensor.power", "Grid")
+        assertTrue("Home 900 W" in plain(chart.contentDescription))
     }
 
     @Test fun liveHeatIsInWatts() {
