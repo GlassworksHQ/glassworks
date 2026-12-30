@@ -109,7 +109,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
     private var scrolledAt = -WAIT_MS
     private var scrolledDown = true
 
-    /** What cards that came on screen took since the last [work], ns: it counts for the next one. */
+    /** What cards that came on screen took since the last frame, ns: it counts for the next [work]. */
     private var spent = 0L
 
     /** Tests replace it. */
@@ -137,6 +137,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
             scroll.removeCallbacks(workTask)
             scroll.removeCallbacks(stillTask)
         } else if (waiting || finished) {
+            spent = 0
             post()
         }
     }
@@ -152,7 +153,10 @@ internal class ViewportCull(private val scroll: ScrollView) {
         // It goes on as it's laid out to be shown ([beforeDraw]).
         if (!scroll.isAttachedToWindow || !scroll.isShown) return
         // The slide's frames have no time to spare.
-        if (scroll.findVitroView()?.sidebar?.motion?.running == true) return post()
+        if (scroll.findVitroView()?.sidebar?.motion?.running == true) {
+            spent = 0
+            return post()
+        }
         val scrolling = SystemClock.uptimeMillis() - scrolledAt < SCROLLING_MS
         val end = nanos() + (if (scrolling) SCROLL_NS else REST_NS) - spent
         // One a frame at least, so that it ends.

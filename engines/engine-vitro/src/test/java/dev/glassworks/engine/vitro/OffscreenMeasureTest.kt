@@ -94,7 +94,7 @@ class OffscreenMeasureTest {
                 if (last != null && i == 8) cards.put(last)
                 sections.put(JSONObject().put("type", "grid").put("cards", cards))
             }
-            store.putLocal(EntityState("light.last", "off", mapOf("friendly_name" to "The last one", "supported_color_modes" to JSONArray().put("brightness"))))
+            store.putLocal(EntityState("light.last", "off", mapOf("friendly_name" to "The last one", "supported_color_modes" to listOf("brightness"))))
             store.putLocal(EntityState("weather.home", "sunny", mapOf("friendly_name" to "Home", "temperature" to 12, "temperature_unit" to "°C")))
             val room = JSONObject().put("title", "Rooms").put("type", "sections").put("max_columns", 4).put("sections", sections)
             val other = JSONObject().put("title", "Other").put("cards", JSONArray())
@@ -349,7 +349,8 @@ class OffscreenMeasureTest {
             assertTrue("it waits", page.waits(page.light()))
             val before = page.cell(page.light()).height
             for (p in listOf(page, fresh)) {
-                p.store.putLocal(EntityState("light.last", "on", mapOf("friendly_name" to "The last one", "brightness" to 120, "supported_color_modes" to JSONArray().put("brightness"))))
+                p.store.putLocal(EntityState("light.last", "on", mapOf("friendly_name" to "The last one", "brightness" to 120, "supported_color_modes" to listOf("brightness"))))
+                ShadowLooper.idleMainLooper()
                 p.pass()
             }
             assertTrue("a row higher", page.cell(page.light()).height > before)
