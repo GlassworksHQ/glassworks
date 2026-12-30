@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
 import { OtherKey } from '@glassworks/app-adb';
-import { AssetError, OwnFrameRefused, ProxyError, Refused, WrongImage } from '@glassworks/kiln-core';
+import { AssetError, LoaderStopped, OwnFrameRefused, ProxyError, Refused, WrongImage } from '@glassworks/kiln-core';
+import { KeyBlocked } from '../src/device/usbKey';
 import {
   appFailure,
   classifyError,
@@ -391,11 +392,22 @@ describe('optional install counts', () => {
       code: 'backupVerify',
       last: 'connected',
     });
+    // Unnamed: before the loader is started it's the check of the panel that stopped, never a loader that didn't start
     expect(bootState(new Error('unrecognized loader error'), 'boot')).toEqual({
       phase: 'boot',
-      code: 'loaderStart',
+      code: 'deviceCheck',
       last: 'connected',
     });
+    const starting = initial();
+    starting.progress = { ...starting.progress, overall: 0.02 };
+    starting.failure = explain(new Error('unrecognized loader error'), 2, 'none');
+    expect(failureFacts(starting, new Error('unrecognized loader error'), 'boot').code).toBe('loaderStart');
+    for (const [why, code] of [['android', 'stillAndroid'], ['maskrom', 'maskrom'], ['silent', 'usbSilent'], ['garbled', 'usbGarbled'], ['refused', 'loaderRefused'], ['lost', 'usbLost']] as const) {
+      expect(bootState(new LoaderStopped(why, 'USB read timed out after 10 s'), 'boot'), why).toEqual({ phase: 'boot', code, last: 'connected' });
+    }
+    for (const e of [new KeyBlocked('x'), new Error('The saved ADB key is damaged.'), new Error('Could not save the ADB key.')]) {
+      expect(bootState(e).code, e.message).toBe('browserKey');
+    }
     expect(bootState(new Error('unrecognized reconnect error'), 'reconnect')).toEqual({
       phase: 'boot',
       code: 'loaderReconnect',

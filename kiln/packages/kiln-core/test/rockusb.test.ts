@@ -3,10 +3,10 @@
 // back, and what each refuses. Names no frame: a frame brings its layout and its loader patch.
 import { Opcode, RockUsbDevice, SECTOR_SIZE, patchUbootReadLimit, type RockUsbTransport } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit } from '@glassworks/rockusb/fakes';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InstallFlow, restoreFromBackup, type FlowUi } from '../src/flow';
 import type { Recipe } from '../src/recipe';
-import { RockUsbInstaller, RockUsbLoader, copyAState, type RockUsbLayout } from '../src/rockusb';
+import { LoaderStopped, RockUsbInstaller, RockUsbLoader, copyAState, webRockUsb, webRockUsbMaskrom, type LoaderStopWhy, type RockUsbLayout } from '../src/rockusb';
 
 const COPY = 64 * 1024;
 const LAYOUT: RockUsbLayout = {
@@ -198,5 +198,84 @@ describe('the loader and the link', () => {
     const fb = { log: () => {}, getvar: async () => '', partitionSize: async () => 4, readPartition: async () => Uint8Array.of(0, 0, 0, 0), flashVerified: async () => { throw new Error('wrote'); }, reboot: async () => {} };
     const flow = new InstallFlow(recipe, { asset: async () => new Uint8Array(), hasAsset: async () => false, key: { publicKey: '' } as never, backups: { save: async () => {}, original: async () => undefined }, devices: {} as never }, { log: () => {}, progress: () => {}, partition: () => {}, ask: (_k, a) => a() });
     await expect(flow.install(fb as never)).rejects.toThrow(/writes uboot_a without backing it up/);
+  });
+});
+
+describe('why the Loader check stopped', () => {
+  const stopOf = async (t: RockUsbTransport) => new RockUsbLoader(t).read(LAYOUT, make).then(() => undefined, (e: unknown) => e);
+  const say = (e: unknown): RockUsbTransport => ({ bulkOut: async () => {}, bulkIn: async () => { throw e; }, close: async () => {} });
+  const timedOut = async () => {
+    const { WebUsbRockUsb } = await import('@glassworks/rockusb');
+    const alternate = { alternateSetting: 0, interfaceClass: 0xff, endpoints: [{ type: 'bulk', direction: 'in', endpointNumber: 1 }, { type: 'bulk', direction: 'out', endpointNumber: 2 }] };
+    const t = await WebUsbRockUsb.open({ opened: true, configuration: { interfaces: [{ interfaceNumber: 0, claimed: true, alternate, alternates: [alternate] }] }, transferIn: () => new Promise(() => {}) } as unknown as USBDevice);
+    return t.bulkIn(13, 5).catch((e: unknown) => e);
+  };
+
+  it.each<[LoaderStopWhy, () => unknown]>([
+    ['silent', timedOut],
+    ['garbled', () => new Error('USB read failed (babble)')],
+    ['lost', () => new Error('USB read failed (stall)')],
+    ['lost', () => new DOMException('A transfer error has occurred.', 'NetworkError')],
+    ['lost', () => new DOMException('The device was disconnected.', 'NotFoundError')],
+  ])('%s', async (why, make) => {
+    const cause = await make();
+    const e = await stopOf(say(cause));
+    expect(e).toBeInstanceOf(LoaderStopped);
+    expect(e).toMatchObject({ why, cause, message: (cause as Error).message });
+  });
+
+  it.each([['refused', { cswStatus: 1 }], ['garbled', { badCswSignature: true }], ['garbled', { cswResidue: 4 }]] as const)('%s: %o', async (why, faults) => {
+    const d = await device();
+    d.fake.faults = faults;
+    expect(await stopOf(d.t)).toMatchObject({ why });
+  });
+
+  it('names MaskROM only once a panel there didn\'t answer', async () => {
+    const d = await device();
+    expect(await stopOf({ ...say(new Error('USB read failed (stall)')), isMaskrom: true })).toMatchObject({ why: 'maskrom' });
+    expect(await stopOf({ ...d.t, isMaskrom: true })).toBeUndefined();
+  });
+
+  it('leaves what Kiln itself refuses as it is', async () => {
+    const d = await device();
+    const e = await new RockUsbLoader(d.t).read({ ...LAYOUT, chips: ['3326'] }, make).catch((x: unknown) => x);
+    expect(e).not.toBeInstanceOf(LoaderStopped);
+    expect((e as Error).message).toMatch(/the chip says 3568/);
+  });
+});
+
+describe('the browser\'s list', () => {
+  const usbDevice = (productId: number) => ({ vendorId: 0x2207, productId, opened: false, configuration: { interfaces: [] }, open: vi.fn(async () => {}), close: vi.fn(async () => {}) });
+  const links = { webRockUsb: () => webRockUsb(LAYOUT, make), webRockUsbMaskrom: () => webRockUsbMaskrom({ ...LAYOUT }) };
+  const plugged = (picked: object | undefined, known: object[] = []) => { vi.stubGlobal('navigator', { usb: { requestDevice: async () => picked, getDevices: async () => known } }); };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each(Object.entries(links))('%s: a panel still in Android isn\'t opened', async (_name, link) => {
+    for (const id of [0x0001, 0x0006, 0x0007, 0x0011]) {
+      const d = usbDevice(id);
+      plugged(d);
+      await expect(link().requestLoader()).rejects.toMatchObject({ why: 'android' });
+      await expect(link().requestInstaller()).rejects.toMatchObject({ why: 'android' });
+      expect(d.open).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(Object.entries(links))('%s: any other Rockchip ID is opened, known or not', async (_name, link) => {
+    for (const id of [0x330d, 0x350a, 0x330c, 0x0100]) {
+      const d = usbDevice(id);
+      plugged(d);
+      await expect(link().requestLoader()).rejects.toThrow(/interface/); // this one has none
+      expect(d.open).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(Object.entries(links))('%s: after the restart, another panel in Android doesn\'t hide the Loader', async (_name, link) => {
+    const android = usbDevice(0x0006), loader = usbDevice(0x350a);
+    plugged(undefined, [android]);
+    expect(await link().knownInstaller()).toBeUndefined();
+    plugged(undefined, [android, loader]);
+    await expect(link().knownInstaller()).rejects.toThrow(/interface/);
+    expect(android.open).not.toHaveBeenCalled();
+    expect(loader.open).toHaveBeenCalledTimes(1);
   });
 });

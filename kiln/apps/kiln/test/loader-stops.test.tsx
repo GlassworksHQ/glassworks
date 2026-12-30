@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+// @vitest-environment-options { "url": "http://127.0.0.1:5174/shelly-wall-display-xl" }
+// Connect stops while Kiln only reads the panel's Loader: what the person is told to do, and which reason is counted.
+// The real session, flow, recipe and WebUSB code, with the panel on a simulated USB port (usb-loader.ts).
+import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { webRockUsb } from '@glassworks/kiln-core';
+import { SIM_LAYOUT, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
+import { fakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
+import { kilnFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
+import { Session, type SessionDeps } from '../src/wizard/session';
+import { Wizard } from '../src/wizard/Wizard';
+import { frame as s1Frame } from './s1-frame';
+import { explain } from '../src/wizard/explain';
+import { initial } from '../src/wizard/state';
+import { englishKilnT, failureAdvice } from '../src/wizard/truth';
+import { UsbPanel, type LoaderFaults, type PluggedAs } from './usb-loader';
+
+vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
+
+const counted: Record<string, unknown>[] = [];
+let sessions: Session[] = [];
+beforeEach(() => {
+  counted.length = 0;
+  localStorage.clear();
+  sessionStorage.clear();
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+  window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/kiln-stats')) counted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Response(null, { status: 204 });
+  });
+});
+afterEach(() => {
+  cleanup();
+  for (const s of sessions.splice(0)) s.close();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function bench(first: { as?: PluggedAs; faults?: LoaderFaults; productId?: number; noKey?: boolean } = {}) {
+  const xl = await fakeXl({ layout: SIM_LAYOUT });
+  const at = { panel: new UsbPanel(xl.device, first.as, first.faults, first.productId) };
+  Object.defineProperty(navigator, 'usb', {
+    configurable: true,
+    value: { requestDevice: async () => at.panel.usb, getDevices: async () => [], addEventListener() {}, removeEventListener() {} },
+  });
+  const usb = webRockUsb(SIM_LAYOUT, temporaryLoader);
+  const recipe = xlRecipe({ layout: SIM_LAYOUT });
+  const unlocked = vi.fn(() => new Promise<void>(() => {})); // the first write: far enough for these tests
+  const session = new Session({
+    recipe: { ...recipe, fel: { ...recipe.fel, boot: unlocked } } as unknown as SessionDeps['recipe'],
+    frame: kilnFrame, simulated: true,
+    devices: { knownFastboot: usb.knownInstaller, requestFastboot: usb.requestInstaller, knownAdb: async () => undefined, requestAdb: () => new Promise(() => {}) },
+    requestFel: (before?: () => Promise<void>) => usb.requestLoader(before),
+    asset: async () => new Uint8Array(4), hasAsset: async () => false,
+    backups: { save: async (_m: unknown, files: unknown[]) => { kept = files; }, files: async () => kept, original: async () => undefined },
+    loadKey: async () => { if (first.noKey) throw new Error('any reason at all'); return { publicKey: 'QAAAAtest kiln@test' }; }, openTab: () => null, confirm: () => true, download: () => {},
+  } as unknown as SessionDeps);
+  let kept: unknown[] = [];
+  sessions.push(session);
+  /** The Connect click, until Kiln stops or is about to write. */
+  const connect = async () => {
+    session.store.dispatch({ type: 'go', screen: 'connect', flow: 'install' });
+    const before = unlocked.mock.calls.length;
+    void session.connectFel();
+    for (let i = 0; i < 3000 && session.store.state.screen !== 'error' && unlocked.mock.calls.length === before; i++) {
+      await new Promise((r) => { setImmediate(r); });
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    return session.store.state.screen === 'error' ? 'stopped' : 'about to write';
+  };
+  return { session, connect, at, xl, plug: (as?: PluggedAs, faults?: LoaderFaults) => { at.panel = new UsbPanel(xl.device, as, faults); } };
+}
+
+const STOPS: [string, Parameters<typeof bench>[0], string][] = [
+  ['the Loader stops answering', { faults: { silentFrom: 20 } }, 'usbSilent'],
+  ['an answer comes too late', { faults: { late: 20 } }, 'usbSilent'],
+  ['a transfer breaks', { faults: { breaks: 20 } }, 'usbLost'],
+  ['the Loader refuses a command', { faults: { refuses: true } }, 'loaderRefused'],
+  ['the panel is in MaskROM', { as: 'maskrom' }, 'maskrom'],
+];
+
+describe('Connect stops while it only reads the Loader', () => {
+  it.each(STOPS)('%s: the page starts with what to do, and the reason is counted by name', async (_name, first, reason) => {
+    const b = await bench(first);
+    expect(await b.connect()).toBe('stopped');
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected' }]);
+    render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Unplug your panel, then start again');
+    const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
+    expect([...steps.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Power the panel off'), expect.stringContaining('Hold the top end of the upper bezel button'),
+      expect.stringContaining('data cable in'), expect.stringContaining('Let go after about 2 seconds'),
+    ]);
+    // one advice on hubs, the panel's own: it needs a powered one or its base when the screen comes on
+    expect(document.body.textContent).toContain('powered 5 V / 3 A USB hub');
+    expect(document.body.textContent).not.toMatch(/not a hub|instead of a hub|not through a hub/);
+    expect(document.body.textContent).toContain('nothing was written');
+    // it was in its Loader: nothing about a panel that never got there
+    expect(document.body.textContent).not.toContain('No command');
+  });
+
+  it.each([0x0001, 0x0006, 0x0007, 0x0011])('a panel that still runs Android (2207:%s) is refused before Kiln opens it', async (productId) => {
+    const b = await bench({ as: 'android', productId });
+    expect(await b.connect()).toBe('stopped');
+    expect(b.at.panel.opens).toBe(0);
+    expect(b.at.panel.transfers).toEqual([]);
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected' }]);
+    render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Put your panel in recovery mode first');
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' }).textContent).toContain('Hold the top end of the upper bezel button');
+    expect(document.body.textContent).toContain('No command');
+    b.plug();
+    expect(await b.connect()).toBe('about to write');
+  });
+
+  it('a Loader that answers is never refused for its MaskROM bit', async () => {
+    const b = await bench();
+    Object.defineProperty(b.at.panel, 'usbVersionSubminor', { value: 0 });
+    expect(await b.connect()).toBe('about to write');
+    expect(counted).toEqual([]);
+  });
+
+  it('a browser that has no key for the panel is counted as that, whatever it says', async () => {
+    const b = await bench({ noKey: true });
+    expect(await b.connect()).toBe('stopped');
+    expect(counted[0]).toMatchObject({ phase: 'boot', reason: 'browserKey', last: 'connected' });
+    expect(b.at.panel.transfers).toEqual([]);
+  });
+
+  it('plugged in again, the next try goes on', async () => {
+    const b = await bench({ faults: { late: 20 } });
+    expect(await b.connect()).toBe('stopped');
+    b.plug();
+    expect(await b.connect()).toBe('about to write');
+  });
+});
+
+describe('cable and hub advice', () => {
+  const advice = (e: unknown, at: number, frame: Parameters<typeof failureAdvice>[2]) => {
+    const s = { ...initial(), failure: explain(e, at, 'none') };
+    const a = failureAdvice(s, 'mac', frame, englishKilnT, (x) => x);
+    return [a.fix, a.notFoundSteps.step1, ...a.tips.flat()].join('\n');
+  };
+  const stops: [string, unknown, number][] = [
+    ['a dropped cable', new DOMException('A transfer error has occurred.', 'NetworkError'), 2],
+    ['two reads that differ', new Error('two reads of boot differ: USB is unreliable here.'), 2],
+    ['nothing picked', new DOMException('No device selected.', 'NotFoundError'), 1],
+  ];
+  it.each(stops)('%s: never "not a hub" on a panel that needs a powered one, and still on one that doesn\'t', (_name, e, at) => {
+    const own = advice(e, at, kilnFrame);
+    expect(own).not.toMatch(/hub/);
+    expect(own).toMatch(/USB (?:data cable or )?port/);
+    expect(advice(e, at, s1Frame)).toMatch(/not a hub|instead of a hub|not through a hub/);
+  });
+});
