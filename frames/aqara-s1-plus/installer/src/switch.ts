@@ -43,11 +43,6 @@ export function isKeyMismatch(pmOut: string): boolean {
   return /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test(pmOut);
 }
 
-/** Android refused `pm install -r` because the APK is an older version than the installed app's (checked before the key). */
-export function isDowngrade(pmOut: string): boolean {
-  return /INSTALL_FAILED_VERSION_DOWNGRADE/.test(pmOut);
-}
-
 /**
  * Reads `dumpsys wifi` (Android 10): the current network id from `mWifiInfo … Net ID: n`, then that
  * network's entry in WifiConfigManager's list (`ID: n SSID: "x" …`, later ` cname=<package>`).

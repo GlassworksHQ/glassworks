@@ -55,7 +55,7 @@ class SimFireTablet extends FakeAndroid {
       this.cmds.push(cmd);
       return { out: 'Error: com.amazon.firelauncher holds HOME\n', code: 1 };
     }
-    if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package resolve-activity ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
+    if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package resolve-activity ') && !cmd.includes(' -p ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
       this.cmds.push(cmd);
       return { out: `priority=0\n${FIRE_LAUNCHER_PKG}/.Launcher\n`, code: 0 };
     }

@@ -135,7 +135,7 @@ class SettingsMenuTest {
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${CoreSettings.REMOTE}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
-                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
+                "Sleep mode", "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
                 "info", // what the screen and its sensors read now
             ),
             m["screen"],
@@ -206,11 +206,13 @@ class SettingsMenuTest {
         val prefs = KioskPrefs(app)
         val typed = mapOf("Home Assistant" to " ", "Zoom" to "1.5", "Trusted HTTP addresses" to "ha.local")
         val problems = ArrayList<String?>()
+        prefs.screenMode = "presence" // its idle timeout is a row then
         for (s in menu().filter { it.id == "dashboard" || it.id == "screen" }) for (i in s.items) when (i) {
             is SettingsItem.Text -> typed[i.title]?.let { v -> i.save(v) { problems += it } }
             is SettingsItem.Switch -> i.save(i.title == CoreSettings.AUTO_BRIGHTNESS_TITLE) { problems += it }
             is SettingsItem.Slider -> i.save(2.1f) { problems += it }
             is SettingsItem.Duration -> i.save(300) { problems += it }
+            is SettingsItem.Choice -> if (i.title == "Sleep mode") i.save("off") { problems += it }
             else -> {}
         }
         assertEquals(List(10) { null }, problems)
@@ -218,7 +220,7 @@ class SettingsMenuTest {
         assertEquals(1.5f, prefs.zoom)
         assertEquals("ha.local", prefs.extraSecureHosts)
         assertFalse(prefs.hideHeader); assertFalse(prefs.hideSidebar) // one switch for both
-        assertEquals("presence", prefs.screenMode) // the wake switch said always, then the picked time put presence back (#522)
+        assertEquals("presence", prefs.screenMode)
         assertEquals(300, prefs.idleOffSec)
         assertFalse(prefs.returnToDashboardOnIdle)
         assertEquals(2.1f, prefs.presenceRangeM)
@@ -229,6 +231,7 @@ class SettingsMenuTest {
     fun theScreenPageIsPickedNotTyped() {
         // #63 round 2: a slider for the presence range, durations from a list with their units. Nothing on
         // the page opens the keyboard.
+        KioskPrefs(app).screenMode = "presence"
         val screen = menu().first { it.id == "screen" }.items
         assertTrue(screen.none { it is SettingsItem.Text })
         val range = screen.filterIsInstance<SettingsItem.Slider>().single()
@@ -236,47 +239,35 @@ class SettingsMenuTest {
         assertEquals("Sensor's current setting", range.shown(0f))
         assertEquals("Up to 2.1 m", range.shown(2.1f))
         val idle = screen.filterIsInstance<SettingsItem.Duration>().first()
-        assertEquals(listOf("After 30 s", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes", "After 30 minutes", "Never"), idle.choices.map(idle.shown))
+        assertEquals(listOf("After 30 s", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes", "After 30 minutes"), idle.choices.map(idle.shown))
     }
 
     private fun screen(live: CoreSettings.Live = CoreSettings.Live()) =
         MenuFixture.model(app, radioDefinition(app, FixedReadout(off)), live = live).sections.first { it.id == "screen" }.items
 
     @Test
-    fun wakeWhenSomeonesNearIsTheWholePresencePolicy() {
-        // CodeRabbit on #163: with wake_on_approach off, the switch read on and couldn't wake the screen.
-        // On means 0.4.3's "Screen follows presence": the presence screen mode and waking on approach.
+    fun aPanelThatNeverWokeOnApproachGoesOnThatWayUntilASleepModeIsPicked() {
+        // Only a panel set up long ago can have wake_on_approach off (CodeRabbit on #163): Off and Dim both turn it on.
         val prefs = KioskPrefs(app)
         prefs.screenMode = "presence"; prefs.wakeOnApproach = false
-        val wake = screen().filterIsInstance<SettingsItem.Switch>().first { it.title == "Wake when someone's near" }
-        assertFalse(wake.value())
-        wake.save(true) {}
-        assertEquals("presence", prefs.screenMode); assertTrue(prefs.wakeOnApproach)
-        assertTrue(wake.value())
-        wake.save(false) {}
-        assertEquals("always", prefs.screenMode) // stays on, as 0.4.3's switch did
-        assertFalse(wake.value())
+        val sleep = screen().filterIsInstance<SettingsItem.Choice>().first { it.title == "Sleep mode" }
+        assertEquals("off", sleep.value())
+        assertFalse(prefs.approachWakes)
+        sleep.save("dim") {}
+        assertEquals("dim", prefs.screenMode); assertTrue(prefs.approachWakes)
     }
 
     @Test
-    fun settingScreenToAlwaysOnOrNeverWakesASleepingScreen() {
+    fun onlyNoneWakesASleepingScreen() {
         val prefs = KioskPrefs(app)
         var wakes = 0
-        val items = screen(live = CoreSettings.Live(screenAwake = { wakes++ }))
-        val wake = items.filterIsInstance<SettingsItem.Switch>().first { it.title == CoreSettings.WAKE_TITLE }
-        val idle = items.filterIsInstance<SettingsItem.Duration>().first { it.title == "Turn off when idle" }
-
-        wake.save(true) {}
-        assertEquals("turning presence wake on does not force a wake", 0, wakes)
-        wake.save(false) {}
-        assertEquals("switching to always-on wakes a sleeping screen", 1, wakes)
+        val sleep = screen(live = CoreSettings.Live(screenAwake = { wakes++ })).filterIsInstance<SettingsItem.Choice>().first { it.title == "Sleep mode" }
+        sleep.save("off") {}
+        sleep.save("dim") {}
+        assertEquals("a screen that sleeps goes on sleeping", 0, wakes)
+        sleep.save("none") {}
         assertEquals("always", prefs.screenMode)
-
-        idle.save(300) {}
-        assertEquals("picking a finite timeout does not wake", 1, wakes)
-        idle.save(0) {}
-        assertEquals("setting idle timeout to Never wakes a sleeping screen", 2, wakes)
-        assertEquals(0, prefs.idleOffSec)
+        assertEquals(1, wakes)
     }
 
     @Test
@@ -286,9 +277,8 @@ class SettingsMenuTest {
         prefs.presenceRangeM = 0f
         val items = screen()
         assertEquals("Sensor's current setting", items.filterIsInstance<SettingsItem.Slider>().single().shown(0f))
-        assertEquals("the range is its own row", "", items.filterIsInstance<SettingsItem.Switch>().first().detail)
-        prefs.presenceRangeM = 2.1f
-        assertEquals("", screen().filterIsInstance<SettingsItem.Switch>().first().detail)
+        prefs.screenMode = "presence"
+        assertTrue("the range is its own row, and says it", screen().filterIsInstance<SettingsItem.Info>().none { it.title() == CoreSettings.WAKE_TITLE })
     }
 
     @Test

@@ -68,7 +68,7 @@ class SettingsLanguageTest {
 
     @Test fun rebuildingSectionsChangesLabelsButKeepsCopyKeysAndValues() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
-        prefs.screenMode = "always"
+        prefs.screenMode = "dim"
         val core = settings(prefs)
         fun keys() = core.sections().mapValues { (_, section) -> ManageApi.copyItems(section).filterNot { it.item is SettingsItem.Action }.map { it.key } }
 
@@ -80,9 +80,9 @@ class SettingsLanguageTest {
         val screen = core.sections().getValue(SettingsPlace.SCREEN)
         assertEquals("Bildschirm", screen.title)
         val row = ManageApi.copyItems(screen).single { it.key == "Turn off when idle" }
-        assertEquals("Bei Inaktivität ausschalten", row.path)
+        assertEquals("Inaktivitätszeit", row.path)
         val idle = row.item as SettingsItem.Duration
-        assertEquals("Nie", idle.shown(idle.value()))
+        assertEquals("Nie", idle.shown(0))
         assertEquals("Nach 1 Minute", idle.shown(60))
         assertEquals("Nach 2 Minuten", idle.shown(120))
         assertEquals("2 Browseransichten", VitroDrawingRows.browserViews(2))
@@ -191,11 +191,11 @@ class SettingsLanguageTest {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
         prefs.screenMode = "always"
         val core = settings(prefs)
-        val requests = SettingsRequests { listOf(core.sections().getValue(SettingsPlace.SCREEN)) }
+        val requests = SettingsRequests({ mapOf(CoreSettings.SCREEN to core.apiRows()) }) { listOf(core.sections().getValue(SettingsPlace.SCREEN)) }
         Language.setProfile("en")
         val key = requests.items("screen").getValue("Turn off when idle").getString("key")
         Language.setProfile("de")
-        assertEquals("Bei Inaktivität ausschalten", requests.items("screen").getValue(key).getString("path"))
+        assertEquals("Inaktivitätszeit", requests.items("screen").getValue(key).getString("path"))
         val result = requests.post("screen", key, "120")
         assertEquals(200, result.status)
         assertTrue(JSONObject(result.body.decodeToString()).getBoolean("ok"))
@@ -206,6 +206,40 @@ class SettingsLanguageTest {
         Language.setProfile("en")
         assertEquals(200, requests.post("screen", german.getString("key"), "60").status)
         assertEquals(60, prefs.idleOffSec)
+    }
+
+    /** The keys from before Sleep mode (#5399), which the API, a backup and an older panel use: they read and set what they did. */
+    @Test fun theOldSleepKeysStillReadAndSetWhatTheyDid() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val core = settings(prefs)
+        val requests = SettingsRequests({ mapOf(CoreSettings.SCREEN to core.apiRows()) }) { listOf(core.sections().getValue(SettingsPlace.SCREEN)) }
+        fun set(key: String, value: String) = assertEquals("$key $value", 200, requests.post("screen", key, value).status)
+        fun read() = requests.items("screen").let { rows -> listOf(IDLE, WAKE, "sleep_mode").map { rows.getValue(it).getString("value") } }
+        Language.setProfile("en")
+
+        assertEquals("a fresh panel", listOf("0", "off", "none"), read())
+        set(IDLE, "60")
+        assertEquals("presence" to 60, prefs.screenMode to prefs.idleOffSec)
+        assertEquals(listOf("60", "on", "off"), read())
+        set(WAKE, "off")
+        assertEquals("always", prefs.screenMode)
+        set(WAKE, "on")
+        assertEquals("presence", prefs.screenMode)
+        set(IDLE, "0")
+        assertEquals("none", read().last())
+        set("sleep_mode", "dim")
+        set(IDLE, "300")
+        set(WAKE, "on")
+        assertEquals("neither takes it out of Dim", "dim" to 300, prefs.screenMode to prefs.idleOffSec)
+        for (mode in listOf("none", "off", "dim")) {
+            set("sleep_mode", mode)
+            set(RETURN, "off")
+            assertFalse("the page hides it with None, the API doesn't: $mode", prefs.returnToDashboardOnIdle)
+            set(RETURN, "on")
+            assertTrue(prefs.returnToDashboardOnIdle)
+        }
+        val keys = ManageApi.copyItems(ManageApi.copySections(requests.host.status()).single()).map { it.key }
+        assertEquals("each key once", keys.distinct(), keys)
     }
 
     @Test fun vitroKeepsItsV1CopyAddressAcrossLanguagesAndMovesItsNoticeToDashboard() {
@@ -254,5 +288,11 @@ class SettingsLanguageTest {
         assertEquals(ids(english.getValue("Rotation")), ids(german.getValue("Rotation")))
         assertEquals("Querformat", german.getValue("Rotation").getString("shown"))
         assertEquals("Bis zu 1,5 m", german.getValue("Presence range").getString("shown"))
+    }
+
+    private companion object {
+        const val IDLE = "Turn off when idle"
+        const val WAKE = "Wake when someone's near"
+        const val RETURN = "Return to dashboard when idle"
     }
 }
