@@ -316,7 +316,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     @SuppressLint("ViewConstructor")
     private inner class PressButton : FrameLayout(ctx.context) {
         /** The fill, a positioned `::before`, paints over the bare text too (#4408). */
-        private val label = cssText(ctx, 14f, ButtonCardColors.mixColors(theme.primaryTextColor, disabledColor(ctx), 20f), Inter.MEDIUM).apply {
+        private val label = cssText(ctx, ctx.pageSize(PageSize.M), ButtonCardColors.mixColors(theme.primaryTextColor, disabledColor(ctx), 20f), Inter.MEDIUM).apply {
             text = HaText.ui("ui.card.button.press")
             maxLines = 1
             gravity = Gravity.CENTER
@@ -427,13 +427,13 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
      */
     @SuppressLint("ViewConstructor")
     private inner class SelectMenu : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
-        private val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        private val value = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             // .select-anchor sets text-align: left even when the option inherits RTL direction.
             gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
             if (this is GeckoCutText) pageParagraph = true
-            setCssLetterSpacing(0.25f / 14f)
+            setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
         }
         private val arrow = MdiIconView(ctx.context)
         private var options: List<Pair<String, String>> = emptyList()

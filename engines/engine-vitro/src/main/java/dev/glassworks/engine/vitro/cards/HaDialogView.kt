@@ -135,21 +135,21 @@ internal open class HaDialogView(
             setOnClickListener { onClose() }
         }
         addClose(closeButton)
-        addTitle(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        addTitle(cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             text = title
             maxLines = 1
             // `text-overflow` is on a box around it (`ha-dialog-header`), so it's cut with no "…".
             (this as? GeckoCutText)?.clip = true
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-            lineBox(ctx, this, 20f, 1.2f, gecko = true)
+            lineBox(ctx, this, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
         }, end = if (action == null) ctx.span(0f, 8f) else 0)
         action?.let { addView(it, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { setMargins(ctx.px(6f), 0, ctx.px(6f), 0) }) }
     }
 
     /** 14 px on the font's own line height (`line-height: normal`). */
     protected fun line(s: String, color: Int = theme.primaryTextColor): TextView = CssWrapText(ctx.context).apply {
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * theme.fontScale)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         includeFontPadding = false

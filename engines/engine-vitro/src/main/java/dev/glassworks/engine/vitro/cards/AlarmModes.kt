@@ -336,8 +336,8 @@ private class AlarmModeLabel(private val ctx: VitroCardContext, private val valu
 
     private fun line() = TextView(context).apply {
         textLocale = locale
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
-        cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(ctx.pageSize(PageSize.M)))
         includeFontPadding = false
         gravity = Gravity.CENTER
         setTextColor(color)

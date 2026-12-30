@@ -134,7 +134,7 @@ internal object MediaPlayerRow {
     @SuppressLint("ViewConstructor")
     class ButtonRun(private val ctx: VitroCardContext, private val buttons: () -> List<MediaRowButton>, private val call: (String) -> Unit) : ViewGroup(ctx.context) {
         // Not `measureText`, which rounds it up to a whole px.
-        private val space = Layout.getDesiredWidth(" ", cssText(ctx, 14f, 0).paint)
+        private val space = Layout.getDesiredWidth(" ", cssText(ctx, ctx.pageSize(PageSize.M), 0).paint)
         internal var shown: List<MediaRowButton> = emptyList()
             private set
 

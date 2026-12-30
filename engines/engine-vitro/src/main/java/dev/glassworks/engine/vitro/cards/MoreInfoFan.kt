@@ -341,7 +341,7 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
             val icon = FanSpeeds.icon(speed, list)?.let { MdiIconView(ctx.context) }
             val label = TextView(ctx.context).apply {
                 text = if (numbered) HaFormat.formatNumber(speed) else FanSpeeds.label(s, speed)
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
                 pageFont(ctx, Inter.MEDIUM)
                 includeFontPadding = false
                 gravity = Gravity.CENTER

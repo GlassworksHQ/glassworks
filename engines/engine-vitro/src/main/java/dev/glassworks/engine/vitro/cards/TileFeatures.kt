@@ -287,8 +287,8 @@ internal class HaControlSelect(
                 }
                 tv.apply {
                     this.text = text
-                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
-                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(ctx.pageSize(PageSize.M)))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                 }.also { v ->

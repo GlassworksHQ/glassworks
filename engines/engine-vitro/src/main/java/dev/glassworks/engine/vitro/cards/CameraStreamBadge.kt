@@ -251,7 +251,7 @@ internal class CameraStreamBadge(
         setTextColor(Color.WHITE)
         includeFontPadding = false
         setSingleLine()
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.S))
         pageFont(ctx, Inter.MEDIUM)
     }
 
