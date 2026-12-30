@@ -1,14 +1,16 @@
 ---
 topic: boot
-evidence: untested
+evidence: verified
 ---
 
 # lululemon Studio Mirror 1.1: does Undo bring back a Mirror that starts?
 
-**Status (2026-12-30): untested on a real Mirror.** Kiln's Undo was changed on this date. It now keeps and erases the start
-of the app storage first, then restores the U-Boot environment, then `boot_b`, and has the eMMC write each step out before
-the next. It passes on a simulated Mirror that runs the RAM helper's real script and loses power at every step. Nobody has
-run it on a real one yet.
+**Status (2026-12-30): working.** Undo was run on a real Mirror 1.1 by the maintainer on 2026-12-30 and worked. That is all
+that was reported: no log lines, no times, and no word on any single step. [Result](#result) lists what is still untested.
+
+Kiln's Undo was changed on this date. It now keeps and erases the start of the app storage first, then restores the U-Boot
+environment, then `boot_b`, and has the eMMC write each step out before the next. It also passes on a simulated Mirror that
+runs the RAM helper's real script and loses power at every step.
 
 Device: NXP i.MX8M Mini board (`mirror_v1_1`), stock Android 10. Tools: Kiln, Vitest, bash, toybox 0.8.0 as in Android 10.
 Starting state: Glassworks installed by Kiln, a backup from before that install, `A53_UART` and USB connected.
@@ -85,7 +87,7 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
 `boot0`, `boot1`, `boot_a`, `dtbo_a`, `vbmeta_a`, `misc` and `super` are never written.
 
 The install's own steps for emptying `userdata` and writing `uboot_env` and `boot_b` have run on a real Mirror, so they stay as
-they are. Once a real Undo has shown that the new ones work, the install should flush its writes the same way.
+they are. The install should flush its writes the same way, in a change of its own.
 
 ## The flush
 
@@ -139,8 +141,58 @@ and plug it in again.
    `kiln/apps/kiln/test/mirror11-serial-tool.test.ts` clears a request with the page's buttons, checks that no start command goes
    out, and has Kiln's Connect take over on the same port.
 
-The simulation knows only what this page says about keys, storage and the eMMC. It can't show that Android 10 on this board really
-sets the storage up again with Trusty's keys.
+4. **Undo on a real Mirror 1.1** (2026-12-30, verified): run by the maintainer, reported as "worked". Nothing else was reported.
+
+The simulation knows only what this page says about keys, storage and the eMMC. What it can't show has to come from a real
+Mirror.
+
+## Result
+
+| Claim | Evidence |
+|---|---|
+| Undo works on a real Mirror 1.1 | `verified` (2026-12-30, the maintainer's run; one run, no details) |
+| The Mirror starts its own system again after being unplugged | `untested` (not reported) |
+| How long its first start takes | `untested` (not reported) |
+| What `misc` held before Undo | `untested` (not reported) |
+| This Mirror's `dd` takes `conv=fsync`, and its eMMC gets the flush (`write back`) | `untested` (the log lines weren't reported) |
+| The copy of the app storage can be deleted on the last page | `untested` on a real Mirror (not reported) |
+| A power cut during Undo leaves a Mirror that starts, and Undo again finishes it | `untested` on a real Mirror (not reported); passes on the simulated one |
+| Clearing a waiting request with the serial tool's button, then Undo | `untested` on a real Mirror; passes on the simulated U-Boot |
+| Undo again, or installing again, from a black screen | `untested` |
+
+## How to reproduce
+
+About an hour, mostly waiting. It writes storage: Undo erases the Mirror's app storage, with its Wi-Fi and settings. Don't start
+without the backup from before Glassworks was first installed.
+
+1. **Look at `misc` first**, with steps 1 to 3 of [Clear a waiting request](#clear-a-waiting-request). They only read. With *No
+   boot-recovery BCB*, click **Disconnect** and go on. With *boot-recovery found in misc*, note the lines after `md.b` before
+   clearing anything: nobody has recorded a real one.
+2. **Choose the backup.** In the browser used for the install, open Undo in [Kiln](https://kiln.glassworks.dev/lululemon-mirror-1.1/undo).
+   Take the backup from before the first install, download it and keep a second copy. One made with Glassworks already on the
+   Mirror is refused.
+3. **Free the USB connection:** close other Kiln tabs, and run `adb kill-server` if you use adb on this computer.
+4. **Connect** as the page says. The helper needs about a minute. If the Mirror doesn't show up in the second device list within
+   3 minutes, close the page, unplug the Mirror and plug it in again: nothing was written.
+5. **Restore.** The page shows "Saving a copy of what it erases", "Erasing the app storage", "Writing uboot_env" and "Writing
+   boot_b", then its last page. A setup screen on the Mirror before that last page isn't a finished Undo.
+6. **Keep these lines** of the technical log: `misc: …`, `app storage: …`, `app storage flushed to the eMMC (its cache: …)`,
+   `app storage erased and read back`, `uboot_env restored and verified`, `boot_b restored and verified`.
+7. **Wait up to 15 minutes** without touching the Mirror, and note how long it takes to its own first setup screen. "Can't load
+   Android system", a small Android figure, a black screen or the logo again and again is a failure: change nothing, and see
+   [Recovery and handback](#recovery-and-handback).
+8. **Unplug the Mirror for 10 seconds and plug it in again.** The same setup screen should come back.
+9. **Delete the copy** on the last page once all is well.
+
+If Undo stops with an error, look at `misc` again (step 1) and, when nothing waits there, run Undo again. "Kiln stopped before
+erasing anything" and "Clear a waiting request first" mean that this try changed nothing.
+
+**The power cut, as its own test**, only after all of the above went well and Glassworks is installed again: pull the Mirror's power
+plug, not the USB cable, while "Erasing the app storage" shows, then plug it in and note what starts. The table under [How we got
+here](#how-we-got-here) has what to expect. Then look at `misc`, and run Undo to the end.
+
+Leave serial numbers, Wi-Fi names, addresses and long SHA-256 values out of anything you share. The serial console prints the
+Mirror's serial number after `androidboot.serialno=`. In the tool, use **Download Sanitized Log**.
 
 ## Recovery and handback
 
@@ -155,7 +207,7 @@ sets the storage up again with Trusty's keys.
 
 ## Open questions
 
-- Does the stock system start by itself after Undo, and how long does its first start take?
+- Does the stock system also start after the Mirror was unplugged, and how long does its first start after Undo take?
 - Does this Mirror's `dd` take `conv=fsync`, and does its eMMC get the flush (`write back`)?
 - Does a real Mirror with Glassworks have a request waiting in `misc`, and with which arguments?
 - Does the stock system mind Magisk's empty folder in `/metadata`? Nothing we read says so.
