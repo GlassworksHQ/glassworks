@@ -340,9 +340,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     /**
-     * HA's card keeps one `todo/item/subscribe` while it shows: every event is the whole list, so a rename (which
-     * leaves the entity's count alone) shows too. Rejected, it falls back to a read (and reads on entity changes)
-     * and tries again later.
+     * HA's card keeps one `todo/item/subscribe` while it shows: every event is the whole list, so a rename shows too, which
+     * leaves the entity's count alone. Rejected, it reads the list (and again on entity changes) and tries again later.
      */
     private fun subscribeItems(eid: String) {
         if (first.ask()) renderItems()

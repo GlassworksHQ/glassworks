@@ -168,9 +168,13 @@ class WeatherFirstReadTest {
         p.refuse("invalid_entity_id")
         gate("off")
         p.idle(60_000)
-        assertEquals("hidden: not asked", 2, p.reads.size)
+        // For its first seconds out of sight it goes on as if it still showed.
+        val hidden = p.reads.size
+        p.idle(60_000)
+        assertEquals("hidden: not asked", hidden, p.reads.size)
+        assertTrue(hidden <= 3 && p.reads.all { it.ended })
         gate("on")
-        assertEquals("shown again: asked at once", 3, p.reads.size)
+        assertEquals("shown again: asked at once", hidden + 1, p.reads.size)
         assertTrue(p.waits)
         p.answer(forecast("daily"))
         assertTrue(p.shows("15°"))

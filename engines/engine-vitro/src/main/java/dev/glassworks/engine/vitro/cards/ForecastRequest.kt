@@ -51,7 +51,7 @@ internal class ForecastRequest(
         end = ctx.subscribeWs(message, { event -> own { answer(ForecastDay.parseList(event.optJSONArray("forecast"))) } }, { error ->
             own {
                 answer(null)
-                if (error?.optString("code") == "invalid_entity_id") ctx.main.postDelayed(again, RETRY_MS)
+                if (error?.opt("code") == "invalid_entity_id") ctx.main.postDelayed(again, RETRY_MS)
             }
         })
     }
