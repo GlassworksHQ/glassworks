@@ -317,7 +317,8 @@ internal class CalendarListView(
  * The list with nothing in it: FullCalendar's words (14 px on HA's 1.6 line) in the middle of a muted box (8% of the text
  * color, 4 px corners: `noEventsClass`, `--fc-classic-muted`). [shift] is [CalendarListView]'s.
  */
-internal class CalendarEmptyList(private val ctx: VitroCardContext, words: String, private val shift: (Float) -> Float) : ViewGroup(ctx.context) {
+internal class CalendarEmptyList(private val ctx: VitroCardContext, words: String, private val shift: (Float) -> Float) : ViewGroup(ctx.context), CalendarDaysWait {
+    override val words: List<View> get() = listOf(text)
     private val text = TextView(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
         setTextColor(ctx.primaryInk)

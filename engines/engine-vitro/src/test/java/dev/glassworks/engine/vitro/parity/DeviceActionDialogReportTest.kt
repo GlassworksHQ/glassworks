@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.CalendarEventDialog
 import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
@@ -179,6 +180,29 @@ class DeviceActionDialogReportTest {
         assertSame(GroupSpeakersDialog.lastShown!!.window!!.decorView, VitroDump.captureWindowView(vv, "speakers"))
         GroupSpeakersDialog.lastShown!!.dismiss()
         assertSame("closed: the page's window", vv, VitroDump.captureWindowView(vv, "speakers"))
+    }
+
+    @Test
+    fun vitroDumpEmitsACalendarEventsDetails() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (vv, _) = testCardContext(activity)
+        val ctx = testContext(activity)
+        val event = dev.glassworks.engine.vitro.cards.CalendarCardView.parseEvents(JSONArray("""[{"summary":"Museum trip","start":"2026-11-12","end":"2026-11-13"}]"""), "calendar.a").single()
+        val details = CalendarEventDialog(ctx, event, 0xff00aa00.toInt())
+        details.show()
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        layoutDialog(details.shown!!, w = 480, h = 800)
+        fun dump() = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "calendar-event")
+        val slot = dump().getJSONArray("slots").getJSONObject(0)
+        assertEquals("CalendarEventDialog", slot.getString("type"))
+        assertEquals("dialog", slot.getString("mode"))
+        val said = dump().getJSONArray("texts").let { t -> (0 until t.length()).map { t.getJSONObject(it).getString("visible") } }
+        assertTrue(said.toString(), said.containsAll(listOf("Museum trip", "November 12, 2026")))
+        assertSame(details.window!!.decorView, VitroDump.captureWindowView(vv, "calendar-event"))
+        details.close()
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        assertSame("closed: the page's window", vv, VitroDump.captureWindowView(vv, "calendar-event"))
+        assertEquals(0, dump().getJSONArray("slots").length())
     }
 
     /** The run waits (`dialogPending`) until the detail has all it reads, so no picture has the spinner or a missing state. */
