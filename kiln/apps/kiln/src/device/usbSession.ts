@@ -76,6 +76,8 @@ export interface UsbState {
   error?: string;
   /** what the error was a stop of, for its private report */
   stopped?: Stop;
+  /** the device runs an Android that takes the release's build for older ones (UsbFrame `apk.older`) */
+  older?: boolean;
   /** the device has a frame of its own: the error screen sends the person to its page */
   own?: OwnFrame;
   log: string[];
@@ -133,9 +135,10 @@ export class UsbSession {
   private device?: Device;
   private picks = 0;
   private activeStats?: InstallMeasurement;
-  /** With the APK from the release: the ABI of the one `apk` holds, and the release it came from. */
+  /** With the APK from the release: the line and ABI of the one `apk` holds, and each line's release as first listed. */
   private releaseAbi?: string;
-  private listed?: ListedRelease;
+  private releaseLine?: string;
+  private readonly listed = new Map<string, ListedRelease>();
 
   constructor(private readonly d: UsbDeps, on: boolean) {
     this.state = { screen: on ? 'find' : 'off', flow: 'install', phases: [], log: [], ...(d.release ? { release: { state: 'waiting' } } : {}), ...(on && d.progress?.get() ? { changed: true } : {}) };
@@ -185,8 +188,10 @@ export class UsbSession {
       const { bytes, ready, release } = await releaseApk(this.d.frame.apk as ReleaseLine, this.d.release, (release) => this.set({ release }), { requireDigest: true });
       this.log(`${ready.name} from ${ready.tag}: SHA-256 ${ready.sha256}, as the release publishes it`);
       await this.pickApk(ready.name, bytes);
-      this.releaseAbi = this.apk ? this.d.frame.apk.abi : undefined;
-      this.listed = this.apk ? release : undefined;
+      const { line, abi } = this.d.frame.apk;
+      this.releaseAbi = this.apk ? abi : undefined;
+      this.releaseLine = this.apk ? line : undefined;
+      if (this.apk) this.listed.set(line, release); else this.listed.delete(line);
       // an APK the checks refuse is an error of the release, so Try again can fetch a fixed one
       const refused = this.state.apk?.error;
       this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
@@ -345,32 +350,43 @@ export class UsbSession {
   }
 
   /**
-   * With the APK from the release: the build for the ABIs this device runs (`ro.product.cpu.abilist`, preferred
-   * first), from the release the first screen downloaded from, when it isn't that ABI. Reads only, each read bounded.
+   * With the APK from the release: the build for this device's Android and for the ABIs it runs
+   * (`ro.product.cpu.abilist`, preferred first), when the first screen's download isn't that. Another ABI comes from the
+   * release that download came from, an older Android's build from its own line. Reads only, each read bounded.
    */
   private async releaseFor(p: Device, onDownload?: () => void): Promise<void> {
-    const abis = (await within(p, 'getprop ro.product.cpu.abilist', this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out.split(',').map((a) => a.trim()).filter(Boolean);
+    const read = async (prop: string) => (await within(p, `getprop ${prop}`, this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out;
+    const { apk, app, short } = this.d.frame;
+    const sdk = apk.older ? Number.parseInt((await read('ro.build.version.sdk')).trim(), 10) : NaN;
+    const older = apk.older && sdk >= apk.older.apis.min && sdk <= apk.older.apis.max ? apk.older.line : undefined;
+    const line = older ?? apk.line;
+    this.set({ older: !!older });
+    const abis = (await read('ro.product.cpu.abilist')).split(',').map((a) => a.trim()).filter(Boolean);
     const ships = FRAMES.find((x) => x.id === this.d.frame.id)?.abis ?? [];
     const abi = apkAbi(abis, ships);
     if (!abi) {
       if (abis.length && ships.length) throw new Refused(t('usb.refused.abi', { short: this.d.frame.short, abis: abis.join(', '), app: this.d.frame.app, ships: ships.join(' and ') }));
       return; // the recipe reads the device itself, and says what it can't take
     }
-    if (abi === this.releaseAbi && this.apk) return;
+    if (abi === this.releaseAbi && line === this.releaseLine && this.apk) return;
     onDownload?.();
-    this.log(`${cap(this.d.frame.the)} runs ${abis.join(', ')}: the release's ${abi} build`);
-    const got = await releaseApk({ line: this.d.frame.apk.line, abi, ...(this.listed ? { from: this.listed } : {}) }, this.d.release!, (release) => this.set({ release }), { requireDigest: true }).catch((e: unknown) => {
+    this.log(`${cap(this.d.frame.the)} runs ${older ? `Android ${this.d.frame.androidName(sdk)} on ` : ''}${abis.join(', ')}: the ${older ? 'legacy' : 'release\'s'} ${abi} build`);
+    const listed = this.listed.get(line);
+    const got = await releaseApk({ line: line as ReleaseLine['line'], abi, ...(listed ? { from: listed } : {}) }, this.d.release!, (release) => this.set({ release }), { requireDigest: true }).catch((e: unknown) => {
       if (!(e instanceof NoRelease)) throw e;
       this.set({ release: { state: 'none' } });
-      throw new Refused(`${this.d.frame.app} ${this.listed?.version ?? ''} has no ${abi} build, which this ${this.d.frame.short} needs.`.replace('  ', ' '));
+      if (older) throw new Refused(t('usb.refused.older', { app, version: this.d.frame.androidName(sdk) }));
+      throw new Refused(`${app} ${listed?.version ?? ''} has no ${abi} build, which this ${short} needs.`.replace('  ', ' '));
     });
-    const { bytes, ready } = got;
+    const { bytes, ready, release } = got;
+    this.listed.set(line, release);
     this.log(`${ready.name} from ${ready.tag}: SHA-256 ${ready.sha256}, as the release publishes it`);
     await this.pickApk(ready.name, bytes);
     const refused = this.state.apk?.error;
     this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
     if (refused || !this.apk) throw new Refused(refused ? t('usb.refused.release', { abi, the: this.d.frame.the, reason: refused }, ['reason']) : t('usb.refused.unreadable', { abi, the: this.d.frame.the }));
     this.releaseAbi = abi;
+    this.releaseLine = line;
   }
 
   /** The device for one run: its reads can't wait for ever, and a write that takes long says so on screen. */
@@ -397,7 +413,7 @@ export class UsbSession {
       stats.begin(this.frame.id, false, 'connect', 'connected');
       this.activeStats = stats;
     }
-    this.set({ screen: 'working', slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
+    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     try {
       const result = await run(stats, (next) => {
         stage = next;
