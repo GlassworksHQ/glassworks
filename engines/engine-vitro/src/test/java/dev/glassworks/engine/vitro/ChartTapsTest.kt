@@ -46,6 +46,10 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.HistoryZoom
+import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.panels.closeNativePanel
+import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -889,5 +893,24 @@ class ChartTapsTest {
         waitFor { charts(p).single() !== before }
         assertTrue(showing()!!, showing()!!.endsWith("Inside: 21 °C"))
         assertNotEquals(null, charts(p).single().over)
+    }
+
+
+
+
+
+    @Test fun opaqueNativePanelOccludesDashboardShellUntilClosed() {
+        val vitro = dev.glassworks.engine.vitro.ui.VitroView(activity, store, Color.BLACK).apply { useTestSession() }
+        activity.setContentView(vitro)
+        idle()
+        val opened = vitro.showRecorderPanel("/history?entity_id=sensor.in&start_date=2025-12-10T12%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z", now, {}, {}, {}, wide = false, worker = { it.run() })
+        assertTrue(opened)
+        idle()
+        val panel = vitro.nativePanel!!
+        assertTrue("dashboard shell is occluded behind opaque HistoryPanelView", NativePanels.occludes(vitro, vitro.shell))
+        assertTrue("panel itself is never occluded", !NativePanels.occludes(vitro, panel))
+        vitro.closeNativePanel()
+        idle()
+        assertTrue("dashboard shell draws again after closing native panel", !NativePanels.occludes(vitro, vitro.shell))
     }
 }

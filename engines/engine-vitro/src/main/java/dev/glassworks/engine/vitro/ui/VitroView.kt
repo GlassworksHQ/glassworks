@@ -1203,6 +1203,7 @@ class VitroView(
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) idlePreparer.onScreenStateChanged()
     }
+    override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean = if (dev.glassworks.engine.vitro.panels.NativePanels.occludes(this, child)) false else super.drawChild(canvas, child, drawingTime)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

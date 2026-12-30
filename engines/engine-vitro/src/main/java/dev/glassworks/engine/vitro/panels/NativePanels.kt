@@ -87,6 +87,20 @@ internal object NativePanels {
 
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()
+
+    /** True when [child] is dashboard chrome fully occluded behind an opaque full-height [NativePanelView]. */
+    fun occludes(view: VitroView, child: android.view.View): Boolean {
+        val panel = view.nativePanel ?: return false
+        if (child !== view.shell && child !== view.backdrop && child !== view.overlayLayer) return false
+        if (panel.visibility != android.view.View.VISIBLE || panel.alpha < 1f) return false
+        val bg = panel.background as? android.graphics.drawable.ColorDrawable ?: return false
+        if (android.graphics.Color.alpha(bg.color) != 255) return false
+        if (panel.top > 0 || panel.bottom < view.height) return false
+        val docked = view.sidebar.visibility == android.view.View.VISIBLE && view.sidebar.alpha >= 1f
+        val leftCovered = panel.left <= 0 || (docked && view.sidebar.left <= 0 && view.sidebar.right >= panel.left)
+        val rightCovered = panel.right >= view.width || (docked && view.sidebar.right >= view.width && view.sidebar.left <= panel.right)
+        return leftCovered && rightCovered
+    }
 }
 
 /** The native panel on screen over this view, or null. */

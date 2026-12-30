@@ -70,7 +70,7 @@ internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
 /** Pauses or resumes drawing on `!foreground` dashboard cameras behind any open sheet, pop-up or modal dialog. */
 internal fun VitroView.updateCamerasCovered() {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
-    val dashboard = overlay || popUps.sheet != null
+    val dashboard = overlay || popUps.sheet != null || nativePanel != null
     fun apply(root: android.view.View, covered: Boolean) {
         if (root is DashboardCamera) root.setCoveredBySheet(covered)
         if (root is ViewGroup) for (i in 0 until root.childCount) apply(root.getChildAt(i), covered)
