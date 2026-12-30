@@ -202,6 +202,7 @@ class McpServerTest {
         val initJson = JSONObject(init.text()).getJSONObject("result")
         assertEquals("2025-06-18", initJson.getString("protocolVersion"))
         assertEquals("glassworks-mcp", initJson.getJSONObject("serverInfo").getString("name"))
+        assertEquals("clients list it by the panel's name", "Kitchen panel", initJson.getJSONObject("serverInfo").getString("title"))
 
         // notifications/initialized returns 202 Accepted.
         val notif = rawMcp(
@@ -930,6 +931,7 @@ internal class FakeManageLoopback {
                                     .put("scopes", JSONArray(rec.scopes.sorted())),
                             )
                             .put("operations", operationsArray(rec))
+                            .put("panel", "Kitchen panel")
                             .toString(),
                     )
                 }

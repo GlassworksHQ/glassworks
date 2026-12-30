@@ -91,7 +91,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 | `POST /manage/api/screen` | `screen` | Capture JPEG snapshot (`size=small\|full`) |
 | `POST /manage/api/clients` | HA Admin | Direct scoped client enrollment |
 | `GET /manage/api/clients` | HA Admin | List enrolled clients (metadata only) |
-| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, and permitted `operations` availability matrix |
+| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, permitted `operations` availability matrix, and the panel's name (`panel`) |
 | `DELETE /manage/api/clients/<id>` | HA Admin / self | Revoke a client immediately |
 | `POST /manage/api/clients/enroll` | Public (rate-limited) | Start owner-approved enrollment request |
 | `POST /manage/api/clients/enroll/poll` | `poll_token` | Poll enrollment request status and collect one-shot token |

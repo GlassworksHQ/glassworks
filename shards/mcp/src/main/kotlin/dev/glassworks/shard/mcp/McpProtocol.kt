@@ -308,7 +308,9 @@ internal class McpProtocol(
                 "serverInfo",
                 JSONObject()
                     .put("name", SERVER_NAME)
-                    .put("version", SERVER_VERSION),
+                    .put("version", SERVER_VERSION)
+                    // What clients show people (Home Assistant's list of servers): this panel's name. An older Core gives none.
+                    .also { if (auth.panel.isNotEmpty()) it.put("title", auth.panel) },
             )
         return jsonRpcResultResponse(req, id, result, sessionHeaders(session))
     }
@@ -455,7 +457,7 @@ internal class McpProtocol(
     // ------------------------------------------------------------------ Core auth & sessions
 
     private sealed class CoreAuth {
-        class Ok(val clientId: String, val scopes: Set<String>, val operations: JSONArray? = null) : CoreAuth()
+        class Ok(val clientId: String, val scopes: Set<String>, val operations: JSONArray? = null, val panel: String = "") : CoreAuth()
         class Denied(val status: Int, val code: String, val body: JSONObject) : CoreAuth()
         data object Timeout : CoreAuth()
         class Unreachable(val code: String) : CoreAuth()
@@ -483,7 +485,7 @@ internal class McpProtocol(
                         val s = scopesArr.optString(i)
                         if (s.isNotEmpty()) scopes += s
                     }
-                    CoreAuth.Ok(clientId, scopes, body.optJSONArray("operations"))
+                    CoreAuth.Ok(clientId, scopes, body.optJSONArray("operations"), body.optString("panel"))
                 } else if (res.status == 401 || res.status == 403) {
                     authFailureCounter.incrementAndGet()
                     val code = body?.optString("code").orEmpty().ifEmpty { if (res.status == 403) "forbidden" else "unauthorized" }

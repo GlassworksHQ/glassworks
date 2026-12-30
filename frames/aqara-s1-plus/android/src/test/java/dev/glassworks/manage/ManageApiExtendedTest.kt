@@ -807,6 +807,7 @@ class ManageApiExtendedTest {
         assertEquals(403, loopback(swToken).get(ManageApi.CAPABILITIES).status)
         val swSelf = loopback(swToken).get(ManageApi.CLIENTS_SELF)
         assertEquals(200, swSelf.status)
+        assertEquals("the panel's name, for the MCP server's title", "Glassworks Panel", json(swSelf).getString("panel"))
         val swOps = json(swSelf).getJSONArray("operations")
         val byId = (0 until swOps.length()).associate {
             val o = swOps.getJSONObject(it)

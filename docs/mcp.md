@@ -41,7 +41,7 @@ Add `http://192.0.2.40:8100/mcp` to your MCP client as a Streamable HTTP server.
 The app stays connected for as long as you use it. If it's unused for 90 days, it signs in again.
 
 > [!NOTE]
-> The panel uses plain HTTP on your network. Some clients only sign in over HTTPS, so they won't open the browser for a panel. Give those a token instead (below).
+> The panel uses plain HTTP on your network, and some apps only sign in over HTTPS. **Claude Code and T3 Code are among them**, so use [a token](#5-use-a-token-instead) there. Claude Code does open the browser, but then refuses to finish.
 
 **How it works:** without a token, the shard answers `401` and points to `/.well-known/oauth-protected-resource/mcp` ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)). That names Core, on the Manage port, as the authorization server. Core serves its metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), takes registrations ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)), and requires PKCE with `S256`. Access tokens last an hour. Each renewal replaces the refresh token, and using an old one again after a minute revokes the app. No Home Assistant token is ever given to the app or the shard.
 
@@ -66,6 +66,12 @@ For a script, or a client that can't sign in by itself, open **MCP Server** on M
 Authorization: Bearer gwc_...
 Content-Type: application/json
 Accept: application/json
+```
+
+For Claude Code:
+
+```sh
+claude mcp add --transport http kitchen-panel http://192.0.2.40:8100/mcp --header "Authorization: Bearer gwc_..."
 ```
 
 Automated tools can also enroll without the page: `POST /manage/api/clients` with a Home Assistant administrator's token, or `POST /manage/api/clients/enroll` and an approval in **Manage → Security**, both with `"service": "mcp"` (see [Local Manage API](manage-api.md#enrollment-inspection-and-revocation)).
