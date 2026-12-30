@@ -63,6 +63,10 @@ public class VoiceEngine internal constructor(
     )
 
     @Volatile override var controller: VoiceAssistantController? = null
+        set(value) {
+            field = value
+            value?.microphoneMuted = { muted }
+        }
     @Volatile override var threshold: Float = config.threshold
 
     private val appContext: Context = context.applicationContext

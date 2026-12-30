@@ -158,8 +158,9 @@ public class VoiceAssistantController(
         var started = false
         /** Some of its sound went out. */
         var heard = false
-        /** Its client subscribed anew since it was sent. What came in between was lost, maybe this one's answer. */
-        var gap = false
+        /** When its client last subscribed anew since it was sent. What came in between was lost, maybe this one's answer. */
+        var gapAt: Long? = null
+        val gap get() = gapAt != null
         /** Refused, or ended by Home Assistant: nothing more comes of it. */
         var over = false
         /** When it was stopped here, or last had a [gap] that may have swallowed its answer. */
@@ -173,7 +174,8 @@ public class VoiceAssistantController(
     private var request: Request? = null
 
     /**
-     * The stopped runs whose RUN_END is still to come from Home Assistant, oldest first: checks, and what mute ended.
+     * The stopped runs whose RUN_END is still to come from Home Assistant, oldest first: checks, and what mute or an
+     * announcement ended.
      *
      * Not every RUN_END comes: dev keeps it to itself once the next request is there. And of two checks stopped in a row, the
      * second waits for the first to close: on dev it is then never heard of, on 2026.12.4 it still starts, and ends.
@@ -220,6 +222,9 @@ public class VoiceAssistantController(
      * announcements never ask.
      */
     @Volatile public var wakeWordTaken: (() -> Boolean)? = null
+
+    /** Whether the microphone is muted now, from the [VoiceEngine] whose controller this is. */
+    @Volatile internal var microphoneMuted: () -> Boolean = { false }
 
     /** Where the run stands now. Stream the microphone ([onMicAudio]) while [State.STARTING] or [State.STREAMING]. */
     public val currentState: State get() = synchronized(lock) { state }
@@ -404,7 +409,7 @@ public class VoiceAssistantController(
 
     /** The next RUN_START isn't [old]'s: it was lost in a gap or never comes, or Home Assistant works that way ([startsFirst]). */
     private fun neverStarts(old: Request): Boolean =
-        old.gap && clock() - old.stoppedAt >= END_WAIT_MS ||
+        old.gapAt?.let { clock() - maxOf(it, old.stoppedAt) >= END_WAIT_MS } == true ||
             old.answered && subscription?.let { startsFirst?.sameClient(it) } == true
 
     /** Sends the request, the wake word and what followed it, in that order. Without a word to the UI. */
@@ -665,12 +670,12 @@ public class VoiceAssistantController(
         val unsure = ending.any { it.awaitsAnswer }
         for (old in ending) {
             if (!old.answered) old.stoppedAt = clock()
-            old.gap = true
+            old.gapAt = clock() // an answered one can still start for a moment ([neverStarts])
         }
         val run = request?.takeIf { it.client?.sameClient(to) == true } ?: return
         run.client = to
         if (!run.sent) return
-        run.gap = true
+        run.gapAt = clock()
         if (!unsure || state != State.STARTING || run.answered) return
         // The next answer may be a stopped run's or this one's. So this one is stopped too, and asked for again.
         stopRun()
@@ -844,7 +849,8 @@ public class VoiceAssistantController(
             if (gen != playGen) return@locked
             // ESPHome sends this after media-player playback, for TTS responses as well.
             send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, ok))
-            val again = startConversation || (state == State.RESPONDING && continueConversation)
+            // Muted, there is nobody to listen to. Mute that comes just after this ends the new run ([onMuted]).
+            val again = (startConversation || (state == State.RESPONDING && continueConversation)) && !microphoneMuted()
             setState(State.IDLE)
             if (!(again && ok && startRun(null, this))) add { emit(VoiceEvent.Idle) }
         }
@@ -857,7 +863,12 @@ public class VoiceAssistantController(
                 send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                 return@locked
             }
-            if (state == State.STARTING || state == State.STREAMING) stopRun()
+            if (state == State.STARTING || state == State.STREAMING) {
+                stopRun()
+                // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
+                if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                discardRun = true
+            }
             val gen = ++playGen
             setState(State.ANNOUNCING)
             val urls = listOf(preannounceMediaId, mediaId).filter { it.isNotEmpty() }.map(resolveUrl)

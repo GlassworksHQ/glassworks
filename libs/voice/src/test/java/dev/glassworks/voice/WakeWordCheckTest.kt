@@ -876,6 +876,69 @@ class WakeWordCheckTest {
         assertEquals(State.ANNOUNCING, controller.currentState)
     }
 
+    /** The same for a run that listens already: an accepted check or a tap. The next run is its own again. */
+    @Test fun aRunThatAnAnnouncementStoppedStaysSilent() {
+        for (tap in listOf(false, true)) {
+            val why = "tap: $tap"
+            if (tap) {
+                start()
+                assertTrue(controller.startListening())
+                taken(startsFirst = false, "http://192.0.2.1/old.mp3")
+            } else {
+                checkTaken()
+                ha.event(VoiceEventType.WAKE_WORD_END)
+            }
+            ha.received()
+            assertEquals(why, State.STREAMING, controller.currentState)
+            panel.events.clear()
+            announce(startConversation = false)
+            assertEquals(why, 1, ha.received().stops())
+            ha.event(VoiceEventType.STT_END, "text" to "old")
+            ha.event(VoiceEventType.TTS_START, "text" to "old")
+            ha.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/old.mp3")
+            ha.event(VoiceEventType.RUN_END)
+            ha.received()
+            assertEquals(why, listOf(listOf("http://192.0.2.1/dinner.mp3")), panel.played.toList())
+            assertEquals(why, listOf(VoiceEvent.Reply("Dinner", announcement = true), VoiceEvent.Speaking), panel.events.toList())
+            assertEquals(why, State.ANNOUNCING, controller.currentState)
+            panel.finishPlayback!!(true)
+            panel.events.clear()
+            assertTrue(why, controller.startListening())
+            assertTrue(why, ha.received().requests().single().bool(1))
+            assertTheTapsRunWorks(why)
+            panel.played.clear()
+            endOfRound()
+        }
+    }
+
+    private fun announce(startConversation: Boolean) = ha.send(
+        Msg.VOICE_ASSISTANT_ANNOUNCE_REQUEST,
+        dev.glassworks.esphome.ProtoWriter().string(1, "http://192.0.2.1/dinner.mp3").string(2, "Dinner").bool(4, startConversation),
+    )
+
+    /** A reply or an announcement that asks for more: with the microphone muted there is nobody to listen to. */
+    @Test fun aMutedMicrophoneStartsNoFollowUp() {
+        for (announcement in listOf(false, true)) {
+            val why = "announcement: $announcement"
+            start()
+            if (announcement) announce(startConversation = true) else {
+                assertTrue(controller.startListening())
+                taken(startsFirst = false, "http://192.0.2.1/a.mp3")
+                ha.event(VoiceEventType.INTENT_END, "conversation_id" to "abc", "continue_conversation" to "1")
+                ha.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/a.mp3")
+                ha.event(VoiceEventType.RUN_END)
+            }
+            ha.received()
+            engine.setMuted(true)
+            panel.events.clear()
+            panel.finishPlayback!!(true)
+            assertEquals(why, listOf("120:0801"), ha.received().map { "$it" })
+            assertEquals(why, listOf<VoiceEvent>(VoiceEvent.Idle), panel.events.toList())
+            assertEquals(why, State.IDLE, controller.currentState)
+            endOfRound()
+        }
+    }
+
     // What Home Assistant sends between two subscriptions is lost, answers too, so from there on they can't be counted.
 
     /** The check's answer is lost in the gap, or comes right after it. Either way the next one is the tap's. */
@@ -937,6 +1000,27 @@ class WakeWordCheckTest {
         ha.received()
         ha.subscribe(12)
         assertEquals(0, ha.received().size)
+        assertTheTapsRunWorks("")
+    }
+
+    /** The check was answered long before the gap and starts right after it, when the tap's request is out: still its start. */
+    @Test fun anAnsweredChecksStartAfterTheGapIsNotTheTapsStart() {
+        start()
+        wake()
+        ha.startResponse()
+        ha.received()
+        assertTrue(controller.startListening())
+        panel.now += 1_000
+        controller.tick()
+        assertTrue(ha.received().requests().last().bool(1))
+        ha.unsubscribe()
+        ha.received()
+        subscribe(12)
+        ha.event(VoiceEventType.RUN_START)
+        ha.event(VoiceEventType.STT_END, "text" to "old")
+        ha.event(VoiceEventType.RUN_END)
+        ha.received()
+        assertEquals(State.STARTING, controller.currentState)
         assertTheTapsRunWorks("")
     }
 

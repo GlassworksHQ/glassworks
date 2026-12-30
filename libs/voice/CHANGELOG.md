@@ -26,7 +26,8 @@ publish the matching section below as the release notes.
   its audio going to the new client. A client that unsubscribes and subscribes again on the same connection within a second,
   as Home Assistant does to change its flags, keeps its run.
 - **`setMuted(true)` throws away the sound that wasn't sent yet.** A run that sent none ends with `Idle`, also one Home
-  Assistant hasn't answered yet. One that did goes on with what Home Assistant has.
+  Assistant hasn't answered yet. One that did goes on with what Home Assistant has. While muted, a reply or an
+  announcement that asks for a follow-up ends with `Idle` too.
 
 ## [0.3.0] - 2026-12-27
 
