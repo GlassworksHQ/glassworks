@@ -463,17 +463,19 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  * software back without the reset rather than a reset without the original software.
  *
  * A plan that `erasesStorage` has the app storage erased first, after every check: the original system can't open what
- * ours saved there, so a stop between the two must never leave the original system with ours. `onProgress` hears of it
- * as the part APP_STORAGE. Returns the request waiting in the plan's `bootMessage`, which undo only reads.
+ * ours saved there, so a stop between the two must never leave the original system with ours. What is erased goes to
+ * `keepStorage` before that, and undo stops if it can't be kept. `onProgress` hears of it as the part APP_STORAGE. A
+ * request waiting in the plan's `bootMessage` would send the original system to recovery, so it stops undo as well.
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string): Promise<{ waiting?: BootMessage }> {
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string, keepStorage?: (start: Uint8Array) => Promise<void>): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
     await plan.checkUndo?.(fb, files);
-    if (plan.erasesStorage && !fb.eraseStorage) throw new StorageNotErased('this connection can\'t erase the app storage. Nothing was written.', false);
+    if (plan.erasesStorage && !(fb.readStorage && fb.eraseStorage && keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
+    if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
   } catch (err) {
@@ -492,15 +494,24 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
     throw err;
   }
-  const waiting = plan.bootMessage ? await waitingRequest(fb, plan.bootMessage, log) : undefined;
   if (plan.erasesStorage) {
     onProgress?.(APP_STORAGE, 'write', 0, 1);
+    try {
+      const start = await fb.readStorage!();
+      if (start.some((b) => b !== 0)) {
+        await keepStorage!(start);
+        log(`app storage: the ${fmtSize(start.length)} to erase are kept in this browser`);
+      } else log('app storage: already empty');
+    } catch (e) {
+      throw e instanceof StorageNotErased ? e : new StorageNotErased(`couldn't keep a copy of the app storage first: ${e instanceof Error ? e.message : String(e)}`, false);
+    }
     await fb.eraseStorage!();
     onProgress?.(APP_STORAGE, 'verify', 1, 1);
     log('app storage erased and read back');
   }
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
+    await fb.flushWrites?.();
     log(`${part} restored and verified`);
   }
   if (wipe && wipeRead) {
@@ -512,22 +523,23 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
   }
   await restartAfterVerification(fb.reboot(), log);
-  return waiting ? { waiting } : {};
 }
 
 /** `onProgress`'s name for the app storage while undo erases it (BackupPlan.erasesStorage). */
 export const APP_STORAGE = 'app storage';
 
-/** What waits in the bootloader message, read and logged. It's only reported, so a failed read never stops undo. */
-async function waitingRequest(fb: InstallerLink, part: string, log: (s: string) => void): Promise<BootMessage | undefined> {
+/** Throws unless the bootloader message in `part` could be read and no request waits there. Nothing has been written yet. */
+async function nothingWaiting(fb: InstallerLink, part: string, log: (s: string) => void): Promise<void> {
+  let m: BootMessage | undefined;
   try {
-    const m = readBootMessage(await fb.readPartition(part));
-    log(m ? `${part}: a request is waiting for the next start: ${[m.command, ...m.args].join(' ')}` : `${part}: no request is waiting`);
-    return m;
+    m = readBootMessage(await fb.readPartition(part));
   } catch (e) {
-    log(`${part}: couldn't read whether a request is waiting (${e instanceof Error ? e.message : String(e)})`);
-    return undefined;
+    throw new StorageNotErased(`couldn't read whether a request is waiting in ${part}: ${e instanceof Error ? e.message : String(e)}`, false);
   }
+  if (!m) { log(`${part}: no request is waiting`); return; }
+  const request = [m.command, ...m.args].join(' ');
+  log(`${part}: a request is waiting for the next start: ${request}`);
+  throw new PendingReset('clear-first', request, `A request is waiting in ${part}: ${request}. Nothing was written.`);
 }
 
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */

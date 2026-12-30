@@ -48,12 +48,12 @@
     "undo": {
       "factory": {
         "title": "Oorspronkelijke boot van de Mirror terugzetten",
-        "detail": "Wist de app-opslag van de Mirror met alles wat erin staat, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi en je instellingen. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
+        "detail": "Verwijdert Glassworks met alle instellingen, wist de app-opslag van de Mirror met alles wat erin staat en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
         "restored": "Je Mirror start opnieuw op in zijn eigen systeem. De app-opslag is gewist, dus de apps beginnen opnieuw."
       },
       "keep": {
-        "title": "Mirror-apps weer inschakelen en boot terugzetten",
-        "detail": "Wist de app-opslag van de Mirror met alles wat erin staat, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi en je instellingen. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
+        "title": "Oorspronkelijke boot van de Mirror terugzetten",
+        "detail": "Verwijdert Glassworks met alle instellingen, wist de app-opslag van de Mirror met alles wat erin staat en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
         "restored": "Je Mirror start opnieuw op in zijn eigen systeem. De app-opslag is gewist, dus de apps beginnen opnieuw."
       },
       "giveBack": {

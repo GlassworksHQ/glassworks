@@ -55,12 +55,12 @@
     "undo": {
       "factory": {
         "title": "Ripristina l’avvio originale del Mirror",
-        "detail": "Cancella lo spazio delle app del Mirror con tutto ciò che contiene, rimuove Glassworks e rimette al suo posto il software di avvio dal tuo backup. Poi le app proprie del Mirror ripartono da zero, senza il tuo Wi-Fi e le tue impostazioni. Ogni annullamento cancella di nuovo lo spazio delle app.",
+        "detail": "Rimuove Glassworks e tutte le sue impostazioni, cancella lo spazio delle app del Mirror con tutto ciò che contiene e rimette al suo posto il software di avvio dal tuo backup. Poi le app proprie del Mirror ripartono da zero, senza il tuo Wi-Fi. Ogni annullamento cancella di nuovo lo spazio delle app.",
         "restored": "Il tuo Mirror si sta riavviando sul proprio sistema. Lo spazio delle app è stato cancellato, quindi le sue app ripartono da zero."
       },
       "keep": {
-        "title": "Riattiva le app Mirror e ripristina l’avvio",
-        "detail": "Cancella lo spazio delle app del Mirror con tutto ciò che contiene, rimuove Glassworks e rimette al suo posto il software di avvio dal tuo backup. Poi le app proprie del Mirror ripartono da zero, senza il tuo Wi-Fi e le tue impostazioni. Ogni annullamento cancella di nuovo lo spazio delle app.",
+        "title": "Ripristina l’avvio originale del Mirror",
+        "detail": "Rimuove Glassworks e tutte le sue impostazioni, cancella lo spazio delle app del Mirror con tutto ciò che contiene e rimette al suo posto il software di avvio dal tuo backup. Poi le app proprie del Mirror ripartono da zero, senza il tuo Wi-Fi. Ogni annullamento cancella di nuovo lo spazio delle app.",
         "restored": "Il tuo Mirror si sta riavviando sul proprio sistema. Lo spazio delle app è stato cancellato, quindi le sue app ripartono da zero."
       },
       "giveBack": {

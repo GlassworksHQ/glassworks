@@ -90,6 +90,8 @@ export function announce(
 export function wizardNav(s: WizardState, session: Session): RailStep[] {
   const idle = status(s) === 'idle' && !s.busy;
   const written = s.wrote || (s.flow === 'install' && (s.screen === 'setup' || s.screen === 'done'));
+  // where the erase takes the app along, there is no step for removing it
+  const noRemove = s.flow === 'undo' && !session.undoRemovesFirst;
   return rail(s, session.standard.steps).map((x, i) => {
     if (x.mark !== 'done') return x;
     if (idle && s.flow === 'install' && s.screen === 'connect' && i === 0) return { ...x, go: { href: '/' } };
@@ -98,7 +100,7 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
       if (i === 1 && s.screen === 'connect' && !s.undo.appsBack && !s.undo.resetWaiting) return { ...x, go: { run: () => { session.undoBackToRemove(); } } };
     }
     return written && s.flow === 'install' && i < 3 ? { ...x, lock: true } : x;
-  });
+  }).filter((_, i) => !(noRemove && i === 1));
 }
 
 function wizardStage(

@@ -36,8 +36,9 @@ dashboards through Home Assistant, voice, or automations. The full browser insta
 
 **Undo hasn't run on a real Mirror 1.1 yet.** It changed on 2026-12-30: it now erases the Mirror's app storage before it
 restores the original start-up software, because the Mirror's own system can't open storage that Glassworks set up. The
-Mirror's apps then start fresh, without your Wi-Fi or settings. It's covered by tests on a simulated Mirror that loses power
-at every step ([how it works](research/undo.md)).
+Mirror's apps then start fresh, without your Wi-Fi or settings. If Undo stops partway, the Mirror may show its own launcher
+again without being finished: only Kiln's last page says that it is, so run Undo again. It's covered by tests on a simulated
+Mirror that loses power at every step ([how it works](research/undo.md)).
 
 ## Which Mirror do I have?
 

@@ -54,12 +54,12 @@
     "undo": {
       "factory": {
         "title": "Restaurar a inicialização original do Mirror",
-        "detail": "Apaga o armazenamento de apps do Mirror com tudo o que está salvo nele, remove o Glassworks e coloca de volta o software de inicialização do seu backup. Depois, os próprios apps do Mirror começam do zero, sem seu Wi-Fi nem suas configurações. Cada vez que você desfaz, o armazenamento é apagado de novo.",
+        "detail": "Remove o Glassworks e todas as suas configurações, apaga o armazenamento de apps do Mirror com tudo o que está nele e coloca de volta o software de inicialização do seu backup. Depois, os próprios apps do Mirror começam do zero, sem seu Wi-Fi. Cada vez que você desfaz, o armazenamento é apagado de novo.",
         "restored": "Seu Mirror está reiniciando no próprio sistema. O armazenamento de apps foi apagado, então os apps dele começam do zero."
       },
       "keep": {
-        "title": "Reativar os apps do Mirror e restaurar a inicialização",
-        "detail": "Apaga o armazenamento de apps do Mirror com tudo o que está salvo nele, remove o Glassworks e coloca de volta o software de inicialização do seu backup. Depois, os próprios apps do Mirror começam do zero, sem seu Wi-Fi nem suas configurações. Cada vez que você desfaz, o armazenamento é apagado de novo.",
+        "title": "Restaurar a inicialização original do Mirror",
+        "detail": "Remove o Glassworks e todas as suas configurações, apaga o armazenamento de apps do Mirror com tudo o que está nele e coloca de volta o software de inicialização do seu backup. Depois, os próprios apps do Mirror começam do zero, sem seu Wi-Fi. Cada vez que você desfaz, o armazenamento é apagado de novo.",
         "restored": "Seu Mirror está reiniciando no próprio sistema. O armazenamento de apps foi apagado, então os apps dele começam do zero."
       },
       "giveBack": {

@@ -33,11 +33,12 @@ export class WipeFailed extends Error {
   constructor(message: string) { super(message); this.name = 'WipeFailed'; }
 }
 
-export type PendingResetKind = 'own-wipe' | 'other';
+export type PendingResetKind = 'own-wipe' | 'other' | 'clear-first';
 
 /**
  * A waiting bootloader command in the frame's wipe partition (`misc`) stopped Keep or Install before any write.
  * `kind`: `'own-wipe'` when the BCB is byte-equal to `wipeMessage()`, `'other'` for any other non-empty command.
+ * `'clear-first'`: any request, on a frame whose Undo needs the original system to start by itself (BackupPlan.bootMessage).
  */
 export class PendingReset extends Error {
   readonly kind: PendingResetKind;

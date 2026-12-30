@@ -17,7 +17,7 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": ["keep"],
-    "why": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, misc, and super byte-exact stock. Undo re-enables Mirror apps and removes Glassworks over ADB, then, from the RAM helper, erases the app storage (stock Android's hardware key store can't open storage made with Glassworks' software one), restores the 4 KiB U-Boot env at 0x400000 so U-Boot returns to stock boota mmc2, and restores boot_b last. If Android won't start, the Remove Glassworks step can be skipped: the erase removes the app too."
+    "why": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, misc, and super byte-exact stock. From the RAM helper, Undo keeps and erases the start of the app storage (stock Android's hardware key store can't open storage made with Glassworks' software one), which removes Glassworks and every setting with it, restores the 4 KiB U-Boot env at 0x400000 so U-Boot returns to stock boota mmc2, and restores boot_b last. So there is no Remove Glassworks step: until every check has passed, nothing has changed. It stops if a request for recovery waits in misc."
   },
   "words": {
     "name": "lululemon Studio Mirror 1.1",
@@ -64,18 +64,19 @@
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
+      "pendingReset": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/research/undo.md#clear-a-waiting-request",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/research/hardware.md",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md"
     },
     "undo": {
       "factory": {
         "title": "Restore original Mirror boot",
-        "detail": "Erases the Mirror's app storage with everything saved in it, removes Glassworks, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi or settings. Every run of Undo erases the storage again.",
+        "detail": "Removes Glassworks and all its settings, erases the Mirror's app storage with everything in it, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi. Every run of Undo erases the storage again.",
         "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh."
       },
       "keep": {
-        "title": "Re-enable Mirror apps and restore boot",
-        "detail": "Erases the Mirror's app storage with everything saved in it, removes Glassworks, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi or settings. Every run of Undo erases the storage again.",
+        "title": "Restore original Mirror boot",
+        "detail": "Removes Glassworks and all its settings, erases the Mirror's app storage with everything in it, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi. Every run of Undo erases the storage again.",
         "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh."
       },
       "giveBack": {

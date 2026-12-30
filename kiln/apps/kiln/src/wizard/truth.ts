@@ -673,7 +673,7 @@ export function failureAdvice(
         ? t('explain.pendingReset.own.fix')
         : t('explain.pendingReset.own.fixNoUndo');
     } else {
-      fix = t('explain.pendingReset.other.fix');
+      fix = pendingReset.kind === 'clear-first' ? t('explain.pendingReset.first.fix') : t('explain.pendingReset.other.fix');
     }
   } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
@@ -742,6 +742,7 @@ export function failureAdvice(
 
   if (pendingReset) {
     primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+    secondaryRetry = pendingReset.kind === 'clear-first';
   } else if (isBackupRefused) {
     primaryAction = 'choose-backup';
     secondaryByHand = true;

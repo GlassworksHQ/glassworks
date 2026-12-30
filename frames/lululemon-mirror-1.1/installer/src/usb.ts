@@ -9,7 +9,7 @@
 import { Panel, loadOrCreateAdbKey, type PanelShell } from '@glassworks/adb';
 import { isMagiskPatched } from '@glassworks/bootpatch';
 import { Fastboot } from '@glassworks/fastboot';
-import { Assets, StorageNotErased, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
+import { Assets, StorageNotErased, toHex, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
 import {
   BOOT_A_LBA,
   DTBO_A_LBA,
@@ -46,6 +46,8 @@ const NXP_FASTBOOT_FILTERS: USBDeviceFilter[] = [
   { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 },
 ];
 
+/** How much of userdata Undo reads, keeps and erases: what the install empties too. */
+const STORAGE_START = 4 * 1024 * 1024;
 const ADB_STALL_MS = 30_000;
 const ADB_CMD_MS = 15_000;
 
@@ -374,7 +376,8 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     return data;
   }
 
-  private async runRamOp(op: string, timeoutMs = 120_000): Promise<void> {
+  /** Runs one of the helper's steps and returns its answer after `ok`. */
+  private async runRamOp(op: string, timeoutMs = 120_000): Promise<string> {
     const deadline = Date.now() + timeoutMs;
     await this.runWithTimeout(
       `rm -f /data/local/tmp/kiln/op.done; printf '%s\\n' '${op}' > /data/local/tmp/kiln/op.req`,
@@ -388,7 +391,7 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
         Math.min(ADB_CMD_MS, remaining),
       );
       const txt = r.out.trim();
-      if (txt.startsWith('ok')) return;
+      if (txt.startsWith('ok')) return txt.slice(2).trim();
       if (txt.startsWith('err')) throw new RamOpError(`RAM helper op "${op}" failed: ${txt}`);
       await sleep(Math.min(500, Math.max(0, deadline - Date.now())));
     }
@@ -437,18 +440,35 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     }
   }
 
+  /** What Undo is about to erase: the first 4 MiB of userdata, against the SHA-256 the helper took of them. Only a read. */
+  async readStorage(): Promise<Uint8Array> {
+    this.log('Reading the app storage Undo will erase…');
+    const want = await this.runRamOp('read-userdata');
+    const start = await this.pullWithStall('/data/local/tmp/kiln/userdata_start.img');
+    if (start.byteLength !== STORAGE_START || toHex(await crypto.subtle.digest('SHA-256', start as BufferSource)) !== want) {
+      throw new Error('the copy of the app storage did not arrive whole');
+    }
+    return start;
+  }
+
   /**
-   * Undo's first write: the start of userdata zeroed and read back by the helper (its erase-userdata), so the stock
-   * system sets its app storage up fresh. A helper that answers `not started` wrote nothing; any other end may have.
+   * Undo's first write: the start of userdata zeroed, flushed and read back by the helper (its erase-userdata), so the
+   * stock system sets its app storage up fresh. A helper that answers `not started` wrote nothing; any other end may have.
    */
   async eraseStorage(): Promise<void> {
     this.log('Erasing the app storage and reading it back…');
     try {
-      await this.runRamOp('erase-userdata');
+      const cache = await this.runRamOp('erase-userdata');
+      this.log(`app storage flushed to the eMMC (its cache: ${cache || 'not said'})`);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       throw new StorageNotErased(why, !why.includes('err: not started:'));
     }
+  }
+
+  /** After each of Undo's restores: the eMMC keeps it before the next write (the helper's flush-emmc). The install doesn't call this. */
+  async flushWrites(): Promise<void> {
+    await this.runRamOp('flush-emmc');
   }
 
   async reboot(): Promise<void> {

@@ -55,12 +55,12 @@
     "undo": {
       "factory": {
         "title": "Przywróć oryginalny rozruch Mirrora",
-        "detail": "Czyści pamięć aplikacji Mirrora ze wszystkim, co w niej zapisano, usuwa Glassworks i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej. Własne aplikacje Mirrora zaczynają potem od nowa, bez twojego Wi-Fi i ustawień. Każde cofnięcie czyści tę pamięć ponownie.",
+        "detail": "Usuwa Glassworks i wszystkie jego ustawienia, czyści pamięć aplikacji Mirrora ze wszystkim, co w niej jest, i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej. Własne aplikacje Mirrora zaczynają potem od nowa, bez twojego Wi-Fi. Każde cofnięcie czyści tę pamięć ponownie.",
         "restored": "Twój Mirror uruchamia się ponownie z własnym systemem. Pamięć aplikacji została wyczyszczona, więc jego aplikacje zaczynają od nowa."
       },
       "keep": {
-        "title": "Włącz ponownie aplikacje Mirror i przywróć rozruch",
-        "detail": "Czyści pamięć aplikacji Mirrora ze wszystkim, co w niej zapisano, usuwa Glassworks i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej. Własne aplikacje Mirrora zaczynają potem od nowa, bez twojego Wi-Fi i ustawień. Każde cofnięcie czyści tę pamięć ponownie.",
+        "title": "Przywróć oryginalny rozruch Mirrora",
+        "detail": "Usuwa Glassworks i wszystkie jego ustawienia, czyści pamięć aplikacji Mirrora ze wszystkim, co w niej jest, i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej. Własne aplikacje Mirrora zaczynają potem od nowa, bez twojego Wi-Fi. Każde cofnięcie czyści tę pamięć ponownie.",
         "restored": "Twój Mirror uruchamia się ponownie z własnym systemem. Pamięć aplikacji została wyczyszczona, więc jego aplikacje zaczynają od nowa."
       },
       "giveBack": {

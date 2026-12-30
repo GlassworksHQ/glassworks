@@ -7,7 +7,7 @@ import {
   APP_STORAGE,
   BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
+  backupFile, backupId, isBackupIdTaken, type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
@@ -319,7 +319,7 @@ export class Session extends StandardSession {
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
-    const { waiting } = await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       }
@@ -335,7 +335,7 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe, pendingResetPart);
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, (start) => this.keepStorage(start));
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     this.confirmedUndo = undefined;
@@ -345,8 +345,30 @@ export class Session extends StandardSession {
     const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
       ? { ...this.s.undo, resetWaiting: true as const }
       : this.s.undo;
-    const readMessage = this.d.recipe.backup.bootMessage;
-    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(readMessage ? { readMessage } : {}), ...(waiting ? { waiting } : {}) } });
+    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(this.d.recipe.backup.erasesStorage ? { showLog: true as const } : {}) } });
+  }
+
+  /**
+   * What Undo is about to erase (BackupPlan.erasesStorage), kept next to the backups in this browser and read back. Never
+   * offered as a backup, sent or put in a report: it is a piece of the person's own encrypted storage.
+   */
+  private async keepStorage(start: Uint8Array): Promise<void> {
+    const file = await backupFile('storage_start', start);
+    for (let at = Date.now(), tries = 0; ; at += 1000, tries++) {
+      const when = new Date(at);
+      const meta: BackupMeta = {
+        id: backupId(`${this.d.recipe.backup.idPrefix}-before-undo`, when), created: when.toISOString(), checkpoint: true, bootWasPatched: false,
+        files: [{ part: file.part, size: start.length, sha256: file.sha256 }],
+      };
+      try {
+        await this.d.backups.save(meta, [file]);
+      } catch (e) {
+        if (isBackupIdTaken(e) && tries < 60) continue; // one from this same second
+        throw e;
+      }
+      await this.d.backups.files(meta);
+      return;
+    }
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
@@ -360,6 +382,9 @@ export class Session extends StandardSession {
       default: return super.route(r);
     }
   }
+
+  /** Whether Undo takes the app off with its own step first, or its erase takes it along (BackupPlan.erasesStorage). */
+  get undoRemovesFirst(): boolean { return !this.d.recipe.backup.erasesStorage; }
 
   /** Undo with the backup, from Done or an error. */
   override get canUndo(): boolean { return true; }
@@ -1278,7 +1303,7 @@ export class Session extends StandardSession {
     if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
     this.confirmedUndo = { id, firmware, files };
     this.dispatch({ type: 'undo', patch: { note: undefined } });
-    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove', flow: 'undo' });
+    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) || this.d.frame.recipe.backup.erasesStorage ? 'connect' : 'undo-remove', flow: 'undo' });
   }
 
   /**

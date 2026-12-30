@@ -224,6 +224,7 @@ function fakeFastboot(parts: readonly string[]): Fastboot {
       await chunked(d.length, (x, t) => on?.('verify', x, t));
       data.set(p, d);
     },
+    readStorage: async () => { await wait(200); return new Uint8Array(4096).fill(1); },
     eraseStorage: async () => { await wait(400); },
     reboot: async () => {},
   };

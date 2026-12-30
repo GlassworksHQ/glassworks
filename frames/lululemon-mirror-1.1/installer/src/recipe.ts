@@ -14,10 +14,12 @@
 //    at 0x400000 (`bootdelay=2`, `bootcmd` booting `boot_b` + `dtbo_a`) and read back to verify.
 // 6. Provision `:generic-android` over ADB (provision.ts).
 //
-// Undo, over the same RAM helper: checks the backup against this Mirror, erases the app storage (stock Android's hardware
-// key store can't open storage made with Glassworks' software one, and would wait in recovery), puts back `uboot_env`
-// (blank on a stock Mirror, so U-Boot runs its own `boota mmc2`), then `boot_b`, and restarts. In that order the Mirror
-// starts wherever Undo stops: before `uboot_env`, Glassworks on empty storage, as after the install; after it, stock.
+// Undo, over the same RAM helper: checks the backup against this Mirror and that no request for recovery waits in `misc`,
+// keeps the start of the app storage and erases it (stock Android's hardware key store can't open storage made with
+// Glassworks' software one, and would wait in recovery), puts back `uboot_env` (blank on a stock Mirror, so U-Boot runs
+// its own `boota mmc2`), then `boot_b`, each flushed to the eMMC, and restarts. Wherever Undo stops after the erase's
+// first 4 KiB, the Mirror starts: before `uboot_env`, the patched Android on empty storage, with the Mirror's own launcher
+// and without Glassworks; after it, stock. research/undo.md has every step and what is left when it stops there.
 import { isMagiskPatched, magiskBusybox, patchBoot, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import { BackupRefused, type AppResult, type InstallerLink, type LoaderDevice, type PatchContext, type Recipe } from '@glassworks/kiln-core';
 import {

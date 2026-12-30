@@ -109,11 +109,13 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   const changed = !installed && (!none || known);
   if (e instanceof PendingReset) {
     const own = e.kind === 'own-wipe';
-    const title = own ? t('explain.pendingReset.own.title') : t('explain.pendingReset.other.title');
-    const said = own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
-    const fix = own ? t('explain.pendingReset.own.fix') : t('explain.pendingReset.other.fix');
+    const first = e.kind === 'clear-first';
+    const title = own ? t('explain.pendingReset.own.title') : first ? t('explain.pendingReset.first.title') : t('explain.pendingReset.other.title');
+    const said = own ? t('explain.pendingReset.own.said') : first ? t('explain.pendingReset.first.said') : t('explain.pendingReset.other.said');
+    const fix = own ? t('explain.pendingReset.own.fix') : first ? t('explain.pendingReset.first.fix') : t('explain.pendingReset.other.fix');
     const tips: [string, string][] = own
       ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
+      : first ? []
       : [[t('explain.tips.pendingReset.other.title'), t('explain.tips.pendingReset.other.body')]];
     return {
       title,

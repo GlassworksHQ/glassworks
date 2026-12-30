@@ -13,7 +13,7 @@ import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppPhase, AskCopy, AskKind, BootMessage, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
@@ -22,8 +22,6 @@ import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
 import { CheckDetails } from '../report/CheckDetails';
-import { ReportProblem } from '../report/ProblemDialog';
-import { browserLine, whereLine } from '../report/problem';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
@@ -231,7 +229,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       )}
       {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
-          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : frame.recipe.backup.erasesStorage ? t('connect.undo.stillErases', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
+          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
         </Note>
       )}
       {methods && methods.length > 1 && (
@@ -789,8 +787,6 @@ function BackupDownload({ backup, session, stopped = false, proveOriginal = true
   );
 }
 
-const waitingRequest = (m: BootMessage) => [m.command, ...m.args].join(' ');
-
 /**
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
@@ -840,14 +836,6 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           {d.left.some((l) => l.what === 'adb-key-timeout') && <span>{t('undo.done.leftKeyTimeout')}</span>}
         </Note>
       )}
-      {isUndo && d.waiting && (
-        <Note tone="turn" title={t('undo.done.waiting')}>
-          {rich(t, 'undo.done.waitingBody', { request: <code>{waitingRequest(d.waiting)}</code> })}{' '}
-          <ReportProblem label={t('undo.done.waitingSend')} demos={false} browser={() => browserLine()}
-            where={() => whereLine(document.title, t('done.undo'))}
-            what={t('undo.done.waitingReport', { device: frame.short, part: d.readMessage ?? '', request: waitingRequest(d.waiting) })} />
-        </Note>
-      )}
       {isUndo && d.launcherOff && (
         <Note tone="info" title={t('undo.done.launcherOff', { maker: d.launcherOff })}>
           {t('undo.done.launcherOffBody', { maker: d.launcherOff, app: frame.app })}
@@ -876,8 +864,7 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           {s.flow === 'install' && session.canUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button>}
         </Foot>
       )}
-      {/* what Undo read there is only in the log: a waiting request, or none */}
-      {isUndo && d.readMessage && <TechLog s={s} lines />}
+      {isUndo && d.showLog && <TechLog s={s} lines />}
     </section>
   );
 }
@@ -1226,7 +1213,6 @@ export function UndoRemove({ s, session, frame }: P) {
       {!canGoOn && canSkip && (
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app })
           : frame.launcherOffIfSkipped ? t('undo.remove.skipLauncher', { maker: frame.launcherOffIfSkipped, app: frame.app })
-          : frame.recipe.backup.erasesStorage ? t('undo.remove.skipErases', { the, app: frame.app })
           : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
@@ -1418,7 +1404,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <button type="button" className="btn ember" onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
             )}
             {advice.secondaryByHand && help?.undoCli && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
-            {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.primaryAction === 'help' && advice.secondaryRetry && <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.primaryAction !== 'help' && advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={answer} />}
             <span className={x.helpActions}>
