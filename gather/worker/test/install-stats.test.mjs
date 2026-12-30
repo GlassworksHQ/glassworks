@@ -92,7 +92,7 @@ test('the summary, trend and breakdown all follow the frame and version filters'
     ui.stats().map(([label, value]) => [label, value]),
     [
       ['Results', '18'],
-      ['Completion rate', '83%'],
+      ['Tries that finished', '83%'],
       ['Most common stop', 'Unexpected boot data'],
       ['Frames', '2'],
     ],
@@ -169,7 +169,7 @@ test('the same stop on two versions is one entry, with its step, reason and last
     ['4', 'Install appApp installation', 'Last milestone: App copied', 'FW 4.10.0 (3) · FW 4.7.0 (1)'],
   );
   assert.deepEqual([...second.children].slice(2).map((x) => x.textContent), ['No confirmed milestone', 'Version unknown']);
-  assert.deepEqual(ui.stats()[1].slice(1), ['0%', '0 of 5 completed', '']);
+  assert.deepEqual(ui.stats()[1].slice(1), ['0%', '0 of 5 tries finished', '']);
   assert.match(ui.text('.panel')[1], /No completed installs to time yet/);
   assert.match(ui.text('.outcome')[1], /No completed installs yet/);
 });
@@ -200,7 +200,7 @@ test('sparse, large and lopsided counts stay readable', (t) => {
   });
   assert.deepEqual(many.text('.plot')[0], '25K1');
   assert.match(many.weeks()[0], /25,000 completed, 1 stopped/);
-  assert.deepEqual(many.stats()[1].slice(1, 3), ['99%', '25,000 of 25,001 completed']);
+  assert.deepEqual(many.stats()[1].slice(1, 3), ['99%', '25,000 of 25,001 tries finished']);
 });
 
 test('no results at all shows one message and no filters', (t) => {
@@ -429,7 +429,7 @@ test('counts anonymous APK download clicks and renders them without affecting co
     ui.stats().map(([label, value]) => [label, value]),
     [
       ['Results', '2'],
-      ['Completion rate', 'Too few'],
+      ['Tries that finished', 'Too few'],
       ['Most common stop', 'None'],
       ['APK downloads', '6'],
       ['Frames', '1'],
@@ -487,13 +487,13 @@ test('tracks abandoned installs separately from errors without penalizing comple
     ui.stats().map(([label, value]) => [label, value]),
     [
       ['Results', '14'],
-      ['Completion rate', '80%'],
+      ['Tries that finished', '80%'],
       ['Most common stop', 'Unexpected boot data'],
       ['Abandoned', '4'],
       ['Frames', '1'],
     ],
   );
-  assert.match(ui.stats()[1][2], /8 of 10 completed \(excl\. 4 abandoned\)/);
+  assert.match(ui.stats()[1][2], /8 of 10 tries finished \(excl\. 4 abandoned\)/);
   assert.match(ui.weeks()[3], /8 completed, 2 stopped, 4 abandoned/);
   assert.deepEqual(ui.text('.outcome h4'), ['Stopped2', 'Completed8', 'Abandoned4']);
   assert.match(ui.main.textContent, /Start installerDevice picker canceled/);
@@ -526,14 +526,20 @@ test('takes the new fields only from their lists, and an older Kiln without them
     { tries: 2 }, { browser: 'Chrome 154' }, { userAgent: 'Mozilla/5.0' }, { error: 'USB read timed out' },
   ])
     assert.equal((await post({ ...all, ...extra })).status, 400, JSON.stringify(extra));
-  // a success has no step it stopped at, a closed list is no try, and a download says only which Kiln it came from
+  // a success has no step it stopped at, a closed list is no try, and a download says none of this
   assert.equal((await post({ ...done, step: 'read' })).status, 400);
   const closed = { result: 'abandoned', frame: xl, phase: 'connect', reason: 'usbNotPicked', last: 'none', step: 'pick' };
   assert.equal((await post({ ...closed, try: 1 })).status, 400);
   const download = { result: 'download', frame: 'generic-android', apkLine: 'generic', abi: 'arm64-v8a' };
-  assert.ok(validOutcome({ ...download, kiln: recent }, frames));
-  for (const extra of [{ try: 1 }, { system: 'linux' }, { step: 'pick' }]) assert.equal((await post({ ...download, ...extra })).status, 400);
+  assert.ok(validOutcome(download, frames));
+  for (const extra of [{ kiln: recent }, { try: 1 }, { system: 'linux' }, { step: 'pick' }]) assert.equal((await post({ ...download, ...extra })).status, 400);
   assert.equal(kilnBuildTime('202612301942-c52a8e6'), Date.UTC(2026, 11, 30, 19, 42));
+  // a step belongs to the connect part, and says where in it
+  for (const [phase, step, ok] of [
+    ['connect', 'pick', true], ['connect', 'open', true], ['boot', 'read', true], ['boot', 'copy', true], ['flash', 'write', true],
+    ['flash', 'restart', true], ['boot', 'return', true], ['app', 'pick', false], ['setup', 'read', false], ['connect', 'return', false], ['download', 'copy', false],
+  ])
+    assert.equal(validOutcome({ ...all, phase, step }, frames), ok, phase + ' ' + step);
 });
 
 test('a build from the future is refused, and one older than 60 days is only an older one', async () => {
@@ -597,6 +603,10 @@ test('firmware, system, build and try never share a count', () => {
     system: { frame: xl, system: 'chromeos', result: 'success', first: true },
   });
   assert.deepEqual(counts(stopped), { result: stopped });
+  // a loader reason without its step is the older Kilns' word for any error
+  const { step: _, ...old } = { ...stopped, reason: 'loaderStart' };
+  assert.equal(counts({ ...old, system: 'linux' }).system.reason, 'other');
+  assert.equal(counts({ ...old, step: 'return', system: 'linux' }).system.reason, 'loaderStart');
 });
 
 test('the mark finds since which build first tries stop, and only with enough of them', () => {
@@ -611,6 +621,8 @@ test('the mark finds since which build first tries stop, and only with enough of
   assert.equal(jump([at(1, 6, 4), at(2, 5, 5)]), 'none');
   assert.equal(jump([at(1, 0, 7), at(2, 7, 0)]), 'none'); // better isn't marked
   assert.equal(jump([at(1, 160, 40), at(2, 120, 80)]), 'none'); // surely more, but 20 points
+  assert.deepEqual(jump([at(1, 60, 40), at(2, 30, 70)]).after, { stopped: 70, of: 100 }); // exactly 30
+  assert.equal(jump([at(1, 60, 40), at(2, 31, 69)]), 'none'); // 29
   assert.equal(jump([at(1, 7, 0), at(2, 2, 3)]), 'none'); // 3 of 5 can still be luck
   assert.equal(jump([]), 'few');
   assert.equal(jump([{ kiln: 'other', finished: 9, stopped: 0 }, { kiln: 'unknown', finished: 0, stopped: 9 }]), 'few');
@@ -635,7 +647,7 @@ test('the page says how many installs there were, and about one when it was one'
   const said = (el) => el.textContent.replace(/\s+/g, ' ');
   assert.match(said(one), /Shelly Wall Display XL.*Started1.*Finished0.*Stopped tries11/);
   assert.match(said(one), /11 stopped tries from about 1 install\./);
-  assert.match(said(one), /3 results from an older Kiln have no try number\./);
+  assert.match(said(one), /3 more results don.t say which try they were, so they aren.t in these numbers\./);
   assert.doesNotMatch(said(one), /%/);
   assert.match(said(many), /Started9.*Finished889%/);
   assert.match(said(many), /Finished after 1 try: 6 · 2 tries: 1 · 3 to 5 tries: 1/);
@@ -657,6 +669,54 @@ test('a frame shows its builds and systems, and says when there are too few', (t
   assert.match(filtered.main.querySelector('.results').textContent, /counted apart from versions/);
 });
 
+test('the eight builds shown are the newest real ones', () => {
+  const real = Array.from({ length: 10 }, (_, i) => ({ frame: xl, kiln: `2026123000${10 + i}-a82de72`, result: 'success', try: 1, count: 1 }));
+  const odd = ['other', 'unknown'].map((kiln) => ({ frame: xl, kiln, result: 'failure', try: 1, count: 1 }));
+  const [{ builds }] = frameInstalls([], [...odd, ...real], []);
+  assert.deepEqual(builds.map((b) => b.kiln), [...real.map((b) => b.kiln).reverse(), 'unknown', 'other']);
+});
+
+test('a version alone has a rate only from five finished installs of it on', (t) => {
+  const rows = [{ ...done, count: 4 }, { ...stopped, firmware: '2.8.6', count: 4 }, { ...done, firmware: '2.8.5', count: 6 }, { ...stopped, firmware: '2.8.5', count: 2 }];
+  const show = (version) => page(t, { rows, names: { [xl]: 'XL' }, installs: [fullRow(xl, { started: 16 })] }, { frame: xl, version });
+  assert.equal(show('FW 2.8.6').stats()[1][1], 'Too few');
+  assert.deepEqual(show('FW 2.8.6').text('.about small'), ['8 tries']);
+  assert.equal(show('FW 2.8.5').stats()[1][1], '75%');
+  assert.equal(show('').stats()[1][1], '63%');
+});
+
+test('too few means no bar either, and the page says what counts tries', (t) => {
+  const ui = page(t, { rows: [{ ...stopped, count: 13 }], names: { [xl]: 'XL' }, installs: [fullRow(xl, { started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 13, systems: 'few', jump: 'few' })] });
+  assert.equal(ui.main.querySelectorAll('.share').length, 0);
+  assert.deepEqual(ui.stats()[0].slice(0, 3), ['Results', '13', 'Every try: 0\u00a0completed, 13\u00a0stopped']);
+  assert.equal(ui.stats()[2][2], '13 of 13 stopped tries');
+  assert.match(ui.text('.breakdown .head')[0], /Every try/);
+  const one = page(t, { rows: [{ ...stopped, count: 13 }], names: { [xl]: 'XL' }, installs: [fullRow(xl)] }, { frame: xl, version: '' });
+  assert.deepEqual([...one.main.querySelectorAll('.split')[0].querySelectorAll('thead th')].map((x) => x.textContent), ['Build', 'Started', 'Finished', 'Stopped tries', 'Left']);
+});
+
+test('says why there is nothing yet: no try numbers, or no systems', (t) => {
+  const rows = [{ ...measured, count: 9 }];
+  const none = page(t, { rows, installs: [] });
+  assert.match(none.text('.panel')[0], /^Installs.*None of these results says which try it was\./);
+  assert.equal(none.main.querySelectorAll('.installs').length, 0);
+  // the same for a frame of its own, beside others that have them
+  const own = page(t, { rows: [...rows, { ...stopped, count: 1 }], names: { ...names, [xl]: 'XL' }, installs: [fullRow(xl)] }, { frame: measured.frame, version: '' });
+  assert.match(own.text('.panel')[0], /None of these results says which try it was/);
+  const quiet = page(t, { rows: [{ ...stopped, count: 9 }], names: { [xl]: 'XL' }, installs: [fullRow(xl, { systems: [] })] }, { frame: xl, version: '' });
+  assert.equal(quiet.main.querySelectorAll('.split').length, 1);
+  assert.match(quiet.main.querySelector('.results').textContent, /No result has said its computer system yet\./);
+});
+
+test('no mark and no link on nothing to compare', (t) => {
+  const rows = [{ ...stopped, count: 9 }];
+  const mark = { kiln: '202612301558-a82de72', before: { kiln: '202612301429-a82de72', stopped: 0, of: 7 }, after: { stopped: 5, of: 5 } };
+  const same = page(t, { rows, names: { [xl]: 'XL' }, installs: [fullRow(xl, { jump: mark })] });
+  assert.equal(same.main.querySelectorAll('.mark').length, 1);
+  assert.equal(same.main.querySelectorAll('.mark a').length, 0);
+  assert.equal(page(t, { rows, names: { [xl]: 'XL' }, installs: [fullRow(xl, { jump: null })] }).main.querySelectorAll('.mark').length, 0);
+});
+
 test('a frame that got worse is marked first, with the build and its changes', (t) => {
   const rows = [{ ...measured, count: 20 }, { ...stopped, count: 5 }];
   const mark = { kiln: '202612301558-a82de72', before: { kiln: '202612301429-a23cb24', stopped: 0, of: 7 }, after: { stopped: 5, of: 5 } };
@@ -676,7 +736,7 @@ test('an older Kiln\'s loader reason isn\'t taken at its word, and no rate stand
   const text = ui.main.querySelector('.results').textContent;
   assert.match(text, /Loader step \(older Kiln, cause unknown\)/);
   assert.match(text, /Temporary loader did not start/);
-  assert.deepEqual(ui.stats()[1].slice(1, 3), ['Too few', '1 of 4 completed']);
+  assert.deepEqual(ui.stats()[1].slice(1, 3), ['Too few', '1 of 4 tries finished']);
   assert.doesNotMatch(text, /%/);
 });
 
@@ -684,12 +744,12 @@ test('many tries of one install give no rate either', (t) => {
   const one = fullRow(xl, { started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 11, left: 0, untracked: 2, jump: 'few', systems: 'few' });
   const rows = [{ ...stopped, count: 13 }];
   const ui = page(t, { rows, names: { [xl]: 'XL' }, installs: [one] });
-  assert.deepEqual(ui.stats()[1].slice(1, 3), ['Too few', '0 of 13 completed']);
+  assert.deepEqual(ui.stats()[1].slice(1, 3), ['Too few', '0 of 13 tries finished']);
   assert.doesNotMatch(ui.main.querySelector('.results').textContent, /%/);
   // with enough other installs, all frames together have one again, and this frame still doesn't
   const more = page(t, { rows: [...rows, { ...measured, count: 20 }], names: { ...names, [xl]: 'XL' }, installs: [one] });
   assert.equal(more.stats()[1][1], '61%');
-  assert.deepEqual(more.text('.about small'), ['13 results', '20 results · 100% completed']);
+  assert.deepEqual(more.text('.about small'), ['13 tries', '20 tries · 100% finished']);
 });
 
 test('an unknown stop names the step it was at, never the error', (t) => {
