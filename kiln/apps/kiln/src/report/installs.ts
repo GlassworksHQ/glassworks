@@ -42,7 +42,7 @@ import type { WizardState } from '../wizard/state';
 import { IS_BETA_BUILD, KILN_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
 import { clientSystem } from './system';
-import { forgetTries, noteFinish, noteStop, timesForgotten, tryOf, type Stop, type TryRange } from './tries';
+import { firstClosedList, forgetTries, noteFinish, noteStop, timesForgotten, tryOf, type Stop, type TryRange } from './tries';
 
 const preference = 'kiln:share-install-counts:v1';
 // If storage becomes read-only, an opt-out still takes effect for this page.
@@ -663,7 +663,10 @@ export class InstallMeasurement {
   abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep) {
     if (this.state !== 'running') return;
     this.state = 'idle';
-    if (code === 'usbNotPicked') this.untried(); // the browser's list was closed: nothing was tried
+    if (code === 'usbNotPicked') {
+      this.untried(); // the browser's list was closed: nothing was tried
+      if (this.active && !firstClosedList(this.frame)) { this.discard(); return; }
+    }
     this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }) });
   }
 
