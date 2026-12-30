@@ -46,7 +46,11 @@ the same storage, so the next Undo clears it.)
 
 The last row is one 4 KiB write to the eMMC. Android can't open that storage, asks for recovery in `misc` and restarts, and
 Glassworks' start command doesn't look at `misc`, so it probably goes round. U-Boot still answers over `A53_UART`. The way
-out: [clear the request](#clear-a-waiting-request) it left in `misc`, then run Undo again.
+out: [clear the request](#clear-a-waiting-request) it left in `misc`, then run Undo again **without starting the Mirror in
+between**. Every start asks for recovery again after about 20 seconds.
+
+A Mirror that ran Kiln's Undo from before 2026-12-30 can be in the same circle: its environment is stock, its storage still
+Glassworks'. The way out is the same.
 
 ## What Undo reads and writes, in order
 
@@ -66,8 +70,9 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
 3. Checks in the helper that `/data` is in RAM (`/dev/block/ram0`) and that nothing has `userdata` mounted, before 4 and again
    before 6.
 4. Reads the first 4 MiB of `userdata`, checks them against the helper's SHA-256, and keeps them in this browser next to the
-   backups, read back. They are a piece of the owner's encrypted storage: never offered as a backup, sent or put in a report,
-   and nothing writes them back by itself.
+   backups, read back. Kiln shows this as "Saving a copy". They can hold personal data (we haven't looked at what is readable
+   in them), so they are never offered as a backup, sent or put in a report, and nothing writes them back by itself. Only the
+   latest copy stays. Kiln says before Undo that it keeps one, and the last page and the Undo page can delete it.
 5. Tries a flushed write on a file in RAM.
 6. **Writes** `userdata`, bytes 0–4095: zeros, flushed.
 7. **Writes** `userdata`, bytes 0–4 MiB: zeros, flushed, read back from the eMMC and compared by SHA-256.
@@ -105,14 +110,18 @@ Glassworks' start doesn't look at `misc`, so a Mirror with Glassworks can carry 
 Mirror on 2026-12-12 ([hardware.md](hardware.md)); we have no record of a run with the tool's own button.
 
 1. Download the file and open it in desktop Chrome or Edge. Connect the 1.8 V serial adapter to `A53_UART`.
-2. Click **Connect Serial**, then **Catch U-Boot (power on now)**, and plug the Mirror in.
+2. Unplug the Mirror. Click **Connect Serial**, then **Catch U-Boot (power on now)**, and plug it in.
 3. Click **Inspect misc BCB (Read-Only)**. It reads and changes nothing.
    - *No boot-recovery BCB*: nothing to clear. If Kiln still names a request, stop and ask for help.
    - *boot-recovery found in misc*: go on.
-4. Click **Clear boot-recovery BCB & Boot Stock**. It checks once more that the request is there, clears only bytes
+4. Click **Clear boot-recovery BCB**. It checks once more that the request is there, clears only bytes
    `0x000–0x3FF`, and reads them back. The slot data at `0x800` stays as it is.
-5. The tool then starts the Mirror with its saved start command. With Glassworks installed that is Glassworks, whatever the
-   button says. Click **Disconnect** and run Undo again.
+5. The Mirror stays at `u-boot=>`. **Don't unplug, restart or start it**: a system that can't open its storage puts the request
+   back about 20 seconds after it starts. Click **Disconnect**, then run Undo in Kiln right away and pick the same serial
+   adapter. Kiln takes over from `u-boot=>`, so skip the step that powers the Mirror on.
+
+If you stop anywhere before step 4, the Mirror also waits at `u-boot=>`. Nothing has changed: click **Disconnect**, unplug it
+and plug it in again.
 
 ## What we tried
 
@@ -120,9 +129,13 @@ Mirror on 2026-12-12 ([hardware.md](hardware.md)); we have no record of a run wi
    script over files. A write counts as kept only after a real flush. The power goes after each write, flush and `sync`, and the
    eMMC then keeps all, none, half or only the last of what nobody flushed. The Mirror starts every time, except after half of the
    first 4 KiB. From every state left, another Undo ends with the stock system. Without the flushes the same test finds a
-   Mirror that waits in recovery.
+   Mirror that waits in recovery. After a cleared request it also starts the Mirror once before Undo: the request comes back
+   and Undo stops again.
 2. **The same with Kiln's whole wizard** (2026-12-30, untested on hardware): `kiln/apps/kiln/test/faults`, cut at every adb
    command. Without the erase, or with `boot_b` first, this sweep fails.
+3. **The tool's own page over a simulated U-Boot** (2026-12-30, untested on hardware):
+   `kiln/apps/kiln/test/mirror11-serial-tool.test.ts` clears a request with the page's buttons, checks that no start command goes
+   out, and has Kiln's Connect take over on the same port.
 
 The simulation knows only what this page says about keys, storage and the eMMC. It can't show that Android 10 on this board really
 sets the storage up again with Trusty's keys.
@@ -130,7 +143,11 @@ sets the storage up again with Trusty's keys.
 ## Recovery and handback
 
 - Running Undo again is possible from every row of the table: the RAM helper starts from `boot_a`, which nothing writes. If a
-  request waits in `misc` by then, clear it first.
+  request waits in `misc` by then, clear it first, and run Undo before the next start.
+- If the Mirror stays black: U-Boot should still answer over `A53_UART`, because it starts from `boot0`, which Undo never
+  writes. Then it is Undo again or installing again (last point). Neither has been tried from a black screen.
+- While Undo runs, the RAM helper has started the Mirror's own system from memory, so its setup screen can show. That is not
+  a finished Undo: only Kiln's last page is.
 - Installing Glassworks again should also give a working Mirror (read, not tried): the install empties the storage itself,
   and its boot sets `androidboot.force_normal_boot=1`, so it shouldn't follow a request in `misc`.
 

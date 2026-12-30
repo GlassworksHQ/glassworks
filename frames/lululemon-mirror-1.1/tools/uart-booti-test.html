@@ -102,12 +102,13 @@
     </div>
     <p class="muted" style="margin:0 0 10px;">
       If the Mirror is stuck on Android Recovery after the <code>booti</code> test, inspect <code>misc</code> (LBA <code>0x48000</code>).
-      <strong>Clear BCB</strong> only runs if <code>boot-recovery</code> is confirmed at sector 0, clears ONLY bytes <code>0x000–0x3FF</code> (2 sectors — leaving A/B slot metadata at byte <code>0x800</code> untouched), verifies by read-back (<code>cmp.b</code>), and boots stock <code>boota mmc2</code>.
+      <strong>Clear BCB</strong> only runs if <code>boot-recovery</code> is confirmed at sector 0, clears ONLY bytes <code>0x000–0x3FF</code> (2 sectors — leaving A/B slot metadata at byte <code>0x800</code> untouched), verifies by read-back (<code>cmp.b</code>), and leaves the Mirror at <code>u-boot=&gt;</code> without starting it.
     </p>
     <div class="row">
       <button id="btnCheckMisc" disabled>Inspect <code>misc</code> BCB (Read-Only)</button>
-      <button id="btnClearMisc" class="danger" disabled>Clear <code>boot-recovery</code> BCB &amp; Boot Stock</button>
+      <button id="btnClearMisc" class="danger" disabled>Clear <code>boot-recovery</code> BCB</button>
     </div>
+    <p id="miscNext" role="status" style="margin:10px 0 0;"></p>
   </div>
 
   <div class="card">
@@ -642,6 +643,7 @@
     busy = true; abortCtrl = new AbortController(); updateButtons();
     const sig = abortCtrl.signal;
     miscHasBootRecovery = false;
+    $('miscNext').textContent = '';
     try {
       rxBuffer = '';
       await writer.write(new Uint8Array([0x0d]));
@@ -715,8 +717,11 @@
       miscHasBootRecovery = false;
       $('miscPill').textContent = 'BCB cleared & verified';
       $('miscPill').className = 'pill ok';
-      logInfo('Read-back verified (1024/1024 zero bytes match; A/B metadata at +0x800 untouched). Booting factory `boota mmc2`...');
-      await writeTextPaced('boot\r', sig);
+      logInfo('Read-back verified (1024/1024 zero bytes match; A/B metadata at +0x800 untouched). The Mirror stays at `u-boot=>`.');
+      // Never start the Mirror from here: a system that can't open its storage asks for recovery again about 20 s later.
+      $('miscNext').textContent = 'Cleared. The Mirror now waits at u-boot=>. Don\'t unplug or start it: that can bring the request back. ' +
+        'Click Disconnect, then run Undo in Kiln right away and pick the same serial adapter. The Mirror is already on, so skip the step that powers it on. ' +
+        '(Only if Glassworks was never installed on this Mirror: click Disconnect, unplug it and plug it in again.)';
     } catch (e) {
       $('miscPill').textContent = 'Clear failed';
       $('miscPill').className = 'pill err';

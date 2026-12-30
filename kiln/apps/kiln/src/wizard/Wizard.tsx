@@ -11,7 +11,7 @@ import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../co
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
@@ -270,7 +270,9 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
-        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} />
+        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)}>
+          {s.flow === 'undo' && frame.recipe.backup.erasesStorage && <StorageCopy session={session} />}
+        </Done>
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}

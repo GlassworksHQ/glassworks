@@ -333,6 +333,10 @@ function answer<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
+/** The one part of the record in which Undo keeps what it erases of the app storage (BackupPlan.erasesStorage). */
+export const STORAGE_COPY = 'storage_start';
+const isStorageCopy = (m: BackupMeta): boolean => m.checkpoint === true && m.files.length === 1 && m.files[0]!.part === STORAGE_COPY;
+
 /** IndexedDB: one record per backup (meta + files). */
 export class BackupStore {
   constructor(private readonly db: string) {}
@@ -453,6 +457,34 @@ export class BackupStore {
       raw = await answer<BackupFile | undefined>(store.get(`${meta.id}/${want.part}`));
     } finally { db.close(); }
     return verifyStoredFile(want, raw, meta.id);
+  }
+
+  /** What Undo kept of the app storage before it erased it, newest first. */
+  async storageCopies(): Promise<BackupMeta[]> {
+    return (await this.list()).filter(isStorageCopy).reverse();
+  }
+
+  /** Deletes those copies, all but `except`. The only records this store ever deletes: never a backup or a loader snapshot. */
+  async deleteStorageCopies(except?: string): Promise<void> {
+    const db = await this.open();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['meta', 'files'], 'readwrite', { durability: 'strict' });
+        const metas = tx.objectStore('meta');
+        const files = tx.objectStore('files');
+        const all = metas.getAll();
+        all.onsuccess = () => {
+          for (const m of (all.result as BackupMeta[]).filter((x) => isStorageCopy(x) && x.id !== except)) {
+            metas.delete(m.id);
+            files.delete(`${m.id}/${STORAGE_COPY}`);
+          }
+        };
+        tx.oncomplete = () => { resolve(); };
+        const fail = () => { reject(tx.error ?? new Error('could not delete the copy in this browser')); };
+        tx.onerror = fail;
+        tx.onabort = fail;
+      });
+    } finally { db.close(); }
   }
 
   /** All unpatched, non-checkpoint backups, newest first. */

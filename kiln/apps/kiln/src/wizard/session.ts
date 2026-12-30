@@ -4,7 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  APP_STORAGE,
+  APP_STORAGE, STORAGE_COPY, StorageNotErased,
   BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
   backupFile, backupId, isBackupIdTaken, type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
@@ -39,6 +39,8 @@ export interface SessionDeps {
     list?: BackupStore['list'];
     originals?: BackupStore['originals'];
     setFirmware?: BackupStore['setFirmware'];
+    storageCopies?: BackupStore['storageCopies'];
+    deleteStorageCopies?: BackupStore['deleteStorageCopies'];
   };
   loadKey(): Promise<AdbKey>;
   sleep?: (ms: number) => Promise<void>;
@@ -324,7 +326,12 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       }
       if (part === APP_STORAGE) { // before the first part, so the bars start after it
-        this.ui.progress({ overall: 0.05, phase: 'flash', phasePct: 0, title: t('undo.restoring.title'), sub: t('undo.restoring.erasing'), bars: { flash: 0, verify: 0 } });
+        // its copy is only a read: nothing counts as written until the erase begins
+        const keeping = phase === 'read';
+        this.ui.progress({
+          overall: 0.05, phase: keeping ? 'backup' : 'flash', phasePct: 0, title: t('undo.restoring.title'),
+          sub: keeping ? t('undo.restoring.keeping') : t('undo.restoring.erasing'), bars: { flash: 0, verify: 0 },
+        });
         return;
       }
       const at = before(part);
@@ -335,7 +342,10 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, (start) => this.keepStorage(start));
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, (start) => this.keepStorage(start)).catch((e: unknown) => {
+      if (e instanceof StorageNotErased && !e.started) this.dispatch({ type: 'nothing-written' });
+      throw e;
+    });
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     this.confirmedUndo = undefined;
@@ -349,11 +359,11 @@ export class Session extends StandardSession {
   }
 
   /**
-   * What Undo is about to erase (BackupPlan.erasesStorage), kept next to the backups in this browser and read back. Never
-   * offered as a backup, sent or put in a report: it is a piece of the person's own encrypted storage.
+   * What Undo is about to erase (BackupPlan.erasesStorage), kept next to the backups in this browser and read back. Only
+   * the latest stays. Never offered as a backup, sent or put in a report: it can hold personal data.
    */
   private async keepStorage(start: Uint8Array): Promise<void> {
-    const file = await backupFile('storage_start', start);
+    const file = await backupFile(STORAGE_COPY, start);
     for (let at = Date.now(), tries = 0; ; at += 1000, tries++) {
       const when = new Date(at);
       const meta: BackupMeta = {
@@ -367,9 +377,16 @@ export class Session extends StandardSession {
         throw e;
       }
       await this.d.backups.files(meta);
+      // an older one that can't be deleted now stays until the next Undo or the person's own Delete
+      await this.d.backups.deleteStorageCopies?.(meta.id).catch(() => {});
       return;
     }
   }
+
+  /** What Undo kept of the app storage in this browser: the latest copy, if there is one. */
+  async storageCopy(): Promise<BackupMeta | undefined> { return (await this.d.backups.storageCopies?.())?.[0]; }
+  /** Deletes it. The backups stay. */
+  async deleteStorageCopy(): Promise<void> { await this.d.backups.deleteStorageCopies?.(); }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
 

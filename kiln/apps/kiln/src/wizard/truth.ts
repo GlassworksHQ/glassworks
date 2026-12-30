@@ -632,7 +632,7 @@ export function failureAdvice(
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title';
-  const isWipeRefused = titleKey === 'explain.wipeRefused.title' || (happenedKey === 'explain.said.wipeRefused' && !isStorage);
+  const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
   const pendingReset = f.pendingReset;
   const canFinishFactory = Boolean(

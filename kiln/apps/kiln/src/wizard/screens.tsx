@@ -13,7 +13,7 @@ import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
@@ -788,6 +788,42 @@ function BackupDownload({ backup, session, stopped = false, proveOriginal = true
 }
 
 /**
+ * What Undo keeps of the app storage it erases (BackupPlan.erasesStorage): that it does, before it starts (`ahead`), and
+ * a copy that is in this browser now, with its Delete. Deleting it never touches a backup.
+ */
+export function StorageCopy({ session, ahead = false }: { session: Session; ahead?: boolean }) {
+  const t = useKilnT();
+  const { lang } = useLanguage();
+  const [copy, setCopy] = useState<BackupMeta>();
+  const [state, setState] = useState<'idle' | 'deleting' | 'deleted' | 'failed'>('idle');
+  useEffect(() => {
+    let on = true;
+    session.storageCopy().then((c) => { if (on) setCopy(c); }, () => {}); // storage that can't be read shows no copy
+    return () => { on = false; };
+  }, [session]);
+  const remove = () => {
+    setState('deleting');
+    session.deleteStorageCopy().then(() => { setState('deleted'); setCopy(undefined); }, () => { setState('failed'); });
+  };
+  if (!ahead && !copy && state !== 'deleted') return null;
+  const size = copy?.files[0]?.size;
+  return (
+    <>
+      {ahead && <p className="small">{t('undo.copy.ahead')}</p>}
+      {copy && (
+        <Note tone="info" title={t('undo.copy.title')}>
+          {t('undo.copy.kept', { size: size ? fmtSize(size) : '', date: formatBackupDate(copy, lang) ?? copy.id })}
+          <div className={x.undoNoteAct}>
+            <button type="button" className="btn ghost" disabled={state === 'deleting'} onClick={remove}>{t('undo.copy.delete')}</button>
+          </div>
+        </Note>
+      )}
+      <p className="small" role="status">{state === 'deleted' ? t('undo.copy.deleted') : state === 'failed' ? t('undo.copy.failed') : ''}</p>
+    </>
+  );
+}
+
+/**
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
@@ -1120,6 +1156,8 @@ export function Undo({ s, session, frame }: P) {
           )}
         </Note>
       )}
+
+      {frame.recipe.backup.erasesStorage && <StorageCopy session={session} ahead />}
 
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
 

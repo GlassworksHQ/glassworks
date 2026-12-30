@@ -8,7 +8,7 @@ import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
 import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
-import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, StartupUnconfirmed, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
+import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, STORAGE_COPY, StartupUnconfirmed, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -324,6 +324,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
       return { part, data, sha256: entry?.sha256 ?? '', crc: 0 };
     })
   );
+  let copyDeleted = false;
   const deps: SessionDeps = {
     recipe: sim.recipe,
     frame,
@@ -342,6 +343,10 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
       list: async () => [...saved.map((s) => s.meta), ...demoBackups],
+      storageCopies: async () => (sim.recipe.backup.erasesStorage && !copyDeleted && (which === 'undo-done' || saved.some((s) => s.meta.checkpoint))
+        ? [{ id: `${sim.recipe.backup.idPrefix}-before-undo-20261230-101500`, created: '2026-12-30T10:15:00.000Z', checkpoint: true, bootWasPatched: false, files: [{ part: STORAGE_COPY, size: 4 << 20, sha256: '' }] }]
+        : []),
+      deleteStorageCopies: async (except) => { if (!except) copyDeleted = true; },
       original: async () => [...saved].reverse().find((s) => !s.meta.checkpoint && !s.meta.bootWasPatched)?.meta ?? demoBackups[0],
       files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');

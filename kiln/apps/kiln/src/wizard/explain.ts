@@ -142,7 +142,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   const said = stop?.loader === 'unconfirmed' ? t('diagnosis.unconfirmed')
     : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
-    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : t('explain.said.wipeRefused'))
+    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : t('explain.said.storageRefused'))
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')

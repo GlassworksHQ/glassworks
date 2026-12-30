@@ -275,6 +275,8 @@ export type Action =
   | { type: 'busy'; busy?: string }
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
+  /** A write this attempt had announced was refused before its first byte (kiln-core StorageNotErased). */
+  | { type: 'nothing-written' }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
   | { type: 'loader-restart'; state?: LoaderRestartState }
@@ -327,6 +329,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const wrote = s.wrote || /(flashed|restored) and verified/.test(a.line);
       return { ...s, log, wrote, changed: wrote ? 'written' : s.changed };
     }
+    case 'nothing-written':
+      return { ...s, wrote: false, touched: false, changed: s.changedAtStart };
     case 'partition': {
       const was = s.parts.find(([p]) => p === a.part)?.[1];
       const part: Part = { ...was, ...a.info, state: a.state };
