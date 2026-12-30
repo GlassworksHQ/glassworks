@@ -13,10 +13,9 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, apkInfo, apkPermissions, compileInBackground, dropAdmin, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { Steps, answer, answerLines, apkInfo, apkPermissions, compileInBackground, dropAdmin, firstLine, isInstalled, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
-import { answer, answerLines, firstLine } from './answer';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
 import { OwnFrameRefused, Refused, type UsbUndoResult } from '@glassworks/kiln-core';
 import { identifyAdb, ownFrame, type Identified } from './devices';
@@ -597,7 +596,8 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
   }
   const removed: GenericApp[] = [];
   for (const app of APPS) {
-    if (!(await kioskVersion(p, undefined, app))) continue;
+    // no version read: gone only when Android says so, not when the connection was
+    if (!(await kioskVersion(p, undefined, app)) && !(await isInstalled(p, app.package))) continue;
     if (!removed.length && !o.allowDisabledVendorLauncher) await keepLastHome(p);
     r.step(`Removing ${app.name}`);
     r.detail(await dropAdmin(p, o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
