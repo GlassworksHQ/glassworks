@@ -130,6 +130,22 @@ function valid(v: string): boolean {
   return depth === 0 && !quote;
 }
 
+/** Where a value's first `;` outside quotes and brackets is, or -1 (ButtonCardCss.topLevelSemicolon). */
+function topLevelSemicolon(v: string): number {
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === ";" && depth <= 0) return i;
+  }
+  return -1;
+}
+
 const URL_ONLY = /^url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)$/i;
 /** Whether a value is one picture and nothing else (ButtonCardPicture.url). */
 const isPicture = (v: string) => {
@@ -226,9 +242,23 @@ function checkList(list: unknown, part: string, where: string, out: string[]) {
   }
   const decls = new Map<string, string>();
   for (const e of list) if (isObj(e)) for (const [k, v] of Object.entries(e)) if (v !== null && v !== undefined) decls.set(k, typeof v === "string" ? v : String(v));
+  let spills = false;
+  for (const e of list) {
+    if (!isObj(e)) continue;
+    for (const v of Object.values(e)) {
+      if (typeof v !== "string" || isJs(v)) continue;
+      const text = stripCssComments(v).trim();
+      const at = topLevelSemicolon(text);
+      if (at >= 0 && /[^;\s]/.test(text.slice(at))) spills = true;
+    }
+  }
+  if (spills) out.push(`\`${where}\` has a value that sets more after its \`;\``);
   for (const [k, raw] of decls) {
     // Comments first, quote-aware (ButtonCardCss.toDecl): a quoted `/*` is text, not a comment.
-    const v = stripCssComments(raw).trim().replace(/!important$/, "").trim();
+    const text = stripCssComments(raw).trim();
+    const at = topLevelSemicolon(text);
+    // `24px;` is `24px`.
+    const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
     if (!v || !valid(v) || isJs(raw)) continue;
     const p = problem(part, k, v);
     if (p) out.push(`\`${where}\` ${p}`);
@@ -317,6 +347,9 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
         if (!isObj(s)) return;
         const op = typeof s.operator === "string" ? s.operator : "";
         if (op && !["==", "<=", "<", ">=", ">", "!=", "regex", "template", "default"].includes(op)) out.push(`state operator \`${op}\``);
+        // Without JavaScript, `operator: template` matches every state in button-card.
+        if (op === "template" && truthy(s.value) && !(typeof s.value === "string" && isJs(s.value))) out.push(`\`state[${i}].operator: template\` without JavaScript`);
+        if (truthy(s.spinner) && !(typeof s.spinner === "string" && isJs(s.spinner))) out.push(`\`state[${i}].spinner\` isn't drawn natively`);
         for (const k of ["name", "label", "state_display"]) if (typeof s[k] === "string" && !isJs(s[k] as string) && isHtml(s[k] as string)) out.push(`\`state[${i}].${k}\` holds HTML`);
         if (nameHasHtml(s.name)) out.push(`\`state[${i}].name\` holds HTML`);
         checkFields(s, `state[${i}].custom_fields`, out);

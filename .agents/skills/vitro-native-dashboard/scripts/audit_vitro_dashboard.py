@@ -1270,6 +1270,11 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    if any(st.get("spinner") for st in texts[1:]):
+        return "a spinner in a state"
+    # Without JavaScript, `operator: template` matches every state in button-card.
+    if any(st.get("operator") == "template" and st.get("value") for st in texts[1:]):
+        return "a template operator without JavaScript"
     # ButtonCardCompat.checkCustomFields: the card's own and each state's.
     for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
         for name, v in fields.items():

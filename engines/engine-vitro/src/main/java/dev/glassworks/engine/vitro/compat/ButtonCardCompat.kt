@@ -65,7 +65,17 @@ internal object ButtonCardCompat {
                 for (i in 0 until states.length()) {
                     val s = states.optJSONObject(i) ?: continue
                     val op = s.optString("operator", "")
-                    if (op == "template") continue // JavaScript, reported above
+                    // `_getSpinner` reads the state's own before the card's. JavaScript is reported above.
+                    if (truthy(s.opt("spinner")) && (s.opt("spinner") as? String)?.let(ButtonCardJs::isJs) != true) {
+                        reasons += "button-card `state[$i].spinner` (the spinner overlay) isn't drawn natively"
+                    }
+                    if (op == "template") {
+                        // JavaScript is reported above. Any other text matches every state in button-card.
+                        if (truthy(s.opt("value")) && (s.opt("value") as? String)?.let(ButtonCardJs::isJs) != true) {
+                            reasons += "button-card `state[$i].operator: template` without JavaScript isn't run natively"
+                        }
+                        continue
+                    }
                     if (op.isNotEmpty() && op !in STATE_OPERATORS) reasons += "button-card `state[$i].operator` isn't one it knows"
                     checkTexts(s, "state[$i].", reasons)
                     checkCustomFields(s, "state[$i].custom_fields", reasons)
