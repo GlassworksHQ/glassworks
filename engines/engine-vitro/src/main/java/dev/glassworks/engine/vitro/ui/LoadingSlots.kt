@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.ENTITY_VALUE_PX
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.PageSize
@@ -68,7 +69,7 @@ internal class LoadingSlots(private val page: VitroView) {
         val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
         val theme = page.effectiveTheme(card, ctx)
         val own = if (theme === ctx.theme) ctx else VitroCardContext(ctx.session, ctx.scope.withCardTheme(theme))
-        return own.pageSize(large) <= EntityCardView.VALUE_PX
+        return own.pageSize(large) <= ENTITY_VALUE_PX
     }
 
     private fun first(config: ViewConfig, pending: MutableSet<String>) =
