@@ -109,7 +109,7 @@ class DashboardOutlineTest {
         assertEquals(0, shown("""{"type":"tile","visibility":[{"condition":"screen","media_query":"(a:${" ".repeat(400_000)}"}]}""", Viewer(null, 960, 480)))
 
     @Test fun anOlderCardsColumnsMayBeADecimal() {
-        fun columns(n: String) = of("""{"views":[{"sections":[{"cards":[{"type":"markdown","layout_options":{"grid_columns":$n}}]}]}]}""")!!.items.single().columns
+        fun columns(n: String) = of("""{"views":[{"sections":[{"cards":[{"type":"map","layout_options":{"grid_columns":$n}}]}]}]}""")!!.items.single().columns
         assertEquals(listOf(6, 6, DashboardOutline.FULL, DashboardOutline.FULL), listOf("2", "2.0", "4", "4.0").map(::columns))
     }
 

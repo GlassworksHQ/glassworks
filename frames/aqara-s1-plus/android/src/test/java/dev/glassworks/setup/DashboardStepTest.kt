@@ -173,7 +173,8 @@ class DashboardStepTest {
         val left = seen.mapNotNull { it.get() }
         println("MEMORY made=${seen.size} left=${left.size} MB=${left.sumOf { it.allocationByteCount } / 1_048_576f}")
         assertTrue("${left.size} of ${seen.size}", left.size <= 3)
-        assertTrue("one that looks the same isn't drawn again: ${seen.size}", seen.size <= names.size * 3 + 1)
+        // The one before without its colors, then this one without, with, and as itself. Read again it looks the same: not drawn anew.
+        assertEquals(names.size * 4 - 1, seen.size)
     }
 
     @Test fun aLateSketchReplacesOnlyThePicture() = with(DashboardFixture()) {
