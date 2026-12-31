@@ -129,6 +129,13 @@ interface Page {
      */
     fun loadHome(url: String) = load(url)
 
+    /**
+     * Where [url], the dashboard the panel is set to, starts by now: the address on screen if that's it, else the one it
+     * leads to. Home Assistant's `/` opens the user's default dashboard, which can change while a page is open. Null when
+     * the engine doesn't know: then it's the page that opened.
+     */
+    fun startOf(url: String): String? = null
+
     fun reload()
 
     /** Goes back one page, if the page has history, or out of a Lovelace subview (Vitro, as HA's back arrow). */
