@@ -23,6 +23,7 @@ Some cards or entire views still need a browser. You can [switch between Browser
 
 We opened the same dashboard with 120 cards and four live cameras on each device. These are the median times until the dashboard was ready to use, measured over three runs.
 
+<!-- check-status: some frames -->
 | Device | Browser | Vitro |
 |---|---:|---:|
 | Aqara S1 Plus | 41.9 s | **2.4 s** |
