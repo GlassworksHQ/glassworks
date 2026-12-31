@@ -11,13 +11,14 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
-import android.view.animation.PathInterpolator
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.SetupMove
 import dev.glassworks.setup.SetupStage as PanelStage
+import dev.glassworks.setup.SetupWords
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
@@ -289,7 +290,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
             it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             it.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
             if (still || !isLaidOut) removeView(it)
-            else it.animate().alpha(0f).translationY(8 * dp).setDuration(350).withEndAction { removeView(it) }.start()
+            // The old words are gone before the new ones can be read, as on the wall panel. The delay they came with would still count.
+            else it.animate().alpha(0f).setStartDelay(0).setDuration(SetupWords.GOES_MS).setInterpolator(AccelerateDecelerateInterpolator()).withEndAction { removeView(it) }.start()
         }
         scene = next
         val above = underSheet
@@ -297,8 +299,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         beside?.let { addView(it, above, LayoutParams(0, 0)) }
         if (!still) {
             next.alpha = 0f
-            next.translationY = 16 * dp
-            next.animate().alpha(1f).translationY(0f).setStartDelay(if (old == null) 0 else 180).setDuration(600).setInterpolator(PathInterpolator(0.2f, 0.8f, 0.3f, 1f)).start()
+            next.translationY = SetupWords.UNDER_DP * dp
+            next.animate().alpha(1f).translationY(0f).setStartDelay(if (old == null) 0 else SetupWords.COMES_AFTER_MS).setDuration(SetupWords.COMES_MS).setInterpolator(SetupWords.EASE).start()
         }
         val first = pose == null
         pose = to
