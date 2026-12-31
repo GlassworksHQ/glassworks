@@ -243,7 +243,7 @@
   "onboarding.address.refused": "Het apparaat daar weigerde de verbinding. Controleer of Home Assistant erop draait.",
   "onboarding.address.other": "Dit lijkt geen Home Assistant. Controleer het adres (http:// of https://) en de poort.",
   "onboarding.address.unavailable": "Home Assistant is misschien nog aan het opstarten. Wacht een minuut en probeer het opnieuw.",
-  "onboarding.address.tls_version": "Kies in Home Assistant Intermediate v6 bij Instellingen → Systeem → Netwerk → HTTP-server → SSL-profiel. Dit apparaat heeft TLS 1.2 nodig.",
+  "onboarding.address.tls_version": "Kies in Home Assistant Intermediate v6 bij Instellingen → Systeem → Netwerk → HTTP-server → SSL-profiel.",
   "onboarding.address.untrusted": "Dit apparaat vertrouwt het certificaat daar niet. Gebruik er een van een openbare instantie, zoals Let's Encrypt.",
   "onboarding.address.another_name": "Het certificaat daar is voor een ander adres. Typ het adres waarvoor het is gemaakt.",
   "onboarding.address.expired": "Het certificaat daar is verlopen. Klopt de datum op dit apparaat, vernieuw dan het certificaat.",

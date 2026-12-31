@@ -207,6 +207,6 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     companion object {
         /** How many scenes [all] has. */
-        const val COUNT = 50
+        const val COUNT = 51
     }
 }

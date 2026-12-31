@@ -243,7 +243,7 @@
   "onboarding.address.refused": "El dispositivo de esa dirección ha rechazado la conexión. Comprueba que Home Assistant esté funcionando en él.",
   "onboarding.address.other": "No parece ser Home Assistant. Comprueba la dirección (http:// o https://) y el puerto.",
   "onboarding.address.unavailable": "Puede que Home Assistant aún esté arrancando. Espera un minuto y vuelve a intentarlo.",
-  "onboarding.address.tls_version": "En Home Assistant, elige Intermediate v6 en Configuración → Sistema → Red → Servidor HTTP → Perfil SSL. Este dispositivo necesita TLS 1.2.",
+  "onboarding.address.tls_version": "En Home Assistant, elige Intermediate v6 en Configuración → Sistema → Red → Servidor HTTP → Perfil SSL.",
   "onboarding.address.untrusted": "Este dispositivo no confía en el certificado de esa dirección. Usa uno de una autoridad pública, como Let's Encrypt.",
   "onboarding.address.another_name": "El certificado es para otra dirección. Escribe la dirección para la que se creó.",
   "onboarding.address.expired": "El certificado de esa dirección ha caducado. Si la fecha de este dispositivo es correcta, renueva el certificado.",
