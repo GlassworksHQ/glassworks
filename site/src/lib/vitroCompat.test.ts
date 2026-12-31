@@ -1154,6 +1154,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 18pt", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px 4px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px calc(2px + 2px)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px calc(2px + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px 8px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px\t8px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 1e1vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: min(4px, sqrt(4) * 1px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: min(4px, sqrt(4) * 1px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 2vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: env(x, 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: max(2px, 0.5em)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: max(2px, 1vw)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-width: 4px red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
@@ -1309,8 +1323,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
     native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
     native(mushroom("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"));
-    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)"])
+    native(mushroom("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"));
+    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 min(4px, infinity * 1px) red", "0 0 4px oklch(0.5 0.1 200)"])
       island(mushroom(`ha-card { box-shadow: ${css} }`), "only a browser reads");
+    expect(native(mushroom("ha-card { --ha-card-border-radius: min(calc(4px + 2px), 50%) }")).join(" | ")).toContain("--ha-card-border-radius");
+    expect(native(mushroom("ha-card { --ha-card-border-radius: min(4px, 8px) 50% }"))).toEqual([]);
     // One no browser takes is dropped: it costs nobody a native card.
     for (const css of ["0 2 4px red", "0 0 4px nocolor", "0 0 -4px red"]) native(mushroom(`ha-card { box-shadow: ${css} }`));
     island(mushroom("ha-card { color: red }"), "`color: red` isn't supported here");
@@ -1549,29 +1566,31 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
-    // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+    // An invalid literal gets SVG's default paint. It cannot be interpolated as a threshold color.
+    for (const color of ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"]) {
+      expect(run({ color_thresholds: [{ value: 0, color }] })).toContain("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
+    }
     const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
-    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
-    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
-    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
-    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
     expect(run({ line_color: [{ toString: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
     // Long invalid inputs must not backtrack quadratically.
     const longDigits = "1".repeat(32000);
     const t0 = performance.now();
-    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
-    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
     expect(run({ hours_to_show: `${longDigits}.5x` })).not.toContain(wholeHours);
     expect(performance.now() - t0).toBeLessThan(500);
   });
@@ -1582,12 +1601,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(r.ok).toBe(true);
       return r.triggers.flatMap((t) => t.reasons);
     };
-    const color = "mini-graph-card color that isn't a CSS color or a theme's variable";
-    for (const c of ["var(--p1-color)", "var(--x, red)", "var( --x , var(--y, #fff) )", "rgb(var(--rgb-x))", "rgba(var(--rgb-x), 0.5)", "currentColor", " #f00"]) {
+    const color = "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.";
+    for (const c of ["rgb(., 2, 3)", "notacolor", "rgb(1, 2)", "var(--p1-color)", "var(--x, red)", "var( --x , var(--y, #fff) )", "rgb(var(--rgb-x))", "rgba(var(--rgb-x), 0.5)", "currentColor", " #f00"]) {
       expect(reasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
       expect(reasons({ entities: ["sensor.a"], line_color: [c] }), c).toEqual([]);
     }
-    for (const c of ["notacolor", "inherit", "var(--x, notacolor)", "rgb(1, 2)", "color-mix(in srgb, var(--x), red)", `rgb(${"var(--x) ".repeat(9999)})`]) {
+    for (const c of ["CanvasText", "inherit", "var(--x, notacolor)", "none", "color-mix(in srgb, var(--x), red)", `rgb(${"var(--x) ".repeat(9999)})`]) {
       expect(reasons({ entities: ["sensor.a"], line_color: c }), c.slice(0, 40)).toEqual([color]);
     }
     expect(reasons({ entities: ["sensor.a"], line_color: "var(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
@@ -1739,7 +1758,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(miniReasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
     }
     expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--x, notacolor)" })).toEqual([
-      "mini-graph-card color that isn't a CSS color or a theme's variable",
+      "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     ]);
     expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
       "mini-graph-card color from a variable its own card_mod sets",

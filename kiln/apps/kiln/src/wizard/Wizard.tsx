@@ -286,7 +286,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
-        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)}>
+        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} radioSkipped={frame.undo.controllerSkipped}>
           {s.flow === 'undo' && frame.recipe.backup.erasesStorage && <StorageCopy session={session} />}
         </Done>
         : s.screen === 'undo' ? <Undo {...p} />

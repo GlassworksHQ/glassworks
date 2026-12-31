@@ -25,10 +25,12 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
-import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.cardEm
+import dev.glassworks.engine.vitro.theme.hasEmUnit
+import dev.glassworks.engine.vitro.theme.parseCardFontSizeDp
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -92,6 +94,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardHeight: ButtonCardCss.Length? = null
     private var cardMinHeight: ButtonCardCss.Length? = null
     private var cardPadding: List<ButtonCardCss.Length> = DEFAULT_PADDING
+    private var measuredEm = Float.NaN
+    private var renderedFontPx = Float.NaN
+    private var hasInlineFontSize = false
     private var translate: Pair<ButtonCardCss.Length, ButtonCardCss.Length>? = null
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
@@ -205,23 +210,34 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
         drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
-            "border-color", "border-radius", "box-shadow", "opacity")
+            "border-color", "border-radius", "box-shadow", "opacity", "font-size")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
         val page = if (!CssVarCalls.contains(asWritten)) cardVars else buttonCardPageVars(ctx, cardVars)
+        val needsSurfaceEm = raw.optJSONObject("card_mod") != null || ctx.scope.colors != null ||
+            surface.cardTheme.let { t ->
+                t.cardMod.emRadiusCss != null || t.cardMod.emBorderWidthCss != null ||
+                    hasEmUnit(t.vars["ha-card-border-radius"]) || hasEmUnit(t.vars["ha-card-border-width"]) ||
+                    hasEmUnit(t.vars["ha-card-box-shadow"]) || hasEmUnit(t.cardBorderRadiusCss) ||
+                    hasEmUnit(t.cardShadowCss) || t.cardShape.values.any(::hasEmUnit)
+            } ||
+            CARD_VAR_PROPS.any { (v, _) -> hasEmUnit(cardVars[v]) } ||
+            cardDecls.any { (k, d) -> k != "font-size" && hasEmUnit(ThemeResolver.resolveValue(d.value, page, 0)) }
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
+            if (n == "font-size" && !needsSurfaceEm) continue
             val v = CardModUnset.computed(n, d.value, page, knowsAll = true)?.trim() ?: continue
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
-            // Its ems are of the card's own font size, which the surface doesn't have.
-            val shown = if (n != "box-shadow" && n != "border-radius") v else CssShadow.withoutEms(v, cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX)
-            cardCss.append("$n: $shown${if (d.important) " !important" else ""};")
+            val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.inheritedFontPx) == null) {
+                fontSize(v, ctx.theme.inheritedFontPx, page)?.let { it.toString() + "px" } ?: v
+            } else v
+            cardCss.append("$n: $emitted${if (d.important) " !important" else ""};")
         }
         surface.picture.wanted = ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) }
-        surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card { $cardCss }")
+        surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card[style] { $cardCss }")
 
         // Card box: height, padding, transform, animation, display.
         cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
@@ -239,9 +255,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         val gridDecls = ButtonCardCss.part(raw, configState, "grid")
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
+        hasInlineFontSize = "font-size" in cardDecls
+        val resolvedSizePx = cardDecls["font-size"]?.let { d ->
+            surface.activeCardMod.fontSizeSp?.takeIf { surface.activeCardMod.fontSizeImportant }
+                ?: fontSize(d.value, ctx.theme.inheritedFontPx, cardVars)
+        } ?: BASE_FONT_PX
+        renderedFontPx = resolvedSizePx
         val cardStyle = TextStyle(
             color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
-            sizePx = cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX,
+            sizePx = resolvedSizePx,
             weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
             italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
             family = cardDecls["font-family"]?.value,
@@ -738,24 +760,27 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         if (!settingPadding) super.requestLayout()
     }
 
+    private fun surfaceCardEm(): Float = surface.activeCardMod.surfaceFontSize(surface.cardTheme) ?: surface.cardTheme.cardEm
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED }
             ?: px(200f)
         val exactW = ExactOrigin.exactWidthOf(this, w)
         val wCss = (exactW ?: w.toFloat()) / ctx.dp
         val hostH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
+        val cardEm = surfaceCardEm().also { measuredEm = it }
         // The card's height: its aspect ratio, its own `height`, or (section mode, `height: 100%`) the slot's.
         val definite: Int? = when {
             aspectRatio != null -> (w / aspectRatio).roundToInt()
             cardHeight?.unit == "%" -> hostH?.let { (it * cardHeight!!.value / 100f).roundToInt() }
-            cardHeight != null -> px(cardHeight!!.px(0f, BASE_FONT_PX))
+            cardHeight != null -> px(cardHeight!!.px(0f, cardEm))
             sectionMode -> hostH
             else -> null
         }
         // GeckoView resolves the padding in app units, a percentage of the width floored to one (4% of 672 px is 26.867,
         // not 26.88), and snaps the card's edges to device px once: the content starts at the top padding rounded, and
         // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
-        val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
+        val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp, cardEm) }
         val (top, bottom) = snapSides(pad[0], pad[2])
         val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         settingPadding = true
@@ -766,7 +791,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
         // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).
-        val minH = max(cardMinHeight?.let { px(it.px(0f)) } ?: 0, surface.paddingTop + surface.paddingBottom)
+        val minH = max(cardMinHeight?.let { px(it.px(0f, cardEm)) } ?: 0, surface.paddingTop + surface.paddingBottom)
         surface.measure(
             MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
             if (definite != null) MeasureSpec.makeMeasureSpec(max(definite, minH), MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
@@ -779,9 +804,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         setMeasuredDimension(w, hostH ?: cardH)
         // Whatever height a stretch gives it: View's measure cache answers the next measure at its own.
         slotPx = hostH?.takeIf { aspectRatio == null && (cardHeight?.let { it.unit == "%" } ?: sectionMode) } ?: -1
-        val fixed = cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, BASE_FONT_PX) * ctx.dp }
+        val fixed = cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, cardEm) * ctx.dp }
         ownExactPx = if (surface.failure != null || surface.visibility == GONE) Float.NaN else
-            grid.exactCardHeight(wCss, exactW != null && ExactOrigin.knowsWidth(this), cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f) * ctx.dp })
+            grid.exactCardHeight(wCss, exactW != null && ExactOrigin.knowsWidth(this), cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f, cardEm) * ctx.dp }, cardEm)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -927,13 +952,22 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 applying = false
             }
             picture.putOn()
-            // Padding is the card's own (percentages of its width), set on every measure.
-            super.setPadding(pad[0], pad[1], pad[2], pad[3])
+            // Padding is the card's own (percentages of its width), set on every measure; only restore if card_mod changed it.
+            val b = contentInsets
+            if (paddingLeft != pad[0] + b[0] || paddingTop != pad[1] + b[1] || paddingRight != pad[2] + b[2] || paddingBottom != pad[3] + b[3]) {
+                super.setPadding(pad[0], pad[1], pad[2], pad[3])
+            }
+            if (measuredEm.isFinite() && surfaceCardEm() != measuredEm &&
+                (cardPadding.any { it.unit == "em" } || cardHeight?.unit == "em" || cardMinHeight?.unit == "em")
+            ) requestLayout()
         }
 
         override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
             if (applying) return
             applyBoth()
+            if (rendered && hasInlineFontSize && activeCardMod.fontSizeImportant &&
+                activeCardMod.fontSizeSp != null && activeCardMod.fontSizeSp != renderedFontPx
+            ) render(lastRender)
         }
 
         /** The card's CSS padding (top, right, bottom, left), px. */
@@ -1036,7 +1070,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         FONT_KEYWORDS[s]?.let { return it }
         if (s == "smaller") return parentPx / 1.2f
         if (s == "larger") return parentPx * 1.2f
-        return css.length(s)?.px(parentPx, parentPx)
+        return css.fontSize(s, parentPx)
     }
 
     private fun weight(v: String, parent: Int): Int? = when (val s = v.trim().lowercase(Locale.ROOT)) {

@@ -1247,3 +1247,34 @@
     text-underline-offset: 4px;
   }
 }
+
+@media print {
+  html:has(.readOnly), body:has(.readOnly) {
+    color-scheme: light;
+    background: Canvas;
+    color: CanvasText;
+    min-height: 0;
+    --fg: CanvasText;
+    --bg: Canvas;
+    --muted: color-mix(in srgb, CanvasText 82%, Canvas);
+    --faint: var(--muted);
+    --link: var(--fg);
+    --edge: color-mix(in srgb, CanvasText 25%, Canvas);
+    --glass: transparent;
+    --well: transparent;
+  }
+
+  body:has(.readOnly) :global(.kiln-top-bars),
+  .page.readOnly .top,
+  .readOnly .stageCol {
+    display: none;
+  }
+
+  .page.readOnly,
+  .readOnly .layout,
+  .readOnly .col {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+}

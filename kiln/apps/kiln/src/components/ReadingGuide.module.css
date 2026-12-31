@@ -630,3 +630,90 @@
     padding: 0 16px;
   }
 }
+
+@media print {
+  .guide .handoffBtn,
+  .handoffCompact .handoffActions,
+  .guide .qrToggle,
+  .guide .switcher,
+  .guide .promptCaption,
+  .guide .promptFig,
+  .promptWrap + .handoffCompact,
+  .disclosure:has(.cliBox) .quietLink,
+  .guide .photoRow,
+  .guide .guideFoot,
+  .tabletActions a,
+  .guide :global(.guide-controls),
+  .guide :global(.inum),
+  .phoneStage :global(.recview) > div > [aria-hidden] {
+    display: none;
+  }
+
+  .guide, .section, .disclosure, .disclosureBody, .afterHandoff,
+  .plainCards, .grantList, .milestones, .needsList, .guide :global(.isteps) {
+    display: block;
+    padding-bottom: 0;
+  }
+
+  .guide > * + * { margin-top: 10pt; }
+  .section > * + *, .disclosureBody > * + * { margin-top: 7pt; }
+  .disclosureBody > p:first-child { break-before: avoid; break-after: avoid; }
+  .guide .allowMock { width: 92mm; margin-inline: auto; }
+  .guide .allowMock, .phoneStage :global(.pinout-card) { print-color-adjust: exact; }
+  .plainCard + .plainCard, .grantRow + .grantRow, .guide li + li { margin-top: 5pt; }
+  .section { padding-top: 10pt; }
+  .sectionFirst { padding-top: 0; }
+  .head h1 { font-size: 21pt; }
+  .lede { max-width: none; }
+  .sectionHead h2 { font-size: 16pt; }
+  .handoffGrid { flex-direction: row; align-items: center; }
+  .handoffGrid > svg { flex: none; }
+  .handoff, .plainCard, .grantRow, .tabletCard, .wayBackBox { padding: 7pt 10pt; }
+  .guide h3, .disclosure .quietLink {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    font-size: 12pt;
+    font-weight: 500;
+    color: var(--fg);
+    text-decoration: none;
+  }
+
+  .head, .sectionHead, .guide h3, .guide h3 + p, .disclosure .quietLink, .methodDetail,
+  .phoneStage, .guide :global(.note):has(+ .phoneStage),
+  .promptWrap:has(+ .handoffCompact + .afterHandoff), .afterHandoffTitle {
+    break-after: avoid;
+  }
+
+  .head, .sectionHead, .section:has(.cliBox), .guide p, .guide li, .phoneStage, .promptWrap, .handoff, .cliBox,
+  .guide [id^="brand-panel-"], .guide [id^="device-panel-"], .disclosure:has(:global(.note)),
+  .guide :global(.isteps), .milestones, .plainCards, .afterHandoff,
+  .grantRow, .plainCard, .tabletCard, .wayBackBox, .allowMock, .guide :global(.note) {
+    break-inside: avoid;
+  }
+
+  .phoneStage {
+    display: block;
+    margin-inline: auto;
+    max-width: 98mm;
+    padding: 0;
+  }
+
+  .phoneStage :global(.recview) > div {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .guide :global(.isteps) { padding-left: 18pt; list-style: decimal; }
+  .guide :global(.isteps li) { display: list-item; padding: 0; background: none; }
+  .guide :global(.isteps li.ticked .itext) { text-decoration: none; color: var(--fg); }
+  .guide code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cliBox code {
+    display: block;
+    margin-top: 4pt;
+    max-width: 98ch;
+    padding: 0;
+    font-variant-ligatures: none;
+  }
+}

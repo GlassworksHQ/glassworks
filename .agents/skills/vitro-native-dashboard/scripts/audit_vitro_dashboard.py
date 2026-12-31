@@ -1797,9 +1797,9 @@ _KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[e
 _KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
 _CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
 # Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with _CSS_CHANNEL so invalid inputs never backtrack quadratically.
-_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d*)?|\.\d+)$", re.ASCII)
-_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
-_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d+)?|\.\d+)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
 
 
 def _resolve_var_fallback(raw: str) -> str:
@@ -1852,7 +1852,7 @@ def _is_plain_css_color(raw: str) -> bool:
     if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
         return True
     m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
-    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3)) or "var(" not in s and css_paint(s, "color")
+    return m is not None and all(_CSS_CHANNEL.match(v) for v in m.groups() if v is not None) or "var(" not in s and css_paint(s, "color")
 
 
 def _mg_num(v):
@@ -1949,10 +1949,11 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
     if any(m is None for m in state_map):
         add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
-        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities
+               if not (isinstance(e, dict) and e.get("show_graph") is False)]
         numeric = ("sensor", "input_number", "number", "counter")
         if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
-            add("mini-graph-card graphs only numbers without a `state_map`")
+            add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.")
     th = card.get("color_thresholds")
     if isinstance(th, list) and len(th) > 0:
         def valued(idx: int) -> bool:
@@ -1978,8 +1979,13 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
                 if c:
                     colors.append(c)
 
-    if any(not _mini_graph_color(c) for c in colors):
-        add("mini-graph-card color that isn't a CSS color or a theme's variable")
+    # Invalid literals are ignored by CSS. Never apply this to a fallback inside var().
+    def invalid_literal(raw):
+        v = raw.strip(_KOTLIN_WS_CHARS).lower()
+        return len(raw) <= 200 and any(re.search(p["pattern"], v) for p in NATIVE_OPTIONS["defs"]["miniGraphInvalidPaint"]["anyOf"])
+
+    if any(not _mini_graph_color(c) and not invalid_literal(c) for c in colors):
+        add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.")
     own = " ".join(json.dumps(card.get(k)) for k in ("card_mod", "style"))
     if any(name in own for c in colors for name in _MINI_GRAPH_VARIABLE.findall(c)):
         add("mini-graph-card color from a variable its own card_mod sets")
@@ -2370,7 +2376,7 @@ _SHADOW_NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?"
 _SHADOW_TOKEN = re.compile(rf"(?<![\w.)])[+-]?({_SHADOW_NUMBER})([a-z]*)(?![\w.])|[a-z-]+")
 _SHADOW_UNITS = {"px", "em", "rem", "in", "cm", "mm", "q", "pt", "pc"}
 _BROWSER_UNITS = re.compile(r"[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max)")
-_SHADOW_MATH = re.compile(r"\b(?:min|max|clamp|round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(")
+_SHADOW_BROWSER_MATH = re.compile(r"\b(?:round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(")
 _SYSTEM_COLORS = set(
     "canvas canvastext linktext visitedtext activetext buttonface buttontext buttonborder field fieldtext highlight highlighttext "
     "selecteditem selecteditemtext mark marktext graytext accentcolor accentcolortext".split())
@@ -2380,9 +2386,9 @@ def _shadow_length(word: str) -> str:
     """What a word of a box-shadow is as a length: "read", "browser", or "" when it's none."""
     if "%" in word:
         return ""
-    if re.match(r"[a-z-]+\(", word) and _SHADOW_MATH.search(word):
+    if re.match(r"[a-z-]+\(", word) and _SHADOW_BROWSER_MATH.search(word):
         return "browser" if re.match(r"(?:calc|min|max|clamp|round|mod|rem|abs|hypot|env)\(", word) else ""
-    calc = word.startswith("calc(")
+    in_func = bool(re.match(r"[a-z-]+\(", word))
     seen = set()
 
     def token(m) -> str:
@@ -2390,28 +2396,46 @@ def _shadow_length(word: str) -> str:
             name = m.group(0)
             if name == "calc":
                 return ""
+            if name in ("min", "max"):
+                return "M"
+            if name == "clamp":
+                return "C"
             if not re.search("[a-z]", name):
                 return name
             seen.add({"pi": "read", "e": "read", "infinity": "browser", "nan": "browser"}.get(name, "bad"))
             return "N"
         zero, unit = float(m.group(1)) == 0, m.group(2)
         if not unit:
-            return "L" if zero and not calc else "N"
+            return ("Z" if in_func else "L") if zero else "N"
         if _BROWSER_UNITS.fullmatch(unit):
             seen.add("read" if zero else "browser")
         elif unit not in _SHADOW_UNITS:
             seen.add("bad")
         return "L"
 
-    # Each number a N, each length an L: `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign.
+    # Each number a N (Z for literal zero in math), each length an L; M marks min/max and C marks clamp.
     text, before = _SHADOW_TOKEN.sub(token, word), None
     while before != text:
         before = text
-        text = re.sub(r"\(\s*([LN])\s*\)", r"\1", text)
+        if re.search(r"([LN])\s*/\s*Z", text):
+            seen.add("browser")
+            text = re.sub(r"([LN])\s*/\s*Z", r"\1", text, count=1)
+        if re.search(r"Z\s*/\s*Z", text):
+            seen.add("browser")
+            text = re.sub(r"Z\s*/\s*Z", "N", text, count=1)
+        text = re.sub(r"(?<![MC])\(\s*([LNZ])\s*\)", r"\1", text)
+        text = re.sub(r"M\(\s*([LN])(?:\s*,\s*\1)*\s*\)", r"\1", text)
+        text = re.sub(r"C\(\s*([LN])\s*,\s*\1\s*,\s*\1\s*\)", r"\1", text)
+        text = re.sub(r"Z\s*\*\s*[NZ]|[NZ]\s*\*\s*Z|Z\s*/\s*N", "Z", text, count=1)
+        text = re.sub(r"Z\s*\*\s*L|L\s*\*\s*Z", "L", text, count=1)
         text = re.sub(r"N\s*[*/]\s*N", "N", text, count=1)
         text = re.sub(r"N\s*\*\s*L|L\s*[*/]\s*N", "L", text, count=1)
         if text == before:
-            text = re.sub(r"(\(\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+            text = re.sub(r"([,(]\s*)Z\s+[+-]\s+Z(?!\s*[*/])", r"\1Z", text, count=1)
+        if text == before:
+            text = re.sub(r"([,(]\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+        if text == before and "Z" in text:
+            text = text.replace("Z", "N")
     if text != "L" or "bad" in seen:
         return ""
     return "browser" if "browser" in seen else "read"

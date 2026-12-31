@@ -243,7 +243,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     const srOnlyBadge = badge && badge.kind === 'bad' && !error ? badge.text : undefined;
     return (
       <LinkContext.Provider value={Link}>
-        <div className={u.page}>
+        <div className={readOnly ? `${u.page} ${u.readOnly}` : u.page}>
           <header className={u.top}>
             <div className={u.topBrand}>{brandLink}</div>
 
