@@ -139,6 +139,11 @@ internal object ButtonCardSheet {
  * `align-self` and `justify-self` in its area.
  */
 internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context) {
+    init { isChildrenDrawingOrderEnabled = true }
+
+    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int =
+        ButtonCardAbsolute.drawingOrder(this, childCount, drawingPosition)
+
     class Params(var area: String, val isField: Boolean = false) : ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
         var alignSelf: String? = null
         var justifySelf: String? = null
@@ -333,12 +338,12 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val areaH = span(rowSizes, p.r0, p.r1, rg)
             val m = marginsPx(p, wCss)
             val iw = itemWidth(v, p, areaW, wCss)
-            val align = p.alignSelf?.takeIf { it != "auto" && it != "normal" } ?: alignItems
+            val align = p.alignSelf?.takeIf { it != "auto" } ?: alignItems
             val padH = outsideHeight(v, p)
             val rawH = when {
                 p.cssHeight != null -> px(p.cssHeight!!.px(areaH / dp, p.fontPx)) + padH
                 !p.isText && !p.isField && p.area == "i" -> areaH - m[0] - m[2] + padH // `height: 100%`
-                (align == "stretch" || align == "normal") && !p.fitContentHeight && !p.auto(0) && !p.auto(2) -> areaH - m[0] - m[2]
+                (align == "stretch" || align == "normal") && !p.fitContentHeight && !p.auto(0) && !p.auto(2) -> max(padH, areaH - m[0] - m[2])
                 else -> heights[v]!! - m[0] - m[2]
             }
             val maxH = p.maxHeight?.let { px(it.px(areaH / dp, p.fontPx)) + padH } ?: Int.MAX_VALUE
@@ -614,11 +619,11 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val justify = p.justifySelf?.takeIf { it != "auto" } ?: justifyItems ?: "stretch"
         val w = when {
             p.cssWidth != null -> px(p.cssWidth!!.px(areaW / dp, p.fontPx)) + padding
-            (justify == "stretch" || justify == "normal") && !p.fitContent && !p.auto(1) && !p.auto(3) -> room
+            (justify == "stretch" || justify == "normal") && !p.fitContent && !p.auto(1) && !p.auto(3) -> max(padding, room)
             v is TextView -> {
                 v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 // CSS fit-content: nowrap's min-content is the whole line, so max-width (content-box: + padding) caps it, not room.
-                if (v.maxLines == 1) v.measuredWidth else min(v.measuredWidth, room)
+                if (v.maxLines == 1) v.measuredWidth else max(padding, min(v.measuredWidth, room))
             }
             else -> room
         }

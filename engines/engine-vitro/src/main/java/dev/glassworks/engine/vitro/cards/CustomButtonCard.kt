@@ -448,9 +448,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val flex = !wraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
         val lp = tv.layoutParams as ButtonGridLayout.Params
         val topText = lp.cssHeight != null || lp.minHeight != null || lp.maxHeight != null ||
-            lp.alignSelf == "stretch" ||
+            lp.alignSelf == "stretch" || lp.alignSelf == "normal" ||
             (lp.positionAbsolute && lp.insets[0]?.takeIf { !it.isAuto } != null && lp.insets[2]?.takeIf { !it.isAuto } != null) ||
-            ((lp.alignSelf == null || lp.alignSelf == "auto" || lp.alignSelf == "normal") && grid.rowAlignItems == "stretch")
+            ((lp.alignSelf == null || lp.alignSelf == "auto") && (grid.rowAlignItems == "stretch" || grid.rowAlignItems == "normal"))
         tv.gravity = when (if (flex) "start" else align) {
             "left", "start", "justify", "initial" -> Gravity.START
             "right", "end" -> Gravity.END

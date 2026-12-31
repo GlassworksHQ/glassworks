@@ -48,7 +48,7 @@ internal object ButtonCardAbsolute {
         val boxJustify = p.justifySelf?.takeIf { it != "auto" && it != "normal" } ?: "stretch"
         val boxAlign = p.alignSelf?.takeIf { it != "auto" && it != "normal" } ?: "stretch"
         val staticJustify = p.justifySelf?.takeIf { it != "auto" } ?: justifyItems ?: "stretch"
-        val staticAlign = p.alignSelf?.takeIf { it != "auto" && it != "normal" } ?: alignItems
+        val staticAlign = p.alignSelf?.takeIf { it != "auto" } ?: alignItems
         val maxW = p.maxWidth?.let { px(it.px(cardW / dp, p.fontPx)) + padW } ?: Int.MAX_VALUE
         val minW = p.minWidth?.let { px(it.px(cardW / dp, p.fontPx)) + padW } ?: 0
         val maxH = p.maxHeight?.let { px(it.px(cardH / dp, p.fontPx)) + padH } ?: Int.MAX_VALUE
@@ -57,15 +57,20 @@ internal object ButtonCardAbsolute {
         val availW = (cardW - (lPx ?: 0) - (rPx ?: 0) - staticEdge - margins[1] - margins[3]).coerceAtLeast(0)
         val availH = (cardH - (tPx ?: 0) - (bPx ?: 0) - margins[0] - margins[2]).coerceAtLeast(0)
         val nowrap = v is TextView && v.maxLines == 1
+        val emptyText = v is TextView && v.text.isEmpty()
         val wSpec = when {
             p.cssWidth != null -> MeasureSpec.makeMeasureSpec(max(minW, min(px(p.cssWidth!!.px(cardW / dp, p.fontPx)) + padW, maxW)).coerceAtLeast(0), MeasureSpec.EXACTLY)
-            lPx != null && rPx != null && boxJustify == "stretch" && !p.fitContent -> MeasureSpec.makeMeasureSpec(max(minW, min(availW, maxW)).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            lPx != null && rPx != null && boxJustify == "stretch" && !p.fitContent -> MeasureSpec.makeMeasureSpec(max(max(minW, padW), min(availW, maxW)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             nowrap -> if (maxW < Int.MAX_VALUE) MeasureSpec.makeMeasureSpec(maxW.coerceAtLeast(0), MeasureSpec.AT_MOST) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            else -> MeasureSpec.makeMeasureSpec(min(availW, maxW).coerceAtLeast(0), MeasureSpec.AT_MOST)
+            else -> {
+                val minContent = if (v is TextView) v.buttonMinContentWidth() + padW else padW
+                MeasureSpec.makeMeasureSpec(max(padW, min(max(availW, minContent), maxW)), MeasureSpec.AT_MOST)
+            }
         }
         val hSpec = when {
             p.cssHeight != null -> MeasureSpec.makeMeasureSpec(max(minH, min(px(p.cssHeight!!.px(cardH / dp, p.fontPx)) + padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
-            tPx != null && bPx != null && boxAlign == "stretch" && !p.fitContentHeight -> MeasureSpec.makeMeasureSpec(max(minH, min(availH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            tPx != null && bPx != null && boxAlign == "stretch" && !p.fitContentHeight -> MeasureSpec.makeMeasureSpec(max(max(minH, padH), min(availH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            emptyText -> MeasureSpec.makeMeasureSpec(max(minH, min(padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             maxH < Int.MAX_VALUE -> MeasureSpec.makeMeasureSpec(max(minH, maxH).coerceAtLeast(0), MeasureSpec.AT_MOST)
             else -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         }
@@ -85,12 +90,14 @@ internal object ButtonCardAbsolute {
         val autoR = p.margins.getOrNull(1)?.isAuto == true
         val autoT = p.margins.getOrNull(0)?.isAuto == true
         val autoB = p.margins.getOrNull(2)?.isAuto == true
+        val selfJustifyExplicit = p.justifySelf != null && p.justifySelf != "auto"
+        val selfAlignExplicit = p.alignSelf != null && p.alignSelf != "auto"
         p.x = when {
             lPx != null && rPx != null -> {
                 val free = availW - v.measuredWidth
                 val off = if (free > 0 && (autoL || autoR)) autoMargin(free, autoL, autoR) else alignHorizontal(free, boxJustify, rtl)
                 val rawX = lPx + margins[3] + off
-                (if (free < 0) clampOverflow(rawX, margins[3], cardW - v.measuredWidth - margins[1], rtl) else rawX) - cardLeft
+                (if (free < 0 && selfJustifyExplicit) clampOverflow(rawX, margins[3], cardW - v.measuredWidth - margins[1], rtl) else rawX) - cardLeft
             }
             lPx != null -> lPx + margins[3] - cardLeft
             rPx != null -> cardW - cardLeft - rPx - margins[1] - v.measuredWidth
@@ -101,7 +108,7 @@ internal object ButtonCardAbsolute {
                 val free = availH - v.measuredHeight
                 val off = if (free > 0 && (autoT || autoB)) autoMargin(free, autoT, autoB) else alignVertical(free, boxAlign)
                 val rawY = tPx + margins[0] + off
-                (if (free < 0) clampOverflow(rawY, margins[0], cardH - v.measuredHeight - margins[2]) else rawY) - cardTop
+                (if (free < 0 && selfAlignExplicit) clampOverflow(rawY, margins[0], cardH - v.measuredHeight - margins[2]) else rawY) - cardTop
             }
             tPx != null -> tPx + margins[0] - cardTop
             bPx != null -> cardH - cardTop - bPx - margins[2] - v.measuredHeight
@@ -130,5 +137,18 @@ internal object ButtonCardAbsolute {
         "end", "self-end", "flex-end" -> free
         "center" -> Math.floorDiv(free + 1, 2)
         else -> 0
+    }
+
+    /** CSS 2.1 Appendix E painting order: non-positioned items first in DOM order, then positioned (`absolute`/`relative`). */
+    fun drawingOrder(grid: ButtonGridLayout, childCount: Int, drawingPosition: Int): Int {
+        var pos = 0
+        for (pass in 0..1) {
+            for (i in 0 until childCount) {
+                val p = grid.getChildAt(i).layoutParams as? ButtonGridLayout.Params
+                val positioned = p != null && (p.positionAbsolute || p.positionRelative)
+                if (positioned == (pass == 1) && pos++ == drawingPosition) return i
+            }
+        }
+        return drawingPosition
     }
 }
