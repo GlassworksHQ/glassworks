@@ -136,10 +136,8 @@ export interface GenericOptions {
   skipGrants?: readonly Grant['what'][];
   /** Additional runtime/shell permissions to grant via `pm grant` and read back from `dumpsys package` (e.g. `READ_LOGS` on Portal). */
   extraPermissions?: readonly { what: Grant['what']; permission: string }[];
-  /** Allow falling back to Android's Home chooser if `set-home-activity` fails (default true). */
-  homeChooser?: boolean;
-  /** Skip changing the Home app altogether and report `home.state = 'unconfirmed'` with this note. */
-  skipSetHomeNote?: string;
+  /** Save frame-specific state after the device and APK checks and before adding a new Home app. */
+  beforeInstall?: (plan: Plan) => Promise<void>;
   /**
    * Optional hook called when `cmd package set-home-activity` does not make Glassworks the resolved
    * home screen (Android 7+). Return `'retry'` to try `set-home-activity` once more (skipping the
@@ -405,11 +403,6 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
   const phase = o.onPhase ?? (() => {});
   const sleep = o.sleep ?? defaultSleep;
   r.step(`Make ${app.name} the home screen`);
-  if (o.skipSetHomeNote) {
-    phase({ step: 'home', how: 'set-home-activity' });
-    r.detail(o.skipSetHomeNote);
-    return { how: 'set-home-activity', state: 'unconfirmed', note: o.skipSetHomeNote };
-  }
   let note: string | undefined;
   if (sdk >= 24) {
     phase({ step: 'home', how: 'set-home-activity' });
@@ -430,9 +423,6 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
     if (first.ok) { r.detail(`home screen: ${first.home}`); return { how: 'set-home-activity', state: 'set', home: first.home }; }
     note = first.note;
     r.detail(note);
-    if (o.homeChooser === false) {
-      return { how: 'set-home-activity', state: 'unconfirmed', ...(first.home ? { home: first.home } : {}), ...(note ? { note } : {}) };
-    }
     if (o.onSetHomeFailed) {
       // the hook may turn the maker's own home screen off: never without knowing which one Android opens now
       if (first.unread !== undefined) throw new Error(`Check the cable, then try again. Kiln couldn't read which home screen Android opens (${first.unread}), so it left the others as they are. ${app.name} is installed.`);
@@ -453,9 +443,6 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
   } else {
     const home = await currentHome(p, sdk);
     if (ours(home)) { r.detail('home screen already set'); return { how: 'chooser', state: 'set', home }; }
-    if (o.homeChooser === false) {
-      return { how: 'set-home-activity', state: 'unconfirmed', ...(home ? { home } : {}), note: 'Home chooser disabled' };
-    }
   }
   phase({ step: 'home', how: 'chooser', pick: app.name });
   await r.run(`am start ${HOME_INTENT}`);
@@ -550,6 +537,7 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
   r.detail(`${device.manufacturer} ${device.model}, Android ${device.release} (API ${device.sdk}), ${device.abis.join(', ')}`);
   r.detail(`${plan.identified.model?.name ?? plan.identified.brand?.name ?? 'untested device'}; APK ${plan.apk.package}${plan.abi ? ` for ${plan.abi}` : ''}`);
 
+  await o.beforeInstall?.(plan);
   r.step(plan.installed ? `Update ${app.name} (${plan.installed.name ?? plan.installed.code})` : `Install ${app.name}`);
   phase({ step: 'apk', stage: 'copy' });
   const out = await r.tryInstall('glassworks', o.apk, o.grantAllOnInstall ?? true, () => { phase({ step: 'apk', stage: 'install' }); });
@@ -600,7 +588,7 @@ async function isConfirmedNonFireDevice(p: PanelShell): Promise<boolean> {
 }
 
 /**
- * Read-only: whether an enabled app besides [ours] answers HOME. Settings' FallbackHome is only Android's empty stand-in.
+ * Read-only: whether an enabled app besides [ours] answers HOME. Android's chooser and fallback are not launchers.
  * `no` needs an answer that lists one of [ours], which is installed: without it, the list isn't whole.
  */
 export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>): Promise<'yes' | 'no' | 'error'> {
@@ -613,8 +601,10 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
     const pkg = m.at(1);
     const cls = m.at(2);
     if (pkg === undefined || cls === undefined) continue;
+    if (pkg === 'com.android.settings' && /(?:^|\.)FallbackHome$/.test(cls)) continue;
+    if (pkg === 'android' && /(?:^|\.)ResolverActivity$/.test(cls)) continue;
     if (ours.has(pkg)) listed = true;
-    else if (pkg !== 'com.android.settings' || !/(?:^|\.)FallbackHome$/.test(cls)) return 'yes';
+    else return 'yes';
   }
   return listed ? 'no' : 'error';
 }

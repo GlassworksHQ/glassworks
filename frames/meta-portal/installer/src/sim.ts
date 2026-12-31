@@ -30,7 +30,7 @@ export interface SimMetaPortalOptions extends FakeAndroidOptions {
   failReadSavedHome?: boolean;
   /** Keep device admin active even when `remove_admin` is sent. */
   refuseDropAdmin?: boolean;
-  /** Keep package present in `dumpsys package` even after `pm uninstall` prints Success. */
+  /** Keep the package installed even after `pm uninstall` prints Success. */
   ghostAfterUninstall?: boolean;
   /** Custom `pm uninstall` output. */
   uninstallFails?: string;
@@ -127,6 +127,10 @@ export class SimMetaPortal extends FakeAndroid {
     if (this.simOpts.refuseDropAdmin && cmd.endsWith('--ez remove_admin true')) {
       this.cmds.push(cmd);
       return { out: `Starting: Intent { cmp=${this.app.activity} (has extras) }\n`, code: 0 };
+    }
+    if (cmd === `pm path ${this.app.package}`) {
+      this.cmds.push(cmd);
+      return this.installed ? { out: `package:/data/app/${this.app.package}/base.apk\n`, code: 0 } : { out: '', code: 1 };
     }
     if (cmd === `pm uninstall ${this.app.package}`) {
       if (this.simOpts.uninstallFails) {

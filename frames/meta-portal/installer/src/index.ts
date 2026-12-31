@@ -4,7 +4,7 @@
 // No root, no package disabling, no camera grant, no Home chooser fallback, and Meta's Home is saved before
 // changing it and restored first on Undo.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, dropAdmin, kioskVersion } from '@glassworks/app-adb';
+import { Steps, dropAdmin, isInstalled, limitReads, mustAnswer } from '@glassworks/app-adb';
 import { APPS, currentHome, installGeneric, otherEnabledHome, planInstall } from '@glassworks/generic-android-installer';
 import { OwnFrameRefused, Refused, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoResult } from '@glassworks/kiln-core';
 
@@ -64,7 +64,7 @@ function isGlassworksComponent(c: string): boolean {
 
 function isValidHomeComponent(c: string | undefined): c is string {
   // Android can resolve HOME to this temporary Settings screen while the user's launcher is unavailable.
-  return !!c && COMPONENT_RE.test(c) && c !== RESOLVER_ACTIVITY &&
+  return !!c && COMPONENT_RE.test(c) && !sameComponent(c, RESOLVER_ACTIVITY) &&
     !sameComponent(c, 'com.android.settings/.FallbackHome') && !isGlassworksComponent(c);
 }
 
@@ -92,7 +92,8 @@ export interface PortalIdentity {
  * A Portal belonging to a sibling Portal frame throws `OwnFrameRefused`; Portal TV (`ripley`) and any other
  * mismatch throw `Refused`.
  */
-export async function assertPortalIdentity(shell: PanelShell, target: PortalFrameId = 'meta-portal'): Promise<PortalIdentity> {
+export async function assertPortalIdentity(connection: PanelShell, target: PortalFrameId = 'meta-portal'): Promise<PortalIdentity> {
+  const shell = limitReads(connection);
   const device = await readProp(shell, 'ro.product.device');
   const model = await readProp(shell, 'ro.product.model');
   const sdkRaw = await readProp(shell, 'ro.build.version.sdk');
@@ -158,14 +159,14 @@ export function identifyMetaPortal(label = 'Meta Portal', frame: PortalFrameId =
 /** Read-only install plan with strict Portal model guard before anything is written. */
 export async function planMetaPortal(shell: PanelShell, apk: Uint8Array, target: PortalFrameId = 'meta-portal'): Promise<UsbPlan> {
   const portal = await assertPortalIdentity(shell, target);
-  const plan = await planInstall(shell, apk, { allowOwnFrame: target });
+  const plan = await planInstall(limitReads(shell), apk, { allowOwnFrame: target });
   return { ...plan, identified: identifyMetaPortal(portal.label, target) };
 }
 
 async function settingsResolves(shell: PanelShell): Promise<{ ok: true; component: string } | { ok: false; reason: string }> {
   const res = await shell.run('cmd package resolve-activity --brief -a android.settings.SETTINGS');
   const last = res.out.trim().split(/\r?\n/).pop()?.trim() ?? '';
-  if (res.code === 0 && COMPONENT_RE.test(last) && last !== RESOLVER_ACTIVITY) {
+  if (res.code === 0 && COMPONENT_RE.test(last) && !sameComponent(last, RESOLVER_ACTIVITY)) {
     return { ok: true, component: last };
   }
   return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
@@ -177,112 +178,128 @@ async function readSavedHome(shell: PanelShell): Promise<SavedHomeRead> {
   const res = await shell.run(`settings get secure ${PREV_HOME_KEY}`);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
   const raw = res.out.trim();
-  if (raw === 'null' || raw === '') return { ok: true, value: 'none' };
+  if (raw === 'null') return { ok: true, value: 'none' };
   if (!isValidHomeComponent(raw)) return { ok: false, reason: `saved home "${raw}" is not a valid stock Home component` };
   return { ok: true, value: raw };
 }
 
-/**
- * Pre-flight before `pm install` (which can invalidate Android's preferred HOME to ResolverActivity):
- * 1. Verifies Android Settings resolves so the owner can reach Debug / Uninstall later.
- * 2. Saves Meta's current Home component once into `settings put secure glassworks_prev_home` and reads
- *    it back to confirm. Reinstalls keep the existing saved value without overwriting it.
- * If either check fails, returns a reason string so `installGeneric` leaves Meta's Home untouched.
- */
-async function prepareHomeTakeover(
-  shell: PanelShell,
-  sdk: number,
-  onStep?: (step: string, detail?: string) => void,
-): Promise<string | undefined> {
+/** Installing any new launcher can clear Android's Home preference. Require a way back first. */
+async function prepareHomeTakeover(shell: PanelShell, sdk: number, steps: Steps): Promise<string> {
+  steps.step('Checking Android Settings');
   const settings = await settingsResolves(shell);
-  if (!settings.ok) {
-    const why = `Android Settings did not resolve (${settings.reason}), so Meta's Home screen was left in place.`;
-    onStep?.('Checking Android Settings', why);
-    return why;
-  }
-  onStep?.('Checking Android Settings', settings.component);
+  if (!settings.ok) throw new Refused(`Kiln couldn't open Android Settings (${settings.reason}).`);
+  steps.detail(settings.component);
 
   const saved = await readSavedHome(shell);
-  if (!saved.ok) {
-    const why = `Could not read saved Home screen (${saved.reason}), so Meta's Home screen was left in place.`;
-    onStep?.('Saving Meta Home screen', why);
-    return why;
-  }
+  if (!saved.ok) throw new Refused(`Could not read the saved Portal Home screen (${saved.reason}).`);
   if (saved.value !== 'none') {
-    onStep?.('Keeping saved Meta Home screen', `${saved.value} (will restore on Undo)`);
-    return undefined;
+    steps.step('Keeping saved Meta Home screen');
+    steps.detail(saved.value);
+    return saved.value;
   }
   const home = await currentHome(shell, sdk);
-  if (!isValidHomeComponent(home)) {
-    const why = `Could not identify Meta's current Home screen (${home ?? 'none'}), so Meta's Home screen was left in place.`;
-    onStep?.('Saving Meta Home screen', why);
-    return why;
-  }
+  if (!isValidHomeComponent(home)) throw new Refused(`Could not identify Meta's current Home screen (${home ?? 'none'}).`);
+
+  steps.step('Saving Meta Home screen');
   const put = await shell.run(`settings put secure ${PREV_HOME_KEY} ${home}`);
   if (put.code !== 0) {
-    const why = `Could not save Meta's Home screen (${firstLine(put.out) || `exit ${put.code}`}), so Meta's Home screen was left in place.`;
-    onStep?.('Saving Meta Home screen', why);
-    return why;
+    throw new Error(`Could not save Meta's Home screen (${firstLine(put.out) || `exit ${put.code}`}). Glassworks was not installed.`);
   }
   const verify = await readSavedHome(shell);
   if (!verify.ok || verify.value !== home) {
-    const why = `Saved Home screen did not read back (${verify.ok ? verify.value : verify.reason}), so Meta's Home screen was left in place.`;
-    onStep?.('Saving Meta Home screen', why);
-    return why;
+    throw new Error('Could not verify the saved Meta Home screen. Glassworks was not installed.');
   }
-  onStep?.('Saving Meta Home screen', `${home} (verified, will restore on Undo)`);
-  return undefined;
+  steps.detail(`${home} (verified, will restore on Undo)`);
+  return home;
 }
 
-/**
- * Installs Glassworks for generic Android on a corded tabletop Meta Portal:
- * - Guards model, device codename, API level, and ABI before any write.
- * - Checks Android Settings and saves Meta's Home before `pm install`.
- * - Installs without `-g`, skips `CAMERA` and `device-admin` (Portal uses `SleepMode.BACKLIGHT_OFF` so
- *   Meta's Smart Camera presence service stays active and uninstall needs no admin removal), grants
- *   `android.permission.READ_LOGS` for clean-room presence wake, and never falls back to Android's Home chooser.
- * - Leaves Meta apps, account, screensaver setting, and package verifier untouched.
- */
-export async function installMetaPortal(shell: PanelShell, o: UsbInstallOptions, target: PortalFrameId = 'meta-portal'): Promise<UsbInstalled> {
+async function restoreMetaHome(shell: PanelShell, sdk: number, home: string, steps: Steps): Promise<string> {
+  steps.step('Restoring Meta Home screen');
+  const set = await shell.run(`cmd package set-home-activity ${home}`);
+  if (set.code !== 0 || !/Success/i.test(set.out)) {
+    throw new Error(`Could not restore Meta's Home screen (${firstLine(set.out) || `exit ${set.code}`}). Reconnect and run Undo again.`);
+  }
+  const active = await currentHome(shell, sdk);
+  if (!active || !sameComponent(active, home)) {
+    throw new Error(`Restoring Meta's Home screen was not confirmed. Android reports ${active ?? 'no Home screen'}. Reconnect and run Undo again.`);
+  }
+  steps.detail(`Home screen restored: ${active}`);
+  return active;
+}
+
+/** All three Portal frames use the same installer. Meta's camera service stays active and the app
+ * needs no device admin. Never show Android's Home chooser on a Portal. */
+export async function installMetaPortal(connection: PanelShell, o: UsbInstallOptions, target: PortalFrameId = 'meta-portal'): Promise<UsbInstalled> {
+  const shell = limitReads(connection);
   const portal = await assertPortalIdentity(shell, target);
-  const skipSetHomeNote = await prepareHomeTakeover(shell, portal.sdk, o.onStep);
-  const { onPhase } = o;
+  const steps = new Steps(shell, o.onStep);
   const keepGrant = (what: string) => what !== 'camera' && what !== 'device-admin';
+  let savedHome: string | undefined;
+  let restorationAttempted = false;
+  let restored: string | undefined;
   const installed = await installGeneric(shell, {
     ...o,
     allowOwnFrame: target,
     grantAllOnInstall: false,
     skipGrants: ['camera', 'device-admin'],
     extraPermissions: [{ what: 'presence', permission: 'android.permission.READ_LOGS' }],
-    homeChooser: false,
-    ...(skipSetHomeNote ? { skipSetHomeNote } : {}),
-    onPhase: onPhase
-      ? (phase) => { onPhase(phase.step === 'granted' ? { ...phase, grants: phase.grants.filter((g) => keepGrant(g.what)) } : phase); }
-      : undefined,
+    beforeInstall: async ({ device }) => {
+      if (device.sdk !== portal.sdk) throw new Refused('The Android version changed while checking the Portal. Reconnect and try again.');
+      savedHome = await prepareHomeTakeover(shell, portal.sdk, steps);
+    },
+    onSetHomeFailed: async () => {
+      if (!savedHome) throw new Error('No saved Portal Home screen.');
+      restorationAttempted = true;
+      restored = await restoreMetaHome(shell, portal.sdk, savedHome, steps);
+      return 'skip-chooser';
+    },
+    onPhase: phase => {
+      o.onPhase?.(phase.step === 'granted' ? { ...phase, grants: phase.grants.filter((g) => keepGrant(g.what)) } : phase);
+    },
+  }).catch(async (error: unknown) => {
+    // A failed start or grant can leave the chooser active before set-home-activity ever runs.
+    if (savedHome && !restorationAttempted) {
+      const active = await currentHome(mustAnswer(shell), portal.sdk);
+      if (!active || (!isValidHomeComponent(active) && !isGlassworksComponent(active))) {
+        await restoreMetaHome(shell, portal.sdk, savedHome, steps);
+      }
+    }
+    throw error;
   });
   return {
     ...installed,
+    home: restored ? { ...installed.home, home: restored } : installed.home,
     plan: { ...installed.plan, identified: identifyMetaPortal(portal.label, target) },
     grants: installed.grants.filter((g) => keepGrant(g.what)),
   };
 }
 
-/**
- * Strict, verified Undo for Meta Portal (every failure throws — nothing swallowed):
- * 0. Guards exact Portal target identity via `assertPortalIdentity` before any write.
- * 1. Restores the saved Meta Home component (if present) and confirms read-back; if the saved Home
- *    key is missing and Glassworks is installed, refuses to uninstall unless another enabled Home app
- *    is confirmed (so the Portal is never left without a home screen).
- * 2. Drops device admin if an earlier install left it active, and verifies it was dropped.
- * 3. Uninstalls Glassworks and confirms `kioskVersion` reports it gone.
- * 4. Deletes the saved Home key and confirms Meta's Home (not Glassworks) is active.
- */
+/** Reject a lost connection anywhere in Undo. This also guards every policy read inside dropAdmin:
+ * a missing or failed dump cannot confirm the app has released its administrator permission. */
+function undoShell(connection: PanelShell): PanelShell {
+  const strict = mustAnswer(connection);
+  return {
+    ...strict,
+    async run(cmd, signal) {
+      const result = await strict.run(cmd, signal);
+      if (cmd === 'dumpsys device_policy' && (result.code !== 0 || !result.out.trim())) {
+        throw new Error('Could not check device admin on this Portal. Reconnect and try Undo again.');
+      }
+      return result;
+    },
+  };
+}
+
+/** Restore Home before uninstall, then confirm both the package removal and the launcher before
+ * deleting the saved value. A disconnected Portal can safely resume Undo with that value intact. */
 export async function undoMetaPortal(
-  shell: PanelShell,
+  connection: PanelShell,
   o: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> } = {},
   target: PortalFrameId = 'meta-portal',
 ): Promise<UsbUndoResult> {
-  const portal = await assertPortalIdentity(shell, target);
+  const limited = limitReads(connection);
+  const portal = await assertPortalIdentity(limited, target);
+  const shell = undoShell(limited);
   const r = new Steps(shell, o.onStep);
   const sleep = o.sleep ?? defaultSleep;
   const sdk = portal.sdk;
@@ -294,7 +311,7 @@ export async function undoMetaPortal(
   }
   const installedApps = [];
   for (const app of APPS) {
-    if (await kioskVersion(shell, undefined, app)) installedApps.push(app);
+    if (await isInstalled(shell, app.package)) installedApps.push(app);
   }
   if (saved.value === 'none' && installedApps.length > 0) {
     const other = await otherEnabledHome(shell, GLASSWORKS_PKGS);
@@ -313,16 +330,7 @@ export async function undoMetaPortal(
     }
   }
   if (saved.value !== 'none') {
-    r.step('Restoring Meta Home screen');
-    const setRes = await shell.run(`cmd package set-home-activity ${saved.value}`);
-    if (setRes.code !== 0 || !/Success/i.test(setRes.out)) {
-      throw new Error(`Could not restore Meta's Home screen (${saved.value}): ${firstLine(setRes.out) || `exit ${setRes.code}`}. Glassworks was not uninstalled.`);
-    }
-    const after = await currentHome(shell, sdk);
-    if (!sameComponent(after, saved.value)) {
-      throw new Error(`Restoring Meta's Home screen (${saved.value}) was not confirmed: Android reports ${after ?? 'none'}. Glassworks was not uninstalled.`);
-    }
-    r.detail(`home screen restored: ${after}`);
+    await restoreMetaHome(shell, sdk, saved.value, r);
   }
 
   // 2 & 3. Drop device admin only if active, uninstall each installed Glassworks app, and confirm it is gone.
@@ -342,8 +350,7 @@ export async function undoMetaPortal(
     if (out.code !== 0 || !/Success/.test(out.out)) {
       throw new Error(`${app.name} could not be uninstalled: ${firstLine(out.out) || `exit ${out.code}`}.`);
     }
-    const stillThere = await kioskVersion(shell, undefined, app);
-    if (stillThere) {
+    if (await isInstalled(shell, app.package)) {
       throw new Error(`Android reported uninstall success, but ${app.name} (${app.package}) is still installed.`);
     }
     r.detail(`${app.name} uninstalled and confirmed gone`);
@@ -351,7 +358,11 @@ export async function undoMetaPortal(
   }
   if (!removed.length) r.step('Glassworks is not installed on this Portal.');
 
-  // 4. Clean up saved Home key and confirm Glassworks is not the active Home.
+  // Removing a launcher can change Android's preferred activity again.
+  const finalHome = await currentHome(shell, sdk);
+  if (!isValidHomeComponent(finalHome) || (saved.value !== 'none' && !sameComponent(finalHome, saved.value))) {
+    throw new Error('Could not confirm the Portal Home screen after Undo. Reconnect and run Undo again.');
+  }
   if (saved.value !== 'none') {
     const del = await shell.run(`settings delete secure ${PREV_HOME_KEY}`);
     if (del.code !== 0) {
@@ -361,10 +372,6 @@ export async function undoMetaPortal(
     if (!check.ok || check.value !== 'none') {
       throw new Error(`Glassworks was removed, but clearing the saved Home marker could not be confirmed.`);
     }
-  }
-  const finalHome = await currentHome(shell, sdk);
-  if (finalHome && isGlassworksComponent(finalHome)) {
-    throw new Error(`Android still points Home to Glassworks (${finalHome}).`);
   }
   return { removed };
 }

@@ -152,8 +152,8 @@ describe('Meta Portal Go install safeguards and undo', () => {
 
   it('does not save Android’s temporary FallbackHome as the Portal Go launcher', async () => {
     const dev = new SimMetaPortalGo({ stockHome: 'com.android.settings/.FallbackHome' });
-    const res = await installMetaPortalGo(dev, { apk: portalApk(), sleep: noSleep, handoff: false });
-    expect(res.home.state).toBe('unconfirmed');
+    await expect(installMetaPortalGo(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toThrow(Refused);
+    expect(dev.cmds.filter(c => WRITES.test(c))).toEqual([]);
     expect(dev.secure.has(PREV_HOME_KEY)).toBe(false);
     expect(dev.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(false);
   });
@@ -175,8 +175,8 @@ describe('Meta Portal Go install safeguards and undo', () => {
 
   it('leaves Meta Home untouched when Android Settings does not resolve', async () => {
     const dev = new SimMetaPortalGo({ settingsComponent: null });
-    const res = await installMetaPortalGo(dev, { apk: portalApk(), sleep: noSleep, handoff: false });
-    expect(res.home.state).toBe('unconfirmed');
+    await expect(installMetaPortalGo(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toThrow(Refused);
+    expect(dev.cmds.filter(c => WRITES.test(c))).toEqual([]);
     expect(dev.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(false);
   });
 

@@ -10,7 +10,7 @@
 <h1 align="center">Meta Portal</h1>
 
 <p align="center">
-  <b>Corded tabletop smart displays (8" Mini, 10", and Portal+) running Glassworks with no root</b><br>
+  <b>Corded tabletop smart displays (8" Mini and 10") running Glassworks with no root</b><br>
   Stock Android 9–10 over USB-C, keeping your Meta account, stock launcher, and apps intact.
 </p>
 
@@ -70,7 +70,7 @@ Meta Portal tabletop models run [Glassworks for Generic Android](../generic-andr
 3. Click **Find device**. Because the Portal's **ADB Enabled** switch reportedly looks the same on and off, Kiln checks over USB whether ADB is actually active before continuing.
 4. Pick the Portal in the browser list and tap **Allow** on its screen.
 
-Before making Glassworks the home screen, Kiln checks that Android Settings resolves and saves Meta's current Home component. If either check fails, Kiln leaves Meta's Home screen in place and tells you. Meta's apps, account sign-in, screensaver setting, and package verifier stay untouched.
+Before installing Glassworks, Kiln checks that the Portal can open Android Settings and verifies a saved copy of the original Home setting. If either check fails, installation stops. If Android won’t make Glassworks the home screen, Kiln tries to restore Meta Home and checks the result. Keep the USB cable connected until Kiln finishes. Meta's apps, account sign-in, screensaver setting, and package verifier stay untouched.
 
 ### Way back to stock
 
@@ -88,14 +88,13 @@ To reach **Android settings** from Glassworks, tap the top-left corner five time
 - **Updates:** Update over USB with Kiln. Android 9–10 asks for a tap on Home Assistant updates, and Meta's package verifier is reported to block in-app updates (untested).
 - **Screen off and face-presence wake:** This frame uses backlight-only sleep (`SleepMode.BACKLIGHT_OFF`, black overlay at brightness 0, no Device Admin) so Meta's Smart Camera presence service stays active instead of entering standby, and to avoid wake loops reported under Android's `lockNow()`. Kiln grants `READ_LOGS` over ADB so Glassworks can read Meta's `PresenceManager` and camera fast-track logcat events to wake the screen on approach and expose room presence to Home Assistant (untested on real hardware). A faint backlight glow may be visible in a pitch-dark room.
 - **Camera pane:** Meta's presence service (`com.facebook.portal.aiservice`) holds exclusive camera access, so Kiln does not grant `CAMERA` and the Camera pane is not supported in this beta frame.
-- **Microphones:** Far-field microphones are reported to be restricted to Meta-signed apps, so built-in Assist wake-word range may be short. On Portal+ models (`ohana`, `cipher`, and some 1st-gen `aloha` builds), Meta's background voice service (`com.millennium`) is reported to hold the microphone unless disabled; Glassworks leaves vendor packages untouched.
-- **Portal+ 2nd gen (`cipher`) orientation:** Fixed landscape orientation on its tilting arm. Glassworks leaves rotation as Android sets it (`Orientation.ANY`).
+- **Microphones:** Owners report that only Meta apps can use the far-field microphones. You may need to stand closer to the Portal for Assist to hear the wake word.
 
 ## Panes
 
 | Pane | Support | Notes |
 |---|---|---|
-| Assist | Beta | Short microphone range; Portal+ `com.millennium` may hold the mic |
+| Assist | Beta | Short microphone range on some models |
 | Timers | Beta | Requires Assist |
 | Sendspin | Beta | Built-in speaker |
 | Video | Beta | Built-in display and speaker |

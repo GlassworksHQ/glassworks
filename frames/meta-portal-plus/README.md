@@ -69,7 +69,7 @@ Meta Portal+ runs [Glassworks for Generic Android](../generic-android/README.md)
 3. Click **Find device**. Because the Portal+'s **ADB Enabled** switch reportedly looks the same on and off, Kiln checks over USB whether ADB is actually active before continuing.
 4. Pick the Portal+ in the browser list and tap **Allow** on its screen.
 
-Before making Glassworks the home screen, Kiln checks that Android Settings resolves and saves Meta's current Home component. If either check fails, Kiln leaves Meta's Home screen in place and tells you. Meta's apps, account sign-in, screensaver setting, and package verifier stay untouched.
+Before installing Glassworks, Kiln checks that the Portal can open Android Settings and verifies a saved copy of the original Home setting. If either check fails, installation stops. If Android won’t make Glassworks the home screen, Kiln tries to restore Meta Home and checks the result. Keep the USB cable connected until Kiln finishes. Meta's apps, account sign-in, screensaver setting, and package verifier stay untouched.
 
 ### Way back to stock
 

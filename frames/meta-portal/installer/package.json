@@ -2,7 +2,7 @@
   "name": "@glassworks/meta-portal-installer",
   "version": "0.0.0",
   "private": true,
-  "description": "Kiln's unrooted USB installer for corded Meta Portal tabletop smart displays (8\" Mini, 10\", and Portal+), reusing Glassworks for generic Android.",
+  "description": "Kiln's USB installer for 8\" and 10\" Meta Portal displays, with shared install and Undo logic for Portal+ and Portal Go.",
   "license": "MIT",
   "type": "module",
   "exports": {

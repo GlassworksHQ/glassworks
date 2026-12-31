@@ -1,21 +1,37 @@
 // Meta Portal tabletop family installer tests: strict model guard (zero writes on refusal),
 // Settings check + single-save Home protection across reinstalls, no chooser/camera/-g/pm disable,
 // verified Undo order and failure surfacing, and /android redirect.
-import { describe, expect, it } from 'vitest';
-import { GENERIC, OwnFrameRefused, planInstall } from '@glassworks/generic-android-installer';
+import { describe, expect, it, vi } from 'vitest';
+import { READ_MS, ReadTimeout } from '@glassworks/app-adb';
+import { GENERIC, OwnFrameRefused, currentHome, planInstall } from '@glassworks/generic-android-installer';
 import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
 import { Refused } from '@glassworks/kiln-core';
 import {
   PREV_HOME_KEY,
+  RESOLVER_ACTIVITY,
   identifyMetaPortal,
   installMetaPortal,
   planMetaPortal,
   undoMetaPortal,
 } from '../src/index';
 import { kilnFrame } from '../src/kiln';
-import { STOCK_PORTAL_HOME, SimMetaPortal, kilnSim } from '../src/sim';
+import { STOCK_PORTAL_HOME, SimMetaPortal, type SimMetaPortalOptions, kilnSim } from '../src/sim';
 
 const noSleep = async () => {};
+const ASK_HOME = 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME';
+const APP_PATH = `pm path ${GENERIC.package}`;
+
+/** One bad answer on an otherwise working connection, including the read after a write. */
+function interrupt(dev: SimMetaPortal, command: string, occurrence = 1, code = -1, out = '') {
+  const run = dev.run.bind(dev);
+  dev.run = async (cmd) => {
+    if (cmd === command && --occurrence === 0) {
+      dev.cmds.push(cmd);
+      return { code, out };
+    }
+    return run(cmd);
+  };
+}
 const WRITES = /^(push |pm (install|uninstall|grant|disable)|appops set|dpm |am (start|force-stop)|cmd package set-home-activity|settings (put|delete))/;
 
 const portalApk = () => fakeGenericApk({
@@ -29,6 +45,24 @@ const portalApk = () => fakeGenericApk({
     'android.permission.READ_LOGS',
     'android.permission.INTERNET',
   ],
+});
+
+it.each([
+  ['plan', /^getprop ro\.product\.device$/, (dev: SimMetaPortal) => planMetaPortal(dev, portalApk())],
+  ['install', /^settings get secure glassworks_prev_home$/, (dev: SimMetaPortal) => installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false })],
+  ['undo', /^pm path /, (dev: SimMetaPortal) => undoMetaPortal(dev, { sleep: noSleep })],
+] as const)('times out a stalled %s read before writing, even without a USB session', async (_, hold, run) => {
+  const dev = new SimMetaPortal({ installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] }, hold);
+  vi.useFakeTimers();
+  try {
+    const stopped = expect(run(dev)).rejects.toBeInstanceOf(ReadTimeout);
+    await vi.advanceTimersByTimeAsync(READ_MS);
+    await stopped;
+    expect(dev.cmds.filter(c => WRITES.test(c))).toEqual([]);
+    expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe('model guard (zero writes on refusal)', () => {
@@ -143,26 +177,51 @@ describe('install safeguards', () => {
     expect(dev.cmds.some((c) => c.startsWith(`settings put secure ${PREV_HOME_KEY}`))).toBe(false);
   });
 
-  it('leaves Meta Home untouched when Android Settings does not resolve', async () => {
-    const dev = new SimMetaPortal({ settingsComponent: null });
-    const res = await installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false });
-    expect(res.home.state).toBe('unconfirmed');
-    expect(dev.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(false);
-    expect(dev.cmds).not.toContain('am start -a android.intent.action.MAIN -c android.intent.category.HOME');
+  it.each([
+    ['unreadable hardware', { hardwareFails: true }, portalApk()],
+    ['invalid APK', {}, new Uint8Array(0)],
+    ['missing Android Settings', { settingsComponent: null }, portalApk()],
+    ['unreadable saved Home', { failReadSavedHome: true }, portalApk()],
+    ['temporary chooser', { stockHome: RESOLVER_ACTIVITY }, portalApk()],
+  ] as const)('refuses %s before writing anything', async (_, options, apk) => {
+    const dev = new SimMetaPortal(options);
+    const before = await currentHome(dev, 29);
+    await expect(installMetaPortal(dev, { apk, sleep: noSleep, handoff: false })).rejects.toThrow(Refused);
+    expect(dev.cmds.filter(c => WRITES.test(c))).toEqual([]);
+    expect(await currentHome(dev, 29)).toBe(before);
   });
 
-  it('leaves Meta Home untouched when saving current Home fails', async () => {
-    const dev = new SimMetaPortal({ refuseSaveHome: true });
-    const res = await installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false });
-    expect(res.home.state).toBe('unconfirmed');
-    expect(dev.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(false);
+  it.each(['save', 'read back'])('stops before adding a launcher when Kiln cannot %s Meta Home', async step => {
+    const dev = new SimMetaPortal({ refuseSaveHome: step === 'save' });
+    if (step === 'read back') interrupt(dev, `settings get secure ${PREV_HOME_KEY}`, 2);
+    await expect(installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toThrow();
+    expect(dev.installed).toBeUndefined();
+    expect(dev.cmds.some(c => c.startsWith('push '))).toBe(false);
+    expect(await currentHome(dev, 29)).toBe(STOCK_PORTAL_HOME);
   });
 
   it('does not open Android Home chooser when set-home-activity fails', async () => {
     const dev = new SimMetaPortal({ refuseSetHome: true });
     const res = await installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false });
-    expect(res.home).toMatchObject({ how: 'set-home-activity', state: 'unconfirmed' });
+    expect(await currentHome(dev, 29)).toBe(STOCK_PORTAL_HOME);
+    expect(res.home).toMatchObject({ how: 'set-home-activity', state: 'unconfirmed', home: STOCK_PORTAL_HOME });
+    expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
     expect(dev.cmds).not.toContain('am start -a android.intent.action.MAIN -c android.intent.category.HOME');
+  });
+
+  it('restores the launcher if installation stops between adding the app and choosing Home', async () => {
+    const dev = new SimMetaPortal();
+    interrupt(dev, `pm list packages -e --user 0 ${GENERIC.package}`);
+    await expect(installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toThrow();
+    expect(dev.installed).toBeDefined();
+    expect(await currentHome(dev, 29)).toBe(STOCK_PORTAL_HOME);
+  });
+
+  it('reports an unsuccessful rollback and retains the backup for Undo', async () => {
+    const dev = new SimMetaPortal({ refuseAnySetHome: true });
+    await expect(installMetaPortal(dev, { apk: portalApk(), sleep: noSleep, handoff: false })).rejects.toThrow(/restore Meta's Home/);
+    expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
+    expect(dev.installed).toBeDefined();
   });
 });
 
@@ -181,13 +240,45 @@ describe('undo order and error surfacing', () => {
 
     const restoreIdx = dev.cmds.indexOf(`cmd package set-home-activity ${STOCK_PORTAL_HOME}`);
     const uninstallIdx = dev.cmds.indexOf(`pm uninstall ${GENERIC.package}`);
-    const confirmGoneIdx = dev.cmds.lastIndexOf(`dumpsys package ${GENERIC.package}`);
+    const confirmGoneIdx = dev.cmds.lastIndexOf(APP_PATH);
     const deleteKeyIdx = dev.cmds.indexOf(`settings delete secure ${PREV_HOME_KEY}`);
     expect(restoreIdx).toBeGreaterThanOrEqual(0);
     expect(dev.cmds.some((c) => c.includes('--ez remove_admin true'))).toBe(false);
     expect(uninstallIdx).toBeGreaterThan(restoreIdx);
     expect(confirmGoneIdx).toBeGreaterThan(uninstallIdx);
     expect(deleteKeyIdx).toBeGreaterThan(confirmGoneIdx);
+    expect(dev.cmds.lastIndexOf(ASK_HOME)).toBeGreaterThan(confirmGoneIdx);
+    expect(dev.cmds.lastIndexOf(ASK_HOME)).toBeLessThan(deleteKeyIdx);
+  });
+
+  it.each([
+    ['initial package check', APP_PATH, 1, -1],
+    ['initial policy check', 'dumpsys device_policy', 1, 1],
+    ['empty policy', 'dumpsys device_policy', 1, 0],
+    ['lost policy read-back', 'dumpsys device_policy', 2, -1],
+    ['failed policy read-back', 'dumpsys device_policy', 2, 1],
+    ['uninstall confirmation', APP_PATH, 2, -1],
+    ['final Home check', ASK_HOME, 2, -1],
+  ] as const)('keeps the restore point on a failed %s and can retry', async (_, cmd, count, code) => {
+    const dev = new SimMetaPortal({ installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
+    interrupt(dev, cmd, count, code);
+    await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow();
+    expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
+    if (cmd === 'dumpsys device_policy' || (cmd === APP_PATH && count === 1)) {
+      expect(dev.installed).toBe(700);
+      expect(dev.cmds).not.toContain(`pm uninstall ${GENERIC.package}`);
+    }
+    await undoMetaPortal(dev, { sleep: noSleep });
+    expect(dev.installed).toBeUndefined();
+    expect(dev.secure.has(PREV_HOME_KEY)).toBe(false);
+    expect(await currentHome(dev, 29)).toBe(STOCK_PORTAL_HOME);
+  });
+
+  it('retains the backup if Android returns to its chooser after removing the app', async () => {
+    const dev = new SimMetaPortal({ installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
+    interrupt(dev, ASK_HOME, 2, 0, RESOLVER_ACTIVITY);
+    await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow(/Home/);
+    expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
   });
 
   it('drops device admin before uninstall when an earlier install left it active', async () => {
@@ -254,16 +345,15 @@ describe('undo order and error surfacing', () => {
     }
   });
 
-  it('undo refuses to remove the last Home when saved Home is missing and Glassworks is the only confirmed Home', async () => {
-    const onlyGlassworks = new SimMetaPortal({ installed: 700, otherHomes: [] });
-    await expect(undoMetaPortal(onlyGlassworks, { sleep: noSleep })).rejects.toThrow(Refused);
-    expect(onlyGlassworks.installed).toBe(700);
-    expect(onlyGlassworks.cmds.filter((c) => WRITES.test(c))).toEqual([]);
-
-    const queryFailed = new SimMetaPortal({ installed: 700, failQueryHomes: true });
-    await expect(undoMetaPortal(queryFailed, { sleep: noSleep })).rejects.toThrow(Refused);
-    expect(queryFailed.installed).toBe(700);
-    expect(queryFailed.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+  it.each<[string, SimMetaPortalOptions]>([
+    ['no other Home', { otherHomes: [] }],
+    ['only the Android chooser', { otherHomes: [RESOLVER_ACTIVITY] }],
+    ['no answer from Android', { failQueryHomes: true }],
+  ])('undo keeps Glassworks when the backup is missing and there is %s', async (_, options) => {
+    const dev = new SimMetaPortal({ installed: 700, ...options });
+    await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow(Refused);
+    expect(dev.installed).toBe(700);
+    expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
   it('undo proceeds when saved Home is missing if another enabled Home app is confirmed', async () => {
