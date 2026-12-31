@@ -28,7 +28,7 @@
       },
       "connect": {
         "title": "Conéctate a tu panel",
-        "body": "Conéctalo a este ordenador con Glassworks en ejecución."
+        "body": "Conéctalo a este ordenador y déjalo encendido."
       }
     },
     "time": {
@@ -46,8 +46,8 @@
       "**Suelta el botón tras unos 2 segundos.** Una pantalla oscura es normal."
     ],
     "drivers": {
-      "win": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego desconecta tu panel y vuelve a conectarlo.",
-      "linux": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, añade una regla udev una sola vez para 1f3a:efe8 / 1f3a:1010, luego desconecta tu panel y vuelve a conectarlo."
+      "win": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego desconecta tu panel y ponlo otra vez en modo de recuperación.",
+      "linux": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, añade una regla udev una sola vez para 1f3a:efe8 / 1f3a:1010, luego desconecta tu panel y ponlo otra vez en modo de recuperación."
     },
     "undo": {
       "factory": {

@@ -105,7 +105,7 @@ internal class ViewInCard(
         block?.close()
         block = null
         val at = HaUrls.view(url)
-        val width = (NotificationOverlay.VIEW_DP - 2 * NotificationOverlay.CARD_SIDE_DP).toInt()
+        val width = o.px(NotificationOverlay.VIEW_DP) - 2 * o.px(NotificationOverlay.CARD_SIDE_DP)
         val asked = at?.let {
             val use = ViewBlock.Use(::sheet, aside) { if (isOpen) onDialog() }
             o.openBlock?.invoke(ViewBlock(it.dashboard, it.view, width, clearCards = true, use = use, ink = ink), ::answered)

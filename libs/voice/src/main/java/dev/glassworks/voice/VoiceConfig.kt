@@ -61,6 +61,13 @@ public sealed class VoiceEvent {
     /** Playing the TTS response (or an announcement). */
     public data object Speaking : VoiceEvent()
 
+    /**
+     * The assistant asked something, and the device doesn't listen by itself, because the reply may still sound
+     * ([ReplyEnd.UNSURE]). In place of [Idle]: nothing runs, and the wake word works. [VoiceAssistantController.answerQuestion]
+     * takes the answer. [Idle] follows when nobody answers in 30 s.
+     */
+    public data object Question : VoiceEvent()
+
     /** Waiting for the wake word. */
     public data object Idle : VoiceEvent()
 

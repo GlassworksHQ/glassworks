@@ -1032,4 +1032,27 @@ class MoreInfoLightTest {
         assertTrue("overlay sibling still animates normally", animOverlay != null)
         animOverlay?.cancel()
     }
+
+    @Test
+    fun sliderDragLayersMoreInfoChrome() {
+        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 200)
+        val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+        slider.layout(0, 0, 120, 260)
+        val lightHeader = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoStateHeader>().single()
+        lightHeader.layout(0, 0, 200, 60)
+        assertEquals(View.LAYER_TYPE_NONE, lightHeader.layerType)
+
+        val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 60f, 120f, 0)
+        slider.onTouchEvent(down)
+        down.recycle()
+        assertEquals("chrome layered during slider drag", View.LAYER_TYPE_HARDWARE, lightHeader.layerType)
+        val up = MotionEvent.obtain(0L, 16L, MotionEvent.ACTION_UP, 60f, 160f, 0)
+        slider.onTouchEvent(up)
+        up.recycle()
+        ShadowLooper.idleMainLooper(
+            dev.glassworks.engine.vitro.cards.CONTROL_DRAG_COOLDOWN_MS + 100,
+            java.util.concurrent.TimeUnit.MILLISECONDS,
+        )
+        assertEquals("chrome layer released after cooldown", View.LAYER_TYPE_NONE, lightHeader.layerType)
+    }
 }

@@ -78,7 +78,7 @@ open class RestartActivity : Activity() {
 
     private fun reopen(activity: String) {
         try {
-            // CLEAR_TASK: this activity was the app's task's last one, and the app starts there clean.
+            // CLEAR_TASK: this activity is its task's last one, and the app starts there clean, or in the mode's own task.
             val next = Intent().setClassName(this, activity)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (this is OpeningActivity) {
@@ -133,10 +133,16 @@ open class RestartActivity : Activity() {
         /**
          * Starts this activity from [from], which must be on screen, to start [activity] again once this process ends.
          * False when it can't be started, such as in an app whose manifest lacks it.
+         *
+         * In a task of its own when another activity comes up than the one it left: then the app's mode changed
+         * ([dev.glassworks.pocket.PocketMode]), and the launcher entry [from]'s task began at may be off now. Android ends
+         * such a task within a second, with everything in it. This activity went with it, and the app just closed (#5530).
+         * It has no affinity in the manifest, so the app doesn't come up in that task: Android keeps it out of the recent apps.
          */
         fun start(from: Activity, activity: Class<out Activity>, opening: Boolean = false, plate: ByteArray? = null): Boolean = try {
             val next = intent(from, activity.name, Process.myPid(), from.requestedOrientation)
             if (opening) next.setClass(from, OpeningActivity::class.java).putExtra(OpeningActivity.PLATE, plate)
+            if (activity != from.javaClass) next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             from.startActivity(next)
             @Suppress("DEPRECATION")
             from.overridePendingTransition(0, 0)

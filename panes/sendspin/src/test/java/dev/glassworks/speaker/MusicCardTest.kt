@@ -157,6 +157,11 @@ class MusicCardTest {
         var heard = 0
         hub.addListener { heard++ }
         val pane = SendspinPane(ctx, haBase = { null }, hub = hub)
+        // What the assistant knows this panel's own players by, so that no reply comes back to it (#5423).
+        val ids = pane.playerIds
+        assertEquals(setOf(43, 12), ids.map { it.length }.toSet())
+        assertEquals("the same ones each time", ids, pane.playerIds)
+        assertTrue(pane.player.clientId in ids)
         val switch = pane.entities().filterIsInstance<SwitchEntity>().single { it.objectId == CARD_SWITCH }
         assertEquals("music_card", CARD_SWITCH)
         assertTrue("disabled in Home Assistant until someone enables it", switch.disabledByDefault)

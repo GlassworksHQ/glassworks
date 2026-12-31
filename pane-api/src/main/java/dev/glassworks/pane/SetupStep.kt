@@ -5,6 +5,7 @@
 package dev.glassworks.pane
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.view.View
 import org.json.JSONObject
 
@@ -93,6 +94,13 @@ interface SetupCard {
 
     /** The step's own view, under the title. */
     fun content(view: View?)
+
+    /**
+     * What of [content] has to be in sight without scrolling: something that's typed off somewhere else. Where a small
+     * screen would hide it, [spare] goes, a part of [content] that the title says too. [sign], what's left of it, then stands
+     * beside the title if there's room.
+     */
+    fun inSight(view: View, spare: View, sign: Drawable? = null) = Unit
 
     /** The main button. Not [enabled] it's at what it was asked for: [text] says that, and a ring turns beside it. */
     fun primary(text: String, enabled: Boolean = true, onClick: () -> Unit)

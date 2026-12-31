@@ -34,12 +34,14 @@ import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applySidebarInset
 import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.sidebarSafeSides
 import dev.glassworks.engine.vitro.ui.toolbarBottomPadding
 
 /** A recorder edge in CSS px, snapped at Gecko's actual scale (60/45 at 213 dpi). */
@@ -127,10 +129,7 @@ internal abstract class RecorderPanelView(
     override fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
         if (!showBack) menuButton?.visibility = if (docked) GONE else VISIBLE
         if (toggle == null) toggle = owner.sidebar::toggle
-        val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.marginStart == owner.sidebar.inset) return
-        lp.marginStart = owner.sidebar.inset
-        lp.resolveLayoutDirection(owner.layoutDirection)
+        if (!applySidebarInset(owner)) return
         if (safe != dev.glassworks.engine.vitro.ui.SafeArea.NONE) applySafeArea()
     }
 
@@ -149,12 +148,11 @@ internal abstract class RecorderPanelView(
      * and its bottom inset inside the scroll (padded, not clipped to it), so the last row ends above the bar.
      */
     private fun applySafeArea() {
-        val reserved = (layoutParams as? FrameLayout.LayoutParams)?.marginStart ?: 0
-        val left = if (reserved == 0) safe.left else 0
+        val (left, right) = sidebarSafeSides(safe)
         appBar.layoutParams.height = ctx.recorderPx(HEADER) + safe.top
         appBar.setPadding(0, safe.top, 0, 0)
-        appBarRow.setPadding(ctx.recorderPx(12f) + left, 0, ctx.recorderPx(12f) + safe.right, appBarRow.paddingBottom)
-        main.setPadding(left, 0, safe.right, 0)
+        appBarRow.setPadding(ctx.recorderPx(12f) + left, 0, ctx.recorderPx(12f) + right, appBarRow.paddingBottom)
+        main.setPadding(left, 0, right, 0)
         insetScroller?.let { s ->
             s.setPadding(s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom - scrollInset + safe.bottom)
             scrollInset = safe.bottom

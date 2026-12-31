@@ -321,7 +321,7 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
  * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
  * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
  */
-internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, name: String, color: Int, exacts: ExactHeights): IconLine {
+internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, name: String, exacts: ExactHeights): IconLine {
     val fm = probe.paint.fontMetrics
     val xHeight = xHeightPx(probe)
     val size = probe.textSize
@@ -333,11 +333,28 @@ internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, nam
     val lineH = heightAt(strutTop)
     return IconLine(ctx.context, lineH).apply {
         exacts.set(this, heightAt(-CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, size)))
-        addView(MdiIconView(ctx.context).apply { setIcon(name, color) },
+        addView(ctx.inkedIcon(name),
             android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
         // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
         layoutParams = android.widget.LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
     }
+}
+
+/** [view] in the card's text color as a template on the card changes it, unless it has its [own]. */
+internal fun VitroCardContext.inked(view: android.widget.TextView, own: Int? = null): android.widget.TextView =
+    view.also { if (own == null) onColors(it) { it.setTextColor(primaryInk) } }
+
+/** The same for an icon. */
+internal fun VitroCardContext.inkedIcon(name: String, own: Int? = null): MdiIconView = MdiIconView(context).apply {
+    setIcon(name, own ?: primaryInk)
+    if (own == null) onColors(this) { tintColor = primaryInk }
+}
+
+/** `background-color: var(--divider-color)`, the card's own if it has one. */
+internal fun VitroCardContext.lineInk(line: android.view.View) {
+    fun paint() = line.setBackgroundColor(localFill("divider-color", theme.dividerColor))
+    paint()
+    onColors(line, ::paint)
 }
 
 internal class IconLine(context: android.content.Context, val lineHeight: Float) : android.widget.FrameLayout(context)

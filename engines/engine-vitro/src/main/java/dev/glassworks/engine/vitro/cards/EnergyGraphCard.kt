@@ -6,16 +6,13 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -32,9 +29,9 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergyPeriod
 import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
-import dev.glassworks.engine.vitro.energy.StatisticValue
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
@@ -94,8 +91,15 @@ class EnergyGraphCardView internal constructor(
     /** Whose devices the devices chart shows. */
     private val resource: String = EnergyPrefs.ELECTRICITY,
 ) : EnergyCardView(ctx, config, kind.parts + deviceParts(resource)) {
-    private fun forecastColor() = energyHostColor(hostContext, "primary-text-color", hostContext.primaryInk)
-    private var drawnForecast: Int? = null
+    internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private val paletteTracker = EnergyPaletteTracker(hostPalette)
+    private fun currentInk(series: List<EnergySeries> = graph?.series.orEmpty()) = EnergyInk(ctx, hostPalette.snapshot(series))
+
+    private fun refreshPalette() = paletteTracker.refresh(
+        series = graph?.series, hasChart = onChart != null, tipOpen = ChartTips.isOver(chart),
+        onLegend = ::showLegend, onChart = host::again,
+        onPointer = { chart.over = laidOut?.pointer(pointed, ctx, it) }, onRepaintTip = { ChartTips.repaint(chart) },
+    )
 
     internal enum class Kind(val parts: Set<EnergyPart>) {
         USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), HEAT(BARS), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
@@ -151,20 +155,16 @@ class EnergyGraphCardView internal constructor(
         addView(message, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         legend.expanded = truthy(config.raw.opt("expand_legend"))
         legend.onToggle = ::toggle
-        ctx.onColors(chart) {
-            // The stack can change the forecast while ha-card keeps the same axis colors.
-            if (drawnForecast != null && drawnForecast != forecastColor()) host.again()
-            if (ChartTips.isOver(chart)) {
-                chart.over = laidOut?.pointer(pointed, ctx, forecastColor())
-                ChartTips.repaint(chart)
-            }
-        }
+        ctx.onColors(chart) { refreshPalette() }
         if (kind == Kind.DEVICES) legend.onLabel = { ctx.openMoreInfo(EnergyDeviceGraphs.statistic(it)) }
         if (kind == Kind.POWER) observeAny(concerns = { it in live }) { showLegend() }
         say(ctx.now())
     }
 
-    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = coverPadding(message)
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        coverPadding(message)
+        refreshPalette()
+    }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
@@ -239,7 +239,7 @@ class EnergyGraphCardView internal constructor(
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
-        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, ::forecastColor, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
+        tips = EnergyChartWords(kind, input, g.unit, hostPalette, if (kind == Kind.POWER) null else { v -> said(v, g.unit, meterOptions(d, g.unit)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
         if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx::watchEntity) }
         showChips(g, d)
@@ -290,7 +290,7 @@ class EnergyGraphCardView internal constructor(
         aside(lines, make) { drawn ->
             // Text is measured on the main thread only, which is quick; the lines are made aside again.
             val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, chartDp) } ?: return@aside place(drawn)
-            val ink = EnergyInk(ctx)
+            val ink = currentInk(drawn.series)
             aside(lines, { layout.scene(ink) }) {
                 last = Drawn(drawn, layout, ink, it)
                 place(drawn)
@@ -332,10 +332,11 @@ class EnergyGraphCardView internal constructor(
      * data before its place draws the first one at once, or it would open empty.
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
-        val ink = EnergyInk(ctx)
+        val ink = currentInk(drawn.series)
         val had = last ?: drawn.at(zoom).Layout(w, h, chartDp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
         if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h &&
-            had.ink.primary == ink.primary && had.ink.divider == ink.divider) {
+            had.ink.primary == ink.primary && had.ink.divider == ink.divider && had.ink.palette == ink.palette) {
+            paletteTracker.drawnChart = ink.palette
             laidOut = had.layout
             return had.scene
         }
@@ -347,7 +348,10 @@ class EnergyGraphCardView internal constructor(
                 drawing = false
                 guarded("energy") {
                     // Another period or legend may be on the chart since, with this step still on its way.
-                    if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, ink, made.getOrThrow())
+                    if (turn == lines.last && onChart === drawn) {
+                        last = Drawn(drawn, layout, ink, made.getOrThrow())
+                        paletteTracker.drawnChart = ink.palette
+                    }
                     if (isAttachedToWindow) host.again()
                 }
             }
@@ -361,15 +365,18 @@ class EnergyGraphCardView internal constructor(
     private fun aside(drawn: EnergyChart) = ChartAside({ z, w, h, pan ->
         val now = drawn.at(z)
         pan.axis = now.values
-        val ink = EnergyInk(ctx)
+        val ink = currentInk(drawn.series)
         now.Layout(w, h, chartDp).let { { it.scene(ink, pan) } }
     }) { z, w, h, done ->
         val turn = lines.last
         val layout = drawn.at(z).Layout(w, h, chartDp)
-        val ink = EnergyInk(ctx)
+        val ink = currentInk(drawn.series)
         GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
             guarded("energy") {
-                if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, ink, made.getOrThrow())
+                if (turn == lines.last && onChart === drawn) {
+                    last = Drawn(drawn, layout, ink, made.getOrThrow())
+                    paletteTracker.drawnChart = ink.palette
+                }
                 done()
             }
         }
@@ -379,8 +386,9 @@ class EnergyGraphCardView internal constructor(
     private fun moved(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float, pan: ChartPan?): ChartScene {
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
-        if (kind == Kind.SOLAR) drawnForecast = forecastColor()
-        return now.Layout(w, h, chartDp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
+        val ink = currentInk(drawn.series)
+        paletteTracker.drawnChart = ink.palette
+        return now.Layout(w, h, chartDp).also { laidOut = it }.scene(ink, pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -395,7 +403,9 @@ class EnergyGraphCardView internal constructor(
         val tip = time?.let { said?.tip(layout.chart, it) }
         if (tip == null) return ChartTips.close()
         pointed = time
-        val pointer = layout.pointer(time, ctx, forecastColor())
+        val snap = hostPalette.snapshot(layout.chart.series)
+        paletteTracker.drawnPointer = snap
+        val pointer = layout.pointer(time, ctx, snap)
         if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time) * toPage, layout.grid.centerY() * toPage, pointer)
         else ChartTips.show(ctx, chart, tip, x, y, pointer, again = dragged)
     }
@@ -419,15 +429,17 @@ class EnergyGraphCardView internal constructor(
         val g = graph ?: return
         if (awaited) return
         if (kind.meter != null || kind != Kind.DEVICES && config.raw.opt("show_legend") == false) return
-        val theme = ctx.theme
         val now = if (kind == Kind.POWER) EnergyPowerGraph.now(data?.prefs ?: return, combined(), ::watts).mapValues { EnergyPowerGraph.short(it.value, HaLocale.current) } else emptyMap()
         val colors = g.series.associate { s ->
-            s.id to (s.color?.of(theme) ?: theme.primaryTextColor).let { c -> if (kind != Kind.POWER) EnergyChart.see(c, 0x7F) else if (s.id == EnergyPowerGraph.USAGE) c else EnergyChart.see(c, 0xBF) }
+            s.id to (s.color?.let(hostPalette::colorOf) ?: hostPalette.primaryText()).let { c ->
+                if (kind != Kind.POWER) EnergyChart.see(c, 0x7F) else if (s.id == EnergyPowerGraph.USAGE) c else EnergyChart.see(c, 0xBF)
+            }
         }
         // HA's legend is there with nothing in it too.
         legend.padWhenEmpty = true
         legend.hidden = hidden
-        val items = g.legend.map { LegendItem(it.id, it.name, colors[it.id] ?: theme.primaryTextColor, now[it.id] ?: it.value, it.opens) }
+        paletteTracker.drawnLegend = hostPalette.snapshot(g.series)
+        val items = g.legend.map { LegendItem(it.id, it.name, colors[it.id] ?: hostPalette.primaryText(), now[it.id] ?: it.value, it.opens) }
         if (!legend.update(items)) legend.setItems(items)
     }
 
@@ -698,7 +710,7 @@ internal fun energyChip(ctx: VitroCardContext, words: String, said: String): Tex
 
 internal object EnergyUsageGraphCardSpec : CardSpec(
     type = "energy-usage-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.USAGE) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.USAGE, hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
@@ -712,14 +724,14 @@ internal object EnergySolarGraphCardSpec : CardSpec(
 
 internal object EnergyGasGraphCardSpec : CardSpec(
     type = "energy-gas-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.GAS)) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.GAS), hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
 
 internal object EnergyWaterGraphCardSpec : CardSpec(
     type = "energy-water-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.WATER)) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.WATER), hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
@@ -727,27 +739,27 @@ internal object EnergyWaterGraphCardSpec : CardSpec(
 /** 2027.1's. An earlier Home Assistant has neither this card nor the next, and its page says so ([dev.glassworks.engine.vitro.compat.NewerCards]). */
 internal object EnergyHeatGraphCardSpec : CardSpec(
     type = "energy-heat-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.HEAT)) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), EnergyGraphCardView.Kind.HEAT), hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
 
 internal object EnergyResourceGraphCardSpec : CardSpec(
     type = "energy-resource-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), null)) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.metered(card, ctx.haConfig(), null), hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
 
 internal object EnergyDevicesDetailGraphCardSpec : CardSpec(
     type = "energy-devices-detail-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, resource = deviceResource(card, ctx.haConfig(), EnergyPrefs.ELECTRICITY)) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, hostContext, deviceResource(card, ctx.haConfig(), EnergyPrefs.ELECTRICITY)) },
     masonry = MasonrySize.Static { 3 },
 )
 
 internal object PowerSourcesGraphCardSpec : CardSpec(
     type = "power-sources-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.POWER) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.POWER, hostContext) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )
@@ -755,18 +767,18 @@ internal object PowerSourcesGraphCardSpec : CardSpec(
 /** 2027.1's, like the next two and the totals of the same devices ([dev.glassworks.engine.vitro.compat.NewerCards]). */
 internal object GasDevicesDetailGraphCardSpec : CardSpec(
     type = "gas-devices-detail-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, resource = deviceResource(card, ctx.haConfig(), "gas")) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, hostContext, deviceResource(card, ctx.haConfig(), "gas")) },
     masonry = MasonrySize.Static { 3 },
 )
 
 internal object WaterDevicesDetailGraphCardSpec : CardSpec(
     type = "water-devices-detail-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, resource = deviceResource(card, ctx.haConfig(), "water")) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, hostContext, deviceResource(card, ctx.haConfig(), "water")) },
     masonry = MasonrySize.Static { 3 },
 )
 
 internal object HeatDevicesDetailGraphCardSpec : CardSpec(
     type = "heat-devices-detail-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, resource = deviceResource(card, ctx.haConfig(), "heat")) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, hostContext, deviceResource(card, ctx.haConfig(), "heat")) },
     masonry = MasonrySize.Static { 3 },
 )

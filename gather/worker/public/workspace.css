@@ -410,6 +410,8 @@ header.top h1 span {
   --raised: #edf1f7;
   --surface-2: #e5e9ef;
   --bg-2: #f8f9fc;
+  --code: #f8f9fc;
+  --chip: #dde2ea;
 }
 @media (max-width: 1120px) {
   #start {
