@@ -291,7 +291,7 @@
   "wizard.announce.stepDone": "{step}, c’est fait.",
   "wizard.announce.error": "{title}. {body}",
   "wizard.announce.done": "{title}.",
-  "wizard.announce.doneUpdates": "{title}. Mises à jour: {word}.",
+  "wizard.announce.doneUpdates": "{title}. Mises à jour : {word}.",
   "wizard.title": "{name} · Kiln",
   "wizard.title.ask": "À toi de jouer · {name} · Kiln",
   "wizard.lock": "Le nouveau logiciel est sur {the}",
