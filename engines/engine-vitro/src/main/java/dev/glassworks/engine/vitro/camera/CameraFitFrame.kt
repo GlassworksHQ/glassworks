@@ -10,6 +10,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VideoRedraw
 import dev.glassworks.platform.Platform
 
@@ -62,6 +63,16 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         coverMayHaveChanged()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        LayerPool.liftLayersAbove(this)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isShown) LayerPool.liftLayersAbove(this)
     }
 
     init {
