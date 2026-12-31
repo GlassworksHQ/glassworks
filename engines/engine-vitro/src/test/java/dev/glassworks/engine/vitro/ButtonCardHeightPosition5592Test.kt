@@ -699,7 +699,8 @@ class ButtonCardHeightPosition5592Test {
 
         for (rtl in listOf(false, true)) {
             val dir = if (rtl) "rtl" else "ltr"
-            // Review point 1 (flow): single unbreakable word "Bedroom" in 80px col with 0 15px padding -> 1 line, card height = 1 line, overflows into end padding.
+            // Review point 1 (flow, default .ellipsis): single unbreakable word "Bedroom" in 80px col with 0 15px padding
+            // -> 1 line height, ellipsized inside the 50dp content box (Firefox 162: "Bedr…").
             val singleFlow = buildCard(
                 host,
                 """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
@@ -710,23 +711,47 @@ class ButtonCardHeightPosition5592Test {
                 rtl = rtl,
             )
             val sf = text(singleFlow, "Bedroom")
-            assertEquals("$tag $dir single-word flow stays 1 line (not broken mid-word)", 1, sf.lineCount)
+            assertEquals("$tag $dir single-word flow stays 1 line", 1, sf.lineCount)
             nearDev("$tag $dir single-word flow card height = 1 line", oneLineH, singleFlow.height)
             nearDev("$tag $dir single-word flow box height = 1 line", oneLineH, sf.height)
+            val ellipsized = '\u2026' in sf.layout.text.toString() || sf.layout.getEllipsisCount(0) > 0
+            assertTrue("$tag $dir single-word flow with .ellipsis must end in '…', got '${sf.layout.text}'", ellipsized)
             val sbmp = Bitmap.createBitmap(singleFlow.width, singleFlow.height, Bitmap.Config.ARGB_8888)
             singleFlow.draw(Canvas(sbmp))
             val (sx, sy) = posIn(sf, singleFlow)
             val sInk = inkBounds(sbmp, sx, sy, sx + sf.width, sy + sf.height)
             assertNotNull("$tag $dir single-word flow draws ink", sInk)
+            assertTrue("$tag $dir single-word .ellipsis stays inside left pad (${px(15f)}), got ${sInk!![0]}", sInk[0] >= px(15f) - 1)
+            assertTrue("$tag $dir single-word .ellipsis stays inside right pad (${px(65f)}), got ${sInk[2]}", sInk[2] <= px(65f) + 1)
+
+            // Same single unbreakable word with `text-overflow: clip`: 1 line height, no ellipsis, overflows into end padding.
+            val singleClip = buildCard(
+                host,
+                """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                    "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                    "custom_fields": {"f": [{"white-space": "normal"}, {"text-overflow": "clip"}, {"padding": "0 15px"}, {"color": "#ffffff"}, {"background-color": "#244669"}]}}""",
+                cardW,
+                rtl = rtl,
+            )
+            val sc = text(singleClip, "Bedroom")
+            assertEquals("$tag $dir single-word clip stays 1 line", 1, sc.lineCount)
+            nearDev("$tag $dir single-word clip card height = 1 line", oneLineH, singleClip.height)
+            assertFalse("$tag $dir single-word clip must not ellipsize", '\u2026' in sc.layout.text.toString() || sc.layout.getEllipsisCount(0) > 0)
+            val cbmp = Bitmap.createBitmap(singleClip.width, singleClip.height, Bitmap.Config.ARGB_8888)
+            singleClip.draw(Canvas(cbmp))
+            val (cx, cy) = posIn(sc, singleClip)
+            val cInk = inkBounds(cbmp, cx, cy, cx + sc.width, cy + sc.height)
+            assertNotNull("$tag $dir single-word clip draws ink", cInk)
             if (!rtl) {
-                assertTrue("$tag ltr single-word starts at padLeft (${px(15f)}), got ${sInk!![0]}", sInk[0] >= px(15f) - 1)
-                assertTrue("$tag ltr single-word spills past content right (${px(65f)}), got ${sInk[2]}", sInk[2] > px(65f))
+                assertTrue("$tag ltr single-word clip starts at padLeft (${px(15f)}), got ${cInk!![0]}", cInk[0] >= px(15f) - 1)
+                assertTrue("$tag ltr single-word clip spills past content right (${px(65f)}), got ${cInk[2]}", cInk[2] > px(65f))
             } else {
-                assertTrue("$tag rtl single-word ends at w - padRight (${px(65f)}), got ${sInk!![2]}", sInk[2] <= px(65f) + 1)
-                assertTrue("$tag rtl single-word spills past content left (${px(15f)}), got ${sInk[0]}", sInk[0] < px(15f))
+                assertTrue("$tag rtl single-word clip ends at w - padRight (${px(65f)}), got ${cInk!![2]}", cInk[2] <= px(65f) + 1)
+                assertTrue("$tag rtl single-word clip spills past content left (${px(15f)}), got ${cInk[0]}", cInk[0] < px(15f))
             }
 
-            // Review point 1 (absolute): explicit width 50px + padding 0 15px (= 80px box) -> 1 line height, not 2 lines.
+            // Review point 1 (absolute): explicit width 50px + padding 0 15px (= 80px box) -> 1 line height, ellipsized.
             val singleAbs = buildCard(
                 host,
                 """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
@@ -738,6 +763,7 @@ class ButtonCardHeightPosition5592Test {
             val sa = text(singleAbs, "Bedroom")
             assertEquals("$tag $dir single-word abs stays 1 line", 1, sa.lineCount)
             nearDev("$tag $dir single-word abs box height = 1 line", oneLineH, sa.height)
+            assertTrue("$tag $dir single-word abs ellipsizes", '\u2026' in sa.layout.text.toString() || sa.layout.getEllipsisCount(0) > 0)
 
             // Review point 2: multi-word "Test it Bedroom" in 80px col with 0 20px padding -> keeps centered alignment and 40px wrap width ("Test" on line 0, not "Test it").
             val multiCard = buildCard(
@@ -756,6 +782,30 @@ class ButtonCardHeightPosition5592Test {
             val line0 = mf.layout.text.subSequence(0, mf.layout.getLineEnd(0)).toString().trim('\u200e', '\u200f', ' ')
             assertEquals("$tag $dir multi-word wraps at 40dp CSS content width (line 0 = 'Test')", "Test", line0)
         }
+
+        // Reused view: changing a single-word field ("Bedroom") to multi-word ("Test it Bedroom") restores wrapping.
+        store.putLocal(EntityState("light.reuse", "off", mapOf("friendly_name" to "Reuse")))
+        val reuseCard = buildCard(
+            host,
+            """"entity": "light.reuse", "show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 20px"}]}},
+                "state": [{"value": "on", "custom_fields": {"f": "Test it Bedroom"}}]""",
+            cardW,
+        )
+        assertEquals("$tag reused starts as 1 line", 1, text(reuseCard, "Bedroom").lineCount)
+        store.putLocal(EntityState("light.reuse", "on", mapOf("friendly_name" to "Reuse")))
+        idleMainLooper()
+        reuseCard.measure(
+            View.MeasureSpec.makeMeasureSpec(cardW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST),
+        )
+        reuseCard.layout(0, 0, cardW, reuseCard.measuredHeight)
+        val rf = text(reuseCard, "Test it Bedroom")
+        assertTrue("$tag reused view must wrap again after text changes (>= 2 lines), got ${rf.lineCount}", rf.lineCount >= 2)
+        assertFalse("$tag reused wrapped view must not keep ellipsis", '\u2026' in rf.layout.text.toString() || rf.layout.getEllipsisCount(0) > 0)
+        assertEquals("$tag reused wrapped line 0 = 'Test'", "Test", rf.layout.text.subSequence(0, rf.layout.getLineEnd(0)).toString().trim('\u200e', '\u200f', ' '))
 
         // Japanese without spaces ("寝室の照明をつける") and slash-separated text ("a/b/c/d/e/f") have BreakIterator break
         // opportunities: they must wrap at CSS content width with full multi-line card height, not collapse to 1 clipped line.

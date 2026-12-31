@@ -75,18 +75,12 @@ internal object ButtonCardAbsolute {
                 MeasureSpec.makeMeasureSpec(max(padW, min(max(availW, minContent), maxW)), MeasureSpec.AT_MOST)
             }
         }
-        var hSpec = when {
+        val hSpec = when {
             p.cssHeight != null -> MeasureSpec.makeMeasureSpec(max(minH, min(px(p.cssHeight!!.px(cardH / dp, p.fontPx)) + padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             tPx != null && bPx != null && boxAlign == "stretch" && !p.fitContentHeight -> MeasureSpec.makeMeasureSpec(max(max(minH, padH), min(availH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             emptyText -> MeasureSpec.makeMeasureSpec(max(minH, min(padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             maxH < Int.MAX_VALUE -> MeasureSpec.makeMeasureSpec(max(minH, maxH).coerceAtLeast(0), MeasureSpec.AT_MOST)
             else -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        }
-        if (MeasureSpec.getMode(wSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getMode(hSpec) != MeasureSpec.EXACTLY &&
-            isSingleWordOverflow(v, MeasureSpec.getSize(wSpec) - padW)
-        ) {
-            v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), hSpec)
-            hSpec = MeasureSpec.makeMeasureSpec(max(minH, min(v.measuredHeight, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
         }
         align(v, p, if (MeasureSpec.getMode(wSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(wSpec))
         v.measure(wSpec, hSpec)
@@ -162,13 +156,8 @@ internal object ButtonCardAbsolute {
         val gravity: Int,
         val clip: Boolean?,
         val ellipsize: TextUtils.TruncateAt?,
-        val maxLines: Int?,
         val lineCount: Int,
     )
-
-    internal fun isSingleWordOverflow(v: View, availW: Int): Boolean =
-        v is TextView && v.maxLines != 1 && v.isUnbreakableWord() &&
-            ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt() > availW
 
     /** Restores any end/bottom padding reduced for overflow drawing so the next measure sees CSS paddings. */
     fun restorePadding(grid: ButtonGridLayout) {
@@ -180,10 +169,6 @@ internal object ButtonCardAbsolute {
             v.setPadding(s.l, s.t, s.r, s.b)
             if (v is TextView) {
                 v.gravity = s.gravity
-                if (s.maxLines != null) {
-                    v.maxLines = s.maxLines
-                    v.setHorizontallyScrolling(s.maxLines == 1)
-                }
                 if (v is GeckoCutText && s.clip != null) {
                     v.clip = s.clip
                     v.setHorizontallyScrolling(v.maxLines == 1)
@@ -197,8 +182,6 @@ internal object ButtonCardAbsolute {
      * CSS `overflow: hidden` clips at the padding edge (`0..w`, `0..h`), whereas Android's `TextView` clips to its
      * content box (`l..w-r`, `t..h-b`). When padding fills or crowds the box so text would clip or vanish, hand the
      * `TextView` less bottom/end padding while keeping the first line at `(startPad, topPad)`, in both LTR and RTL.
-     * For wrapped (`white-space: normal`/`pre-wrap`) text, horizontal relaxation runs only for a single unbreakable
-     * word so multi-word lines keep CSS wrapping and alignment.
      */
     fun relaxEndPadding(v: View, p: ButtonGridLayout.Params, w: Int, h: Int, rtl: Boolean) {
         if (v !is TextView || v.text.isEmpty() || w <= 0 || h <= 0) return
@@ -212,43 +195,26 @@ internal object ButtonCardAbsolute {
         var newB = b
         var forceStart = false
         var bareClip = false
-        var singleWordWrap = false
         val startPad = if (rtl) r else l
         val endPad = if (rtl) l else r
         val availW = w - l - r
-        if (endPad > 0) {
-            if (v.maxLines == 1) {
-                val desiredW = ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt()
-                if (desiredW > availW) {
-                    val ellip = v.ellipsize != null || GeckoCutTransforms.isCut(v.transformationMethod)
-                    val spills = !ellip || availW <= 0 ||
-                        NativeCut.keep(v.text, v.paint, availW.toFloat(), desiredW.toFloat()) == GeckoTextCut.CLIP
-                    if (spills) {
-                        val newEnd = (w - startPad - desiredW).coerceIn(0, endPad)
-                        if (newEnd < endPad) {
-                            if (rtl) newL = newEnd else newR = newEnd
-                            forceStart = true
-                            if (ellip) bareClip = true
-                        }
-                    }
-                }
-            } else if (v.isUnbreakableWord()) {
-                val desiredW = ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt()
-                if (desiredW > availW) {
+        if (endPad > 0 && v.maxLines == 1) {
+            val desiredW = ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt()
+            if (desiredW > availW) {
+                val ellip = v.ellipsize != null || GeckoCutTransforms.isCut(v.transformationMethod)
+                val spills = !ellip || availW <= 0 ||
+                    NativeCut.keep(v.text, v.paint, availW.toFloat(), desiredW.toFloat()) == GeckoTextCut.CLIP
+                if (spills) {
                     val newEnd = (w - startPad - desiredW).coerceIn(0, endPad)
                     if (newEnd < endPad) {
                         if (rtl) newL = newEnd else newR = newEnd
                         forceStart = true
-                        singleWordWrap = true
+                        if (ellip) bareClip = true
                     }
                 }
             }
         }
-        val textH = if (singleWordWrap) {
-            v.lineHeight
-        } else {
-            v.layout?.height?.takeIf { it > 0 } ?: v.lineHeight
-        }
+        val textH = v.layout?.height?.takeIf { it > 0 } ?: v.lineHeight
         if (b > 0 && (v.gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP && h - t - b < textH) {
             newB = (h - t - textH).coerceIn(0, b)
         }
@@ -259,14 +225,12 @@ internal object ButtonCardAbsolute {
             l, t, r, b, v.gravity,
             if (bareClip && gct != null) gct.clip else null,
             if (bareClip) savedEllip else null,
-            if (singleWordWrap) v.maxLines else null,
-            if (singleWordWrap) 1 else origLines,
+            origLines,
         )
         if (bareClip && gct != null) {
             gct.clip = true
             gct.ellipsize = null
         }
-        if (singleWordWrap) v.maxLines = 1
         v.setPadding(newL, t, newR, newB)
         if (v.maxLines == 1) v.setHorizontallyScrolling(true)
         if (forceStart) {

@@ -28,12 +28,11 @@ internal fun TextView.buttonMinContentWidth(): Int {
 }
 
 /**
- * True when [text] has no interior line-break opportunity in CSS / Android: rejects explicit break characters
+ * True when [value] has no interior line-break opportunity in CSS / Android: rejects explicit break characters
  * (`java.text.BreakIterator` misses `/` in `"a/b/c"` compared to UAX #14 / Minikin) and any interior break from
  * [BreakIterator.getLineInstance] (spaces, hyphens, CJK, Thai, etc.).
  */
-internal fun TextView.isUnbreakableWord(): Boolean {
-    val value = text
+internal fun isUnbreakableWord(value: CharSequence): Boolean {
     if (value.isEmpty() || value.any { it == '\n' || it == '\r' || it == '/' || it == '\u200B' || it == '\u00AD' }) return false
     val breaks = BreakIterator.getLineInstance(Locale.ROOT).apply { setText(value.toString()) }
     breaks.first()

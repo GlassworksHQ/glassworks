@@ -653,12 +653,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         p.cssHeight?.takeIf { it.unit != "%" }?.let { return max(least, min(px(it.px(0f, p.fontPx)) + padH, most)) + m[0] + m[2] }
         val inner = when (v) {
             is TextView -> {
-                val wSpec = if (ButtonCardAbsolute.isSingleWordOverflow(v, iw - outsideWidth(v))) {
-                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                } else {
-                    MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY)
-                }
-                v.measure(wSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 // A custom field set to "" is an empty block in button-card (`<div class="ellipsis"></div>`): no line, only its padding.
                 (if (v.text.isEmpty()) v.paddingTop + v.paddingBottom else v.measuredHeight).also { contentPx[v] = it }
             }

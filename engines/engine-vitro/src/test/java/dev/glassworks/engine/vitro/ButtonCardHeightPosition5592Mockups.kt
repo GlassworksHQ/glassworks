@@ -183,6 +183,42 @@ class ButtonCardHeightPosition5592Mockups {
                     ry += b.height + gap
                 }
                 File(dir, "vitro-5592-review-${dpi}dpi.png").outputStream().use { rout.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+                // Cards 7 (default .ellipsis + text-overflow: clip) and 8 only.
+                val cards78 = listOf(
+                    """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}],
+                        "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                        "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 15px"}, {"background-color": "#244669"}]}}""",
+                    """"show_icon": false, "show_name": false, "custom_fields": {"f": "Bedroom"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}],
+                        "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                        "custom_fields": {"f": [{"white-space": "normal"}, {"text-overflow": "clip"}, {"padding": "0 15px"}, {"background-color": "#244669"}]}}""",
+                    """"show_icon": false, "show_name": false, "custom_fields": {"f": "Test it Bedroom"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "1px solid #888"}],
+                        "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                        "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 20px"}, {"background-color": "#426842"}]}}""",
+                )
+                val c78Col = LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(gap, gap, gap, gap)
+                    setBackgroundColor(Color.rgb(20, 22, 26))
+                }
+                for (opts in cards78) {
+                    val json = """{"type": "custom:button-card", $opts}"""
+                    val card = CustomButtonCardView(testContext(host, store, theme = theme), LovelaceParser.parseCard(JSONObject(json)))
+                    c78Col.addView(card, LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
+                }
+                host.setContentView(c78Col)
+                idleMainLooper()
+                c78Col.measure(
+                    View.MeasureSpec.makeMeasureSpec(totalW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST),
+                )
+                c78Col.layout(0, 0, totalW, c78Col.measuredHeight)
+                val c78Out = Bitmap.createBitmap(c78Col.width.coerceAtLeast(1), c78Col.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                c78Col.draw(Canvas(c78Out))
+                File(dir, "vitro-5592-cards78-${dpi}dpi.png").outputStream().use { c78Out.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
     }

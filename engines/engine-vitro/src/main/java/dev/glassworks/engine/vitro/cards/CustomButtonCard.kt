@@ -435,7 +435,13 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         } ?: 0f)
         val linePx = st.lineHeight?.let { lh -> (lh.toFloatOrNull()?.times(ctx.scaledSp(sp)) ?: css.length(lh)?.px(0f))?.times(ctx.dp) }
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
-        val wraps = whiteSpace !in setOf("nowrap", "pre")
+        // Blanks alone collapse, unless `white-space` keeps them.
+        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
+        val empty = value.all { it in blanks }
+        val shown = if (empty) "" else transform(value, st.transform)
+        // A single unbreakable word can never wrap in CSS: keep it one-line so it gets 1-line height and `.ellipsis`.
+        val rawWraps = whiteSpace !in setOf("nowrap", "pre")
+        val wraps = rawWraps && !isUnbreakableWord(shown)
         tv.maxLines = if (wraps) Int.MAX_VALUE else 1
         // Neither is inherited: `unset` and the like are `clip` and `visible`, over `.ellipsis`.
         val clip = decls["text-overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in setOf("clip", "unset", "initial", "inherit", "revert") ||
@@ -446,7 +452,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.ellipsize = if (wraps || clip) null else TextUtils.TruncateAt.END
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)
-        val flex = !wraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
+        val flex = !rawWraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
         val lp = tv.layoutParams as ButtonGridLayout.Params
         val topText = lp.cssHeight != null || lp.minHeight != null || lp.maxHeight != null ||
             lp.alignSelf == "stretch" || lp.alignSelf == "normal" ||
@@ -457,10 +463,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             "right", "end" -> Gravity.END
             else -> Gravity.CENTER_HORIZONTAL
         } or if (topText) Gravity.TOP else Gravity.CENTER_VERTICAL
-        // Blanks alone collapse, unless `white-space` keeps them.
-        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
-        val empty = value.all { it in blanks }
-        tv.text = if (empty) "" else transform(value, st.transform).let { if (linePx == null) it else lines(it, tv, linePx) }
+        tv.text = if (empty) "" else if (linePx == null) shown else lines(shown, tv, linePx)
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
             val corners = parseCorners(decls["border-radius"], vars, sp) ?: CssCorners.SQUARE
