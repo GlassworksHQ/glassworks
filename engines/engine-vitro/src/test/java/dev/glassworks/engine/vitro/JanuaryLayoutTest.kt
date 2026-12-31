@@ -169,7 +169,7 @@ class JanuaryLayoutTest {
         for (dpi in listOf(160, 240)) {
             RuntimeEnvironment.setQualifiers("w480dp-h800dp-${dpi}dpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
-                val c = testContext(controller.get(), store, testTheme().copy(dividerColor = Color.WHITE),
+                val c = testContext(controller.get(), store, testTheme().let { it.copy(dividerColor = Color.WHITE, vars = it.vars + ("divider-color" to "#ffffff")) },
                     session = testSession(store, haConfig = { config(january) }))
                 val view = EmptyStateCardView(c, card("""{"type":"empty-state","placeholder":true,"icon":"mdi:book"}"""))
                 val stroke = dpi / 80
