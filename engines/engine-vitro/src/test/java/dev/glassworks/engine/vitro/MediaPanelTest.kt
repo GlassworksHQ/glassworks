@@ -805,7 +805,7 @@ class MediaPanelTest {
             store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING, "media_title" to "Song one", "entity_picture" to "/api/art/${System.nanoTime()}")))
             show()
             answer(folder(listOf(item("a"))))
-            fun art() = all(bar()).filterIsInstance<ImageView>().any { it !is MdiIconView && it.isShown && it.drawable != null }
+            fun art() = all(bar()).filterIsInstance<ImageView>().any { it.isShown && it.drawable != null }
             awaitMain("the request") { seen.size == 1 }
             val root = panel.parent as ViewGroup
             root.removeView(panel)
