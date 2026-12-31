@@ -495,6 +495,63 @@ class DefaultDashboardTest {
         }
     }
 
+    /** Home Assistant's page at [location], standing there untouched and connected to the app. */
+    private fun RecordingEngine.standsAt(location: String): Document {
+        awaitMain(location) { fallbackLoads().isNotEmpty() }
+        return Document("$base/$location").also {
+            fallbackHost().onPageStart(it.url)
+            fallbackHost().onLocationChange(it.url)
+            fallbackHost().onConnect(it)
+            settle(150)
+            after(RootPanel.ALONE_MS)
+        }
+    }
+
+    private fun RecordingEngine.saysIdle(document: Document) =
+        fallbackHost().onPortMessage(document, JSONObject().put("type", "frontendIdle"))
+
+    /** Somebody comes while Home Assistant's page is still asked: they keep it, whatever it answers. */
+    @Test fun aTouchWhileHomeAssistantsPageIsAskedKeepsThePage() {
+        server.userData["core"] = JSONObject().put("default_panel", "map")
+        val fb = RecordingEngine()
+        val page = newPage(fb)
+        page.load(start)
+        val document = fb.standsAt("map")
+        server.pushDefaultPanel("user", "other-dash")
+        awaitMain("asked") { "whenIdle" in document.asked }
+        after(RootPanel.ANSWER_MS / 4)
+        page.tap()
+        fb.saysIdle(document)
+        settle(150)
+        assertEquals("Home Assistant's page stays", View.GONE, vitroView(page).visibility)
+        assertEquals("$base/map", host.locations.last())
+        page.loadHome(start)
+        page.at("other-dash/first")
+    }
+
+    /** A view only Home Assistant draws keeps its own name in the address: it's the default's first one all the same. */
+    @Test fun aFirstViewHomeAssistantDrawsFollowsToo() {
+        server.dashboardConfigs = server.dashboardConfigs + ("wall-test" to JSONObject("""{"title": "Wall", "views": [
+            {"path": "town", "cards": [{"type": "map", "entities": ["zone.home"]}]},
+            {"path": "hills", "cards": [{"type": "map", "entities": ["zone.home"]}]}]}"""))
+        for (view in listOf("hills", "town")) {
+            HaPageData.forgetWarmStart(activity.applicationContext.cacheDir)
+            server.userData["core"] = JSONObject().put("default_panel", "wall-test")
+            val fb = RecordingEngine()
+            val page = newPage(fb)
+            page.load(start)
+            val document = fb.standsAt("wall-test/$view")
+            server.pushDefaultPanel("user", "other-dash")
+            settle(150)
+            assertEquals("asked on the first view only: $view", view == "town", "whenIdle" in document.asked)
+            fb.saysIdle(document)
+            settle(150)
+            if (view == "town") page.at("other-dash/first") else assertEquals(View.GONE, vitroView(page).visibility)
+            stop(page)
+            host.locations.clear()
+        }
+    }
+
     @Test fun homeAssistantsPageLeadsBackToVitroWhenTheDefaultChangedMeanwhile() {
         for ((default, location) in listOf("home" to "home/overview", "wall-test" to "wall-test/living")) {
             WarmDashboardCache.forgetShared()
@@ -585,6 +642,20 @@ class DefaultDashboardTest {
         host.pageStarts.clear()
         newPage().load(start)
         assertEquals("$base/wall-test", host.pageStarts.first())
+    }
+
+    /** Home Assistant starts, with a default that's gone for good: Home at first for now, then for good. Both times it's the same. */
+    @Test fun anAnswerThatOnlySettlesIsKept() {
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.userData["core"] = JSONObject().put("default_panel", "gone-dash")
+        val page = newPage()
+        page.load(start)
+        awaitMain("Home for now") { "$base/home" in host.pageStarts }
+        settle(150)
+        assertNull("not while it may still come", kept())
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("kept for the next start") { kept() == "home" }
     }
 
     @Test fun aSignOutForgetsIt() {

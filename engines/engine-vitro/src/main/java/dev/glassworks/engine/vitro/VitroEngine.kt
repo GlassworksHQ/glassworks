@@ -517,7 +517,8 @@ class VitroEngine(
         private val root: RootPanel = RootPanel(main, { if (warmStart) WarmDashboardCache.of(activity) else null }, ::onPanelsHa, container, object : RootPanel.Page {
             override val start get() = settings(activity.applicationContext).dashboard
             override val drawn get() = displayedDashboard != null || fallbackInFront() || NativePanels.isOpen(vitroView)
-            override fun shows(address: String) = if (fallbackInFront()) startsAt(address, fallbackLocation) else startsAt(address, currentUrl) || sameDisplayedView(address, currentUrl.orEmpty())
+            override val location get() = if (fallbackInFront()) fallbackLocation else currentUrl
+            override fun shows(address: String) = startsAt(address, location) || sameDisplayedView(address, location.orEmpty())
             override fun whenUnused(go: () -> Unit) = if (fallbackInFront()) trip.askWhenIdle() else if (!assist.showing && vitroView.unused()) go() else Unit
             override fun open(address: String) = loadPage(address, PageVisit.REPLACE)
         }).also { vitroView.sidebar.rootLeadsTo = it::at }
@@ -951,6 +952,7 @@ class VitroEngine(
         private fun ownsRoute() = displayedDashboard == (currentOrigin to currentDashboardPath)
 
         override fun load(url: String) = loadPage(url, PageVisit.LOAD)
+        override fun startOf(url: String): String? = root.startOf(url)
 
         /** The address of the view on screen changes, as `location.hash` does: nothing loads. */
         private fun moveOnPage(url: String) { currentUrl = url; lastNativeUrl = url; host.onLocationChange(url) }
