@@ -101,9 +101,12 @@ internal fun borderWidthOrLegacy(raw: String, em: Float): Float? = when (val spe
     is BorderWidthSpec.Keyword, BorderWidthSpec.Invalid -> null
 }
 
-/** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px), or a length / math function. */
-internal fun borderWidthTokenDp(token: String, em: Float): Float? =
-    BORDER_WORDS[token] ?: borderWidthOrLegacy(token, em)
+/** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px), or a length Vitro evaluates. */
+internal fun borderWidthTokenDp(token: String, em: Float): Float? = when (val spec = readBorderWidth(token, em)) {
+    is BorderWidthSpec.Valid -> spec.firstDp
+    is BorderWidthSpec.Keyword -> spec.dp
+    BorderWidthSpec.Unread, BorderWidthSpec.Invalid -> null
+}
 
 private val PCT_TOKEN = Regex("""(\d+(?:\.\d+)?|\.\d+)%""")
 

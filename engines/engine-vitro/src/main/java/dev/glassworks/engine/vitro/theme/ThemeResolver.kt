@@ -1428,7 +1428,7 @@ object ThemeResolver {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
                     // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
-                    // A `calc()` a variable held, which the checker couldn't see, is no width Vitro reads: Home Assistant's own then.
+                    // A width Vitro can't evaluate (such as `min(4px, 1vw)`) leaves Home Assistant's own border width.
                     val width = t.firstNotNullOfOrNull { borderWidthTokenDp(it, em) } ?: if (t.any { readBorderWidth(it, em) === BorderWidthSpec.Unread }) null else 3f
                     val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
                     val c = t.firstOrNull { borderWidthTokenDp(it, em) == null && it !in BORDER_STYLES && readBorderWidth(it, em) !== BorderWidthSpec.Unread }
