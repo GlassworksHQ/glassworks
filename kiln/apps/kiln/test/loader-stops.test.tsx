@@ -18,6 +18,7 @@ import { Wizard } from '../src/wizard/Wizard';
 import { frame as s1Frame } from './s1-frame';
 import { explain } from '../src/wizard/explain';
 import { demoSession, enterDemo } from '../src/wizard/demo';
+import { registry } from '../src/wizard/registry';
 import { initial, reduce } from '../src/wizard/state';
 import { englishKilnT, failureAdvice } from '../src/wizard/truth';
 import { CheckDetails, StoppedInstall } from '../src/report/CheckDetails';
@@ -157,8 +158,11 @@ describe('Connect stops while it only reads the Loader', () => {
       expect(report).toBeNull();
       expect(retry.classList.contains('ember')).toBe(true);
     }
+    registry.set({ base: '/sonoff-nspanel-pro-120', name: 'NSPanel', session, frame: panel });
     await act(async () => { fireEvent.click(retry); });
     expect(session.store.state.screen).toBe('connect');
+    // the saved failure log gives the advice the screen gave
+    expect(registry.lastFailure()?.summary?.includes('send us the report')).toBe(reportsAvailable);
   });
 
   it.each([0x0001, 0x0006, 0x0007, 0x0011])('a panel that still runs Android (2207:%s) is refused before Kiln opens it', async (productId) => {

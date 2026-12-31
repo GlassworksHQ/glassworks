@@ -84,10 +84,10 @@ export function errorDetail(error: unknown, context: ErrorContext = {}): string 
     }
     // Replace known values in full before bounding the work for shape checks, so a cut can't split a serial.
     text = text.slice(0, 4000);
-    // In-place keys are <serial>-<digest> or <serial>-restore-<digest>. Other saved copies use a timestamp.
+    // In-place keys are <serial>-<digest> or <serial>-restore-<digest>. Other saved copies use a timestamp, a loader's with a UUID.
     if (backupCheck) text = text
       .replace(/(?<![\w.-])[\w.-]{1,256}-(?:restore-)?[\da-f]{64}\b/gi, marker('backup'))
-      .replace(/(?<![\w.-])[\w.-]{1,128}-\d{8}-\d{6}(?:-\d+|\b)(?:\.zip)?\b/g, marker('backup'))
+      .replace(/(?<![\w.-])[\w.-]{1,128}-\d{8}-\d{6}(?:-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|-\d+|\b)(?:\.zip)?\b/g, marker('backup'))
       .replace(/\b[\da-f]{64}\b/gi, marker('digest'))
       .replace(/\b\d{4}-\d\d-\d\d[T_][\d:.-]+Z?\b/g, marker('date'));
     return text

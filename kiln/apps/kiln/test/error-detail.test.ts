@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupIntegrityError, BackupRefused } from '@glassworks/kiln-core';
+import { BackupIntegrityError, BackupRefused, backupId } from '@glassworks/kiln-core';
 import { errorDetail } from '../src/report/errorDetail';
 import { rememberUsb } from '../../../packages/usbContext';
 
@@ -29,6 +29,9 @@ describe('the error in a stopped count', () => {
     expect(errorDetail(new Error('install stopped', { cause: integrity })))
       .toBe('Error: install stopped → BackupIntegrityError: backup <backup> lost boot');
     expect(errorDetail(new BackupRefused('cannot read ' + key + '.zip'))).toBe('Error: cannot read <backup>');
+    // the copy of a loader: two of them must read the same, or every stop would be a message of its own
+    const loader = backupId('test-panel-loader') + '-' + crypto.randomUUID();
+    expect(errorDetail(new BackupIntegrityError('backup ' + loader + ' lost uboot'))).toBe('BackupIntegrityError: backup <backup> lost uboot');
   });
 
   it('bounds work on long backup errors and never trims a known value in the middle', () => {

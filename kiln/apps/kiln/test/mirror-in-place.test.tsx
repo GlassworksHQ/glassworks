@@ -713,6 +713,28 @@ describe('the way back (restore-blocks)', () => {
     } finally { restore(); vi.unstubAllGlobals(); }
   });
 
+  it.each(['fails', 'answers'])('a browser backup that %s late changes nothing once a zip was picked', async how => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const kept = (await r.store.latestRestore())!;
+      const zip = await restorePointZip(RECIPE.id, kept.files);
+      let late!: () => void;
+      const store: InPlaceStore = { ...r.store, latestRestore: () => new Promise((done, failed) => {
+        late = () => how === 'fails' ? failed(new BackupIntegrityError('backup lost boot')) : done(kept);
+      }) };
+      const { image } = rig({ dev: r.dev, store, progress: r.progress });
+      const opening = image.startUndo();
+      await image.pickRestoreZip(new NodeBlob([await bytesOf(zip.blob) as Uint8Array<ArrayBuffer>]) as unknown as Blob, 'mine.zip');
+      const picked = image.state.undo;
+      expect(picked).toEqual({ at: 'start', source: 'file', fileName: 'mine.zip' });
+      late();
+      await opening;
+      expect(image.state.undo).toBe(picked);
+      expect(rows).toEqual([]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it.each(['confirmed', 'left', 'closed', 'retry'])('counts a failed reboot only once when %s', async action => {
     const { r } = await installed();
     const rows = captureStats();

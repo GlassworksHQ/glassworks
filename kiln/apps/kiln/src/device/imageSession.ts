@@ -1508,13 +1508,19 @@ export class ImageSession {
     };
   }
 
+  /** Counts the loads of a backup for the way back. A newer one (the person picked a zip meanwhile) makes the others' answers stale. */
+  private undoLoad = 0;
+
   /** The restore point this browser kept last, for the way back's first screen. */
   private async loadKeptRestore(): Promise<void> {
+    const load = ++this.undoLoad;
     let records: readonly BackupMeta[] = [];
     try {
       const kept = await this.store().latestRestore(list => { records = list; });
+      if (load !== this.undoLoad) return;
       if (kept) { this.takeRestore(kept.files, { serial: kept.serial, digest: kept.digest }); this.set({ undo: { at: 'start', source: 'browser' } }); }
     } catch (e) {
+      if (load !== this.undoLoad) return;
       this.undoStats.progress('backup', undefined, { source: 'browser' });
       const context = this.undoErrorContext();
       this.undoStats.fail(e, {
@@ -1528,13 +1534,15 @@ export class ImageSession {
 
   /** One restore point this browser kept (by its key), for the way back's first screen; none there, its zip is picked. */
   private async loadRestore(key: { serial: string; digest: string }, serial?: string): Promise<boolean> {
+    const load = ++this.undoLoad;
     try {
       const files = await this.store().getRestore(key.serial, key.digest);
-      if (!files) return false;
+      if (!files || load !== this.undoLoad) return false;
       this.takeRestore(files, key);
       this.set({ undo: { at: 'start', source: 'browser' } });
       return true;
     } catch (e) {
+      if (load !== this.undoLoad) return false;
       this.undoStats.progress('backup', undefined, { source: 'browser' });
       this.undoStats.fail(e, this.undoErrorContext(serial, key), 'backupVerify');
       this.set({ undo: { at: 'start', error: (e as Error).message } });
@@ -1574,13 +1582,16 @@ export class ImageSession {
 
   /** A restore point zip the person picked (the copy they downloaded), checked against its SHA256SUMS. */
   async pickRestoreZip(file: File | Blob, name = (file as File).name ?? 'restore point'): Promise<void> {
+    const load = ++this.undoLoad;
     this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
     this.undoStats.progress('backup', 'none', { source: 'file' });
     try {
       const { files } = await readNamedBackupZip(file);
+      if (load !== this.undoLoad) return;
       this.takeRestore(files); // kept by the way back before its first write
       this.set({ undo: { at: 'start', source: 'file', fileName: name } });
     } catch (e) {
+      if (load !== this.undoLoad) return;
       const context = this.undoErrorContext();
       this.undoStats.fail(e, { ...context, backupNames: [name, ...context.backupNames] }, 'backupVerify');
       this.set({ undo: { ...(this.state.undo ?? { at: 'start' }), error: (e as Error).message } });

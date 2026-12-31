@@ -133,7 +133,7 @@ got and flags when Kiln may have started writing. When relevant it includes the 
 backup came from this browser or a file and whether removal was skipped. Kiln reports whether it restored
 the radio, skipped the step or couldn’t confirm the result. Kiln doesn’t send the backup or include its name,
 date, digest or contents as stats fields. An error can still mention a file inside the backup. A recovery restore distinguishes verified read-back from fastboot accepting
-the writes. Kiln marks startup unchecked unless someone confirms seeing it. Undo never enters install trends.
+the writes. After an accepted write, a finished Undo says whether someone confirmed seeing the panel start. Undo never enters install trends.
 
 **Installs, not results.** One install that stopped five times isn't five installs that stopped once. Kiln can say with
 a result whether it was the 1st, 2nd, 3rd to 5th or a later try, so first tries count the installs. It can't say that
@@ -164,7 +164,7 @@ frame and week, counts as "other".
 **Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
-The application uses a shared rate limit for submissions and stores only counters in a separate database.
+The application uses a shared rate limit for submissions and stores only counters and the error messages described above in a separate database.
 The current week and preceding three are retained. Results can be sparse or biased by missing reports and
 retries. Do not treat them as a population failure rate.
 
