@@ -33,6 +33,8 @@
   "settings.dashboard.account": "Accesso alla plancia",
   "settings.dashboard.addressHint": "Trovato automaticamente (es. http://homeassistant.local:8123)",
   "settings.dashboard.auto": "Auto",
+  "settings.dashboard.custom": "Personalizzata",
+  "settings.dashboard.default": "Predefinita",
   "settings.dashboard.found": "Trovato automaticamente",
   "settings.dashboard.foundHost": "{host} · trovato automaticamente",
   "settings.dashboard.full": "Schermo intero",

@@ -48,11 +48,11 @@ export function ReleaseRow({ r, line, what, device, apkError, load }: ReleaseRow
           {!apkError && <span className="status ok">{t('file.verified')}</span>}
         </> : r.state === 'none' ? <>
           <b>{t('release.none.title', { what: tx(what) })}</b>
-          <span className="status err" role="alert">{t('release.none.body', { device })}</span>
+          <span className="status err" role="alert">{t('release.none.body', { the: device })}</span>
           <span className="small">{rich(t, 'release.none.again', { again, releases: <a className="link" href="https://github.com/GlassworksHQ/glassworks/releases" target="_blank" rel="noopener">{t('release.none.releases')}</a> })}</span>
         </> : <>
           <b>{t('release.error.title')}</b>
-          <span className="status err" role="alert">{t('release.error.body', { why: tx(r.why), device })}</span>
+          <span className="status err" role="alert">{t('release.error.body', { why: tx(r.why), the: device })}</span>
           <span className="small">{rich(t, 'release.error.again', { again })}</span>
         </>}
       </div>

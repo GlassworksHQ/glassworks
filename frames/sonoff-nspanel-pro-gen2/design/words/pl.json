@@ -9,13 +9,116 @@
       "loc": "panelu"
     },
     "app": "Glassworks",
+    "photoAlt": "Wnętrze SONOFF NSPanel Pro (Gen 2) po zdjęciu tylnej płyty: przycisk UBOOT to dolny z dwóch przycisków w prawym górnym rogu obok układu Zigbee, a wewnętrzny port USB-C jest na dole prawej krawędzi.",
+    "asks": {
+      "fastboot": {
+        "title": "Jeszcze jedno kliknięcie",
+        "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
+      },
+      "adb": {
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
+      },
+      "connect": {
+        "title": "Połącz z panelem",
+        "body": "Podłącz go do tego komputera i zostaw włączony."
+      }
+    },
+    "time": {
+      "total": "około 10 minut"
+    },
+    "recoveryNote": {
+      "title": "Nie podłączaj zasilania sieciowego",
+      "body": "Przed otwarciem pokrywy zdejmij ekran z tylnej podstawy z przekaźnikami podłączonej do sieci. Zasilaj panel wyłącznie przez wewnętrzny kabel USB-C z tego komputera."
+    },
+    "recoveryHelp": {
+      "title": "Ekran pokazał logo SONOFF lub robota Android („No command”)?",
+      "body": "Panel nie wykrył przycisku UBOOT albo połączenia danych USB z tym komputerem. Przy odłączonej tylnej podstawie z przekaźnikami odłącz USB-C, spróbuj innego kabla USB-C z przesyłem danych lub innego portu w komputerze i przytrzymaj UBOOT podczas ponownego podłączania."
+    },
     "undo": {
+      "factory": {
+        "title": "Przywróć oryginalne oprogramowanie (tylko tryb odzyskiwania)",
+        "detail": "Przywraca oryginalny obraz rozruchowy i U-Boot SONOFF bezpośrednio w Loaderze. Użyj tego, jeśli Android się nie uruchamia. Twoje dane i ustawienia pozostają bez zmian.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF. Twoje dane i ustawienia pozostały bez zmian."
+      },
+      "keep": {
+        "title": "Zachowaj swoje ustawienia",
+        "detail": "Przywraca oprogramowanie radia Zigbee NCP, przez ADB ponownie ustawia eWeLink jako ekran główny i usuwa Glassworks, a potem przywraca oryginalny obraz rozruchowy i U-Boot SONOFF z twojej kopii zapasowej.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF i eWeLink jako ekranem głównym. Wi-Fi i ustawienia zostały zachowane."
+      },
       "giveBack": {
         "lede": "Zostaw panel włączony i podłączony, żeby Kiln mógł przywrócić radio Zigbee i oddać ekran główny aplikacji eWeLink. Jeśli pominiesz ten krok, Kiln przywróci tylko oprogramowanie rozruchowe. Kiln nie wprowadzi dalszych zmian w aplikacji Glassworks ani w radiu. Podczas wcześniejszej próby mogło już dojść do usunięcia aplikacji lub przywrócenia radia.",
+        "giving": "Usuwanie Glassworks",
         "back": "Glassworks został odinstalowany lub wyłączony",
         "stillOn": "Glassworks jest nadal aktywny"
       }
     },
-    "usbConnectStep": "**Podłącz kabel danych USB-C** z tego komputera do wewnętrznego portu w prawym dolnym rogu (zostaw tylną podstawę przekaźnikową odłączoną) i **poczekaj, aż panel się uruchomi**."
+    "usbConnectStep": "**Podłącz kabel danych USB-C** z tego komputera do wewnętrznego portu w prawym dolnym rogu (zostaw tylną podstawę przekaźnikową odłączoną) i **poczekaj, aż panel się uruchomi**.",
+    "recoverySteps": [
+      "**Odłącz całe zasilanie** i zdejmij ekran z tylnej podstawy z przekaźnikami.",
+      "**Wykręć 4 śruby w rogach** i zdejmij tylną płytę.",
+      "**Poluzuj 4 górne śruby płytki** i odepnij dwa boczne zaczepy (obok głośnika i dolnego styku sprężynowego), aby móc lekko wychylić płytkę z obudowy.",
+      "**Naciśnij i przytrzymaj przycisk UBOOT** (dolny z dwóch przycisków obok układu Zigbee, pod RST), podłączając kabel USB-C z przesyłem danych do portu w prawym dolnym rogu.",
+      "**Puść po około 2 sekundach.** Ekran pozostanie czarny w RockUSB Loader."
+    ],
+    "drivers": {
+      "win": "Jeśli Rockchip Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem, przy odłączonej tylnej podstawie z przekaźnikami, odłącz USB-C i przytrzymaj UBOOT, podłączając go ponownie.",
+      "winHelp": "Gdy ekran pozostaje czarny w trybie odzyskiwania, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 330D, wybierz WinUSB i kliknij Install Driver (lub Replace Driver). Potem, przy odłączonej tylnej podstawie z przekaźnikami, odłącz USB-C i przytrzymaj UBOOT, podłączając go ponownie.",
+      "linux": "Jeśli Rockchip Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 2207:330d, a potem, przy odłączonej tylnej podstawie z przekaźnikami, odłącz USB-C i przytrzymaj UBOOT, podłączając go ponownie."
+    },
+    "silent": {
+      "on": {
+        "word": "Włączone",
+        "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
+      },
+      "missing": {
+        "word": "Stuknięcie za każdym razem",
+        "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
+      },
+      "unknown": {
+        "word": "Niepotwierdzone",
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Kabel USB-C z przesyłem danych (podłączany do wewnętrznego portu po lekkim odchyleniu płytki)",
+      "Mały śrubokręt krzyżakowy do wykręcenia 4 śrub tylnej płyty i poluzowania 4 górnych śrub płytki",
+      "Odłączone zasilanie sieciowe: zdejmij ekran z podstawy z przekaźnikami i zasilaj go tylko przez USB"
+    ],
+    "wayBack": "Kiln zapisuje kopię zapasową oprogramowania startowego Twojego panelu zanim cokolwiek zapisze, a Cofnij ją przywraca."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalacja"
+        },
+        {
+          "title": "Instalacja"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "4-calowy kwadratowy panel ścienny 480×480 z 2 GB RAM, 32 GB pamięci, dwoma wbudowanymi przekaźnikami napięcia sieciowego oraz radiem Zigbee i Thread EFR32MG24 na płycie, z Androidem 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "przycisk UBOOT (dolny z dwóch przycisków w prawym górnym rogu, tuż pod RST, obok układu Zigbee)"
+    },
+    "ready": {
+      "says": "W instalatorze. Puść."
+    },
+    "labels": {
+      "screws": "Wykręć 4 śruby tylnej płyty i poluzuj 4 górne śruby płytki",
+      "cover": "Odepnij dwa boczne zaczepy i lekko odchyl płytkę",
+      "hold": "Przytrzymaj przycisk UBOOT (pod RST)",
+      "plug": "Podłącz wewnętrzny kabel USB-C"
+    }
   }
 }

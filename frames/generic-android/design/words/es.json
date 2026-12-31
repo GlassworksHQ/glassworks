@@ -19,7 +19,7 @@
     "name": "Dispositivo Android",
     "short": "tableta",
     "the": "la tableta",
-    "app": "Glassworks for Android",
+    "app": "Glassworks para Android",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"
@@ -39,6 +39,10 @@
       "camera": {
         "name": "Cámara",
         "without": "el módulo de cámara no mostrará imágenes"
+      },
+      "notifications": {
+        "name": "Notificaciones",
+        "without": "en un Samsung, la pantalla no puede encenderse sola"
       },
       "secure-settings": {
         "name": "Ubicación automática",
@@ -64,5 +68,9 @@
       "Depuración USB activada en la tableta. Kiln te mostrará cómo hacerlo"
     ],
     "wayBack": "No se reemplaza nada en la tableta. Deshacer elimina la aplicación."
+  },
+  "frame": {
+    "summary": "El núcleo y los módulos que no necesitan hardware especial. Sin root.",
+    "legacy": "En Android 6–7, versión para dispositivos antiguos: motor sin actualizaciones, solo tu Home Assistant"
   }
 }

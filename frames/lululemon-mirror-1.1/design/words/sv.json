@@ -84,5 +84,20 @@
       "Originalets boot0, boot_a, vbmeta_a och super lämnas orörda; userdata formateras en gång för mjukvaru-Keymaster"
     ],
     "wayBack": "Kiln sparar en säkerhetskopia av spegelns startprogramvara innan något skrivs, och Ångra lägger tillbaka den så att spegeln startar sitt originalsystem igen."
+  },
+  "frame": {
+    "summary": "Återanvänder det inbyggda Android 10-kortet – ingen Raspberry Pi behövs. Återställningsbar Kiln-installation."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Anslut adapterns RX till kortets TX, TX till RX och GND till GND. Låt den fyrkantiga 1,8 V-kontakten vara oansluten."
+    },
+    "labels": {
+      "screws": "Skruva loss stativet och baksidan",
+      "cover": "Lyft av baksidan",
+      "uart": "Anslut USB-TTL-adaptern på 1,8 V",
+      "plug": "Anslut micro-USB-datakabeln",
+      "power": "Slå på Mirror"
+    }
   }
 }

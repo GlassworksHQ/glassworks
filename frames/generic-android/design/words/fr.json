@@ -19,7 +19,7 @@
     "name": "Appareil Android",
     "short": "tablette",
     "the": "la tablette",
-    "app": "Glassworks for Android",
+    "app": "Glassworks pour Android",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"
@@ -39,6 +39,10 @@
       "camera": {
         "name": "Caméra",
         "without": "le volet Caméra ne pourra pas afficher d’image"
+      },
+      "notifications": {
+        "name": "Notifications",
+        "without": "sur un Samsung, l’écran ne peut pas s’allumer tout seul"
       },
       "secure-settings": {
         "name": "Activation automatique de la localisation",
@@ -64,5 +68,9 @@
       "Le débogage USB sur la tablette : Kiln t’explique comment l’activer"
     ],
     "wayBack": "Rien n’est remplacé sur la tablette. L’option Annuler supprime l’application."
+  },
+  "frame": {
+    "summary": "Les fonctions de base et les volets qui ne demandent aucun matériel particulier. Sans root.",
+    "legacy": "Sous Android 6–7, version héritée : moteur figé, uniquement avec ton Home Assistant"
   }
 }

@@ -99,5 +99,20 @@
       "No hace falta abrir nada. El botón superior del marco inicia el instalador."
     ],
     "wayBack": "Kiln guarda una copia de seguridad de tu panel antes de escribir nada, y Deshacer restaura su software original."
+  },
+  "frame": {
+    "summary": "Un panel de pared de 10,1 pulgadas con relé de alimentación integrado, cuatro botones físicos con LED en el marco y detección de presencia por radar. Se instala automáticamente en Chrome o Edge por USB sin abrir la carcasa."
+  },
+  "recovery": {
+    "button": {
+      "what": "el extremo superior del botón de arriba del marco (botón 1, junto al LED superior)"
+    },
+    "ready": {
+      "says": "En el instalador. Suelta."
+    },
+    "labels": {
+      "hold": "Mantén pulsado el extremo superior del botón de arriba del marco",
+      "plug": "Conecta el cable USB-C a USB-A"
+    }
   }
 }

@@ -33,6 +33,8 @@
   "settings.dashboard.account": "Instrumentpanelens inloggning",
   "settings.dashboard.addressHint": "Hittas automatiskt (t.ex. http://homeassistant.local:8123)",
   "settings.dashboard.auto": "Auto",
+  "settings.dashboard.custom": "Anpassad",
+  "settings.dashboard.default": "Standard",
   "settings.dashboard.found": "Hittades automatiskt",
   "settings.dashboard.foundHost": "{host} · hittades automatiskt",
   "settings.dashboard.full": "Helskärm",

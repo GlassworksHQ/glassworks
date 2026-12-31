@@ -19,7 +19,7 @@
     "name": "Dispositivo Android",
     "short": "tablet",
     "the": "il tablet",
-    "app": "Glassworks for Android",
+    "app": "Glassworks per Android",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"
@@ -39,6 +39,10 @@
       "camera": {
         "name": "Fotocamera",
         "without": "il modulo della fotocamera non riceverà immagini"
+      },
+      "notifications": {
+        "name": "Notifiche",
+        "without": "su un Samsung, lo schermo non può accendersi da solo"
       },
       "secure-settings": {
         "name": "Posizione automatica",
@@ -67,5 +71,9 @@
       "Debug USB sul tablet: Kiln ti mostra come attivarlo"
     ],
     "wayBack": "Niente sul tablet viene sostituito. Annulla rimuove l’app."
+  },
+  "frame": {
+    "summary": "Le funzioni di base più i moduli che non richiedono hardware particolare. Senza root.",
+    "legacy": "Su Android 6–7, versione legacy: motore fermo a una versione fissa, solo con il tuo Home Assistant"
   }
 }

@@ -1,6 +1,112 @@
 {
   "words": {
     "the": "panelen",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Baksidan av Shelly Wall Display X1i med USB-C-kabeln längst ned och den lilla knappen i hålet precis ovanför symbolen med den överkryssade soptunnan.",
+    "asks": {
+      "fastboot": {
+        "title": "Ett snabbt klick för att fortsätta",
+        "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
+      },
+      "adb": {
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
+      },
+      "connect": {
+        "title": "Anslut till din panel",
+        "body": "Anslut den till den här datorn och låt den vara på."
+      }
+    },
+    "time": {
+      "total": "cirka 10 minuter"
+    },
+    "recoveryNote": {
+      "title": "Använd en USB-C-till-USB-A-datakabel",
+      "body": "USB-C-till-USB-C-kablar ger inte panelen ström och kan inte ansluta till den. Använd en USB-C-till-USB-A-datakabel i stället."
+    },
+    "recoveryHelp": {
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "body": "Knappen i hålet fungerade, men panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från strömbasen och prova en annan USB-C-till-USB-A-datakabel eller datorport."
+    },
+    "recoverySteps": [
+      "**Ta loss skärmen från strömbasen** och dra ur USB-C-kabeln.",
+      "**Håll in den lilla knappen i hålet** på baksidan (precis ovanför symbolen med den överkryssade soptunnan, under texten ”when base-powered”).",
+      "**Anslut USB-C-till-USB-A-datakabeln** från den här datorn medan du håller in knappen.",
+      "**Släpp efter cirka 2 sekunder.** Skärmen förblir svart, vilket är normalt."
+    ],
+    "drivers": {
+      "win": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och koppla in den igen.",
+      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 330D, väljer WinUSB och klickar på Install Driver (eller Replace Driver). Dra sedan ur USB-C och håll in den lilla knappen i hålet på baksidan medan du ansluter igen.",
+      "linux": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:330d, koppla sedan ur panelen och koppla in den igen."
+    },
+    "undo": {
+      "factory": {
+        "title": "Återställ originalprogramvaran (endast återställningsläge)",
+        "detail": "Återställer Shellys ursprungliga programvara direkt i återställningsläget — använd det här om Android inte startar. Dina data lämnas orörda, så Shellys nyckel för molnregistrering behålls. Använd sedan Fabriksåterställning i Shellys inställningar för att börja om från början.",
+        "restored": "Panelen startar om med Shellys ursprungliga programvara. Om du vill fabriksåterställa och behålla registreringen i Shelly Cloud använder du Fabriksåterställning i Shellys inställningar."
+      },
+      "keep": {
+        "title": "Behåll dina inställningar",
+        "detail": "Återställer Shellys ursprungliga programvara och startskärm och behåller ditt wifi och panelens inställningar.",
+        "restored": "Panelen startar om med Shellys ursprungliga programvara och startskärm. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Shellys inställningar."
+      },
+      "giveBack": {
+        "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks och slår på Shellys startskärm igen innan din säkerhetskopia återställs.",
+        "giving": "Tar bort Glassworks",
+        "back": "Glassworks är borttaget och Shellys startskärm är påslagen igen",
+        "stillOn": "Glassworks är fortfarande aktivt"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "På",
+        "line": "Uppdateringar från Home Assistant installeras automatiskt i bakgrunden."
+      },
+      "missing": {
+        "word": "Ett tryck varje gång",
+        "line": "Varje uppdatering ber om ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+      },
+      "unknown": {
+        "word": "Inte bekräftat",
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "En USB-C-till-USB-A-datakabel (USB-C-till-USB-C-kablar kan inte ansluta)",
+      "Inget att öppna: ta loss skärmen från strömbasen och håll in knappen i hålet på baksidan"
+    ],
+    "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer originalprogramvaran."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installera"
+        },
+        {
+          "title": "Installera"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "En kvadratisk 4-tumsväggpanel med 720×720, utbytbar strömbas med 1 eller 2 reläer, ingång för trådbunden väggbrytare och Wi-Fi 6. Installeras i Chrome eller Edge via USB utan att höljet öppnas."
+  },
+  "recovery": {
+    "button": {
+      "what": "den lilla knappen i hålet på baksidan, precis ovanför symbolen med den överkryssade soptunnan"
+    },
+    "ready": {
+      "says": "I installeraren. Släpp."
+    },
+    "labels": {
+      "hold": "Håll in knappen i hålet på baksidan",
+      "plug": "Anslut USB-C-till-USB-A-kabeln"
+    }
   }
 }

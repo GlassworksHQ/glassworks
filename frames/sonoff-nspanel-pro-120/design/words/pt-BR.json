@@ -105,5 +105,22 @@
       "Tomada desligada: alimente a placa aberta só pelo USB"
     ],
     "wayBack": "O Kiln salva um backup do software de inicialização do seu painel antes de gravar qualquer coisa, e Desfazer coloca tudo de volta."
+  },
+  "frame": {
+    "summary": "Um painel de parede vertical de 4,7 polegadas com rádio Zigbee integrado, com Android 8.1 e uma cadeia de inicialização não assinada."
+  },
+  "recovery": {
+    "button": {
+      "what": "os seis contatos no canto inferior esquerdo, com o conector micro-USB embaixo. Faça a ponte entre UBOOT e GND com um pedacinho de metal sem isolamento, como um clipe dobrado. Não toque no contato do meio (RST)"
+    },
+    "ready": {
+      "says": "Solte. A tela continua preta."
+    },
+    "labels": {
+      "screws": "Remova os quatro parafusos da tampa traseira",
+      "cover": "Solte a tampa traseira",
+      "hold": "Faça a ponte entre UBOOT e GND",
+      "plug": "Conecte o cabo micro-USB à placa"
+    }
   }
 }

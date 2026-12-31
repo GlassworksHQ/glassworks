@@ -88,5 +88,20 @@
       "boot0, boot_a, vbmeta_a et super d’origine restent intacts ; userdata est formaté une fois pour le Keymaster logiciel"
     ],
     "wayBack": "Kiln enregistre une sauvegarde du logiciel de démarrage de ton miroir avant de rien écrire, et Annuler le remet en place pour qu’il redémarre sur son système d’origine."
+  },
+  "frame": {
+    "summary": "Réutilise la carte Android 10 intégrée, sans Raspberry Pi. Installation réversible via Kiln."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Relie RX de l’adaptateur à TX de la carte, TX à RX et GND à GND. Laisse libre la pastille d’alimentation carrée de 1,8 V."
+    },
+    "labels": {
+      "screws": "Dévisse le support et l’arrière",
+      "cover": "Enlève l’arrière",
+      "uart": "Branche l’adaptateur USB-TTL 1,8 V",
+      "plug": "Branche le câble de données micro-USB",
+      "power": "Allume le Mirror"
+    }
   }
 }
