@@ -31,6 +31,15 @@ class DefaultPanelTest {
         assertEquals("home", DefaultPanel.chosen(null, null) { null })
     }
 
+    @Test fun aDefaultOfOnlySlashesIsNoChoiceEvenIfAnnouncedAsAPanel() {
+        for (root in listOf("/", "///")) {
+            assertEquals("dashboard-all", DefaultPanel.chosen(root, "dashboard-all") { null })
+            assertEquals("map", DefaultPanel.chosen(null, root) { "map" })
+            assertEquals("home", DefaultPanel.chosen(null, null) { root })
+            assertEquals("home", DefaultPanel.resolve(root, panels(false, "home", root), running = true).path)
+        }
+    }
+
     @Test fun itMayBeAnyPanelTheUserHas() {
         val panels = panels(overview = false, "home", "energy", "map", "my-panel", "dashboard-wall")
         for (path in listOf("home", "energy", "map", "my-panel", "dashboard-wall")) {

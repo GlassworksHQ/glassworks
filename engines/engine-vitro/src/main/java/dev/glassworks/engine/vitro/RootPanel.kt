@@ -292,6 +292,7 @@ internal class RootPanel(
      * it's only in place of a default the user doesn't have. [warm]: its client's; [dashboard]: the one the page opens.
      */
     fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
+        if (!DefaultPanel.validPath(path)) return
         val last = path(origin)
         if (last != null && !settled) return
         // Home Assistant's page may still be asked for the answer before this one, which counts no more.

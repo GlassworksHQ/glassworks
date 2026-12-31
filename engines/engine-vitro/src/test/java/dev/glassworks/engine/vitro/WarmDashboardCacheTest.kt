@@ -68,6 +68,19 @@ class WarmDashboardCacheTest {
 
     private fun files() = dir.listFiles().orEmpty().filter { it.isFile }
 
+    @Test fun aRootRecordCannotPointBackToTheRoot() {
+        val c = cache()
+        c.putRoot(key, origin, "wall-test")
+        val file = files().single { it.name.startsWith("r-") }
+        for (path in listOf("/", "///")) {
+            file.writeText(path)
+            assertNull(c.root(origin))
+            file.writeText("wall-test")
+            c.putRoot(key, origin, path)
+            assertEquals("wall-test", c.root(origin))
+        }
+    }
+
     @Test fun homeIsPrivateToTheLiveSignInServerRoleUserAndRelease() {
         val c = cache()
         val scope = key.home("reader", true, false, "2026.11.2")!!
