@@ -126,24 +126,7 @@ internal class GeneratedDashboards(
     private val securityWatch = SecurityWatch(transport)
     private var energy: HomeEnergy? = null
 
-    // The deadline and the socket can finish Home on different threads. The first one drains
-    // the queue, including anything that arrives while it parses or calls the listener.
-    private val homeAnswers = java.util.ArrayDeque<() -> Unit>()
-
-    private fun inHomeOrder(answer: () -> Unit) {
-        lock.locked {
-            homeAnswers.addLast(answer)
-            if (homeAnswers.size > 1) return
-        }
-        var next = answer
-        while (true) {
-            HaWsTransport.contained("home.delivery", next)
-            next = lock.locked {
-                homeAnswers.removeFirst()
-                homeAnswers.peekFirst() ?: return
-            }
-        }
-    }
+    private val homeAnswers = AnswersInOrder("home.delivery")
 
     /** The Home panel's generation while one runs ([configChanged] starts it again), else null. */
     @Volatile private var onConfigChange: (() -> Unit)? = null
@@ -469,7 +452,7 @@ internal class GeneratedDashboards(
                 if (lock.locked { epoch == mine }) readPanel(panel, mine, selected, ::finish)
             }
             panel != null -> readPanel(panel, mine, selected, ::finish)
-            read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> inHomeOrder { finish(config, error) } }
+            read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> homeAnswers.deliver { finish(config, error) } }
             else -> read(account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
