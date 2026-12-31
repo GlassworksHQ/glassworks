@@ -59,6 +59,7 @@ class CardModLayerTest {
             "content: ''; position: absolute; inset: 0 0 auto 0; height: 8px; z-index: -1", "content: ''; position: absolute; left: 0; top: 0; width: 3px; height: 100%; z-index: -1",
             "content: ''; position: absolute; inset: 20px; z-index: -1", "content: ''; position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 20px); z-index: -1",
         )) assertEquals(not, "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $not; }"))
+        assertEquals("not one the browser has", "ffff0000", fill("ha-card { $stacks background: red; } @supports not (display: grid) { ha-card::before { background: blue; $placed } }"))
         assertEquals("some cards only", "ffff0000", fill("ha-card { $stacks background: red; } ha-card.type-tile::before { background: blue; $placed }"))
         assertEquals("a layer without a color", "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { $placed }"))
         for (all in listOf("inset: 0", "inset: 0px 4px", "inset: 1px 2px 3px 4px", "left: 0; right: 0; top: 0; bottom: 0", "right: 0; bottom: 0; width: 100%; height: 100%")) {

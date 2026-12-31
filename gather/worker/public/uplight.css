@@ -92,7 +92,7 @@ button.theme:hover {
   padding: 3px;
   gap: 2px;
 }
-.seg button {
+.seg :is(button, a) {
   border: 0;
   background: none;
   border-radius: 999px;
@@ -106,10 +106,10 @@ button.theme:hover {
     color 0.18s,
     background 0.18s;
 }
-.seg button:hover {
+.seg :is(button, a):hover {
   color: var(--fg);
 }
-.seg button[aria-pressed='true'] {
+.seg :is([aria-pressed='true'], [aria-current]) {
   background: var(--track);
   color: var(--fg);
 }

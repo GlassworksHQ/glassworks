@@ -104,7 +104,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // ha-tile-info's spans (`text-overflow: ellipsis; overflow: hidden; white-space: nowrap`, ha-tile-info.ts:130-138, the
     // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
-    internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+    internal val verticalInfo = if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomAppearance.of(config.raw).layout == "vertical"
+        else config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
     /** Mushroom 5.3.0 `--mush-*` theme sizes for non-template Mushroom cards drawn here (#3802). */
     internal val mushroomSizes: MushroomSizes? =
         if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomSizes(ctx) else null
@@ -183,8 +184,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private val secondary = if (januaryContent) {
         EntityContent.tileSecondary(config.source, config.entity.orEmpty().substringBefore('.'))?.let { ContentLine(ctx, it) }
     } else null
-    private val mushroomEntitySecondary = if (config.type == "custom:mushroom-entity-card") MushroomAppearance.of(config.raw).secondaryInfo else null
-    private val hideState = if (januaryContent) secondary == null else if (mushroomEntitySecondary != null) mushroomEntitySecondary == "none" else config.raw.optBoolean("hide_state", false)
+    private val mushroomSecondary = if (mushroomSizes != null) MushroomAppearance.of(config.raw).secondaryInfo else null
+    private val hideState = if (januaryContent) secondary == null else if (mushroomSecondary != null) mushroomSecondary == "none" else config.raw.optBoolean("hide_state", false)
     internal var fanSpin: MushroomSpin? = null
 
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
@@ -449,7 +450,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
         // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
         // on `mushroom-template-picture`).
-        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - borderAcrossPastTopPx() - container.measuredWidth
+        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - borderAcrossPastTopPx() - container.measuredWidth + (m?.let { 0f } ?: rowCutPx())
         var changed = false
         for (t in texts) {
             if (t !is GeckoCutText) continue
@@ -460,6 +461,20 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             }
         }
         return changed
+    }
+
+    /**
+     * What the row of a Mushroom card takes from its info by having its paddings, icon and gap in whole px, each cut: under 0 when that
+     * leaves the info more than GeckoView does. At 2.625x they're 172.2 px and were counted as 171, so "Pause all pumps" was
+     * whole where Home Assistant cuts it (#4293). At 1.5x they are whole px.
+     */
+    private fun rowCutPx(): Float {
+        val sizes = mushroomSizes ?: return 0f
+        val frame = iconFrame ?: return 0f
+        val row = frame.parent as? View ?: return 0f
+        if (frame.visibility == GONE) return row.paddingLeft + row.paddingRight - 2 * sizes.spacingDp * ctx.dp
+        val gap = (frame.layoutParams as MarginLayoutParams).let { it.leftMargin + it.rightMargin }
+        return row.paddingLeft + row.paddingRight + frame.layoutParams.width + gap - (3 * sizes.spacingDp + sizes.iconSizeDp) * ctx.dp
     }
 
     // Declared before `init`: the first render runs while the card is built and sets them.
@@ -799,11 +814,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig(), timeFormat = timeFormat).text,
                 tileStateTicking,
             )
-            mushroomEntitySecondary != null -> bindMushroomEntitySecondary(ctx, stateView, mushroomEntitySecondary, s, titleView.text.toString())
-            // Mushroom's cards write HA's formatEntityState ("On") with their own percentages, and a timestamp
-            // sensor's, a scene's or a button's state relative.
-            config.type.startsWith("custom:mushroom-") ->
-                ctx.showRelativeOr(stateView, s, s?.let { mushroomStateLine(config.type, it) } ?: "…", TimestampText.MUSHROOM)
+            mushroomSecondary != null -> bindMushroomSecondary(ctx, config.type, stateView, mushroomSecondary, s, titleView.text.toString())
             else -> stateView.setTextIfChanged(s?.formattedState() ?: "…")
         }
         if (isTile) renderPicture(s)

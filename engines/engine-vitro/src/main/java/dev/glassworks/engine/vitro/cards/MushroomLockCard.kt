@@ -55,10 +55,6 @@ class MushroomLockCardView(ctx: VitroCardContext, config: CardConfig) : Mushroom
         }
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:lock"
         setShape(icon, color, s != null && state != "unavailable")
-        // lock-card.ts:89 computeEntityPicture: the picture with `icon_type: entity-picture`, when the lock has one.
-        if (appearance.iconType == "entity-picture") {
-            setShapePicture(s?.let { (it.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: it.entityPicture })
-        }
         // base-card.ts:295 renderStateInfo: HA's formatEntityState.
         setSecondary(s?.formattedState() ?: "…")
         // lock-buttons-control.ts:74-86: the buttons whose isVisible holds, each disabled while the lock is unavailable

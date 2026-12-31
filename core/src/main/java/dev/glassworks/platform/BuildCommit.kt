@@ -15,6 +15,12 @@ object BuildCommit {
     private val HEX = Regex("^[0-9a-f]{7,40}$")
     const val ASSET = "glassworks-build-commit.txt"
 
+    /** Only when Settings opens. Test builds already name their commit in [AppBuild.shown]. */
+    internal fun aboutVersion(build: AppBuild, commit: String, version: String = build.shown): String {
+        val short = parse(commit).take(7)
+        return if (build.testBuild.isNotEmpty() || short.isEmpty()) version else "$version · $short"
+    }
+
     fun read(context: Context): String {
         val raw = runCatching {
             context.assets.open(ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }

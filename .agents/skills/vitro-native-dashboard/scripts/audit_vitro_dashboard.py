@@ -1589,7 +1589,13 @@ def button_card_reason(card: dict, templates: dict, has_templates_url: bool = Fa
         return "a template operator without JavaScript"
     rendered = {k for t in texts if isinstance(t.get("custom_fields"), dict) for k, v in t["custom_fields"].items() if v is not None}
     for t in texts:
-        for part, styles in _button_card_style_lists(t.get("styles"), rendered):
+        styles_map = t.get("styles")
+        if isinstance(styles_map, dict):
+            for part in ("tooltip", "spinner"):
+                v = styles_map.get(part)
+                if js_truthy(v) and not isinstance(v, (str, list)):
+                    return f"`styles.{part}` isn't a list of styles. button-card itself shows an error for this"
+        for part, styles in _button_card_style_lists(styles_map, rendered):
             if isinstance(styles, str) or not js_truthy(styles):
                 continue
             if not isinstance(styles, list):

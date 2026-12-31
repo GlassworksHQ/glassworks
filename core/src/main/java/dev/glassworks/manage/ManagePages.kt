@@ -29,6 +29,7 @@ import dev.glassworks.pane.StatesShown
 import dev.glassworks.pane.shown
 import dev.glassworks.brand.Tokens
 import dev.glassworks.theme.Themes
+import dev.glassworks.update.Optimization
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
@@ -213,8 +214,7 @@ ${foot(viewer)}"""
         val live = follows != null
         val lines = listOfNotNull(
             why?.let { """<p class="sub">${esc(manageText("manage.section.unavailable", "it" to it))}</p>""" },
-            if (follows == null) null else if (paused) """<p class="sub">${esc(livePaused(follows))} <a href="${esc(path)}">${esc(manageText("manage.live.resume"))}</a></p>"""
-                else """<p class="sub">${esc(liveOn(follows))} <a href="${esc(path)}?$LIVE_PARAM=off">${esc(manageText("manage.live.pause"))}</a></p>""",
+            follows?.let { liveLine(path, it, paused) },
             problem?.let { """<p class="err" role="alert">${see(it, problemSee)}</p>""" },
             if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
@@ -244,7 +244,7 @@ ${foot(viewer)}"""
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
-        val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
+        val reload = if (live && !paused && overlay.isEmpty()) liveReload(path) else ""
         val body = lines + themes.orEmpty() + lead + card + more + cards
         return if (stage == null) frame(s, path, title, v, head + body, notice, overlay, reload, if (themes == null) "" else ManageAppearance.CSS)
         else frame(s, path, title, v, ManageStage.page(head, stage, body), notice, overlay, reload, ManageStage.CSS)
@@ -409,9 +409,11 @@ ${foot(viewer)}"""
 
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
 
-    private fun externalLink(address: String, title: String, detail: String) =
-        """<a class="row" href="https://${esc(address)}" target="_blank" rel="noopener noreferrer"><div><b>${esc(title)}</b>""" +
+    private fun externalLink(address: String, title: String, detail: String, tooltip: String? = null): String {
+        val hint = tooltip?.let { """ title="${esc(it)}"""" }.orEmpty()
+        return """<a class="row" href="https://${esc(address)}" target="_blank" rel="noopener noreferrer"$hint><div><b>${esc(title)}</b>""" +
             """<span class="lines">${esc(detail)}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
+    }
 
     /** [text], as a link to the item at [key] on the same page when there is one. */
     private fun see(text: String, key: String?): String =
@@ -580,12 +582,18 @@ ${foot(viewer)}"""
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     /** A name with its value under it, as the panel's rows; [right]: a word at the row's end. */
-    private fun row(title: String, value: String, right: String? = null, dim: Boolean = false, fix: Boolean = false) =
-        """<div class="row static${if (dim) " quiet" else ""}"><div><b>${esc(title)}</b>${if (value.isNotEmpty()) "<span${if (fix) " class=\"fix\"" else ""}>${esc(value)}</span>" else ""}</div>${right?.let { "<em>${esc(it)}</em>" }.orEmpty()}</div>"""
+    private fun row(title: String, value: String, right: String? = null, dim: Boolean = false, fix: Boolean = false, hint: String? = null) =
+        """<div class="row static${if (dim) " quiet" else ""}${if (hint == null) "" else " hint"}"><div><b>${esc(title)}</b>${if (value.isNotEmpty()) "<span${if (fix) " class=\"fix\"" else ""}>${esc(value)}</span>" else ""}</div>""" +
+            """${right?.let { "<em>${esc(it)}</em>" }.orEmpty()}${hint?.let { "<span>${esc(it)}</span>" }.orEmpty()}</div>"""
 
     /** The core's own section with [id] (Log's, About's) as a card, or nothing. */
-    private fun ownCard(v: Viewer, s: PanelStatus, id: String): String =
-        s.sections.firstOrNull { it.id == id }?.let { """<section class="card list">${items(v, "/$id", it.id, it.items)}</section>""" }.orEmpty()
+    private fun ownCard(v: Viewer, s: PanelStatus, id: String, afterFirst: String = ""): String {
+        val info = s.sections.firstOrNull { it.id == id }?.items.orEmpty()
+        if (info.isEmpty() && afterFirst.isEmpty()) return ""
+        val rows = if (afterFirst.isEmpty()) items(v, "/$id", id, info) else
+            items(v, "/$id", id, info.take(1)) + afterFirst + items(v, "/$id", id, info.drop(1))
+        return """<section class="card list">$rows</section>"""
+    }
 
     fun log(s: PanelStatus, v: Viewer, entries: List<LogEntry>, level: LogEntry.Level, search: String): String {
         fun link(l: LogEntry.Level, label: String): String {
@@ -699,10 +707,40 @@ ${foot(viewer)}"""
         },
     )
 
-    fun about(s: PanelStatus, v: Viewer): String {
-        val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>${ownCard(v, s, "about")}<section class="card list">$rows</section>"""
-        return frame(s, "/about", manageText("manage.nav.about"), v, main)
+    private fun liveReload(path: String) = """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">"""
+
+    private fun liveLine(path: String, follows: String, paused: Boolean) =
+        if (paused) """<p class="sub">${esc(livePaused(follows))} <a href="${esc(path)}">${esc(manageText("manage.live.resume"))}</a></p>"""
+        else """<p class="sub">${esc(liveOn(follows))} <a href="${esc(path)}?$LIVE_PARAM=off">${esc(manageText("manage.live.pause"))}</a></p>"""
+
+    private fun optimized(state: Optimization): String {
+        val value = when (state) {
+            Optimization.YES -> manageText("manage.about.yes")
+            Optimization.NO -> manageText("manage.about.no")
+            Optimization.CHECKING -> manageText("manage.about.checking")
+            Optimization.RUNNING -> manageText("manage.about.optimizing")
+            Optimization.UNKNOWN -> manageText("manage.about.unchecked")
+        }
+        val hint = if (state == Optimization.NO) manageText("manage.about.idle") else null
+        return row(manageText("manage.about.optimized"), "", right = value, hint = hint)
+    }
+
+    private fun commitRow(raw: String): String {
+        val sha = ManageFleet.normalizedCommit(raw) ?: return ""
+        val title = manageText("manage.about.commit")
+        val short = sha.take(7)
+        if (sha.length != 40) return row(title, "", right = short)
+        return externalLink("${CoreSettings.STAR_ADDRESS}/commit/$sha", title, short, tooltip = sha)
+    }
+
+    fun about(s: PanelStatus, v: Viewer, status: Optimization? = null, paused: Boolean = false): String {
+        val live = status?.refresh == true
+        val line = if (live) liveLine("/about", manageText("manage.live.optimization"), paused) else ""
+        val reload = if (live && !paused) liveReload("/about") else ""
+        val own = ownCard(v, s, "about", status?.let(::optimized).orEmpty())
+        val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) } + commitRow(s.gitCommit)
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>$line$own<section class="card list">$rows</section>"""
+        return frame(s, "/about", manageText("manage.nav.about"), v, main, head = reload)
     }
 
     /** An app asks to use the MCP server ([ManageOAuth]). Only reading is ticked at first, whatever it asked for. */
@@ -934,6 +972,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
 .lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
+.row.hint{flex-wrap:wrap;row-gap:4px}.row.hint>span{flex-basis:100%}
 .row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.row .me{display:inline;font-size:inherit}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}

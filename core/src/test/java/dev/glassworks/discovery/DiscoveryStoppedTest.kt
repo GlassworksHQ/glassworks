@@ -168,16 +168,20 @@ class DiscoveryStoppedTest {
         d.stop()
     }
 
-    @Test fun aWallPanelsLogIsAsItWas() {
+    @Test fun thePanelLogsProbeResultsWithoutNamesOrAddresses() {
         val stored = LinkedBlockingQueue<String>()
         val d = HaDiscovery(app, homeAssistant) { url, _ -> stored += url }
         d.start()
         listener().onServiceFound(service)
         resolver().onServiceResolved(service)
         assertEquals("http://192.0.2.10:8123", stored.poll(10, TimeUnit.SECONDS))
+        d.check(listOf("https://homeassistant.local")) { url, _ -> stored += url!! }
+        assertEquals("https://homeassistant.local", stored.poll(10, TimeUnit.SECONDS))
         d.stop()
         val said = ShadowLog.getLogsForTag("Glassworks.Discovery").map { it.msg }
-        for (line in listOf("found Harbour House", "resolved Harbour House: candidates [http://192.0.2.10:8123]",
-            "probe http://192.0.2.10:8123/manifest.json -> 200 (Home Assistant)")) assertTrue("$line in $said", line in said)
+        assertFalse(said.toString(), said.any { "Harbour" in it || "192.0.2." in it || "homeassistant.local" in it || "://" in it })
+        for (kind in listOf("mdns HTTP", "manual HTTPS")) {
+            assertTrue(said.toString(), said.any { it.matches(Regex("probe $kind -> 200 OK in [0-9]+ ms")) })
+        }
     }
 }

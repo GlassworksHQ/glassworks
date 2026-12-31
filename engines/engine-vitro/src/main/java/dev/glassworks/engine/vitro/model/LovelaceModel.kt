@@ -1004,7 +1004,8 @@ object HaCardSize {
      */
     private fun mushroomSize(card: CardConfig, s: EntityState?, stateless: Boolean): Int {
         val raw = card.raw
-        val layout = raw.optString("layout", "").ifEmpty { if (raw.optBoolean("vertical", false)) "vertical" else "default" }
+        // `layout ?? (vertical ? "vertical" : "default")`.
+        val layout = if (raw.isNull("layout")) (if (raw.optBoolean("vertical", false)) "vertical" else "default") else raw.optString("layout")
         val controls = layout != "horizontal" && !raw.optBoolean("collapsible_controls", false) &&
             dev.glassworks.engine.vitro.ui.HaGridSize.mushroomCardHasControls(card.type, raw, s, stateless)
         return 1 + (if (layout == "vertical") 1 else 0) + (if (controls) 1 else 0)

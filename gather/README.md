@@ -55,9 +55,18 @@ not anyone is there. A failed copy is tried again every five minutes and never h
   is proposed and again when it is claimed. A claim is used once and never replayed.
 - **A write needs a way back.** It must name a target that was backed up and verified over the same connection, and the
   owner must confirm they still have the copy saved on their computer. The result is read back.
-- **Audiences are enforced on the server.** A maintainer can delegate their seat to their own coding agent.
-  Private text reaches the owner and maintainer seats. Team notes reach maintainer seats only.
-  Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.
+- **An agent never passes for a person.** The server marks everything a maintainer's coding agent does with `agentOf`,
+  from the grant it signed in with. A name proves nothing, so the page never guesses from one that people can choose.
+- **Private messages are for people.** They reach the owner and signed-in maintainers. No agent can read or write them,
+  and none is sent an update when there is one. The grant tells a maintainer's agent apart from the maintainer. For the
+  same reason an agent can't create or read a new owner link once the owner has joined. Links from before that rule
+  stopped working when the room first ran it. An agent can still tell a few things:
+  - Sequence numbers have gaps where private messages are.
+  - The end date moves when somebody is active, also when they only wrote privately.
+  - An agent that creates a session sees its first invitation, and so do other maintainers' agents. Until the owner has
+    joined, that link must be handed on only to the owner. Whoever opens it first is the owner.
+- **Audiences are enforced on the server.** A maintainer can delegate the rest of their seat to their own coding agent.
+  Team notes reach maintainers and their agents only. Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.
 - **Never give up a seat on a guess.** A refused socket looks the same offline, during a deploy and after the end, so
   clients ask `/seat` and only stop on `410`.
 - **Kiln keeps control of the installer.** A room can receive progress after the owner agrees. An inbox
@@ -72,7 +81,7 @@ free-form command says its effects can't be known, and it voids earlier backups.
 | --- | --- | --- | --- | --- |
 | Gets in with | A single-use link, remembered by their browser | GitHub `maintain` or `admin` on this repository | A room ID, confirmed by a maintainer and the owner | A link the owner agreed to |
 | Everyone chat | ✓ | ✓ | ✓ | Read, or write if allowed |
-| Private text | ✓ | ✓ | | |
+| Private messages | ✓ | Maintainers only, never an agent | | |
 | Team notes | | ✓ | | |
 | Files | ✓ | ✓ | ✓ | |
 | Propose a step | | ✓ | ✓ | |
@@ -94,7 +103,20 @@ comes back by itself.
 
 ## Kiln inbox
 
-Open **Kiln inbox** in the maintainer workspace. The inbox uses the same GitHub role check as the
+Sessions, Inbox and Agent access are tabs of one page, shown only once the server confirmed a maintainer. Switching
+keeps an open room connected and leaves half-written messages alone. `/inbox`, `/inbox#installs` and `/access#<code>`
+open the right tab ([_redirects](worker/public/_redirects)). A code from an agent's link is only shown. Nothing is
+approved before the click on **Authorize as maintainer**. A reload shows the code again in the same browser tab, for up to
+five minutes. The number next to **Inbox** counts the reports that wait for you: nobody opened them yet, or the owner
+answered. It's read once with the page and then follows the list; nothing polls for it.
+
+The tabs load nothing and ask for nothing until the server confirmed the maintainer: the room when one is open, else the
+workspace. In [app.js](worker/public/app.js), send every request that needs the sign-in through `asMaintainer()`. It
+only reaches the routes listed in [request.mjs](worker/public/request.mjs). A 401 or 403 ends the sign-in for the whole
+page: `signedOut()` empties the tabs, on screen and in memory, and drops every answer and connection from before it. An
+agent's code goes too, unless nobody was signed in yet.
+
+Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
 private report. Room credentials, observers and public issue forms have no access.
 
@@ -427,7 +449,7 @@ publisher cannot become a maintainer.
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
 | `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
 | `gather_manage` | Rename a room, move it to a frame, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
-| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`). The page draws Markdown in messages; the evidence file keeps them as typed |
+| `gather_say` | Write to Everyone or maintainer notes (`notes`). Private messages are for people only. The page draws Markdown in messages; the evidence file keeps them as typed |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
 
 Invitation exports are private files. Never copy their contents into a log or public issue. Treat every

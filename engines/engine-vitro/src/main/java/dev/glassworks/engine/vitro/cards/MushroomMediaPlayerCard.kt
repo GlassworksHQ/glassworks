@@ -158,10 +158,6 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         mediaIcon = if (useMediaInfo && s.state !in NO_MEDIA) APP_ICONS[(s.attributes["app_name"] as? String)?.lowercase()] else config.icon
         val active = mushroomActive(s)
         setShape(MdiIcons.resolveIconName(null, s), color, active)
-        // media-player-card.ts:178 computeEntityPicture: the picture only with `icon_type: entity-picture`.
-        if (appearance.iconType == "entity-picture") {
-            setShapePicture((s.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: s.entityPicture)
-        }
         setSecondary(stateLine(s))
         renderControls(s, active)
     }

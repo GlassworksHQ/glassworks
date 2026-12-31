@@ -138,6 +138,9 @@ interface ManageHost {
     /** What the update service knows; null when it isn't running. */
     fun update(): PanelUpdate? = null
 
+    /** Read only for the signed-in About page. */
+    fun optimization(): dev.glassworks.update.Optimization? = null
+
     /** What the update service knows about a self-installing frame update; null when none applies. */
     fun frameUpdate(): PanelUpdate? = null
 

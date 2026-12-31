@@ -493,8 +493,8 @@ class ViewFooterTest {
         draw(vv, 960, 800)
         assertEquals("collapsed mushroom footer once off again", 56, footer.card.height)
 
-        // Island fallback for collapsible mushroom card leaves initial fitHeightPx unset so island sizes itself.
-        val islandMush = JSONObject(mushCard.toString()).put("primary_info", "last-changed")
+        // Island fallback (an info Mushroom does not have) for collapsible mushroom card leaves initial fitHeightPx unset so island sizes itself.
+        val islandMush = JSONObject(mushCard.toString()).put("primary_info", "age")
         val islandView = JSONObject()
             .put("sections", JSONArray().put(section(tile("light.l0"))))
             .put("footer", JSONObject().put("card", islandMush))

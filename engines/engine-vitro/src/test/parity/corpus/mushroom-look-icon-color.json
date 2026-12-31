@@ -1,0 +1,93 @@
+{
+ "title": "Mushroom entity and light cards with icon_color, over and under use_light_color (#5510)",
+ "expect": {
+  "sensor.hall_plant": "42",
+  "light.reading": "on",
+  "light.strip": "on",
+  "light.porch": "off"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "sensor.hall_plant",
+    "icon_color": "teal"
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.reading",
+    "icon_color": "#8e24aa",
+    "show_brightness_control": true
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.strip",
+    "icon_color": "red",
+    "use_light_color": true,
+    "show_brightness_control": true
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.porch",
+    "icon_color": "red"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_plant": {
+    "state": "42",
+    "last_changed": "-25m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Hall plant",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   },
+   "light.reading": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0,
+     "friendly_name": "Reading lamp",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png"
+    }
+   },
+   "light.strip": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "brightness": 200,
+     "color_mode": "rgb",
+     "rgb_color": [
+      40,
+      90,
+      230
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 0,
+     "friendly_name": "Strip"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-25m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0,
+     "friendly_name": "Porch"
+    }
+   }
+  }
+ }
+}

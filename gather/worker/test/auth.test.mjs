@@ -357,10 +357,10 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   assert.equal(received.headers.get('X-SHA256'), digest);
   assert.deepEqual(new Uint8Array(await received.arrayBuffer()), sample);
   await owner.next();
-  const action = async (data, k = key) =>
+  const action = async (data, k = key, auth = cookie) =>
     mf.dispatchFetch(origin + '/github', {
       method: 'POST',
-      headers: { cookie, origin, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' },
+      headers: { cookie: auth, origin, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
   assert.equal((await get('/revisions?frame=aqara-s1-plus')).status, 404);
@@ -371,6 +371,7 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   assert.deepEqual(await (await get('/integrations', cookie)).json(), { issues: true, archivePush: true });
   const link = { op: 'link', ref: '#42' };
   assert.equal((await action(link, resume)).status, 403);
+  assert.equal((await action(link, key, '')).status, 401);
   assert.equal((await action({ ...link, ref: 'https://example.test/issues/42' })).status, 400);
   assert.equal((await action(link)).status, 200);
   assert.equal((await owner.next()).links[0].kind, 'pull');
