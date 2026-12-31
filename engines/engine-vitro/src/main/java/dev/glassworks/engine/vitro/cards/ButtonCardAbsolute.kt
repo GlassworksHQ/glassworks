@@ -52,7 +52,8 @@ internal object ButtonCardAbsolute {
         val minW = p.minWidth?.let { px(it.px(cardW / dp, p.fontPx)) + padW } ?: 0
         val maxH = p.maxHeight?.let { px(it.px(cardH / dp, p.fontPx)) + padH } ?: Int.MAX_VALUE
         val minH = p.minHeight?.let { px(it.px(cardH / dp, p.fontPx)) + padH } ?: 0
-        val availW = (cardW - (lPx ?: 0) - (rPx ?: 0) - margins[1] - margins[3]).coerceAtLeast(0)
+        val staticEdge = if (lPx == null && rPx == null) (if (rtl) cardW - cardLeft - w else cardLeft) else 0
+        val availW = (cardW - (lPx ?: 0) - (rPx ?: 0) - staticEdge - margins[1] - margins[3]).coerceAtLeast(0)
         val availH = (cardH - (tPx ?: 0) - (bPx ?: 0) - margins[0] - margins[2]).coerceAtLeast(0)
         val nowrap = v is TextView && v.maxLines == 1
         val wSpec = when {

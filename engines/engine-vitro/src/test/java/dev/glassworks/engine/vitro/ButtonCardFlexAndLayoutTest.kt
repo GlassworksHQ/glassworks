@@ -790,6 +790,173 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun absoluteStaticPositionMatchesFirefox162AcrossAllFiveDensities() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val a = controller.get()
+                val dp = a.resources.displayMetrics.density
+                val wPx = (200 * dp).roundToInt()
+                val hPx = (140 * dp).roundToInt()
+                fun px(css: Float) = (css * dp).roundToInt()
+                fun near(msg: String, want: Int, got: Int) = assertTrue("$msg: want $want ±1, got $got", kotlin.math.abs(want - got) <= 1)
+                // Asymmetric card padding: top=20, right=10, bottom=12, left=30 -> #container inside card is (30, 20, 160x108).
+                val padCard = """{"padding": "20px 10px 12px 30px"}, {"border": "none"}, {"height": "140px"}"""
+                val cL = px(30f); val cT = px(20f)
+                val cW = wPx - cL - (px(40f) - cL)
+                val cH = hPx - cT - (px(32f) - cT)
+
+                // A: all four insets missing on field, name, state, label (default align-items: center, justify-items: normal).
+                val allMissing = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "NN", "show_state": true, "state_display": "SS", "show_label": true, "label": "LL",
+                        "custom_fields": {"f": "FF"},
+                        "styles": {"card": [$padCard],
+                        "name": [{"position": "absolute"}], "state": [{"position": "absolute"}], "label": [{"position": "absolute"}],
+                        "custom_fields": {"f": [{"position": "absolute"}]}}""",
+                    cardWidthPx = wPx,
+                )
+                val aF = text(allMissing, "FF")
+                near("${dpi}dpi all-missing field x=contX", cL, posIn(aF, allMissing).first)
+                near("${dpi}dpi all-missing field y=center", cT + Math.floorDiv(cH - aF.height + 1, 2), posIn(aF, allMissing).second)
+                for (s in listOf("NN", "SS", "LL")) {
+                    val tv = text(allMissing, s)
+                    near("${dpi}dpi all-missing $s x=center", cL + ((cW - tv.width) / 2f).roundToInt(), posIn(tv, allMissing).first)
+                    near("${dpi}dpi all-missing $s y=center", cT + Math.floorDiv(cH - tv.height + 1, 2), posIn(tv, allMissing).second)
+                }
+
+                // B: only left / only right / both left+right (no top/bottom) -> vertical stays at static center.
+                val horizOnly = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "NL", "show_state": true, "state_display": "SR", "show_label": true, "label": "LLR",
+                        "custom_fields": {"fl": "FL", "fr": "FR", "flr": "FLR"},
+                        "styles": {"card": [$padCard],
+                        "name": [{"position": "absolute"}, {"left": "8px"}],
+                        "state": [{"position": "absolute"}, {"right": "12px"}],
+                        "label": [{"position": "absolute"}, {"left": "10px"}, {"right": "20px"}],
+                        "custom_fields": {
+                            "fl": [{"position": "absolute"}, {"left": "8px"}],
+                            "fr": [{"position": "absolute"}, {"right": "12px"}],
+                            "flr": [{"position": "absolute"}, {"left": "10px"}, {"right": "20px"}]
+                        }}""",
+                    cardWidthPx = wPx,
+                )
+                for ((s, wantX) in listOf(
+                    "FL" to px(8f),
+                    "NL" to px(8f),
+                    "FR" to wPx - px(12f) - text(horizOnly, "FR").width,
+                    "SR" to wPx - px(12f) - text(horizOnly, "SR").width,
+                    "FLR" to px(10f),
+                    "LLR" to px(10f) + ((wPx - px(10f) - px(20f) - text(horizOnly, "LLR").width) / 2f).roundToInt(),
+                )) {
+                    val tv = text(horizOnly, s)
+                    near("${dpi}dpi horiz-only $s x", wantX, posIn(tv, horizOnly).first)
+                    near("${dpi}dpi horiz-only $s y=center", cT + Math.floorDiv(cH - tv.height + 1, 2), posIn(tv, horizOnly).second)
+                }
+                near("${dpi}dpi horiz-only FLR stretched width", wPx - px(10f) - px(20f), text(horizOnly, "FLR").width)
+
+                // C: only top / only bottom / both top+bottom (no left/right) -> horizontal stays at static position.
+                val vertOnly = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "NT", "show_state": true, "state_display": "SB", "show_label": true, "label": "LTB",
+                        "custom_fields": {"ft": "FT", "fb": "FB", "ftb": "FTB"},
+                        "styles": {"card": [$padCard],
+                        "name": [{"position": "absolute"}, {"top": "6px"}],
+                        "state": [{"position": "absolute"}, {"bottom": "8px"}],
+                        "label": [{"position": "absolute"}, {"top": "10px"}, {"bottom": "20px"}],
+                        "custom_fields": {
+                            "ft": [{"position": "absolute"}, {"top": "6px"}],
+                            "fb": [{"position": "absolute"}, {"bottom": "8px"}],
+                            "ftb": [{"position": "absolute"}, {"top": "10px"}, {"bottom": "20px"}]
+                        }}""",
+                    cardWidthPx = wPx,
+                )
+                for ((s, wantY, isField) in listOf(
+                    Triple("FT", px(6f), true),
+                    Triple("FB", hPx - px(8f) - text(vertOnly, "FB").height, true),
+                    Triple("FTB", px(10f), true),
+                    Triple("NT", px(6f), false),
+                    Triple("SB", hPx - px(8f) - text(vertOnly, "SB").height, false),
+                    Triple("LTB", px(10f) + Math.floorDiv(hPx - px(10f) - px(20f) - text(vertOnly, "LTB").height + 1, 2), false),
+                )) {
+                    val tv = text(vertOnly, s)
+                    val wantX = if (isField) cL else cL + ((cW - tv.width) / 2f).roundToInt()
+                    near("${dpi}dpi vert-only $s x", wantX, posIn(tv, vertOnly).first)
+                    near("${dpi}dpi vert-only $s y", wantY, posIn(tv, vertOnly).second)
+                }
+                near("${dpi}dpi vert-only FTB stretched height", hPx - px(10f) - px(20f), text(vertOnly, "FTB").height)
+
+                // D/E/F: align-items / justify-items + align-self / justify-self variants (no insets); stretch stays content-sized.
+                val alignVariants = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "NDef",
+                        "custom_fields": {"def": "Def", "end": "End", "ctr": "Ctr", "str": "Str"},
+                        "styles": {"card": [$padCard],
+                        "grid": [{"align-items": "start"}, {"justify-items": "start"}],
+                        "name": [{"position": "absolute"}],
+                        "custom_fields": {
+                            "def": [{"position": "absolute"}],
+                            "end": [{"position": "absolute"}, {"align-self": "end"}, {"justify-self": "end"}],
+                            "ctr": [{"position": "absolute"}, {"align-self": "center"}, {"justify-self": "center"}],
+                            "str": [{"position": "absolute"}, {"align-self": "stretch"}, {"justify-self": "stretch"}]
+                        }}""",
+                    cardWidthPx = wPx,
+                )
+                val vDef = text(alignVariants, "Def")
+                near("${dpi}dpi align start x,y", cL, posIn(vDef, alignVariants).first)
+                near("${dpi}dpi align start y", cT, posIn(vDef, alignVariants).second)
+                val vEnd = text(alignVariants, "End")
+                near("${dpi}dpi align end x", cL + cW - vEnd.width, posIn(vEnd, alignVariants).first)
+                near("${dpi}dpi align end y", cT + cH - vEnd.height, posIn(vEnd, alignVariants).second)
+                val vCtr = text(alignVariants, "Ctr")
+                near("${dpi}dpi align center x", cL + ((cW - vCtr.width) / 2f).roundToInt(), posIn(vCtr, alignVariants).first)
+                near("${dpi}dpi align center y", cT + Math.floorDiv(cH - vCtr.height + 1, 2), posIn(vCtr, alignVariants).second)
+                val vStr = text(alignVariants, "Str")
+                assertTrue("${dpi}dpi static stretch keeps content size", vStr.width < px(60f) && vStr.height < px(40f))
+                near("${dpi}dpi static stretch x=start", cL, posIn(vStr, alignVariants).first)
+                near("${dpi}dpi static stretch y=start", cT, posIn(vStr, alignVariants).second)
+                val vN = text(alignVariants, "NDef")
+                near("${dpi}dpi name keeps own center over grid start x", cL + ((cW - vN.width) / 2f).roundToInt(), posIn(vN, alignVariants).first)
+                near("${dpi}dpi name keeps own center over grid start y", cT + Math.floorDiv(cH - vN.height + 1, 2), posIn(vN, alignVariants).second)
+
+                // Grid align-items/justify-items: end inherited by field with auto self-alignment.
+                val gridEnd = buildCard(
+                    a,
+                    """"icon": "mdi:home", "show_name": false, "custom_fields": {"f": "GE"},
+                        "styles": {"card": [$padCard],
+                        "grid": [{"align-items": "end"}, {"justify-items": "end"}],
+                        "custom_fields": {"f": [{"position": "absolute"}]}}""",
+                    cardWidthPx = wPx,
+                )
+                val vGE = text(gridEnd, "GE")
+                near("${dpi}dpi grid end x", cL + cW - vGE.width, posIn(vGE, gridEnd).first)
+                near("${dpi}dpi grid end y", cT + cH - vGE.height, posIn(vGE, gridEnd).second)
+
+                // G & H: 2-column grid uses #container (not grid cell), and static wrapping text uses cardW - cardLeft (170px).
+                val twoColAndWrap = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "G2N", "show_label": true, "label": "G2L",
+                        "custom_fields": {"w": "Very long wrapping static field text exceeding width"},
+                        "styles": {"card": [$padCard],
+                        "grid": [{"grid-template-areas": "'i n' 's l'"}, {"grid-template-columns": "40% 1fr"}, {"grid-template-rows": "1fr 1fr"}],
+                        "name": [{"position": "absolute"}],
+                        "label": [{"position": "absolute"}],
+                        "custom_fields": {"w": [{"position": "absolute"}, {"white-space": "normal"}]}}""",
+                    cardWidthPx = wPx,
+                )
+                for (s in listOf("G2N", "G2L")) {
+                    val tv = text(twoColAndWrap, s)
+                    near("${dpi}dpi 2col $s centered in #container x", cL + ((cW - tv.width) / 2f).roundToInt(), posIn(tv, twoColAndWrap).first)
+                    near("${dpi}dpi 2col $s centered in #container y", cT + Math.floorDiv(cH - tv.height + 1, 2), posIn(tv, twoColAndWrap).second)
+                }
+                val vWrap = text(twoColAndWrap, "Very long wrapping static field text exceeding width")
+                near("${dpi}dpi static wrapping field w = cardW - cardLeft", wPx - cL, vWrap.width)
+                near("${dpi}dpi static wrapping field x = cardLeft", cL, posIn(vWrap, twoColAndWrap).first)
+            }
+        }
+    }
+
+    @Test
     fun renderPreviewPicturesWhenRequested() {
         val dir = System.getProperty("vitro.mockupDir")?.let(::File) ?: return
         dir.mkdirs()
