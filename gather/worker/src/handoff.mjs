@@ -153,23 +153,52 @@ async function linked(req, env, path, cors, isLocal) {
   return receipt(await box.open(input.token, await idOf(key)), cors);
 }
 
-const html = (status, language, title, inside) =>
-  new Response(
-    '<!doctype html><html lang="' + language + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
-      '<meta name="robots" content="noindex"><title>' + title + '</title><link rel="stylesheet" href="/mail.css">' +
-      '<main><h1>' + title + '</h1>' + inside + '</main></html>',
-    {
-      status,
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'Referrer-Policy': 'no-referrer',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy':
-          "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+const emptyStopPage = `<!doctype html>
+<html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title data-word="title"></title>
+<link rel="stylesheet" href="/mail.css">
+<main>
+<h1 data-word="title"></h1>
+<p data-word="said"></p>
+<form method="post"><button name="stop" value="1" data-word="stop"></button><p data-word="stopBody"></p></form>
+<form method="post"><button name="never" value="1" data-word="never"></button><p data-word="neverBody"></p></form>
+</main>
+</html>`;
+
+/** The page with these words in it: the two buttons, or only what `said` tells. The rewriter writes them as text, never as markup. */
+const stopPage = (status, language, words) =>
+  new HTMLRewriter()
+    .on('html', {
+      element(page) {
+        page.setAttribute('lang', language);
       },
-    },
-  );
+    })
+    .on('form', {
+      element(form) {
+        if (words.said) form.remove();
+      },
+    })
+    .on('[data-word]', {
+      element(place) {
+        const word = words[place.getAttribute('data-word')];
+        if (word) place.setInnerContent(word);
+        else place.remove();
+      },
+    })
+    .transform(
+      new Response(emptyStopPage, {
+        status,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy':
+            "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        },
+      }),
+    );
 
 // Which button was pressed: ours, or a mail app's own (RFC 8058, in either kind of form).
 async function stopChoice(req) {
@@ -199,17 +228,13 @@ export async function mailRoutes(req, env, url) {
   const guess = languages.find((l) => (req.headers.get('Accept-Language') ?? '').toLowerCase().startsWith(l.slice(0, 2)));
   const w = mailWords(language ?? guess);
   const shown = language ?? guess ?? 'en';
-  if (!language) return html(410, shown, w.stop, '<p>' + w.ended + '</p>');
+  if (!language) return stopPage(410, shown, { title: w.stop, said: w.ended });
   const choice = req.method === 'POST' && (await stopChoice(req));
-  if (!choice) {
-    // An empty action posts to this same address, with the link's own token.
-    const form = (name, text, label) =>
-      '<form method="post"><button name="' + name + '" value="1">' + label + '</button><p>' + text + '</p></form>';
-    return html(req.method === 'GET' ? 200 : 400, shown, w.stopTitle, form('stop', w.stopBody, w.stop) + form('never', w.neverBody, w.never));
-  }
+  // The forms have no action, so they post to this same address, with the link's own token.
+  if (!choice) return stopPage(req.method === 'GET' ? 200 : 400, shown, { ...w, title: w.stopTitle });
   const never = choice === 'never';
   await box.stopMail(token, never);
-  return html(200, shown, w.stop, '<p>' + (never ? w.neverDone : w.stopped) + '</p>');
+  return stopPage(200, shown, { title: w.stop, said: never ? w.neverDone : w.stopped });
 }
 
 async function owner(req, env, path, cors, isLocal) {

@@ -4,7 +4,7 @@
 import { languages } from './mail-words.mjs';
 import { look } from './mail-look.mjs';
 
-const from = 'Glassworks <hi@help.glassworks.dev>';
+const sender = { name: 'Glassworks', address: 'hi@help.glassworks.dev' };
 const minute = 60_000;
 /** Sent this long after our message, so someone who is looking at their receipt gets none. */
 export const wait = 5 * minute;
@@ -83,7 +83,7 @@ export async function sendMail(env, { address, language, key, ...links }) {
         'Idempotency-Key': key,
       },
       body: JSON.stringify({
-        from,
+        from: `${sender.name} <${sender.address}>`,
         to: [address],
         subject,
         html,
