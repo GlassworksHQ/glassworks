@@ -39,7 +39,10 @@ export class Login extends DurableObject {
         if (!changing.includes(name)) return typeof target[name] === 'function' ? target[name].bind(target) : target[name];
         return async (...args) => {
           if (globalThis.stop && ++globalThis.writes >= globalThis.stop) throw Error('Reset');
-          return target[name](...args);
+          const done = await target[name](...args);
+          // Storage takes its time.
+          if (globalThis.slow) globalThis.ahead = (globalThis.ahead ?? 0) + globalThis.slow;
+          return done;
         };
       },
     });
@@ -54,6 +57,7 @@ export class Login extends DurableObject {
       `  async peek() { return Object.fromEntries(await this.ctx.storage.list()); }
   async seed(values) { await this.ctx.storage.put(values); }
   async ring() { await this.alarm(); return this.peek(); }
+  async slow(ms) { globalThis.slow = ms; }
   async 'alarm in'() { return (await this.ctx.storage.getAlarm()) - Date.now(); }
   // Wait at the start of a method, or with its answer, until 'go'.
   async before(method) { this.hold(method, true); }
@@ -74,13 +78,14 @@ export class Login extends DurableObject {
   }
   async reached() { return globalThis.reached; }
   async go() { globalThis.gone = true; }
-  // Before it did anything, or with 'done' after it did everything.
+  // Before it did anything, or with 'done' after it did everything. With 'sign out' somebody signs out right then, too.
   async fail(method, times, done) {
     const real = Login.prototype[method];
     Login.prototype[method] = async function (...args) {
       const now = times-- > 0;
       if (now && !done) throw Error('Storage failed');
       const answer = await real.apply(this, args);
+      if (now && done === 'sign out') await this.signOut();
       if (now) throw Error('Answer lost');
       return answer;
     };
@@ -1015,6 +1020,39 @@ test('an answer that gets lost after the login changed hands doesn’t deny the 
   const last = await w.signIn(next.cookie);
   assert.deepEqual([last.to, await w.status(last.cookie), await w.status(next.cookie)], ['/', 200, 401]);
   await eventually(() => w.hub.access.size === 1);
+});
+
+test('signing out after a lost answer and before the next try is final', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  await w.login('any', 'fail', 'continueAs', 1, 'sign out');
+  const denied = await w.signIn(cookie);
+  assert.deepEqual([denied.to, denied.set], ['/?access=denied', undefined]);
+  assert.deepEqual([await w.status(cookie), await agent.asks()], [401, 'signed-out']);
+  await eventually(() => w.hub.access.size === 0);
+  // Signing in again works.
+  const next = await w.signIn(cookie);
+  assert.deepEqual([next.to, await w.status(next.cookie), await agent.status()], ['/', 200, 401]);
+});
+
+test('the alarm after a refusal rings when GitHub may be asked again, however slow storage is', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  await w.age(2 * minute);
+  w.hub.onUser = () => Response.json({}, { status: 401 });
+  await w.login('any', 'slow', 1000);
+  assert.equal(await w.status(cookie), 401);
+  await w.login('any', 'slow', 0);
+  w.hub.onUser = undefined;
+  const { doubt } = (await w.login(cookie, 'peek')).session;
+  assert.ok(doubt);
+  // Only this test's own clock counts again, without what storage added to the Worker's.
+  await w.age(0);
+  const wait = await w.login(cookie, 'alarm in');
+  assert.ok(wait > 25_000 && wait <= 30_000, 'waits for ' + wait);
+  await w.age(wait);
+  assert.equal((await w.login(cookie, 'ring')).session.doubt, undefined);
 });
 
 const meanwhile = {

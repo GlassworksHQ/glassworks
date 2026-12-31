@@ -229,7 +229,8 @@ export class Login extends DurableObject {
     const agents = await this.agents();
     const current = await this.#session();
     const now = Date.now();
-    if (!current) return false;
+    // Another try after a lost answer. If somebody signed out in between, that revoked the new token too.
+    if (!current) return this.#taken === cookie && 'busy';
     if (current.cookie === cookie) return 'kept';
     // Every cookie that leads here was this login's once, so the browser signed in again after this request left with
     // the old one. It keeps the newer cookie, however many there were in between. The request carries the cookie since
@@ -248,6 +249,7 @@ export class Login extends DurableObject {
     }
     await this.ctx.storage.setAlarm(now + claimMs);
     await this.ctx.storage.put('session', { ...begun(next, user), cookie, since: now, unclaimed: true });
+    this.#taken = cookie;
     this.ctx.waitUntil(revoke(this.env, current.token));
     return 'kept';
   }
@@ -256,6 +258,8 @@ export class Login extends DurableObject {
     if (current?.unclaimed && Date.now() - current.since >= claimMs) return null;
     return current && current.expires > Date.now() ? current : null;
   }
+  // The cookie of the last sign-in this login went on with.
+  #taken;
   #verifying;
   #retryAt = 0;
   #askAt = 0;
@@ -357,8 +361,9 @@ export class Login extends DurableObject {
       if (still?.token !== current.token) return;
       if (refused) {
         if (still.doubt) return now - still.doubt >= confirmMs ? this.clear('refused') : undefined;
-        await this.ctx.storage.setAlarm(Date.now() + confirmMs);
-        return this.ctx.storage.put('session', { ...still, doubt: Date.now() });
+        const doubt = Date.now();
+        await this.ctx.storage.setAlarm(doubt + confirmMs);
+        return this.ctx.storage.put('session', { ...still, doubt });
       }
       if (user?.id !== still.user.id) return this.clear('role');
       const expires = still.access === null ? Math.min(now + idleMs, still.latest) : still.expires;

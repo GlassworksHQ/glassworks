@@ -107,7 +107,8 @@ does an hour without a clear answer.
 Signing in again in the same browser gives it a new cookie and ends the old one. If it's the same person, the login goes
 on with the new tokens and keeps its agents. GitHub has to confirm the old login right then, or have done so within the
 last minute. Agents wait until the browser first uses the new cookie. If that takes over ten minutes, the login and its
-agents end. For anybody else, the old login ends with its agents.
+agents end. For anybody else, the old login ends with its agents, unless it can't be renewed and has a fixed end: to end
+one of those and its agents right away, press **Sign out** first.
 
 An older cookie of a login opens nothing by itself. A browser can come back with one, for example after a crash. Signing
 in again there takes the login over in the same way, but not within ten minutes of its last sign-in. Signing out with
