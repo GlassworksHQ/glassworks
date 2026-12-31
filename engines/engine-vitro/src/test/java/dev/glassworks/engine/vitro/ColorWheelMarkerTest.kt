@@ -73,6 +73,14 @@ class ColorWheelMarkerTest {
         assertTrue("the ring isn't up there any more", shade(b, 200, 135) < 230)
     }
 
+    @Test fun aHiddenWheelIsDrawnAgainWithItsNewTint() {
+        val box = wheel.parent as android.view.View
+        box.visibility = android.view.View.GONE
+        shadowOf(wheel).clearWasInvalidated()
+        wheel.tint = dev.glassworks.engine.vitro.cards.LightTint(120.0)
+        assertTrue("its old colors aren't what shows with the box again", shadowOf(wheel).wasInvalidated())
+    }
+
     @Test fun theFastSpectrumMatchesLinearCenterToRimInterpolation() {
         val tints = listOf(
             dev.glassworks.engine.vitro.cards.LightTint(),

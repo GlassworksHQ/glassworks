@@ -135,7 +135,9 @@ internal class RgbColorWheelView(context: Context) : View(context), DragControl 
             if (field != v) {
                 field = v
                 spectrum.shader = null
-                if (isAttachedToWindow && !isShown) warmSpectrum(canvasSize, v) else invalidate()
+                if (isAttachedToWindow && !isShown) warmSpectrum(canvasSize, v)
+                // Hidden with its parent too: the parent alone draws again as it shows, with what the wheel recorded before.
+                invalidate()
             }
         }
 
