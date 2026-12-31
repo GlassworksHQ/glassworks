@@ -4,7 +4,7 @@ import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
 import { githubAction, integrationCheck, revisions } from './github.mjs';
 import { transfer as uploadTransfer } from './transfer.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
-import { handoff } from './handoff.mjs';
+import { handoff, mailRoutes } from './handoff.mjs';
 import { installStats } from './install-stats.mjs';
 export { InstallCounts } from './install-stats.mjs';
 import { audience, visible, page, append, fileName } from './history.mjs';
@@ -113,6 +113,7 @@ export default {
     if (url.pathname === '/kiln-reports' || url.pathname.startsWith('/kiln-reports/')) {
       return handoff(req, env, url, isLocal);
     }
+    if (url.pathname.startsWith('/mail/')) return mailRoutes(req, env, url);
     const screen = /^\/frame-screen\/([a-f0-9]{40})\/([a-z0-9][a-z0-9.-]{0,80})$/.exec(url.pathname);
     if (screen && req.method === 'GET' && !isLocal) return frameScreen(screen[1], screen[2], ctx);
     if (url.pathname.startsWith('/auth/')) return auth(req, env);

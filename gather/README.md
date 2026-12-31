@@ -132,9 +132,9 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. The first receipt sets the 24-hour deadline for all follow-ups
-   and replies. The Worker denies expired reads even before cleanup. Delete any downloaded copies after
-   use. The service cannot recall them.
+4. The owner can delete a delivery early. Otherwise a report lives a week, at least three days after your last
+   message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
+   before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
 For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
 [the temporary copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-loader-put-back)
@@ -507,6 +507,35 @@ Worker.
 
 Keep **User-to-server token expiration** on in the App's optional features. Gather then gets tokens that last eight hours
 and renews them. With it off, sign-in still works, but each token stays valid until someone revokes it.
+
+### Emails about a private report
+
+Gather emails someone who left an address with a private Kiln report when a maintainer replies or asks something. It
+needs three more secrets. Without all three there is no email, Kiln doesn't offer it, and everything else works.
+
+| Secret | What it is |
+| --- | --- |
+| `RESEND_API_KEY` | A Resend key with **Sending access** only, limited to `help.glassworks.dev`. |
+| `MAIL_KEY` | At least 32 random bytes, for example from `openssl rand -hex 32`. Links and the "never again" list are worked out from it. Change it only if it leaked: that list no longer matches anyone, so people who asked for no more emails can get one again. Links already sent keep working, except for a mail that is being retried right then. |
+| `RESEND_WEBHOOK_SECRET` | The signing secret of a Resend webhook to `https://gather.glassworks.dev/mail/events`, for `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`. |
+
+Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
+mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are in
+[`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
+into a log. Tests use a pretend Resend.
+
+Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
+restart neither forgets it nor sends another one. There are at most 5 mails about a report, 5 to an address and 50 in all
+per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
+canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
+carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
+answer never reached us. A new link ends the older ones once it is opened, not before.
+
+Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
+address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
+
+Kiln asks a Gather what it offers first, so the two can be deployed in any order. Until both are there, reports live 24
+hours and there is no email.
 
 ## Not there yet
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { start } from './raw.mjs';
-import { lifetime, maxBoot, pieceSize, validReport } from '../public/kiln-report.mjs';
+import { lifetime, longest, maxBoot, pieceSize, readable, validReport, week } from '../public/kiln-report.mjs';
 
 const worker = await start();
 after(() => worker.mf.dispose());
@@ -36,7 +36,7 @@ function client(s = worker) {
   };
   const owner = (body) => send(base + '/mine', headers, body);
   const team = (id = '', body) => send(base + (id ? '/' + id : ''), { origin: s.origin, 'X-Gather': 'inbox' }, body);
-  const create = (facts) => owner({ op: 'create', facts });
+  const create = (facts, keep) => owner({ op: 'create', facts, keep });
   const piece = (upload, offset, data) =>
     s.mf.dispatchFetch(base + '/mine/boot', {
       method: 'PUT',
@@ -383,7 +383,7 @@ test('ordinary writing characters are accepted in notes, contacts and replies wh
 });
 
 test('expiry removes the receipt and file, even if nobody is watching', async (t) => {
-  const s = await start({ '../public/kiln-report.mjs': [['24 * 60 * 60 * 1000', '1000']] });
+  const s = await start({ '../public/kiln-report.mjs': [['const day = 24 * 60 * 60 * 1000', 'const day = 1000']] });
   t.after(() => s.mf.dispose());
   const c = client(s);
   const data = image();
@@ -418,4 +418,66 @@ test('a report says where it stopped, on which Kiln and system, from fixed lists
   ])
     assert.equal(validReport({ ...facts, stop: { ...stop, ...extra } }, files), false, JSON.stringify(extra));
   assert.equal(validReport({ ...facts, stop: 'usbSilent' }, files), false);
+});
+
+test('only a Kiln that says a week gets a week, and a receipt never says how it was asked', async () => {
+  const old = client(),
+    c = client();
+  const before = await ok(old.create(example));
+  assert.equal(before.expires - before.created, lifetime);
+  await ok(old.team(before.id, { op: 'reply', text: 'Try another cable.' }));
+  assert.equal((await ok(old.owner())).expires, before.expires);
+  const first = await ok(c.create(example, 'week'));
+  assert.equal(first.expires - first.created, week);
+  assert.equal('keep' in first, false);
+  assert.equal('keep' in (await ok(c.team(first.id))), false);
+  // A message early in the week changes nothing.
+  assert.equal((await ok(c.team(first.id, { op: 'reply', text: 'Try another cable.' }))).expires, first.expires);
+  for (const keep of ['forever', 7, true, null]) assert.equal((await client().create(example, keep)).status, 400);
+});
+
+test('our last message stays readable for three days, within two weeks', async (t) => {
+  // A day is 400 ms here, so a week is 2.8 seconds.
+  const s = await start({ '../public/kiln-report.mjs': [['const day = 24 * 60 * 60 * 1000', 'const day = 400']] });
+  t.after(() => s.mf.dispose());
+  const scale = 400 / lifetime,
+    c = client(s);
+  const { id, created, expires } = await ok(c.create(verified, 'week'));
+  assert.equal(expires - created, week * scale);
+  await delay(expires - Date.now() - 500);
+  const asked = await ok(c.team(id, { op: 'ask', kind: 'logo' }));
+  assert.ok(asked.expires > expires);
+  assert.ok(asked.expires - asked.request.at >= readable * scale - 50);
+  await delay(expires + 100 - Date.now());
+  // The alarm for the first end has passed, and the report is still there.
+  let last = await ok(c.owner({ op: 'answer', request: asked.request.id, value: 'absent' }));
+  while (last.expires < created + longest * scale) {
+    await delay(Math.max(0, last.expires - Date.now() - 400));
+    const kind = last.items.length === 1 ? 'compare' : last.items.length === 2 ? 'checksum' : 'boot';
+    const { request } = await ok(c.team(id, { op: 'ask', kind, reference: kind === 'compare' ? sha('x') : undefined }));
+    last = await ok(c.owner({ op: 'decline', request: request.id }));
+  }
+  assert.equal(last.expires, created + longest * scale);
+  await delay(last.expires - Date.now() + 200);
+  assert.equal((await c.owner()).status, 410);
+});
+
+test('a boot image goes a day after its upload, and the report stays', async (t) => {
+  const s = await start({ '../public/kiln-report.mjs': [['const day = 24 * 60 * 60 * 1000', 'const day = 1500']] });
+  t.after(() => s.mf.dispose());
+  const c = client(s),
+    data = image();
+  const { id } = await ok(c.create(verified, 'week'));
+  const { request } = await ok(c.team(id, { op: 'ask', kind: 'boot' }));
+  const { upload } = await ok(
+    c.owner({ op: 'begin', request: request.id, sha: sha(data), size: data.length, consent: 'share-original' }),
+  );
+  const sent = await ok(c.piece(upload.id, 0, data));
+  assert.equal(sent.items[0].gone, undefined);
+  assert.equal((await c.team(id + '/boot')).status, 200);
+  await delay(1800);
+  assert.equal((await c.team(id + '/boot')).status, 404);
+  const later = await ok(c.owner());
+  assert.deepEqual([later.items[0].kind, later.items[0].size, later.items[0].gone], ['boot', data.length, true]);
+  assert.equal((await (await s.mf.getR2Bucket('FILES')).list()).objects.length, 0);
 });

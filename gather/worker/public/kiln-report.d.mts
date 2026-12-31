@@ -2,10 +2,15 @@ import type { Diagnosis, StartupScreen } from '../../../kiln/apps/kiln/src/wizar
 export declare const maxBoot: number;
 export declare const pieceSize: number;
 export declare const lifetime: number;
+export declare const week: number;
+export declare const readable: number;
+export declare const longest: number;
 export declare function digest(value: unknown): value is string;
 export declare function reportId(value: unknown): value is string;
 export declare function hasAllowedReportMark(value: unknown): boolean;
 export declare function normalizeContact(value: string): string;
+/** The email address `value` is, all of it, or undefined. */
+export declare function mailAddress(value: unknown): string | undefined;
 export declare function validReportText(value: unknown, maxLength: number, multiline?: boolean): value is string;
 export declare function cleanReportText(
   value: unknown,
@@ -44,6 +49,8 @@ export interface Outcome {
   value?: string;
   declined?: boolean;
   size?: number;
+  /** The boot image is deleted before the report. */
+  gone?: true;
 }
 export interface Receipt {
   id: string;
@@ -61,7 +68,27 @@ export interface Receipt {
   request?: FollowUp;
   items: Outcome[];
   reply?: { text: string; at: number };
+  /** Whether Gather mails about replies: `off` has no mail service, `stopped` was stopped, `refused` can't be mailed. */
+  mail?: 'on' | 'sent' | 'failed' | 'refused' | 'stopped' | 'off';
   upload?: { id: string; offset: number; size: number };
+}
+/** What this Gather can do for a report, asked before Kiln promises any of it. */
+export interface Offers {
+  /** A report lives a week when Kiln asks for it. */
+  week: boolean;
+  /** Emails about a reply go out. */
+  mail: boolean;
+}
+/** What the link in a mail shows, on any device. */
+export interface SharedReply {
+  id: string;
+  frame: string;
+  title: string;
+  stopped: string;
+  created: number;
+  expires: number;
+  reply?: { text: string; at: number };
+  asked?: { kind: RequestKind; at: number };
 }
 export declare function validAnswer(kind: RequestKind, value: string): boolean;
 export declare function evidenceFor(
