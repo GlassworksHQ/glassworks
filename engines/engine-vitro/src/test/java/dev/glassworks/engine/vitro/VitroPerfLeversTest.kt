@@ -972,33 +972,44 @@ class VitroPerfLeversTest {
         val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
         vv.layerPool.buildingLayers = budget
         val container = FrameLayout(activity)
-        val card = FrameLayout(activity)
-        val control = View(activity)
-        card.addView(control, FrameLayout.LayoutParams(120, 40))
-        container.addView(card, FrameLayout.LayoutParams(300, 200))
+        val nestedCard = FrameLayout(activity)
+        val nestedControl = View(activity)
+        nestedCard.addView(nestedControl, FrameLayout.LayoutParams(120, 40))
+        container.addView(nestedCard, FrameLayout.LayoutParams(300, 200))
+        val standaloneCard = FrameLayout(activity)
+        val standaloneControl = View(activity)
+        standaloneCard.addView(standaloneControl, FrameLayout.LayoutParams(120, 40))
         vv.addView(container, FrameLayout.LayoutParams(300, 200))
+        vv.addView(standaloneCard, FrameLayout.LayoutParams(300, 200))
         val dummyCfg = LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x"}"""))
         vv.cacheCardAsLayer(container, dummyCfg, ctx(store))
-        vv.cacheCardAsLayer(card, dummyCfg, ctx(store))
+        vv.cacheCardAsLayer(nestedCard, dummyCfg, ctx(store))
+        vv.cacheCardAsLayer(standaloneCard, dummyCfg, ctx(store))
         vv.layerPool.buildingLayers = null
         container.layout(0, 0, 300, 200)
-        card.layout(0, 0, 300, 200)
+        nestedCard.layout(0, 0, 300, 200)
+        standaloneCard.layout(0, 0, 300, 200)
         assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
-        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+        assertEquals("nested card avoids duplicate hardware layer under layered container", View.LAYER_TYPE_NONE, nestedCard.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, standaloneCard.layerType)
 
-        // Start drag, then resize both card and container mid-drag (triggering OnLayoutChangeListener).
-        cardMoves(control, true)
+        // Start drags, then resize mid-drag (triggering OnLayoutChangeListener).
+        cardMoves(nestedControl, true)
+        cardMoves(standaloneControl, true)
         assertEquals(View.LAYER_TYPE_NONE, container.layerType)
-        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, standaloneCard.layerType)
         container.layout(0, 0, 320, 220)
-        card.layout(0, 0, 320, 220)
+        nestedCard.layout(0, 0, 320, 220)
+        standaloneCard.layout(0, 0, 320, 220)
         assertEquals("mid-drag layout must not restore covering ancestor layer", View.LAYER_TYPE_NONE, container.layerType)
-        assertEquals("mid-drag layout must not restore moving card layer", View.LAYER_TYPE_NONE, card.layerType)
+        assertEquals("mid-drag layout must not restore moving card layer", View.LAYER_TYPE_NONE, standaloneCard.layerType)
 
-        // Ending the drag restores layers cleanly at the new dimensions.
-        cardMoves(control, false)
+        // Ending the drags restores layers cleanly at the new dimensions without nesting.
+        cardMoves(nestedControl, false)
+        cardMoves(standaloneControl, false)
         assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
-        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, nestedCard.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, standaloneCard.layerType)
     }
 
     @Test
@@ -1024,7 +1035,7 @@ class VitroPerfLeversTest {
         container.layout(0, 0, 300, 200)
         card.layout(0, 0, 300, 200)
         assertEquals(View.LAYER_TYPE_HARDWARE, container.layerType)
-        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
         assertTrue(budget.used > 0L)
 
         // Attach a late-arriving CameraFitFrame + TextureView inside the fixed-size card without resizing anything.
@@ -1032,7 +1043,7 @@ class VitroPerfLeversTest {
         camFrame.addView(android.view.TextureView(activity), ViewGroup.LayoutParams(300, 200))
         card.addView(camFrame, FrameLayout.LayoutParams(300, 200))
         assertEquals("late camera must lift covering ancestor layer", View.LAYER_TYPE_NONE, container.layerType)
-        assertEquals("late camera must lift card layer", View.LAYER_TYPE_NONE, card.layerType)
+        assertEquals("late camera must keep card off hardware layer", View.LAYER_TYPE_NONE, card.layerType)
         assertEquals("lifted layers must release their budget share", 0L, budget.used)
 
         // Re-checking layers later must keep both off hardware while the camera surface is present.
@@ -1040,5 +1051,56 @@ class VitroPerfLeversTest {
         vv.layerPool.again(card)
         assertEquals(View.LAYER_TYPE_NONE, container.layerType)
         assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun movingCardCachesStaticSiblingColumnsWithinBudgetAndLiftsOnDragOrLateCamera() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+        try {
+            val store = EntityStore()
+            put(store, "weather.home", "rainy", "temperature" to 14.0, "temperature_unit" to "°C", "supported_features" to 3)
+            for (i in 1..10) put(store, "light.t$i", "on")
+            val tiles = (1..10).joinToString(",") { """{"type": "tile", "entity": "light.t$it"}""" }
+            val vv = vitroView(store, """{"views": []}""")
+            vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+            activity.setContentView(vv)
+            idle()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "masonry", "cards": [
+                {"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"animated_icons": true}}},
+                $tiles
+            ]}]}""")), null)
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+
+            val columns = all(vv).filter { it.javaClass.simpleName == "CardColumn" }
+            assertTrue("multiple masonry columns (${columns.size})", columns.size >= 3)
+            val movingCol = columns.single { c -> all(c).any { it.javaClass.simpleName == "ClockWeatherCardView" } }
+            val staticCols = columns.filter { it !== movingCol }
+            assertEquals("moving column is not layered as a whole", View.LAYER_TYPE_NONE, movingCol.layerType)
+            assertTrue("static sibling columns are hardware layered", staticCols.all { it.layerType == View.LAYER_TYPE_HARDWARE })
+            // No nested hardware layers inside a layered static column.
+            for (col in staticCols) {
+                val g = col as ViewGroup
+                for (i in 0 until g.childCount) {
+                    assertEquals("no nested child layer inside cached column", View.LAYER_TYPE_NONE, g.getChildAt(i).layerType)
+                }
+            }
+            // Dragging a tile inside a cached static column lifts its column layer, then restores it when done.
+            val draggedTile = all(staticCols[0]).filterIsInstance<TileCardView>().first()
+            cardMoves(draggedTile, true)
+            assertEquals("drag lifts covering column layer", View.LAYER_TYPE_NONE, staticCols[0].layerType)
+            cardMoves(draggedTile, false)
+            assertEquals("column layer restores after drag ends", View.LAYER_TYPE_HARDWARE, staticCols[0].layerType)
+
+            // A late-arriving camera surface inside a static column lifts the column layer without any resize.
+            val camFrame = dev.glassworks.engine.vitro.camera.CameraFitFrame(activity, dev.glassworks.engine.vitro.camera.CameraFitFrame.CONTAIN)
+            camFrame.addView(android.view.TextureView(activity), ViewGroup.LayoutParams(100, 100))
+            (draggedTile as ViewGroup).addView(camFrame, ViewGroup.LayoutParams(100, 100))
+            assertEquals("late camera lifts covering static column layer", View.LAYER_TYPE_NONE, staticCols[0].layerType)
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
     }
 }
