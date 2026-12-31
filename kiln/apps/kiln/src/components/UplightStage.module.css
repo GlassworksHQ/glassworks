@@ -24,8 +24,6 @@
   overflow: visible;
 }
 
-.fitted { max-height: 498px; }
-
 /* Reserved row under the lit line: holds recovery player controls / pinout card without ever shifting the lamp. */
 .below {
   position: relative;
@@ -181,7 +179,7 @@
   padding-bottom: 10px;
 }
 
-.recoveryAbove > svg {
+.recoveryAbove > [role="img"] {
   position: relative;
   z-index: 1;
   display: block;
@@ -191,7 +189,7 @@
   transition: opacity 0.35s var(--lamp-ease);
 }
 
-.stageRecovery.dim .recoveryAbove > svg {
+.stageRecovery.dim .recoveryAbove > [role="img"] {
   opacity: 0.6;
 }
 
@@ -439,7 +437,7 @@
     padding-bottom: 8px;
   }
 
-  .recoveryAbove > svg {
+  .recoveryAbove > [role="img"] {
     width: min(100%, 340px);
   }
 
@@ -485,7 +483,7 @@
   .origPlate,
   .aside,
   .towerLabel,
-  .recoveryAbove > svg,
+  .recoveryAbove > [role="img"],
   .panelWelcome,
   .panelRender,
   .deviceArea {

@@ -1550,7 +1550,7 @@ export function UsbReadingGuide({
   const reveal = (section: string) => inline || chapter === section ? undefined : () => { jump(section); };
   const guide = useUsbSetupGuide(dev, 'install', { reveal: reveal('guide-debug') });
   const undo = useUsbSetupGuide(dev, 'undo', { reveal: reveal('guide-undo') });
-  const allow = useUsbSetupGuide(dev, 'allow');
+  const allow = useUsbSetupGuide(dev, 'allow', { reveal: reveal('guide-allow') });
   const current = chapter === 'guide-undo' ? undo : chapter === 'guide-allow' ? allow : guide;
   const desktopStage = inline && guide
     ? <DevicePreviewStage frameId={dev.id} label={dev.name} />
@@ -1663,7 +1663,7 @@ export function UsbReadingGuide({
           )}
 
           {guide ? (
-            <div data-steps="pre-usb">
+            <div className={g.guidedSteps} data-steps="pre-usb">
               {inline && <div className={g.phoneStage}>{guide.illustration}</div>}
               {guide.instructions}
               <UsbSources sources={dev.identifyPicked().steps.sources} />
@@ -1726,9 +1726,10 @@ export function UsbReadingGuide({
             <p>{forReader(cap(t('usb.allow.lede', { the: dev.the })), info.handheld)}</p>
           </div>
 
-          {allow && !info.printing ? (
-            narrow && <div className={g.phoneStage}>{allow.illustration}</div>
-          ) : (
+          {allow && !info.printing ? <>
+            {narrow && <div className={g.phoneStage}>{allow.illustration}</div>}
+            {allow.instructions}
+          </> : (
             <div className={`tab ${g.allowMock}`} aria-hidden="true">
               <div className="scr">
                 <div className="dlg">

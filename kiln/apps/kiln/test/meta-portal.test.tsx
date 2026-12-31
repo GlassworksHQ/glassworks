@@ -18,7 +18,6 @@ import { detectWrongFrame } from '../src/standard/detectFrame';
 import { UsbReadingGuide } from '../src/components/ReadingGuide';
 import { displayFrame } from '../src/i18n/frameNames';
 import { mount } from '../src/recovery/player';
-import { RearUsb } from '../src/recovery/RearUsb';
 import { frame as s1 } from './s1-frame';
 import { Screens } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
@@ -39,20 +38,21 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     mount(svg, s1.recovery);
     const original = svg.querySelector('#kr-plug')!.innerHTML.trim();
     const stops = svg.querySelector('#kr-plugG')!.innerHTML;
-    const { container } = render(<>
-      <RearUsb at="handle" lifting={false} />
-      <RearUsb at="speaker" lifting={false} />
-      <RearUsb at="pedestal" lifting={false} />
-    </>);
-    const plugs = container.querySelectorAll('[data-plug]');
-    expect(plugs).toHaveLength(3);
-    const ids = Array.from(plugs, plug => {
-      const gradient = plug.closest('svg')!.querySelector('linearGradient[id$="-plug"]')!;
+    const ids = (['handle', 'speaker', 'pedestal'] as const).map(at => {
+      const chapter = document.createElement('div');
+      chapter.id = at;
+      chapter.innerHTML = '<svg data-case></svg>';
+      mount(chapter, {
+        frame: 'test', name: 'Display', body: { w: 250, h: 170, thickness: 20 },
+        steps: ['plug'], port: { edge: 'back', kind: 'usb-c', at },
+      });
+      const plug = chapter.querySelector('[id$="-plug"]')!;
+      const gradient = chapter.querySelector('linearGradient[id$="-plugG"]')!;
       expect(gradient.innerHTML).toBe(stops);
       expect(plug.innerHTML.trim()).toBe(original.replace('#kr-plugG', '#' + gradient.id));
       return gradient.id;
     });
-    expect(new Set(ids).size).toBe(plugs.length);
+    expect(new Set(ids).size).toBe(3);
   });
 
   it('translates each illustrated step and keeps the firmware labels and installer intact', async () => {
@@ -108,6 +108,27 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('uses the recovery checklist and case player, with manual checks independent of the current animation', async () => {
+    const session = await usbDemo(metaPortalGo, metaPortalGoSim, 'find', true);
+    const { container } = render(<Screens session={session} />);
+    const ticks = () => Array.from(container.querySelectorAll('.isteps button.inum'), el => el.getAttribute('aria-pressed'));
+    expect(ticks()).toEqual(['false', 'false', 'false']);
+    const list = screen.getByRole('list', { name: /steps/i });
+    fireEvent.click(list.querySelector('.inum')!);
+    expect(list.querySelector('.up')?.textContent).toContain('Lift the rubber cover');
+    const controls = container.querySelector('.howto-art .recview .guide-controls')!;
+    expect(controls).toBeTruthy();
+    const player = within(controls as HTMLElement);
+    fireEvent.click(player.getByRole('button', { name: /Lift the rubber cover/ }));
+    const drawing = container.querySelector('.recview svg[data-case]');
+    expect(drawing?.querySelector('[id$="-lip"]')).toBeTruthy();
+    fireEvent.click(player.getByRole('button', { name: /Plug in a USB-C/ }));
+    expect(container.querySelector('.recview svg[data-case]')).toBe(drawing);
+    expect(ticks()).toEqual(['true', 'false', 'false']);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo install' }));
+    expect(ticks()).toEqual(['false', 'false', 'false', 'false']);
   });
 
   it('plays the instructions independently of USB, restarts at the hidden menu on Undo, and supports manual navigation', () => {

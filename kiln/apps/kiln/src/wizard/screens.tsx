@@ -27,7 +27,8 @@ import x from './screens.module.css';
 import { CheckDetails, reportAvailability } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
-import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
+import { BrowserAsk, DriverNote, Hands, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
+import { ConnectAction, ConnectSteps } from '../components/ConnectSteps';
 import { rich as frameRich } from '../device/rich';
 import { useLanguage, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -241,9 +242,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         </Note>
       )}
       {steps?.length ? (
-        <div className={x.ticksWrap}>
-          <Instructions key={`${frame.id}:${method?.id ?? ''}`} steps={steps.map((step) => frameRich(step))} label={t('connect.steps')} />
-        </div>
+        <ConnectSteps key={`${frame.id}:${method?.id ?? ''}`} steps={steps.map((step) => frameRich(step))} />
       ) : null}
       {s.loaderRestart?.phase === 'ok' && (
         <Note tone="ok" title={upperFirst(t('connect.adbLoader.okTitle', { the }))}>
@@ -291,7 +290,9 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       {!autoRecovery && manualRecovery}
       {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>}
 
-      <div className={x.connectActs}>
+      <ConnectAction hint={needsAdbRestart
+        ? rich(t, 'connect.adbLoader.ask', { pick: <code>{frame.asks.connect.pick}</code>, loader: <code>{frame.felPick}</code> })
+        : rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}>
         {needsAdbRestart ? (
           <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
             {t('connect.adbLoader.button')}
@@ -301,12 +302,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
             {t('common.connect')}
           </button>
         )}
-        <span className={x.askInline}>
-          {needsAdbRestart
-            ? rich(t, 'connect.adbLoader.ask', { pick: <code>{frame.asks.connect.pick}</code>, loader: <code>{frame.felPick}</code> })
-            : rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
-        </span>
-      </div>
+      </ConnectAction>
 
       {/* Chrome on Windows leaves a device without a driver out of its list, so this can't wait until Connect found nothing.
           Below the button, which has no room to spare on a laptop. Not where a serial port is picked first: WinUSB would

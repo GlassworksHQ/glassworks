@@ -10,6 +10,8 @@ import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
 import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide, UsbSources } from './UsbGuide';
 import { useUsbSetupGuide } from './UsbSetupGuide';
+import { ConnectAction } from '../components/ConnectSteps';
+import x from '../wizard/screens.module.css';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
@@ -34,7 +36,7 @@ import { useInstallSupport } from '../components/browserSupport';
 import { UsbReadingGuide } from '../components/ReadingGuide';
 import { DeviceStage, StackStage, UplightStageFrame } from '../components/UplightStage';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
-import { Foot, NavContext } from '../components/Nav';
+import { Foot, NavContext, type Go } from '../components/Nav';
 import { FilePick } from '../components/FilePick';
 import { usbStageTruth } from '../wizard/truth';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
@@ -94,7 +96,7 @@ function realSession(dev: UsbFrame, base: string, on: boolean, from: ApkFrom = '
 }
 
 /** Device, Connect, Install (or Undo), Set up, Done: where the person is on them. */
-function rail(s: UsbState): RailStep[] {
+function rail(s: UsbState, guided: boolean): RailStep[] {
   const names = s.flow === 'undo'
     ? [t('usb.rail.device'), t('wizard.rail.connect'), t('app.rail.undo'), t('wizard.rail.done')]
     : [t('usb.rail.device'), t('wizard.rail.connect'), t('wizard.rail.install'), t('wizard.rail.setUp'), t('wizard.rail.done')];
@@ -103,7 +105,7 @@ function rail(s: UsbState): RailStep[] {
   const at = s.screen === 'done' ? names.length
     : s.screen === 'working' ? working
     : s.screen === 'error' ? (s.phases.length || s.plan ? working : 1)
-    : s.screen === 'debug' || s.screen === 'allow' ? 1 : 0;
+    : guided || s.screen === 'debug' || s.screen === 'allow' ? 1 : 0;
   const turn = (s.screen === 'allow' && !s.connectError) || (s.screen === 'working' && last?.step === 'home' && !!last.pick);
   return names.map((name, i): RailStep => {
     const mark: RailMark = i < at ? 'done' : i > at ? 'todo' : s.screen === 'error' ? 'bad' : turn ? 'turn' : 'now';
@@ -192,34 +194,58 @@ function onDeviceHref(dev: UsbFrame, base?: string): string | undefined {
   return dev.onDevice && base !== undefined ? `${base}/${dev.onDevice.route}` : undefined;
 }
 
+function UsbConnectActions({ guided, back, busy, secondary, children }: {
+  guided: boolean; back: Go; busy?: boolean; secondary?: React.ReactNode; children: React.ReactNode;
+}) {
+  const t = useKilnT();
+  const dev = useDevice();
+  if (!guided) return <Foot back={back} busy={busy}>{children}</Foot>;
+  return (
+    <>
+      <ConnectAction hint={rich(t, 'connect.ask', { pick: <code>{dev.short}</code> })}>{children}</ConnectAction>
+      <div className={x.connectFoot}>
+        <Foot keepOrder back={back} busy={busy}>{secondary}</Foot>
+      </div>
+    </>
+  );
+}
+
 function Find({ s, session, base, instructions }: { s: UsbState; session: UsbSession; base?: string; instructions?: React.ReactNode }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
   const { uplight } = useContext(NavContext);
   const apk = onDeviceHref(dev, base);
+  const undo = s.flow === 'undo';
+  const switchFlow = (
+    <button type="button" className={instructions ? `btn ghost ${x.quietPhoto}` : 'link'} onClick={() => session.setFlow(undo ? 'install' : 'undo')}>
+      {undo ? t('usb.find.install') : t('usb.find.undo')}
+    </button>
+  );
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
-      {instructions ?? <p className="lede">{dev.prepared ? (s.flow === 'undo' && dev.prepared.undoIntro ? dev.prepared.undoIntro : dev.prepared.intro) : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>}
+      <p className="lede">{instructions
+        ? (undo ? dev.prepared?.undoNote ?? t('usb.prepared.undoNote') : dev.prepared?.note ?? t('usb.whatKilnDoes'))
+        : dev.prepared ? (undo && dev.prepared.undoIntro ? dev.prepared.undoIntro : dev.prepared.intro)
+        : undo ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
       {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
       {s.flow === 'install' && isBetaRelease(s.release) && <p className="small">{t('release.beta')}</p>}
-      {s.flow === 'install' && dev.prepared && <p className="small">{dev.prepared.note ?? t('usb.find.prepared')}</p>}
+      {instructions}
+      {s.flow === 'install' && dev.prepared && !instructions && <p className="small">{dev.prepared.note ?? t('usb.find.prepared')}</p>}
       {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
-      <div className="usb-options">
-        {s.flow === 'install' && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
+      {(!instructions || (!undo && apk)) && <div className="usb-options">
+        {!undo && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
         {!dev.prepared && <button type="button" className="link" onClick={() => { session.brands(); }}>{t('usb.find.brand')}</button>}
-        {s.flow === 'install'
-          ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>{t('usb.find.undo')}</button>
-          : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>{t('usb.find.install')}</button>}
-      </div>
+        {!instructions && switchFlow}
+      </div>}
       {s.changed && <p className="small">{t('usb.find.changed', { the: dev.the })}</p>}
       {s.finding && <p className="status work" role="status">{t('usb.find.picking', { the: dev.the })}</p>}
       {s.findError && <p className="status err" role="alert">{tx(s.findError)}</p>}
-      <Foot back={{ href: '/' }} busy={s.finding}>
+      <UsbConnectActions guided={!!instructions} back={{ href: '/' }} busy={s.finding} secondary={switchFlow}>
         <button type="button" className="btn ember" disabled={s.finding} onClick={() => void session.find()}>{t('usb.find.button')}</button>
-      </Foot>
+      </UsbConnectActions>
     </section>
   );
 }
@@ -303,13 +329,15 @@ function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession;
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : instructions ? dev.connect.title : t('usb.prepared.title')}</h2>
-      {instructions ?? <p className="lede">{s.flow === 'undo' && dev.prepared.undoConfirm ? dev.prepared.undoConfirm : dev.prepared.confirm}</p>}
-      {s.flow === 'undo' && <p className="small">{dev.prepared.undoNote ?? t('usb.prepared.undoNote')}</p>}
+      <p className="lede">{instructions
+        ? (s.flow === 'undo' ? dev.prepared.undoNote ?? t('usb.prepared.undoNote') : t('usb.whatKilnDoes'))
+        : s.flow === 'undo' && dev.prepared.undoConfirm ? dev.prepared.undoConfirm : dev.prepared.confirm}</p>
+      {instructions}
+      {s.flow === 'undo' && !instructions && <p className="small">{dev.prepared.undoNote ?? t('usb.prepared.undoNote')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
-      <Foot back={{ run: () => session.backFromSteps() }}>
-        <span />
+      <UsbConnectActions guided={!!instructions} back={{ run: () => session.backFromSteps() }}>
         <button type="button" className="btn ember" onClick={() => void session.connect()}>{s.flow === 'undo' ? t('usb.prepared.connectUndo') : t('usb.prepared.connectInstall')}</button>
-      </Foot>
+      </UsbConnectActions>
     </section>
   );
   const st = s.identified!.steps;
@@ -342,7 +370,7 @@ function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession;
   );
 }
 
-function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
+function Allow({ s, session, instructions }: { s: UsbState; session: UsbSession; instructions?: React.ReactNode }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
@@ -357,6 +385,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
         <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
         <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
+        {instructions}
         {!dev.prepared?.walkthrough && <div className="tab" aria-hidden="true">
           <div className="scr">
             <div className="dlg">
@@ -688,14 +717,15 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const ownDetected = s.own && !dismissedOwn
     ? { id: s.own.frame, name: s.own.name, route: s.own.route.replace(/\/set-up$/, ''), hasGlassworks: s.own.route.endsWith('/set-up') }
     : undefined;
-  const turn = rail(s).some((x) => x.mark === 'turn');
-  useEffect(() => { document.title = turn ? t('wizard.title.ask', { name: dev.name }) : t('wizard.title', { name: dev.name }); }, [turn, dev, t]);
   const p = { s, session };
   const usbSpec = usbStageTruth(s);
   const stageFrameId = frameOf(s.identified)?.id ?? dev.id;
   const off = usbSpec.kind === 'device' && usbSpec.off;
   const guide = useUsbSetupGuide(dev, s.screen === 'find' ? s.flow
     : s.screen === 'named' || s.screen === 'debug' || s.screen === 'allow' ? s.screen : undefined, { off });
+  const steps = rail(s, !!guide);
+  const turn = steps.some((x) => x.mark === 'turn');
+  useEffect(() => { document.title = turn ? t('wizard.title.ask', { name: dev.name }) : t('wizard.title', { name: dev.name }); }, [turn, dev, t]);
   const stage = chip?.kind === 'bad'
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : guide?.illustration ?? (s.screen === 'find'
@@ -712,13 +742,13 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   }
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={steps} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage} howto={!!guide?.instructions}>
         {s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} instructions={guide?.instructions} />
           : s.screen === 'named' ? <Named {...p} />
           : s.screen === 'brand' ? <Brand {...p} />
           : s.screen === 'debug' ? <Debug {...p} instructions={guide?.instructions} />
-          : s.screen === 'allow' ? <Allow {...p} />
+          : s.screen === 'allow' ? <Allow {...p} instructions={guide?.instructions} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />
           : <Failed {...p} popupOpen={!!ownDetected} base={base} />}

@@ -2,7 +2,6 @@ import { DeviceModel } from '@glassworks/frame-card';
 import type { GuideStep, RecoveryData } from '@glassworks/kiln-core';
 import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
-import { RearUsb } from './RearUsb';
 import s from './DeviceDetail.module.css';
 
 function UsbPicker({ name }: { name: string }) {
@@ -87,13 +86,10 @@ function TrustPrompt({ allow }: { allow: boolean }) {
 export function DeviceDetail({ data, step, id }: { data: RecoveryData; step: GuideStep; id: string }) {
   const screen = data.screen;
   const design = FRAMES.find(f => f.id === data.frame);
-  if (step === 'cover' || step === 'plug') {
-    return data.port?.edge === 'back' && <RearUsb at={data.port.at} lifting={step === 'cover'} />;
-  }
   if (step === 'pick') return <UsbPicker name={screen?.short ?? data.name} />;
   if (!design || !screen) return null;
   return (
-    <DeviceModel id={id} model={design.model} label={data.name} view={{ rx: -5, ry: -15 }} aspect={1.36}>
+    <DeviceModel id={id} model={design.model} label={data.name} view={{ rx: -5, ry: -15 }} aspect={640 / 400}>
       {step === 'corner' && <Corner data={data} settings={screen.undoSettings} />}
       {step === 'menu' && <Menu settings={screen.settings} page={screen.page} tap={screen.tap} />}
       {(step === 'trust' || step === 'allow') && <TrustPrompt allow={step === 'allow'} />}

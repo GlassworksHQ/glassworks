@@ -8,6 +8,7 @@
 // small, so the camera goes in close for them, and pulls back between two close-ups far apart.
 import type { Mm, RecoveryData, Rect, Screw, Shown } from '@glassworks/kiln-core';
 import { MATERIAL as M } from './materials';
+import { rearFace, rubberLip } from './rearFace';
 
 export type { RecoveryData, Screw } from '@glassworks/kiln-core';
 
@@ -91,7 +92,7 @@ export function timeline(f: RecoveryData): Timeline {
   const wait = seconds <= 2 ? seconds * 0.4 + 0.2 : seconds;
   const firstStep = f.steps.at(0);
   const lastStep = f.steps.at(-1);
-  let t = firstStep && isDetail(f, firstStep) ? 0 : 0.3;
+  let t = firstStep && (rear || isDetail(firstStep)) ? 0 : 0.3;
   for (const step of f.steps) {
     const start = t;
     if (step === 'screws') {
@@ -155,7 +156,7 @@ export function timeline(f: RecoveryData): Timeline {
   }
   if (tl.hold) tl.hold.end = tl.ready ? tl.ready.start : t;
   tl.out = t;
-  tl.T = lastStep && isDetail(f, lastStep) ? t : t + 0.6;
+  tl.T = lastStep && (rear || isDetail(lastStep)) ? t : t + 0.6;
   return tl;
 }
 
@@ -180,15 +181,13 @@ export interface MountOptions {
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
-/** One molded connector, cable and strain relief, in plug-local coordinates.
- * The case and the enlarged rear view each supply their own SVG paint ID. */
-export function plugDrawing(id: string) {
-  const paint = id.replace(/[^a-zA-Z0-9_-]/g, '');
-  const gradient = `<linearGradient id="${paint}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>`;
+/** One molded connector, cable and strain relief, in plug-local coordinates. */
+function plugDrawing() {
+  const gradient = `<linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>`;
   const body = `<path d="M42 0 C 87 0, 112 26, 182 40" stroke="${M.cable}" stroke-width="9" fill="none" stroke-linecap="round"/>
          <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="${M.boot}"/>
          <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="${M.pins}"/>
-         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#${paint})" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>`;
+         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#kr-plugG)" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>`;
   return { gradient, body };
 }
 
@@ -224,7 +223,8 @@ function caseDrawing(
     // Leave generous vertical clearance above for cover lift / callouts and margin for bottom plugs.
     const bottomReserve = f.port?.edge === 'bottom' ? 36 : 0;
     k = Math.min(520 / rawW, (282 - bottomReserve) / rawH);
-    g = Math.min(1, (k * s) / FULL);
+    // Keep an exposed rear USB socket and its plug legible in the full-case view.
+    g = f.port?.edge === 'back' ? 1 : Math.min(1, (k * s) / FULL);
   }
   const u = (mm: number) => mm * k;
   const Wu = u(W), Hu = u(H);
@@ -261,7 +261,11 @@ function caseDrawing(
   });
 
   let PORT: { top: Mm; at: Mm; angle: number; visible: boolean } | null = null;
-  if (f.port && f.port.edge !== 'back') {
+  const rear = f.port?.edge === 'back' ? rearFace(f.port.at, Wu, Hu, R, g, !!tl.cover) : undefined;
+  if (rear) {
+    const at = P(rear.x, rear.y);
+    PORT = { top: at, at, angle: -90, visible: true };
+  } else if (f.port && f.port.edge !== 'back') {
     const a = u(f.port.at);
     const inset = u(f.port.inset ?? 0);
     const edge = { top: [a, inset, -30, false], bottom: [a, Hu - inset, 150, true], left: [inset, a, -150, false], right: [Wu - inset, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
@@ -357,7 +361,7 @@ function caseDrawing(
     <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
   </g>` : '';
 
-  const connector = plugDrawing('kr-plugG');
+  const connector = plugDrawing();
   // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
   const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
        <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
@@ -444,7 +448,7 @@ function caseDrawing(
     : '';
   const says = f.ready?.says ?? 'Ready.';
   svg.setAttribute('viewBox', `0 0 ${VB.w} ${VB.h}`);
-  svg.innerHTML = `
+  const drawing = `
 <defs>
   <linearGradient id="kr-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M.caseA}"/><stop offset="1" stop-color="${M.caseB}"/></linearGradient>
   <pattern id="kr-rib" width="5" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="${M.rib}"/><rect width="1.6" height="10" fill="${M.ribLine}"/></pattern>${f.cover?.features.some((c) => c.kind === 'grille') ? `
@@ -462,10 +466,10 @@ ${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night
   <g transform="translate(0 ${depth})"><g transform="${MX}"><rect width="${Wu}" height="${Hu}" rx="${R}" fill="${M.caseSide}" style="stroke:var(--s-fg)" stroke-opacity=".16"/></g></g>
   <g transform="${MX}">
     <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" style="stroke:var(--s-fg)" stroke-opacity=".22"/>
-    <rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${M.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
+    ${rear ? rear.art : `<rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${M.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
     <g clip-path="url(#kr-board)">${board}<rect id="kr-sweep" x="-200" y="-60" width="160" height="${Hu + 120}" fill="url(#kr-sweepG)" transform="rotate(20 ${Wu / 2} ${Hu / 2})"/></g>
     ${pads ? contacts : BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
-    ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}
+    ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}`}
   </g>
   ${uartArt}
   ${cordArt}
@@ -490,7 +494,11 @@ ${uartNote}
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
 
-  const $ = (id: string) => svg.querySelector('#kr-' + id);
+  // Reading guides can mount several chapters at once. Bind paint and clips to their own SVG.
+  const owner = svg.parentElement?.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const prefix = rear && owner ? 'kr-' + owner + '-' : 'kr-';
+  svg.innerHTML = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
+  const $ = (id: string) => svg.querySelector('#' + prefix + id);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
@@ -568,7 +576,29 @@ ${uartNote}
     }
     const coverStart = tl.cover ? tl.cover.start : 0;
     svg.querySelectorAll('.kr-halo').forEach((h) => h.setAttribute('opacity', sc && t < coverStart ? '0.8' : '0'));
-    if (tl.cover) {
+    if (rear && tl.cover && tl.reveal) {
+      const { cover, reveal } = tl;
+      const contact = cover.start - 0.32;
+      const approach = ease(seg(t, cover.start - 1.25, contact));
+      const slide = ease(seg(t, contact, cover.start));
+      const lever = ease(seg(t, cover.start, reveal.start - 0.25));
+      const release = ease(seg(t, reveal.start, reveal.end));
+      const withdraw = ease(seg(t, reveal.start + 0.1, cover.end - 0.18));
+      const pull = ease(seg(t, (reveal.start + reveal.end) / 2, cover.end));
+
+      // The tip slides behind the straight lower lip, then rises with it.
+      // The ends stay seated until they spring free and catch up with the center.
+      const lift = 24;
+      const reach = 1 - approach + withdraw;
+      const x = 5 * (1 - slide) - 0.7 * lift * lever + 30 * reach;
+      const y = 38 - 9 * slide - lift * lever + 155 * reach;
+      set('driver', 'transform', `translate(${x} ${y}) rotate(${78 + 13 * (lever - withdraw)}) scale(1.2)`);
+      set('driver', 'opacity', Math.min(1, approach * 3) * (1 - withdraw));
+      set('edge', 'opacity', 1 - slide);
+      set('lip', 'd', rubberLip(lift * (lever - release)));
+      set('insert', 'transform', `translate(${-0.7 * lift * release - 120 * pull} ${-lift * release - 168 * pull})`);
+      set('insert', 'opacity', 1 - pull);
+    } else if (tl.cover) {
       const c = ease(seg(t, tl.cover.start, tl.cover.end));
       set('cover', 'transform', `translate(${(uplight ? 24 : 40) * c} ${(uplight ? -68 : -110) * c})`);
       set('cover', 'opacity', (1 - c).toFixed(3));
@@ -734,15 +764,13 @@ ${uartNote}
   return draw;
 }
 
-/** Front controls, the computer chooser and rear ports get a straight-on view. */
-export function isDetail(f: RecoveryData, step: RecoveryData['steps'][number]) {
-  return step === 'corner' || step === 'menu' || step === 'pick' || step === 'trust' || step === 'allow'
-    || (f.port?.edge === 'back' && (step === 'cover' || step === 'plug'));
+/** Front controls and the computer chooser get a straight-on view. */
+export function isDetail(step: RecoveryData['steps'][number]) {
+  return step === 'corner' || step === 'menu' || step === 'pick' || step === 'trust' || step === 'allow';
 }
 
-/** The moving parts on the screen and in the rear-port close-up use the same
- * time, easing and insertion spans as the isometric drawing. The pose lives on
- * the stage so a React step change or a paused seek cannot miss its first frame. */
+/** Store the screen pose on the stage so a React step change or a paused seek
+ * cannot miss its first frame. Physical actions always use the case drawing. */
 function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: number, t: number, still: boolean) {
   const span = tl.beats[index];
   if (!span) return;
@@ -792,38 +820,6 @@ function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: 
     const press = Math.sin(Math.PI * seg(u, 0.22, 0.34)) + Math.sin(Math.PI * seg(u, 0.6, 0.8));
     set('pointer', shift(10 - 31 * row + 21 * button + 3 * away, -19 + 3 * row + 16 * button + 2 * away, 'cqw')
       + ` scale(${1 - 0.25 * press})`);
-  } else if (step === 'cover' && tl.cover && tl.reveal) {
-    const contact = tl.cover.start - 0.32;
-    const clear = (tl.reveal.start + tl.reveal.end) / 2;
-    const approach = ease(seg(t, start + 0.35, contact));
-    const slide = ease(seg(t, contact, tl.cover.start));
-    const lever = ease(seg(t, tl.cover.start, tl.reveal.start - 0.25));
-    const release = ease(seg(t, tl.reveal.start, tl.reveal.end));
-    const withdraw = ease(seg(t, tl.reveal.start + 0.1, tl.cover.end - 0.18));
-    const pull = ease(seg(t, clear, tl.cover.end));
-
-    // The blade slides under the straight lip at y=33. Its tip and the rubber
-    // rise together. As the ends pop free they catch up to the lifted middle.
-    const lift = 22;
-    set('edge-opacity', 1 - slide);
-    set('tool', shift(11 + 147 * (1 - approach) - 15 * slide + 156 * withdraw,
-      36.5 + 75 * (1 - approach) - 7.5 * slide - lift * lever + 124 * withdraw)
-      + ` rotate(${27 + 17 * (lever - withdraw)}deg)`);
-    set('bend', lift * (lever - release));
-    set('cover', shift(8 * pull, -lift * release - 173 * pull) + ` rotate(${-5 * release - 7 * pull}deg)`);
-    set('exposed', ease(seg(t, clear, tl.reveal.end)));
-  } else if (step === 'plug' && tl.plug && tl.toPort) {
-    const align = ease(seg(t, tl.toPort.start + 0.6, tl.toPort.end - 0.4));
-    const insert = outBack(seg(t, tl.plug.start, tl.plug.end));
-    set('plug', shift(lerp(84, 28, align) - 28 * insert, 0));
-    set('socket-glow', socketGlow(t, tl.toPort, tl.plug));
-    set('lead-opacity', 0.65 * phase(0.04, 0.2) * (1 - ease(seg(insert, 0.2, 0.62))));
-  }
-  if (step === 'cover' || step === 'plug') {
-    const locate = phase(0, 0.33);
-    const click = step === 'plug' && tl.click ? seg(t, tl.click.start, tl.click.end) : 0;
-    set('ring', `scale(${click ? 1 + 2.4 * click : 0.9 + 1.4 * locate})`);
-    set('ring-opacity', click ? 1 - click : phase(0, 0.05) * (1 - locate));
   }
 }
 
@@ -850,7 +846,7 @@ export function mount(
   function draw(t: number, still = false) {
     const index = beat(t);
     const step = f.steps[index];
-    if (node instanceof HTMLDivElement && step && isDetail(f, step)) {
+    if (node instanceof HTMLDivElement && step && isDetail(step)) {
       drawDetail(node, f, tl, index, t, still);
     } else drawCase?.(t);
     if (index !== lastBeat) {
@@ -894,8 +890,8 @@ export function mount(
     const [start, end] = span;
     // Seek to the start when playing, or show the action itself when paused.
     if (playing) position = start;
-    else if (isDetail(f, step)) {
-      const fraction = step === 'corner' ? 0.76 : step === 'menu' || step === 'pick' ? 0.57 : 0.5;
+    else if (isDetail(step) || f.port?.edge === 'back') {
+      const fraction = step === 'corner' ? 0.76 : step === 'menu' || step === 'pick' || step === 'plug' ? 0.57 : 0.5;
       position = lerp(start, end, fraction);
     } else position = Math.min(end - 0.15, tl.ready?.start ? tl.ready.start - 0.4 : tl.out);
     draw(position, !playing);

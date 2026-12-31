@@ -4,12 +4,8 @@
   --screen-line: color-mix(in srgb, var(--night) 34%, var(--s-fa));
   --screen-muted: color-mix(in srgb, var(--s-fg), var(--s-mu));
   --screen-sky: color-mix(in srgb, var(--sky) 62%, var(--s-fg));
-  --tool-ink: color-mix(in srgb, var(--lamp-b) 55%, var(--night));
-  position: relative;
-  width: min(100%, 600px, max(365px, calc((100dvh - 242px) * 1.36)));
-  aspect-ratio: 1.36;
+  aspect-ratio: 640 / 400;
   pointer-events: none;
-  margin-bottom: 8px;
 }
 
 .scene {
@@ -19,7 +15,6 @@
   transform: var(--view-shift, none);
 }
 
-.rear { width: 100%; height: 100%; }
 .stage > svg[data-case] { width: 100%; height: 100%; }
 .scene > div:not(.laptop) { transform: scale(1.1); }
 .laptop {
@@ -232,34 +227,12 @@
 }
 .drawer .chevron { position: absolute; right: 0; }
 
-.locate { opacity: var(--ring-opacity, 0); transform: var(--ring, none); }
-.bow { transform: scaleY(var(--bend, 0)); }
-.cap { transform: var(--cover, none); }
-.insert { opacity: calc(1 - var(--exposed, 0)); }
-.reveal { opacity: var(--exposed, 0); }
-.edge { opacity: var(--edge-opacity, 1); }
-.driver { transform: var(--tool, translate(158px, 111.5px)); }
-.plug { transform: var(--plug, none); }
-.lead { opacity: var(--lead-opacity, 0); }
-.socket { opacity: var(--socket-glow, 0); }
-
 @media (max-width: 860px) {
-  .stage { width: min(100%, 375px); margin-bottom: 2px; }
   .scene > div:not(.laptop) { transform: scale(1.16); }
 }
 
 @media print {
   .scene { opacity: 1; transform: none; }
-  .scene[data-scene="cover"] {
-    --bend: 22;
-    --cover: none;
-    --exposed: 0;
-    --edge-opacity: 0;
-    --tool: translate(-4px, 7px) rotate(44deg);
-  }
-  .plug { transform: translateX(28px); }
-  .lead { opacity: .65; }
-  .locate { display: none; }
   .sidebar .touch, .setting, .setting .touch, .gesture { opacity: 1; transform: none; }
   .drawer { transform: none; }
 }

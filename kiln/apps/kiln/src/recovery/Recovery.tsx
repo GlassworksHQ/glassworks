@@ -1,7 +1,6 @@
 'use client';
-import type { ReactNode } from 'react';
 import type { BridgeHeader } from '@glassworks/kiln-core';
-import type { RecoveryData, RecoveryPose } from './player';
+import type { MountOptions, RecoveryData } from './player';
 import { useGuide } from './Guide';
 import { useKilnT } from '../i18n/kiln';
 
@@ -94,47 +93,15 @@ function PinoutCard({ header }: { header: BridgeHeader }) {
   );
 }
 
-export function Recovery({
-  data,
-  uplight = false,
-  pose = 'play',
-  lamp,
-  aboveClass,
-  belowClass,
-}: {
-  data: RecoveryData;
-  uplight?: boolean;
-  pose?: RecoveryPose;
-  /** Optional Uplight lamp rendered inside the fixed-height stage above the reserved controls row. */
-  lamp?: ReactNode;
-  aboveClass?: string;
-  belowClass?: string;
-}) {
-  const guide = useGuide(data, { uplight, pose });
-  const showPinout = (pose === 'play' || pose === 'waiting') && Boolean(data.button?.bridge?.header);
-  const controls = guide?.controls || showPinout ? (
-    <>
-      {guide?.controls}
-      {showPinout && data.button?.bridge?.header && <PinoutCard header={data.button.bridge.header} />}
-    </>
-  ) : null;
+export function useRecovery(data?: RecoveryData, options?: MountOptions) {
+  const guide = useGuide(data, options);
+  const header = data?.button?.bridge?.header;
+  const pose = options?.pose ?? 'play';
+  if (!guide || !header || (pose !== 'play' && pose !== 'waiting')) return guide;
+  return { ...guide, controls: <>{guide.controls}<PinoutCard header={header} /></> };
+}
 
-  if (uplight) {
-    return (
-      <div className="recview">
-        <div className={aboveClass}>
-          {lamp}
-          {guide?.drawing}
-        </div>
-        <div className={belowClass}>{controls}</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="recview">
-      {guide?.drawing}
-      {controls}
-    </div>
-  );
+export function Recovery({ data }: { data: RecoveryData }) {
+  const guide = useRecovery(data);
+  return <div className="recview">{guide?.drawing}{guide?.controls}</div>;
 }

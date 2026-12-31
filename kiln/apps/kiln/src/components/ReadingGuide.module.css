@@ -262,10 +262,13 @@
 }
 
 /* ---- Sections ---- */
-.section {
+.section, .guidedSteps {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.section {
   padding-top: 24px;
   border-top: 1px solid var(--edge);
   scroll-margin-top: 84px;

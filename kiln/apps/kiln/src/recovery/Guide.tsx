@@ -81,10 +81,12 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
   const controls = pose === 'play' && (
     <GuideControls labels={labels} beat={index} playing={playing} onSeek={onSeek} onToggle={onToggle} onReplay={onReplay} />
   );
-  const detail = isDetail(data, step);
-  const drawing = data.steps.some(move => isDetail(data, move)) ? (
+  const detail = isDetail(step);
+  const drawing = data.steps.some(isDetail) ? (
     <div ref={ref} id={id} className={s.stage} role="img" aria-label={labels[index]}>
-      {data.steps.some(move => !isDetail(data, move)) && <svg data-case="" style={{ display: detail ? 'none' : 'block' }} />}
+      {data.steps.some(move => !isDetail(move)) && (
+        <svg data-case="" data-scene={detail ? undefined : step} style={{ display: detail ? 'none' : 'block' }} aria-hidden="true" />
+      )}
       {detail && (
         <div className={s.scene} data-scene={step} aria-hidden="true">
           <DeviceDetail data={data} step={step} id={id} />

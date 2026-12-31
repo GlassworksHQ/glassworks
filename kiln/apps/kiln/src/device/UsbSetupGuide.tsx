@@ -1,12 +1,11 @@
-import { DeviceModel } from '@glassworks/frame-card';
 import type { GuideStep, RecoveryData, UsbFrame } from '@glassworks/kiln-core';
-import { useId, useMemo } from 'react';
-import { UplightStageFrame } from '../components/UplightStage';
-import { FRAMES, RENDERS } from '../frames/catalog';
+import { useMemo } from 'react';
+import { ConnectSteps } from '../components/ConnectSteps';
+import { DevicePreviewStage, useRecoveryStage } from '../components/UplightStage';
+import { FRAMES } from '../frames/catalog';
 import { cap } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { useGuide } from '../recovery/Guide';
-import s from './UsbSetupGuide.module.css';
+import x from '../wizard/screens.module.css';
 
 type Mode = 'install' | 'undo' | 'named' | 'debug' | 'allow';
 type Instruction = { move: GuideStep; title: string; detail?: string };
@@ -51,52 +50,32 @@ function instructionsFor(dev: UsbFrame, mode: Mode | undefined, t: ReturnType<ty
 
 export function useUsbSetupGuide(dev: UsbFrame, mode?: Mode, { off, reveal }: { off?: boolean; reveal?: () => void } = {}) {
   const t = useKilnT();
-  const previewId = useId();
   const sequence = useMemo(() => instructionsFor(dev, mode, t), [dev, mode, t]);
-  const player = useGuide(sequence?.data, { uplight: true });
+  const player = useRecoveryStage(sequence?.data, off ? { lamp: { off: true } } : undefined);
   const guide = dev.prepared?.walkthrough;
   if (!mode || !guide) return;
-  const lamp = off ? { off: true } : { height: 0.72 };
   if (mode === 'named') {
-    const design = FRAMES.find(f => f.id === dev.id);
-    if (!design) return;
-    return {
-      illustration: (
-        <UplightStageFrame fit lamp={lamp}>
-          <div className={s.preview}>
-            <DeviceModel id={previewId} model={design.model} label={dev.name} view={{ rx: -5, ry: -15 }} aspect={1.36} screen={RENDERS[dev.id]} />
-          </div>
-        </UplightStageFrame>
-      ),
-    };
+    return { illustration: <DevicePreviewStage frameId={dev.id} label={dev.name} off={off} /> };
   }
   if (!sequence || !player) return;
   const { id, index, element: stage } = player;
-  const instructions = mode !== 'allow' && (
+  const instructions = (
     <>
-      <ol className={s.steps}>
-        {sequence.steps.map((step, i) => (
-          <li key={step.move}>
-            <button type="button" aria-label={t('recovery.show', { label: step.title })} aria-describedby={`${id}-${step.move}`}
-              aria-controls={reveal ? undefined : id} aria-current={!reveal && index === i ? 'step' : undefined}
-              onClick={() => {
-                player.seek(i);
-                if (!stage.current) reveal?.();
-                else if (stage.current.getBoundingClientRect().top < 0) stage.current.scrollIntoView({ block: 'center' });
-              }}>
-              <span className={s.number} aria-hidden="true">{i + 1}</span>
-              <span><b>{step.title}</b><small id={`${id}-${step.move}`}>{step.detail}</small></span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      <ConnectSteps key={`${dev.id}:${mode}`} steps={sequence.steps.map((step, i) => (
+        <button key={step.move} className={x.playStep} type="button" aria-label={t('recovery.show', { label: step.title })}
+          aria-describedby={step.detail ? `${id}-${step.move}` : undefined}
+          aria-controls={reveal ? undefined : id} aria-current={!reveal && index === i ? 'step' : undefined}
+          onClick={() => {
+            player.seek(i);
+            if (!stage.current) reveal?.();
+            else if (stage.current.getBoundingClientRect().top < 0) stage.current.scrollIntoView({ block: 'center' });
+          }}>
+          <b>{step.title}{step.detail && '.'}</b>
+          {step.detail && <>{' '}<span id={`${id}-${step.move}`}>{step.detail}</span></>}
+        </button>
+      ))} />
       {mode === 'undo' && <p className="small">{guide.offline}</p>}
     </>
   );
-  const illustration = (
-    <UplightStageFrame fit lamp={lamp} below={<div className={s.controls}>{player.controls}</div>}>
-      {player.drawing}
-    </UplightStageFrame>
-  );
-  return { illustration, instructions };
+  return { illustration: player.illustration, instructions };
 }
