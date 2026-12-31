@@ -433,7 +433,8 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             // The ha-card shares its top margin with its host and the preceding bottom margin.
             // The frame already includes the inner margin, and the column already left `gap` above it.
             val inner = if (masonry) c.outerMarginFrame()?.paddingTop ?: 0 else 0
-            val want = if (inner > 0 && firstTopPx >= 0 && lp.bottomMargin >= 0) {
+            val throughEmpty = !first && gap > lp.bottomMargin
+            val want = if (masonry && (inner > 0 || throughEmpty) && firstTopPx >= 0 && lp.bottomMargin >= 0) {
                 val shared = if (first) firstTopPx else lp.bottomMargin + restTopPx
                 maxOf(inner, shared) - inner - gap
             } else if (first) firstTopPx else restTopPx

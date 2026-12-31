@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.energy.SankeyLayout
 import dev.glassworks.engine.vitro.energy.SankeyLink
 import dev.glassworks.engine.vitro.energy.SankeyNode
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -45,6 +46,8 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.SaverTaps
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildSection
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -829,6 +832,22 @@ class EnergyFlowsTest {
             }
         } finally {
             HaDisplay.reset()
+        }
+    }
+
+    /** HA 20261125.7 leaves the chart zero height in an automatic row. Keep it visible in Vitro (#5631). */
+    @Test
+    fun anAutoRowKeepsTheFlowVisible() {
+        val dashboard = VitroView(activity, ctx.store, Color.BLACK).apply { useTestSession(ctx.session) }
+        for ((layout, height) in listOf("horizontal" to 400, "vertical" to 500)) for (margin in listOf(0, 24)) {
+            val raw = JSONObject("{type:'energy-sankey',title:'Energy flow',layout:'$layout',grid_options:{rows:'auto'}}")
+            if (margin > 0) raw.put("card_mod", JSONObject().put("style", "ha-card { margin-top: ${margin}px; }"))
+            val section = SectionConfig("grid", null, 1, listOf(LovelaceParser.parseCard(raw)), emptyList())
+            val grid = show(dashboard.buildSection(section, ctx, 1, cardOffset = 0), ctx.px(432f))
+            assertEquals("$layout with $margin px above", ctx.px((height + margin).toFloat()), grid.height)
+            val chart = chart(grid)
+            assertTrue(chart.isShown && chart.height > 0)
+            assertTrue(requireNotNull(chart.builtScene).texts.any { it.text == "Car" })
         }
     }
 
