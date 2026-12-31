@@ -104,7 +104,7 @@ internal class BuildScheduler(private val view: VitroView) {
     private val waited = HashSet<Int>()
 
     /** Per view index: the listener waiting for the states its build guessed at. */
-    private val stateRebuilds = HashMap<Int, () -> Unit>()
+    internal val stateRebuilds = HashMap<Int, () -> Unit>()
 
     /**
      * True when view [index]'s first build waits for the resources' answer: none yet for this server, and the view

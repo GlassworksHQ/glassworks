@@ -111,6 +111,7 @@ class VitroView(
     internal var moreInfoEntityId: String? = null
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
+    internal val shelf = DashboardShelf(this)
     internal val keptViews = KeptViews(this)
     internal val typedFields = TypedFields(this)
     internal val idlePreparer = IdleViewPreparer(this)
@@ -138,7 +139,7 @@ class VitroView(
     private var connectionLostMessage: String? = null
 
     var dashboard: DashboardConfig? = null
-        private set
+        internal set
     /** Its setter is internal so VitroViewRouting.kt can set it; VitroView owns it. */
     var currentViewIndex: Int = 0
         internal set
@@ -697,6 +698,7 @@ class VitroView(
         val next = Triple(locale, timeZone, strings)
         if (next == drawnLocale) return
         drawnLocale = next
+        shelf.clear()
         onRestyled?.invoke()
         sidebar.refresh()
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
@@ -716,7 +718,7 @@ class VitroView(
         }
     }
 
-    fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
+    internal fun resetDashboardHeader(config: DashboardConfig) {
         moreInfoRequest++
         drawnConfig = session?.haConfig?.invoke()
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
@@ -728,9 +730,13 @@ class VitroView(
         }
         dashboard = config
         viewCache.strategyPanel = config.strategyPanel
-        viewCache.keepSureDrafts()
         themeBackdropOnly = false
         viewBackStack.clear()
+    }
+
+    fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
+        resetDashboardHeader(config)
+        viewCache.keepSureDrafts()
         // An island whose card is in the new config the same as before keeps its page.
         rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }

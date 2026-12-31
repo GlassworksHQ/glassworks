@@ -87,6 +87,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         private set
 
     private val memory = PreparedViewMemory(owner) { clock() }
+    internal fun estimateTreeBytes(index: Int, includeLayers: Boolean = true): Long = memory.estimateTreeBytes(index, includeLayers)
     private val tick = Runnable { onIdleTick() }
 
     /** Looks again after memory was short, on a panel nobody touches. */
@@ -167,6 +168,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /** A burst of window resizes restarts a dropped stack only after the last size has settled. */
     fun onViewportResized() {
+        owner.shelf.onViewportResized()
         if (scheduled) retryTick(IDLE_DELAY_MS)
     }
 
@@ -253,6 +255,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /** A newly known user can change both the eligible tabs and the cards inside them. */
     fun onUserChanged() {
+        owner.shelf.clear()
         // A new plan may already have been requested while older trees are still cached.
         val previous = if (owner.viewCache.preparedViews.isEmpty()) (planCache ?: return).userId else preparedUserId
         val roleChanged = owner.viewCache.preparedNative.values.any { it.admin != owner.isAdminForBuild() }
@@ -267,6 +270,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /** Drop partial trees too, before a tap can promote one built for another user or window. */
     fun invalidatePrepared() {
+        owner.shelf.clear()
         forgetSizes()
         // Which sections show can go by the columns.
         planCache = null

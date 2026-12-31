@@ -585,6 +585,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     override fun onPausedChanged(paused: Boolean) {
         if (paused) clearTouch()
+        if (!paused && isAttachedToWindow && isShown && left) {
+            left = false
+            return loadHistory()
+        }
         scheduleHistory()
         if (!paused && isAttachedToWindow && isShown && undrawn) buildGraph()
     }

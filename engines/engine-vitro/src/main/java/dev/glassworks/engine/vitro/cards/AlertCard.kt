@@ -262,6 +262,10 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         super.onPausedChanged(paused)
         if (pulsing && paused == (pulse != null)) updatePulse()
         tick.setPaused(paused)
+        if (!paused && isAttachedToWindow && failure == null) {
+            render(ctx.store[entityId])
+            scheduleTick()
+        }
     }
 
     override fun onDetachedFromWindow() {

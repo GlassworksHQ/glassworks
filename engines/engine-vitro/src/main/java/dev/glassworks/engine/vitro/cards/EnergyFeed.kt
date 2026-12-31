@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
@@ -155,7 +156,7 @@ abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config
     internal val collection: EnergyCollection? get() = feed.collection
 
     /** Whether the card is where it shows: a card that hides itself still follows its collection. */
-    protected open fun inView(): Boolean = isShown
+    protected open fun inView(): Boolean = isShown || ctx.whileShown.shelvedLive
 
     /** Lets go what the card follows beside its collection. */
     protected open fun stop() = feed.stop()

@@ -71,6 +71,7 @@ internal fun VitroCardContext.subscribeCardModTemplate(template: String, config:
         }
     }
     var live = true
+    var dirtyWhileShelved = false
     var sent: String? = null
     var cancel: (() -> Unit)? = null
     var styled = false
@@ -116,11 +117,23 @@ internal fun VitroCardContext.subscribeCardModTemplate(template: String, config:
             },
         )
     }
-    val again = { main.post { if (live) subscribe() }; Unit }
+    val again = {
+        main.post {
+            if (!live) return@post
+            if (whileShown.isShelved) dirtyWhileShelved = true else subscribe()
+        }
+        Unit
+    }
     val watches = listOfNotNull(
         if ("user" in names) watchToken(again) else null,
         if ("hash" in names || "panel" in names) session.watchPage(again) else null,
         if ("panel" in names) session.viewport?.watch(again) else null, // `panel.viewNarrow`
+        if ("hash" in names || "panel" in names) whileShown.onUnshelved {
+            if (live && dirtyWhileShelved) {
+                dirtyWhileShelved = false
+                subscribe()
+            }
+        } else null,
     )
     subscribe()
     return {

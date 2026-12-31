@@ -68,6 +68,32 @@ class CardGate internal constructor(
     private var shown = shown
     private var outerOpen = outer?.isOpen != false
     private var open = shown && outerOpen
+    private var shelved = false
+    private var unshelved: MutableSet<() -> Unit>? = null
+
+    private fun root(): CardGate = outer?.root() ?: this
+
+    /** True while this view sits on [DashboardShelf] with live subscriptions kept open. */
+    internal val isShelved: Boolean get() = root().let { r -> synchronized(r) { r.shelved } }
+
+    internal fun setShelved(value: Boolean) {
+        val r = root()
+        val was = synchronized(r) {
+            val prev = r.shelved
+            r.shelved = value
+            prev
+        }
+        if (was && !value && r.isOpen) {
+            r.unshelved?.toList()?.forEach { it() }
+        }
+    }
+
+    internal fun onUnshelved(action: () -> Unit): () -> Unit {
+        val r = root()
+        val listeners = r.unshelved ?: linkedSetOf<() -> Unit>().also { r.unshelved = it }
+        listeners += action
+        return { listeners.remove(action) }
+    }
 
     /** Whether the card itself shows, whatever is around it. */
     internal val isShown: Boolean get() = synchronized(this) { shown }
@@ -174,8 +200,10 @@ class CardGate internal constructor(
  * another card: those outlive the card's showing ([VitroCardContext]'s own).
  */
 internal class CardAsks(private val session: VitroSession, private val gate: CardGate?) {
-    /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
     val now: Boolean get() = gate?.isOpen != false
+    val isShelved: Boolean get() = gate?.isShelved == true
+    val shelvedLive: Boolean get() = gate != null && gate.isOpen && gate.isShelved
+    internal fun onUnshelved(action: () -> Unit): () -> Unit = gate?.onUnshelved(action) ?: {}
 
     internal fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
 
@@ -238,7 +266,7 @@ internal val VitroCardContext.whileShown: CardAsks get() = CardAsks(session, sco
  * Runs [start] as a card shows, and [stop] once it has been hidden for [CardGate.KEEP_MS]: a card that comes back within
  * that goes on as if it had never been away. Told what `isShown` says each time ([follow]), however often that is. Main thread.
  */
-internal class WhileShown(private val main: Handler, private val start: () -> Unit, private val stop: () -> Unit) {
+internal class WhileShown(private val main: Handler, private val start: () -> Unit, private val stop: () -> Unit, private val gate: CardGate? = null) {
     var running = false
         private set
     private val rest = Runnable { end() }
@@ -247,7 +275,8 @@ internal class WhileShown(private val main: Handler, private val start: () -> Un
     private var resting = false
 
     fun follow(shown: Boolean) {
-        if (!shown) {
+        val live = shown || (gate != null && gate.isOpen && gate.isShelved)
+        if (!live) {
             // Told again while it waits: the time goes on, or a hidden card that's told often would never stop.
             if (running && !resting) main.postDelayed(rest, CardGate.KEEP_MS)
             resting = running

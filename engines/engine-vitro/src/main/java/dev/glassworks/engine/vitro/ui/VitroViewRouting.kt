@@ -67,7 +67,7 @@ internal fun VitroView.rebuildForTheme() {
 /** Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. */
 internal fun VitroView.rebuildDashboard(index: Int) {
     val run = {
-        dropBuiltViews(keepIslands = true)
+        dropBuiltViews(keepIslands = true, keepShelf = true)
         header.clear()
         renderView(index, forceRebuild = true)
     }
@@ -207,13 +207,13 @@ internal fun VitroView.buildView(
     val foreground = index == currentViewIndex
     val hashes = popUps.linkHashes(viewCfg)
     val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-    val viewGate = if (foreground) null else CardGate(outer = null, shown = false, onEntity = { id -> baseCtx.watchEntity(id) })
+    val viewGate = CardGate(outer = null, shown = foreground, onEntity = if (foreground) null else { id -> baseCtx.watchEntity(id) })
     val scope = baseCtx.scope
     val routed = if (hashes.isEmpty() && iconWeb.isEmpty()) scope else scope.copy(
         popUpHashes = hashes,
         build = if (iconWeb.isEmpty()) scope.build else scope.build.copy(iconWebCards = iconWeb.map { it.card }),
     )
-    val scoped = if (viewGate == null) routed else routed.withGate(viewGate)
+    val scoped = routed.withGate(viewGate)
     val cardCtx = if (scoped === scope) baseCtx else VitroCardContext(baseCtx.session, scoped)
     val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
     scheduler.pendingPinned = pinned
@@ -228,7 +228,7 @@ internal fun VitroView.buildView(
     dropView(index, keepIslands = true)
     baseCtx.session.cardModSizes.buildStarted(index)
     viewCache.staleViews -= index
-    if (viewGate != null) viewCache.viewGates[index] = viewGate
+    viewCache.viewGates[index] = viewGate
     if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild(), cardCtx.scope.build)
     scheduler.buildingIndex = index
     val layers = CardLayerBudget(layerPool.budgetBytes())
@@ -353,7 +353,7 @@ internal fun VitroView.showView(
         if (viewCache.preparedFontWaiters.remove(index)) viewCache.shownWaitsForFont = true
         // Unpause cards before opening the view gate so whileShown callbacks see isShown && !paused.
         updateCardsHidden()
-        viewCache.viewGates.remove(index)?.show()
+        viewCache.viewGates[index]?.show()
     }
     // Shown again while it's still adding its cards: its build goes on, and finishes the view ([finishBuild]).
     if (cached && scheduler.building?.index == index && scheduler.building?.foreground == true) {
@@ -732,7 +732,7 @@ internal fun VitroView.trimViewCache(keep: Int) {
 
 internal fun VitroView.clearOverlay() {
     viewCache.overlayFrames.clear()
-    overlayLayer.removeAllViews()
+    for (i in overlayLayer.childCount - 1 downTo 0) if (!shelf.owns(overlayLayer.getChildAt(i))) overlayLayer.removeViewAt(i)
 }
 
 internal fun VitroView.applyBackdrop(theme: ResolvedTheme, viewRoot: View? = null) =

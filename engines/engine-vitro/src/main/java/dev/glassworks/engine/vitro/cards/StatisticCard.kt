@@ -286,13 +286,13 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        refetch.setPaused(paused)
+        refetch.setPaused(paused && !ctx.whileShown.shelvedLive)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
-        refetch.setPaused(paused)
+        refetch.setPaused(paused && !ctx.whileShown.shelvedLive)
         scheduleRefetch()
         followEnergy()
     }
@@ -309,7 +309,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     private fun followEnergy() {
         if (energy == null) return
-        if (running && failure == null && isShown) energy.start() else {
+        if (running && failure == null && (isShown || ctx.whileShown.shelvedLive)) energy.start() else {
             energy.stop()
             energyPeriod = null
         }

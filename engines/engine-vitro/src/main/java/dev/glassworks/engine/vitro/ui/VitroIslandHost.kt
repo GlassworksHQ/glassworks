@@ -224,7 +224,8 @@ internal fun VitroView.coverLiveIslandsForRebuild(): Boolean {
 }
 
 /** Drops every built view and the pinned cards. */
-internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean = false) {
+internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean = false, keepShelf: Boolean = false) {
+    if (!keepShelf) shelf.clear()
     scheduler.cancelDeferredRebuild()
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
@@ -254,7 +255,7 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean 
     viewCache.builtIconWeb.clear()
     if (keep != null) viewCache.builtIconWeb[currentViewIndex] = keep
     viewCache.builtReports.clear()
-    contentHost.removeAllViews()
+    for (i in contentHost.childCount - 1 downTo 0) if (!shelf.owns(contentHost.getChildAt(i))) contentHost.removeViewAt(i)
     clearOverlay()
     dropped.forEach(::releaseBuildListeners)
 }
@@ -342,6 +343,7 @@ internal fun VitroView.retryIslandGiveUps() = islands.retryGiveUps()
  */
 internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     if (pages.isEmpty()) return
+    shelf.onIslandPagesGone(pages)
     // Each card whose page died counts a loss: one that keeps dying is given up for, and goes to HA's frontend.
     var gaveUp = false
     val now = SystemClock.elapsedRealtime()
