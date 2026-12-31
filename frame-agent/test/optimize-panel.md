@@ -10,6 +10,11 @@ Use the existing Manage diagnostics grant or request one first via the [Glasswor
 
 ```sh
 curl -fsS -H @"$AUTH/token" "$PANEL/manage/api/health"
+```
+
+**Stop here if an app or frame update is waiting or in progress.** Read both `update` and `frameUpdate` in the health response. Proceed only if both have an empty `version` and `installing` is `false` for each. If either result is missing or unclear, stop and tell the coordinator. Leave any offer untouched. This is a read of the current offers, so do not trigger a check or an install.
+
+```sh
 curl -fsS -H @"$AUTH/token" "$PANEL/manage/api/settings?section=radio"
 s1root() { s1adb shell -T "su -c 'sh -s'"; }
 s1read() {
@@ -24,7 +29,7 @@ dumpsys activity processes "$pkg" | grep -m1 'Process LRU list'
 for key in ro.glassworks.frame.version sys.glassworks.agent.source init.svc.glassworks_agent \
   persist.glassworks.radio_mode sys.glassworks.radio.status sys.glassworks.optimize.version \
   init.svc.glassworks_update sys.glassworks.update.status sys.glassworks.compile.status \
-  persist.glassworks.compile_after_update init.svc.glassworks_bundle sys.glassworks.bundle.status
+  persist.glassworks.compile_after_update init.svc.glassworks_bundle sys.glassworks.bundle.status sys.glassworks.bundle.staged
 do printf '%s = %s\n' "$key" "$(getprop "$key")"; done
 apk=$(pm path "$pkg" | sed -n 's/^package:\(.*\/base\.apk\)$/\1/p')
 test -f "$apk"
@@ -42,13 +47,15 @@ set -eu
 f=/data/data/sh.edm.s1kiosk/files
 test -d "$f" && test ! -L "$f" || exit 1
 for p in /data/glassworks/dev /data/glassworks/bundle/next /data/glassworks/update/optimize \
-  "$f/optimize" "$f/optimize.tmp" "$f/optimize.test-target" "$f/update/pending.apk"
+  "$f/optimize" "$f/optimize.tmp" "$f/optimize.test-target" "$f/update/pending.apk" "$f/frame/bundle-in/manifest"
 do
   if [ -e "$p" ] || [ -L "$p" ]; then echo "occupied: $p"; exit 1; fi
 done
 echo 'paths clear'
 CHECK
 ```
+
+Stop before staging the override if either update status says `requested` or `running`, if `sys.glassworks.bundle.staged` is nonempty, or if the path check did not say `paths clear`. Leave existing files and properties alone.
 
 Require a working signed source (`bundle …`), healthy radio in its original mode, one live kiosk process, idle updater and bundle service, no pending work, no compile opt-out and clear paths. Record versionCode **N**, frame version, source, PID and start ticks, ARM ODEX bytes and mtime, compile and update status, initial capability and temperatures. Divide valid millidegree values by 1,000. Do not interpret a sentinel as a temperature. Follow the session's thermal limits. Prefer at least 300 MiB available so the job can start immediately.
 
