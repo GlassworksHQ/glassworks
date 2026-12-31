@@ -257,6 +257,13 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertIn("home/card[0]", out)
             self.assertNotIn("home/card[1]", out)
             self.assertNotIn("home/card[2]", out)
+            element = {"type": "custom:button-card", "template": "from_url", "style": {"left": "50%", "top": "50%", "width": "20%"}}
+            for el in (element, {"type": "conditional", "conditions": [], "elements": [element]}):
+                _, out, _ = run_audit({
+                    "button_card_templates_url": url,
+                    "views": [{"path": "home", "cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [el]}]}],
+                })
+                self.assertIn("button_card_templates_url", out)
         for empty in ("", [], [""]):
             rc, out, _ = run_audit({
                 "button_card_templates_url": empty,

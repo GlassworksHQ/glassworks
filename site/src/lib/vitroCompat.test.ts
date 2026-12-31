@@ -254,6 +254,10 @@ describe("auditDashboard and custom:button-card", () => {
       expect(audit([{ type: "custom:button-card", template: "ok" }], ext).totals.tier3).toBe(0);
       expect(audit([{ type: "custom:button-card", entity: "light.a" }], ext).totals.tier3).toBe(0);
       expect(audit([{ type: "custom:button-card", template: "from_url" }], ext).triggers[0].reasons.join()).toMatch(/button_card_templates_url/);
+      const element = { type: "custom:button-card", template: "from_url", style: { left: "50%", top: "50%", width: "20%" } };
+      for (const el of [element, { type: "conditional", conditions: [], elements: [element] }]) {
+        expect(audit([{ type: "picture-elements", image: "/local/plan.png", elements: [el] }], ext).triggers[0].reasons.join()).toMatch(/button_card_templates_url/);
+      }
     }
     for (const emptyUrl of ["", [], [""]]) {
       const r = audit([{ type: "custom:button-card", template: "missing" }], { button_card_templates_url: emptyUrl }).triggers[0].reasons.join();
