@@ -20,12 +20,15 @@ import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,6 +159,124 @@ class ButtonCardFlexAndLayoutTest {
         check(false, "stretch", 113, 17, "auto auto auto auto")
         checkTop(host, dp, 312, 198, """"section_mode":true,"styles":{"grid":[{"align-content":"end"}]},
             "state":[{"value":"off","styles":{"grid":[{"align-content":"START !important"}]}}]""")
+    }
+
+    /** Firefox 159, button-card 7.1.1. A half share takes 90 of the 180 px left after sizing the field. */
+    private fun checkRows(host: Activity, dp: Float, grid: String, name: Int, field: Int, state: String = "") {
+        val options = """"name":"Desk","entity":"light.desk","section_mode":true,"show_icon":false,"custom_fields":{"f":"Field"},
+            "styles":{"card":[{"height":"200px","border":"none","padding":"0"}],
+            "grid":[{"grid-template-areas":"'n' 'f'","grid-template-rows":"0.5fr auto","grid-template-columns":"1fr"},$grid],
+            "name":[{"height":"20px"}],"custom_fields":{"f":[{"height":"20px"}]}}$state"""
+        val card = buildCard(host, options, (200 * dp).roundToInt())
+        for ((label, top) in listOf("Desk" to name, "Field" to field)) {
+            val y = posIn(text(card, label), card).second / dp.toDouble()
+            assertEquals("$label at $dp, $grid $state", top.toDouble(), y, 1.0)
+        }
+    }
+
+    @Test
+    fun aStateCanClearAnAlignmentAndCssNamesIgnoreCase() = atPanelDensities { host, dp ->
+        for (value in listOf("null", "\"\"")) {
+            checkRows(host, dp, """{"align-content":"end"}""", 80, 135,
+                ""","state":[{"value":"off","styles":{"grid":[{"align-content":$value}]}}]""")
+        }
+        checkRows(host, dp, """{"Align-Content":"end"}""", 125, 180)
+        checkRows(host, dp, """{"align-content":"end"},{"Align-Content":"start"},{"align-content":"center"}""", 35, 90)
+        // Lit updates each spelling in order. The settled result can differ from the first style attribute.
+        checkRows(host, dp, """{"align-content":"end !IMPORTANT"},{"Align-Content":"start"}""", 35, 90)
+        checkRows(host, dp, """{"alignContent":"end"}""", 125, 180)
+        checkRows(host, dp, """{"align-content":"end"},{"Align-Content":""}""", 80, 135)
+        checkRows(host, dp, """{"align-content":"end"},{"Align-Content":"start)"}""", 125, 180)
+    }
+
+    @Test
+    fun aFieldListIsReplacedByStateTextButAnOrdinaryNameListStays() = atPanelDensities { host, dp ->
+        val options = """"name":"Desk","entity":"light.desk","show_icon":false,"custom_fields":{"f":"Field"},
+            "styles":{"name":[{"height":"35px","Height":"50px","backgroundColor":"red"}],
+            "custom_fields":{"f":[{"height":"50px"}]}},
+            "state":[{"value":"on","styles":{"name":"","custom_fields":{"f":""}}}]"""
+        val width = (200 * dp).roundToInt()
+        val card = buildCard(host, options, width)
+        val field = text(card, "Field")
+        val name = text(card, "Desk")
+        for (state in listOf("off", "on", "off")) {
+            store.putLocal(EntityState("light.desk", state, emptyMap()))
+            idleMainLooper()
+            card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+            card.layout(0, 0, width, card.measuredHeight)
+            assertEquals((35 * dp).roundToInt(), name.height)
+            assertTrue(name.background != null)
+            if (state == "on") assertTrue(field.height < name.height) else assertEquals((50 * dp).roundToInt(), field.height)
+        }
+    }
+
+    @Test
+    fun stretchGivesAutoRowsWhatFractionalTracksLeave() = atPanelDensities { host, dp ->
+        checkRows(host, dp, """{"align-content":"stretch"}""", 35, 135)
+        checkRows(host, dp, """{"align-content":"normal"}""", 35, 135)
+        checkRows(host, dp, """{"align-content":"start"}""", 35, 90)
+    }
+
+    @Test
+    fun minContentLeavesTheNeighbourWhatTheLongestWordDoesNotNeed() = atPanelDensities { host, dp ->
+        val width = (200 * dp).roundToInt()
+        fun fieldWidth(content: String, wrap: String): Int {
+            val options = """"name":"Desk","show_icon":false,"custom_fields":{"f":"$content"},
+                "styles":{"card":[{"border":"none","padding":"0"}],
+                "grid":[{"grid-template-areas":"'f n'","grid-template-columns":"min-content auto","grid-template-rows":"auto"}],
+                "name":[{"justify-self":"stretch"}],"custom_fields":{"f":[{"font-size":"10px","white-space":"$wrap","padding":"0 3px"}]}}"""
+            val card = buildCard(host, options, width)
+            val field = text(card, content)
+            assertEquals(width - field.width, text(card, "Desk").width)
+            return field.width
+        }
+        val line = "Long word that wraps"
+        val word = fieldWidth("wraps", "nowrap")
+        assertTrue(fieldWidth(line, "nowrap") > word * 2)
+        for (wrap in listOf("normal", "pre-wrap")) {
+            assertEquals("density $dp, $wrap", word.toDouble(), fieldWidth(line, wrap).toDouble(), 1.0)
+        }
+    }
+
+    @Test
+    fun oppositeDirectionNamesKeepTheVisualStartAndTheFullAccessibleText() = atPanelDensities { host, dp ->
+        val previous = HaLocale.current
+        try {
+            for ((language, value) in listOf("en" to "התחלה אמצע ארוך מאוד סוף", "he" to "An enormous button label")) {
+                HaLocale.set(FrontendLocale(language = language), notify = false)
+                val options = """"name":"$value","show_icon":false,"styles":{"name":[{"max-width":"94px"}]}"""
+                val card = buildCard(host, options, (200 * dp).roundToInt())
+                val name = text(card, value)
+                val shown = name.layout.text.toString()
+                assertTrue("$language at $dp shows $shown", shown.contains(value.takeLast(3)) && '…' in shown)
+                assertFalse(shown.contains(value.take(3)))
+                assertEquals(value, name.text.toString())
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    fun aStateCanSwitchACutNameToWrapOrClipAndBack() {
+        val value = "התחלה אמצע ארוך מאוד סוף"
+        val options = """"name":"$value","entity":"light.desk","show_icon":false,"styles":{"name":[{"max-width":"94px"}]},
+            "state":[{"value":"on","styles":{"name":[{"white-space":"normal"}]}},
+            {"value":"unavailable","styles":{"name":[{"text-overflow":"clip"}]}}]"""
+        store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        val card = buildCard(activity, options)
+        val name = text(card, value)
+        for (state in listOf("off", "on", "off", "unavailable", "off")) {
+            store.putLocal(EntityState("light.desk", state, emptyMap()))
+            idleMainLooper()
+            card.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+            card.layout(0, 0, 200, card.measuredHeight)
+            val shown = name.layout.text.toString()
+            assertEquals("$state shows $shown", state == "off", '…' in shown)
+            assertEquals("$state shows $shown", state == "on", name.layout.lineCount > 1)
+            if (state == "off") assertEquals(Gravity.LEFT, name.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+            else assertTrue(shown.contains(value))
+        }
     }
 
     private fun solidBitmap(w: Int, h: Int, color: Int, natW: Int = w, natH: Int = h): Bitmap =
@@ -600,7 +721,7 @@ class ButtonCardFlexAndLayoutTest {
         assertEquals(80, ns.height)
         assertEquals(Gravity.TOP, ns.gravity and Gravity.VERTICAL_GRAVITY_MASK)
 
-        // Point 5: cut (ellipsized) text inside a height: 56px box keeps Gravity.TOP and TruncateAt.END.
+        // Point 5: a tall box keeps the name at the top and cuts the end of the visible text.
         val cutTall = buildCard(
             activity,
             """"icon": "mdi:home", "name": "$long",
@@ -610,7 +731,9 @@ class ButtonCardFlexAndLayoutTest {
         val nCut = text(cutTall, long)
         assertEquals(56, nCut.height)
         assertEquals(Gravity.TOP, nCut.gravity and Gravity.VERTICAL_GRAVITY_MASK)
-        assertEquals(android.text.TextUtils.TruncateAt.END, nCut.ellipsize)
+        val shown = nCut.layout.text.toString().trimEnd('\uFEFF')
+        assertTrue(shown, shown.startsWith("Very") && shown.endsWith("…"))
+        assertEquals(long, nCut.text.toString())
     }
 
     @Test

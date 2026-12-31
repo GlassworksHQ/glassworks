@@ -1334,22 +1334,20 @@ _PICTURE_LAYOUT = {
 }
 
 
-def button_card_picture_reason(texts: list) -> str | None:
+def button_card_picture_reason(texts: list, rendered: set) -> str | None:
     """A picture in a style the engine doesn't draw (ButtonCardPicture): it draws one `url()` behind the card."""
     card = []
     for styles in (t["styles"] for t in texts if isinstance(t.get("styles"), dict)):
-        parts = {**styles, **(styles["custom_fields"] if isinstance(styles.get("custom_fields"), dict) else {})}
-        for part, entries in parts.items():
-            for e in entries if isinstance(entries, list) else []:
-                for name, value in e.items() if isinstance(e, dict) else ():
-                    value = strip_css_comments(str(value)).strip().rstrip(";").removesuffix("!important").strip()
-                    name = name.lower()
-                    if part == "card":
-                        card.append((name, value.lower()))
-                    if name in ("background", "background-image") and "url(" in value.lower() and "var(" not in value.lower():
-                        one = _ONE_URL.fullmatch(value)
-                        if part != "card" or not one or next(g for g in one.groups() if g).strip().lower().startswith("media-source:"):
-                            return "a picture in its styles it doesn't draw natively"
+        for part, entries in _button_card_style_lists(styles, rendered):
+            if not isinstance(entries, list):
+                continue
+            for name, value in _button_card_declarations(entries).items():
+                if part == "card":
+                    card.append((name, value))
+                if name in ("background", "background-image") and "url(" in value and "var(" not in value:
+                    one = _ONE_URL.fullmatch(value)
+                    if part != "card" or not one or next(g for g in one.groups() if g).strip().startswith("media-source:"):
+                        return "a picture in its styles it doesn't draw natively"
     for name, value in card:
         if name in _PICTURE_LAYOUT and "var(" not in value and value not in ("initial", "unset", "inherit", "revert") and not _PICTURE_LAYOUT[name].fullmatch(value):
             return f"a {name} it doesn't draw natively"
@@ -1374,25 +1372,65 @@ def _spills(css: str) -> bool:
     return False
 
 
+def _button_card_valid(value: str) -> bool:
+    """Match ButtonCardCss.balanced and the site's valid() after removing trailing semicolons."""
+    depth, quote = 0, ""
+    for c in value:
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+        elif c in ";{}":
+            return False
+    return not quote and depth == 0
+
+
 def _button_card_declarations(entries: list) -> dict:
-    own = {}
+    # Object.assign merges exact keys first. Lit then updates CSS properties in key order.
+    raw = {}
     for entry in entries:
-        for k, v in (entry.items() if isinstance(entry, dict) else ()):
-            own.pop(k, None)
-            if v is not None and not _spills(str(v)):
-                own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
-    return own
+        if isinstance(entry, dict):
+            raw.update(entry)
+    out = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or value is None:
+            continue
+        name = key.strip()
+        if "-" not in name:
+            if re.match(r"[A-Z]", name):
+                continue
+            name = re.sub(r"^(?:webkit|moz|ms|o)(?=[A-Z])|[A-Z]", r"-\g<0>", name)
+        if not name.startswith("--"):
+            name = name.lower()
+        if value == "":
+            out.pop(name, None)
+            continue
+        css = strip_css_comments(str(value)).strip().rstrip("; \t\r\n\f").lower()
+        v = css.removesuffix("!important").strip()
+        if v and _button_card_valid(v):
+            out[name] = v
+    return out
 
 
 def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
     """A part's styles as a render merges them, the card's then a state's (ButtonCardCss.part)."""
-    out = {}
+    entries = []
     for t in texts:
         styles = t.get("styles") if isinstance(t.get("styles"), dict) else {}
         fields = styles.get("custom_fields") if isinstance(styles.get("custom_fields"), dict) else {}
-        entries = styles.get(part) if field is None else fields.get(field)
-        out.update(_button_card_declarations(entries or []))
-    return out
+        items = styles.get(part) if field is None else fields.get(field)
+        if isinstance(items, list):
+            entries.extend(items)
+        elif field is not None and field in fields:
+            entries.clear()
+    return _button_card_declarations(entries)
 
 
 def _button_card_wrapped_text(texts: list) -> bool:
@@ -1461,12 +1499,12 @@ def _button_card_rotating_rounded_cell(texts: list) -> bool:
     return False
 
 
-def _button_card_style_lists(styles):
-    """The part and style list for each part of `styles:`, including each custom field."""
+def _button_card_style_lists(styles, fields):
+    """The parts button-card spreads into objects, including the fields it renders."""
     for part, value in (styles.items() if isinstance(styles, dict) else ()):
         if part == "custom_fields" and isinstance(value, dict):
-            yield from ((part, v) for v in value.values() if isinstance(v, list))
-        elif isinstance(value, list) and part not in ("tooltip", "spinner"):
+            yield from ((part, v) for k, v in value.items() if k in fields)
+        elif part in ("card", "icon", "name", "state", "label", "grid", "img_cell", "entity_picture", "lock"):
             yield part, value
 
 
@@ -1549,8 +1587,13 @@ def button_card_reason(card: dict, templates: dict, has_templates_url: bool = Fa
     # Without JavaScript, `operator: template` matches every state in button-card.
     if any(st.get("operator") == "template" and st.get("value") for st in texts[1:]):
         return "a template operator without JavaScript"
+    rendered = {k for t in texts if isinstance(t.get("custom_fields"), dict) for k, v in t["custom_fields"].items() if v is not None}
     for t in texts:
-        for part, styles in _button_card_style_lists(t.get("styles")):
+        for part, styles in _button_card_style_lists(t.get("styles"), rendered):
+            if isinstance(styles, str) or not js_truthy(styles):
+                continue
+            if not isinstance(styles, list):
+                return f"`styles.{part}` isn't a list of styles. button-card itself shows an error for this"
             if any(isinstance(v, str) and _spills(v) for entry in styles if isinstance(entry, dict) for v in entry.values()):
                 return "a style value that sets more after its `;`"
             align = _button_card_declarations(styles).get("align-content")
@@ -1579,7 +1622,7 @@ def button_card_reason(card: dict, templates: dict, has_templates_url: bool = Fa
     parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
     if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
-    return button_card_picture_reason(texts)
+    return button_card_picture_reason(texts, rendered)
 
 
 TEMPLATES: dict = {}
