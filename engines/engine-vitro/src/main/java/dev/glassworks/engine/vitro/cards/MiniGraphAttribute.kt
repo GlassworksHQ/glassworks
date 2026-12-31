@@ -32,3 +32,7 @@ internal class MiniGraphAttribute(path: String) {
 
     private fun index(key: String, size: Int) = key.toIntOrNull()?.takeIf { it in 0 until size && it.toString() == key }
 }
+
+/** Array.toString joins with commas. The array itself never matches a string entry in state_map. */
+internal fun miniGraphArrayText(value: Any?): String? =
+    if (value is List<*> || value is JSONArray) BarCardModel.Js.lit(value) else null

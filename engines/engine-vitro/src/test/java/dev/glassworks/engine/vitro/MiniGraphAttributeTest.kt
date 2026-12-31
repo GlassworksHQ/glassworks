@@ -39,6 +39,7 @@ class MiniGraphAttributeTest {
     private val store = EntityStore()
     private val id = "climate.study"
     private val calls = ArrayList<JSONObject>()
+    private var failAt = 0
     private val ordinary = ArrayList<String>()
     private var now = 1_794_499_680_000L
     private var rows = """[
@@ -61,7 +62,8 @@ class MiniGraphAttributeTest {
             fetchHistory = { ids, _, done -> ordinary.addAll(ids); done(emptyMap()) },
             callWs = { msg, done ->
                 calls += msg
-                done(true, JSONObject("""{"$id":$rows}"""), null)
+                if (calls.size == failAt) done(false, null, null)
+                else done(true, JSONObject("""{"$id":$rows}"""), null)
             },
             subscribeTemplate = { _, _ -> {} }, now = { now },
         )
@@ -146,6 +148,45 @@ class MiniGraphAttributeTest {
         assertEquals("Heating", l.primary!!.value.text.toString())
         assertEquals("X", l.primary!!.uom.text.toString())
         assertEquals(listOf("idle X", "Heating X"), l.info.map { it.value.text.toString() })
+    }
+
+    @Test fun aSingletonArrayIsANumberAndNotAStateMapKey() {
+        rows = """[{"s":"heat","lc":1794413280,"a":{"zones":[{"temp":[21]}]}}]"""
+        val l = draw(options = """, "state_map":["21"],"show":{"icon":false,"extrema":true,"points":true}""", value = listOf(21))
+        assertEquals("21", l.primary!!.value.text.toString())
+        assertTrue(l.spinner == null)
+        assertEquals(21.0, l.chart.hit(l.chart.width / 22f, l.chart.height * .9f)?.value)
+        assertEquals(listOf("21", "21"), l.info.map { it.value.text.toString() })
+    }
+
+    @Test fun anArrayWithTwoValuesHasANumericPrefixButNoNumericLabel() {
+        rows = """[{"s":"heat","lc":1794413280,"a":{"zones":[{"temp":[20,5]}]}}]"""
+        val l = draw(options = """, "show":{"icon":false,"extrema":true,"points":true}""", value = listOf(20, 5))
+        assertEquals("NaN", l.primary!!.value.text.toString())
+        assertTrue(l.spinner == null)
+        assertEquals(20.0, l.chart.hit(l.chart.width / 22f, l.chart.height * .9f)?.value)
+        assertEquals(listOf("NaN", "NaN"), l.info.map { it.value.text.toString() })
+    }
+
+    @Test fun anUnmappedPrefixIsNotAnIndexIntoTheStateMap() {
+        rows = """[{"s":"heat","lc":1794413280,"a":{"zones":[{"temp":"1 W"}]}}]"""
+        val l = draw(options = """, "state_map":["idle","hot"],"show":{"icon":false,"extrema":true}""", value = "1 W")
+        assertEquals("1", l.primary!!.value.text.toString())
+        assertEquals(listOf("1", "1"), l.info.map { it.value.text.toString() })
+    }
+
+    @Test fun aFailedThirdDayKeepsTheSpinnerUntilTheWholeReadSucceeds() {
+        failAt = 3
+        val l = draw(options = """, "hours_to_show":168, "show":{"icon":false,"extrema":true}""")
+        assertEquals(3, calls.size)
+        assertTrue(l.spinner != null)
+        now += 30_000
+        state(21)
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
+        awaitGraphWork(left)
+        assertEquals(10, calls.size)
+        assertTrue(l.spinner == null)
+        assertEquals(listOf("19", "21"), l.info.map { it.value.text.toString() })
     }
 
     @Test fun aWeekIsReadOneDayAtATime() {

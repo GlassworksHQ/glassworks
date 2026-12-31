@@ -158,6 +158,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (mg.extremaEntity >= 0) showExtrema(null)
         addView(layout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         buildLegend()
+        // An attribute read can span several days. Until the first complete reply, even after a failed slice,
+        // main.js:329–346 still shows the loading indicator.
+        if (attributes.isNotEmpty()) showSpinner()
 
         mg.entities.forEachIndexed { i, e ->
             observe(e.entity) { s ->
@@ -478,13 +481,17 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** Where the graph's window ends: now, or the next midnight or hour in the browser's zone. */
     private fun windowEnd(): Long = MiniGraphData.windowEnd(mg.groupBy, ctx.now(), HaLocale.deviceTimeZone().toZoneId())
 
+    private fun showSpinner() {
+        if (layout.spinner == null) layout.spinner = HaSpinner(ctx, MiniGraphLayout.SPINNER).apply { restsWhenAway = true }
+    }
+
     /** Draws the histories once every graphed entity's is in (`renderGraph` waits for them all, `main.js:330-334`). */
     private fun applyHistory() {
         val graphed = mg.visibleEntities
         if (graphed.any { history[it] == null }) return
         if (graphed.any { history[it]!!.isEmpty() }) {
             if (history.getOrNull(mg.extremaEntity).isNullOrEmpty()) layout.info = emptyList()
-            if (layout.spinner == null) layout.spinner = HaSpinner(ctx, MiniGraphLayout.SPINNER).apply { restsWhenAway = true }
+            showSpinner()
             return
         }
         if (layout.spinner != null) {

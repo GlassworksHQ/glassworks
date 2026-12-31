@@ -21,7 +21,7 @@ internal class MiniGraphStates(private val mg: MiniGraphConfig) {
         val i = mg.stateMap.indexOfFirst { it.value == state }
         if (i >= 0) return i.toDouble()
         val n = if (state.isBlank()) Double.NaN else MiniGraphColors.jsNumber(state)
-        return if (n.isNaN()) null else if (isPlace(n)) Math.nextUp(n) else n
+        return if (n.isNaN()) null else unmapped(n)
     }
 
     /** `computeState` of an entity's state: its label, else its number, "NaN" when it's none. */
@@ -33,7 +33,7 @@ internal class MiniGraphStates(private val mg: MiniGraphConfig) {
             org.json.JSONObject.NULL, false -> 0.0
             true -> 1.0
             is String -> MiniGraphColors.parseFloatJs(state)
-            else -> Double.NaN
+            else -> MiniGraphColors.jsNumber(miniGraphArrayText(state))
         }
         return MiniGraphColors.formatState(n, mg.decimals, language)
     }
@@ -44,22 +44,29 @@ internal class MiniGraphStates(private val mg: MiniGraphConfig) {
             points += HistoryPoint(time, value.toDouble())
             return
         }
-        if (value !is String) return
-        val i = mg.stateMap.indexOfFirst { it.value == value }
+        val raw = value as? String ?: miniGraphArrayText(value) ?: return
+        val i = if (value is String) mg.stateMap.indexOfFirst { it.value == value } else -1
         if (i >= 0) {
             points += HistoryPoint(time, i.toDouble())
             return
         }
-        val n = MiniGraphColors.parsePrefix(value)
+        val n = MiniGraphColors.parsePrefix(raw)
         if (!n.isFinite()) return
-        val label = if (MiniGraphColors.jsNumber(value).isNaN()) MiniGraphColors.parseFloatJs(value) else null
-        points.append(HistoryPoint(time, if (isPlace(n)) Math.nextUp(n) else n), label)
+        // Only text gets the label's comma substitution. An array uses Number(array) even when parseFloat found a point.
+        val label = when {
+            !MiniGraphColors.jsNumber(raw).isNaN() -> null
+            value is String -> unmapped(MiniGraphColors.parseFloatJs(raw))
+            else -> Double.NaN
+        }
+        points.append(HistoryPoint(time, unmapped(n)), label)
     }
 
     /** `computeState` of a value on the graph: a whole one is a place in the `state_map`. */
     fun text(value: Double, language: String): String =
         value.takeIf(::isPlace)?.let { mg.stateMap[it.toInt()].label }
             ?: MiniGraphColors.formatState(value, mg.decimals, language)
+
+    private fun unmapped(value: Double) = if (isPlace(value)) Math.nextUp(value) else value
 
     private fun isPlace(value: Double) = value == Math.rint(value) && value >= 0 && value < mg.stateMap.size
 

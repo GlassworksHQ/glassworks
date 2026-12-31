@@ -29,7 +29,7 @@ internal class MiniGraphColors(
     fun of(state: Any?, i: Int): Int = of(when (state) {
         is Number -> state.toDouble()
         true -> 1.0
-        else -> jsNumber(state as? String)
+        else -> jsNumber(state as? String ?: miniGraphArrayText(state))
     }, i)
 
     /** [of] for a value on the graph. */
