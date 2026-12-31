@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -86,9 +87,32 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
     /** Whether the shapes show (tests). */
     internal val shows: Boolean get() = shapes != null
 
+    private val room = Rect()
+
+    private fun locate(): Boolean {
+        val view = standIn()
+        if (view.visibility != View.INVISIBLE || view.width == 0 || view.height == 0) return false
+        var parent = view.parent
+        while (parent !== card) parent = parent?.parent ?: return false
+        room.set(0, 0, view.width, view.height)
+        card.offsetDescendantRectToMyCoords(view, room)
+        return true
+    }
+
+    // Android skips an invisible child and offers its tap to the card. Keep that finger out of
+    // the card's gesture handler even if the answer arrives before UP. Parents can still scroll.
+    private var downInRoom = false
+
+    fun consumes(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            downInRoom = (counting || shapes != null) && (card.isClickable || card.isLongClickable) &&
+                locate() && room.contains(event.x.toInt(), event.y.toInt())
+        }
+        return downInRoom
+    }
+
     private inner class Shapes : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val room = Rect()
         private var pieces = shapesOf(standIn(), ctx.dp)
         val layout = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
             pieces = shapesOf(view, ctx.dp)
@@ -101,12 +125,7 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
         }
 
         override fun draw(canvas: Canvas) {
-            val view = standIn()
-            if (view.visibility != View.INVISIBLE || view.width == 0 || view.height == 0) return
-            var parent = view.parent
-            while (parent !== card) parent = parent?.parent ?: return
-            room.set(0, 0, view.width, view.height)
-            card.offsetDescendantRectToMyCoords(view, room)
+            if (!locate()) return
             paint.color = ctx.componentInk("ha-skeleton-color") ?: ctx.componentInk("ha-color-fill-neutral-normal-resting")
                 ?: ctx.theme.color("ha-color-fill-neutral-normal-resting")
             val saved = canvas.save()
