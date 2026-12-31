@@ -55,8 +55,12 @@ import org.json.JSONObject
 /** ha-panel-calendar. Its picker follows the available entities, even those the user has unchecked. */
 internal class CalendarPanelView(
     private val ctx: VitroCardContext,
+    private val restored: Restored? = null,
     private val frontend: (String) -> Unit,
 ) : NativePanelView(ctx) {
+    constructor(ctx: VitroCardContext, frontend: (String) -> Unit) : this(ctx, null, frontend)
+    internal class Restored(val anchor: Long?, val initialView: String?, val excluded: Set<String>, val listScrollY: Int)
+
     override val sidebarPath = "calendar"
     override val pageName get() = HaText.ui("panel.calendar")
     private val theme = ctx.theme
@@ -64,7 +68,7 @@ internal class CalendarPanelView(
     private val title = HaText.ui("ui.components.calendar.my_calendars")
     private val createLabel = HaText.ui("ui.components.calendar.create_calendar")
     private val admin get() = ctx.haUser().optBoolean("is_admin")
-    private val excluded = calendarExclusions(ctx.pageStorage()?.optString(EXCLUDED))
+    private val excluded = restored?.excluded?.toMutableSet() ?: calendarExclusions(ctx.pageStorage()?.optString(EXCLUDED))
     private var choices = emptyList<CalendarChoice>()
     private var options: CalendarPanelOptions? = null
     private var card: CalendarCardView? = null
@@ -99,6 +103,7 @@ internal class CalendarPanelView(
     private val pane = LinearLayout(context).apply { orientation = VERTICAL }
     private val lists = LinearLayout(context).apply { orientation = VERTICAL }
     private val listScroll = RoomyScrollView(context)
+    private val listScrollRestore = PanelScrollRestore()
     private val column = FrameLayout(context)
     private val add = plusButton(HaText.ui("ui.components.calendar.event.add"), large = true) { if (choices.any { it.create }) handOff() }
     private var safe = SafeArea.NONE
@@ -138,6 +143,7 @@ internal class CalendarPanelView(
         }, LayoutParams(0, MATCH_PARENT, 1f))
         add.visibility = GONE
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
+        restored?.let { listScrollRestore.restore(listScroll, it.listScrollY) }
         rebuildPicker()
     }
 
@@ -256,6 +262,7 @@ internal class CalendarPanelView(
         release = null
         followed = emptySet()
         popup.dismiss()
+        listScrollRestore.cancel()
         ctx.main.removeCallbacks(refresh)
     }
 
@@ -267,6 +274,18 @@ internal class CalendarPanelView(
     override fun accessChanged(allowed: Boolean) {
         if (!allowed) handOff() else rebuildPicker()
     }
+
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? =
+        if (leaving) null else CalendarPanelView(
+            ctx,
+            Restored(
+                options?.anchor ?: restored?.anchor,
+                options?.initialView ?: restored?.initialView,
+                excluded.toSet(),
+                listScrollRestore.target(listScroll),
+            ),
+            frontend,
+        )
 
     private fun handOff() {
         if (leaving) return
@@ -314,8 +333,8 @@ internal class CalendarPanelView(
                 val colors = ids.associateWith(color)
                 if (palette != colors) { palette = colors; rows.forEach { it.render() } }
             }, ::handOff)
-        next.anchor = old?.anchor ?: ctx.now()
-        if (old != null) next.initialView = old.initialView
+        next.anchor = old?.anchor ?: restored?.anchor ?: ctx.now()
+        (old?.initialView ?: restored?.initialView)?.let { next.initialView = it }
         options = next
         column.removeAllViews()
         val config = LovelaceParser.parseCard(JSONObject().put("type", "calendar").put("entities", JSONArray(ids)))

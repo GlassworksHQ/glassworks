@@ -1769,7 +1769,7 @@ class VitroEngine(
                     labs.forgetNative()
                     vitroView.viewCache.forgetViewState()
                 }
-                if (sameHome) vitroView.keptViews.rememberAll()
+                if (!anotherDashboard) vitroView.keptViews.rememberAll()
                 vitroView.setDashboard(config, pendingViewPath)
                 labs.publish()
                 // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for

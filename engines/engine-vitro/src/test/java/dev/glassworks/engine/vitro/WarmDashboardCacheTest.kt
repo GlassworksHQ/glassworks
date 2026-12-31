@@ -401,4 +401,13 @@ class WarmDashboardCacheTest {
         c.putDashboard(key, "big", body)
         assertNotNull("the header doesn't count toward the cap", load(c, key, "big").config)
     }
+
+    @Test
+    fun keptStrategyPanelRestoresPanelIdentityWhileOrdinaryDashboardsStayNull() {
+        val c = cache()
+        c.putDashboard(key, "security", FakeHaServer.DASHBOARD_JSON)
+        c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
+        assertEquals("security", load(c, key, "security").config?.strategyPanel)
+        assertNull(load(c, key, "wall-test").config?.strategyPanel)
+    }
 }

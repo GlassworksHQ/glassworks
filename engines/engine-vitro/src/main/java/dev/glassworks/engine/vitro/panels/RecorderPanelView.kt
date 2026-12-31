@@ -55,23 +55,26 @@ internal abstract class RecorderPanelView(
     protected val ctx: VitroCardContext,
     protected var query: HistoryQuery,
     /** HA's frontend at [url] (a control the native panel leaves to it). */
-    private val onFrontend: (url: String) -> Unit,
+    protected val onFrontend: (url: String) -> Unit,
     /** The panel's URL moved (previous or next): replaces the page's location, as HA's `navigate(…, {replace: true})`. */
-    private val onNavigate: (path: String) -> Unit,
+    protected val onNavigate: (path: String) -> Unit,
     /** The back arrow (`back=1`). */
-    private val onBack: () -> Unit,
+    protected val onBack: () -> Unit,
     /** HA's wide layout (wider than [NativePanels.NARROW_MAX_CSS]): the sources pane beside the results. */
     protected val wide: Boolean = false,
     /**
      * Why HA's frontend shows the panel at a path rather than Vitro ([NativePanels.frontendReason]), or null: a target
      * change the pane makes is routed as a navigation to its new URL is.
      */
-    private val reroute: (path: String) -> String? = { null },
+    protected val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
+    restored: Restored? = null,
 ) : NativePanelView(ctx) {
+    internal class Restored(val sourcesShown: Boolean, val pane: SourcesPaneView.State, val scrollY: Int)
     internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
     private var saving = false
     private var deferredHandoff = false
+    private val localeState = RecorderLocaleState(restored?.scrollY ?: 0)
     private var sourcesGeneration = 0
     private var selection = RecorderSources(query.entityIds, query.filters.types.size)
     protected val sourceIds get() = selection.ids
@@ -115,7 +118,8 @@ internal abstract class RecorderPanelView(
 
 
     /** `_sourcesShown()`: `_showSources ?? !narrow`, the pane open on a wide screen until closed. */
-    private var sourcesShown = wide
+    private var sourcesShown = restored?.sourcesShown ?: wide
+    private var pendingPane: SourcesPaneView.State? = restored?.pane
 
     /**
      * The back arrow (`_showBack`): set once from `back=1` as HA's `firstUpdated` reads it, for the panel's life. The
@@ -220,13 +224,24 @@ internal abstract class RecorderPanelView(
         showRange()
     }
 
+    protected fun applyHistoryScroll() = localeState.applyScroll(historyScroll)
+    protected fun rebuiltQuery(): HistoryQuery = query.copy(back = showBack)
+    protected fun <T : RecorderPanelView> withSavedSources(panel: T): T = panel.also { it.saveSources = saveSources }
+
+    protected fun snapshotForLocale(): Restored? {
+        if (handedOff) return null
+        if (saving) return localeState.defer()
+        val raw = (main.getChildAt(0) as? SourcesPaneView)?.state ?: pendingPane ?: SourcesPaneView.State()
+        return Restored(sourcesShown, raw.copy(filter = raw.filter?.copy(options = null)), localeState.scrollY(historyScroll))
+    }
+
     /**
      * The sources as they are now: the pane beside the results (wide, while shown) with its 1 px end border, and the
      * toolbar's chip, which `ha-panel-history` leaves out while the pane shows on a wide screen.
      */
     private fun sources() {
         // What the pane drawn again keeps of the last one: its group open or not, its scroll.
-        val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
+        val kept = pendingPane?.also { pendingPane = null } ?: (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
             val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },
@@ -277,6 +292,7 @@ internal abstract class RecorderPanelView(
             val replace = query.targets != next.targets
             query = next
             if (replace) onNavigate(next.path())
+            if (localeState.runDeferredRebuild(parent) { saving = false }) return@saveSources
             reload(refreshSources = true)
         }
     }
@@ -305,6 +321,7 @@ internal abstract class RecorderPanelView(
         sourcesGeneration++
         saving = false
         deferredHandoff = false
+        localeState.clear()
         applyLoading()
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
@@ -412,6 +429,7 @@ internal abstract class RecorderPanelView(
             if (refreshSources) {
                 saving = false
                 if (deferredHandoff) return@load handOff(query)
+                if (localeState.runDeferredRebuild(parent) {}) return@load
             }
             if (resolved == null) return@load toFrontend()
             val changed = refreshSources || selection != resolved || start.filters.active
@@ -561,6 +579,7 @@ internal abstract class RecorderPanelView(
         val next = query.copy(startMs = s, endMs = e, back = false)
         if (query.isLogbook && reroute(next.path()) != null) return handOff(next)
         query = next
+        localeState.clearScroll()
         showRange()
         onNavigate(query.path())
         reload()
