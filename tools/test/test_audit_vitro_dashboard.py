@@ -228,6 +228,33 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertIn("-> ALL DRAWN BY VITRO", out)
         self.assertIn("cards itself.\n", out)
 
+    def test_button_card_templates_url_is_named_as_reason(self):
+        local = {"ok": {"color_type": "card"}}
+        for url in ("/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]):
+            rc, out, err = run_audit({
+                "button_card_templates_url": url,
+                "button_card_templates": local,
+                "views": [{"path": "home", "cards": [
+                    {"type": "custom:button-card", "template": "from_url", "entity": "light.a"},
+                    {"type": "custom:button-card", "template": "ok", "entity": "light.a"},
+                    {"type": "custom:button-card", "entity": "light.a"},
+                ]}],
+            })
+            self.assertEqual(err, "")
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates_url", out)
+            self.assertIn("home/card[0]", out)
+            self.assertNotIn("home/card[1]", out)
+            self.assertNotIn("home/card[2]", out)
+        for empty in ("", [], [""]):
+            rc, out, _ = run_audit({
+                "button_card_templates_url": empty,
+                "views": [{"path": "home", "cards": [{"type": "custom:button-card", "template": "missing", "entity": "light.a"}]}],
+            })
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates", out)
+            self.assertNotIn("button_card_templates_url", out)
+
     def test_entities_buttons_header_footer_is_native_where_ha_draws_it(self):
         def card(**hf):
             return {"views": [{"path": "home", "cards": [{"type": "entities", "entities": ["light.a"], **hf}]}]}

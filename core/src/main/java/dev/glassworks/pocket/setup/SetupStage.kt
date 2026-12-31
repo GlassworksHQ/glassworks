@@ -15,6 +15,7 @@ import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay

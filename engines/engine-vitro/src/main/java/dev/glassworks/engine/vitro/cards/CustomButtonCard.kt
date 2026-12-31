@@ -10,6 +10,8 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -245,9 +247,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             family = cardDecls["font-family"]?.value,
             transform = cardDecls["text-transform"]?.value?.trim(),
             letterSpacing = cardDecls["letter-spacing"]?.value,
-            lineHeight = cardDecls["line-height"]?.value,
+            lineHeight = null,
             align = gridDecls["text-align"]?.value,
-        )
+        ).let { it.copy(lineHeight = lineHeight(cardDecls["line-height"], it.sizePx)) }
 
         // What the card shows.
         val name = buildName(s, configState)
@@ -394,11 +396,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.setCssLetterSpacing(st.letterSpacing?.let { ls ->
             if (ls.trim() == "normal") 0f else css.length(ls)?.let { it.px(sp, sp) / sp } ?: 0f
         } ?: 0f)
-        st.lineHeight?.trim()?.takeIf { it != "normal" }?.let { lh ->
-            val px = lh.toFloatOrNull()?.let { it * sp } ?: css.length(lh)?.px(sp, sp) ?: return@let
-            tv.setLineSpacing(0f, 1f)
-            tv.setLineHeightCompat(px(px).coerceAtLeast(1))
-        }
+        val linePx = st.lineHeight?.let { lh -> (lh.toFloatOrNull()?.times(ctx.scaledSp(sp)) ?: css.length(lh)?.px(0f))?.times(ctx.dp) }
         val whiteSpace = decls["white-space"]?.value?.trim() ?: "nowrap"
         val wraps = whiteSpace !in setOf("nowrap", "pre")
         tv.maxLines = if (wraps) Int.MAX_VALUE else 1
@@ -418,23 +416,33 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Blanks alone collapse, unless `white-space` keeps them.
         val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
         val empty = value.all { it in blanks }
-        tv.text = if (empty) "" else transform(value, st.transform)
+        tv.text = if (empty) "" else transform(value, st.transform).let { if (linePx == null) it else lines(it, tv, linePx) }
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
             val corners = parseCorners(decls["border-radius"], vars, sp) ?: CssCorners.SQUARE
             tv.background = CornerShape(ctx.dp) { corners }.apply { setColor(bg) }
         } ?: run { tv.background = null }
         val pad = sides(decls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
-        val normal = st.lineHeight == null || st.lineHeight.trim() == "normal"
-        val (extraTop, extraBottom) = if (normal && !empty) normalLines(tv) else 0 to 0
+        if (linePx != null) tv.setLineSpacing(0f, 1f)
+        val (extraTop, extraBottom) = if (linePx == null && !empty) normalLines(tv) else 0 to 0
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
-        // Its lines are whole device px, its paddings may not be; a line height of its own isn't worked out, nor a % padding ([ButtonGridLayout] adds it).
+        // Its lines are whole device px, its paddings may not be; a % padding isn't worked out ([ButtonGridLayout] adds it).
         val exactPad = (pad[0].px(Float.NaN, sp) + pad[2].px(Float.NaN, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
         (tv.layoutParams as? ButtonGridLayout.Params)?.let {
             it.percentPadding = pad.takeIf { p -> p.any { l -> l.unit == "%" } }
             it.linePadding = extraTop to extraBottom
+            it.textRemainder = exactPad
+            it.textGravity = tv.gravity
+            it.linePx = linePx?.takeIf { !empty } ?: 0f
         }
-        (tv.layoutParams as? ButtonGridLayout.Params)?.textRemainder = if (normal || empty) exactPad else Float.NaN
+    }
+
+    /** [text] on lines [linePx] device px tall, each with its text in the middle as GeckoView has it. */
+    private fun lines(text: String, tv: TextView, linePx: Float): CharSequence {
+        val fm = tv.paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+        val box = CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, linePx - above), cumulative = true, baselineAbove = above)
+        return SpannableString(text).apply { setSpan(box, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
     }
 
     /** `border-radius` via [CssCorners], resolving any `vw`/`vh` parts against the card's viewport first. */
@@ -1148,8 +1156,18 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         family = decls["font-family"]?.value ?: family,
         transform = decls["text-transform"]?.value?.trim() ?: transform,
         letterSpacing = decls["letter-spacing"]?.value ?: letterSpacing,
-        lineHeight = decls["line-height"]?.value ?: lineHeight,
-    )
+    ).let { it.copy(lineHeight = lineHeight(decls["line-height"], it.sizePx) ?: lineHeight) }
+
+    /**
+     * A `line-height` as the texts inside inherit it: `normal` and a plain number as they are, any other as the px it is for
+     * a text of [sizePx], which the font scale makes larger. Null for none, and for a negative one, which CSS leaves out.
+     */
+    private fun lineHeight(decl: ButtonCardCss.Decl?, sizePx: Float): String? {
+        val v = decl?.value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+        if (v == "normal") return v
+        v.toFloatOrNull()?.let { return v.takeIf { _ -> it >= 0f } }
+        return css.length(v)?.px(ctx.scaledSp(sizePx), ctx.scaledSp(sizePx))?.takeIf { it >= 0f }?.let { "${it}px" }
+    }
 
     private fun fontSize(v: String, parentPx: Float, vars: Map<String, String>): Float? {
         val s = ThemeResolver.resolveValue(v, vars, 0).trim().lowercase(Locale.ROOT)
@@ -1177,12 +1195,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         "lowercase" -> text.lowercase(Locale.getDefault())
         "capitalize" -> text.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.getDefault()) } }
         else -> text
-    }
-
-    private fun TextView.setLineHeightCompat(px: Int) {
-        val fm = paint.fontMetricsInt
-        val natural = fm.descent - fm.ascent
-        if (px != natural) setLineSpacing((px - natural).toFloat(), 1f)
     }
 
     companion object {
@@ -1383,5 +1395,5 @@ internal object CustomButtonCardSpec : CardSpec(
     masonry = MasonrySize.Static { (raw.opt("card_size") as? Number)?.toInt()?.takeIf { it > 0 } ?: 3 },
     // button-card answers only with `section_mode`: 6 columns, 2 rows; otherwise the full width.
     gridDefaults = { if (raw.optBoolean("section_mode", false)) HaGridSize(6, 2) else HaGridSize(12, null) },
-    optionCheck = { ButtonCardCompat.check(raw, reasons, notes) },
+    optionCheck = { ButtonCardCompat.check(raw, reasons, notes, hasButtonCardTemplatesUrl) },
 )

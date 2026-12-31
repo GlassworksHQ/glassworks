@@ -1218,7 +1218,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (from == color && badgeAnimator == null) return
         badgeAnimator?.cancel()
         badgeColor = color
-        if (from == null || !isAttachedToWindow) {
+        if (from == null || !isAttachedToWindow || HaMotion.isUnderLayeredShell(this)) {
             tintIcon(color, shape = true)
             return
         }
@@ -1227,12 +1227,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             tintIcon(HaMotion.lerpColor(start, color, t), shape = true)
         }?.takeIf { it.isStarted }?.apply {
             val pool = if (layerType == LAYER_TYPE_HARDWARE) findVitroView()?.layerPool else null
-            pool?.moves(this@TileCardView, true)
+            pool?.moves(this@TileCardView, iconWrap, true)
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (badgeAnimator === animation) {
                         badgeAnimator = null
-                        pool?.moves(this@TileCardView, false)
+                        pool?.moves(this@TileCardView, iconWrap, false)
                     }
                 }
             })

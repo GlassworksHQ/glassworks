@@ -470,6 +470,27 @@ class CameraOffScreenAndOverlayTest {
     }
 
     @Test
+    fun aCameraBesideTheOpenSidebarKeepsPlaying() {
+        val store = storeWith("camera.top")
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(cardCtx(store).session)
+        }
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("path", "home").put("cards", JSONArray()
+            .put(JSONObject().put("type", "picture-entity").put("entity", "camera.top").put("camera_view", "live").put("aspect_ratio", "16:9")))))), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        val stream = made.single { !it.closed }
+        stream.listener!!.onFirstFrame(50)
+        ShadowLooper.idleMainLooper()
+        vv.sidebar.toggle(byCard = true)
+        ShadowLooper.idleMainLooper()
+        assertTrue("the sidebar is open", vv.sidebar.open)
+        assertFalse("people see it there: ${stream.calls}", "rendering false" in stream.calls)
+    }
+
+    @Test
     fun cameraOfADashboardEditedBehindADialogPlaysOnceItCloses() {
         val store = storeWith("camera.top", "camera.new")
         val ctx = cardCtx(store)

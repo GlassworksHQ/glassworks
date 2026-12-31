@@ -94,6 +94,17 @@ internal fun VitroView.updateCamerasCovered() {
     popUps.content?.let { apply(it, overlay) }
 }
 
+/** Ends the ripple of the tap that opened what covers the page: each of its frames would draw the page's whole layer again. */
+private fun settleRipples(v: android.view.View) {
+    if (v.visibility != android.view.View.VISIBLE) return
+    val fg = v.foreground
+    if (fg is dev.glassworks.engine.vitro.cards.HaRipple && fg.drawable != null) {
+        if (v.isPressed) v.isPressed = false
+        fg.cancelAnimation()
+    }
+    if (v is ViewGroup) for (i in 0 until v.childCount) settleRipples(v.getChildAt(i))
+}
+
 /**
  * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet ([block]), and behind an
  * open pop-up ([PopUpHost]), which itself stays reachable until one of those is over it.
@@ -117,6 +128,8 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
     updateShellLayer()
+    // Off its layer, the page is drawn again in each frame anyway: there a ripple runs out, as in Home Assistant.
+    if (shell.layerType == View.LAYER_TYPE_HARDWARE) settleRipples(shell)
 }
 
 private const val MAX_SHELL_LAYER_PIXELS = 2_073_600L
