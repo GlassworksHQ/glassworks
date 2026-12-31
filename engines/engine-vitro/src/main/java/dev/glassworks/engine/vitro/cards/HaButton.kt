@@ -158,12 +158,16 @@ internal class HaButton(
     }
 
     override fun onDetachedFromWindow() {
+        cancelPressFade()
+        if (usesQuietActiveFill) fill.setColor(restingBg)
+        super.onDetachedFromWindow()
+    }
+
+    private fun cancelPressFade() {
         pressAnimator?.cancel()
         pressAnimator = null
         pressTarget = false
         pressProgress = 0f
-        if (usesQuietActiveFill) fill.setColor(restingBg)
-        super.onDetachedFromWindow()
     }
 
     private fun updatePressFill() {
@@ -179,13 +183,14 @@ internal class HaButton(
             return
         }
         val from = pressProgress
-        pressAnimator = HaMotion.run(this, PRESS_FADE_MS) { t ->
+        pressAnimator = HaMotion.run(this, PRESS_FADE_MS, HaMotion.easeOut()) { t ->
             pressProgress = HaMotion.lerp(from, target, t)
             paintPressFill()
         }
     }
 
     private fun paintPressFill() {
+        if (!usesQuietActiveFill) return
         val color = if (pressProgress <= 0f) {
             restingBg
         } else {
@@ -369,10 +374,11 @@ internal class HaButton(
             else -> Triple(Color.TRANSPARENT, onNormal(), Color.TRANSPARENT)
         }
         restingBg = bg
-        if (usesQuietActiveFill) {
+        if (usesQuietActiveFill && enabled && !loading) {
             updatePressFill()
             paintPressFill()
         } else {
+            cancelPressFade()
             fill.setColor(bg)
         }
         borderColor = border
@@ -415,7 +421,7 @@ internal class HaButton(
         /** A disabled button's opacity: webawesome's `:host([disabled])`. */
         const val DISABLED_OPACITY = 0.5f
 
-        /** `--ha-animation-duration-fast` (`ha-button.ts:80` `transition: background-color 150ms ease-in-out`). */
+        /** `--ha-animation-duration-fast` (`ha-button.ts` `transition: background-color 150ms ease-out`). */
         private const val PRESS_FADE_MS = 150L
     }
 }

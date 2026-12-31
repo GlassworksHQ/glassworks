@@ -297,7 +297,7 @@ internal fun VitroView.makeCard(
     val wrapper = card.type == "custom:stack-in-card" || card.type == "custom:vertical-stack-in-card" || card.type == "custom:mod-card"
     val hasHaCard = card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid"
     val setsColor = hasHaCard && (staticMod.textColor != null || staticMod.textColorInherits)
-    val ctx = if (!wrapper && !setsColor && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+    val ctx = if (!wrapper && !setsColor && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.surroundingVars == null && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout).also { if (own.isNotEmpty()) it.surroundingVars = outerVars }.let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
@@ -325,6 +325,7 @@ internal fun VitroView.makeCard(
     val insideCard = if (wrapper) {
         val child = ctx.scope.withTheme(ctx.theme)
         child.hostInk = { ctx.scope.surfaceColor ?: ctx.primaryInk }
+        child.surroundingVars = null
         VitroCardContext(ctx.session, child)
     } else ctx
     val childBuilder: CardBuilder = { child ->

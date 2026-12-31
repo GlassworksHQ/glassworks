@@ -19,6 +19,8 @@ internal object HaMotion {
     fun standard() = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     fun decelerate() = PathInterpolator(0f, 0f, 0.2f, 1f)
     fun accelerate() = PathInterpolator(0.4f, 0f, 1f, 1f)
+    /** CSS `ease-out` (`cubic-bezier(0, 0, 0.58, 1)`). */
+    fun easeOut() = PathInterpolator(0f, 0f, 0.58f, 1f)
 
     /** Straight per-channel ARGB blend from [from] (t = 0) to [to] (t = 1). */
     fun lerpColor(from: Int, to: Int, t: Float): Int {
@@ -55,14 +57,19 @@ internal object HaMotion {
      * hardware-layered [VitroView.shell] behind an open modal overlay (where a 60 fps animator would re-rasterize
      * the full-screen shell FBO on every frame).
      */
-    fun run(view: View, durationMs: Long, onFrame: (Float) -> Unit): ValueAnimator? {
+    fun run(
+        view: View,
+        durationMs: Long,
+        easing: android.animation.TimeInterpolator = standard(),
+        onFrame: (Float) -> Unit,
+    ): ValueAnimator? {
         if (!view.isAttachedToWindow || settling || isUnderLayeredShell(view)) {
             onFrame(1f)
             return null
         }
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
-            interpolator = standard()
+            interpolator = easing
             // An animator's frame runs outside every card guard: a throw in [onFrame] goes to the card's ([runGuarded]).
             addUpdateListener { a -> view.runGuarded("frame") { onFrame(a.animatedValue as Float) } }
             start()

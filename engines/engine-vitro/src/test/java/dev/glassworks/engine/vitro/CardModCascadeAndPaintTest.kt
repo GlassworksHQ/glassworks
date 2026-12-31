@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -839,5 +840,185 @@ class CardModCascadeAndPaintTest {
         assertTrue("with animations off, press shows #00cc88 immediately", hasPixelCloseTo(renderBitmap(button), activeGreen, tol = 6))
         button.dispatchTouchEvent(MotionEvent.obtain(t2, t2 + 10, MotionEvent.ACTION_CANCEL, button.width / 2f, button.height / 2f, 0))
         assertFalse("with animations off, cancel clears immediately", hasPixelCloseTo(renderBitmap(button), activeGreen, tol = 6))
+    }
+
+    @Test
+    fun inheritedBackgroundFromParentContainersSurvivesStaticSurfaceParse() {
+        val orange = 0xFFFF8800.toInt()
+        val magenta = 0xFFFF00CC.toInt()
+        val childJson = """{
+            "type": "markdown",
+            "content": "Hello",
+            "card_mod": { "style": "ha-card { background: var(--saved, #ff00cc); }" }
+        }"""
+        val cases = listOf(
+            "stack->child" to """{
+                "type": "vertical-stack",
+                "card_mod": { "style": ":host { --saved: #ff8800; }" },
+                "cards": [$childJson]
+            }""",
+            "stack->stack->child" to """{
+                "type": "vertical-stack",
+                "card_mod": { "style": ":host { --saved: #ff8800; }" },
+                "cards": [{ "type": "vertical-stack", "cards": [$childJson] }]
+            }""",
+            "grid->child" to """{
+                "type": "grid",
+                "columns": 1,
+                "square": false,
+                "card_mod": { "style": ":host { --saved: #ff8800; }" },
+                "cards": [$childJson]
+            }""",
+            "conditional->child" to """{
+                "type": "vertical-stack",
+                "card_mod": { "style": ":host { --saved: #ff8800; }" },
+                "cards": [{
+                    "type": "conditional",
+                    "conditions": [{"condition": "state", "entity": "sensor.bat_soc", "state": "64"}],
+                    "card": $childJson
+                }]
+            }""",
+            "mod-card->child" to """{
+                "type": "custom:mod-card",
+                "card_mod": { "style": ":host { --saved: #ff8800; }" },
+                "card": $childJson
+            }""",
+        )
+        for ((name, json) in cases) {
+            val view = buildAndLayout(json, ctx(dark = true))
+            val leaf = allViews(view).filterIsInstance<CardSurface>().last()
+            val bmp = renderBitmap(leaf)
+            val px = bmp.getPixel(leaf.width / 2, leaf.height - 4)
+            assertTrue("$name child background must inherit #ff8800 (got ${String.format("#%08X", px)})", closeColor(px, orange, tol = 6))
+            assertFalse("$name child background must not fall back to #ff00cc", closeColor(px, magenta, tol = 6))
+        }
+    }
+
+    @Test
+    fun haButtonProgressLookAndDisabledStateCancelInFlightPressFade() {
+        val activeGreen = 0xFF00CC88.toInt()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val store = storeWithEntities()
+        val theme = testTheme(dark = true)
+        val expectedAccentFill = theme.color("ha-color-fill-primary-loud-resting")
+        val pendingCalls = mutableListOf<(Boolean) -> Unit>()
+        val session = testSession(
+            store,
+            callWs = ::answerWs,
+            callServiceThen = { _, _, _, _, done -> pendingCalls += done },
+        )
+        val c = testContext(activity, store, theme, session = session)
+        val view = buildAndLayout(
+            """{
+                "type": "picture-elements",
+                "image": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='120'/%3E",
+                "elements": [{
+                    "type": "service-button",
+                    "title": "Run",
+                    "action": "scene.turn_on",
+                    "target": {"entity_id": "scene.party"},
+                    "style": {"left": "50%", "top": "50%"}
+                }],
+                "card_mod": { "style": "ha-card { --ha-color-fill-primary-quiet-active: #00cc88; }" }
+            }""",
+            c,
+        )
+        val button = allViews(view).filterIsInstance<HaButton>().single()
+        val t0 = SystemClock.uptimeMillis()
+        // Tap: ACTION_DOWN starts press fade toward #00cc88; ACTION_UP + PerformClick switches the button
+        // to its accent progress look while the press animator is still in flight.
+        button.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, button.width / 2f, button.height / 2f, 0))
+        button.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_UP, button.width / 2f, button.height / 2f, 0))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("tap started service call", 1, pendingCalls.size)
+        // Advance through the 150ms fade window: the accent progress fill must never be overwritten.
+        for (stepMs in listOf(20L, 60L, 100L)) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(stepMs))
+            val px = renderBitmap(button).getPixel(4, button.height / 2)
+            assertTrue(
+                "progress fill stays accent (${String.format("#%08X", expectedAccentFill)}) after +${stepMs}ms, got ${String.format("#%08X", px)}",
+                closeColor(px, expectedAccentFill, tol = 6),
+            )
+            assertFalse("press fade must not paint quiet active green over progress look", closeColor(px, activeGreen, tol = 12))
+        }
+
+        // Complete the service call and wait for result to clear, then test setState(enabled = false) mid-fade.
+        pendingCalls.removeAt(0)(true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2100))
+        val t1 = SystemClock.uptimeMillis()
+        button.dispatchTouchEvent(MotionEvent.obtain(t1, t1, MotionEvent.ACTION_DOWN, button.width / 2f, button.height / 2f, 0))
+        button.setState(enabled = false, loading = false)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(160))
+        val disabledPx = renderBitmap(button).getPixel(4, button.height / 2)
+        assertEquals("setState(enabled=false) cancels in-flight press fade to transparent", Color.TRANSPARENT, disabledPx)
+    }
+
+    @Test
+    fun knownColorFunctionWithCalcOrUnparsedArgsKeepsMainFallback() {
+        val c = ctx(dark = true)
+        val green = 0xFF008000.toInt()
+        for (expr in listOf(
+            "rgb(calc(0) 128 0)",
+            "hsl(calc(120deg) 100% 25%)",
+            "hwb(from red h w b)",
+            "oklch(banana)",
+        )) {
+            val sub = VitroCardContext(c.session, c.scope.withLocalVars(mapOf("success-color" to expr)))
+            assertEquals("known color function '$expr' keeps primaryInk", c.theme.primaryTextColor, sub.livePaint("success-color"))
+        }
+        for (invalid in listOf("rgb()", "rgb(calc(0 128 0)", "rgb(0 128 0) extra", "banana(0, 128, 0)")) {
+            val sub = VitroCardContext(c.session, c.scope.withLocalVars(mapOf("success-color" to invalid)))
+            assertEquals("malformed/unknown '$invalid' becomes transparent", Color.TRANSPARENT, sub.livePaint("success-color"))
+        }
+
+        // Solar gauge with --success-color: rgb(calc(0) 128 0) keeps primaryInk (#008000) instead of vanishing.
+        val gauge = buildAndLayout(
+            """{
+                "type": "energy-solar-consumed-gauge",
+                "card_mod": { "style": "ha-card { --primary-text-color: #008000; --success-color: rgb(calc(0) 128 0); }" }
+            }""",
+            ctx(dark = true),
+        ) as EnergyGaugeCardView
+        val gaugeBmp = renderBitmap(gauge)
+        assertTrue(
+            "solar gauge arc stays visible in primaryInk (#008000) for rgb(calc(0) 128 0)",
+            hasPixelCloseTo(
+                gaugeBmp,
+                green,
+                tol = 10,
+                xRange = (gauge.width * 0.25f).roundToInt()..(gauge.width * 0.42f).roundToInt(),
+                yRange = (gauge.height * 0.20f).roundToInt()..(gauge.height * 0.55f).roundToInt(),
+            ),
+        )
+    }
+
+    @Test
+    fun haButtonPressFadeUsesCssEaseOut() {
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val view = buildAndLayout(
+            """{
+                "type": "energy-distribution",
+                "title": "Energy today",
+                "link_dashboard": true,
+                "card_mod": { "style": "ha-card { --ha-color-fill-primary-quiet-active: #00cc88; }" }
+            }""",
+            ctx(dark = true),
+        ) as EnergyDistributionCardView
+        val button = allViews(view).filterIsInstance<HaButton>().single()
+        val downTime = SystemClock.uptimeMillis()
+        button.dispatchTouchEvent(MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, button.width / 2f, button.height / 2f, 0))
+        val anim = HaButton::class.java.getDeclaredField("pressAnimator").apply { isAccessible = true }.get(button) as? android.animation.ValueAnimator
+            ?: error("expected pressAnimator to be running")
+        assertEquals("press fade duration is 150ms", 150L, anim.duration)
+        // At 75ms (midpoint of 150ms): CSS ease-out cubic-bezier(0,0,0.58,1) is ~0.684 (alpha ~174),
+        // whereas Material standard cubic-bezier(0.4,0,0.2,1) is ~0.775 (alpha ~198).
+        val interpMid = anim.interpolator.getInterpolation(0.5f)
+        anim.currentPlayTime = 75L
+        val midPx = renderBitmap(button).getPixel(4, button.height / 2)
+        val midAlpha = Color.alpha(midPx)
+        assertTrue(
+            "press fade must use CSS ease-out (interp(0.5)~0.684, alpha~174), got interp=$interpMid alpha=$midAlpha",
+            interpMid in 0.67f..0.70f && midAlpha in 168..180,
+        )
     }
 }
