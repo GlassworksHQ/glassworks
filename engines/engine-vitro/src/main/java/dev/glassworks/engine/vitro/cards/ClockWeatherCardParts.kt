@@ -305,6 +305,23 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         return height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0) + (css?.run { lostAbovePx + lostBelowPx } ?: 0f)
     }
 
+    /**
+     * Moves [v] to the px nearest its exact top in [root]. A column rounds from its own top, which is rounded itself: a strip 7.5 px into a
+     * section at 117.9 px was at 126, GeckoView's 125.4 px is drawn at 125.
+     */
+    fun settle(v: View, root: View) {
+        if (v.visibility == View.GONE) return
+        var now = 0
+        var c = v
+        while (c !== root) {
+            now += c.top
+            c = c.parent as? View ?: return
+        }
+        val by = dev.glassworks.engine.vitro.ui.ExactOrigin.roundHalfUp(top(v, root).toDouble()) - now
+        // More than rounding does: a box this doesn't know.
+        if (by in -2..2) v.offsetTopAndBottom(by)
+    }
+
     /** [v]'s top before rounding in [root]: the exact heights of what's above it in each vertical column it's in. */
     fun top(v: View, root: View): Float {
         var y = 0f
@@ -312,13 +329,13 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         while (c !== root) {
             val p = c.parent as? android.view.ViewGroup ?: break
             y += if (p is android.widget.LinearLayout && p.orientation == android.widget.LinearLayout.VERTICAL) {
-                var acc = p.paddingTop.toFloat()
+                var acc = (p as? CssColumn)?.uncutTopPx ?: p.paddingTop.toFloat()
                 for (i in 0 until p.childCount) {
                     val k = p.getChildAt(i)
                     if (k === c) break
                     if (k.visibility != View.GONE) acc += outer(k)
                 }
-                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0)
+                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0) + ((c.layoutParams as? CssColumn.RowParams)?.lostAbovePx ?: 0f)
             } else c.top.toFloat()
             c = p
         }
