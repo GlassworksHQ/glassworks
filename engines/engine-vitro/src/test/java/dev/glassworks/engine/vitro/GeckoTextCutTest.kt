@@ -199,6 +199,12 @@ class GeckoTextCutTest {
                 androidKeeps == GeckoTextCut.WHOLE -> text
                 // No letter before the "…": GeckoView drops the marker and clips the text at its box.
                 androidKeeps == 0 -> text
+                // Space edge (#5688): Gecko's exact advances and unspaced marker decide whether the space stays.
+                dev.glassworks.engine.vitro.ui.NativeCut.atSpaceEdge(text, androidKeeps) ->
+                    when (val k = GeckoTextCut.keep(text, view.paint, width.toFloat(), density)) {
+                        GeckoTextCut.WHOLE, GeckoTextCut.CLIP -> text
+                        else -> text.take(k) + "…"
+                    }
                 else -> text.take(androidKeeps) + "…"
             }
             assertEquals("at $width px", expected, shows)
