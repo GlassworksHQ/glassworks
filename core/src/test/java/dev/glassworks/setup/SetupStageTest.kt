@@ -49,8 +49,11 @@ class SetupStageTest {
     @get:Rule val frames = FreshFrames()
 
     private val bakeOn = Uplight.bakeOn
-    /** On its own thread the light now and then ended the test run, in Robolectric's native code. */
-    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    /**
+     * On its own thread the light now and then ended the test run, in Robolectric's native code. And the light under what's held up came
+     * by a real thread's time, not the test's clock: a picture taken before it was there didn't match one taken after.
+     */
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() }; stage.inPlace = true }
     @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
 
     private val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
