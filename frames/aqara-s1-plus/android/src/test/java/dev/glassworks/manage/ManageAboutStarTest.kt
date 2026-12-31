@@ -7,12 +7,59 @@ package dev.glassworks.manage
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.settings.CoreSettings
+import dev.glassworks.update.Optimization
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** About's star line: the panel shows GitHub's address, and the Manage page's row links to it, in a new tab. */
 class ManageAboutStarTest {
+    @Test fun onlyFullCommitsLinkToGitHub() {
+        val f = ManageFixture()
+        val b = f.Browser().also { it.signInWithHa() }
+        fun page(commit: String): String {
+            f.statusFn = { f.status.copy(gitCommit = commit, about = listOf("Frame" to "One & <two>")) }
+            return b.get("/about").text()
+        }
+        val sha = "abcdef0123456789abcdef0123456789abcdef01"
+        val full = page(" ${sha.uppercase()}\n")
+        val link = full.substringAfter("""href="https://github.com/GlassworksHQ/glassworks/commit/$sha"""", "").substringBefore("</a>")
+        assertTrue(link, """target="_blank" rel="noopener noreferrer"""" in link && """title="$sha"""" in link)
+        assertTrue(link, "<b>Commit</b>" in link && ">abcdef0</span>" in link)
+        assertTrue("One &amp; &lt;two&gt;" in full)
+        for (short in listOf("abcdef0", "abcdef012345")) {
+            val text = page(short)
+            assertTrue("<b>Commit</b>" in text && "<em>abcdef0</em>" in text)
+            assertFalse("/commit/" in text)
+        }
+        for (bad in listOf("", "123456", sha + "a", """abcdef0"><script>bad()</script>""")) {
+            val text = page(bad)
+            assertFalse("<b>Commit</b>" in text || "/commit/" in text || "bad()" in text)
+        }
+    }
+
+    @Test fun aboutFollowsAnOptimizationAndOnlyOffersIdleAdviceForNo() {
+        val f = ManageFixture()
+        val version = SettingsItem.Info({ "Glassworks 1.3" }, { "" })
+        f.statusFn = { f.status.copy(sections = f.status.sections + SettingsSection("about", "About", listOf(version))) }
+        val b = f.Browser().also { it.signInWithHa() }
+        assertFalse("<b>Optimized</b>" in b.get("/about").text())
+        for ((state, word) in mapOf(
+            Optimization.NO to "No", Optimization.YES to "Yes", Optimization.CHECKING to "Checking…",
+            Optimization.RUNNING to "Optimizing…", Optimization.UNKNOWN to "Couldn",
+        )) {
+            f.optimization = state
+            val page = b.get("/about").text()
+            val row = page.substringAfter("<b>Glassworks 1.3</b>", "").substringAfter("<b>Optimized</b>", "").substringBefore("</div>\n").substringBefore("<div class=\"row")
+            assertTrue(row, row.contains("<em>$word"))
+            assertTrue(row, ("plugged in and idle" in row.substringAfter("</em>")) == (state == Optimization.NO))
+            val live = state == Optimization.RUNNING || state == Optimization.CHECKING
+            assertTrue(("http-equiv=\"refresh\"" in page) == live)
+            assertTrue(("This page reloads every 3 seconds" in page) == live)
+            assertFalse("http-equiv=\"refresh\"" in b.get("/about?live=off").text())
+        }
+    }
+
     @Test
     fun theStarRowLinksToTheRepositoryInANewTab() {
         val f = ManageFixture()

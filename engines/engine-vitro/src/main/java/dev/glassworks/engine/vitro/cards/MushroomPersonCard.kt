@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -52,10 +51,6 @@ class MushroomPersonCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // `--icon-color: var(--primary-text-color)`, `--shape-color: rgba(var(--rgb-primary-text-color), 0.05)`).
         val icon = MdiIcons.resolveIconName(null, s)
         if (mushroomActive(s)) setShapeOwnColors(icon) else setShapeDisabled(icon)
-        // person-card.ts:86 computeEntityPicture: the picture in a mushroom-shape-avatar with `icon_type: entity-picture`.
-        if (appearance.iconType == "entity-picture") {
-            setShapePicture((s.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: s.entityPicture)
-        }
         // base-card.ts:295 renderStateInfo: HA's formatEntityState ("Home", "Away", a zone's name).
         setSecondary(s.plainState())
         // person-card.ts:133-140 renderBadge: the state badge while available; the shell draws base-card.ts's `mdi:help`
@@ -71,16 +66,7 @@ class MushroomPersonCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private fun setShapeOwnColors(iconName: String) {
         val c = ctx.theme.primaryTextColor
         shapeIcon.setIcon(config.icon ?: iconName, c)
-        val radius = mushIconRadiusPx(ctx)
-        shape.background = GradientDrawable().apply {
-            if (radius != null) {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radius
-            } else {
-                shape = GradientDrawable.OVAL
-            }
-            setColor(CardSurface.withAlpha(c, 0.05f))
-        }
+        setDisc(CardSurface.withAlpha(c, 0.05f))
     }
 
     /**

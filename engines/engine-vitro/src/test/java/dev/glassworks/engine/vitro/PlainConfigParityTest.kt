@@ -301,7 +301,7 @@ class PlainConfigParityTest {
         fun color(type: String, s: EntityState, raw: String = "{}") =
             dev.glassworks.engine.vitro.cards.mushroomIconColor(type, JSONObject(raw), s, testContext(activity, store, theme))
         val blue = 0xFF2196F3.toInt()
-        assertNull("a closing cover is grey", color("custom:mushroom-cover-card", EntityState("cover.b", "closing", emptyMap())))
+        assertEquals("a closing cover is grey", 0xFF6F6F6F.toInt(), color("custom:mushroom-cover-card", EntityState("cover.b", "closing", emptyMap())))
         assertEquals(blue, color("custom:mushroom-cover-card", EntityState("cover.b", "opening", emptyMap())))
         assertEquals("the entity card: blue for any active entity", blue, color("custom:mushroom-entity-card", EntityState("sensor.t", "21", emptyMap())))
         assertEquals(blue, color("custom:mushroom-entity-card", EntityState("light.l", "on", emptyMap())))

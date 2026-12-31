@@ -134,6 +134,8 @@ test('isCacheableWebResult rejects blank, unready, camera batches, and overflowi
   const good = { ready: true, loaded: true, blank: false, screen: { w: 1620, h: 8100 }, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 0, w: 100, h: 100 }] } };
   assert.equal(isCacheableWebResult(sampleBatch(), good), true);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, ready: false }), false);
+  // A box for another bar than the one under the tap (#5675): DeviceParityRun.kt says it as the page's problem, not ready.
+  assert.equal(isCacheableWebResult(sampleBatch({ card_tap: { x: 0.45, y: 0.11 } }), { ...good, ready: false, dialogError: 'harness: after two taps …' }), false);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, blank: true }), false);
   // A zoomed case's page says that its charts are zoomed, or its picture isn't kept.
   const zoomed = (dump) => isCacheableWebResult(sampleBatch({ card_zoom: true }), { ...good, dump: { ...good.dump, ...dump } });

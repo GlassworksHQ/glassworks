@@ -156,6 +156,30 @@ class ClarityCamerasTest {
     }
 
     @Test
+    fun playerLookupReusesOnlyASettledSelectionAndTracksReplacements() {
+        fun players() = cams.players(VIEW, WEB_RTC, 0.0)
+        val first = open("camera.a", WEB_RTC, 10.0)
+        val initial = players()
+        assertSame(first.view, initial["camera.a"])
+        play(first, 20.0, 500.0)
+        assertSame(initial, players())
+
+        // The stream is known before the card holding it. Placement need not send another callback.
+        val next = factory.create("camera.a", WEB_RTC)!!
+        assertSame(first.view, players()["camera.a"])
+        card("camera.a").addView(next.view)
+        assertSame(next.view, players()["camera.a"])
+        val fallback = open("camera.a", HLS, 510.0)
+        assertSame(fallback.view, cams.players(VIEW, HLS, 0.0)["camera.a"])
+        assertTrue(cams.players(VIEW + 1, WEB_RTC, 0.0).isEmpty())
+        assertSame(next.view, players()["camera.a"])
+        next.close()
+        assertSame(first.view, players()["camera.a"])
+        first.close()
+        assertTrue(players().isEmpty())
+    }
+
+    @Test
     fun openingCountsOnlyRecentPicturesOnOpenStreamsOfThisView() {
         val rtc = open("camera.a", WEB_RTC, 0.0)
         val hls = open("camera.b", HLS, 0.0)

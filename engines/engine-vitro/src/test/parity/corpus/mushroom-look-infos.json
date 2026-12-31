@@ -1,0 +1,69 @@
+{
+ "title": "Mushroom cards with other infos, or without a name or an icon (#5510)",
+ "expect": {
+  "light.reading": "on",
+  "cover.study": "open",
+  "fan.attic": "on"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.reading",
+    "primary_info": "state",
+    "secondary_info": "name",
+    "show_brightness_control": true
+   },
+   {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.study",
+    "hide_name": true
+   },
+   {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.attic",
+    "hide_icon": true,
+    "secondary_info": "last-changed"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.reading": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0,
+     "friendly_name": "Reading lamp",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png"
+    }
+   },
+   "cover.study": {
+    "state": "open",
+    "last_changed": "-25m",
+    "attributes": {
+     "current_position": 60,
+     "supported_features": 15,
+     "friendly_name": "Study blind"
+    }
+   },
+   "fan.attic": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 50,
+     "percentage_step": 25,
+     "oscillating": true,
+     "supported_features": 3,
+     "friendly_name": "Attic fan"
+    }
+   }
+  }
+ }
+}

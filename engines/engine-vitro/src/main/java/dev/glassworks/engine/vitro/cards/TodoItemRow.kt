@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.text.Layout
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
@@ -19,6 +20,8 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.jsDateMs
 import dev.glassworks.engine.vitro.model.HaStringCompare
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -348,24 +351,47 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
  * down to nothing and the time down to its longest word, so a clock in a narrow card is smaller and its time
  * gets the room (HA's "10 hours ago" keeps "10 hours" on a line in a 61 px column; a fixed 14 px clock wraps it).
  * [nowrap]: the time's text doesn't wrap (before 2026.12), so its least width is its whole width.
+ *
+ * Gecko shares the line out in app units and breaks the time at its share, so nothing here is a whole px before the views are:
+ * [exactWidth] is the column's width as GeckoView has it, where the card knows it (#4293).
  */
 internal class DueRow(context: Context, private val iconPx: Int, private val gapPx: Int, private val nowrap: Boolean = false) :
     ViewGroup(context) {
     private var iconW = iconPx
+    var exactWidth: Float? = null
+        set(v) { if (field != v) { field = v; forceLayout() } }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        val dp = resources.displayMetrics.density
         val icon = getChildAt(0)
         val time = getChildAt(1) as TextView
-        val basis = floatArrayOf(iconPx.toFloat(), PlantReadingsRow.maxContent(time))
-        val min = floatArrayOf(0f, if (nowrap) basis[1] else PlantReadingsRow.minContent(time).coerceAtMost(basis[1]))
-        val widths = PlantReadingsRow.flexShrink(basis, min, (width - gapPx).toFloat())
-        iconW = Math.round(widths[0])
+        val au = GeckoTextCut.appUnitsPerDevPx(dp)
+        val text = time.text.toString()
+        val adv = GeckoTextCut.advances(text, time.paint, au)
+        val all = adv.sumOf { it.toLong() }.toFloat() / au
+        val basis = floatArrayOf(ICON * dp, all)
+        val min = floatArrayOf(0f, if (nowrap) all else widestWord(text, adv).toFloat() / au)
+        val widths = PlantReadingsRow.flexShrink(basis, min, (exactWidth ?: width.toFloat()) - GAP * dp)
+        iconW = if (widths[0] == basis[0]) iconPx else Math.round(widths[0])
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         icon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconPx, MeasureSpec.EXACTLY))
-        time.measure(MeasureSpec.makeMeasureSpec(ceil(widths[1]).toInt(), MeasureSpec.EXACTLY), unspecified)
+        (time as? TodoText)?.exactBox = widths[1]
+        // One line has room for it as Android adds its letters up too, a hair wider at times.
+        val room = if (widths[1] < all) widths[1] else maxOf(all, Layout.getDesiredWidth(time.text, time.paint))
+        time.measure(MeasureSpec.makeMeasureSpec(ceil(room).toInt(), MeasureSpec.EXACTLY), unspecified)
         // A line of its own height (2026.12: wrap content); before 2026.12 the column gives each line 21 px (#2936).
         setMeasuredDimension(width, resolveSize(maxOf(iconPx, time.measuredHeight), heightMeasureSpec))
+    }
+
+    /** The widest part of [text] a line can't end in, app units: every other part ends a line at its width. */
+    private fun widestWord(text: String, adv: IntArray): Long =
+        GeckoWrap.breakAnywhereAllowed(text, adv, 0).maxOfOrNull { l -> (l.start until l.end).sumOf { adv[it].toLong() } } ?: 0L
+
+    private companion object {
+        /** The clock and the margin after it, CSS px. */
+        const val ICON = 14f
+        const val GAP = 4f
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
