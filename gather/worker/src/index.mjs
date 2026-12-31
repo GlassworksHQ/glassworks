@@ -7,7 +7,7 @@ import { artifact, types, limit } from './artifacts.mjs';
 import { handoff } from './handoff.mjs';
 import { installStats } from './install-stats.mjs';
 export { InstallCounts } from './install-stats.mjs';
-import { visible, page, append, fileName } from './history.mjs';
+import { audience, visible, page, append, fileName } from './history.mjs';
 import { idleMs, lengthen } from './idle.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
@@ -266,6 +266,8 @@ export default {
   },
 };
 const textLimit = 4000;
+const peopleOnly =
+  'Private messages are only for the owner and the maintainers. Agents can’t read or write them. Nothing was sent.';
 // The name somebody typed for a device without a frame. It stays through every move. A move writes it down, or null
 // when the room was opened under a frame and nobody typed one.
 const typedName = ({ frame, typed }) =>
@@ -853,6 +855,7 @@ export class Room extends DurableObject {
         return;
       }
       if (b.op === 'chat' && (b.channel ?? 'all') === 'all') room.agent.thinking = false;
+      else if (b.op === 'chat' && b.channel === 'direct') return this.reject(ws, peopleOnly);
       else if (b.op !== 'ask' && b.op !== 'request') return this.reject(ws);
     }
     if (attachment.delegation) {
@@ -888,6 +891,8 @@ export class Room extends DurableObject {
       } else return this.reject(ws);
     } else if (b.op === 'detach' && role !== 'agent') {
       this.detach(room);
+    } else if (b.op === 'reinvite' && attachment.delegation && b.cancel !== true) {
+      return this.reject(ws, 'Only a person can create a new owner link, because it opens the private messages.');
     } else if (b.op === 'reinvite' && role === 'maintainer') {
       // The current owner keeps their seat until the new link is used.
       room.keys.invite = b.cancel === true ? undefined : room.id + random(20);
@@ -904,6 +909,7 @@ export class Room extends DurableObject {
       } else this.dismissObservers(room);
     } else if (b.op === 'chat' && clean(b.text, textLimit)) {
       const channel = b.channel ?? 'all';
+      if (channel === 'direct' && attachment.delegation) return this.reject(ws, peopleOnly);
       if (!['all', 'direct', 'notes'].includes(channel) || (channel === 'notes' && role !== 'maintainer'))
         return this.reject(ws);
       record(room, 'chat', {
@@ -1130,7 +1136,7 @@ export class Room extends DurableObject {
       return this.reject(ws);
     const before = Number.isSafeInteger(b.before) && b.before > 0 ? b.before : Number.MAX_SAFE_INTEGER;
     const ack = typeof b.ack === 'string' && /^[0-9a-f-]{36}$/.test(b.ack) ? b.ack : undefined;
-    tell(ws, { history: page(this.ctx.storage.sql, role, before), ack, ok: ack ? true : undefined });
+    tell(ws, { history: page(this.ctx.storage.sql, audience(ws.deserializeAttachment()), before), ack, ok: ack ? true : undefined });
   }
   async observe(ws, room, b) {
     const state = ws.deserializeAttachment();
@@ -1280,7 +1286,7 @@ export class Room extends DurableObject {
         people: this.people(room),
         created: room.created,
         expires: room.expires,
-        events: room.events.filter((e) => visible(role, e)),
+        events: room.events.filter((e) => visible(audience(state), e)),
         request: room.request ?? null,
         device: deviceView(room),
         links: room.links || [],
@@ -1322,7 +1328,7 @@ export class Room extends DurableObject {
       joined: room.joined,
       created: room.created,
       expires: room.expires,
-      events: room.events.filter((e) => visible(role, e)),
+      events: room.events.filter((e) => visible(audience(state), e)),
       request: room.request ?? null,
       links: room.links || [],
       files: (room.files || []).map(({ object, lock, release, backup, renewed, ...publicFile }) => ({
@@ -1339,7 +1345,8 @@ export class Room extends DurableObject {
       if (room.pairUntil > Date.now()) data.pairId = room.id;
       data.reauthorize = ws.deserializeAttachment().until;
       if (!room.joined) data.invite = room.keys.owner;
-      else if (room.keys.invite) data.reinvite = room.keys.invite;
+      // This link makes whoever opens it the owner, private messages included. An agent never gets one.
+      else if (room.keys.invite && !state.delegation) data.reinvite = room.keys.invite;
       if (room.keys.observer) data.observe = room.keys.observer;
     }
     if (role === 'owner' && room.joined) {
@@ -1389,6 +1396,9 @@ export class Room extends DurableObject {
   async commit(room, housekeeping = false) {
     // Only people and panels keep a room open, not our own upkeep.
     if (!housekeeping) await this.activity(room, true);
+    const fresh = room.events.filter((e) => e.seq > (room.logged ?? 0));
+    // A message changes nothing else. Whoever can't read it isn't told that there was one.
+    const secret = fresh.length === 1 && fresh[0].type === 'chat' ? fresh[0] : null;
     append(this.ctx.storage.sql, room);
     const summary = {
       ...filed(room),
@@ -1408,8 +1418,9 @@ export class Room extends DurableObject {
     await this.ctx.storage.put('room', room);
     if (changed) this.ctx.waitUntil(directory(this.env).summary(room.id, summary));
     for (const ws of this.ctx.getWebSockets()) {
-      const { role, connection } = ws.deserializeAttachment();
+      const { role, connection, delegation } = ws.deserializeAttachment();
       if (role === 'kiln' && room.connection !== connection) continue;
+      if (secret && role !== 'kiln' && !visible(audience({ role, delegation }), secret)) continue;
       try {
         this.send(ws, room, role);
       } catch {

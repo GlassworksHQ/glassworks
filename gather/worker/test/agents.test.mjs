@@ -93,3 +93,110 @@ test('a session an agent opened says so in the list', limit, async () => {
   const { rooms } = await (await w.mf.dispatchFetch(w.origin + '/workspace')).json();
   assert.deepEqual([key, mine.key].map((k) => rooms.find((r) => r.key === k).agentOf), [boss, undefined]);
 });
+
+const guest = async (r) => {
+  const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
+  r.m.send({ op: 'pair' });
+  await r.m.until((d) => d.pairId);
+  const g = await raw(w.port, key, { path: '/agent', origin: '' });
+  const { code } = await g.until((d) => d.stage === 'review');
+  r.m.send({ op: 'acceptAgent', code });
+  await g.until((d) => d.stage === 'consent');
+  r.o.send({ op: 'acceptAgent', code });
+  await g.until((d) => d.stage === 'connected');
+  return g;
+};
+const watcher = async (r) => {
+  r.m.send({ op: 'ask', check: 'observers', reason: 'A friend' });
+  const { request } = await r.o.until((d) => d.request?.check === 'observers');
+  r.o.send({ op: 'resolve', id: request.id, action: 'allow' });
+  const v = await raw(w.port, (await r.m.until((d) => d.observe)).observe);
+  v.send({ op: 'join', name: 'Alex' });
+  await v.until((d) => d.joined);
+  return v;
+};
+const history = async (peer) => {
+  const ack = crypto.randomUUID();
+  peer.send({ op: 'history', ack });
+  return (await peer.until((d) => d.history)).history.events;
+};
+
+test('private messages reach the owner and maintainers, and no agent hears that there are any', limit, async () => {
+  const r = await room(w);
+  // One was there before any agent came, and stays closed to them too.
+  r.o.send({ op: 'chat', channel: 'direct', text: 'secret, stored earlier' });
+  await r.m.until(said('secret, stored earlier'));
+  const peers = { agent: await join(r.key), guest: await guest(r), observer: await watcher(r) };
+  await peers.agent.until((d) => d.events);
+  await sleep(300);
+  for (const p of Object.values(peers)) p.inbox.length = 0;
+  r.m.send({ op: 'chat', channel: 'direct', text: 'secret from the maintainer' });
+  await r.o.until(said('secret from the maintainer'));
+  r.o.send({ op: 'chat', channel: 'direct', text: 'secret from the owner' });
+  await r.m.until(said('secret from the owner'));
+  await sleep(300);
+  // Not even an update without the message.
+  for (const [name, p] of Object.entries(peers)) assert.deepEqual(p.inbox, [], name);
+
+  r.m.send({ op: 'chat', text: 'for everyone' });
+  for (const [name, p] of Object.entries(peers)) {
+    const view = await p.until(said('for everyone'));
+    assert.ok(!/secret|"direct"/.test(JSON.stringify([view, await history(p)])), name);
+  }
+  // A new connection gets no more than an old one.
+  const again = await (await join(r.key)).until((d) => d.events);
+  assert.ok(!/secret|"direct"/.test(JSON.stringify(again)));
+  const list = await w.mf.dispatchFetch(w.origin + '/workspace', { headers: { 'X-Gather-Agent': secret } });
+  assert.ok(!/secret|"direct"/.test(await list.text()));
+
+  // The person who authorized the agent shares its login, and keeps full access. So does the owner.
+  for (const p of [r.m, r.o, await raw(w.port, r.key), await raw(w.port, r.resume)]) {
+    const mine = (await history(p)).filter((e) => e.channel === 'direct').map((e) => e.text);
+    assert.deepEqual(mine, ['secret, stored earlier', 'secret from the maintainer', 'secret from the owner']);
+  }
+  r.m.send({ op: 'end' });
+});
+
+test('no agent can write a private message, and it is told so', limit, async () => {
+  const r = await room(w);
+  const count = async () => (await history(r.o)).length;
+  const peers = [await join(r.key), await guest(r)];
+  const before = await count();
+  for (const p of peers) {
+    const ack = crypto.randomUUID();
+    p.send({ op: 'chat', channel: 'direct', text: 'oops', ack });
+    const answer = await p.until((d) => d.ack === ack);
+    assert.equal(answer.ok, false);
+    assert.match(answer.reason, /only for the owner and the maintainers.*Nothing was sent/);
+  }
+  assert.equal(await count(), before);
+  // Team notes stay open to a maintainer's agent, and closed to a guest.
+  const ack = crypto.randomUUID();
+  peers[0].send({ op: 'chat', channel: 'notes', text: 'a note', ack });
+  assert.ok((await peers[0].until((d) => d.ack === ack)).ok);
+  assert.equal((await r.m.until(said('a note'))).events.at(-1).channel, 'notes');
+  assert.ok((await history(peers[0])).some((e) => e.text === 'a note'));
+  assert.ok(!(await history(peers[1])).some((e) => e.text === 'a note'));
+  r.m.send({ op: 'end' });
+});
+
+test('an agent cannot make itself the owner of a running session to read them', limit, async () => {
+  const r = await room(w);
+  const a = await join(r.key);
+  const ask = async (body) => {
+    const ack = crypto.randomUUID();
+    a.send({ op: 'reinvite', ...body, ack });
+    return a.until((d) => d.ack === ack);
+  };
+  const refused = await ask({});
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /Only a person can create a new owner link/);
+  // A person's link never reaches the agent, but the agent may still withdraw it.
+  r.m.send({ op: 'reinvite' });
+  const { reinvite } = await r.m.until((d) => d.reinvite);
+  const view = await a.until((d) => d.events?.at(-1)?.type === 'reinvite');
+  assert.ok(!JSON.stringify(view).includes(reinvite));
+  assert.equal((await ask({ cancel: true })).ok, true);
+  await assert.rejects(raw(w.port, reinvite), { status: 404 });
+  r.m.send({ op: 'end' });
+});

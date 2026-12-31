@@ -450,3 +450,95 @@ test('a maintainer’s agent looks and reads differently from the person, and no
     w.document.querySelector('[data-tab=all]').click();
   }
 });
+
+test('private is a switch in the message box: off at first, unmistakable, and nothing slips over to everyone', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/?session#' + 'a'.repeat(64),
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  let socket;
+  const sent = [];
+  w.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor() {
+      socket = this;
+    }
+    send(body) {
+      sent.push(JSON.parse(body));
+    }
+    close() {}
+  };
+  const uploads = [];
+  w.fetch = async (url) => (uploads.push(url), Response.json([]));
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  const el = (id) => w.document.getElementById(id);
+  const at = Date.now();
+  const say = (seq, role, by, channel) => ({ seq, at, type: 'chat', role, by, channel, text: 'Text ' + seq });
+  const view = {
+    frame: { id: 'other', name: 'Panel' }, login: 'robin', joined: true, uploads: true, created: at, expires: at + 1e6, links: [], files: [],
+    people: [{ role: 'maintainer', name: 'robin', online: true }, { role: 'owner', name: 'Sam', online: true }],
+    events: [say(1, 'owner', 'Sam', 'all'), say(2, 'owner', 'Sam', 'direct'), say(3, 'owner', 'Sam', 'direct'), say(4, 'owner', 'Sam', 'all'), say(5, 'maintainer', 'robin', 'notes')],
+  };
+  const show = (extra) => socket.onmessage({ data: JSON.stringify({ ...view, ...extra }) });
+  const chats = () => sent.filter((b) => b.op === 'chat').map(({ channel, text }) => [channel, text]);
+  const type = (text) => (el('message').value = text);
+  const submit = () => el('chat').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  const box = () => [
+    el('sayPrivately').getAttribute('aria-pressed'), el('chat').classList.contains('private'), el('send').textContent, el('readers').textContent,
+  ];
+  const everyone = ['false', false, 'Send', 'Everyone here'];
+  const only = ['true', true, 'Send privately', 'Only the owner and the maintainers. No AI.'];
+
+  show({ role: 'maintainer', you: 'robin' });
+  assert.equal(el('channels').querySelector('[data-tab=direct]'), null);
+  assert.deepEqual(box(), everyone);
+  // One timeline, in order. A private message says so, and never shares a header with a public one.
+  assert.deepEqual([...el('feed').querySelectorAll('.msg')].map((li) => [
+    li.querySelector('p').textContent, li.classList.contains('private'), !!li.querySelector('.mark'), li.classList.contains('cont'),
+  ]), [['Text 1', false, false, false], ['Text 2', true, true, false], ['Text 3', true, true, true], ['Text 4', false, false, false]]);
+
+  type('for all');
+  el('sayPrivately').click();
+  assert.deepEqual(box(), only);
+  // What was typed goes along to the private side, where it can do no harm, and leaves the other.
+  assert.equal(el('message').value, 'for all');
+  type('a secret');
+  el('sayAll').click();
+  assert.deepEqual([el('message').value, box()], ['', everyone]);
+  type('hello');
+  submit();
+  el('sayPrivately').click();
+  assert.equal(el('message').value, 'a secret');
+  // Reading something else in between changes neither the side nor the draft.
+  el('channels').querySelector('[data-tab=notes]').click();
+  assert.ok(el('who').hidden && !el('chat').classList.contains('private'));
+  assert.equal(el('message').value, '');
+  type('a note');
+  submit();
+  el('channels').querySelector('[data-tab=all]').click();
+  assert.deepEqual([el('message').value, box()], ['a secret', only]);
+  submit();
+  assert.deepEqual(chats(), [['all', 'hello'], ['notes', 'a note'], ['direct', 'a secret']]);
+
+  // A file would go to everyone, so the private box takes none.
+  assert.ok(el('attachFile').hidden);
+  const paste = new w.Event('paste', { cancelable: true });
+  paste.clipboardData = { files: [new w.File(['x'], 'x.png')] };
+  const before = uploads.length;
+  el('message').dispatchEvent(paste);
+  await delay(20);
+  assert.equal(uploads.length, before);
+  assert.match(el('feedback').textContent, /Files are shared with everyone/);
+  assert.ok(!el('sheet').hasAttribute('open'));
+
+  show({ role: 'owner', you: 'Sam' });
+  assert.equal(el('readers').textContent, 'Only you and the maintainers. No AI.');
+  el('sayAll').click();
+  show({ role: 'owner', you: 'Sam', agent: { stage: 'connected' } });
+  assert.equal(el('readers').textContent, 'Everyone here, AI too');
+  show({ role: 'observer', you: 'Alex', observers: { chat: true } });
+  assert.ok(el('who').hidden && el('readers').hidden);
+});

@@ -269,7 +269,7 @@
         </li>
         <li>
           <svg class="i"><use href="#i-lock" /></svg>Maintainers can work with authorized coding agents. A guest AI
-          joins only with your approval.
+          joins only with your approval. No AI can read your private messages.
         </li>
         <li>
           <svg class="i"><use href="#i-clock" /></svg>The session ends after a week without activity. Ending it deletes
@@ -336,10 +336,7 @@
             <nav id="channels" aria-label="Conversations">
               <h4>Conversations</h4>
               <button data-tab="all">
-                <svg class="i"><use href="#i-chat" /></svg><span>Everyone</span>
-              </button>
-              <button data-tab="direct" id="dm">
-                <svg class="i"><use href="#i-lock" /></svg><span id="dmLabel">Private text</span>
+                <svg class="i"><use href="#i-chat" /></svg><span>Chat</span>
               </button>
               <button data-tab="notes" id="notes">
                 <svg class="i"><use href="#i-note" /></svg><span>Team notes</span>
@@ -543,19 +540,27 @@
                 <button class="chip" id="startup">Check Android startup</button>
               </div>
               <form id="chat">
-                <button type="button" id="attachFile" class="iconbtn" aria-label="Share a file" title="Share a file">
-                  <svg class="i"><use href="#i-clip" /></svg>
-                </button>
-                <input type="file" id="pickFile" hidden />
                 <textarea
                   id="message"
                   aria-label="Message"
+                  aria-describedby="readers"
                   placeholder="Message everyone"
                   rows="1"
                   required
                   maxlength="4000"
                   autocomplete="off"
                 ></textarea>
+                <div id="who" role="group" aria-label="Who can read your message">
+                  <button type="button" id="sayAll" aria-pressed="true">Everyone</button>
+                  <button type="button" id="sayPrivately" aria-pressed="false">
+                    <svg class="i"><use href="#i-lock" /></svg>Private
+                  </button>
+                </div>
+                <small id="readers" aria-live="polite"></small>
+                <input type="file" id="pickFile" hidden />
+                <button type="button" id="attachFile" class="iconbtn" aria-label="Share a file" title="Share a file">
+                  <svg class="i"><use href="#i-clip" /></svg>
+                </button>
                 <button id="send">Send</button>
               </form>
               <div id="feedback" role="status"></div>

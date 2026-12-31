@@ -33,9 +33,10 @@ account or anything installed. On Windows, some panels need a driver first. Gath
 
 ### Who sees what
 
-- **Everyone** includes you, maintainers and, once you've agreed, a guest AI and any observers.
-- **Maintainer only** reaches you and the maintainer team, including coding agents they authorize under
-  their own accounts. A guest AI and observers cannot read this channel.
+- **Everyone** includes you, maintainers, coding agents they authorize under their own accounts and, once you've agreed,
+  a guest AI and any observers.
+- **Private** is a switch in the message box. While it's on, the box is amber, and what you send reaches only you and the
+  maintainers. No AI or coding agent can read it, and neither can observers. It's off again each time you open the session.
 - **Files** go to the maintainer team and any approved guest AI. Observers cannot download them. Location data is removed from photos, and text files are
   checked for addresses, keys and serial numbers. That check isn't perfect, so look before you share.
 - Device output is filtered in your browser before it's sent. Backups and screenshots are not filtered.

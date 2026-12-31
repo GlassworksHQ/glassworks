@@ -193,7 +193,8 @@ export default function PrivacyPage() {
         <h2>Getting help</h2>
         <p>
           Sharing statistics never opens a support request. You decide separately whether to share a report or join a room.
-          Gather maintainers and coding agents they authorize can review private support material.
+          Gather maintainers and coding agents they authorize can review private support material. Private messages in a
+          room are only for you and the maintainers. No AI or coding agent can read them.
         </p>
         <ul className={s.list}>
           <li>
