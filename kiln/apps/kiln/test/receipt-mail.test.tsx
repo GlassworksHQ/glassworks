@@ -242,6 +242,9 @@ describe('the receipt', () => {
     await press('Save');
     expect(screen.getByRole('alert').textContent).toMatch(/special characters/);
     expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('robin on Discord');
+    fill('robin on Discor');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fill('robin on Discord');
     answer = good;
     await press('Save');
     expect(posted().at(-1)).toEqual({ op: 'contact', contact: 'robin on Discord' });
@@ -257,14 +260,32 @@ describe('the receipt', () => {
     fireEvent.pointerMove(window);
     fireEvent.pointerMove(window);
     await settle();
-    expect(posted()).toEqual([{ op: 'seen' }]);
+    expect(posted()).toEqual([{ op: 'seen', at: reply.at }]);
+  });
+
+  it('says again that a reply was seen when that didn’t reach Gather, but not with every move', async () => {
+    await show({ contact: 'robin@example.com', mail: 'on', reply });
+    const good = answer;
+    answer = (call) => { if (call.method === 'POST') throw new TypeError('offline'); return good(call); };
+    const moves = async () => { for (let i = 0; i < 5; i++) { fireEvent.pointerMove(window); await settle(); } };
+    await moves();
+    expect(posted()).toHaveLength(1);
+    answer = good;
+    // Nobody is there: an open tab alone says nothing.
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(posted()).toHaveLength(1);
+    await moves();
+    expect(posted()).toEqual([{ op: 'seen', at: reply.at }, { op: 'seen', at: reply.at }]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await moves();
+    expect(posted()).toHaveLength(2);
   });
 
   it('a reply someone asked for counts at once, and without emails nothing is sent', async () => {
     await show({ contact: 'robin@example.com', mail: 'sent' });
     answer = () => Response.json({ ...base, contact: 'robin@example.com', mail: 'sent', reply });
     await press('Check for replies');
-    expect(posted()).toEqual([{ op: 'seen' }]);
+    expect(posted()).toEqual([{ op: 'seen', at: reply.at }]);
     cleanup();
     calls = [];
     await show({ reply });
@@ -341,6 +362,71 @@ describe('the button in a mail', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('still opens the reply after a reload when Gather’s answer got lost', async () => {
+    let reader: string | null = null;
+    // As Gather: the first key that uses the link is the only one that reads, and until then none does.
+    answer = ({ method, key }) => {
+      if (method === 'POST') reader ??= key;
+      return key === reader ? Response.json(shared) : new Response('{}', { status: 410 });
+    };
+    const good = answer;
+    answer = (call) => { good(call); throw new TypeError('offline'); };
+    await visit();
+    await press('Open the reply');
+    expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
+    cleanup();
+    answer = good;
+    calls = [];
+    await visit();
+    // It isn't known whether that key works, so nothing is asked before the button.
+    expect(calls).toEqual([]);
+    await press('Open the reply');
+    expect(calls).toMatchObject([{ method: 'POST', body: { token }, key: reader }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // From now on it is this browser's key like any other, and the only one kept.
+    expect(Object.keys({ ...localStorage }).filter((name) => name.startsWith('kiln:shared-reply'))).toHaveLength(1);
+    cleanup();
+    calls = [];
+    await visit();
+    expect(calls).toMatchObject([{ method: 'GET', key: reader }]);
+  });
+
+  it('the key from an older mail works until a newer link did', async () => {
+    const newer = ticket.id + 'd'.repeat(48);
+    const go = async (link: string) => { cleanup(); calls = []; location.hash = '#open=' + link; render(<Reports />); await settle(); };
+    answer = () => Response.json(shared);
+    await go(token);
+    await press('Open the reply');
+    const { key } = calls[0]!;
+    answer = () => { throw new TypeError('offline'); };
+    await go(newer);
+    await press('Open the reply');
+    expect(calls[0]!.key).not.toBe(key);
+    answer = () => Response.json(shared);
+    await go(token);
+    expect(calls).toMatchObject([{ method: 'GET', key }]);
+    await go(newer);
+    await press('Open the reply');
+    await go(token);
+    expect(calls).toEqual([]);
+  });
+
+  it('reads again with its own key when reading failed, and leaves the link alone', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the reply');
+    cleanup();
+    calls = [];
+    answer = () => { throw new TypeError('offline'); };
+    await visit();
+    expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
+    // By now the link itself is over.
+    answer = ({ method }) => method === 'POST' ? new Response('{}', { status: 410 }) : Response.json(shared);
+    await press('Open the reply');
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+  });
+
   it('offers a new link when this one is used up, and never asks for an address', async () => {
     answer = ({ path }) => path === 'link/again' ? new Response(null, { status: 202 }) : new Response('{}', { status: 410 });
     await visit();
@@ -348,7 +434,7 @@ describe('the button in a mail', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     await press('Email me a new link');
     expect(calls.at(-1)).toMatchObject({ path: 'link/again', body: { id: ticket.id }, key: null });
-    expect(document.activeElement).toBe(screen.getByText('If we can send a new link, it’ll arrive by email within about an hour.'));
+    expect(document.activeElement).toBe(screen.getByText('If we can send a new link, it’ll arrive by email. That can take a while.'));
   });
 
   it('shows a question, to be answered where the report came from', async () => {

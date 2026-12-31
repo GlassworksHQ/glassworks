@@ -201,8 +201,8 @@ test('someone who saw the reply gets no mail, and after one mail there is none u
   const facts = { ...example, check: 'resourceTail', during: 'bootPrepare', copy: 'verified', frame: 'sonoff-nspanel-pro-gen2' };
   const { id } = await me.create({ ...facts, contact: 'kim@example.com' });
   const ask = (kind) => ok(team(id, { op: 'ask', kind }));
-  await ask('blocks');
-  let r = await ok(me.owner({ op: 'seen' }));
+  let r = await ask('blocks');
+  r = await ok(me.owner({ op: 'seen', at: r.request.at }));
   await delay(400);
   assert.equal(mails.length, before);
   // Only looking counts: a tab left open that asks for news isn't someone who read them.
@@ -212,7 +212,7 @@ test('someone who saw the reply gets no mail, and after one mail there is none u
   await got(before + 1);
   await reply(id);
   await got(before + 1);
-  assert.equal((await ok(me.owner({ op: 'seen' }))).mail, 'sent');
+  assert.equal((await ok(me.owner({ op: 'seen', at: Date.now() }))).mail, 'sent');
 });
 
 test('the link opens the reply once, in one browser, and shows no more than that', async () => {
@@ -503,7 +503,7 @@ test('a mail in line is looked at again right before it goes', async () => {
     deleted: (r) => r.owner({ op: 'delete' }),
     'another address': (r) => r.contactNow('new@example.com'),
     'no address': (r) => r.contactNow(),
-    seen: (r) => r.owner({ op: 'seen' }),
+    seen: async (r) => r.owner({ op: 'seen', at: (await ok(r.owner())).request.at }),
     declined: async (r) => r.decline(await ok(r.owner())),
     expired: (_, s) => s.expire(),
   };
@@ -542,6 +542,73 @@ test('a late failure is only about its own mail', async () => {
   await later(5 * minute);
   assert.deepEqual(mails.map((m) => m.to[0]), ['old@example.com', 'new@example.com']);
   assert.equal(await r.state(), 'sent');
+});
+
+test('a day that is used up costs nobody their mail, whatever the time of the first try', async () => {
+  const full = { name: 'daily_quota_exceeded' };
+  for (const [time, days] of [['00:01', 1], ['00:30', 1], ['00:30', 3], ['12:00', 1], ['23:59', 1]]) {
+    const name = `${time}, ${days}`;
+    const { asking, browser, mails, later, now } = await setup({
+      own: true,
+      answer: (_, n) => (n <= days ? Response.json(full, { status: 429 }) : undefined),
+    });
+    const until = async (hours, minutes) => later(new Date(now()).setUTCHours(24 + hours, minutes, 0, 0) - now());
+    const r = await asking('first@example.com');
+    await until(...time.split(':').map(Number));
+    await later(-5 * minute);
+    await r.ask('logo');
+    await later(5 * minute + 50);
+    assert.deepEqual([mails.length, await r.state()], [1, 'on'], name);
+    for (let n = 1; n <= days; n++) {
+      assert.equal(mails.length, n, name);
+      await until(0, 6);
+    }
+    assert.deepEqual([mails.length, await r.state()], [days + 1, 'sent'], name);
+    assert.equal(new Set(mails.map((m) => m.key)).size, 1);
+    // Its link has its full three days, counted from the mail that went out.
+    await later(2.9 * day);
+    await ok(browser().open(tokenOf(mails.at(-1))));
+    await later(day);
+    assert.equal(mails.length, days + 1, name);
+  }
+});
+
+test('a mail that may have arrived is never sent again after a day, and one that surely didn’t still goes out', async () => {
+  const cases = [
+    [() => new Response(null, { status: 502 }), 2, 'failed'],
+    [() => Response.json({ name: 'rate_limit_exceeded' }, { status: 429 }), 3, 'sent'],
+  ];
+  for (const [first, sent, state] of cases) {
+    const said = [first(), Response.json({ name: 'daily_quota_exceeded' }, { status: 429 })];
+    const { asking, mails, later, now } = await setup({ own: true, answer: (_, n) => said[n - 1] });
+    const r = await asking('first@example.com');
+    await later(new Date(now()).setUTCHours(24, 25, 0, 0) - now());
+    await r.ask('logo');
+    await later(5 * minute + 50);
+    await later(2 * minute);
+    assert.equal(mails.length, 2);
+    await later(day);
+    await later(day);
+    assert.deepEqual([mails.length, await r.state()], [sent, state]);
+  }
+});
+
+test('seeing one message leaves the mail about a newer one in line', async () => {
+  for (const [name, at] of [['an older message', (old) => old], ['a page that doesn’t say which', () => undefined], ['nonsense', () => 'x']]) {
+    const { asking, reply, mails, later } = await setup({ own: true });
+    const r = await asking('first@example.com');
+    const { request } = await r.ask('logo');
+    await later(minute);
+    await reply(r.id);
+    const seen = await ok(r.owner({ op: 'seen', at: at(request.at) }));
+    assert.equal(seen.reply.text, 'Try the cable of your phone.');
+    await later(5 * minute);
+    assert.equal(mails.length, 1, name);
+    // Now they see that one, and there is nothing left to say.
+    await ok(r.owner({ op: 'seen', at: seen.reply.at }));
+    await later(day);
+    assert.equal(mails.length, 1, name);
+  }
 });
 
 test('answering, declining or sending the file takes the mail out of the line', async () => {
