@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
@@ -136,6 +137,28 @@ class LogbookRowMeasureTest {
             }
         }
         assertTrue("the setup: some boxes have a letter in their last fraction ($close)", close > 0)
+    }
+
+    @Test fun aValueWrapsAtSixtyPercentOfThePrimaryLine() {
+        val store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) }
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h720dp-${dpi}dpi")
+            val ctx = testContext(RuntimeEnvironment.getApplication(), store, session = testSession(store = store))
+            val row = LogbookRows(ctx, { HaLogbook.Users.NONE }, LogbookRows.Layout.LIST, details = LogbookDetails(ctx))
+                .row(LogbookEntry("light.a", null, null, "נלחץ", 1_794_499_680.0), false, false, HaLogbook.NameDetail.AREA) as LogbookRow
+            val value = (0 until row.childCount).map(row::getChildAt).filterIsInstance<TextView>().single { it.text.toString() == "נלחץ" }
+            val fixed = row.paddingLeft + row.paddingRight + ctx.px(28f) + ctx.px(24f) + 2 * ctx.px(8f)
+            fun lines(content: Int): List<String> {
+                row.measure(View.MeasureSpec.makeMeasureSpec(fixed + content, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                val layout = value.layout
+                return (0 until layout.lineCount).map { value.text.substring(layout.getLineStart(it), layout.getLineEnd(it)) }
+            }
+            // The 150 CSS px card at 1× has 48 px of content and the value is 28.85 px wide.
+            val width = ctx.px(48f)
+            assertEquals("$dpi dpi", listOf("נלח", "ץ"), lines(width - if (dpi == 160) 0 else 2))
+            assertEquals("$dpi dpi", listOf("נלחץ"), lines(width + 2))
+        }
     }
 
     @Test fun theOtherRowsStayAsCheapAsTheyAre() {
