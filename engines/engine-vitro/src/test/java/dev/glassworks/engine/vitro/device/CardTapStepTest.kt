@@ -6,12 +6,14 @@ package dev.glassworks.engine.vitro.device
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.PointF
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.MiniGraphChart
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -79,6 +81,30 @@ class CardTapStepTest {
         val dialog = Page(dialog = true)
         assertEquals("a dialog is a tap that went elsewhere", 1 to "web: the tap opened a dialog", dialog.run())
         assertEquals("and isn't tapped through", 1, dialog.taps.size)
+    }
+
+    /** #5675: a box for the bar next to the one under the tap gets one more tap, and is never compared if that doesn't help. */
+    @Test
+    fun aBoxForAnotherBarIsTappedAgainAndNeverComparedWhileItsWrong() {
+        /** Taps a timeline whose box is for the bar under the tap from the tap number [rightFrom] on. */
+        fun run(rightFrom: Int, taps: ArrayList<PointF> = ArrayList()): Pair<CardTapStep.Outcome, Int> {
+            var now = 0L
+            val done = CardTapStep.tapPage({
+                JSONObject("""{"at": {"x": 146, "y": 49}, "aimed": true, "once": true, "dialog": false}""").put("touched", taps.isNotEmpty())
+                    .put("bars", if (taps.isEmpty()) JSONObject.NULL else JSONObject().put("same", taps.size >= rightFrom).put("box", "bar ${taps.size}"))
+            }, { taps += it }, { now }, { now += it })
+            return done to taps.size
+        }
+        val (agree, once) = run(1)
+        assertEquals(listOf(1, null, 1, 1), listOf(agree.taps, agree.problem, agree.bars.size, once))
+        val places = ArrayList<PointF>()
+        val (fixed, twice) = run(2, places)
+        assertEquals(listOf(2, null, 2), listOf(fixed.taps, fixed.problem, twice))
+        assertEquals("both are kept", listOf("bar 1", "bar 2"), fixed.bars.map { it.getString("box") })
+        assertEquals("at the same place", places[0], places[1])
+        val (wrong, still) = run(9)
+        assertEquals(listOf(2, 2), listOf(wrong.taps, still))
+        assertTrue(wrong.problem, wrong.problem!!.startsWith("harness: ") && "bar 1" in wrong.problem!! && "bar 2" in wrong.problem!!)
     }
 
     /** Vitro's one tap waits for the graph, not for its place: a graph without its history takes no tap. */
