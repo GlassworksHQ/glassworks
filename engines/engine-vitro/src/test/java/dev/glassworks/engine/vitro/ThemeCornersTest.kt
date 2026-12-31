@@ -15,12 +15,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.TileCardView
-import dev.glassworks.engine.vitro.cards.UnreadCss
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.UnreadCss
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals

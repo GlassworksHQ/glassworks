@@ -26,7 +26,7 @@
     },
     "app": "Glassworks für Android",
     "needs": {
-      "release": "Android 8",
+      "release": "Android 6",
       "local": "Android 6"
     },
     "off": {

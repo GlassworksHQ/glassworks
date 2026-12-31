@@ -267,6 +267,25 @@ test("actionDialog clicks a logbook card's newest entry and detects dialog-logbo
   });
 });
 
+test("actionDialog clicks a calendar list's first event and detects dialog-calendar-event-detail", async () => {
+  for (const name of ['ha-fc-event', 'fc-event']) {
+    const clicked = [];
+    const event = (title) => makeEl('div', { attrs: { class: name }, onClick: () => clicked.push(title) });
+    const calendar = makeEl('ha-full-calendar', { shadow: [event('first'), event('second')] });
+    await withFakeDom([calendar], () => {
+      assert.equal(actionDialog({ dialogKind: 'calendar-event' }), null);
+      assert.equal(actionDialog({ dialogKind: 'calendar-event' }), null);
+      assert.deepEqual(clicked, ['first'], name);
+    });
+    const dlg = makeEl('dialog', { rect: makeBox(70, 300, 580, 260) });
+    const box = makeEl('dialog-calendar-event-detail', { shadow: [makeEl('ha-dialog', { shadow: [makeEl('wa-dialog', { shadow: [dlg] })] })] });
+    await withFakeDom([calendar, box], () => {
+      const open = actionDialog({ dialogKind: 'calendar-event' });
+      assert.deepEqual([open.el, open.mode, open.host], [dlg, 'dialog', 'dialog-calendar-event-detail']);
+    });
+  }
+});
+
 test("actionDialog presses a media card's speakers and detects dialog-join-media-players (#4416)", async () => {
   let presses = 0;
   const join = makeEl('ha-icon-button', { attrs: { class: 'join-media' }, onClick: () => { presses++; } });

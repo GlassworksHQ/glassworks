@@ -1258,6 +1258,54 @@ def _button_card_wrapped_text(texts: list) -> bool:
     return False
 
 
+_CELL_BOX_KEYS = ("padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height")
+_FIXED_CELL_LEN = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|vw|vh|pt)$", re.I)
+
+
+def _uniform_cell_radius(br: str, cell: dict) -> bool:
+    if "var(" in br or "/" in br:
+        return False
+    tokens = br.strip().lower().split()
+    if not tokens:
+        return True
+    if all(re.fullmatch(r"[+-]?(?:0+(?:\.0*)?|\.0+)[a-z%]*", t) for t in tokens):
+        return True
+    if all(t == tokens[0] and not t.endswith("%") for t in tokens):
+        return True
+    if len(tokens) == 1 and tokens[0].endswith("%"):
+        w, h = cell.get("width", ""), cell.get("height", "")
+        if w and w == h and _FIXED_CELL_LEN.match(w) and float(re.match(r"[+-]?(?:\d+\.?\d*|\.\d+)", w).group(0)) > 0 \
+                and not any(k in cell for k in _CELL_BOX_KEYS):
+            return True
+    return False
+
+
+_CELL_SPILLS = ("visible", "initial", "unset", "inherit", "revert")
+
+
+def _button_card_rotating_rounded_cell(texts: list) -> bool:
+    """A rotating icon or picture in an `#img-cell` with non-uniform corners (ButtonCardCompat.checkRotatingRoundedCell)."""
+    def rotates(anim, fallback):
+        return ("var(" in anim or "rotating" in anim.split()) if anim is not None else fallback
+
+    for look in [texts[:1]] + [[texts[0], st] for st in texts[1:]]:
+        state = look[1] if len(look) > 1 else None
+        icon_anim = _button_card_part(look, "icon").get("animation")
+        pic_decls = _button_card_part(look, "entity_picture")
+        pic_anim = pic_decls.get("animation") if "animation" in pic_decls else icon_anim
+        rotate_val = state["rotate"] if (state is not None and "rotate" in state) else texts[0].get("rotate")
+        rotate = js_truthy(rotate_val)
+        if not rotates(icon_anim, rotate) and not rotates(pic_anim, rotate):
+            continue
+        cell = _button_card_part(look, "img_cell")
+        br = cell.get("border-radius")
+        if not br or cell.get("overflow") in _CELL_SPILLS:
+            continue
+        if not _uniform_cell_radius(br, cell):
+            return True
+    return False
+
+
 def _button_card_style_lists(styles):
     """The style lists of a `styles:`: each part's, and each custom field's."""
     for part, value in (styles.items() if isinstance(styles, dict) else ()):
@@ -1342,6 +1390,8 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         return "a style value that sets more after its `;`"
     if _button_card_wrapped_text(texts):
         return "a wrapped text that's justified or in a flex box"
+    if _button_card_rotating_rounded_cell(texts):
+        return "a rotating icon or picture inside an img_cell with non-uniform corners"
     # ButtonCardCompat.checkCustomFields: the card's own and each state's.
     for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
         for name, v in fields.items():
@@ -2438,6 +2488,39 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
     return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
 
 
+TEXT_SHADOW_LENGTH = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?")
+
+
+def draws_text_shadow(card_type: str, value: str, own: bool) -> bool:
+    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): one on ha-card, of 2 or 3 lengths side by side and a color."""
+    if not (own and card_type in COMPAT["textShadowTypes"]):
+        return value == "none"
+    if value in ("none", "initial") or "__tpl__" in value or "var(" in value:
+        return True
+    value = re.sub(r"[ \t\r\n\f]+", " ", value).strip(" ")
+    if sum(1 for part, _ in css_parts(value, ",")) > 1:
+        return False
+    words = [word for word, _ in css_parts(value, " ") if word]
+    sizes = []
+    for word in words:
+        m = TEXT_SHADOW_LENGTH.fullmatch(word)
+        size = float(m[1]) * (1 if m[2] == "px" else 14) if m and (m[2] or float(m[1]) == 0) else None
+        sizes.append(size)
+    at = [i for i, size in enumerate(sizes) if size is not None]
+    if len(at) not in (2, 3) or len(words) != len(at) + 1 or at[-1] - at[0] != len(at) - 1:
+        return False
+    color = words[sizes.index(None)]
+    return (color == "transparent" or css_paint(color, "color")) and all(abs(sizes[i]) <= 100 for i in at) and (len(at) < 3 or sizes[at[2]] >= 0)
+
+
+def text_apart(style: object) -> bool:
+    """A card with a shadow and, inside it, a text with its own or none, faded or hidden (CssTextShadow.textApart)."""
+    css = "\n".join(v for v in (style.values() if isinstance(style, dict) else [style]) if isinstance(v, str))
+    css = re.sub(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", "", css, flags=re.S)
+    return bool(re.search(r"text-shadow\s*:(?!\s*(?:none|initial)\b)", css, re.I)
+                and re.search(r"(?:^|[\s;{])(?:text-shadow|opacity|visibility)\s*:", re.sub(r"(?:ha-card|:host)\s*\{[^{}]*\}", " ", css, flags=re.I), re.I))
+
+
 def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
     if not isinstance(css, str):
         return True
@@ -2513,6 +2596,7 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
+                  or prop == "text-shadow" and not draws_text_shadow(card_type, value, own)
                   or (own and card_type == "clock" and prop.startswith("margin") and clock_margin_undrawn(value))
                   or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
                   or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
@@ -2676,7 +2760,7 @@ def card_mod_reason(card: dict, card_type: str):
                           for k, v in reached.items())
     else:
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
-    if unsupported:
+    if unsupported or card_type == "markdown" and text_apart(style):
         return "card_mod uses an unsupported selector, at-rule or declaration"
     digital = style.get("hui-clock-card-digital$") if card_type == "clock" and isinstance(style, dict) else None
     undrawn = clock_date_undrawn(digital) if isinstance(digital, str) else []

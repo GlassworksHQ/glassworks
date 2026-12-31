@@ -1,0 +1,201 @@
+{
+ "title": "Media page: a grid of albums with a filter, light (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": false,
+ "route": "native",
+ "panel": "/media-browser/media_player.kitchen/albums%2Calbums",
+ "fixture": {
+  "admin": false,
+  "panels": [
+   "media-browser"
+  ],
+  "states": {
+   "media_player.kitchen": {
+    "state": "paused",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 450495,
+     "volume_level": 0.4,
+     "media_title": "Song one",
+     "media_artist": "The Fixtures",
+     "media_content_type": "music",
+     "media_duration": 245,
+     "media_position": 61,
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "shuffle": false,
+     "repeat": "off"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.kitchen",
+    "pl": "demo",
+    "en": "Kitchen speaker",
+    "ai": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ],
+  "media": {
+   "media_player.kitchen": {
+    "albums": {
+     "title": "Albums",
+     "media_class": "directory",
+     "media_content_type": "albums",
+     "media_content_id": "albums",
+     "can_play": false,
+     "can_expand": true,
+     "can_search": false,
+     "thumbnail": null,
+     "children_media_class": "album",
+     "children": [
+      {
+       "title": "Album 1",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,1/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 2",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,2/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": "track"
+      },
+      {
+       "title": "Zażółć Gęślą, live / 1998",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,3/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 4",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,4/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 5",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,5/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 6",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,6/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 7",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,7/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 8",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,8/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 9",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,9/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 10",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,10/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 11",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,11/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": "track"
+      },
+      {
+       "title": "Album 12",
+       "media_class": "album",
+       "media_content_type": "album",
+       "media_content_id": "album,12/a",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": "track"
+      }
+     ],
+     "not_shown": 0
+    }
+   }
+  }
+ }
+}

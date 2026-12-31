@@ -129,7 +129,7 @@ internal class SetupHome(
                 val next = home.auth ?: return false
                 try { HaAuth.storeSignIn(next, "setup-in", notify = false, target = prefs) } catch (_: SignInNotStored) { return false }
             }
-            if (!prefs.setHaUrl(home.url, home.source)) return false
+            if (!prefs.setHaUrl(home.url, home.source, chosen = home.source == HaDiscovery.SOURCE_MDNS)) return false // someone picked it: not one that was only found
             prefs.urlSetting = home.opensWith
             // First: a sign-in without it is good for nothing at home either, once the app was ended ([mayAsk]).
             if (home.auth != null && !prefs.homesFile.noteFirstRun(home.on?.takeIf { it.local }?.look to home.plain)) return false
@@ -140,8 +140,9 @@ internal class SetupHome(
             return true
         }
 
-        /** What a setup that was left has kept so far, or null. */
+        /** What a setup that was left has kept so far, or null. An address the app only found by itself is nothing of it. */
         fun saved(context: Context): SetupHome? {
+            if (FirstRun.onlyFound(context)) return null
             val prefs = KioskPrefs(context)
             val url = prefs.haUrl.ifEmpty { return null }
             return SetupHome(url, prefs.haUrlSource.ifEmpty { HaDiscovery.SOURCE_MANUAL }, auth = prefs.auth?.takeIf { it.isFor(url) },

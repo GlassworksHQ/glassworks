@@ -38,7 +38,7 @@ internal interface UnderlinesAll {
 }
 
 /** A TextView that draws its [GeckoUnderlineSpan]s, or with [underlineAll] all its text, as GeckoView underlines. */
-open class GeckoUnderlineText(context: Context) : TextView(context), UnderlinesAll {
+open class GeckoUnderlineText(context: Context) : CastingText(context), UnderlinesAll {
     override var underlineAll = false
         set(value) {
             if (field == value) return
@@ -61,8 +61,10 @@ open class GeckoUnderlineText(context: Context) : TextView(context), UnderlinesA
     }
 
     override fun onDraw(canvas: Canvas) {
+        // The underlines' own shadow lies under the letters.
+        if (cast?.shapes == true) GeckoUnderline.draw(this, canvas, shadows = true)
         super.onDraw(canvas)
-        GeckoUnderline.draw(this, canvas)
+        if (!TextCast.sharpPass) GeckoUnderline.draw(this, canvas)
     }
 }
 
@@ -135,8 +137,8 @@ object GeckoUnderline {
         return Line(-underlineOffset, -floor(underlineOffset + 0.5f).toInt(), thickness)
     }
 
-    /** Draws [view]'s underlines over its text, in the coordinates [TextView.onDraw] draws in. */
-    fun draw(view: TextView, canvas: Canvas) {
+    /** Draws [view]'s underlines over its text, in the coordinates [TextView.onDraw] draws in. [shadows]: their `text-shadow` instead. */
+    fun draw(view: TextView, canvas: Canvas, shadows: Boolean = false) {
         val layout = view.layout ?: return
         val text = layout.text
         val all = (view as? UnderlinesAll)?.underlineAll == true
@@ -159,14 +161,16 @@ object GeckoUnderline {
         }
         if (runs.isEmpty()) return
         val density = view.resources.displayMetrics.density
+        val cast = if (shadows) (view as? CastingText)?.cast else null
+        val reach = cast?.reach ?: 0f
         canvas.save()
         val big = view.height.toFloat() + 10_000f
         canvas.clipRect(
-            (view.compoundPaddingLeft + view.scrollX).toFloat(), -big,
-            (view.width - view.compoundPaddingRight + view.scrollX).toFloat(), big,
+            view.compoundPaddingLeft + view.scrollX - reach, -big,
+            view.width - view.compoundPaddingRight + view.scrollX + reach, big,
         )
         canvas.translate(view.totalPaddingLeft.toFloat(), view.totalPaddingTop.toFloat())
-        val painter = Painter(view.paint, text, layout, density)
+        val painter = Painter(view.paint, text, layout, density, cast)
         for (line in 0 until layout.lineCount) {
             val lineStart = layout.getLineStart(line)
             val visibleEnd = layout.getLineVisibleEnd(line)
@@ -179,7 +183,7 @@ object GeckoUnderline {
         canvas.restore()
     }
 
-    private class Painter(private val base: TextPaint, private val text: CharSequence, private val layout: Layout, density: Float) {
+    private class Painter(private val base: TextPaint, private val text: CharSequence, private val layout: Layout, density: Float, private val cast: TextCast?) {
         private val oneCssPx = density
         private val string = text.toString()
         private val wp = TextPaint()
@@ -263,6 +267,11 @@ object GeckoUnderline {
                 i += n
             }
             fill.color = color
+            if (cast != null) {
+                cast.shape(fill)
+                // A blurred shadow alone, as good as: the line itself comes over the letters.
+                if (!TextCast.sharpPass) fill.color = (color and 0xFFFFFF) or (1 shl 24)
+            }
             val top = (baseline + geometry.top).toFloat()
             val bottom = top + geometry.thickness
             if (intercepts.isEmpty()) {

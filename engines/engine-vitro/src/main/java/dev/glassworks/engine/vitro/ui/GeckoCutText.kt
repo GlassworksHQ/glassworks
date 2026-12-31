@@ -42,7 +42,7 @@ import kotlin.math.min
  * ([Directed]), which [getText] doesn't answer. On a right-to-left page, [pageParagraph] labels keep the clusters
  * at the right edge. HA gives some values their own direction, such as the left-to-right state in an entities row.
  */
-open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, ShowsInkPastLine {
+open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures, ShowsInkPastLine {
     override var inkPast = 0
         set(value) {
             if (field == value) return

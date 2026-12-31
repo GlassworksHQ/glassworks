@@ -41,8 +41,10 @@ import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applySidebarInset
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.sidebarSafeSides
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import dev.glassworks.web.HaPageStorage
@@ -59,6 +61,7 @@ internal class TodoPanelView(
     private val moved: (String) -> Unit,
 ) : NativePanelView(ctx) {
     override val sidebarPath = "todo"
+    override val pageName get() = HaText.ui("panel.todo")
     private val theme = ctx.theme
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val title = HaText.ui("panel.todo")
@@ -72,7 +75,6 @@ internal class TodoPanelView(
         private set
     private val drafts = mutableMapOf<String, String>()
     private val popup = HaDropdownPopup()
-    private var leaving = false
     private var stopWatching: (() -> Unit)? = null
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
@@ -153,8 +155,8 @@ internal class TodoPanelView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val wide = width > px(750)
-        val left = if ((layoutParams as? FrameLayout.LayoutParams)?.marginStart == 0) safe.left else 0
-        bar.setPadding(left + px(12), safe.top, safe.right + px(12), 0)
+        val (left, right) = sidebarSafeSides(safe)
+        bar.setPadding(left + px(12), safe.top, right + px(12), 0)
         bar.layoutParams.height = px(56) + safe.top
         heading.visibility = if (wide) VISIBLE else GONE
         val trigger = bar.getChildAt(2)
@@ -163,8 +165,8 @@ internal class TodoPanelView(
         pane.visibility = heading.visibility
         val body = getChildAt(1) as LinearLayout
         body.getChildAt(1).visibility = pane.visibility
-        body.setPadding(left, 0, safe.right, safe.bottom)
-        val room = width - left - safe.right - (if (wide) px(250) else 0)
+        body.setPadding(left, 0, right, safe.bottom)
+        val room = width - left - right - (if (wide) px(250) else 0)
         val margin = maxOf(px(8), (room - px(500)) / 2)
         column.setPadding(margin, px(8), margin, px(78))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -178,12 +180,7 @@ internal class TodoPanelView(
 
     override fun sidebar(owner: VitroView, docked: Boolean) {
         lead.visibility = if (docked) GONE else VISIBLE
-        val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.marginStart != owner.sidebar.inset) {
-            lp.marginStart = owner.sidebar.inset
-            lp.resolveLayoutDirection(owner.layoutDirection)
-            forceLayout()
-        }
+        if (applySidebarInset(owner)) forceLayout()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -295,14 +292,6 @@ internal class TodoPanelView(
         if (leaving) return
         leaving = true
         frontend(url)
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (leaving && visibility != VISIBLE && changedView !== this) {
-            stop()
-            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
-        }
     }
 
     /** A dashboard may have subscribed to just its own entities. Borrow the rest of this domain until detach. */

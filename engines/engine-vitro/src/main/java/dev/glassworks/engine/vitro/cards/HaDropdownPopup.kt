@@ -69,13 +69,14 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             menu.addItem(icon, label, danger = true).onPick(window, anchor, action)
         }
 
-    /** One `ha-dropdown-item` of an `ha-icon-button`'s menu; a disabled one is drawn faded and takes no tap. */
-    class Action(val icon: String, val label: String, val enabled: Boolean = true, val run: () -> Unit)
+    /** One `ha-dropdown-item` of an `ha-icon-button`'s menu; a disabled one is drawn faded and takes no tap, a selected one in the primary color. */
+    class Action(val icon: String, val label: String, val enabled: Boolean = true, val selected: Boolean = false, val run: () -> Unit)
 
     /** An `ha-dropdown` under an icon button, its default `bottom-start`. */
     fun actions(anchor: View, theme: ResolvedTheme, actions: List<Action>) = show(anchor, theme, Placement.Start) { menu, window ->
         for (a in actions) {
             val item = menu.addItem(a.icon, a.label)
+            if (a.selected) menu.markItem(item)
             if (a.enabled) item.onPick(window, anchor, a.run) else {
                 item.isEnabled = false
                 item.alpha = DISABLED_OPACITY
@@ -120,7 +121,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
         if (!menu.triggerSelected) when (placement) {
             Placement.Start -> menu.selectTrigger(theme.secondaryTextColor) // Media source and sound mode
-            Placement.End -> menu.selectTrigger(theme.primaryTextColor) // Completed items
+            Placement.End, Placement.Above -> menu.selectTrigger(theme.primaryTextColor) // Completed items
             else -> Unit
         }
         menu.focusFirstRow()

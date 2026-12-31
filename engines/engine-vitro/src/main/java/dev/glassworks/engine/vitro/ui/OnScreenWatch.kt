@@ -19,20 +19,28 @@ internal class OnScreenWatch(private val view: View, private val onBack: () -> U
     var onScreen = true
         private set
 
+    /** Whether scroll and layout listeners are currently registered on [view]'s ViewTreeObserver. */
+    internal var isAttached = false
+        private set
+
     private val visible = Rect()
     private val scrolled = ViewTreeObserver.OnScrollChangedListener { follow() }
     private val laidOut = ViewTreeObserver.OnGlobalLayoutListener { follow() }
 
     private fun seen(): Boolean = view.isShown && view.getLocalVisibleRect(visible)
 
-    /** From the view's onAttachedToWindow. */
+    /** From the view's onAttachedToWindow or when animation activates (idempotent). */
     fun attach() {
+        if (isAttached) return
+        isAttached = true
         view.viewTreeObserver.addOnScrollChangedListener(scrolled)
         view.viewTreeObserver.addOnGlobalLayoutListener(laidOut)
     }
 
-    /** From the view's onDetachedFromWindow. */
+    /** From the view's onDetachedFromWindow or when animation stops/pauses (idempotent). */
     fun detach() {
+        if (!isAttached) return
+        isAttached = false
         view.viewTreeObserver.removeOnScrollChangedListener(scrolled)
         view.viewTreeObserver.removeOnGlobalLayoutListener(laidOut)
     }

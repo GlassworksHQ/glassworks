@@ -15,6 +15,8 @@ import dev.glassworks.engine.vitro.cards.loadCover
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SnapshotFetch
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -216,6 +218,38 @@ class ImageCoalescingTest {
         c.loadImage("/local/$unique/fail.png") { got += it }
         settle()
         assertEquals(2, requests.size)
+    }
+
+    /** A page of thumbnails that closes stops its own loads. A card that waited for one of them, at any size, loads its picture itself, at once. */
+    @Test
+    fun aStoppedThumbnailLeavesTheCardsThatWaitedForItTheirPicture() {
+        val c = ctx()
+        gate = CountDownLatch(1)
+        val path = "/local/$unique/art.png"
+        val box = PictureBox(40, 40, true, VitroCardContext.MAX_IMAGE_DIM, small = true)
+        val page = SnapshotFetch()
+        val sameMoment = SnapshotFetch()
+        val gone = ArrayList<Bitmap?>()
+        val got = ArrayList<Bitmap?>()
+        c.loadThumbnail(path, public = false, box, page) { gone += it }
+        awaitRequests(1)
+        c.loadThumbnail(path, public = false, box, sameMoment) { gone += it }
+        c.loadThumbnail(path, public = false, box, SnapshotFetch()) { got += it }
+        c.loadImage(path, box = box) { got += it }
+        c.loadImage(path, box = PictureBox(300, 200, true, VitroCardContext.MAX_IMAGE_DIM)) { got += it }
+        c.loadImage(path, fullColor = true) { got += it }
+        c.loadImage(path, android.view.View(activity), fullColor = true) { got += it }
+        shadowOf(Looper.getMainLooper()).idle()
+        val before = requests.size
+        page.cancel()
+        sameMoment.cancel()
+        awaitCondition("a request of their own, while the server still holds the first", tick = { shadowOf(Looper.getMainLooper()).idle() }) { requests.size > before }
+        gate.countDown()
+        settle()
+        assertEquals("the page that closed has none", listOf<Bitmap?>(null, null), gone)
+        assertEquals(5, got.size)
+        assertTrue("$got", got.all { it != null })
+        assertEquals("nothing left in flight", 0, VitroCardContext.IMAGES_IN_FLIGHT.size)
     }
 
     @Test
