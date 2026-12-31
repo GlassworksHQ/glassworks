@@ -18,9 +18,18 @@ export function tryOf(frame: string, what: 'next' | 'none' | 'over'): TryRange |
   return now === 1 ? 1 : now === 2 ? 2 : now <= 5 ? 3 : 4;
 }
 
+/** The frames whose closed device list this open page has counted: opening it again and again is one visit. */
+const closedLists = new Set<string>();
+/** Whether a closed device list is this frame's first here, which it is then no more. */
+export function firstClosedList(frame: string): boolean {
+  const first = !closedLists.has(frame);
+  closedLists.add(frame);
+  return first;
+}
+
 let forgotten = 0;
 /** Opting out forgets them, those of an install under way too: it remembers `timesForgotten` of when it began. */
-export function forgetTries(): void { tries.clear(); stops.clear(); forgotten++; }
+export function forgetTries(): void { tries.clear(); stops.clear(); closedLists.clear(); forgotten++; }
 export const timesForgotten = (): number => forgotten;
 
 export interface Stop { reason: string; step?: InstallStep; try?: TryRange }
