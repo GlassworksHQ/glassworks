@@ -13,6 +13,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
@@ -32,8 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Mushroom's `back` and `menu` chips on a page of their own (`back-chip.ts`, `menu-chip.ts`): `window.history.back()`,
- * and the `hass-toggle-menu` event HA's menu button fires. Neither reads an action from its config.
+ * Mushroom's back, menu and quickbar chips ask the dashboard to act. None reads an action from its config.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
@@ -48,6 +48,7 @@ class MushroomPageChipsTest {
     private lateinit var page: Page
     private lateinit var view: VitroView
     private val host = RecordingHost()
+    private val fallback = RecordingEngine()
 
     @Before fun setUp() { activity = Robolectric.buildActivity(Activity::class.java).setup().get() }
 
@@ -64,7 +65,7 @@ class MushroomPageChipsTest {
 
     private fun open(path: String, hideHeader: Boolean = false, hideSidebar: Boolean = false) {
         engine = VitroEngine(
-            fallback = RecordingEngine(),
+            fallback = fallback,
             settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = "$root/home") },
             enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
@@ -93,7 +94,7 @@ class MushroomPageChipsTest {
         if (this@all is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).all())
     }
 
-    /** The view on screen's chip [index]: 0 is back, 1 is menu. */
+    /** The chip at [index] on the visible view, even when other views have been kept. */
     private fun chip(index: Int): View = view.all().filterIsInstance<MushroomChipsCardView>()
         .single { card -> generateSequence(card as View) { it.parent as? View }.takeWhile { it !== view }.all { it.visibility == View.VISIBLE } }
         .getChildAt(index)
@@ -192,6 +193,42 @@ class MushroomPageChipsTest {
         assertEquals("a configured tap_action isn't read", emptyList<String>(), tap(0))
     }
 
+    private fun quickBar(index: Int, key: String) {
+        open("search", hideHeader = true)
+        assertTrue("the dashboard stays native", fallback.opens.isEmpty())
+        assertFalse(chip(index).isLongClickable)
+        tap(index)
+        val ha = fallback.opens.single().host
+        val sent = mutableListOf<String>()
+        val port = object : PagePort {
+            override val url = "$root/search"
+            override val topLevel = true
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "headerAction") sent += message.getString("quickBarKey")
+            }
+        }
+        assertEquals(listOf(port.url), fallback.pages.single().loads)
+        ha.onConnect(port)
+        repeat(2) { ha.onPortMessage(port, JSONObject().put("type", "ready")) }
+        assertEquals(listOf(key), sent)
+        ha.onPortMessage(port, JSONObject().put("type", "headerClosed"))
+        awaitCondition("the chip is back", tick = { idle() }) { view.isShown && view.currentViewBuilt }
+        assertTrue(chip(index).isShown)
+    }
+
+    @Test fun quickBarDefaultsToEntitySearch() = quickBar(0, "e")
+    @Test fun deviceSearchIgnoresConfiguredActions() = quickBar(1, "d")
+    @Test fun commandSearchUsesTheShortcutNotTheToolbarButton() = quickBar(2, "c")
+
+    @Test fun quickBarChecksTheProfileAtTapTimeAndIgnoresUnknownModes() {
+        open("search")
+        tap(3)
+        assertTrue(fallback.opens.isEmpty())
+        dev.glassworks.web.HaPageStorage.of(activity).put(FakeHaServer.BASE, JSONObject().put("enableShortcuts", "false").toString())
+        for (i in 0..2) tap(i)
+        assertTrue(fallback.opens.isEmpty())
+    }
+
     private companion object {
         const val CHIPS = """{"type": "custom:mushroom-chips-card", "chips": [{"type": "back"}, {"type": "menu"}]}"""
         const val DASHBOARD = """{"title": "Chips", "views": [
@@ -200,6 +237,11 @@ class MushroomPageChipsTest {
           {"title": "List", "path": "list", "subview": true, "back_path": "/wall-test/home", "cards": [$CHIPS]},
           {"title": "Updated", "path": "updated", "subview": true, "cards": [{"type": "custom:mushroom-chips-card", "chips": [
             {"type": "back"}, {"type": "menu"}, {"type": "entity", "entity": "sensor.kitchen_temp", "content_info": "last-updated"}]}]},
+          {"title": "Search", "path": "search", "cards": [{"type": "custom:mushroom-chips-card", "chips": [
+            {"type": "quickbar"},
+            {"type": "quickbar", "mode": "device", "tap_action": {"action": "navigate", "navigation_path": "/wall-test/other"},
+             "hold_action": {"action": "more-info"}, "double_tap_action": {"action": "more-info"}},
+            {"type": "quickbar", "mode": "command"}, {"type": "quickbar", "mode": "other"}]}]},
           {"title": "Custom", "path": "custom", "cards": [{"type": "custom:mushroom-chips-card", "chips": [
             {"type": "back", "tap_action": {"action": "navigate", "navigation_path": "/wall-test/other"}, "hold_action": {"action": "more-info"}},
             {"type": "menu", "hold_action": {"action": "more-info"}}]}]}

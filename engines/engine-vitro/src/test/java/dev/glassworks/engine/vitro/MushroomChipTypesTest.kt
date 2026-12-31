@@ -74,6 +74,22 @@ class MushroomChipTypesTest {
     private val ViewGroup.icon get() = getChildAt(0) as MdiIconView
     private val ViewGroup.text get() = (getChildAt(1) as TextView).takeIf { it.visibility == View.VISIBLE }?.text?.toString()
 
+    @Test fun quickBarHasOnlyAnIconInTheChipsTextColor() {
+        val key = "ui.panel.lovelace.menu.search_home_assistant"
+        try {
+            HaText.install("de", mapOf(key to "Home Assistant durchsuchen"))
+            for (icon in listOf(null, "", "mdi:devices")) {
+                val chip = chip(""""type":"quickbar","icon":${icon?.let { JSONObject.quote(it) }},"icon_color":"red","content":"ignored"""")
+                assertEquals(icon?.ifEmpty { null } ?: "mdi:magnify", chip.icon.icon)
+                assertEquals(theme.primaryTextColor, chip.icon.tintColor)
+                assertEquals("Home Assistant durchsuchen", chip.contentDescription)
+                assertNull(chip.text)
+            }
+        } finally {
+            HaText.reset()
+        }
+    }
+
     @Test fun aLightChipTogglesOnATapAndHoldsToMoreInfo() {
         put("light.a", "on")
         val chip = chip(""""type":"light","entity":"light.a"""")

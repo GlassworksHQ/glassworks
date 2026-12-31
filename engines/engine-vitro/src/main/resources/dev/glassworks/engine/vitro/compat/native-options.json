@@ -2209,6 +2209,13 @@
           "why": "back-chip.ts binds its own tap and reads no action from the config",
           "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
         },
+        "quickbar": {
+          "why": "quickbar-chip.ts reads only icon and mode, ignores colors and actions, and sends no usable shortcut for an unknown mode",
+          "keys": {
+            "type": "any", "icon": "text", "mode": "any", "card_mod": "@mushroomChipCardMod",
+            "icon_color": "any", "content": "any", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"
+          }
+        },
         "menu": {
           "why": "menu-chip.ts binds its own tap and reads no action from the config",
           "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}

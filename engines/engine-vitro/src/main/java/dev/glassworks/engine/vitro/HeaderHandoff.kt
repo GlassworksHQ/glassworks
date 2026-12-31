@@ -36,7 +36,8 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction, 
         if (port !== document) return
         if (type == "ready" && sentTo == null) {
             sentTo = port
-            port.post(JSONObject().put("type", "headerAction").put("key", action.key).putOpt("device", device))
+            port.post(JSONObject().put("type", "headerAction").put("key", action.key).putOpt("device", device)
+                .putOpt("quickBarKey", action.quickBarKey))
             return
         }
         // hui-root's confirmation calls location.reload(). The replacement page can arrive
@@ -97,6 +98,14 @@ internal fun VitroView.bindSidebar(
 /** Navigation available to this view and its More Info sheet. */
 internal fun VitroView.pageControls(host: PageHost) = PageControls(
     back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) }, assignArea = { header.assignArea(it) },
+    quickBar = { mode ->
+        when (mode) {
+            "entity" -> header.invokeAction(HeaderAction.QUICKBAR_ENTITY)
+            "command" -> header.invokeAction(HeaderAction.QUICKBAR_COMMAND)
+            "device" -> header.invokeAction(HeaderAction.QUICKBAR_DEVICE)
+            // Any other mode sends an undefined key, which HA ignores.
+        }
+    },
     directions = { host.openDirections },
 )
 
