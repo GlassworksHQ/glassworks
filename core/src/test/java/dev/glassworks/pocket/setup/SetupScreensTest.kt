@@ -241,7 +241,7 @@ class SetupScreensTest {
         assertTrue(views(page).filterIsInstance<TextView>().single { it.text.toString() == "Commencer" }.performClick())
         pass(2_000)
         val question = scene
-        assertEquals("Comment allez-vous utiliser Glassworks ?", question.title)
+        assertEquals("Comment vas-tu utiliser Glassworks ?", question.title)
         wordsStayWhole(question)
         val pictures = views(question).filterIsInstance<ModePicture>()
         val labels = views(question).filterIsInstance<TextView>()
