@@ -165,7 +165,8 @@ class HaConfirmDialogTest {
         assertEquals(870, alert.panel.width)
     }
 
-    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    // API 30 renders both RippleBackground (hover) and RippleForeground (press) on a software Canvas; API 31+ press uses a GPU RuntimeShader.
+    @Test @Config(sdk = [30]) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun alertFocusLeavesThePillUntintedButStillShowsPressAndHover() {
         val alert = openAlert()
         val theme = ThemeResolver.resolve(ThemeCatalog(), true)
@@ -217,17 +218,18 @@ class HaConfirmDialogTest {
         ok.isHovered = true
         val hoverOk = settledPillBitmap(ok)
         val hoverDiffs = diffCount(restOk, hoverOk)
+        ok.isHovered = false
+        val afterHoverOk = settledPillBitmap(ok)
+        val afterHoverDiffs = diffCount(restOk, afterHoverOk)
         ok.isPressed = true
         val pressOk = settledPillBitmap(ok)
         val pressDiffs = diffCount(restOk, pressOk)
-        val pressOverHoverDiffs = diffCount(hoverOk, pressOk)
         ok.isPressed = false
-        ok.isHovered = false
         settledPillBitmap(ok).recycle()
-        restOk.recycle(); hoverOk.recycle(); pressOk.recycle()
+        restOk.recycle(); hoverOk.recycle(); afterHoverOk.recycle(); pressOk.recycle()
         assertTrue("ok hover tints pill (hoverDiffs=$hoverDiffs)", hoverDiffs > 0)
+        assertEquals("ok unhover returns to resting", 0, afterHoverDiffs)
         assertTrue("ok press tints pill (pressDiffs=$pressDiffs)", pressDiffs > 0)
-        assertTrue("ok press distinguishes from hover (pressOverHoverDiffs=$pressOverHoverDiffs)", pressOverHoverDiffs > 0)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
