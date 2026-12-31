@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -80,16 +81,20 @@ class ExactRowsGeometryTest {
         class Params(w: Int, h: Int, override var originFractionY: Float) : LayoutParams(w, h), ExactOrigin.CarrierY
     }
 
-    private fun ctx(activity: Activity, subscribe: (((JSONObject, Boolean) -> Unit) -> Unit)? = null): VitroCardContext {
+    private fun ctx(activity: Activity, borderCss: Float = 1f, subscribe: (((JSONObject, Boolean) -> Unit) -> Unit)? = null): VitroCardContext {
         val store = EntityStore().apply {
             putLocal(EntityState("sensor.grid_in", "1", mapOf("friendly_name" to "Grid low tariff", "unit_of_measurement" to "kWh")))
             putLocal(EntityState("sensor.grid_out", "1", mapOf("friendly_name" to "Grid export", "unit_of_measurement" to "kWh")))
             putLocal(EntityState("sensor.solar", "1", mapOf("friendly_name" to "Roof solar", "unit_of_measurement" to "kWh")))
             putLocal(EntityState("event.front_doorbell", "2026-11-12T15:43:00+00:00", mapOf("friendly_name" to "Front Doorbell Press", "event_type" to "pressed")))
         }
+        val catalog = if (borderCss == 1f) ThemeCatalog() else ThemeCatalog(
+            defaultTheme = "custom", defaultDarkTheme = "custom",
+            themes = mapOf("custom" to ThemeCatalog.ThemeDefinition(base = mapOf("ha-card-border-width" to "${borderCss.toInt()}px"))),
+        )
         return VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), dark = true), resources = emptyList(),
+            theme = ThemeResolver.resolve(catalog, dark = true), resources = emptyList(),
             haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD") },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = { _, _ -> },
@@ -183,6 +188,73 @@ class ExactRowsGeometryTest {
                 assertEquals("CSS height at $dpi", 350f, chart.heightCss, 0f)
                 assertEquals("chart top at $dpi", border + Math.round(48.8 * c.dp).toInt(), GeckoSnap.topIn(chart, card))
                 assertEquals("chart height at $dpi", Math.round(350 * scale).toInt(), chart.height)
+            }
+        }
+    }
+
+    @Test fun energyGraphsAboveTotalsKeepExactHeightAndBaselinesAcrossDensitiesAndBorders() {
+        val cases = listOf(
+            Triple("1x", 160, 1f),
+            Triple("213dpi-raw", 213, 213f / 160f),
+            Triple("213dpi-gecko", 213, 60f / 45f),
+            Triple("1.5x", 240, 1.5f),
+            Triple("2x", 320, 2f),
+            Triple("420dpi-raw", 420, 2.625f),
+            Triple("420dpi-gecko", 420, 60f / 23f),
+        )
+        for ((label, dpi, dp) in cases) {
+            RuntimeEnvironment.setQualifiers("w1000dp-h1600dp-${dpi}dpi")
+            for (borderCss in listOf(0f, 1f, 4f)) {
+                for ((widthCss, usageTitle) in listOf(800 to "Electricity", 360 to "Electricity usage across the entire household today")) {
+                    Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                        val activity = controller.get()
+                        activity.resources.displayMetrics.density = dp
+                        val c = ctx(activity, borderCss = borderCss)
+                        val usage = EnergyGraphCardView(c, LovelaceParser.parseCard(JSONObject().put("type", "energy-usage-graph").put("title", usageTitle)), EnergyGraphCardView.Kind.USAGE)
+                        val solar = EnergyGraphCardView(c, LovelaceParser.parseCard(JSONObject().put("type", "energy-solar-graph").put("title", "Solar production")), EnergyGraphCardView.Kind.SOLAR)
+                        val totals = EnergySourcesTableCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"energy-sources-table","title":"Totals"}""")))
+                        totals.show(tableData())
+
+                        val grid = HaGridLayout(activity, 12, 8f * dp, 8f * dp, stretch = true)
+                        grid.addView(usage, HaGridLayout.LayoutParams(12))
+                        grid.addView(solar, HaGridLayout.LayoutParams(12))
+                        grid.addView(totals, HaGridLayout.LayoutParams(12))
+                        place(grid, ExactOrigin.roundHalfUp(widthCss * dp.toDouble()))
+
+                        val where = "$label border=$borderCss w=$widthCss"
+                        val usageExact = ExactHeight.of(usage, usage.measuredHeight)
+                        val solarExact = ExactHeight.of(solar, solar.measuredHeight)
+                        assertTrue("usage reports exact height ($where)", !usageExact.isNaN())
+                        assertTrue("solar reports exact height ($where)", !solarExact.isNaN())
+
+                        val border = CardSurface.borderPx(borderCss, dp)
+                        val chartDp = 60f / GeckoSnap.perPx(dp)
+                        val usageTitleView = all(usage).filterIsInstance<TextView>().first { it.text.toString() == usageTitle }
+                        if (widthCss == 360) assertTrue("2-line title wraps ($where)", usageTitleView.lineCount >= 2)
+                        val usageChart = all(usage).filterIsInstance<ChartView>().single()
+                        val solarChart = all(solar).filterIsInstance<ChartView>().single()
+                        val expectedUsage = 2 * border + (20.0 + usageTitleView.lineCount * 28.8 + 16.0) * dp + usageChart.heightCss * chartDp
+                        val expectedSolar = 2 * border + (20.0 + 28.8 + 16.0) * dp + solarChart.heightCss * chartDp
+                        assertEquals("usage exact height ($where)", expectedUsage, usageExact, 0.02)
+                        assertEquals("solar exact height ($where)", expectedSolar, solarExact, 0.02)
+
+                        val exactTotalsTop = expectedUsage + 8.0 * dp + expectedSolar + 8.0 * dp
+                        assertEquals("Totals card top ($where)", ExactOrigin.roundHalfUp(exactTotalsTop), totals.top)
+                        assertEquals("Totals originFractionY ($where)", ExactOrigin.fraction(exactTotalsTop), ExactOrigin.ofY(totals), 0.002f)
+
+                        val texts = all(totals).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+                        val source = texts.first { it.text.toString() == "Source" }
+                        val roof = texts.first { it.text.toString() == "Roof solar" }
+                        val total = texts.first { it.text.toString() == "Grid total" }
+                        val line = CardSurface.borderPx(1f, dp)
+                        val tableTop = ExactOrigin.ofY(totals) + border + (20.0 + 28.8) * dp
+                        fun expectedBase(top: Double, box: Double, tv: TextView) =
+                            GeckoSnap.centeredBaseline(GeckoSnap.au(top.toFloat(), dp), GeckoSnap.au(box.toFloat(), dp), GeckoSnap.lineAu(tv.paint, dp), tv.paint, dp)
+                        assertEquals("Source baseline ($where)", expectedBase(tableTop, 56.0 * dp - line, source), baselineIn(source, totals))
+                        assertEquals("Roof solar baseline ($where)", expectedBase(tableTop + 56.0 * dp, 52.0 * dp - line, roof), baselineIn(roof, totals))
+                        assertEquals("Grid total baseline ($where)", expectedBase(tableTop + 56.0 * dp + 4 * 52.0 * dp + line, 52.0 * dp - line, total), baselineIn(total, totals))
+                    }
+                }
             }
         }
     }

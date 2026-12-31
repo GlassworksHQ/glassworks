@@ -101,6 +101,10 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 
     private fun rowHeight(b: Beside): Float = (besidePx - (b.top + b.bottom) * ctx.dp) / max(1, entries.size)
 
+    /** The legend's exact height in device px after its last measure ([dev.glassworks.engine.vitro.ui.ExactHeight]). */
+    internal var exactHeightPx: Float = 0f
+        private set
+
     private fun measureBeside(b: Beside, room: Int, height: Int) {
         val cap = min(200f * ctx.dp, room * 0.4f)
         val row = MeasureSpec.makeMeasureSpec(max(0f, rowHeight(b)).toInt(), MeasureSpec.EXACTLY)
@@ -112,6 +116,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             li.measure(MeasureSpec.makeMeasureSpec(ceil(cap).toInt(), MeasureSpec.AT_MOST), row)
         }
         fit = entries.size
+        exactHeightPx = height.toFloat()
         setMeasuredDimension(Math.round(widest), height)
     }
 
@@ -447,6 +452,9 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         val rowList = rows(w)
         // Each row is as high as its tallest item (`align-items: center`): a row of only the chip is 24 px.
         val natural = if (rowList.isEmpty()) (if (padWhenEmpty) topPad else 0) else topPad + rowList.sumOf { r -> r.maxOf { it.measuredHeight } } + Math.round((rowList.size - 1) * rowGap)
+        val exactNatural = if (rowList.isEmpty()) (if (padWhenEmpty) 12f * ctx.dp else 0f)
+            else 12f * ctx.dp + rowList.sumOf { r -> (if (touch && r.any { it !== chip }) 40.0 else 24.0) * ctx.dp }.toFloat() + (rowList.size - 1) * rowGap
+        exactHeightPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec).toFloat() else exactNatural
         // A fixed slot caps the legend (`max-height: 60%`): the rows past it are cut off, as HA's scroll out of view.
         setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
     }
