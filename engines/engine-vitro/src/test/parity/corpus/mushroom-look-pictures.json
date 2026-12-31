@@ -1,0 +1,70 @@
+{
+ "title": "Mushroom cards that show the entity's picture, with and without controls (#5510)",
+ "expect": {
+  "sensor.hall_plant": "42",
+  "light.reading": "on",
+  "vacuum.dusty": "docked"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "sensor.hall_plant",
+    "icon_type": "entity-picture"
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.reading",
+    "use_entity_picture": true,
+    "show_brightness_control": true
+   },
+   {
+    "type": "custom:mushroom-vacuum-card",
+    "entity": "vacuum.dusty",
+    "icon_type": "entity-picture",
+    "layout": "horizontal",
+    "commands": [
+     "start_pause",
+     "return_home"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_plant": {
+    "state": "42",
+    "last_changed": "-25m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Hall plant",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   },
+   "light.reading": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0,
+     "friendly_name": "Reading lamp",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png"
+    }
+   },
+   "vacuum.dusty": {
+    "state": "docked",
+    "last_changed": "-25m",
+    "attributes": {
+     "supported_features": 8212,
+     "friendly_name": "Dusty",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   }
+  }
+ }
+}

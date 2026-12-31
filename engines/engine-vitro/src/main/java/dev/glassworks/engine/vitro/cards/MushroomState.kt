@@ -44,12 +44,32 @@ internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: Entity
     if (s == null) return null
     return when (type) {
         "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") mushroomCoverColor(ctx, s.state) else null
-        "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
-            else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
+        "custom:mushroom-light-card" -> if (mushroomActive(s)) mushroomLightTint(ctx, raw, s) else null
         "custom:mushroom-fan-card" -> if (mushroomActive(s)) mushroomFanColor(ctx) else null
-        else -> if (mushroomActive(s)) mushroomEntityColor(ctx) else null
+        else -> if (mushroomActive(s)) mushroomIconOption(ctx, raw) ?: mushroomEntityColor(ctx) else null
     }
 }
+
+/** Mushroom's `getEntityPicture` (`ha/data/entity.ts`): `entity_picture_local`, else `entity_picture`. */
+internal fun mushroomPicture(s: EntityState): String? =
+    (s.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: s.entityPicture
+
+/** The entity and light cards' `icon_color` (`computeRgbColor`), null when it's unset, empty or no color. */
+private fun mushroomIconOption(ctx: VitroCardContext, raw: JSONObject): Int? =
+    (raw.opt("icon_color") as? String)?.ifEmpty { null }?.let { mushroomRgbColor(ctx, it) }
+
+/**
+ * A light card's icon and brightness slider while on (light-card.ts `renderIcon`, `renderActiveControl`): the light's
+ * own color with `use_light_color`, when it has one, else `icon_color`, else `--rgb-state-light`.
+ */
+internal fun mushroomLightTint(ctx: VitroCardContext, raw: JSONObject, s: EntityState?): Int =
+    (if (raw.optBoolean("use_light_color", false)) s?.mushroomOwnColor() else null) ?: mushroomIconOption(ctx, raw) ?: mushroomLightColor(ctx)
+
+/**
+ * Whether [TileCardView] draws an entity, light, fan or cover card without controls: with its icon, and its name first.
+ * Every other look of `computeAppearance` is [MushroomShellCardView]'s.
+ */
+internal fun mushroomOnTile(raw: JSONObject): Boolean = MushroomAppearance.of(raw).let { it.iconType == "icon" && it.primaryInfo == "name" }
 
 /**
  * The state line Mushroom 5.3.0 writes under a card's name: HA's `formatEntityState` (no tile extras), except that
@@ -142,11 +162,11 @@ internal fun mushroomSlideAfter(ctx: VitroCardContext, raw: JSONObject): Float {
 private val NO_MUSHROOM_RELATIVE: (EntityState, Long) -> String? = { _, _ -> null }
 
 /**
- * Mushroom 5.3.0 `computeInfoDisplay` (`utils/info.ts`) for `custom:mushroom-entity-card`'s `secondary_info` on
- * [TileCardView]: `name`, `state`, `last-changed`, `last-updated`, or `none`.
+ * Mushroom 5.3.0 `computeInfoDisplay` (`utils/info.ts`) for the `secondary_info` of a [type] card on [TileCardView]: `name`, `state`, `last-changed`, `last-updated`, or `none`.
  */
-internal fun bindMushroomEntitySecondary(
+internal fun bindMushroomSecondary(
     ctx: VitroCardContext,
+    type: String,
     view: TextView,
     info: String,
     s: EntityState?,
@@ -160,7 +180,7 @@ internal fun bindMushroomEntitySecondary(
     }
     val otherwise = when (info) {
         "name" -> name
-        "state" -> s?.let { mushroomStateLine("custom:mushroom-entity-card", it) } ?: "…"
+        "state" -> s?.let { mushroomStateLine(type, it) } ?: "…"
         else -> ""
     }
     ctx.showRelativeOr(view, s, otherwise, relative)

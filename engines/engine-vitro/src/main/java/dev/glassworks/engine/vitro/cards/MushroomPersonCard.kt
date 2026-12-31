@@ -52,10 +52,6 @@ class MushroomPersonCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // `--icon-color: var(--primary-text-color)`, `--shape-color: rgba(var(--rgb-primary-text-color), 0.05)`).
         val icon = MdiIcons.resolveIconName(null, s)
         if (mushroomActive(s)) setShapeOwnColors(icon) else setShapeDisabled(icon)
-        // person-card.ts:86 computeEntityPicture: the picture in a mushroom-shape-avatar with `icon_type: entity-picture`.
-        if (appearance.iconType == "entity-picture") {
-            setShapePicture((s.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: s.entityPicture)
-        }
         // base-card.ts:295 renderStateInfo: HA's formatEntityState ("Home", "Away", a zone's name).
         setSecondary(s.plainState())
         // person-card.ts:133-140 renderBadge: the state badge while available; the shell draws base-card.ts's `mdi:help`

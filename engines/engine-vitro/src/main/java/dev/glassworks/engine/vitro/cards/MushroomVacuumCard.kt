@@ -30,6 +30,8 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val dead: (EntityState) -> Boolean = { false },
     )
 
+    private val iconAnimation = config.raw.optBoolean("icon_animation", false)
+
     private val buttons: List<Pair<Command, FrameLayout>> = stringList(config.raw, "commands").let { commands ->
         BUTTONS.filter { it.command in commands }.map { c -> c to mushroomButton(c.icon, c.label) { call("vacuum", c.service) } }
     }
@@ -44,6 +46,14 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // disabled look otherwise; HA's state label under the name ("Docked").
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:robot-vacuum"
         if (s != null && mushroomActive(s)) setShape(icon, mushroomVacuumColor(ctx), true) else setShapeDisabled(icon)
+        // Mushroom's stylesheet gives the `cleaning` class the `returning` motion and `returning` none (vacuum-card.ts, a
+        // slip: `.cleaning` stands there twice). Here each state has the motion Mushroom made for it.
+        moveIcon(when {
+            !iconAnimation || s == null -> null
+            cleaning(s) -> IconMotion.CLEANING
+            s.state == "returning" -> IconMotion.RETURNING
+            else -> null
+        })
         setSecondary(s?.formattedState() ?: "…")
         for ((c, button) in buttons) {
             val shown = s != null && (c.needs == 0 || supportsAll(s, c.needs)) && !supports(s, c.without) && c.shown(s)

@@ -19,7 +19,7 @@ import org.json.JSONArray
 import kotlin.math.roundToInt
 
 /**
- * `custom:mushroom-light-card` with controls, or with its name or icon hidden (else [TileCardView] draws it): Mushroom's light card, the state
+ * `custom:mushroom-light-card` with controls, or in a look [TileCardView] doesn't draw ([mushroomOnTile]): Mushroom's light card, the state
  * (or the brightness) under the name and, under them, the brightness, color temperature or color slider; with more
  * than one, buttons switch between them. Off, the shape and the slider take the disabled color.
  */
@@ -101,7 +101,7 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
 
     override fun render(s: EntityState?) {
         val on = s?.isActive == true
-        val color = (if (config.raw.optBoolean("use_light_color", false)) s?.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
+        val color = mushroomLightTint(ctx, config.raw, s)
         val icon = MdiIcons.resolveIconName(null, s)
         if (on) setShape(icon, color, true, mushroomDisc(config.type, config.raw, s)) else setShapeDisabled(icon)
         val brightness = (s?.attributes?.get("brightness") as? Number)?.toDouble()
@@ -223,13 +223,8 @@ internal data class MushroomSliderRange(val min: Double, val max: Double) {
 
 internal object MushroomLightCardSpec : CardSpec(
     type = "custom:mushroom-light-card",
-    // Mushroom's light, fan and cover cards with their controls row; without one, the tile draws them. It always draws a
-    // name and an icon, so a light card that hides either is Mushroom's shell too.
-    build = {
-        val look = MushroomAppearance.of(card.raw)
-        val hides = look.iconType == "none" || look.primaryInfo == "none"
-        if (hides || HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomLightCardView(ctx, card) else TileCardView(ctx, card)
-    },
+    // Mushroom's light, fan and cover cards with their controls row; without one, the tile draws the looks it can.
+    build = { if (!mushroomOnTile(card.raw) || HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomLightCardView(ctx, card) else TileCardView(ctx, card) },
     masonry = MushroomBaseSizes.MASONRY,
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
     gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,

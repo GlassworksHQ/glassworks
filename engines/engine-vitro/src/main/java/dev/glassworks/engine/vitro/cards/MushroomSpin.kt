@@ -6,19 +6,35 @@ package dev.glassworks.engine.vitro.cards
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.util.Property
 import android.view.View
 import android.view.animation.LinearInterpolator
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** The motions of `icon_animation` (Mushroom 5.3.0 `utils/entity-styles.ts`), each [durationMs] a round. */
+internal enum class IconMotion(val durationMs: Long) {
+    /** The fan's: 0 to 360 deg; its speed sets the time ([fanSpinDurationMs]). */
+    SPIN(1_000L),
+
+    /** The vacuum's while it cleans: a hop straight on, one turned 30 deg each way, and a rest. */
+    CLEANING(5_000L),
+
+    /** The vacuum's on its way home: a sway of 20 deg each way. */
+    RETURNING(2_000L),
+}
+
 /**
- * Mushroom 5.3.0's `spin` on [view] (`fan-card.ts` `.spin ha-state-icon`, `utils/entity-styles.ts`): linear 0..360 deg
- * rotation at [durationMs] per turn, only while [on] and visible (attached, shown, on screen, not paused, and Android's
- * animations enabled). Otherwise the icon stands upright at 0 deg. Main thread.
+ * Mushroom 5.3.0's `icon_animation` on [view] (`fan-card.ts` `.spin ha-state-icon`, `vacuum-card.ts`,
+ * `utils/entity-styles.ts`): [motion], linear, at [durationMs] a round, only while [on] and visible (attached, shown, on
+ * screen, not paused, and Android's animations enabled). It only turns and moves the icon's own view, so nothing is laid
+ * out or drawn again, and a rest in the motion asks for no frame at all. Otherwise the icon stands upright at 0 deg. Main thread.
  */
 internal class MushroomSpin(private val view: View, initialPaused: Boolean = false) {
     var on = false
@@ -27,6 +43,10 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
             field = value
             sync()
         }
+
+    /** The keyframes that play ([play]). */
+    var motion = IconMotion.SPIN
+        private set
 
     /** Turn duration in ms (`fanSpinDurationMs`). Updating while spinning re-checks visibility/animations via [sync]. */
     var durationMs = 1_000L
@@ -40,6 +60,16 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
             running.cancel()
             sync(fromAngle = angle)
         }
+
+    /** Plays [motion] at [durationMs] a round from now on, from its start when it's another than before. */
+    fun play(motion: IconMotion, durationMs: Long = motion.durationMs) {
+        if (this.motion != motion) {
+            this.motion = motion
+            stop()
+        }
+        this.durationMs = durationMs
+        if (on) sync()
+    }
 
     /** The card waits (`CardSurface.paused`). */
     var paused = initialPaused
@@ -84,7 +114,12 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
 
     private fun start(fromAngle: Float = 0f) {
         if (animator != null) return
-        animator = ObjectAnimator.ofFloat(view, View.ROTATION, fromAngle, fromAngle + 360f).apply {
+        val moves = when (motion) {
+            IconMotion.SPIN -> ObjectAnimator.ofFloat(view, View.ROTATION, fromAngle, fromAngle + 360f)
+            IconMotion.RETURNING -> ObjectAnimator.ofFloat(view, View.ROTATION, 0f, 20f, 0f, -20f, 0f)
+            IconMotion.CLEANING -> ObjectAnimator.ofFloat(view, CleaningMotion, 0f, 1f)
+        }
+        animator = moves.apply {
             duration = durationMs
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
@@ -100,6 +135,31 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
             running.cancel()
         }
         if (view.rotation != 0f) view.rotation = 0f
+        if (view.translationX != 0f) view.translationX = 0f
+        if (view.translationY != 0f) view.translationY = 0f
+    }
+}
+
+/** `@keyframes cleaning` at a moment from 0 to 1: `rotate(angle) translate(0, y)`, the hop along the turned icon's own axis. */
+internal object CleaningMotion : Property<View, Float>(Float::class.java, "cleaning") {
+    private val AT = floatArrayOf(0f, .05f, .1f, .15f, .2f, .25f, .3f, .35f, .4f, .45f, .5f, .55f, .6f, .7f, 1f)
+    private val ANGLE = floatArrayOf(0f, 0f, 0f, 0f, 30f, 30f, 30f, 30f, 0f, -30f, -30f, -30f, -30f, 0f, 0f)
+    private val HOP = floatArrayOf(0f, -3f, 1f, 0f, 0f, -3f, 1f, 0f, 0f, 0f, -3f, 1f, 0f, 0f, 0f)
+
+    /** Where it stands is the view's own rotation and translation: nobody reads it back. */
+    override fun get(view: View): Float = 0f
+
+    override fun set(view: View, value: Float) {
+        val next = AT.indexOfFirst { it >= value }.coerceAtLeast(1)
+        val part = (value - AT[next - 1]) / (AT[next] - AT[next - 1])
+        fun at(frames: FloatArray) = frames[next - 1] + (frames[next] - frames[next - 1]) * part
+        val angle = at(ANGLE)
+        val y = at(HOP) * view.resources.displayMetrics.density
+        val turned = Math.toRadians(angle.toDouble())
+        // View ignores a value it already has, so the rest at the end invalidates nothing.
+        view.rotation = angle
+        view.translationX = -y * sin(turned).toFloat()
+        view.translationY = y * cos(turned).toFloat()
     }
 }
 

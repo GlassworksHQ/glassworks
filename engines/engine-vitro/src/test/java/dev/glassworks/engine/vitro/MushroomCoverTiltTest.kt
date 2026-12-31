@@ -82,9 +82,7 @@ class MushroomCoverTiltTest {
     fun theTiltControlRoutesNativelyNow() {
         assertTrue(NativeOptions.cardReasons("custom:mushroom-cover-card", JSONObject(all3)).isEmpty())
         assertTrue(NativeOptions.cardReasons("custom:mushroom-cover-card", JSONObject(all3).put("layout", "horizontal")).isEmpty())
-        // The vertical layout still has no controls in Vitro: it falls back with any of them.
-        val vertical = JSONObject(all3).put("layout", "vertical").put("show_buttons_control", false).put("show_position_control", false)
-        assertTrue(NativeOptions.cardReasons("custom:mushroom-cover-card", vertical).joinToString().contains("show_tilt_position_control"))
+        assertTrue(NativeOptions.cardReasons("custom:mushroom-cover-card", JSONObject(all3).put("layout", "vertical")).isEmpty())
     }
 
     /** cover-card.ts draws its controls whatever the state: `collapsible_controls` is other cards' (#3726). */
