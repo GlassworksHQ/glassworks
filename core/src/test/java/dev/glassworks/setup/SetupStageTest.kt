@@ -234,6 +234,26 @@ class SetupStageTest {
         assertTrue(s.sameAs(picture()))
     }
 
+    /** Somebody who takes "Use a different one" at once is ahead of the light for the home that was found. */
+    @Test fun aHomeLeftAtOnceDoesNotLightItsPlateLater() {
+        pass(50)
+        for (then in listOf(SetupStage.Scene(), SetupStage.Scene(seeks = true))) {
+            stage.show(SetupStage.Scene(seeks = true))
+            pass(400)
+            stage.show(SetupStage.Scene(plates = 1))
+            pass(250)
+            assertEquals("the last ring is still on its way in", 0f, stage.litNow(0), 0f)
+            stage.show(then)
+            pass(900)
+            assertEquals("$then", 0f, stage.litNow(0), 0f)
+        }
+        stage.show(SetupStage.Scene(plates = 2))
+        pass(50)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(900)
+        assertEquals("one is still there", listOf(1f, 0f), (0..1).map(stage::litNow))
+    }
+
     @Test fun onlyALookThatGoesOnKeepsDrawing() {
         pass(50)
         stage.show(SetupStage.Scene(seeks = true))
