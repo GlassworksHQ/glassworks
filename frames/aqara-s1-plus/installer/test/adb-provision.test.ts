@@ -40,7 +40,9 @@ describe('provision (install.sh port)', () => {
       kioskApk: new Uint8Array([1, 2, 3]), haUrl: 'http://ha.local:8123/panel', timezone: 'America/Los_Angeles',
       keyboardApk: new Uint8Array([4]),
     }, (s) => { if (s) steps.push(s); });
-    expect(res).toEqual({});
+    const { fastStart, ...rest } = res;
+    expect(rest).toEqual({});
+    expect(fastStart).toMatchObject({ app: { package: 'sh.edm.s1kiosk' }, sdk: 29 }); // for Done, which looks at what came of the job
     expect(steps).toEqual([
       'Device', 'Install kiosk app', 'Permissions', 'Make the kiosk the HOME app',
       'Disable Aqara DND screen-off (the kiosk handles night mode)', 'De-bloat (reversible pm disable-user)',
