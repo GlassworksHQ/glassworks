@@ -1355,6 +1355,69 @@ class PopUpHostTest {
         vv.popUps.reset()
     }
 
+    @Test fun actionLoopGuardExpiresAfterWindowSoLaterUntouchedOpensWorkWhileSlowLoopStillStops() {
+        val navs = ArrayList<String>()
+        var hopDelayMs = 0L
+        dev.glassworks.engine.vitro.ui.OpenWindows.page(vv)
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = FakeHaServer.BASE,
+                accessToken = { FakeHaServer.TOKEN },
+                haConfig = { JSONObject().put("version", version) },
+                navigate = { path ->
+                    navs += path
+                    if (navs.size <= 10) {
+                        val at = path.indexOf('#')
+                        val nextUrl = if (at >= 0) url.substringBefore('#') + path.substring(at) else "https://ha.example$path"
+                        vv.postDelayed({
+                            url = nextUrl
+                            vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                        }, hopDelayMs)
+                    }
+                },
+            ),
+        )
+
+        // 1. #a navigates to a plain page via open_action; 10 s later without any touch, asking for #a opens natively.
+        val plainNavPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"/lovelace/a"},"cards":[${tile("A")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $plainNavPop]}]}""")
+        follow("#a")
+        settle(500)
+        assertFalse("plain-page navigation closed #a", vv.popUps.showing)
+        assertEquals(listOf("/lovelace/a"), navs)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        val view = vv.dashboard!!.views[vv.currentViewIndex]
+        url = "https://ha.example/lovelace/a#a"
+        assertTrue("after 10 s untouched, ask() accepts #a natively", vv.popUps.ask(view, url))
+        vv.popUps.shown(view, rebuilt = false)
+        assertTrue("#a opens natively again", vv.popUps.showing)
+        assertEquals("#a", sheetHash())
+        settle(500)
+        assertEquals("reopened #a ran its open_action again", listOf("/lovelace/a", "/lovelace/a"), navs)
+        vv.popUps.reset()
+
+        // 2. A->B->A loop still stops even when each hop takes 1 s (slow panel).
+        navs.clear()
+        hopDelayMs = 1_000L
+        val aPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#a","name":"A","open_action":{"action":"navigate","navigation_path":"#b"},"cards":[${tile("A")}]}"""
+        val bPop = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#b","name":"B","open_action":{"action":"navigate","navigation_path":"#a"},"cards":[${tile("B")}]}"""
+        url = "https://ha.example/lovelace/a"
+        show("""{"views":[{"path":"a","cards":[${tile("Home")}, $aPop, $bPop]}]}""")
+        follow("#a")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1100))
+        settle(400)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1100))
+        settle(400)
+        assertTrue("slow 1 s/hop A->B->A loop stops at #b", vv.popUps.showing)
+        assertEquals("visible pop-up stays #b", "#b", sheetHash())
+        assertEquals("address agrees with visible pop-up #b", "https://ha.example/lovelace/a#b", url)
+        assertEquals("loop stopped after A->B->A", listOf("/#b", "/#a"), navs)
+        vv.popUps.close(); settle()
+    }
+
     @Test fun autoClosePausesWhileHiddenBehindWebFrontendActivityStoppedOrAsleepAndRestartsFullTimeOnReturn() {
         val services = ArrayList<String>()
         setupLifecycleSession(services = services)

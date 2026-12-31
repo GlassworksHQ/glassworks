@@ -66,6 +66,7 @@ internal class PopUpHost(private val owner: VitroView) {
     private var pendingCloseAction: Runnable? = null
     private val actionOpenTrail = LinkedHashSet<String>()
     private var actionOpensWithoutTouch = 0
+    private var actionOpenAt = 0L
 
     private val popUpVisible: Boolean
         get() = owner.dashboardShown && owner.activityShown && !owner.cover.covered && !owner.cover.dark && owner.isAttachedToWindow
@@ -88,9 +89,15 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun clearActionLoopState() {
         actionOpenTrail.clear()
         actionOpensWithoutTouch = 0
+        actionOpenAt = 0L
+    }
+
+    private fun expireActionLoopState(now: Long = SystemClock.uptimeMillis()) {
+        if (actionOpenTrail.isNotEmpty() && now - actionOpenAt > OPEN_CHAIN_WINDOW_MS) clearActionLoopState()
     }
 
     private fun blockActionLoop(targetHash: String?, url: String?): Boolean {
+        expireActionLoopState()
         if (targetHash == null || actionOpenTrail.isEmpty()) return false
         if (targetHash !in actionOpenTrail && actionOpensWithoutTouch < MAX_OPEN_CHAIN) return false
         // Keep page address and visible pop-up in sync (VitroEngine moves the address before follow).
@@ -524,8 +531,11 @@ internal class PopUpHost(private val owner: VitroView) {
         o.openActionFired = true
         val action = BubblePopUps.lifecycleAction(o.config.card.raw, "open_action") ?: return
         if (action.action == "navigate" || action.action == "url") {
+            val now = SystemClock.uptimeMillis()
+            expireActionLoopState(now)
             actionOpenTrail += o.hash
             actionOpensWithoutTouch++
+            actionOpenAt = now
         }
         o.ctx.performAction(action, o.config.card.entity)
     }
@@ -564,6 +574,9 @@ internal class PopUpHost(private val owner: VitroView) {
 
         /** Cap chained `open_action` pop-up hops so circular configs cannot loop. */
         const val MAX_OPEN_CHAIN = 4
+
+        /** Forget loop memory after 5 s: a real loop's next hop fires after the 300 ms slide plus slow-panel sheet build, while later untouched opens must work. */
+        const val OPEN_CHAIN_WINDOW_MS = 5_000L
 
         // Horizon can choose a web card at build time, and a later template answer can replace a native Bubble.
         private val CAMERA_OR_WEB_TYPES = setOf("iframe", "webpage", "picture-entity", "picture-glance", "picture-elements", "custom:horizon-card")
