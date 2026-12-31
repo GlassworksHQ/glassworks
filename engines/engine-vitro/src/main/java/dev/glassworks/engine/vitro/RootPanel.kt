@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.DefaultPanel
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -30,7 +31,8 @@ import dev.glassworks.web.HaPageData
  * When the answer changes, the page follows at that moment or not at all: only if it's still where the root led, and
  * nobody touched it for [ALONE_MS] (a start that opened the kept answer needs only nobody on it now). Otherwise the new
  * one is for the next time the root is opened: Home, the return when idle, a start. A default panel that's gone never
- * moves an open page: an integration may only be reloading, or its server away.
+ * moves an open page by itself: an integration may only be reloading. A dashboard confirmed missing or refused
+ * to the user is different ([removed]).
  *
  * Main thread.
  */
@@ -126,6 +128,34 @@ internal class RootPanel(
     }
 
     /**
+     * HA's partial-panel-resolver replaces an unknown route with the user's default. A browser loading the
+     * missing address directly gets a bare 404 before that router even runs. Open the root instead, handing
+     * the root itself to HA if we have no usable destination. Keep an open dialog until its owner is done.
+     */
+    fun removed(url: String, path: String, client: HaDashboardClient, current: () -> Boolean, leave: (String?) -> Unit) {
+        val connection = client.connection ?: return
+        val root = address(url, "")
+        fun check() {
+            if (!current() || client.connection != connection) return
+            var free = false
+            page.whenUnused { free = true }
+            if (!free || !client.accessKnown()) {
+                main.postDelayed(::check, RECHECK_MS)
+                return
+            }
+            val panels = client.panels()
+            if (panels?.panel(path) != null) return client.fetchDashboard(path)
+            val target = at(root)?.let(::addressPath)
+            val panel = target?.let { panels?.panel(it) }
+            val browser = panel == null || target == HaDashboardClient.DEFAULT_DASHBOARD_PANEL && panel.isNull("config")
+            sent = browser
+            leave(if (browser) root else null)
+            if (!browser) page.open(root)
+        }
+        check()
+    }
+
+    /**
      * Home Assistant's own page went to [url] from the root it was sent to ([frontend]): true while that's still the root,
      * which its router replaces at once, and when it led to a dashboard that isn't the one Vitro knew, which Vitro opens.
      */
@@ -136,6 +166,7 @@ internal class RootPanel(
         val path = addressPath(url)
         if (path.substringBefore('/') == "auth") return false
         sent = false
+        if (page.start?.let(::isRoot) != true) return false
         val last = path(origin)
         if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || path == last || path.startsWith("$last/")) return false
         known = origin to path.substringBefore('/')
@@ -202,6 +233,9 @@ internal class RootPanel(
     }
 
     companion object {
+        /** Check again while a gesture or dialog holds the removed dashboard. */
+        private const val RECHECK_MS = 250L
+
         /** How long nobody may have touched the page before it follows a changed default. */
         const val ALONE_MS = 30_000L
 

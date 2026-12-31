@@ -4452,8 +4452,8 @@ class VitroFallbackReturnTest {
 
     /**
      * A user who isn't an administrator opening an admin-only dashboard (a link, a navigate action, Manage's URL): HA's
-     * frontend has no panel for it and routes it to the user's default panel. Vitro draws nothing of it and hands the URL
-     * to HA's frontend, which does just that; the default panel is Vitro's again when it's a dashboard Vitro draws.
+     * frontend has no panel for it. With neither Home nor a configured Overview, give the browser the root
+     * so it can route to the user's default without requesting an inaccessible URL.
      */
     @Test fun anAdminOnlyDashboardGoesToHomeAssistantsFrontendForAUserWhoIsntAnAdministrator() {
         server.currentUser = wallUser
@@ -4464,7 +4464,7 @@ class VitroFallbackReturnTest {
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/admin-only/secret"), fp.loads.toList())
+        assertEquals(listOf("$base/"), fp.loads.toList())
         // Nothing of it was drawn: the native view still holds the dashboard before it.
         assertEquals(listOf("Living", "Wall"), vitroView(page).dashboard!!.views.map { it.title })
         assertEquals(before, host.messages("ready").size)
@@ -4494,7 +4494,7 @@ class VitroFallbackReturnTest {
         awaitMain("fallback") { fb.opens.any { it.background == Color.BLACK } }
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
-        assertEquals(listOf(living), fp.loads.toList())
+        assertEquals(listOf("$base/"), fp.loads.toList())
         assertEquals("no reconnect", 1, server.connectUrls.size)
     }
 
@@ -4511,11 +4511,11 @@ class VitroFallbackReturnTest {
         server.panelRequireAdmin["wall-test"] = true
         server.pushPanelsUpdated()
         awaitMain("panels asked again") { server.commands("get_panels").size == 2 }
-        // Back: the native view in Vitro's cache, then refused, and HA's frontend takes the URL.
+        // Back: the native view in Vitro's cache, then refused, and HA's frontend takes the root.
         page.goBack()
-        awaitMain("handed to HA's frontend") { fp.loads.contains(living) }
+        awaitMain("handed to HA's frontend") { fp.loads.contains("$base/") }
         assertFallback(page, fp)
-        assertEquals(listOf("$base/todo", living), fp.loads.toList())
+        assertEquals(listOf("$base/todo", "$base/"), fp.loads.toList())
     }
 
     @Test fun startedOnAnAdminOnlyDashboardAUserWhoIsntAnAdministratorGetsHomeAssistantsPage() {
