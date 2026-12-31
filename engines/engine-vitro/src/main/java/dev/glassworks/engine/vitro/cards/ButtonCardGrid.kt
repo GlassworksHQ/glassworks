@@ -616,8 +616,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
      */
     private fun leastWidth(v: View, p: Params, wCss: Float): Int {
         val text = if (p.spills && v is TextView) {
-            val parts = if (v.maxLines == 1) listOf(v.text) else v.text.split(' ', '\n')
-            parts.maxOf { kotlin.math.ceil(android.text.Layout.getDesiredWidth(it, v.paint)).toInt() }
+            if (v.maxLines == 1) kotlin.math.ceil(android.text.Layout.getDesiredWidth(v.text, v.paint)).toInt() else v.buttonMinContentWidth()
         } else 0
         val least = limited(ownPx(p.cssWidth, p) ?: text, p)
         return if (least == 0) 0 else marginsPx(p, wCss).let { m -> least + fixedSidePadding(v, p) + m[1] + m[3] }

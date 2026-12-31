@@ -159,6 +159,53 @@ class ButtonCardViewTest {
         assertEquals(0.4f, name.alpha, 0.001f)
     }
 
+    /** The lines of a wrapping name in just the room [fits] takes, without what no reader sees. */
+    private fun lines(name: String, fits: String, style: String = """{"white-space": "normal"}"""): List<String> {
+        put("light.a", "on")
+        val card = button(JSONObject("""{"type": "custom:button-card", "entity": "light.a", "styles": {"name": [$style]}}""").put("name", name).toString(), 400)
+        val tv = text(card, name)
+        val w = kotlin.math.ceil(android.text.Layout.getDesiredWidth(fits, tv.paint)).toInt() + 1 + tv.paddingLeft + tv.paddingRight
+        tv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val l = tv.layout
+        return (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)).filterNot { c -> c in "\u200b\u200e\u200f" }.trim() }
+    }
+
+    private fun aWrappedNameBreaksAfterAHyphen() {
+        assertEquals(listOf("Long name that", "wraps when white-", "space is missing"), lines("Long name that wraps when white-space is missing", "wraps when white-"))
+        assertEquals("semi-", lines("semi-automatic", "automatic").first())
+        assertEquals("no room for the hyphen", listOf("a", "white-", "space"), lines("a white-space", "white-"))
+        // Not where Unicode's rules keep them together.
+        assertEquals(listOf("Room", "10-12"), lines("Room 10-12", "Room 10-"))
+        assertEquals(listOf("Set", "-5"), lines("Set -5", "Set -"))
+        assertEquals("a no-break hyphen", listOf("a", "white\u2011space"), lines("a white\u2011space", "white\u2011space"))
+        assertEquals("after a Hebrew letter", listOf("\u05d0", "\u05d1\u05d9\u05ea-\u05e1\u05e4\u05e8"), lines("\u05d0 \u05d1\u05d9\u05ea-\u05e1\u05e4\u05e8", "\u05d1\u05d9\u05ea-\u05e1\u05e4\u05e8"))
+        assertEquals("between characters", listOf("\u5ba2\u5385", "\u706f\u5149"), lines("\u5ba2\u5385\u706f\u5149", "\u5ba2\u5385"))
+        assertEquals("on one line, a hyphen is no break", 1, lines("white-space", "white-space", "").size)
+    }
+
+    @Test fun aWrappedNameBreaksAfterAHyphenAt1() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "tvdpi") fun aWrappedNameBreaksAfterAHyphenAt133() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "hdpi") fun aWrappedNameBreaksAfterAHyphenAt15() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "xhdpi") fun aWrappedNameBreaksAfterAHyphenAt2() = aWrappedNameBreaksAfterAHyphen()
+    @Test @Config(qualifiers = "420dpi") fun aWrappedNameBreaksAfterAHyphenAt2625() = aWrappedNameBreaksAfterAHyphen()
+
+    /** The break is in what's drawn: the text stays, for TalkBack, and a state that keeps it on one line cuts it as before. */
+    @Test fun aHyphensBreakGoesWithTheWrapping() {
+        put("light.a", "on")
+        val card = button("""{"type": "custom:button-card", "entity": "light.a", "name": "An extra-long name for this-and-that room",
+            "styles": {"name": [{"white-space": "normal"}]}, "state": [{"value": "off", "styles": {"name": [{"white-space": "nowrap"}]}}]}""", 120)
+        val name = text(card, "An extra-long name for this-and-that room")
+        assertTrue(name.lineCount > 1)
+        put("light.a", "off")
+        layout(card, 120)
+        assertEquals(1, name.lineCount)
+        assertTrue("cut: ${name.layout.text}", '\u200b' !in name.layout.text && (name.layout.getEllipsisCount(0) > 0 || '\u2026' in name.layout.text))
+        assertEquals("An extra-long name for this-and-that room", name.text.toString())
+        put("light.a", "on")
+        layout(card, 120)
+        assertTrue(name.lineCount > 1 && '\u200b' in name.layout.text)
+    }
+
     private fun layout(v: View, width: Int) {
         shadowOf(Looper.getMainLooper()).idle()
         v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

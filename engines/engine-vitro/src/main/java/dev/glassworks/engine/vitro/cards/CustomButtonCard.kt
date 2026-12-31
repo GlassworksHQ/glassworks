@@ -447,6 +447,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.clip = !wraps && clip
         tv.setHorizontallyScrolling(!wraps)
         if (wraps) tv.clearCut()
+        // A line may end after a hyphen too ("white-" over "space"), which Android leaves to a hyphenation that is off.
+        tv.showThrough(if (wraps) RowTextWidth.Breakable else null)
         tv.ellipsize = if (wraps || clip) null else TextUtils.TruncateAt.END
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)
