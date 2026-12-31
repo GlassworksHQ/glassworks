@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -87,11 +88,11 @@ internal class ElementTextStyle(ctx: VitroCardContext, style: JSONObject?) {
 /** A text's CSS `text-shadow`, one of them: its offset and blur in CSS px. */
 internal class TextShadow(val dx: Float, val dy: Float, val blur: Float, val color: Int) {
     /**
-     * Android's own shadow for a blurred one, whose Gaussian is half the CSS blur radius (Android makes one of
-     * 0.57735 times its radius and 0.5 px). A sharp one is drawn by [drawUnder]: Android has no shadow without blur.
+     * Android's own shadow for a blurred one ([TextCast.blurRadius]). A sharp one is drawn by [drawUnder]: Android has no
+     * shadow without blur.
      */
     fun on(view: TextView, dp: Float) {
-        if (blur > 0f) view.setShadowLayer(((blur * dp / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f), dx * dp, dy * dp, color)
+        if (blur > 0f) view.setShadowLayer(TextCast.blurRadius(blur * dp), dx * dp, dy * dp, color)
     }
 
     /** A sharp shadow: the text itself in the shadow's color, moved. */

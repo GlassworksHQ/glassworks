@@ -23,7 +23,9 @@ const parts = (pkg: string) => ({
 });
 
 export const GENERIC: GenericApp = { name: 'Glassworks', build: 'generic', apis: { min: 26 }, ...parts(ID) };
-export const LEGACY: GenericApp = { name: 'Glassworks (legacy build)', build: 'legacy', apis: { min: 23, max: 25 }, ...parts(`${ID}.legacy`) };
+/** The API levels the legacy build is for: Android 6 and 7. */
+export const LEGACY_APIS = { min: 23, max: 25 } as const;
+export const LEGACY: GenericApp = { name: 'Glassworks (legacy build)', build: 'legacy', apis: LEGACY_APIS, ...parts(`${ID}.legacy`) };
 export const APPS = [GENERIC, LEGACY] as const;
 
 /** The oldest Android Glassworks runs on: 6.0, API 23. */

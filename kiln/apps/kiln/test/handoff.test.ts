@@ -247,7 +247,7 @@ describe('Gather takes everything Kiln can put into a report', () => {
     connectStopped: true, installStopped: true, undoStopped: true, setupStopped: true,
   });
   const COPIES = keys<CopyKind>({ none: true, temporary: true, verified: true });
-  const SCREENS = keys<StartupScreen>({ home: true, logo: true, blank: true });
+  const SCREENS = keys<StartupScreen>({ home: true, starting: true, logo: true, blank: true });
   const offered = (d: Diagnosis, copy: CopyKind = 'none', screen?: StartupScreen, id = frame.id) =>
     previewFacts(id, d, screen, copy === 'none' ? undefined : source(copy)) !== undefined;
 

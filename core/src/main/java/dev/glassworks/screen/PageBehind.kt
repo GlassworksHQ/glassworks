@@ -26,6 +26,10 @@ internal class PageBehind(private val view: () -> View?, private val send: (Moti
     var dark = false
         set(value) { if (field != value) { field = value; if (value) end(); hide() } }
 
+    /** By the opaque settings menu. */
+    var settings = false
+        set(value) { if (field != value) { field = value; if (value) end(); hide() } }
+
     private class Shut(val view: View, val was: Int)
     private var shut: Shut? = null
 
@@ -37,7 +41,7 @@ internal class PageBehind(private val view: () -> View?, private val send: (Moti
 
     /** Hides [view] from TalkBack, or shows it again. Also for a page that comes when it's covered already, in an activity started over in the dark. */
     fun hide() {
-        val now = view().takeIf { covered || dark }
+        val now = view().takeIf { covered || dark || settings }
         if (shut?.view === now) return
         shut?.run { view.importantForAccessibility = was }
         shut = now?.let { v -> Shut(v, v.importantForAccessibility).also { v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS } }

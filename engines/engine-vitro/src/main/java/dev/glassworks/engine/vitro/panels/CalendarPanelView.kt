@@ -43,6 +43,8 @@ import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applySidebarInset
+import dev.glassworks.engine.vitro.ui.sidebarSafeSides
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -140,8 +142,8 @@ internal class CalendarPanelView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val wide = width > px(750)
-        val left = if ((layoutParams as? FrameLayout.LayoutParams)?.marginStart == 0) safe.left else 0
-        bar.setPadding(left + px(12), safe.top, safe.right + px(12), 0)
+        val (left, right) = sidebarSafeSides(safe)
+        bar.setPadding(left + px(12), safe.top, right + px(12), 0)
         bar.layoutParams.height = px(56) + safe.top
         heading.visibility = if (wide) VISIBLE else GONE
         val trigger = bar.getChildAt(2)
@@ -150,7 +152,7 @@ internal class CalendarPanelView(
         pane.visibility = heading.visibility
         val body = getChildAt(1) as LinearLayout
         body.getChildAt(1).visibility = pane.visibility
-        body.setPadding(left, 0, safe.right, safe.bottom)
+        body.setPadding(left, 0, right, safe.bottom)
         options?.wide = desktop(width)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -163,12 +165,7 @@ internal class CalendarPanelView(
 
     override fun sidebar(owner: VitroView, docked: Boolean) {
         lead.visibility = if (docked) GONE else VISIBLE
-        val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.marginStart != owner.sidebar.inset) {
-            lp.marginStart = owner.sidebar.inset
-            lp.resolveLayoutDirection(owner.layoutDirection)
-            forceLayout()
-        }
+        if (applySidebarInset(owner)) forceLayout()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

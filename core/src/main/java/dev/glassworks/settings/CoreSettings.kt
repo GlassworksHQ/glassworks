@@ -107,6 +107,8 @@ class CoreSettings(
         val theme: () -> Unit = {},
         /** A factory reset ([FactoryReset.run]); null leaves the row out. */
         val factoryReset: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** The app becomes Glassworks Pocket; null leaves the row out. */
+        val pocket: dev.glassworks.pocket.PocketMode.Offer? = null,
     )
 
     fun sections(): Map<SettingsPlace, SettingsSection> = mapOf(
@@ -172,21 +174,37 @@ class CoreSettings(
     ) + listOfNotNull(deviceSection()?.let { SettingsPlace.DEVICE to it })
 
     /**
-     * The Device page: the frame's own section ([device]) with [deviceSettings] ("Aqara settings" / "Android settings")
-     * appended on touch devices, since Android's settings app needs a finger on the panel's own screen.
+     * The Device page: the frame's own section ([device]), then [pocket] on an ordinary phone or tablet, and [deviceSettings]
+     * ("Aqara settings" / "Android settings") on touch devices, since Android's settings app needs a finger on the panel's own screen.
      */
     private fun deviceSection(): SettingsSection? {
-        val link = deviceSettings?.takeIf { hardware.touch }
+        val more = listOfNotNull(live.pocket?.let(::pocket), deviceSettings?.takeIf { hardware.touch })
         return when {
-            device != null && link != null -> SettingsSection(
-                device.id, device.title, device.items + link, device.heading, device.master,
+            more.isEmpty() -> device
+            device != null -> SettingsSection(
+                device.id, device.title, device.items + more, device.heading, device.master,
                 device.status, device.unavailable, device.source, device.covers,
             )
-            device != null -> device
-            link != null -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle ?: settingsText("settings.device.title"), listOf(link))
-            else -> null
+            else -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle ?: settingsText("settings.device.title"), more)
         }
     }
+
+    /** The way back is in Pocket's own settings: "Use as a wall panel" ([dev.glassworks.pocket.PocketSettings]). */
+    private fun pocket(to: dev.glassworks.pocket.PocketMode.Offer) = SettingsItem.Action(
+        title = pocketText("pocket.use"),
+        detail = { pocketText("pocket.setup.choose.pocket") },
+        label = pocketText("pocket.wall.yes"),
+        confirm = SettingsItem.Confirm(
+            pocketText("pocket.use.ask"),
+            listOfNotNull(
+                if (prefs.haBase != null) pocketText("pocket.use.body") else pocketText("pocket.use.body.setup"),
+                if (to.home) pocketText("pocket.use.home") else null,
+                if (to.admin) pocketText("pocket.use.admin") else null,
+            ).joinToString("\n\n"),
+            pocketText("pocket.wall.yes"),
+        ),
+        run = to.use,
+    )
 
     /** The Appearance page's rows, the themes over their lamps. */
     private fun appearance(): List<SettingsItem> {

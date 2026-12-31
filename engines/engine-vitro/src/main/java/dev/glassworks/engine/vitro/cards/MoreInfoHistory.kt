@@ -273,7 +273,6 @@ internal class MoreInfoHistoryView(
                     statsApplied = attempt
                     metadata = m.firstOrNull { it.optString("statistic_id") == entityId } ?: m.first()
                     statistics = s
-                    aggregate.visibility = VISIBLE
                     renderStatistics()
                 } else if (first) {
                     subscribeHistory(gen)
@@ -322,8 +321,10 @@ internal class MoreInfoHistoryView(
                     }
                 }
                 // Once a long history is read off the main thread, all that follows is too: each answer joins the last.
+                // While the dialog's enter animation is running, also offload non-trivial payloads so the 200 ms animation stays smooth.
                 val news = ev.optJSONObject("states")?.optJSONArray(entityId)?.length() ?: 0
-                apart = apart || !light(HistoryWork.values(stateHistory) + news)
+                val total = HistoryWork.values(stateHistory) + news
+                apart = apart || !light(total) || (opening && total > OPENING_MAIN_LIMIT)
                 if (apart) GraphWork.run(ctx.main, join, joined) else joined(join())
             }
         }, { error ->
@@ -398,6 +399,7 @@ internal class MoreInfoHistoryView(
             if (gen != prepareGeneration) return@run
             whenStill {
                 if (gen != prepareGeneration) return@whenStill
+                aggregate.visibility = VISIBLE
                 taps.begin()
                 if (out.lines.isEmpty()) {
                     taps.close()
@@ -461,7 +463,8 @@ internal class MoreInfoHistoryView(
         // dots then share (`computeTimeLineGenericColor`'s one map). The chart draws later, so its states claim theirs here.
         for (r in history.timeline) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
         val states = history.line.flatMap { it.data }.associate { it.entityId to ctx.store[it.entityId] }
-        work.run(light(HistoryWork.values(history)), {
+        val count = HistoryWork.values(history)
+        work.run(light(count) && (!opening || count <= OPENING_MAIN_LIMIT), {
             history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false, now, states::get).first }
         }) { specs ->
             when {
@@ -565,6 +568,9 @@ internal class MoreInfoHistoryView(
         const val FIRST_ANSWER_MS = 8_000L
         const val MINUTE_MS = 60_000L
         const val DAY_MS = 24 * 3_600_000L
+
+        /** While the dialog's enter animation runs, histories larger than this parse and sample off the main thread. */
+        const val OPENING_MAIN_LIMIT = 16
 
         /** Until laid out: the width of the S1's sheet less its sides. */
         const val FALLBACK_WIDTH = 912.0

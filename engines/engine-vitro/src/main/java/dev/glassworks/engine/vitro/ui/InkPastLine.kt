@@ -30,16 +30,16 @@ internal fun TextView.showInkPast(px: Int) {
 
 /**
  * Draws this view's laid-out text where TextView does, or [shift] px from its content's top, clipped where TextView
- * clips it across (or at [clipRight]) and [past] px above and below the view. False with no layout yet: nothing drawn.
+ * clips it across (or at [clipRight], or [side] px further out) and [past] px above and below the view. False with no layout yet: nothing drawn.
  */
-internal fun TextView.drawText(canvas: Canvas, past: Int, shift: Int = 0, clipRight: Float? = null): Boolean {
+internal fun TextView.drawText(canvas: Canvas, past: Int, shift: Int = 0, clipRight: Float? = null, side: Float = 0f): Boolean {
     val l = layout ?: return false
-    paint.color = currentTextColor
+    paint.color = TextCast.ink(currentTextColor)
     paint.drawableState = drawableState
     val save = canvas.save()
     canvas.clipRect(
-        (compoundPaddingLeft + scrollX).toFloat(), (scrollY - past).toFloat(),
-        clipRight ?: (width - compoundPaddingRight + scrollX).toFloat(), (scrollY + height + past).toFloat(),
+        compoundPaddingLeft + scrollX - side, (scrollY - past).toFloat(),
+        clipRight ?: (width - compoundPaddingRight + scrollX + side), (scrollY + height + past).toFloat(),
     )
     val spare = if (shift != 0) 0 else height - extendedPaddingTop - extendedPaddingBottom - l.height
     val down = if (spare <= 0) 0 else when (gravity and Gravity.VERTICAL_GRAVITY_MASK) {
@@ -63,7 +63,8 @@ internal class InkText(context: Context) : CssWrapText(context), ShowsInkPastLin
         }
 
     override fun onDraw(canvas: Canvas) {
-        if (inkPast == 0 || !drawText(canvas, inkPast)) super.onDraw(canvas)
+        val reach = cast?.reach ?: 0f
+        if (inkPast == 0 || !drawText(canvas, inkPast, side = reach)) super.onDraw(canvas)
     }
 
     /** A see-through text (`alpha`) with a layer of its own is cut at the view; a line's letters don't overlap. */

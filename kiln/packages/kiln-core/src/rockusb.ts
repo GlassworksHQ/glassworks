@@ -72,6 +72,11 @@ export class LoaderStopped extends Error {
   constructor(readonly why: LoaderStopWhy, message: string, options?: ErrorOptions) { super(message, options); }
 }
 
+/** The panel came back after its restart and runs another loader than the one it should: nothing is read or written with it. */
+export class LoaderNotStarted extends Error {
+  override name = 'LoaderNotStarted';
+}
+
 function stoppedBy(e: unknown): LoaderStopWhy | undefined {
   if (e instanceof UsbTimeoutError) return 'silent';
   if (e instanceof CommandRefused) return 'refused';
@@ -273,11 +278,11 @@ export class RockUsbInstaller implements InstallerLink {
     const dev = new RockUsbDevice(transport);
     const found = await readLoader(dev, l, make);
     if (found.state !== 'temporary') {
-      throw new Error(`the device didn't start Kiln's temporary loader (Copy A is ${found.state === 'stock' ? 'stock' : 'only partly written'}). Connect it again: the connect step writes it again.`);
+      throw new LoaderNotStarted(`the device didn't start Kiln's temporary loader (Copy A is ${found.state === 'stock' ? 'stock' : 'only partly written'}). Connect it again: the connect step writes it again.`);
     }
     const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
     if (probe.every((x) => x === l.readWall.fill)) {
-      throw new Error(`reads past LBA ${l.readWall.lba} still come back filled (0x${l.readWall.fill.toString(16)}): the temporary loader isn't running. Nothing was read or written; connect it again.`);
+      throw new LoaderNotStarted(`reads past LBA ${l.readWall.lba} still come back filled (0x${l.readWall.fill.toString(16)}): the temporary loader isn't running. Nothing was read or written; connect it again.`);
     }
     return new RockUsbInstaller(dev, l, found);
   }
@@ -506,7 +511,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
 
   static async open(transport: RockUsbTransport, l: RockUsbDirectLayout): Promise<RockUsbDirectInstaller> {
     if (transport.isMaskrom) {
-      throw new Error('the panel is still in MaskROM instead of stock U-Boot Loader. Release the recovery bridge and connect again.');
+      throw new LoaderNotStarted('the panel is still in MaskROM instead of stock U-Boot Loader. Release the recovery bridge and connect again.');
     }
     const dev = new RockUsbDevice(transport);
     const { chip } = await dev.readChipInfo();
@@ -521,7 +526,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
     checkRockUsbDirectLayout(gpt, l);
     const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
     if (probe.every((x) => x === l.readWall.fill)) {
-      throw new Error(`reads past LBA ${l.readWall.lba} came back filled (0x${l.readWall.fill.toString(16)}): stock U-Boot Loader is not running. Nothing was read or written.`);
+      throw new LoaderNotStarted(`reads past LBA ${l.readWall.lba} came back filled (0x${l.readWall.fill.toString(16)}): stock U-Boot Loader is not running. Nothing was read or written.`);
     }
     return new RockUsbDirectInstaller(dev, l, chip, gpt, gptBytes);
   }

@@ -10,7 +10,6 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -216,7 +215,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
             // Its ems are of the card's own font size, which the surface doesn't have.
-            val shown = if (n != "box-shadow") v else CssShadow.withoutEms(v, cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX)
+            val shown = if (n != "box-shadow" && n != "border-radius") v else CssShadow.withoutEms(v, cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX)
             cardCss.append("$n: $shown${if (d.important) " !important" else ""};")
         }
         surface.picture.wanted = ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) }
@@ -295,7 +294,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val iconDecls = ButtonCardCss.part(raw, configState, "icon")
         imgCell.visibility = if (hasImg && cellDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
         styleItem(imgCell, sheet.items["img-cell"].orEmpty(), cellDecls, cardStyle, cardVars, isText = false)
-        imgCell.applyBox(cellDecls, cardVars)
         val inheritedIcon = cellDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: cardStyle.color
         val iconColor = iconDecls["color"]?.let { resolveColor(it.value, cardVars, inheritedIcon) }
             ?: if (fontColor != null) inheritedIcon else colorInt
@@ -317,19 +315,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             picDecls["width"]?.let { css.length(it.value, auto = true) }?.let { imgCell.iconWidth = it }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
-            val radius = picDecls["border-radius"]?.value?.trim()
-            picture.outlineProvider = if (radius == null) android.view.ViewOutlineProvider.BACKGROUND else object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val r = if (radius.endsWith("%")) min(view.width, view.height) * (radius.removeSuffix("%").toFloatOrNull() ?: 0f) / 100f
-                        else (css.length(radius)?.px(0f) ?: 0f) * ctx.dp
-                    outline.setRoundRect(0, 0, view.width, view.height, r)
-                }
-            }
-            picture.clipToOutline = radius != null
+            picture.setCorners(parseCorners(picDecls["border-radius"], cardVars, cardStyle.sizePx))
             animation = picDecls["animation"]?.value ?: animation
             picture.want(picUrl)
         } else {
             picture.want(null)
+            picture.setCorners(null)
             imgCell.showingPicture = false
             picture.visibility = GONE
             icon.visibility = if (showIcon && iconDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
@@ -337,9 +328,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         // `[rotating]` is a rule of the sheet: an `animation` among the icon's or the picture's own styles goes over it.
         val rotate = truthy(ButtonCardJs.value(configState?.opt("rotate") ?: raw.opt("rotate")))
+        val animSpec = animation ?: if (rotate) "rotating 2s linear infinite" else null
+        val childRotates = animSpec?.let { ButtonCardCss.animation(it.trim().lowercase(Locale.ROOT))?.name == "rotating" } == true
+        imgCell.applyBox(cellDecls, cardVars, cardStyle.sizePx, childRotates)
         val moving: View = if (picUrl != null) picture else icon
         if (iconAnimator?.let { (it as? ObjectAnimator)?.target !== moving } == true) iconAnimator = animate(if (moving === icon) picture else icon, null, iconAnimator)
-        iconAnimator = animate(moving, animation ?: if (rotate) "rotating 2s linear infinite" else null, iconAnimator)
+        iconAnimator = animate(moving, animSpec, iconAnimator)
 
         // The texts.
         setText(nameView, nameShown, sheet.items["name"].orEmpty(), ButtonCardCss.part(raw, configState, "name"), cardStyle, cardVars)
@@ -427,11 +421,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.text = if (empty) "" else transform(value, st.transform)
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
-            val corners = decls["border-radius"]?.let { d ->
-                val v = ThemeResolver.resolveValue(d.value, vars, 0)
-                // A length only button-card's own reader knows (vw) is one radius.
-                CssCorners.parse(v, sp) ?: css.length(v)?.px(0f, sp)?.let(CssCorners::of)
-            } ?: CssCorners.SQUARE
+            val corners = parseCorners(decls["border-radius"], vars, sp) ?: CssCorners.SQUARE
             tv.background = CornerShape(ctx.dp) { corners }.apply { setColor(bg) }
         } ?: run { tv.background = null }
         val pad = sides(decls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
@@ -445,6 +435,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             it.linePadding = extraTop to extraBottom
         }
         (tv.layoutParams as? ButtonGridLayout.Params)?.textRemainder = if (normal || empty) exactPad else Float.NaN
+    }
+
+    /** `border-radius` via [CssCorners], resolving any `vw`/`vh` parts against the card's viewport first. */
+    private fun parseCorners(decl: ButtonCardCss.Decl?, vars: Map<String, String>, emPx: Float): CssCorners? {
+        val v = decl?.let { ThemeResolver.resolveValue(it.value, vars, 0) } ?: return null
+        return CssCorners.parse(v, emPx) ?: ButtonCardPicture.resolveViewportRadii(v, { css.length(it) }, emPx)?.let { CssCorners.parse(it, emPx) }
     }
 
     /** Grid placement of one item: the sheet's `align-self` and `justify-self`, its own styles over them. */
@@ -983,21 +979,33 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         private var justify = "center"
         private var alignItems = "center"
         private var padCss = ZERO_BOX
+        private var cellCorners: CssCorners? = null
+        private var overflowVisible = false
+        private var childRotates = false
+        private val clip = ButtonCardPicture.CellClip(ctx.dp)
 
-        fun applyBox(decls: Map<String, ButtonCardCss.Decl>, vars: Map<String, String>) {
+        fun applyBox(decls: Map<String, ButtonCardCss.Decl>, vars: Map<String, String>, emPx: Float, rotates: Boolean) {
             justify = decls["justify-content"]?.value?.trim() ?: "center"
             alignItems = decls["align-items"]?.value?.trim() ?: "center"
             val bg = decls["background-color"]?.let { resolveColor(it.value, vars) }
-            val radius = decls["border-radius"]?.value
-            background = if (bg != null) GradientDrawable().apply {
-                setColor(bg)
-                // `50%` of a square cell is a circle; Android draws the largest radius as a pill.
-                cornerRadius = radius?.let { r -> if (r.trim().endsWith("%")) 10_000f else css.length(r)?.px(0f)?.let { it * ctx.dp } } ?: 0f
-            } else null
-            clipToOutline = background != null
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            cellCorners = parseCorners(decls["border-radius"], vars, emPx)?.takeUnless { it.even == 0f }
+            overflowVisible = decls["overflow"]?.let { ThemeResolver.resolveValue(it.value, vars, 0).trim().lowercase(Locale.ROOT) } in SPILLS
+            clipChildren = !overflowVisible
+            clipToPadding = !overflowVisible
+            childRotates = rotates
+            background = if (bg != null) CornerShape(ctx.dp) { cellCorners ?: CssCorners.SQUARE }.apply { setColor(bg) } else null
             alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
             padCss = sides(decls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
+            if (width > 0 && height > 0) clip.sync(this, icon, picture, cellCorners, overflowVisible, childRotates, width, height)
+        }
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            if (overflowVisible) return super.dispatchDraw(canvas)
+            // `#container` (`grid`) has clipChildren = false, so `#img-cell` clips its own overflow (`overflow: hidden` by default).
+            val save = canvas.save()
+            canvas.clipRect(0, 0, width, height)
+            super.dispatchDraw(canvas)
+            canvas.restoreToCount(save)
         }
 
         override var areaWidth = 0
@@ -1114,6 +1122,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 }
                 c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
             }
+            clip.sync(this, icon, picture, cellCorners, overflowVisible, childRotates, w, h)
         }
     }
 

@@ -72,7 +72,7 @@ const definitions = [
   ],
   [
     'say',
-    'Send an authorized message. Defaults to Everyone. Only a maintainer connection may choose owner-private direct or team-only notes. Never include credentials or device identifiers.',
+    'Send an authorized message. Defaults to Everyone. Only a maintainer connection may choose owner-private direct or team-only notes. Never include credentials or device identifiers. Markdown is drawn: bold, italic, strikethrough, lists, headings, quotes, links, small tables and code. Put commands in code blocks, which have a copy button.',
     { text: { type: 'string', maxLength: 4000 },channel:{type:'string',enum:['all','direct','notes']} },
     ['text'],
   ],

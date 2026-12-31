@@ -16,7 +16,9 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -519,15 +521,14 @@ internal object WeatherForecastHelpers {
     ): View? {
         if (day.templow == null && day.temperature == null) return null
         val large = ctx.pageSize(PageSize.L)
-        val cell = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
+        val cell = CssColumn(ctx.context).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             minimumWidth = ctx.px(48f + 16f)
             clipChildren = false
             clipToPadding = false
         }
-        val gap = ctx.px(4f)
+        fun row(top: Float = 4f) = ctx.cssRow(WRAP_CONTENT, top = top)
         if (showDayHeader) {
             // HA `.forecast-day-header-slot`: `min-height: calc(var(--ha-font-size-s) + var(--ha-space-1))`.
             val slot = FrameLayout(ctx.context).apply {
@@ -562,7 +563,7 @@ internal object WeatherForecastHelpers {
                 gravity = Gravity.CENTER
                 openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showDayHeader) topMargin = gap },
+            row(if (showDayHeader) 4f else 0f),
         )
         if (day.condition != null) {
             cell.addView(
@@ -572,10 +573,7 @@ internal object WeatherForecastHelpers {
                     // explicit JSON null is night (moon), absent (undefined) is day (sun).
                     setCondition(day.condition, nightTime = day.isDaytime == false || day.isDaytimeNull)
                 },
-                LinearLayout.LayoutParams(ctx.px(iconDp), ctx.px(iconDp)).apply {
-                    topMargin = gap + ctx.px(iconPad)
-                    bottomMargin = ctx.px(iconPad)
-                },
+                ctx.cssRow(ctx.px(iconDp), iconDp, top = 4f + iconPad, bottom = iconPad),
             )
         }
         cell.addView(
@@ -585,7 +583,7 @@ internal object WeatherForecastHelpers {
                 gravity = Gravity.CENTER
                 openLineBox(ctx, this, large, 1f)
             },
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
+            row(),
         )
         when {
             day.templow != null -> cell.addView(
@@ -595,7 +593,7 @@ internal object WeatherForecastHelpers {
                     gravity = Gravity.CENTER
                     lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
+                row(),
             )
             !hourly -> cell.addView(
                 forecastText(ctx, ctx.pageSize(PageSize.M)).apply {
@@ -604,9 +602,9 @@ internal object WeatherForecastHelpers {
                     gravity = Gravity.CENTER
                     lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
+                row(),
             )
-            else -> cell.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { topMargin = gap })
+            else -> cell.addView(View(ctx.context), ctx.cssRow(0, 0f, top = 4f))
         }
         return cell
     }
