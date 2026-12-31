@@ -90,35 +90,72 @@ class ButtonCardFlexAndLayoutTest {
         return x to y
     }
 
-    /** button-card 7.1.1 in two 432px HA sections on frontend 20261125.7. All offsets are from the card's top. */
-    @Test
-    fun sectionModeCentersTheRowsTogetherAndStillLetsFractionalTracksGrow() {
+    private fun atPanelDensities(check: (Activity, Float) -> Unit) {
         store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
         for (dpi in listOf(160, 213, 240, 320, 420)) {
             RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
                 val host = controller.get()
-                val dp = host.resources.displayMetrics.density
-                val width = (432 * dp).roundToInt()
-                fun check(height: Int, expected: Int, extra: String = "", part: String = "Desk") {
-                    val options = """"section_mode":true,"entity":"light.desk","icon":"mdi:lightbulb"$extra"""
-                    val card = buildCard(host, options, width)
-                    val h = (height * dp).roundToInt()
-                    card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-                    card.layout(0, 0, width, h)
-                    val y = posIn(text(card, part), card).second
-                    assertEquals("$dpi dpi, height $height, $extra", expected.toDouble(), y / dp.toDouble(), 1.5)
-                }
-                check(312, 235)
-                check(248, 203)
-                check(120, 80)
-                for ((layout, top) in listOf("icon_name" to 190, "icon_state" to 190, "name_state" to 246, "icon_name_state" to 272)) {
-                    check(312, top, ""","layout":"$layout","show_state":true,"show_label":true,"label":"Room"""", "Room")
-                }
-                check(312, 272, ""","styles":{"grid":[{"grid-template-rows":"1fr auto auto auto"}]}""")
+                check(host, host.resources.displayMetrics.density)
             }
         }
+    }
+
+    /** button-card 7.1.1 in two 432px HA sections on frontend 20261125.7. All offsets are from the card's top. */
+    private fun checkTop(host: Activity, dp: Float, height: Int, expected: Int, options: String, part: String = "Desk") {
+        val width = (432 * dp).roundToInt()
+        val card = buildCard(host, """"entity":"light.desk","icon":"mdi:lightbulb",$options""", width)
+        val h = (height * dp).roundToInt()
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, width, h)
+        val y = posIn(text(card, part), card).second
+        assertEquals("density $dp, height $height, $options", expected.toDouble(), y / dp.toDouble(), 1.5)
+    }
+
+    @Test
+    fun sectionModeCentersTheRowsTogetherAndStillLetsFractionalTracksGrow() = atPanelDensities { host, dp ->
+        fun check(height: Int, expected: Int, extra: String = "", part: String = "Desk") =
+            checkTop(host, dp, height, expected, """"section_mode":true$extra""", part)
+        check(312, 235)
+        check(248, 203)
+        check(120, 80)
+        check(56, 21)
+        for ((layout, top) in listOf("icon_name" to 190, "icon_state" to 190, "name_state" to 246, "icon_name_state" to 272)) {
+            check(312, top, ""","layout":"$layout","show_state":true,"show_label":true,"label":"Room"""", "Room")
+        }
+        check(312, 272, ""","styles":{"grid":[{"grid-template-rows":"1fr auto auto auto"}]}""")
+    }
+
+    @Test
+    fun gridAlignmentAppliesAfterAutomaticAndFractionalRowsAreSized() = atPanelDensities { host, dp ->
+        fun check(section: Boolean, align: String, tall: Int, short: Int, rows: String? = null) {
+            val grid = JSONObject().put("align-content", align).put("grid-template-rows", rows)
+            for ((height, top) in listOf(312 to tall, 56 to short)) {
+                val card = if (section) "" else """"card":[{"height":"${height}px"}],"""
+                checkTop(host, dp, height, top, """"section_mode":$section,"styles":{$card"grid":[$grid]}""")
+            }
+        }
+        check(true, "center", 235, 21)
+        check(true, "start", 198, 26)
+        check(true, "end", 272, 16)
+        check(true, "stretch", 272, 26)
+        check(true, "normal", 272, 26)
+        check(true, "flex-start", 198, 26)
+        check(true, "flex-end", 272, 16)
+        for (align in listOf("start", "end", "center", "stretch")) {
+            check(true, align, 272, 21, "1fr auto auto auto")
+        }
+        check(false, "center", 272, 17)
+        check(false, "start", 272, 18)
+        check(false, "end", 272, 16)
+        check(false, "stretch", 272, 18)
+        check(false, "center", 145, 17, "auto auto auto auto")
+        check(false, "start", 18, 17, "auto auto auto auto")
+        check(false, "end", 272, 17, "auto auto auto auto")
+        check(false, "stretch", 113, 17, "auto auto auto auto")
+        checkTop(host, dp, 312, 198, """"section_mode":true,"styles":{"grid":[{"align-content":"end"}]},
+            "state":[{"value":"off","styles":{"grid":[{"align-content":"START !important"}]}}]""")
     }
 
     private fun solidBitmap(w: Int, h: Int, color: Int, natW: Int = w, natH: Int = h): Bitmap =

@@ -233,7 +233,7 @@ object VitroSupport {
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left"),
         "grid" to setOf(
             "grid-template-areas", "grid-template-columns", "grid-template-rows", "gap", "grid-gap", "column-gap",
-            "row-gap", "grid-column-gap", "grid-row-gap", "justify-items", "align-items", "display", "text-align",
+            "row-gap", "grid-column-gap", "grid-row-gap", "justify-items", "align-items", "align-content", "display", "text-align",
         ),
         "lock" to setOf("color", "opacity", "justify-content", "align-items",
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left"),

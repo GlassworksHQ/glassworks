@@ -1244,6 +1244,7 @@
         "grid-row-gap",
         "justify-items",
         "align-items",
+        "align-content",
         "display",
         "text-align"
       ],

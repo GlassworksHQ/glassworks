@@ -310,7 +310,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             colGap = (gridDecls["column-gap"] ?: gridDecls["grid-column-gap"])?.let { css.length(it.value) } ?: gapParts?.get(1),
             alignItems = gridDecls["align-items"]?.value?.trim() ?: "center",
             justifyItems = gridDecls["justify-items"]?.value?.trim(),
-            alignContentCenter = sectionMode,
+            alignContent = ButtonCardCss.rowAlignment(gridDecls["align-content"]?.value)
+                ?: if (sectionMode) ButtonCardCss.RowAlignment.CENTER else ButtonCardCss.RowAlignment.STRETCH,
         )
 
         // The icon cell.
