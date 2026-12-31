@@ -80,6 +80,36 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     expect(window.location.hash).toBe('#guide-undo');
   });
 
+  it('keeps the requested Undo step when a delayed scroll report includes the end of Set up', () => {
+    type Change = { target: HTMLElement; isIntersecting: boolean; intersectionRatio: number };
+    let report: (entries: Change[]) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof report, options?: IntersectionObserverInit) {
+        if (options?.rootMargin) report = callback;
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const entry = (id: string, intersectionRatio: number) => ({
+      target: document.getElementById(id)!, intersectionRatio, isIntersecting: intersectionRatio > 0,
+    });
+    try {
+      render(<UsbReadingGuide dev={metaPortalGo} base="/meta-portal-go" initialSection="guide-allow" />);
+      const undo = within(screen.getByRole('region', { name: 'The way back' }));
+      fireEvent.click(undo.getByRole('button', { name: /Lift the rubber cover/ }));
+      act(() => { report([entry('guide-setup', 0.4), entry('guide-undo', 0.8)]); });
+      act(() => { report([entry('guide-setup', 0), entry('guide-undo', 1)]); });
+      expect(window.location.hash).toBe('#guide-undo');
+      expect(screen.getByRole('img', { name: 'Lift the rubber cover' })).toBeTruthy();
+      act(() => { report([entry('guide-debug', 1), entry('guide-undo', 0.1)]); });
+      expect(window.location.hash).toBe('#guide-debug');
+      act(() => { report([entry('guide-debug', 0), entry('guide-setup', 0.5), entry('guide-undo', 1)]); });
+      expect(window.location.hash).toBe('#guide-undo');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('plays the instructions independently of USB, restarts at the hidden menu on Undo, and supports manual navigation', () => {
     const findUsb = vi.fn(async () => { throw new Error('unexpected USB request'); });
     const connect = vi.fn(async () => { throw new Error('unexpected connect'); });

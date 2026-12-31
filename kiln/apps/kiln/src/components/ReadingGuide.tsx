@@ -166,13 +166,28 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
     }
     if (typeof IntersectionObserver !== 'function') return;
     const nodes = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
-    if (!nodes.length) return;
+    const first = nodes[0];
+    if (!first) return;
+    // A short chapter can fit entirely above a percentage-based top margin on
+    // a tall screen. Track it from the same position scrollIntoView uses.
+    const inset = getComputedStyle(first).scrollMarginTop || '0px';
+    // On a tall screen the last chapter can reach the bottom of the page
+    // without ever reaching the top of the viewport.
+    const last = nodes.at(-1)?.id;
+    const visible = new Map<string, number>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        const top = visible[0]?.target.id;
+        // A jump can bring two sections into view together. Prefer the chosen
+        // one on arrival, but let the guide follow a reader scrolling away.
+        const requested = window.location.hash.slice(1);
+        const picked = entries.some(entry => entry.target.id === requested && entry.isIntersecting
+          && (!visible.has(requested) || entry.intersectionRatio === 1));
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.set(entry.target.id, entry.intersectionRatio);
+          else visible.delete(entry.target.id);
+        }
+        const atEnd = last && visible.get(last) === 1;
+        const top = picked ? requested : atEnd ? last : ids.find(id => visible.has(id));
         if (top) {
           setActive(top);
           if (window.location.hash !== `#${top}`) {
@@ -180,7 +195,7 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
           }
         }
       },
-      { rootMargin: '-18% 0px -58% 0px', threshold: 0 },
+      { rootMargin: `-${inset} 0px 0px 0px`, threshold: [0, 1] },
     );
     for (const el of nodes) observer.observe(el);
     return () => { observer.disconnect(); };
