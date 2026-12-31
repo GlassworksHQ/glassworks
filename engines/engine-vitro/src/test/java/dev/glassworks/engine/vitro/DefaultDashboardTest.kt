@@ -125,6 +125,7 @@ class DefaultDashboardTest {
         server.received.clear()
     }
 
+    /** What the app keeps for the next start is on disk: written on a thread of its own, it can take longer than any set time. */
     private fun flush() {
         val done = CountDownLatch(1)
         WarmDashboardCache.of(warmDir).flush { done.countDown() }
@@ -247,7 +248,7 @@ class DefaultDashboardTest {
         assertFalse("the old one is no step back", page.canGoBack)
         stop(page)
         host.pageStarts.clear()
-        settle(100)
+        flush()
         newPage().load(start)
         assertEquals("the new one is kept", "$base/other-dash", host.pageStarts.first())
     }
@@ -427,7 +428,7 @@ class DefaultDashboardTest {
         awaitMain("Map") { first.fallbackLoads().isNotEmpty() }
         assertEquals(listOf("$base/map"), first.fallbackLoads())
         neverOverview()
-        settle(100)
+        flush()
         stop(page)
 
         val fb = RecordingEngine()
@@ -454,7 +455,6 @@ class DefaultDashboardTest {
         val page = newPage(first)
         page.load(start)
         awaitMain("Map") { first.fallbackLoads().isNotEmpty() }
-        settle(100)
         flush()
         stop(page)
         val fb = RecordingEngine()
@@ -504,7 +504,7 @@ class DefaultDashboardTest {
             newPage(first).also { page ->
                 page.load(start)
                 awaitMain("Map") { first.fallbackLoads().isNotEmpty() }
-                settle(100)
+                flush()
                 stop(page)
             }
             server.userData["core"] = JSONObject().put("default_panel", default)

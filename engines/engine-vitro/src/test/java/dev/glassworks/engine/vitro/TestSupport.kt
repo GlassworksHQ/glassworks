@@ -607,6 +607,13 @@ class FakeHaServer {
     /** The id of the newest connection's last command of [type] (a subscription's, for [pushEvent]). */
     fun lastId(type: String): Int? = sockets.lastOrNull()?.received?.lastOrNull { it.optString("type") == type }?.optInt("id")
 
+    /**
+     * The id of the newest connection's `frontend/subscribe_system_data` for [key], or null while it hasn't come. The last
+     * one of any key isn't it: every connection follows `core` too, for the default dashboard.
+     */
+    fun systemDataFeed(key: String): Int? = sockets.lastOrNull()?.received
+        ?.lastOrNull { it.optString("type") == "frontend/subscribe_system_data" && it.optString("key") == key }?.optInt("id")
+
     /** Pushes an `event` message for subscription [subscriptionId] over the newest connection. */
     fun pushEvent(subscriptionId: Int, event: JSONObject) {
         sockets.last().push(JSONObject().put("id", subscriptionId).put("type", "event").put("event", event))

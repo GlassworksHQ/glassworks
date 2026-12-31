@@ -3213,7 +3213,7 @@ class HaDashboardClientTest {
         server.holdTypes += type
         server.systemData["light"] = JSONObject("""{"hidden":["light.lounge_lamp"]}""")
         server.dropConnection()
-        awaitConnection(2, "waiting for this connection's list") { server.lastId(type) != null }
+        awaitConnection(2, "waiting for this connection's list") { server.systemDataFeed("light") != null }
         assertEquals(ServiceCallOutcome.REFUSED, tap())
         assertEquals(ServiceCallOutcome.REFUSED, tap(target, null))
         assertEquals(ServiceCallOutcome.REFUSED, tap(to = JSONObject().put("area_id", "lounge")))
@@ -3252,9 +3252,9 @@ class HaDashboardClientTest {
         val type = "frontend/subscribe_system_data"
         server.holdTypes += type
         c.fetchDashboard("light")
-        awaitCondition("light subscription") { server.lastId(type) != null }
+        awaitCondition("light subscription") { server.systemDataFeed("light") != null }
         server.sockets.last().push(JSONObject("""{"type":"result","success":false,"error":{"code":"unauthorized"}}""")
-            .put("id", server.lastId(type)))
+            .put("id", server.systemDataFeed("light")))
         awaitCondition("failed read") { listener.configs.any { it.first == "light" } }
         assertRefusedRoom(c, "light")
     }
@@ -3655,7 +3655,7 @@ class HaDashboardClientTest {
     /** The panel is told its settings are [value] now, as HA's `subscribe_system_data` does. */
     private fun sendSecurity(value: JSONObject) {
         server.systemData["security"] = value
-        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", value))
+        server.pushEvent(server.systemDataFeed("security")!!, JSONObject().put("value", value))
     }
 
     @Test
@@ -3781,7 +3781,7 @@ class HaDashboardClientTest {
         sendSecurity(JSONObject("""{"favorite_entities": ["lock.front"]}"""))
         awaitCondition("a change after the reconnect") { securityAlerts().isEmpty() && securityFavorites() == listOf("lock.front") }
 
-        val sub = server.lastId("frontend/subscribe_system_data")!!
+        val sub = server.systemDataFeed("security")!!
         c.releaseDashboard()
         awaitCondition("ended with the page") { server.commands("unsubscribe_events").any { it.optInt("subscription") == sub } }
         assertTrue(listener.failedConfigs.isEmpty())
@@ -4245,7 +4245,7 @@ class HaDashboardClientTest {
         awaitCondition("asked again") { server.commands("get_config").size > configAsked }
         // A generation while the area list fails (the security system data's change starts one): the last list it gave.
         val areasAsked = server.commands("config/area_registry/list").size
-        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", JSONObject().put("alert_entities", org.json.JSONArray())))
+        server.pushEvent(server.systemDataFeed("security")!!, JSONObject().put("value", JSONObject().put("alert_entities", org.json.JSONArray())))
         awaitCondition("generated while failing") { server.commands("config/area_registry/list").size > areasAsked }
         Thread.sleep(300)
         assertEquals("nothing generated from an error", beforeFailures, listener.configs.size)
@@ -4257,13 +4257,13 @@ class HaDashboardClientTest {
         // The security system data changes (its subscription's event): the overview's alert entities.
         val alerts = org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.front_door").put("severity", "alert"))
         server.systemData["security"] = JSONObject().put("alert_entities", alerts)
-        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", server.systemData["security"]))
+        server.pushEvent(server.systemDataFeed("security")!!, JSONObject().put("value", server.systemData["security"]))
         awaitCondition("the alerts summary for it") { "\"summary\":\"alerts\"" in overview() && "binary_sensor.front_door" in overview() }
 
         // The page leaves for HA's frontend: the panel's subscriptions end with it.
         val ends = { server.commands("unsubscribe_events").map { it.optInt("subscription") }.toSet() }
         c.releaseDashboard()
-        awaitCondition("unsubscribed") { server.lastId("frontend/subscribe_system_data")!! in ends() }
+        awaitCondition("unsubscribed") { server.systemDataFeed("security")!! in ends() }
         assertFalse("the connection's own config feed stays", server.eventSubscriptionId("core_config_updated")!! in ends())
     }
 
@@ -4448,7 +4448,7 @@ class HaDashboardClientTest {
         server.systemData["security"] = alerts
         connected(dashboardPath = "home")
         awaitCondition("the overview generated") { listener.configs.last().second.views.firstOrNull()?.strategy == false }
-        val sub = server.lastId("frontend/subscribe_system_data")!!
+        val sub = server.systemDataFeed("security")!!
         Thread.sleep(500)
         val asked = server.commands("frontend/get_system_data").size
         // The same value, its keys in another order: no change.
@@ -4581,7 +4581,7 @@ class HaDashboardClientTest {
                 server.holdTypes += "usage_prediction/common_control"
                 val security = JSONObject().put("alert_entities", JSONArray())
                 server.systemData["security"] = security
-                server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", security))
+                server.pushEvent(server.systemDataFeed("security")!!, JSONObject().put("value", security))
                 awaitCondition("second generation") { server.commands("usage_prediction/common_control").size == 2 }
                 server.release("usage_prediction/common_control")
             }
@@ -4744,7 +4744,7 @@ class HaDashboardClientTest {
         val c = newClient()
         c.subscribeViewEntities(null)
         c.start("home")
-        awaitCondition("the Home panel started") { server.commands("frontend/subscribe_system_data").isNotEmpty() }
+        awaitCondition("the Home panel started") { server.systemDataFeed("security") != null }
         assertEquals(1, server.commands(entityList).size)
         val configAsked = server.commands("get_config").size
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
@@ -6134,7 +6134,7 @@ class HaDashboardClientTest {
         c.subscribeViewEntities(null)
         c.start("home")
         awaitCondition("subscribe_system_data answered and event pushed") {
-            server.commands("frontend/subscribe_system_data").isNotEmpty() && server.commands("frontend/get_system_data").size >= 2
+            server.systemDataFeed("security") != null && server.commands("frontend/get_system_data").size >= 2
         }
         Thread.sleep(150)
         server.release("frontend/get_system_data")
