@@ -150,7 +150,7 @@ internal class LayerPool(context: Context) {
      */
     internal fun cacheStaticColumn(host: VitroView, container: View) {
         if (cardLayers != CardLayers.BIG) return
-        val budget = buildingLayers ?: CardLayerBudget(budgetBytes())
+        val budget = buildingLayers ?: return
         val want: (View, Int, Int) -> Int = { v, w, h ->
             val eligible = w in 1..MAX_STATIC_COLUMN_SIDE && h in 1..MAX_STATIC_COLUMN_SIDE &&
                 v.visibility == View.VISIBLE &&
@@ -165,34 +165,34 @@ internal class LayerPool(context: Context) {
                 }
                 View.LAYER_TYPE_NONE
             } else {
-                val lifted = liftChildCardLayers(v, budget)
+                liftChildCardLayers(v, budget)
                 if (budget.claim(v, w, h)) {
                     View.LAYER_TYPE_HARDWARE
                 } else {
                     budget.release(v)
-                    for (child in lifted) again(child)
+                    v.setLayerType(View.LAYER_TYPE_NONE, null)
+                    restoreChildCardLayers(v)
                     View.LAYER_TYPE_NONE
                 }
             }
         }
         watch(container, budget, want)
         container.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) again(v)
+            // A deferred card can replace a placeholder without changing the section's size.
+            if (r - l != or - ol || b - t != ob - ot ||
+                (v.layerType == View.LAYER_TYPE_HARDWARE && spillsPastCard(v))) again(v)
         }
     }
 
-    private fun liftChildCardLayers(container: View, budget: CardLayerBudget): List<View> {
-        val g = container as? ViewGroup ?: return emptyList()
-        val lifted = ArrayList<View>()
+    private fun liftChildCardLayers(container: View, budget: CardLayerBudget) {
+        val g = container as? ViewGroup ?: return
         for (i in 0 until g.childCount) {
             val child = g.getChildAt(i)
             if (child.layerType == View.LAYER_TYPE_HARDWARE && checkFor(child) != null) {
                 child.setLayerType(View.LAYER_TYPE_NONE, null)
                 budget.release(child)
-                lifted += child
             }
         }
-        return lifted
     }
 
     private fun restoreChildCardLayers(container: View) {

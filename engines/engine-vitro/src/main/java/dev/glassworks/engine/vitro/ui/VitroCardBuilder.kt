@@ -94,7 +94,7 @@ internal fun VitroView.cacheCardAsLayer(
             !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) || layerPool.hasLayeredAncestor(v) -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) || movesInside(v) || layerPool.hasActiveMover(v) -> false
-            else -> layerPool.cardLayers == CardLayers.ALL || preferLayer || isBigCard(w, h, width, height)
+            else -> layerPool.cardLayers == CardLayers.ALL || (preferLayer && layers != null) || isBigCard(w, h, width, height)
         }
         // One that's refused waits for room; one that wants none gives its share back.
         if (!wants) budget.release(v)

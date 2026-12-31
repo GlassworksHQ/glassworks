@@ -660,14 +660,14 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val viewHasMoving = split && layerPool.cardLayers == LayerPool.CardLayers.BIG && cards.any { keepsMoving(it, context) }
     var mainMoving = false
     var sideMoving = false
+    fun CardConfig.inSidebar() = raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
     if (viewHasMoving) {
         var mainLive = false
         var sideLive = false
         for (card in cards) {
-            val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
             val moving = keepsMoving(card, context)
             val live = playsLiveVideo(card)
-            if (inSidebar) {
+            if (card.inSidebar()) {
                 sideMoving = sideMoving || moving
                 sideLive = sideLive || live
             } else {
@@ -680,7 +680,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     }
     for ((cardIndex, card) in cards.withIndex()) {
         if (pinIfFixed(card, ctx)) continue
-        val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
+        val inSidebar = card.inSidebar()
         val column = if (inSidebar) side else main
         val top = if (inSidebar && split) sideTop else mainTop
         if (shownNow(card, ctx)) {

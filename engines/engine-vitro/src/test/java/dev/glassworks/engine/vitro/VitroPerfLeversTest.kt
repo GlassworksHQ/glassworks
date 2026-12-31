@@ -1054,6 +1054,72 @@ class VitroPerfLeversTest {
     }
 
     @Test
+    fun aColumnWithoutAPageBudgetDoesNotGetItsOwnAllowance() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 800, 600)
+        val tile = View(activity)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}"""))
+        vv.cacheCardAsLayer(tile, config, ctx(store), preferLayer = true)
+        tile.layout(0, 0, 200, 60)
+        assertEquals(View.LAYER_TYPE_NONE, tile.layerType)
+        val column = FrameLayout(activity)
+        vv.layerPool.cacheStaticColumn(vv, column)
+        column.layout(0, 0, 400, 600)
+        assertEquals(View.LAYER_TYPE_NONE, column.layerType)
+    }
+
+    @Test
+    fun aFixedSlotFilledByASpillingCardLiftsTheSectionLayer() {
+        val vv = vitroView(EntityStore(), """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES)
+        val section = FrameLayout(activity)
+        vv.layerPool.buildingLayers = budget
+        vv.layerPool.cacheStaticColumn(vv, section)
+        vv.layerPool.buildingLayers = null
+        fun layout() {
+            section.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+            section.layout(0, 0, 300, 200)
+        }
+        section.addView(View(activity))
+        layout()
+        assertEquals(View.LAYER_TYPE_HARDWARE, section.layerType)
+        section.removeAllViews()
+        section.addView(object : View(activity), dev.glassworks.engine.vitro.ui.SpillsPastEdges {})
+        layout()
+        assertEquals(View.LAYER_TYPE_NONE, section.layerType)
+        assertEquals(0L, budget.used)
+    }
+
+    @Test
+    fun growingPastTheBudgetRestoresTheChildLayersThatFit() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 800, 600)
+        val budget = LayerPool.CardLayerBudget(LayerPool.layerBytes(300, 200))
+        val column = FrameLayout(activity)
+        val card = View(activity)
+        column.addView(card, FrameLayout.LayoutParams(300, 200))
+        vv.layerPool.buildingLayers = budget
+        vv.layerPool.cacheStaticColumn(vv, column)
+        vv.cacheCardAsLayer(card, LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x"}""")), ctx(store))
+        vv.layerPool.buildingLayers = null
+        column.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        column.layout(0, 0, 300, 200)
+        assertEquals(View.LAYER_TYPE_HARDWARE, column.layerType)
+        assertEquals(View.LAYER_TYPE_NONE, card.layerType)
+        column.layout(0, 0, 300, 600)
+        assertEquals(View.LAYER_TYPE_NONE, column.layerType)
+        assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+        assertEquals(budget.limit, budget.used)
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     fun movingCardCachesStaticSiblingColumnsWithinBudgetAndLiftsOnDragOrLateCamera() {
         val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
