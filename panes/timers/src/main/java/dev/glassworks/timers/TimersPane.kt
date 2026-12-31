@@ -5,7 +5,9 @@
 package dev.glassworks.timers
 
 import android.os.Handler
+import dev.glassworks.assist.TimerBatch
 import dev.glassworks.assist.TimerSession
+import dev.glassworks.audio.MasterVolume
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -86,7 +88,7 @@ class TimersPane(
         session?.stopTimer(id, silenceOnly)
         val changed = synchronized(ringing) {
             val changed = if (silenceOnly) TimerBoard.silence(id) else TimerBoard.dismiss(id)
-            if (changed && TimerBoard.done.all { it.silenced }) chimes.stop()
+            if (changed) stopIfQuiet()
             changed
         }
         if (changed) {
@@ -115,11 +117,33 @@ class TimersPane(
         val owner = session
         chimes.ring(once) {
             val done = TimerBoard.done
-            val ids = sounding.filter { timer -> done.any { it === timer } }.map { it.id }.filter { it.isNotEmpty() }
-            if (once) sounding.lastOrNull()?.let { if (it.id in ids) TimerBoard.silence(it.id) }
+            val heard = sounding.filter { timer -> done.any { it === timer } }
+            val ids = heard.map { it.id }.filter { it.isNotEmpty() }
+            for (timer in heard) if (timer.once) TimerBoard.silence(timer.id)
             owner?.delivered(ids)
             tell(RINGING, ids)
         }
+    }
+
+    private val TimerBoard.Done.once get() = (missedByMs ?: 0) > HOUR_MS
+
+    private fun stopIfQuiet() {
+        val sounding = TimerBoard.done.filterNot { it.silenced }
+        if (sounding.isEmpty()) chimes.stop()
+        else if (sounding.all { it.once }) chimes.cancelRepeats()
+    }
+
+    private fun finished(finishes: List<PanelEvent.TimerFinished>) {
+        EspHomeLog.i("Timer finished")
+        synchronized(ringing) {
+            for (event in finishes) {
+                TimerBoard.finished(event.name, id = event.id, totalSeconds = event.totalSeconds,
+                    missedByMs = event.missedByMs, silent = event.silent)
+            }
+            val audible = finishes.filterNot { it.silent }
+            if (audible.isNotEmpty()) ring(once = audible.all { (it.missedByMs ?: 0) > HOUR_MS })
+        }
+        ui { wakeScreen(); screenChanged() }
     }
 
     private fun tell(event: String, ids: List<String>) {
@@ -152,23 +176,16 @@ class TimersPane(
                 // Assist can restore an alarm before the shell reaches this pane's start().
                 start()
             }
-            is PanelEvent.TimerFinished -> {
-                EspHomeLog.i("Timer finished")
-                // Three chimes ~3 s apart so it's noticeable across the room; a tap on the done screen stops them.
-                synchronized(ringing) {
-                    TimerBoard.finished(event.name, id = event.id, totalSeconds = event.totalSeconds,
-                        missedByMs = event.missedByMs, silent = event.silent)
-                    if (!event.silent) ring(once = (event.missedByMs ?: 0) > 3_600_000L)
-                }
-                ui { wakeScreen(); screenChanged() }
-            }
+            is PanelEvent.VolumeGain -> TimerBoard.audible = event.level >= MasterVolume.AUDIBLE
+            is PanelEvent.TimerFinished -> finished(listOf(event))
+            is TimerBatch -> finished(event.finishes)
             is PanelEvent.TimersChanged -> {
                 synchronized(ringing) {
                     // HA can correct a local finish with a pause, extension, restart or cancellation.
                     val corrected = TimerBoard.done.filter { d -> d.id.isNotEmpty() &&
                         (d.id == event.cancelledId || event.timers.any { it.id == d.id }) }
                     for (timer in corrected) TimerBoard.dismiss(timer.id)
-                    if (corrected.isNotEmpty() && TimerBoard.done.all { it.silenced }) chimes.stop()
+                    if (corrected.isNotEmpty()) stopIfQuiet()
                     TimerBoard.update(event.timers.map {
                         TimerBoard.Entry(it.id, it.name, it.totalSeconds, it.secondsLeft, it.active, it.endsAt)
                     })
@@ -180,6 +197,8 @@ class TimersPane(
     }
 
     companion object {
+        private const val HOUR_MS = 3_600_000L
+
         /** The bus event for a dismissed done screen. Its `timer_ids` are Home Assistant's own ids, with commas between them. */
         const val DISMISSED = "esphome.timer_dismissed"
 

@@ -121,7 +121,7 @@ class AssistPaneTest {
         prefs.wakeSound = true
     }
 
-    @After fun tearDown() = panes.forEach { it.stop() }
+    @After fun tearDown() = panes.forEach { it.stop(); it.close() }
 
     // ---- the settings page (#212)
 
@@ -929,7 +929,10 @@ class AssistPaneTest {
     }
 
     private var elapsed = 10_000L
-    private fun restart() = pane().also { it.clock = { elapsed }; panes += it; it.start() }
+    private fun restart(): AssistPane {
+        panes.lastOrNull()?.close()
+        return pane().also { it.clock = { elapsed }; panes += it; it.start() }
+    }
     private val queued = mutableListOf<() -> Unit>()
     private var stops = 0
     private fun withBoard(wake: () -> Unit = {}, test: (TimersPane) -> Unit) {
@@ -945,6 +948,49 @@ class AssistPaneTest {
             onPanelEvent = {}
             board.stop()
             TimerBoard.reset()
+        }
+    }
+
+    @Test
+    fun aStopWhileVoiceIsOffSurvivesTurningItOnAgain() = withBoard { board ->
+        val p = restart()
+        handler(p).onTimer(TimerEventType.FINISHED, "tea", "Tea", 60, 0, false)
+        p.stop()
+        TimerBoard.dismissFinished()
+        p.start()
+        assertEquals(1, queued.size)
+        handler(p).onTimer(TimerEventType.FINISHED, "rice", "Rice", 90, 0, false)
+        p.stop()
+        board.call("dismiss_timer", "rice")
+        p.start()
+        assertEquals(2, queued.size)
+        assertTrue(TimerBoard.done.isEmpty())
+        p.stop()
+        restart()
+        assertEquals(2, queued.size)
+    }
+
+    @Test
+    fun aSingleChimeCoversOldAndRecentTimersRestoredTogether() {
+        val first = restart()
+        val ha = handler(first)
+        ha.onTimer(TimerEventType.STARTED, "tea", "Tea", 60, 60, true)
+        ha.onTimer(TimerEventType.STARTED, "rice", "Rice", 3700, 3700, true)
+        first.stop()
+        elapsed += 3_710_000
+        withBoard { board ->
+            val p = restart()
+            assertEquals(listOf("tea", "rice"), TimerBoard.done.map { it.id })
+            assertEquals(1, queued.size)
+            queued.single()()
+            board.call("dismiss_timer", "rice")
+            assertTrue(TimerBoard.done.single().silenced)
+            assertEquals(1, stops)
+            p.stop()
+        }
+        withBoard {
+            restart()
+            assertTrue(TimerBoard.done.isEmpty())
         }
     }
 

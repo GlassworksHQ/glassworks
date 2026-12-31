@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.TimerBoard
+import dev.glassworks.pane.PanelEvent
 import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LightInPlace
@@ -119,6 +120,17 @@ class TimerDoneLayoutTest {
         assertTrue(shown.isEmpty())
         idle()
         assertEquals(setOf("t"), shown)
+        val pane = TimersPane(
+            TimerChimes({ _, _ -> error("unused") }, { 0 }, {}),
+            ui = { it() }, wakeScreen = {}, screenChanged = {}, screenUsed = {}, screenOn = { true },
+        )
+        pane.onEvent(PanelEvent.VolumeGain(1f, 0.1f))
+        view.refresh()
+        assertEquals(setOf("t"), shown)
+        pane.onEvent(PanelEvent.VolumeGain(1f, 0.09f))
+        assertEquals(setOf("t"), shown)
+        view.refresh()
+        assertEquals(setOf("t", "r"), shown)
     }
 
     @Test @Config(sdk = [34], qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)

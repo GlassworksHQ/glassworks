@@ -33,8 +33,8 @@ import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.device.UrlPlayer
 import java.io.File
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.Future
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KMutableProperty0
 
@@ -163,10 +163,16 @@ class AssistPane(
     @Volatile private var input: VoiceInput? = null
     @Volatile private var controller: VoiceAssistantController? = null
     @Volatile private var handler: VoiceSubscriptionHandler? = null
-    private var countdowns: AssistTimers? = null
+    private val watchdog = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
+        .apply { removeOnCancelPolicy = true }
+    private var tick: Future<*>? = null
+    private val countdowns by lazy {
+        AssistTimers(TimerStore(ctx.context), { clock() }, ctx.emit, { prefs.timerSound }) { delay, action ->
+            watchdog.schedule({ action() }, delay, TimeUnit.MILLISECONDS)
+        }
+    }
     @Volatile private var server: ApiServer? = null
     @Volatile private var mediaPausedForVoice = false
-    private var watchdog: ScheduledExecutorService? = null
 
     override fun entities(): List<ApiEntity> = listOf(
         SwitchEntity(
@@ -267,6 +273,8 @@ class AssistPane(
      * [stop], which turning voice off calls too: a sound can be added while it is off.
      */
     fun close() {
+        watchdog.shutdown()
+        if (tick != null) countdowns.awaitWrites()
         replies.close()
         wakeSound.close()
         timerSound.close()
@@ -438,9 +446,11 @@ class AssistPane(
             }
         }
         if (again) {
-            val w = watchdog
-            if (w == null) ctx.entitiesChanged()
-            else runCatching { w.schedule({ ctx.entitiesChanged() }, rereadDelayMs, TimeUnit.MILLISECONDS) }.onFailure { ctx.entitiesChanged() }
+            val current = controller
+            if (current == null) ctx.entitiesChanged()
+            else runCatching {
+                watchdog.schedule({ if (controller === current) ctx.entitiesChanged() }, rereadDelayMs, TimeUnit.MILLISECONDS)
+            }.onFailure { ctx.entitiesChanged() }
         }
     }
 
@@ -483,18 +493,14 @@ class AssistPane(
         controller = c
         replyFiles.deleteRecursively() // what a crash left
         replies.start()
-        val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
-        watchdog = worker
-        val local = AssistTimers(TimerStore(ctx.context), { clock() }, ctx.emit, { prefs.timerSound }) { delay, action ->
-            worker.schedule({ action() }, delay, TimeUnit.MILLISECONDS)
-        }
-        countdowns = local
+        val local = countdowns
         ctx.emit(local)
         local.restore()
         // The controller's snapshots lack restored timers and reuse old remaining times. Take each change by id.
         handler = object : VoiceSubscriptionHandler by c {
-            override fun onTimer(type: Int, id: String, name: String, totalSeconds: Int, secondsLeft: Int, active: Boolean) =
-                local.onTimer(type, id, name, totalSeconds, secondsLeft, active)
+            override fun onTimer(type: Int, id: String, name: String, totalSeconds: Int, secondsLeft: Int, active: Boolean) {
+                if (controller === c) local.onTimer(type, id, name, totalSeconds, secondsLeft, active)
+            }
         }
         // Started again while the server runs (voice turned on): bind() has run already.
         server?.voice = handler
@@ -502,7 +508,7 @@ class AssistPane(
             input = engine
             engine.start(muted = prefs.micMuted || cameraTalk.held)
         }
-        worker.scheduleWithFixedDelay({ c.tick(); local.checkClock() }, 1, 1, TimeUnit.SECONDS)
+        tick = watchdog.scheduleWithFixedDelay({ c.tick(); local.checkClock() }, 1, 1, TimeUnit.SECONDS)
     }
 
     @Synchronized override fun stop() {
@@ -511,10 +517,8 @@ class AssistPane(
         // Turned off mid-run: end the run, so its Idle resumes the music and lets go of the speaker. Closed,
         // not only cancelled: a wake word on its way from the microphone can't start a new run.
         controller?.close()
-        countdowns?.stop()
-        countdowns = null
-        watchdog?.shutdownNow()
-        watchdog = null
+        tick?.cancel(false)
+        if (running) countdowns.stop()
         val engine = input
         engine?.stop()
         draining.removeAll { it.microphoneReleased }
@@ -537,6 +541,7 @@ class AssistPane(
     override fun onEvent(event: PanelEvent) {
         if (event is PanelEvent.TimersChanged) timers = event.timers
         if (event is PanelEvent.TimerFinished && !event.silent) replies.timerRang()
+        if (event is TimerBatch && event.finishes.any { !it.silent }) replies.timerRang()
         if (event !is PanelEvent.SettingChanged) return
         if (event.key == VoicePrefs.KEY_REPLY_SPEAKER) return replies.picked()
         if (event.key == VoicePrefs.KEY_REPLY_AFTER || event.key == VoicePrefs.KEY_REPLY_WAIT) return replies.ruleChanged()

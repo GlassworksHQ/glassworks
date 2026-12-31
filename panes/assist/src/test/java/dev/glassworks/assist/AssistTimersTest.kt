@@ -208,6 +208,57 @@ class AssistTimersTest {
         assertEquals(400L, finishes.single().missedByMs)
     }
 
+    @Test fun aFinishWithoutAnIdRingsButCannotRetryOnRestart() {
+        val timers = start()
+        timers.onTimer(TimerEventType.FINISHED, "", "Tea", 60, 0, false)
+        assertEquals(1, finishes.size)
+        timers.stop()
+        start()
+        assertEquals(1, finishes.size)
+    }
+
+    @Test fun acknowledgmentsWriteOnTheWorkerAndCannotOverwriteANewerChange() {
+        val timers = start()
+        timers.tea(0, false, TimerEventType.FINISHED)
+        val before = file.readText()
+        timers.delivered(listOf("tea"))
+        assertEquals(before, file.readText())
+        assertEquals(0L, delay)
+        val save = next
+        timers.tea(60)
+        save()
+        val started = file.readText()
+        timers.stopTimer("tea", silenceOnly = false)
+        assertEquals(started, file.readText())
+        assertEquals(0L, delay)
+        next()
+        assertTrue(started != file.readText())
+        timers.stop()
+        start()
+        assertTrue(running.isEmpty())
+    }
+
+    @Test fun pendingFinishesExpireOneDayAfterTheRealDeadlineEvenAfterRestart() {
+        val timers = start()
+        timers.tea(0, false, TimerEventType.FINISHED)
+        timers.stop()
+        elapsed += 86_399_999
+        start().stop()
+        assertEquals(2, finishes.size)
+        elapsed += 2
+        start()
+        assertEquals(2, finishes.size)
+        assertTrue(!file.readText().contains("Tea"))
+    }
+
+    @Test fun aPendingFinishAlsoExpiresWhileThePanelStaysOn() {
+        val timers = start()
+        timers.tea(0, false, TimerEventType.FINISHED)
+        elapsed += 86_400_001
+        timers.checkClock()
+        assertTrue(!file.readText().contains("Tea"))
+    }
+
     @Test fun theFirstMessageAfterClockSyncRecoversTheTrueDeadlineEvenAfterAnotherAppRestart() {
         val timers = start()
         timers.tea(60)

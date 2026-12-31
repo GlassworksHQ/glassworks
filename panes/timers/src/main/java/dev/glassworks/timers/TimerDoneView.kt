@@ -269,8 +269,9 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
      * out. Only once faded in: Android sends nothing for a hidden view, and calls a see-through one not visible.
      */
     private fun announce(t: TimerTexts.DoneTexts) {
-        if (isShown && displayed === TimerBoard.done && displayed.any { it.silenced }) {
-            TimerBoard.onShown?.invoke(displayed.filter { it.silenced }.map { it.id })
+        if (isShown && displayed === TimerBoard.done) {
+            val quiet = if (TimerBoard.audible) displayed.filter { it.silenced } else displayed
+            if (quiet.isNotEmpty()) TimerBoard.onShown?.invoke(quiet.map { it.id })
         }
         val words = listOf(t.label, t.main, t.sub).filter { it.isNotEmpty() }.joinToString(". ")
         if (words == lastAnnounced) return

@@ -47,9 +47,14 @@ class TimerChimes(
     }
 
     @Synchronized
-    fun stop() {
+    fun cancelRepeats() {
         series?.next?.cancel(false)
         series = null
+    }
+
+    @Synchronized
+    fun stop() {
+        cancelRepeats()
         silence()
     }
 

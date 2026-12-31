@@ -76,7 +76,9 @@ object TimerBoard {
      */
     @Volatile var onDismissed: ((Dismissed) -> Unit)? = null
 
-    /** A finish with timer sound switched off counts as delivered once it is visible. */
+    @Volatile internal var audible = true
+
+    /** An inaudible finish counts as delivered once it is visible. */
     @Volatile var onShown: ((List<String>) -> Unit)? = null
 
     fun update(list: List<Entry>, now: Long = SystemClock.elapsedRealtime()) {
@@ -151,5 +153,6 @@ object TimerBoard {
         done = emptyList()
         onDismissed = null
         onShown = null
+        audible = true
     }
 }

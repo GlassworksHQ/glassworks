@@ -12,6 +12,10 @@ import java.util.concurrent.Future
 // HA 2026.12 rounds remaining seconds up. Allow two more seconds for clock drift and delivery:
 // HA's finish normally starts the blueprint's five-second wait for a chime before we report one.
 private const val FINISH_GRACE_MS = 2_000L
+private const val RETRY_MS = 24 * 60 * 60 * 1000L
+
+/** Timers due in the same pass share one sound, even when only some need repeats. */
+class TimerBatch(val finishes: List<PanelEvent.TimerFinished>) : PanelEvent
 
 /** Sent before restoring timers, so even a tap on the first restored alarm reaches this countdown. */
 interface TimerSession : PanelEvent {
@@ -37,13 +41,19 @@ internal class AssistTimers(
     private var stopped = false
     private var restoredAt = Long.MIN_VALUE
     private var checkTimeAt = Long.MAX_VALUE
+    private var expireAt = Long.MAX_VALUE
+    private var write: Future<*>? = null
 
     @Synchronized fun restore() {
         val now = clock()
-        val saved = store.read(now) ?: return
-        ended.addAll(saved.ended)
-        if (saved.timers.isEmpty()) return
-        for (t in saved.timers) timers[t.timer.id] = t
+        // Voice off pauses alarms, but the done screen can still receive a Stop.
+        if (!stopped) {
+            val saved = store.read(now) ?: return
+            ended.addAll(saved.ended)
+            for (t in saved.timers) timers[t.timer.id] = t
+        }
+        stopped = false
+        if (timers.isEmpty()) return
         restoredAt = now
         update(now, restoring = true)
     }
@@ -53,25 +63,45 @@ internal class AssistTimers(
         alarm?.cancel(false)
     }
 
+    /** Only at device shutdown, before a replacement can read this file. */
+    fun awaitWrites() {
+        val pending = synchronized(this) { write }
+        pending?.get()
+    }
+
+    // Never write from a chime callback, tap or wake word. Take the latest state under the same
+    // lock as HA changes so a queued acknowledgment can't overwrite a restart or extension.
+    private fun saveLater() {
+        if (write != null) return
+        write = schedule(0L) {
+            synchronized(this) {
+                store.save(clock(), timers.values, ended)
+                write = null
+            }
+        }
+    }
+
     /** Queuing audio isn't delivery. Keep the finish on disk until it was heard or acknowledged. */
     @Synchronized override fun delivered(ids: List<String>) {
-        if (stopped) return
         val pending = ids.filter { timers[it]?.pending == true }
         if (pending.isEmpty()) return
         for (id in pending) remember(id)
-        store.save(clock(), timers.values, ended)
+        saveLater()
     }
 
     @Synchronized override fun stopTimer(id: String, silenceOnly: Boolean) {
-        if (stopped || id.isEmpty()) return
+        if (id.isEmpty()) return
         val entry = timers[id] ?: return
         if (silenceOnly && !entry.pending) entry.silenced = true else remember(id)
-        update(clock())
+        saveLater()
+        if (!stopped && !entry.pending && !silenceOnly) publish(clock())
     }
 
-    /** The existing Assist watchdog checks only while a rebooted panel is waiting for the time. */
+    /** The watchdog also retires unheard finishes a day after the original deadline. */
     @Synchronized fun checkClock() {
-        if (!stopped && checkTimeAt != Long.MAX_VALUE && store.wallTime() >= checkTimeAt) update(clock())
+        if (stopped) return
+        val expired = expireAt != Long.MAX_VALUE && clock() >= expireAt
+        if (expired || checkTimeAt != Long.MAX_VALUE && store.wallTime() >= checkTimeAt) update(clock())
     }
 
     @Synchronized fun onTimer(type: Int, id: String, name: String, totalSeconds: Int, secondsLeft: Int, active: Boolean) {
@@ -117,13 +147,23 @@ internal class AssistTimers(
         alarm?.cancel(false)
         val wall = store.wallTime()
         checkTimeAt = Long.MAX_VALUE
+        expireAt = Long.MAX_VALUE
         val finishes = mutableListOf<PanelEvent.TimerFinished>()
         var next = Long.MAX_VALUE
         for (entry in timers.values.sortedBy { it.timer.endsAt }) {
-            if (entry.pending && !restoring) continue
             val synced = entry.adjustClock(now, wall)
             val timer = entry.timer
             val end = timer.endsAt ?: continue
+            val expires = end + RETRY_MS
+            val retry = timer.id.isNotEmpty() && now < expires && !entry.silenced
+            if (entry.pending && !retry) {
+                remember(timer.id)
+                continue
+            }
+            if (entry.pending && !restoring) {
+                expireAt = minOf(expireAt, expires)
+                continue
+            }
             val fromHA = timer.id == finishedId
             val ringNow = fromHA || entry.pending || (synced && end <= now)
             if (!ringNow && end + FINISH_GRACE_MS > now) {
@@ -134,12 +174,19 @@ internal class AssistTimers(
             val missedBy = if (!fromHA && (synced || end <= restoredAt)) now - end else null
             finishes += PanelEvent.TimerFinished(timer.name, timer.id, missedBy, timer.totalSeconds,
                 silent = entry.silenced || !soundEnabled())
-            if (entry.silenced) remember(timer.id) else entry.pending = true
+            if (retry) {
+                entry.pending = true
+                expireAt = minOf(expireAt, expires)
+            } else remember(timer.id)
         }
         if (next != Long.MAX_VALUE) alarm = schedule((next - clock()).coerceAtLeast(0L), ::due)
-        val snapshot = timers.values.filterNot { it.pending }.map { it.snapshot(now) }
         store.save(clock(), timers.values, ended)
-        finishes.forEach(emit)
+        if (finishes.size > 1) emit(TimerBatch(finishes)) else finishes.forEach(emit)
+        publish(now, cancelledId)
+    }
+
+    private fun publish(now: Long, cancelledId: String? = null) {
+        val snapshot = timers.values.filterNot { it.pending }.map { it.snapshot(now) }
         emit(PanelEvent.TimersChanged(snapshot, cancelledId))
     }
 }
