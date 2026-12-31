@@ -8,7 +8,6 @@ import android.annotation.SuppressLint
 import android.app.Dialog
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
@@ -520,19 +519,12 @@ internal class ConfirmView(
 
         val footer = object : DialogFooter(ctx, dismissButton, confirmButton, 92f) {
             // Web Awesome .button:focus-visible. Draw in the footer so the pill cannot clip its outline.
-            private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 2f * ctx.dp
-                color = theme.color("ha-color-focus")
-            }
+            private val outline = HaFocusRing.paint(ctx.dp, theme.color("ha-color-focus"))
 
             override fun dispatchDraw(canvas: Canvas) {
                 super.dispatchDraw(canvas)
                 val button = focusedChild ?: return
-                val offset = 2f * ctx.dp + outline.strokeWidth / 2
-                val radius = button.height / 2f + offset
-                canvas.drawRoundRect(button.left - offset, button.top - offset, button.right + offset,
-                    button.bottom + offset, radius, radius, outline)
+                HaFocusRing.drawAround(canvas, button, ctx.dp, outline)
             }
         }
         footerChromeView = footer
@@ -561,6 +553,7 @@ internal class ConfirmView(
 
     // HA draws focus outside the button. Keep the ripple for press and hover without tinting the fill.
     private fun outlineOnlyFocus(button: HaButton) {
+        button.externalFocusRing = true
         if (android.os.Build.VERSION.SDK_INT >= 26) button.defaultFocusHighlightEnabled = false
         val ripple = button.foreground ?: return
         button.foreground = null // Detach the old callback before the wrapper takes it over.

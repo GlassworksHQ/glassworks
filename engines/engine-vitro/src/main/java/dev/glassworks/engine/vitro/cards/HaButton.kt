@@ -137,12 +137,27 @@ internal class HaButton(
     private var progressVariant: String? = null
     /** [setProgressLook]'s result: the label and the spinner hidden under the result icon. */
     private var resultShown = false
+    /** True when the enclosing container (such as [ConfirmView]) draws the focus outline itself. */
+    internal var externalFocusRing: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateFocusRing()
+        }
+    private var focusRing: HaFocusRing.OverlayDrawable? = null
+    private var focusRingHost: android.view.ViewGroup? = null
+    private var focusRingHostWasWillNotDraw: Boolean = false
+    private var touchModeListener: android.view.ViewTreeObserver.OnTouchModeChangeListener? = null
+    private var touchModeObserver: android.view.ViewTreeObserver? = null
     /**
      * Plain brand `<ha-button>` uses `--ha-color-fill-primary-quiet-hover` on `:hover` (Web Awesome
      * `--wa-color-brand-fill-quiet`) and `--ha-color-fill-primary-quiet-active` on `:active` (ha-button.ts:128,249).
      */
     private val usesQuietActiveFill: Boolean
         get() = !accent && !filled && !outlined && variant == Variant.BRAND && progressVariant == null
+
+    private val wantsFocusRing: Boolean
+        get() = usesQuietActiveFill && !externalFocusRing && isFocused && !isInTouchMode && isShown
 
     init {
         val side = ctx.px(if (small) 13f else 17f)
@@ -159,7 +174,15 @@ internal class HaButton(
         } else {
             applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
         }
-        ctx.onColors(this) { if (usesQuietActiveFill && quietState != QuietFill.REST) paintQuietFill() }
+        ctx.onColors(this) {
+            if (usesQuietActiveFill && quietState != QuietFill.REST) paintQuietFill()
+            if (focusRingHost != null) {
+                focusRing?.let {
+                    it.paint.color = ctx.livePaint("ha-color-focus")
+                    it.invalidateSelf()
+                }
+            }
+        }
         setState(enabled = true, loading = false)
     }
 
@@ -168,10 +191,86 @@ internal class HaButton(
         if (usesQuietActiveFill) updateQuietFill()
     }
 
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        updateFocusRing()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateFocusRing()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (focusRingHost != null || wantsFocusRing) updateFocusRing()
+    }
+
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (focusRingHost != null || wantsFocusRing) updateFocusRing()
+    }
+
     override fun onDetachedFromWindow() {
         cancelPressFade()
         if (usesQuietActiveFill) fill.setColor(restingBg)
+        clearFocusRing()
+        unregisterTouchModeListener()
         super.onDetachedFromWindow()
+    }
+
+    private fun syncTouchModeListener() {
+        val want = usesQuietActiveFill && !externalFocusRing && isFocused && isAttachedToWindow
+        if (want && touchModeListener == null) {
+            val l = android.view.ViewTreeObserver.OnTouchModeChangeListener { updateFocusRing() }
+            val vto = viewTreeObserver
+            touchModeListener = l
+            touchModeObserver = vto
+            vto.addOnTouchModeChangeListener(l)
+        } else if (!want && touchModeListener != null) {
+            unregisterTouchModeListener()
+        }
+    }
+
+    private fun unregisterTouchModeListener() {
+        val l = touchModeListener ?: return
+        touchModeObserver?.takeIf { it.isAlive }?.removeOnTouchModeChangeListener(l)
+        viewTreeObserver.takeIf { it.isAlive }?.removeOnTouchModeChangeListener(l)
+        touchModeListener = null
+        touchModeObserver = null
+    }
+
+    private fun updateFocusRing() {
+        syncTouchModeListener()
+        if (!wantsFocusRing || width <= 0 || height <= 0) {
+            clearFocusRing()
+            return
+        }
+        val host = HaFocusRing.overlayHost(this, ctx.dp) ?: return clearFocusRing()
+        val color = ctx.livePaint("ha-color-focus")
+        val ring = focusRing ?: HaFocusRing.OverlayDrawable(this, host, ctx.dp, color).also { focusRing = it }
+        ring.paint.color = color
+        if (focusRingHost !== host) {
+            clearFocusRing()
+            ring.host = host
+            focusRingHost = host
+            // View.draw(Canvas, ViewGroup, long) skips overlay drawing on a ViewGroup with WILL_NOT_DRAW.
+            focusRingHostWasWillNotDraw = host.willNotDraw()
+            if (focusRingHostWasWillNotDraw) host.setWillNotDraw(false)
+            host.overlay.add(ring)
+        }
+        ring.updateBounds()
+        ring.invalidateSelf()
+        host.invalidate()
+    }
+
+    private fun clearFocusRing() {
+        val host = focusRingHost ?: return
+        focusRing?.let { host.overlay.remove(it) }
+        if (focusRingHostWasWillNotDraw) host.setWillNotDraw(true)
+        focusRingHost = null
+        focusRingHostWasWillNotDraw = false
+        host.invalidate()
     }
 
     private fun cancelPressFade() {
@@ -409,6 +508,7 @@ internal class HaButton(
             cancelPressFade()
             fill.setColor(bg)
         }
+        updateFocusRing()
         borderColor = border
         fill.setStroke(if (border != Color.TRANSPARENT) CardSurface.borderPx(1f, ctx.dp) else 0, border)
         label.setTextColor(fg)

@@ -1070,4 +1070,85 @@ class CardModCascadeAndPaintTest {
         (button.parent as ViewGroup).removeView(button)
         assertEquals("detach clears hover fill", Color.TRANSPARENT, px())
     }
+
+    @Test
+    fun plainBrandHaButtonDrawsKeyboardFocusRingAcrossAllDensitiesAndNotInTouchMode() {
+        val focusColor = 0xFF989898.toInt()
+        val cardBg = 0xFF1C1C1C.toInt()
+        for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            val c = ctx(dark = true, density = density)
+            val card = buildAndLayout(
+                """{"type":"energy-distribution","title":"Energy today","link_dashboard":true}""",
+                c,
+            ) as EnergyDistributionCardView
+            val button = allViews(card).filterIsInstance<HaButton>().single()
+            val dp = c.dp
+            val beforeW = button.width
+            val beforeH = button.height
+
+            fun renderCard(): Bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(cardBg)
+                card.draw(Canvas(this))
+            }
+            var bx = button.left
+            var by = button.top
+            var p = button.parent
+            while (p is View && p !== card) {
+                bx += p.left
+                by += p.top
+                p = p.parent
+            }
+
+            // Keyboard focus (not in touch mode): ring draws outside the pill at offset 2dp..4dp, fill stays untinted.
+            button.setDropdownTouchMode(tap = false)
+            assertTrue("density=$dp takes keyboard focus", button.requestFocus())
+            assertTrue(button.isFocused && !button.isInTouchMode)
+            assertEquals("density=$dp width unchanged", beforeW, button.width)
+            assertEquals("density=$dp height unchanged", beforeH, button.height)
+
+            val kbBmp = renderCard()
+            val sampleX = bx + button.width / 2
+            val innerY = by + button.height / 2
+            assertEquals("density=$dp pill interior untinted on focus", cardBg, kbBmp.getPixel(bx + button.paddingLeft / 2, innerY))
+            val ringMidY = by - Math.round(3f * dp)
+            assertEquals("density=$dp ring painted at 3dp above pill", focusColor, kbBmp.getPixel(sampleX, ringMidY))
+            val gapY = by - Math.round(1f * dp)
+            assertEquals("density=$dp gap stays background at 1dp above pill", cardBg, kbBmp.getPixel(sampleX, gapY))
+            kbBmp.recycle()
+
+            // Touch mode: no ring draws even while focused.
+            button.isFocusableInTouchMode = true
+            button.setDropdownTouchMode(tap = true)
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(
+                button.viewTreeObserver,
+                "dispatchOnTouchModeChanged",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+            )
+            assertTrue(button.isFocused && button.isInTouchMode)
+            val touchBmp = renderCard()
+            assertEquals("density=$dp touch mode draws no ring", cardBg, touchBmp.getPixel(sampleX, ringMidY))
+            touchBmp.recycle()
+
+            // Hover & press still work on the quiet button.
+            button.isHovered = true
+            val hoverBmp = renderCard()
+            assertEquals(
+                "density=$dp hover fill",
+                c.theme.color("ha-color-fill-primary-quiet-hover"),
+                hoverBmp.getPixel(bx + button.paddingLeft / 2, innerY),
+            )
+            hoverBmp.recycle()
+            button.isPressed = true
+            val pressBmp = renderCard()
+            assertEquals(
+                "density=$dp press fill",
+                c.theme.color("ha-color-fill-primary-quiet-active"),
+                pressBmp.getPixel(bx + button.paddingLeft / 2, innerY),
+            )
+            pressBmp.recycle()
+            button.isPressed = false
+            button.isHovered = false
+            button.clearFocus()
+        }
+    }
 }

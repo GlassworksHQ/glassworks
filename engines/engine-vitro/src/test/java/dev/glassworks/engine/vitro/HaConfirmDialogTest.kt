@@ -252,6 +252,7 @@ class HaConfirmDialogTest {
         checkRing(alert.confirmButton, alert.dismissButton)
         // Leave touch mode as a keyboard would. Only the initial autofocus target accepts touch-mode focus.
         assertTrue(alert.dismissButton.requestFocusFromTouch())
+        assertTrue("confirm dialog owns the quiet button's focus ring", alert.dismissButton.externalFocusRing)
         checkRing(alert.dismissButton, alert.confirmButton)
         assertTrue(calls.isEmpty())
         bitmap.recycle()
