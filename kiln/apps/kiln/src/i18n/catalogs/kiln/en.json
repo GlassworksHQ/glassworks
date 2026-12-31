@@ -136,6 +136,8 @@
   "explain.disconnected.fix": "Plug the cable straight into this computer (not a hub) or try another USB port, then try again.",
   "explain.inAndroid.title": "Put your panel in recovery mode first",
   "explain.inAndroid.fix": "It's still running Android. Unplug it, start it in recovery mode, then try again.",
+  "explain.maskrom.title": "Disconnect all power, including USB",
+  "explain.maskrom.fix": "Use a different USB data cable or port this time. If it stops again, your panel may be in a mode Kiln can't read, so send us the report.",
   "explain.loaderStopped.title": "Unplug your panel, then start again",
   "explain.loaderStopped.fix": "Put it back in recovery mode, then try again. If it stops again, use another USB data cable or port.",
   "explain.cable.fix": "Try another USB data cable or port, then try again.",
