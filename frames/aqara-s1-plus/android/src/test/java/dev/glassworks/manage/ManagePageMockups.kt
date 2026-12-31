@@ -119,6 +119,18 @@ class ManagePageMockups {
         )
         edge.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
         save("26f-security-client-edge", eb.get("/security"))
+
+        val foreign = ManageFixture()
+        val fb = foreign.Browser().also { it.signInWithHa(remember = false) }
+        org.junit.Assert.assertEquals(
+            202,
+            fb.postJson(
+                ManageApi.CLIENTS_ENROLL,
+                """{"name":"Home Bridge","scopes":["diagnostics","settings"],"service":"ha-helper","expires_in":7776000}""",
+            ).status,
+        )
+        foreign.now += PendingEnrollments.ENROLL_TTL_MS - 4 * 60_000L
+        save("26g-security-client-foreign", fb.get("/security"))
     }
 
     @Test

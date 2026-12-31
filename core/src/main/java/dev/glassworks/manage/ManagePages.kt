@@ -661,6 +661,8 @@ ${foot(viewer)}"""
                 "hint" to manageText("manage.security.clientHint"),
                 "may" to manageText("manage.oauth.may"),
                 "scopes_html" to scopesHtml,
+                "access" to manageText("manage.security.clientAccessLasts", "duration" to ManageUsbDebugging.formatRemaining(((req.ttlMs + 999L) / 1000L).coerceAtLeast(1L))),
+                "service_html" to pendingServiceHtml(req.service),
                 "code_label" to manageText("manage.security.clientCodeLabel"),
                 "code" to req.verificationCode,
                 "approve_html" to approve,
@@ -714,38 +716,71 @@ ${foot(viewer)}"""
         return esc(raw).replace(NAME_SLOT, CLIENTS.fill("name", "name" to cleanName))
     }
 
+    private fun pendingServiceHtml(service: String): String {
+        if (service == ClientStore.DEFAULT_SERVICE || service == ManageApi.MCP_SERVICE) return ""
+        val clean = displayClientName(service)
+        val raw = manageText("manage.security.clientService", "service" to NAME_SLOT)
+        return CLIENTS.fill("ameta", "text_html" to esc(raw).replace(NAME_SLOT, CLIENTS.fill("name", "name" to clean)))
+    }
+
     private fun pendingExpires(leftMs: Long): String =
         if (leftMs < 60_000L) manageText("manage.security.clientExpiresSoon")
         else manageText("manage.security.clientExpiresIn", "min" to (leftMs + 59_999L) / 60_000L)
 
-    /** Strips ISO control and Unicode bidi-override characters, collapses line breaks/whitespace, and caps length. */
+    /**
+     * Strips ISO control and invisible format characters, keeps ZWJ/ZWNJ only inside visible words/emoji (so Arabic,
+     * Persian, Hindi and emoji sequences stay readable while invisible-only names fall back to Unknown), collapses
+     * line breaks/whitespace, and caps length.
+     */
     private fun displayClientName(raw: String): String {
-        val sb = StringBuilder(raw.length.coerceAtMost(MAX_CLIENT_NAME))
-        var space = true
-        for (c in raw) {
-            if (c.isISOControl() || isBidiControl(c)) continue
-            val type = Character.getType(c)
-            val ws = c.isWhitespace() || type == Character.LINE_SEPARATOR.toInt() ||
+        val cps = ArrayList<Int>(raw.length.coerceAtMost(MAX_CLIENT_NAME + 8))
+        var i = 0
+        while (i < raw.length) {
+            val cp = raw.codePointAt(i)
+            i += Character.charCount(cp)
+            val type = Character.getType(cp)
+            val ws = Character.isWhitespace(cp) || type == Character.LINE_SEPARATOR.toInt() ||
                 type == Character.PARAGRAPH_SEPARATOR.toInt() || type == Character.SPACE_SEPARATOR.toInt()
-            if (ws) {
-                if (!space) {
-                    sb.append(' ')
-                    space = true
-                }
-            } else {
-                sb.append(c)
-                space = false
+            when {
+                ws -> if (cps.isNotEmpty() && cps.last() != ' '.code) cps += ' '.code
+                isJoinerCodePoint(cp) -> cps += cp
+                isInvisibleFormat(cp, type) -> Unit
+                else -> cps += cp
             }
         }
-        val clean = sb.toString().trim()
-        if (clean.isEmpty()) return manageText("manage.unknown")
+        val out = StringBuilder(cps.size.coerceAtMost(MAX_CLIENT_NAME))
+        var hasVisible = false
+        for (idx in cps.indices) {
+            val cp = cps[idx]
+            if (isJoinerCodePoint(cp)) {
+                val prevOk = out.isNotEmpty() && out.last() != ' ' && !isJoinerCodePoint(cps[idx - 1])
+                val nextOk = idx + 1 < cps.size && cps[idx + 1] != ' '.code && !isJoinerCodePoint(cps[idx + 1])
+                if (prevOk && nextOk) out.appendCodePoint(cp)
+            } else if (isVariationSelector(cp)) {
+                if (out.isNotEmpty() && out.last() != ' ') out.appendCodePoint(cp)
+            } else if (cp == ' '.code) {
+                if (out.isNotEmpty() && out.last() != ' ') out.append(' ')
+            } else {
+                hasVisible = true
+                out.appendCodePoint(cp)
+            }
+        }
+        val clean = out.toString().trim()
+        if (!hasVisible || clean.isEmpty()) return manageText("manage.unknown")
         if (clean.length <= MAX_CLIENT_NAME) return clean
         val cut = if (Character.isHighSurrogate(clean[MAX_CLIENT_NAME - 2])) MAX_CLIENT_NAME - 2 else MAX_CLIENT_NAME - 1
         return clean.substring(0, cut) + "…"
     }
 
-    private fun isBidiControl(c: Char): Boolean =
-        c == '\u061C' || c == '\u200E' || c == '\u200F' || c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069'
+    private fun isJoinerCodePoint(cp: Int): Boolean = cp == 0x200C || cp == 0x200D
+
+    private fun isVariationSelector(cp: Int): Boolean =
+        cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF
+
+    private fun isInvisibleFormat(cp: Int, type: Int): Boolean =
+        Character.isISOControl(cp) || type == Character.FORMAT.toInt() ||
+            cp == 0x034F || cp == 0x115F || cp == 0x1160 || cp == 0x17B4 || cp == 0x17B5 ||
+            cp == 0x2800 || cp == 0x3164 || cp == 0xFFA0
 
     /**
      * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
@@ -1057,6 +1092,7 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .ask p{margin:0;color:var(--muted);font-size:15px}.ask .eye{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500;margin:0 0 10px}
 .ask .grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:start;margin:22px 0 24px}.ask .grid>div{min-width:0}
 .ask ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px;font-size:15.5px}.ask li{display:flex;gap:11px;align-items:baseline;overflow-wrap:anywhere}.ask li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg);opacity:.55;flex:none;transform:translateY(-2px)}
+.ask .ameta{margin:12px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}.ask .ameta+.ameta{margin-top:4px}.ask .ameta .nm{font-weight:500;unicode-bidi:isolate}
 .ask .lbl{margin:0;font-weight:400;color:var(--muted);font-size:14px}.ask .vcode{text-align:right}.ask .vcode code{display:block;margin-top:4px;font:500 30px/1.15 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
 .ask .two{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ask .two form{margin:0}.ask .two .no-ha{flex:1 1 100%;margin:0 0 4px}.ask .two .left{color:var(--muted);font-size:14px;margin-left:auto}.ask .pill{min-width:112px;text-align:center}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
