@@ -122,9 +122,8 @@ class VoiceRunScreenTest {
             advance(5_000)
             val views = overlays.mapNotNull { it.view }
             val timer = views.filterIsInstance<TimerOverlay>().single()
-            val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
             assertEquals(0, views.filterIsInstance<VoiceOverlay>().single().lampBytes)
-            assertEquals(0, done.lampBytes)
+            assertEquals("no timer, so none of its views", 0, timer.childCount)
         } finally {
             noMic.screen.stop()
         }
@@ -185,7 +184,7 @@ class VoiceRunScreenTest {
     @Test fun theWakeWordClosesAFinishedTimerAndTheIdleTimeStartsOver() {
         panel()
         val timer = overlays.map { it.view }.filterIsInstance<TimerOverlay>().single()
-        val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
+        fun done() = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
         runtime.screen.onStateChanged = { timer.refresh() }
         val identity = dev.glassworks.esphome.DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0)
         val ctx = dev.glassworks.pane.PaneContext(app, PanePrefs(app)::paneFile, identity, runtime.build, {}, {}, {}, { _, _ -> })
@@ -194,12 +193,12 @@ class VoiceRunScreenTest {
             pane.start()
             pane.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Tea"))
             advance(20_000)
-            assertTrue(done.showing)
+            assertTrue(done().showing)
             var taken = false
             Thread { taken = pane.dismissByWakeWord() }.apply { start(); join(5_000) }
             assertTrue(taken)
             advance(500)
-            assertFalse(done.showing)
+            assertFalse(done().showing)
             advance(IDLE_S * 1000L - 3_000)
             assertEquals("on for a whole idle timeout after the wake word", 0, idleSleeps())
             advance(5_000)
