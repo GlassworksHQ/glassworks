@@ -163,8 +163,9 @@
 }
 .sidebar {
   position: absolute;
-  inset: 27% auto 7% 5%;
-  width: 28%;
+  inset: 27% auto 7% 2.8%;
+  width: 32.4%;
+  padding-inline: 2.2cqw;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -261,7 +262,7 @@
 .actions .touch { right: -3.9cqw; }
 .dialog .touch { animation-name: confirm; }
 
-.dashboard { width: 100%; height: 100%; object-fit: cover; opacity: .65; }
+.dashboard { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .65; }
 .gesture {
   position: absolute;
   inset: 3% auto auto 2%;
@@ -282,9 +283,13 @@
 .drawer i + i { width: 43%; }
 .drawer > div {
   padding-block: 3.8cqw;
+  padding-inline-end: 9cqw;
+  font-size: 4.6cqw;
+  overflow-wrap: anywhere;
   border-block: 1px solid var(--screen-line);
   margin-top: 6cqw;
 }
+.drawer .chevron { position: absolute; right: 0; }
 .drawer .touch { animation-name: linkTap; }
 
 .locate { animation-name: locate; }
@@ -297,13 +302,16 @@
 
 .scene, .scene * {
   animation-duration: var(--duration);
+  animation-delay: var(--delay);
   animation-play-state: var(--play);
   animation-fill-mode: both;
   animation-timing-function: cubic-bezier(.33, 0, .2, 1);
 }
 
 /* Five taps inside the launcher's three-second window. */
-.gesture .touch { animation: cornerTap .42s ease-out .45s 5 var(--play) both; }
+.gesture .touch { animation: cornerTap .42s ease-out calc(.45s + var(--delay)) 5 var(--play) both; }
+.stage[data-offscreen] .scene, .stage[data-offscreen] .scene * { animation-play-state: paused; }
+
 @keyframes cornerTap {
   0% { transform: scale(1.1); opacity: .82; }
   48% { transform: scale(.64); opacity: 1; }
@@ -388,7 +396,7 @@
 }
 
 @media (prefers-reduced-motion: reduce), print {
-  .scene, .scene * { animation: none !important; }
+  .preview, .scene, .scene * { animation: none !important; }
   .cap { transform: translate(-7px, -63px) rotate(-6deg); }
   .wedge { transform: translate(4px, 10px); }
   .reveal { opacity: 0; }

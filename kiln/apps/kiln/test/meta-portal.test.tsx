@@ -8,12 +8,15 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
+import { frameWordsIn } from '@glassworks/frames/words';
 import { kilnSim as metaPortalSim } from '@glassworks/meta-portal-installer/sim';
 import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
 import { kilnSim as metaPortalGoSim } from '@glassworks/meta-portal-go-installer/sim';
 import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
 import { kilnSim as metaPortalPlusSim } from '@glassworks/meta-portal-plus-installer/sim';
 import { detectWrongFrame } from '../src/standard/detectFrame';
+import { UsbReadingGuide } from '../src/components/ReadingGuide';
+import { displayFrame } from '../src/i18n/frameNames';
 import { Screens } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
 import { UsbSession } from '../src/device/usbSession';
@@ -28,6 +31,24 @@ beforeAll(() => {
 afterEach(() => { cleanup(); registry.clear(); history.replaceState(null, '', '/'); });
 
 describe('/meta-portal prepared USB flow with Allow prompt', () => {
+  it('translates each illustrated step and keeps the firmware labels and installer intact', async () => {
+    const dev = displayFrame(metaPortalGo, await frameWordsIn(metaPortalGo.id, 'es'));
+    expect(dev.prepared?.walkthrough?.handleCover?.title).toBe('Levanta la cubierta de goma');
+    expect(dev.prepared?.walkthrough?.undoSettings).toBe('Ajustes de Android');
+    expect(dev.identifyPicked().steps.unlock).toEqual(metaPortalGo.identifyPicked().steps.unlock);
+    expect(metaPortalGo.prepared?.walkthrough?.handleCover?.title).toBe('Lift the rubber cover');
+  });
+
+  it('keeps the desktop reading guide on the requested chapter and reveals Undo from its instructions', () => {
+    render(<UsbReadingGuide dev={metaPortalGo} base="/meta-portal-go" initialSection="guide-allow" />);
+    expect(screen.getByRole('img', { name: 'Always allow from this computer' })).toBeTruthy();
+    const undo = within(screen.getByRole('region', { name: 'The way back' }));
+    fireEvent.click(undo.getByRole('button', { name: /Open the Glassworks menu/ }));
+    expect(screen.getByRole('img', { name: 'Open the Glassworks menu' })).toBeTruthy();
+    expect(undo.getByText(/Settings → Debug → ADB Enabled/)).toBeTruthy();
+    expect(window.location.hash).toBe('#guide-undo');
+  });
+
   it('plays the instructions independently of USB, restarts at the hidden menu on Undo, and supports manual navigation', () => {
     const findUsb = vi.fn(async () => { throw new Error('unexpected USB request'); });
     const connect = vi.fn(async () => { throw new Error('unexpected connect'); });
@@ -43,8 +64,13 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     fireEvent.click(step(/Plug in a USB-C/));
     expect(text.getByRole('button', { name: /Plug in a USB-C/ }).getAttribute('aria-current')).toBe('step');
     fireEvent.click(step(/Pause animation/));
+    fireEvent.click(text.getByRole('button', { name: /Lift the rubber cover/ }));
+    expect(step(/Lift the rubber cover/).getAttribute('aria-current')).toBe('step');
+    expect(step(/Play animation/)).toBeTruthy();
+    fireEvent.click(step(/Plug in a USB-C/));
     expect(step(/Play animation/)).toBeTruthy();
     fireEvent.click(step(/Replay animation/));
+    expect(step(/Pause animation/)).toBeTruthy();
     expect(step(/Settings → Debug/).getAttribute('aria-current')).toBe('step');
     fireEvent.click(screen.getByRole('button', { name: 'Undo install' }));
     expect(step(/Open the Glassworks menu/).getAttribute('aria-current')).toBe('step');

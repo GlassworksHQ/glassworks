@@ -1,6 +1,29 @@
 {
   "device": {
     "short": "Portal",
-    "the": "Portalen"
+    "the": "Portalen",
+    "prepared": {
+      "intro": "Fortsätt vara inloggad på Meta. Tryck en gång på ”ADB Enabled” och ange din pinkod om du blir ombedd. Raden ser likadan ut oavsett om ADB är på eller av.",
+      "undoIntro": "ADB stängs av när enheten startar om. Tryck en gång på ”ADB Enabled” för att slå på det igen. Ange din pinkod om du blir ombedd.",
+      "walkthrough": {
+        "corner": "Öppna Glassworks-menyn",
+        "cornerDetail": "Tryck snabbt fem gånger i det övre vänstra hörnet. Öppna sidan med enhetens namn och tryck på ”Androids inställningar”.",
+        "undoSettings": "Androids inställningar",
+        "cable": {
+          "title": "Anslut en USB-C-kabel för data",
+          "detail": "På bilden av Portal på 10 tum sitter porten vid den bakre högtalaren. På Mini på 8 tum kan den sitta under högtalargallret. Använd inte våld."
+        },
+        "offline": "Utan dator går du till Androids inställningar → Appar → Glassworks → Avinstallera."
+      },
+      "confirm": "Kontrollera att du har en nätansluten Portal Mini på 8 tum eller Portal på 10 tum. Kiln kontrollerar modellen innan något ändras.",
+      "undoConfirm": "Kontrollera att det här är enheten du vill återställa. Kontrollera att du har en nätansluten Portal Mini på 8 tum eller Portal på 10 tum.",
+      "missing": "ADB är inte aktivt via USB än. ”ADB Enabled” ser likadant ut oavsett läge. Tryck på det en gång till under Settings → Debug och klicka på ”Hitta enhet” igen.",
+      "note": "För nätanslutna Mini på 8 tum och Portal på 10 tum. Kiln kontrollerar modellen och sparar Metas startskärm. Ditt konto och dina appar finns kvar. Återställ aldrig enheten till fabriksinställningarna för att ångra installationen.",
+      "undoNote": "Kiln återställer först Metas startskärm och tar sedan bort Glassworks. Du behåller ditt konto och dina andra appar. Återställ aldrig enheten till fabriksinställningarna för att ångra installationen."
+    },
+    "connect": {
+      "title": "Anslut din Portal",
+      "body": "Slå på Settings → Debug → ADB Enabled. Anslut USB-C-datakabeln till porten och tryck på ”Tillåt” på skärmen."
+    }
   }
 }

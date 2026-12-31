@@ -1,6 +1,6 @@
 import { DeviceModel } from '@glassworks/frame-card';
 import type { UsbFrame } from '@glassworks/kiln-core';
-import { useId, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useId, useRef, useState, type CSSProperties } from 'react';
 import { GuideControls } from '../components/GuideControls';
 import { UplightStageFrame } from '../components/UplightStage';
 import { FRAMES, RENDERS } from '../frames/catalog';
@@ -93,14 +93,28 @@ function TrustPrompt({ allow }: { allow: boolean }) {
 
 /** One timeline for the written steps and the player. CSS owns the clock, so pausing
  * also freezes a tap, the camera or a cable mid-move. It never drives the USB session. */
-export function useUsbSetupGuide(dev: UsbFrame, mode?: Mode, off = false) {
+export function useUsbSetupGuide(dev: UsbFrame, mode?: Mode, { off, reveal }: { off?: boolean; reveal?: () => void } = {}) {
   const t = useKilnT();
   const id = useId();
   const stage = useRef<HTMLDivElement>(null);
-  const [cue, setCue] = useState({ mode, index: 0, run: 0, playing: true });
+  // The phone reading guide has a player in each chapter. Wait for the reader to reach it.
+  const observe = useCallback((node: HTMLDivElement | null) => {
+    stage.current = node;
+    if (!node || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      node.toggleAttribute('data-offscreen', !entry?.isIntersecting);
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      stage.current = null;
+    };
+  }, []);
+  const start = { mode, index: 0, run: 0, playing: true, delay: 0 };
+  const [cue, setCue] = useState(start);
   const prepared = dev.prepared;
-  const guide = prepared?.guide;
-  if (guide && cue.mode !== mode) setCue({ mode, index: 0, run: 0, playing: true });
+  const guide = prepared?.walkthrough;
+  if (guide && cue.mode !== mode) setCue(start);
   if (!mode || !prepared || !guide) return;
   const design = FRAMES.find((f) => f.id === dev.id);
   if (!design) return;
@@ -140,8 +154,12 @@ export function useUsbSetupGuide(dev: UsbFrame, mode?: Mode, off = false) {
   const beat = steps[index];
   if (!beat) return;
   const { scene, title } = beat;
-  function seek(next: number) {
-    setCue({ mode, index: next, run: cue.run + 1, playing: true });
+  function seek(next: number, playing = cue.playing) {
+    const target = steps[next]?.scene;
+    if (!target) return;
+    // While paused, show the action itself. The five corner taps precede the drawer.
+    const delay = playing ? 0 : -seconds[target] * (target === 'corner' ? 0.25 : 0.55);
+    setCue({ mode, index: next, run: cue.run + 1, playing, delay });
   }
 
   const instructions = mode !== 'allow' && (
@@ -153,7 +171,8 @@ export function useUsbSetupGuide(dev: UsbFrame, mode?: Mode, off = false) {
               aria-current={index === i ? 'step' : undefined}
               onClick={() => {
                 seek(i);
-                if (stage.current && stage.current.getBoundingClientRect().top < 0) stage.current.scrollIntoView({ block: 'center' });
+                if (!stage.current) reveal?.();
+                else if (stage.current.getBoundingClientRect().top < 0) stage.current.scrollIntoView({ block: 'center' });
               }}>
               <span className={s.number} aria-hidden="true">{i + 1}</span>
               <span><b>{step.title}</b><small id={`${id}-${step.scene}`}>{step.detail}</small></span>
@@ -167,14 +186,14 @@ export function useUsbSetupGuide(dev: UsbFrame, mode?: Mode, off = false) {
   const controls = (
     <div className={s.controls}>
       <GuideControls labels={steps.map(step => step.title)} beat={index} playing={cue.playing}
-        onSeek={seek} onToggle={() => { setCue({ ...cue, playing: !cue.playing }); }} onReplay={() => { seek(0); }} />
+        onSeek={seek} onToggle={() => { setCue({ ...cue, playing: !cue.playing }); }} onReplay={() => { seek(0, true); }} />
     </div>
   );
   const illustration = (
     <UplightStageFrame fit lamp={lamp} below={controls}>
-      <div ref={stage} id={id} className={s.stage} role="img" aria-label={title}>
+      <div ref={observe} id={id} className={s.stage} role="img" aria-label={title}>
         <div key={`${mode}-${cue.run}`} className={s.scene} data-scene={scene} aria-hidden="true"
-          style={{ '--duration': `${seconds[scene]}s`, '--play': cue.playing ? 'running' : 'paused' } as CSSProperties}
+          style={{ '--duration': `${seconds[scene]}s`, '--delay': `${cue.delay}s`, '--play': cue.playing ? 'running' : 'paused' } as CSSProperties}
           onAnimationEnd={event => {
             if (event.target === event.currentTarget && cue.playing) seek((index + 1) % steps.length);
           }}>

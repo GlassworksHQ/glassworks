@@ -15,7 +15,7 @@ export interface UsbPlace { path: string[]; note?: string }
 
 /** How to turn on USB debugging on a brand's devices. */
 export interface UsbDebugSteps {
-  /** where the person taps `tap` seven times to turn on developer options */
+  /** Where to find the setting. Standard Android takes seven taps. Prepared frames supply their own instructions. */
   unlock: UsbPlace & { tap: string };
   /** where USB debugging is then, the first that applies (some differ by Android version) */
   debugging: (UsbPlace & { when?: string })[];
@@ -196,7 +196,7 @@ export interface UsbFrame {
     undoNote?: string;
     /** Illustrated setup for a device with a direct debugging menu and a rear USB-C port.
      * The menu path and switch label come from identifyPicked().steps.unlock. */
-    guide?: {
+    walkthrough?: {
       corner: string;
       cornerDetail: string;
       undoSettings: string;

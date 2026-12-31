@@ -8,6 +8,33 @@
       "da": "dal Portal Go",
       "in": "nel Portal Go",
       "su": "sul Portal Go"
+    },
+    "prepared": {
+      "intro": "Mantieni attivo l’accesso a Meta. Tocca «ADB Enabled» una sola volta e inserisci il PIN se richiesto. La voce appare identica quando è attiva e quando è disattivata.",
+      "undoIntro": "Al riavvio ADB si disattiva. Per riattivarlo, tocca «ADB Enabled» una volta e inserisci il PIN se richiesto.",
+      "walkthrough": {
+        "corner": "Apri il menu di Glassworks",
+        "cornerDetail": "Tocca rapidamente cinque volte l’angolo in alto a sinistra. Apri la pagina con il nome del dispositivo e tocca «Impostazioni Android».",
+        "undoSettings": "Impostazioni Android",
+        "handleCover": {
+          "title": "Solleva la copertura in gomma",
+          "detail": "Guarda dentro la maniglia posteriore. Con uno strumento piatto, solleva delicatamente la copertura in gomma e rimuovila per intero. Non toccare la base."
+        },
+        "cable": {
+          "title": "Collega un cavo dati USB-C",
+          "detail": "Collega la porta nella maniglia al computer. Un cavo per la sola ricarica non funziona."
+        },
+        "offline": "Senza computer, vai in Impostazioni Android → App → Glassworks → Disinstalla."
+      },
+      "confirm": "Cerca la maniglia sul retro. Il Portal Go ha una batteria e si solleva dalla base di ricarica. Kiln verifica il modello prima di apportare modifiche.",
+      "undoConfirm": "Assicurati che sia il dispositivo che vuoi ripristinare. Cerca la maniglia sul retro. Il Portal Go ha una batteria e si solleva dalla base di ricarica.",
+      "missing": "ADB non è ancora attivo tramite USB. La voce «ADB Enabled» non cambia aspetto. Toccala ancora una volta in Settings → Debug e fai di nuovo clic su «Trova dispositivo».",
+      "note": "Kiln verifica il modello e salva la schermata Home di Meta. L’account e le app rimangono invariati. Anche le impostazioni di ricarica restano invariate. Non ripristinare mai i dati di fabbrica per annullare l’installazione.",
+      "undoNote": "Kiln ripristina la schermata Home di Meta, poi rimuove Glassworks. Mantieni l’account e tutte le altre app. Non ripristinare mai i dati di fabbrica per annullare l’installazione."
+    },
+    "connect": {
+      "title": "Collega il tuo Portal Go",
+      "body": "Con Settings → Debug → ADB Enabled attivo, collega il cavo dati USB-C alla porta sotto la copertura in gomma nella maniglia posteriore e tocca «Consenti» sullo schermo."
     }
   }
 }

@@ -184,8 +184,8 @@ describe('Meta Portal Go install safeguards and undo', () => {
     expect(kilnFrame.id).toBe('meta-portal-go');
     expect(kilnFrame.onDevice).toBeUndefined();
     expect(kilnFrame.prepared?.allowPrompt).toBe(true);
-    expect(kilnFrame.prepared?.guide?.handleCover?.detail).toMatch(/rubber cover/i);
-    expect(kilnFrame.prepared?.guide?.offline).toMatch(/Apps → Glassworks → Uninstall/);
+    expect(kilnFrame.prepared?.walkthrough?.handleCover?.detail).toMatch(/rubber cover/i);
+    expect(kilnFrame.prepared?.walkthrough?.offline).toMatch(/Apps → Glassworks → Uninstall/);
     expect(kilnFrame.silent(undefined, '10')?.word).toBe('Update over USB');
     expect(identifyMetaPortalGo().tested).toBe(false);
     expect(kilnFrame.identifyUsb({ vendorId: 0x2ec6, productName: 'Portal Go' }).tested).toBe(false);

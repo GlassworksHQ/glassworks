@@ -6,6 +6,33 @@
       "acc": "das Portal Go",
       "dat": "dem Portal Go",
       "gen": "des Portal Go"
+    },
+    "prepared": {
+      "intro": "Bleib bei Meta angemeldet. Tippe einmal auf „ADB Enabled“ und gib bei Bedarf deine PIN ein. Der Eintrag sieht ein- und ausgeschaltet gleich aus.",
+      "undoIntro": "Nach einem Neustart ist ADB ausgeschaltet. Tippe zum Einschalten einmal auf „ADB Enabled“ und gib bei Bedarf deine PIN ein.",
+      "walkthrough": {
+        "corner": "Öffne das Glassworks-Menü",
+        "cornerDetail": "Tippe fünfmal schnell hintereinander oben links in die Ecke. Öffne die Seite mit dem Namen deines Geräts und tippe auf „Android-Einstellungen“.",
+        "undoSettings": "Android-Einstellungen",
+        "handleCover": {
+          "title": "Hebe die Gummiabdeckung ab",
+          "detail": "Schau in den Griff auf der Rückseite. Hebe die ganze Gummiabdeckung vorsichtig mit einem flachen Werkzeug heraus. An der Ladestation musst du nichts lösen."
+        },
+        "cable": {
+          "title": "Schließe ein USB-C-Datenkabel an",
+          "detail": "Verbinde den Anschluss im Griff mit dem Computer. Ein reines Ladekabel funktioniert nicht."
+        },
+        "offline": "Ohne Computer geht es über Android-Einstellungen → Apps → Glassworks → Deinstallieren."
+      },
+      "confirm": "Achte auf den Griff auf der Rückseite. Das Portal Go hat einen Akku und lässt sich von der Ladestation abheben. Kiln prüft vor jeder Änderung das Modell.",
+      "undoConfirm": "Vergewissere dich, dass du dieses Gerät wiederherstellen möchtest. Achte auf den Griff auf der Rückseite. Das Portal Go hat einen Akku und lässt sich von der Ladestation abheben.",
+      "missing": "ADB ist über USB noch nicht aktiv. „ADB Enabled“ sieht in beiden Zuständen gleich aus. Tippe unter Settings → Debug noch einmal darauf und klicke erneut auf „Gerät suchen“.",
+      "note": "Kiln prüft das Modell und speichert den Meta-Startbildschirm. Dein Konto und deine Apps bleiben erhalten. Die Ladeeinstellungen bleiben unverändert. Zum Rückgängigmachen bitte niemals die Werkseinstellungen wiederherstellen.",
+      "undoNote": "Kiln stellt zuerst den Meta-Startbildschirm wieder her und entfernt dann Glassworks. Dein Konto und deine anderen Apps bleiben erhalten. Zum Rückgängigmachen bitte niemals die Werkseinstellungen wiederherstellen."
+    },
+    "connect": {
+      "title": "Verbinde dein Portal Go",
+      "body": "Aktiviere Settings → Debug → ADB Enabled. Schließe das USB-C-Datenkabel an den Anschluss unter der Gummiabdeckung im hinteren Griff an und tippe auf „Zulassen“."
     }
   }
 }

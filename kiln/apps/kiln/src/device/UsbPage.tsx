@@ -8,7 +8,7 @@
 import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
-import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from './UsbGuide';
+import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide, UsbSources } from './UsbGuide';
 import { useUsbSetupGuide } from './UsbSetupGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
@@ -240,7 +240,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
       <div className={f ? 'split' : undefined}>
         {f && (
           <div className="fc">
-            {!dev.prepared?.guide && RENDERS[f.id] && <img className="ph" src={RENDERS[f.id]} alt="" />}
+            {!dev.prepared?.walkthrough && RENDERS[f.id] && <img className="ph" src={RENDERS[f.id]} alt="" />}
             <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
             <span className="kind">{KIND_TEXT[f.kind]}</span>
           </div>
@@ -333,9 +333,7 @@ function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession;
         </li>
       </ol>
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
-      <p className="small">
-        {rich(t, 'usb.debug.sources', { sources: st.sources.map((src, i) => <span key={src.href}>{i > 0 && ` ${t('usb.debug.and')} `}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>) })}
-      </p>
+      <UsbSources sources={st.sources} />
       <Foot back={{ run: () => session.backFromSteps() }}>
         <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.debug.different')}</button>
         <button type="button" className="btn ember" onClick={() => void session.connect()}>{t('usb.debug.on')}</button>
@@ -359,7 +357,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
         <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
         <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
-        {!dev.prepared?.guide && <div className="tab" aria-hidden="true">
+        {!dev.prepared?.walkthrough && <div className="tab" aria-hidden="true">
           <div className="scr">
             <div className="dlg">
               <b>{t('usb.allow.mock.title')}</b>
@@ -376,7 +374,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
           <ul className="tips">
             <li>{t('usb.allow.tip.pick', { the: dev.the })}</li>
             <li>{rich(t, 'usb.allow.tip.replug', { tryAgain: <b>{t('common.tryAgain')}</b> })}</li>
-            {!paired && <li>{dev.prepared?.guide ? dev.prepared.intro : t('usb.allow.tip.toggle')}</li>}
+            {!paired && <li>{dev.prepared?.walkthrough ? dev.prepared.intro : t('usb.allow.tip.toggle')}</li>}
             <li>{rich(t, 'usb.allow.tip.otherTool', { cmd: <code>adb kill-server</code> }, { the: dev.the })}</li>
           </ul>
         </Collapsible.Content>
@@ -697,7 +695,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const stageFrameId = frameOf(s.identified)?.id ?? dev.id;
   const off = usbSpec.kind === 'device' && usbSpec.off;
   const guide = useUsbSetupGuide(dev, s.screen === 'find' ? s.flow
-    : s.screen === 'named' || s.screen === 'debug' || s.screen === 'allow' ? s.screen : undefined, off);
+    : s.screen === 'named' || s.screen === 'debug' || s.screen === 'allow' ? s.screen : undefined, { off });
   const stage = chip?.kind === 'bad'
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : guide?.illustration ?? (s.screen === 'find'

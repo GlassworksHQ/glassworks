@@ -5,6 +5,33 @@
     "theForms": {
       "de": "du Portal Go",
       "a": "au Portal Go"
+    },
+    "prepared": {
+      "intro": "Garde ta session Meta ouverte. Appuie une seule fois sur « ADB Enabled » et saisis ton code PIN si nécessaire. La ligne ne change pas d’aspect.",
+      "undoIntro": "ADB se désactive au redémarrage. Pour le réactiver, appuie une fois sur « ADB Enabled » et saisis ton code PIN si nécessaire.",
+      "walkthrough": {
+        "corner": "Ouvre le menu Glassworks",
+        "cornerDetail": "Appuie rapidement cinq fois dans le coin supérieur gauche. Ouvre la page qui porte le nom de ton appareil, puis appuie sur « Paramètres Android ».",
+        "undoSettings": "Paramètres Android",
+        "handleCover": {
+          "title": "Soulève le cache en caoutchouc",
+          "detail": "Regarde à l’intérieur de la poignée arrière. Avec un outil plat, soulève délicatement le cache en caoutchouc pour le retirer en entier. Ne touche pas au socle."
+        },
+        "cable": {
+          "title": "Branche un câble de données USB-C",
+          "detail": "Relie le port de la poignée à ton ordinateur. Un câble réservé à la recharge ne fonctionnera pas."
+        },
+        "offline": "Sans ordinateur, va dans Paramètres Android → Applications → Glassworks → Désinstaller."
+      },
+      "confirm": "Cherche la poignée à l’arrière. Le Portal Go a une batterie et se soulève de son socle de recharge. Kiln vérifie le modèle avant toute modification.",
+      "undoConfirm": "Vérifie que c’est bien l’appareil que tu souhaites restaurer. Cherche la poignée à l’arrière. Le Portal Go a une batterie et se soulève de son socle de recharge.",
+      "missing": "ADB n’est pas encore actif par USB. « ADB Enabled » ne change pas d’aspect. Appuie à nouveau une fois dessus dans Settings → Debug, puis clique à nouveau sur « Rechercher l’appareil ».",
+      "note": "Kiln vérifie le modèle et enregistre l’écran d’accueil Meta. Ton compte et tes applications restent en place. Les réglages de recharge restent inchangés. Ne rétablis jamais les paramètres d’usine pour annuler l’installation.",
+      "undoNote": "Kiln rétablit l’écran d’accueil Meta avant de supprimer Glassworks. Tu conserves ton compte et tes autres applications. Ne rétablis jamais les paramètres d’usine pour annuler l’installation."
+    },
+    "connect": {
+      "title": "Connecte ton Portal Go",
+      "body": "Active Settings → Debug → ADB Enabled. Branche le câble de données USB-C sur le port sous le cache en caoutchouc de la poignée arrière, puis appuie sur « Autoriser » à l’écran."
     }
   }
 }

@@ -8,6 +8,29 @@
       "gen": "Portal+u",
       "ins": "Portal+em",
       "loc": "Portal+u"
+    },
+    "prepared": {
+      "intro": "Nie wylogowuj się z konta Meta. Dotknij „ADB Enabled” tylko raz. W razie potrzeby wpisz PIN. Wygląd tej opcji nie zmienia się po włączeniu.",
+      "undoIntro": "Po ponownym uruchomieniu urządzenia ADB jest wyłączone. Aby włączyć je ponownie, dotknij „ADB Enabled” raz. W razie potrzeby wpisz PIN.",
+      "walkthrough": {
+        "corner": "Otwórz menu Glassworks",
+        "cornerDetail": "Szybko dotknij pięć razy lewego górnego rogu. Otwórz stronę z nazwą swojego urządzenia i dotknij „Ustawienia Androida”.",
+        "undoSettings": "Ustawienia Androida",
+        "cable": {
+          "title": "Podłącz kabel USB-C do transmisji danych",
+          "detail": "Połącz tylny port z komputerem. W modelu 14″ znajduje się nad gniazdem zasilania."
+        },
+        "offline": "Bez komputera wybierz Ustawienia Androida → Aplikacje → Glassworks → Odinstaluj."
+      },
+      "confirm": "Sprawdź, czy masz model Portal+ 14″ lub 15,6″ z głośnikiem w podstawie. Kiln sprawdzi model przed wprowadzeniem zmian.",
+      "undoConfirm": "Upewnij się, że chcesz przywrócić właśnie to urządzenie. Sprawdź, czy masz model Portal+ 14″ lub 15,6″ z głośnikiem w podstawie.",
+      "missing": "ADB przez USB nie jest jeszcze aktywne. „ADB Enabled” zawsze wygląda tak samo. W menu Settings → Debug dotknij tej opcji jeszcze raz i ponownie kliknij „Znajdź urządzenie”.",
+      "note": "Dotyczy modeli Portal+ 14″ i 15,6″ z zasilaniem przewodowym. Kiln sprawdza model i zapisuje ekran główny Meta. Twoje konto i aplikacje pozostają bez zmian. Nigdy nie przywracaj ustawień fabrycznych, aby cofnąć instalację.",
+      "undoNote": "Kiln najpierw przywraca ekran główny Meta, a potem usuwa Glassworks. Zachowujesz konto i pozostałe aplikacje. Nigdy nie przywracaj ustawień fabrycznych, aby cofnąć instalację."
+    },
+    "connect": {
+      "title": "Podłącz Portal+",
+      "body": "Włącz Settings → Debug → ADB Enabled. Podłącz kabel USB-C do transmisji danych do portu i dotknij „Zezwól” na ekranie."
     }
   }
 }

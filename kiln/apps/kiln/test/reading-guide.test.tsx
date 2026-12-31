@@ -250,6 +250,18 @@ function assertNoPreUsbKilnButtons(container: HTMLElement) {
 }
 
 describe('reading guide covers every frame in ENGINE', () => {
+  it('places each prepared USB animation next to its own steps on a phone', async () => {
+    setViewport({ width: 390, coarse: true });
+    const entry = await KILN['meta-portal-go']?.();
+    if (entry?.kind !== 'usb') throw new Error('Expected the USB guide for Portal Go');
+    const { container } = render(<UsbReadingGuide dev={entry.frame} base="/meta-portal-go" />);
+    for (const section of ['guide-debug', 'guide-allow', 'guide-undo']) {
+      expect(container.querySelectorAll(`#${section} [aria-label="Animation controls"]`)).toHaveLength(1);
+    }
+    expect(screen.getAllByRole('group', { name: 'Animation controls' })).toHaveLength(3);
+    assertNoForbiddenControls(container);
+  });
+
   it.each(ENGINE)('%s: install guide has real steps, safe IDs, no pre-USB fake buttons, and honest copy', async (id) => {
     const entry = await KILN[id]!();
     const inst = INSTALLERS[id]!;
@@ -270,16 +282,22 @@ describe('reading guide covers every frame in ENGINE', () => {
     assertNoPreUsbKilnButtons(view.container);
 
     if (entry.kind === 'usb') {
-      if (entry.frame.prepared?.guide) {
+      if (entry.frame.prepared?.walkthrough) {
         expect(screen.getByRole('group', { name: 'Animation controls' })).toBeTruthy();
-        expect(view.container.querySelector('#guide-debug')?.textContent).toContain(entry.frame.prepared.guide.cable.title);
+        expect(view.container.querySelector('#guide-debug')?.textContent).toContain(entry.frame.prepared.walkthrough.cable.title);
         expect(view.container.querySelector('#guide-debug')?.textContent).not.toMatch(/seven times|7 times/i);
-      } else expect(view.container.querySelector('.usb-guide svg')).toBeTruthy();
-      expect(view.container.querySelector('.tab .dlg')).toBeTruthy();
+        for (const source of entry.frame.identifyPicked().steps.sources) {
+          expect(view.container.querySelector(`#guide-debug a[href="${source.href}"]`)).toBeTruthy();
+        }
+        expect(view.container.querySelector('#guide-allow')?.textContent).toMatch(/Always allow from this computer/);
+      } else {
+        expect(view.container.querySelector('.usb-guide svg')).toBeTruthy();
+        expect(view.container.querySelector('.tab .dlg')).toBeTruthy();
+      }
       expect(screen.getByRole('heading', { name: /Turn on USB debugging/i })).toBeTruthy();
       // Only display an offline uninstall path on frames which explicitly support one.
-      if (entry.frame.prepared?.guide?.offline) {
-        expect(view.container.querySelector('#guide-undo')?.textContent).toContain(entry.frame.prepared.guide.offline);
+      if (entry.frame.prepared?.walkthrough?.offline) {
+        expect(view.container.querySelector('#guide-undo')?.textContent).toContain(entry.frame.prepared.walkthrough.offline);
       } else expect(view.container.textContent).not.toMatch(/uninstall.*Android Settings|Android Settings.*uninstall/i);
       // Item 7: USB handoff appears BEFORE "Tap Allow"
       const usbBox = view.container.querySelector('[data-handoff="usb"]')!;

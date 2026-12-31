@@ -1,6 +1,29 @@
 {
   "device": {
     "short": "Portal+",
-    "the": "de Portal+"
+    "the": "de Portal+",
+    "prepared": {
+      "intro": "Blijf aangemeld bij Meta. Tik één keer op ‘ADB Enabled’ en voer je pincode in als daarom wordt gevraagd. Je kunt niet zien of de optie aan of uit staat.",
+      "undoIntro": "Na een herstart staat ADB uit. Tik één keer op ‘ADB Enabled’ om het weer aan te zetten. Voer je pincode in als daarom wordt gevraagd.",
+      "walkthrough": {
+        "corner": "Open het Glassworks-menu",
+        "cornerDetail": "Tik vijf keer snel achter elkaar in de linkerbovenhoek. Open de pagina met de naam van je apparaat en tik op ‘Android-instellingen’.",
+        "undoSettings": "Android-instellingen",
+        "cable": {
+          "title": "Sluit een USB-C-datakabel aan",
+          "detail": "Verbind de poort achterop met je computer. Bij het model van 14″ zit de poort boven de voedingsaansluiting."
+        },
+        "offline": "Ga zonder computer naar Android-instellingen → Apps → Glassworks → Verwijderen."
+      },
+      "confirm": "Controleer of je een Portal+ van 14″ of 15,6″ met een luidspreker in de voet hebt. Kiln controleert het model voordat er iets verandert.",
+      "undoConfirm": "Controleer of dit het apparaat is dat je wilt herstellen. Controleer of je een Portal+ van 14″ of 15,6″ met een luidspreker in de voet hebt.",
+      "missing": "ADB is nog niet actief via USB. ‘ADB Enabled’ verandert niet van uiterlijk. Tik er onder Settings → Debug nog één keer op en klik opnieuw op ‘Apparaat zoeken’.",
+      "note": "Voor de Portal+ van 14″ of 15,6″ met een netsnoer. Kiln controleert het model en slaat het startscherm van Meta op. Je account en apps blijven behouden. Zet het apparaat nooit terug naar de fabrieksinstellingen om de installatie ongedaan te maken.",
+      "undoNote": "Kiln herstelt eerst het startscherm van Meta en verwijdert daarna Glassworks. Je houdt je account en je andere apps. Zet het apparaat nooit terug naar de fabrieksinstellingen om de installatie ongedaan te maken."
+    },
+    "connect": {
+      "title": "Verbind je Portal+",
+      "body": "Zet Settings → Debug → ADB Enabled aan. Sluit de USB-C-datakabel aan op de poort en tik op ‘Toestaan’."
+    }
   }
 }

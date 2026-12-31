@@ -7,6 +7,33 @@
       "em": "no Portal Go",
       "a": "ao Portal Go",
       "por": "pelo Portal Go"
+    },
+    "prepared": {
+      "intro": "Mantenha a sessão da Meta aberta. Toque em “ADB Enabled” uma única vez e digite o PIN se solicitado. A opção tem a mesma aparência ativada ou desativada.",
+      "undoIntro": "O ADB é desativado quando o dispositivo reinicia. Para reativá-lo, toque uma vez em “ADB Enabled” e digite o PIN se solicitado.",
+      "walkthrough": {
+        "corner": "Abra o menu do Glassworks",
+        "cornerDetail": "Toque rapidamente cinco vezes no canto superior esquerdo. Abra a página com o nome do dispositivo e toque em “Configurações do Android”.",
+        "undoSettings": "Configurações do Android",
+        "handleCover": {
+          "title": "Levante a proteção de borracha",
+          "detail": "Olhe dentro da alça traseira. Com uma ferramenta de ponta chata, levante com cuidado a proteção de borracha e retire-a por inteiro. Não mexa na base."
+        },
+        "cable": {
+          "title": "Conecte um cabo de dados USB-C",
+          "detail": "Conecte a porta na alça ao computador. Um cabo que só serve para carregar não funciona."
+        },
+        "offline": "Sem computador, acesse Configurações do Android → Apps → Glassworks → Desinstalar."
+      },
+      "confirm": "Procure a alça na parte de trás. O Portal Go tem bateria e pode ser retirado da base de carregamento. O Kiln verifica o modelo antes de fazer alterações.",
+      "undoConfirm": "Confira se este é o dispositivo que você quer restaurar. Procure a alça na parte de trás. O Portal Go tem bateria e pode ser retirado da base de carregamento.",
+      "missing": "O ADB ainda não está ativo via USB. A opção “ADB Enabled” não muda de aparência. Em Settings → Debug, toque nela mais uma vez e clique de novo em “Localizar dispositivo”.",
+      "note": "O Kiln verifica o modelo e salva a tela inicial da Meta. Sua conta e seus apps são mantidos. As configurações de carregamento também são mantidas. Nunca restaure as configurações de fábrica para desfazer a instalação.",
+      "undoNote": "O Kiln restaura a tela inicial da Meta e só então remove o Glassworks. Você mantém sua conta e os outros apps. Nunca restaure as configurações de fábrica para desfazer a instalação."
+    },
+    "connect": {
+      "title": "Conecte seu Portal Go",
+      "body": "Com Settings → Debug → ADB Enabled ativado, conecte o cabo de dados USB-C à porta sob a proteção de borracha na alça traseira e toque em “Permitir” na tela."
     }
   }
 }

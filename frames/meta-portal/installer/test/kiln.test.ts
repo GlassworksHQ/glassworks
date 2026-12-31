@@ -280,7 +280,7 @@ describe('kiln frame & sim metadata', () => {
     expect(kilnFrame.onDevice).toBeUndefined();
     expect(kilnFrame.prepared?.allowPrompt).toBe(true);
     expect(kilnFrame.prepared?.missing).toMatch(/ADB Enabled/);
-    expect(kilnFrame.prepared?.guide?.offline).toMatch(/Apps → Glassworks → Uninstall/);
+    expect(kilnFrame.prepared?.walkthrough?.offline).toMatch(/Apps → Glassworks → Uninstall/);
     expect(kilnFrame.silent(undefined, '10')?.word).toBe('Update over USB');
     expect(identifyMetaPortal().tested).toBe(false);
     expect(kilnFrame.identifyUsb({ vendorId: 0x2ec6, productName: 'Portal' }).tested).toBe(false);

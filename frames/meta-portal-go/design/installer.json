@@ -31,7 +31,7 @@
     "prepared": {
       "intro": "Stay signed in to Meta. Tap ADB Enabled once and enter your PIN if asked. The row looks the same on and off.",
       "undoIntro": "ADB turns off when the Portal Go restarts. To turn it back on, tap ADB Enabled once. Enter your PIN if asked.",
-      "guide": {
+      "walkthrough": {
         "corner": "Open the Glassworks menu",
         "cornerDetail": "Tap the top-left corner five times quickly. Open the page named for your device, then tap Android settings.",
         "undoSettings": "Android settings",
