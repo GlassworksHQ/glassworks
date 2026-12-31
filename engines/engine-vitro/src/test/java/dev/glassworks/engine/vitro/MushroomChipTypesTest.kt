@@ -77,13 +77,21 @@ class MushroomChipTypesTest {
     @Test fun quickBarHasOnlyAnIconInTheChipsTextColor() {
         val key = "ui.panel.lovelace.menu.search_home_assistant"
         try {
-            HaText.install("de", mapOf(key to "Home Assistant durchsuchen"))
+            HaText.install("de", mapOf(
+                key to "Home Assistant durchsuchen",
+                "ui.components.target-picker.type.entities" to "Entitäten",
+                "ui.components.target-picker.type.devices" to "Geräte",
+                "ui.dialogs.quick-bar.commands_title" to "Befehle",
+            ))
             for (icon in listOf(null, "", "mdi:devices")) {
                 val chip = chip(""""type":"quickbar","icon":${icon?.let { JSONObject.quote(it) }},"icon_color":"red","content":"ignored"""")
                 assertEquals(icon?.ifEmpty { null } ?: "mdi:magnify", chip.icon.icon)
                 assertEquals(theme.primaryTextColor, chip.icon.tintColor)
-                assertEquals("Home Assistant durchsuchen", chip.contentDescription)
+                assertEquals("Home Assistant durchsuchen, Entitäten", chip.contentDescription)
                 assertNull(chip.text)
+            }
+            for ((mode, label) in listOf("entity" to "Entitäten", "device" to "Geräte", "command" to "Befehle")) {
+                assertEquals("Home Assistant durchsuchen, $label", chip(""""type":"quickbar","mode":"$mode"""").contentDescription)
             }
         } finally {
             HaText.reset()

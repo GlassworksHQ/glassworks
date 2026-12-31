@@ -333,6 +333,19 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private fun chipEntityName(c: JSONObject, s: EntityState): String =
         HaEntityName.format(c.opt("name"), s.entityId, s.friendlyName) ?: s.displayName
 
+    /** ha-quick-bar.ts names its sections with the same keys as HA's target picker and command list. */
+    private fun quickBarLabel(c: JSONObject): String {
+        val mode = c.truthyText("mode") ?: "entity"
+        val section = when (mode) {
+            "entity" -> HaText.ui("ui.components.target-picker.type.entities")
+            "device" -> HaText.ui("ui.components.target-picker.type.devices")
+            "command" -> HaText.ui("ui.dialogs.quick-bar.commands_title")
+            else -> ""
+        }
+        val search = HaText.ui("ui.panel.lovelace.menu.search_home_assistant")
+        return listOf(search, section).filter { it.isNotBlank() }.joinToString(", ").ifEmpty { mode }
+    }
+
     /** An icon-only chip's name: its own or its entity's, else the name of its page action or type. */
     private fun chipName(c: JSONObject, type: String, eid: String?): String =
         eid?.let { ctx.store[it]?.let { s -> chipEntityName(c, s).ifBlank { s.displayName } } ?: it }
@@ -340,7 +353,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             ?: when (type) {
                 "back" -> HaText.ui("ui.common.back").ifBlank { null }
                 "menu" -> HaText.ui("ui.sidebar.sidebar_toggle").ifBlank { null }
-                "quickbar" -> HaText.ui("ui.panel.lovelace.menu.search_home_assistant").ifBlank { null }
+                "quickbar" -> quickBarLabel(c)
                 else -> null
             }
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -564,12 +577,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         }
 
         if (type == "quickbar") {
-            // quickbar-chip.ts binds its own tap. Skip the trip to HA when its saved profile disables shortcuts.
-            chip.setGuardedClickListener {
-                if (ctx.pageStorage()?.optString("enableShortcuts") != "false") {
-                    ctx.session.page?.quickBar?.invoke(c.truthyText("mode") ?: "entity")
-                }
-            }
+            // HA's live enableShortcuts decides. Its saved value can predate a profile change.
+            chip.setGuardedClickListener { ctx.session.page?.quickBar?.invoke(c.truthyText("mode") ?: "entity") }
             icon.setIcon(c.truthyText("icon") ?: "mdi:magnify", st.textColor)
             setLabel("")
             return chip

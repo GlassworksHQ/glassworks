@@ -596,6 +596,7 @@
  "ui.dialogs.more_info_control.valve.switch_mode.button": "Switch to button mode",
  "ui.dialogs.more_info_control.valve.switch_mode.position": "Switch to position mode",
  "ui.dialogs.more_info_control.zone.graph_unit": "People in zone",
+ "ui.dialogs.quick-bar.commands_title": "Commands",
  "ui.dialogs.update_backup.create": "Create",
  "ui.dialogs.update_backup.text": "This will create a backup before installing.",
  "ui.dialogs.update_backup.title": "Create backup?",

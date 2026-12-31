@@ -220,12 +220,14 @@ class MushroomPageChipsTest {
     @Test fun deviceSearchIgnoresConfiguredActions() = quickBar(1, "d")
     @Test fun commandSearchUsesTheShortcutNotTheToolbarButton() = quickBar(2, "c")
 
-    @Test fun quickBarChecksTheProfileAtTapTimeAndIgnoresUnknownModes() {
+    @Test fun staleDisabledShortcutsDoNotVetoTheLiveProfile() {
+        dev.glassworks.web.HaPageStorage.of(activity).put(FakeHaServer.BASE, JSONObject().put("enableShortcuts", "false").toString())
+        quickBar(0, "e")
+    }
+
+    @Test fun quickBarIgnoresUnknownModes() {
         open("search")
         tap(3)
-        assertTrue(fallback.opens.isEmpty())
-        dev.glassworks.web.HaPageStorage.of(activity).put(FakeHaServer.BASE, JSONObject().put("enableShortcuts", "false").toString())
-        for (i in 0..2) tap(i)
         assertTrue(fallback.opens.isEmpty())
     }
 

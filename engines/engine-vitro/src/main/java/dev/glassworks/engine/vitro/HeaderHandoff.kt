@@ -23,7 +23,12 @@ import org.json.JSONObject
  * An iframe, a redirect or the previous page's port cannot run it or end its visit.
  * No action is taken from a URL, and reloading the page never repeats the tap.
  */
-internal class HeaderHandoff(val url: String, private val action: HeaderAction, private val device: String? = null) {
+internal class HeaderHandoff(
+    val url: String,
+    private val action: HeaderAction,
+    private val device: String? = null,
+    val returnUrl: String = url,
+) {
     private var document: PagePort? = null
     private var sentTo: PagePort? = null
     val reloadResources get() = sentTo != null && action == HeaderAction.RELOAD
@@ -68,6 +73,11 @@ internal data class FrontendVisit(
         HeaderAction.ASSIGN_AREA -> panel == HomeDashboardStrategy.PANEL && view == HomeDashboardStrategy.OTHER_DEVICES && device != null
         HeaderAction.WELCOME -> panel == HomeDashboardStrategy.PANEL
         else -> true
+    }
+
+    /** HA opens its dialog over the bare view. Only Vitro should reopen the Bubble pop-up underneath it. */
+    fun headerHandoff(url: String, owner: VitroView) = action?.let {
+        HeaderHandoff(url, it, device, returnUrl = url + owner.popUps.hashOn(owner.currentViewIndex))
     }
 
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"

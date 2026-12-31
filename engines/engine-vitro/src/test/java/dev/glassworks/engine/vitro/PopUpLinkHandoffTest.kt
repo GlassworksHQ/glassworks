@@ -13,6 +13,9 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -256,6 +259,53 @@ class PopUpLinkHandoffTest {
             awaitMain("back on own") { host.locations.last() == own }
             assertEquals(null, openPopUp(page))
         }
+    }
+
+    @Test fun closingQuickBarReturnsToTheChipInsideItsPopUp() = searchOverPopUp(chip = true)
+
+    @Test fun backFromAToolbarActionRestoresThePopUpToo() = searchOverPopUp(chip = false)
+
+    private fun searchOverPopUp(chip: Boolean) {
+        server.dashboardConfig = JSONObject("""{"views":[
+            {"path":"start","cards":[{"type":"tile","entity":"light.lounge_lamp"}]},
+            {"path":"living","cards":[{"type":"tile","entity":"light.lounge_lamp"},
+                {"type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","name":"Kitchen","cards":[
+                    {"type":"custom:mushroom-chips-card","chips":[{"type":"quickbar"}]},
+                    {"type":"tile","entity":"light.lounge_lamp","name":"In the kitchen"}]}]}
+        ]}""")
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        tapNavigate(page, "/wall-test/living#kitchen")
+        assertEquals("In the kitchen", openPopUp(page))
+        val view = vitroView(page)
+        if (chip) {
+            val chips = ParityViews.all(view.popUps.sheet!!).filterIsInstance<MushroomChipsCardView>().single()
+            assertTrue(chips.getChildAt(0).performClick())
+        } else view.header.invokeAction(HeaderAction.SEARCH)
+        idle()
+        val web = fb.fallbackPage()
+        assertEquals("no pop-up behind HA's dialog", listOf(living), web.loads)
+        val ha = fb.fallbackOpen().host
+        val port = object : PagePort {
+            override val topLevel = true
+            override val url = living
+            override fun post(message: JSONObject) {
+                if (message.has("seq")) ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")))
+            }
+        }
+        ha.onLocationChange(living)
+        ha.onConnect(port)
+        ha.onPortMessage(port, JSONObject().put("type", "ready"))
+        if (chip) ha.onPortMessage(port, JSONObject().put("type", "headerClosed")) else page.goBack()
+        awaitMain("the native dashboard is back") { view.isShown }
+        assertEquals("$living#kitchen", host.locations.last())
+        assertNative(page, web)
+        assertEquals("In the kitchen", openPopUp(page))
+        page.goBack()
+        assertEquals(living, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals("no extra history entry from the handoff", start, host.locations.last())
     }
 
     @Test fun aPopUpVitroDrawsOpensWithItsViewAndStaysThroughAReload() {
