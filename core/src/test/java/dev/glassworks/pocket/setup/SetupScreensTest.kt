@@ -29,6 +29,7 @@ import dev.glassworks.i18n.Languages
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketParts
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.setup.HomeSearch
 import dev.glassworks.theme.Themes
@@ -42,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -70,6 +72,7 @@ class FreshApp : Application(), GlassworksApp {
 @Config(sdk = [34], application = FreshApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupScreensTest {
+    @get:Rule val frames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication()
     private lateinit var controller: ActivityController<PocketSetupActivity>
     private lateinit var activity: PocketSetupActivity
@@ -385,6 +388,103 @@ class SetupScreensTest {
             if (at == "c") assertEquals("$kind: the light returns under the stack", 1f, lamp.shows, .01f)
             save("launch-$at")
         }
+    }
+
+    private val plates get() = views(window).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
+
+    private fun found() {
+        @Suppress("UNCHECKED_CAST") (field("homes").get(activity) as MutableMap<String, HaDiscovery.Found>)[home.url] = home
+        go("FIND")
+    }
+
+    /** The stack is the wall panel's own ([dev.glassworks.setup.SetupStage]): its rings, its glass, its way of taking a home. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun itLooksForAHomeAsAWallPanelDoes() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        assertEquals("a slow phone draws plain rings", dev.glassworks.setup.SetupMove.of(app), plates.can)
+        assertEquals(0, plates.ringsOut)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertTrue("rings go out", plates.ringsOut > 0)
+        val at = plates.now.run { left to top }
+        found(); pass(200)
+        assertEquals("the last ring is still on its way in", 0f, plates.litNow(0), 0f)
+        pass(700)
+        assertEquals("and lights the lowest plate", listOf(1f, 0f, 0f), (0..2).map(plates::litNow))
+        pass(1_500)
+        assertTrue("it went where the words leave room", at != plates.now.run { left to top })
+        assertEquals(0, plates.ringsOut)
+        assertTrue("nothing draws for nothing", !plates.running)
+        go("SIGN"); pass(1_500)
+        assertEquals("the same plate, lit the same", listOf(1f, 0f, 0f), (0..2).map(plates::litNow))
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("HELLO"); pass(2_500)
+        assertEquals(listOf(1f, 1f, 0f), (0..2).map(plates::litNow))
+    }
+
+    /** Two titles were readable through each other: the old one even waited for the delay it had come in with. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun oldWordsAreGoneBeforeTheNextOnesCanBeRead() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        fun changes(what: String, step: () -> Unit) {
+            val old = scene
+            step()
+            val new = scene
+            assertTrue(what, old !== new)
+            var ms = 0
+            while (new.alpha < 1f || new.translationY != 0f) {
+                pass(16); ms += 16
+                assertTrue("$what, $ms ms: ${old.alpha} and ${new.alpha}", old.parent == null || minOf(old.alpha, new.alpha) < .05f)
+                assertTrue("$what takes no longer than it did", ms <= 780)
+            }
+            assertTrue("$what: the old ones are gone", old.parent == null)
+        }
+        changes("looking") { go("FIND") }
+        pass(1_000)
+        changes("found") { found() }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aHomesColorsComeOverThePlatesWithTheRoom() {
+        welcome("stack")
+        plates.can = dev.glassworks.setup.SetupMove.ALL
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        found(); pass(1_500)
+        go("SIGN"); pass(1_500)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        fun drawn() = window.draw(Canvas(Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)))
+        go("HELLO")
+        repeat(10) { pass(96); drawn() }
+        assertTrue("on their way", plates.toneSets > 1)
+        repeat(16) { pass(96); drawn() }
+        assertEquals("they have them", 1, plates.toneSets)
+        assertTrue(lamp.colors != dev.glassworks.ui.SetupLight.BRAND)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theStackRestsWhileNobodySeesIt() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertTrue(plates.running && plates.ringsOut > 0)
+        stage.screen(false)
+        assertTrue("the screen is off", !plates.running)
+        stage.screen(true); pass(400)
+        assertTrue("and looks on afterwards", plates.running && plates.ringsOut > 0)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun withMotionOffAHomeIsLitAtOnce() {
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        welcome("stack", wait = 64)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertEquals(0, plates.ringsOut)
+        assertTrue(!plates.running)
+        found(); pass(32)
+        assertEquals(1f, plates.litNow(0), 0f)
     }
 
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theAddressHintIsReadableBesideTheLamp() {
