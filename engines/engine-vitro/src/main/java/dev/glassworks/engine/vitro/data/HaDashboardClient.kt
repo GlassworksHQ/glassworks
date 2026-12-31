@@ -397,7 +397,7 @@ class HaDashboardClient(
     fun releaseDashboard() = metadata.releaseDashboard()
 
     /** Loads a different Lovelace dashboard config over the live socket ([HaBootstrapMetadata.fetchDashboard]); none while [DefaultPanel.WAITING]. */
-    fun fetchDashboard(urlPath: String?) = if (urlPath == DefaultPanel.WAITING) metadata.releaseDashboard() else metadata.fetchDashboard(urlPath)
+    fun fetchDashboard(urlPath: String?) = if (urlPath == DefaultPanel.WAITING) metadata.releaseDashboard() else metadata.loadDashboard(urlPath)
 
     /**
      * Calls a Home Assistant service (e.g., `light.toggle`, `climate.set_temperature`). A call HA turns down, or one

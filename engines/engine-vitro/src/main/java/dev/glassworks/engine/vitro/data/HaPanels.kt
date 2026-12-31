@@ -4,9 +4,11 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.StrategyPanels
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -43,6 +45,22 @@ internal class HaPanels private constructor(
     }
 
     companion object {
+        /** Named Lovelace routes. Overview and the panels HA generates have their own rules for a missing config. */
+        fun namedDashboard(path: String?) = !path.isNullOrEmpty() && path != HaDashboardClient.DEFAULT_DASHBOARD_PANEL &&
+            path != HomeDashboardStrategy.PANEL && path !in StrategyPanels.ALL
+
+        /** The dashboard select's list, before applying the user's panel overrides. */
+        fun dashboards(list: JSONArray): List<DashboardSummary> = (0 until list.length()).mapNotNull { i ->
+            val d = list.optJSONObject(i) ?: return@mapNotNull null
+            val path = d.optString("url_path", "").ifEmpty { return@mapNotNull null }
+            DashboardSummary(
+                urlPath = path,
+                title = d.optString("title", path),
+                icon = d.optString("icon", "").ifEmpty { null },
+                requireAdmin = d.optBoolean("require_admin", false),
+            )
+        }
+
         fun parse(response: JSONObject): HaPanels? {
             if (!response.optBoolean("success", false)) return null
             val result = response.optJSONObject("result") ?: return null
@@ -62,6 +80,16 @@ internal class HaPanels private constructor(
             return HaPanels(components, titles, yaml, sidebar, result)
         }
     }
+}
+
+/**
+ * HA's frontend routes only to the user's panels. An admin may read any dashboard. If HA refused
+ * get_panels, a member can open Overview and HA's frontend decides for any other dashboard.
+ */
+internal fun HaPanels?.mayOpenDashboard(path: String?, admin: Boolean): Boolean {
+    if (admin) return true
+    val key = path.orEmpty().ifEmpty { HaDashboardClient.DEFAULT_DASHBOARD_PANEL }
+    return if (this == null) key == HaDashboardClient.DEFAULT_DASHBOARD_PANEL else key in components
 }
 
 /** A panel must belong to this user on the current connection. */
