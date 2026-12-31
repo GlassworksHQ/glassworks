@@ -175,7 +175,7 @@ internal class PopUpHost(private val owner: VitroView) {
         if (o == null) show(view) else if (rebuilt) replace(o, view)
     }
 
-    /** Back, the close button, a swipe down, a tap outside, `auto_close` or `close_on_click`. False when none is open. */
+    /** Back, the close button, a swipe down, a tap outside or `auto_close`. False when none is open. */
     fun close(): Boolean {
         val o = open?.takeUnless { it.sheet.dismissed } ?: return false
         openActionTrail.clear()

@@ -27,8 +27,6 @@ import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -363,7 +361,6 @@ internal class BubblePopUpSheet(
         if (dismissed) return
         dismissed = true
         whenOpen = null
-        cancelPendingCloseOnClick()
         cancelMotion()
         if (!isAttachedToWindow || !isShown) return finish()
         requestSlideLayer()
@@ -388,7 +385,6 @@ internal class BubblePopUpSheet(
     override fun closeAfterFailure() {
         dismissed = true
         whenOpen = null
-        cancelPendingCloseOnClick()
         cancelMotion()
         finish()
     }
@@ -402,7 +398,6 @@ internal class BubblePopUpSheet(
     /** A detach cuts the slide short, and a cancelled one never calls back: it ends here, open or closed. */
     override fun onDetachedFromWindow() {
         detaching = true
-        cancelPendingCloseOnClick()
         cancelMotion()
         opened() // a slide that hadn't started yet says nothing
         onDetached()
@@ -411,20 +406,7 @@ internal class BubblePopUpSheet(
         if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = scrimAlpha }
     }
 
-    // ---- touches and close_on_click (cards/pop-up/helpers.js:2370-2455)
-
-    private var tapInShell = false
-    private var tapDisqualified = false
-    private var tapX = 0f
-    private var tapY = 0f
-    private var tapScrollY = 0
-    private var tapDownTime = 0L
-    private var pendingCloseOnClick: Runnable? = null
-
-    private fun cancelPendingCloseOnClick() {
-        pendingCloseOnClick?.let(ctx.main::removeCallbacks)
-        pendingCloseOnClick = null
-    }
+    // ---- touches
 
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
         if (!dismissed) onInteraction()
@@ -432,102 +414,10 @@ internal class BubblePopUpSheet(
     }
 
     override fun dispatchGuardedTouch(ev: MotionEvent): Boolean {
-        val inside = onShell(ev)
-        if (!dismissed && inside && (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_UP)) {
+        if (!dismissed && onShell(ev) && (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_UP)) {
             onInteraction()
         }
-        val closeOnClick = raw.optBoolean("close_on_click", false)
-        var wasSliderDragging = false
-        if (closeOnClick && !dismissed) {
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    cancelPendingCloseOnClick()
-                    tapInShell = inside
-                    tapX = ev.x
-                    tapY = ev.y
-                    tapScrollY = scroller.scrollY
-                    tapDownTime = ev.eventTime
-                    tapDisqualified = !inside || hitsSlideControl(shell, ev.x - shell.left, ev.y - shell.top - shell.translationY)
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> tapDisqualified = true
-                MotionEvent.ACTION_MOVE -> if (tapInShell && !tapDisqualified) {
-                    if (kotlin.math.hypot(ev.x - tapX, ev.y - tapY) > CLOSE_ON_CLICK_SLOP_CSS * ctx.dp ||
-                        scroller.scrollY != tapScrollY || drag.swipeDragging || hasDraggingSlider(shell)
-                    ) tapDisqualified = true
-                }
-                MotionEvent.ACTION_CANCEL -> { tapInShell = false; tapDisqualified = true }
-                MotionEvent.ACTION_UP -> wasSliderDragging = hasDraggingSlider(shell)
-            }
-        }
-        val handled = super.dispatchGuardedTouch(ev)
-        if (closeOnClick && ev.actionMasked == MotionEvent.ACTION_UP) {
-            val ok = !dismissed && tapInShell && !tapDisqualified && !wasSliderDragging && !drag.swipeDragging &&
-                scroller.scrollY == tapScrollY && inside &&
-                kotlin.math.hypot(ev.x - tapX, ev.y - tapY) <= CLOSE_ON_CLICK_SLOP_CSS * ctx.dp
-            tapInShell = false
-            if (ok) maybeCloseOnClick(ev)
-        }
-        return handled
-    }
-
-    private fun maybeCloseOnClick(ev: MotionEvent) {
-        val sx = tapX - shell.left
-        val sy = tapY - shell.top - shell.translationY
-        val gesture = gestureAt(shell, sx, sy, ev.eventTime)
-        if (gesture != null) {
-            when (gesture.lastOutcome) {
-                ActionGestures.Outcome.HOLD, ActionGestures.Outcome.DOUBLE_TAP -> return
-                ActionGestures.Outcome.WAITING_DOUBLE_TAP -> {
-                    val close = Runnable {
-                        pendingCloseOnClick = null
-                        if (alive) onClose()
-                    }
-                    pendingCloseOnClick = close
-                    ctx.main.postDelayed(close, gesture.doubleTapDelayMs + 1L)
-                    return
-                }
-                ActionGestures.Outcome.NONE -> Unit
-            }
-        }
-        if (ev.eventTime - tapDownTime >= ActionGestures.HOLD_MS) return
-        onClose()
-    }
-
-    private fun hitsSlideControl(root: View, x: Float, y: Float): Boolean {
-        if (root.visibility != VISIBLE) return false
-        if (root is DragControl && root.fingerAt(x, y) == DragControl.Finger.SLIDES) return true
-        if (root is android.view.ViewGroup) {
-            val cx = x + root.scrollX; val cy = y + root.scrollY
-            for (i in root.childCount - 1 downTo 0) {
-                val c = root.getChildAt(i)
-                if (c.visibility == VISIBLE && cx >= c.left && cx < c.right && cy >= c.top && cy < c.bottom) {
-                    if (hitsSlideControl(c, cx - c.left, cy - c.top)) return true
-                }
-            }
-        }
-        return false
-    }
-
-    private fun hasDraggingSlider(root: View): Boolean {
-        if (root is BubbleSliderFrame && root.dragging) return true
-        if (root is android.view.ViewGroup) {
-            for (i in 0 until root.childCount) if (hasDraggingSlider(root.getChildAt(i))) return true
-        }
-        return false
-    }
-
-    private fun gestureAt(root: View, x: Float, y: Float, time: Long): ActionGestures? {
-        if (root.visibility != VISIBLE) return null
-        if (root is android.view.ViewGroup) {
-            val cx = x + root.scrollX; val cy = y + root.scrollY
-            for (i in root.childCount - 1 downTo 0) {
-                val c = root.getChildAt(i)
-                if (c.visibility == VISIBLE && cx >= c.left && cx < c.right && cy >= c.top && cy < c.bottom) {
-                    gestureAt(c, cx - c.left, cy - c.top, time)?.let { return it }
-                }
-            }
-        }
-        return ActionGestures.find(root)?.takeIf { it.lastOutcomeTime == time && it.lastOutcome != ActionGestures.Outcome.NONE }
+        return super.dispatchGuardedTouch(ev)
     }
 
     /** `slide_to_close`: anywhere on the sheet, on its header alone (`header`), or not at all. */
@@ -629,7 +519,6 @@ internal class BubblePopUpSheet(
 
     internal companion object {
         private const val MAX_SLIDE_BYTES = 6L * 1024 * 1024
-        private const val CLOSE_ON_CLICK_SLOP_CSS = 10f
         const val SLIDE_MS = 300L
         private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
     }

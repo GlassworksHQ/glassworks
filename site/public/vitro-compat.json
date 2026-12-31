@@ -13423,7 +13423,7 @@
             }
           },
           "pop-up": {
-            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, close_on_click, open_action and close_action; without triggers or the previous button. renderHeaderButton (src/cards/pop-up/create.js:198) clears sub_button.bottom before drawing, while _hasHeaderContent (:23) and setLayout (tools/utils.js:1084-1088) still count it. Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
+            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, open_action and close_action; without close_on_click, triggers or the previous button. renderHeaderButton (src/cards/pop-up/create.js:198) clears sub_button.bottom before drawing, while _hasHeaderContent (:23) and setLayout (tools/utils.js:1084-1088) still count it. Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
             "keys": {
               "card_type": "any",
               "button_type": {
@@ -13534,7 +13534,11 @@
                   "0"
                 ]
               },
-              "close_on_click": "@bool",
+              "close_on_click": {
+                "values": [
+                  false
+                ]
+              },
               "background_update": {
                 "values": [
                   false

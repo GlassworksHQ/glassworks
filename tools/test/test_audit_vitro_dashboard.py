@@ -619,6 +619,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ({}, None),
             ({"popup_mode": "centered"}, "`popup_mode: centered`"),
             ({"shadow_opacity": 20}, "`shadow_opacity: 20`"),
+            ({"close_on_click": True}, "`close_on_click: true`"),
             ({"cards": [{"type": "map"}]}, "the built-in `map` card"),
             ({"card_layout": "large-2-rows", "sub_button": {"main": [{"entity": "light.a"}], "bottom": [{"entity": "light.a", "sub_button_type": "slider"}]}}, None),
             ({"card_layout": "large-2-rows", "sub_button": {"main": [{"entity": "light.a", "content_layout": "icon-top"}]}}, "too short for both"),

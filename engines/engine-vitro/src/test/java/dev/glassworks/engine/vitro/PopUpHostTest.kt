@@ -379,6 +379,7 @@ class PopUpHostTest {
             new(tile("Inside"), options = """"auto_close":"",""") to true,
             new(tile("Inside"), options = """"auto_close":false,""") to true,
             new(tile("Inside"), options = """"shadow_opacity":1,""") to false,
+            new(tile("Inside"), options = """"close_on_click":true,""") to false,
             new(tile("Inside"), options = """"close_on_click":"false",""") to false,
             new(tile("Inside"), options = """"auto_close":-1,""") to false,
             new(tile("Inside"), options = """"auto_close":true,""") to false,
@@ -1192,88 +1193,6 @@ class PopUpHostTest {
         follow("#kitchen")
         assertTrue("toggle without entity calls no service", services.isEmpty())
         assertTrue("shared tap path shows missing-entity toast", vv.toastsHost.activeToastView != null)
-        vv.popUps.close(); settle()
-    }
-
-    @Test fun closeOnClickRunsChildTapFirstAndOnceAndIgnoresHoldDoubleTapSliderDragAndScroll() {
-        val services = ArrayList<String>()
-        setupLifecycleSession(services = services)
-
-        // 1. Tap on a child card runs child tap first and once, then closes pop-up.
-        val tapTile = """{"type":"tile","entity":"light.kitchen","name":"Lamp","tap_action":{"action":"perform-action","perform_action":"script.child_tap"},"hold_action":{"action":"perform-action","perform_action":"script.child_hold"}}"""
-        show(dashboard(new(tapTile, options = """"close_on_click":true,""")))
-        follow("#kitchen")
-        val tileView = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
-        val (tx, ty) = centerOf(tileView)
-        touchAt(MotionEvent.ACTION_DOWN, tx, ty, 100L)
-        touchAt(MotionEvent.ACTION_UP, tx, ty, 100L, 140L)
-        settle()
-        assertEquals("child tap ran first and once", listOf("script.child_tap"), services)
-        assertFalse("pop-up closed after child tap", vv.popUps.showing)
-
-        // 2. Hold on child runs hold_action and leaves pop-up open.
-        services.clear()
-        follow("#kitchen")
-        val tileHold = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
-        val (hx, hy) = centerOf(tileHold)
-        touchAt(MotionEvent.ACTION_DOWN, hx, hy, 200L)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        touchAt(MotionEvent.ACTION_UP, hx, hy, 200L, 800L)
-        settle()
-        assertEquals("child hold ran once", listOf("script.child_hold"), services)
-        assertTrue("hold leaves close_on_click pop-up open", vv.popUps.showing)
-        vv.popUps.close(); settle()
-
-        // 3. Double tap on child runs double_tap_action and leaves pop-up open; single tap still runs child first then closes.
-        services.clear()
-        val dblTile = """{"type":"tile","entity":"light.kitchen","name":"Dbl","tap_action":{"action":"perform-action","perform_action":"script.single"},"double_tap_action":{"action":"perform-action","perform_action":"script.dbl"}}"""
-        show(dashboard(new(dblTile, options = """"close_on_click":true,""")))
-        follow("#kitchen")
-        val dtView = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
-        val (dx, dy) = centerOf(dtView)
-        touchAt(MotionEvent.ACTION_DOWN, dx, dy, 300L)
-        touchAt(MotionEvent.ACTION_UP, dx, dy, 300L, 320L)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(80))
-        assertTrue("pop-up waits for double-tap window", vv.popUps.showing)
-        touchAt(MotionEvent.ACTION_DOWN, dx, dy, 400L)
-        touchAt(MotionEvent.ACTION_UP, dx, dy, 400L, 420L)
-        settle()
-        assertEquals("double tap ran once", listOf("script.dbl"), services)
-        assertTrue("double tap leaves close_on_click pop-up open", vv.popUps.showing)
-
-        services.clear()
-        touchAt(MotionEvent.ACTION_DOWN, dx, dy, 900L)
-        touchAt(MotionEvent.ACTION_UP, dx, dy, 900L, 920L)
-        settle(400)
-        assertEquals("delayed single tap ran first and once", listOf("script.single"), services)
-        assertFalse("pop-up closed after single tap settled", vv.popUps.showing)
-
-        // 4. Slider drag inside close_on_click pop-up leaves pop-up open.
-        services.clear()
-        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen", "brightness" to 128, "supported_color_modes" to listOf("brightness"))))
-        val sliderCard = """{"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"light.kitchen","tap_to_slide":true}"""
-        show(dashboard(new(sliderCard, options = """"close_on_click":true,""")))
-        follow("#kitchen")
-        val slider = ParityViews.all(sheet()).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleSliderFrame>().single()
-        val (sx, sy) = centerOf(slider)
-        touchAt(MotionEvent.ACTION_DOWN, sx, sy, 1000L)
-        touchAt(MotionEvent.ACTION_MOVE, sx + 30f, sy, 1000L, 1030L)
-        touchAt(MotionEvent.ACTION_UP, sx + 30f, sy, 1000L, 1060L)
-        settle()
-        assertTrue("slider drag leaves close_on_click pop-up open", vv.popUps.showing)
-        vv.popUps.close(); settle()
-
-        // 5. Scroll inside close_on_click pop-up leaves pop-up open.
-        val many = List(16) { """{"type":"markdown","content":"Line $it\n\nMore text"}""" }.joinToString()
-        show(dashboard(new(many, options = """"close_on_click":true,""")))
-        follow("#kitchen")
-        val scroller = sheet().scroller
-        val (rx, ry) = centerOf(scroller)
-        touchAt(MotionEvent.ACTION_DOWN, rx, ry, 2000L)
-        touchAt(MotionEvent.ACTION_MOVE, rx, ry - 40f, 2000L, 2040L)
-        touchAt(MotionEvent.ACTION_UP, rx, ry - 40f, 2000L, 2080L)
-        settle()
-        assertTrue("scroll leaves close_on_click pop-up open", vv.popUps.showing)
         vv.popUps.close(); settle()
     }
 
