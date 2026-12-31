@@ -23,7 +23,7 @@ export function FastStart({ start, app, busy, again }: { start?: FastStartState;
           : <>{t('done.fast.no.body', { app })} {start.again ? t('done.fast.no.again') : start.why === 'memory' ? t('done.fast.no.memory') : t('done.fast.no.try')}</>}
       </span>
       {state === 'no' && !start.again && <>
-        <div><button type="button" className="btn ghost" disabled={busy} onClick={again}>{t('done.fast.try')}</button></div>
+        <div className="su-act"><button type="button" className="btn ghost" disabled={busy} onClick={again}>{t('done.fast.try')}</button></div>
         <span className="small">{t('done.fast.no.idle')}</span>
       </>}
     </div>
