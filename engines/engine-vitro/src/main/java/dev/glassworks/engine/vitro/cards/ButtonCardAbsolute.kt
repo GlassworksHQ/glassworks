@@ -166,11 +166,8 @@ internal object ButtonCardAbsolute {
         val lineCount: Int,
     )
 
-    internal fun isSingleWord(text: CharSequence): Boolean =
-        text.isNotEmpty() && text.none { it == ' ' || it == '\n' || it == '\r' || it == '\t' || it == '-' || it == '\u00AD' }
-
     internal fun isSingleWordOverflow(v: View, availW: Int): Boolean =
-        v is TextView && v.maxLines != 1 && isSingleWord(v.text) &&
+        v is TextView && v.maxLines != 1 && v.isUnbreakableWord() &&
             ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt() > availW
 
     /** Restores any end/bottom padding reduced for overflow drawing so the next measure sees CSS paddings. */
@@ -235,7 +232,7 @@ internal object ButtonCardAbsolute {
                         }
                     }
                 }
-            } else if (isSingleWord(v.text)) {
+            } else if (v.isUnbreakableWord()) {
                 val desiredW = ceil(Layout.getDesiredWidth(v.text, v.paint)).toInt()
                 if (desiredW > availW) {
                     val newEnd = (w - startPad - desiredW).coerceIn(0, endPad)

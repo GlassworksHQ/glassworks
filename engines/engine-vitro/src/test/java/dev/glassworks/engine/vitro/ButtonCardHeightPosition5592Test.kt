@@ -756,6 +756,46 @@ class ButtonCardHeightPosition5592Test {
             val line0 = mf.layout.text.subSequence(0, mf.layout.getLineEnd(0)).toString().trim('\u200e', '\u200f', ' ')
             assertEquals("$tag $dir multi-word wraps at 40dp CSS content width (line 0 = 'Test')", "Test", line0)
         }
+
+        // Japanese without spaces ("寝室の照明をつける") and slash-separated text ("a/b/c/d/e/f") have BreakIterator break
+        // opportunities: they must wrap at CSS content width with full multi-line card height, not collapse to 1 clipped line.
+        val jpCard = buildCard(
+            host,
+            """"show_icon": false, "show_name": false, "custom_fields": {"f": "寝室の照明をつける"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 15px"}]}}""",
+            cardW,
+        )
+        val jf = text(jpCard, "寝室の照明をつける")
+        assertTrue("$tag Japanese text must wrap (>= 2 lines), got ${jf.lineCount}", jf.lineCount >= 2)
+        assertTrue("$tag Japanese card height must fit all ${jf.lineCount} lines (got ${jpCard.height}, 1 line=$oneLineH)", jpCard.height >= oneLineH * jf.lineCount - 4)
+        nearDev("$tag Japanese keeps left CSS padding", px(15f), jf.paddingLeft)
+        nearDev("$tag Japanese keeps right CSS padding", px(15f), jf.paddingRight)
+
+        val slashCard = buildCard(
+            host,
+            """"show_icon": false, "show_name": false, "custom_fields": {"f": "alpha/beta/gamma"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 15px"}]}}""",
+            cardW,
+        )
+        val sf2 = text(slashCard, "alpha/beta/gamma")
+        assertTrue("$tag slash-separated text must wrap (>= 2 lines), got ${sf2.lineCount}", sf2.lineCount >= 2)
+        assertTrue("$tag slash-separated card height must fit all lines (got ${slashCard.height}, 1 line=$oneLineH)", slashCard.height >= oneLineH * sf2.lineCount - 4)
+
+        val zwspCard = buildCard(
+            host,
+            """"show_icon": false, "show_name": false, "custom_fields": {"f": "alpha\u200Bbeta\u200Bgamma"},
+                "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+                "grid": [{"grid-template-areas": "'f'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto"}],
+                "custom_fields": {"f": [{"white-space": "normal"}, {"padding": "0 15px"}]}}""",
+            cardW,
+        )
+        val zf = text(zwspCard, "alpha\u200Bbeta\u200Bgamma")
+        assertTrue("$tag zero-width-space text must wrap (>= 2 lines), got ${zf.lineCount}", zf.lineCount >= 2)
+        assertTrue("$tag zero-width-space card height must fit all lines (got ${zwspCard.height}, 1 line=$oneLineH)", zwspCard.height >= oneLineH * zf.lineCount - 4)
     }
 
     @Test
