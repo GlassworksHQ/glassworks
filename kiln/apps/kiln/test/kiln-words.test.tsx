@@ -133,9 +133,9 @@ describe("why a backup can't undo the install", () => {
   const Reason = ({ s }: { s: string }) => <p data-testid="why">{useText()(kilnText('undo.check.body', { reason: backupReason(s) }, ['reason']))}</p>;
 
   it.each([
-    ['one part', plan({}), files('boot', 'vbmeta'), 'In diesem Backup fehlt splash'],
-    ['two parts', plan({}), files('boot'), 'In diesem Backup fehlt vbmeta und splash'],
-    ['three parts', plan({}), files(), 'In diesem Backup fehlt boot und vbmeta und splash'],
+    ['one part', plan({}), files('boot', 'vbmeta'), 'Dieses Backup enthält splash nicht'],
+    ['two parts', plan({}), files('boot'), 'Dieses Backup enthält vbmeta und splash nicht'],
+    ['three parts', plan({}), files(), 'Dieses Backup enthält boot und vbmeta und splash nicht'],
     ['a patched boot', plan({ isPatched: () => Promise.resolve(true) }), files('boot', 'vbmeta', 'splash'), later],
     ['a splash of ours', plan({ ours: { splash: { what: 'splash', is: () => Promise.resolve(true) } } }), files('boot', 'vbmeta', 'splash'), 'In diesem Backup ist „splash“ schon verändert. Wähle das Backup, das vor der Installation von Glassworks auf der aktuellen Firmware deines Panels erstellt wurde'],
   ])('%s', async (_, p, f, german) => {

@@ -1969,7 +1969,7 @@
   "usb.brand.chip": "Ele informa {chip}, o fabricante do chip, e não a marca.",
   "usb.brand.silent": "Ele não informa o que é.",
   "usb.brand.unknown": "O Kiln não conhece “{name}”.",
-  "undo.reason.missing": "Falta {parts} neste backup",
+  "undo.reason.missing": "Este backup não contém {parts}",
   "undo.reason.and": "{first} e {last}",
   "undo.reason.later": "Este backup foi feito depois de uma instalação anterior. Escolha o backup feito antes de o Glassworks ser instalado no firmware atual do seu painel",
   "undo.reason.changed": "Neste backup, “{part}” já está modificado. Escolha o backup feito antes de o Glassworks ser instalado no firmware atual do seu painel"

@@ -1969,7 +1969,7 @@
   "usb.brand.chip": "Het meldt {chip}, de maker van zijn chip, niet zijn merk.",
   "usb.brand.silent": "Het zegt niet wat het is.",
   "usb.brand.unknown": "Kiln kent “{name}” niet.",
-  "undo.reason.missing": "In deze back-up ontbreekt {parts}",
+  "undo.reason.missing": "Deze back-up bevat geen {parts}",
   "undo.reason.and": "{first} en {last}",
   "undo.reason.later": "Deze back-up is gemaakt na een eerdere installatie. Kies de back-up van vóór de installatie van Glassworks op de huidige firmware van je paneel",
   "undo.reason.changed": "In deze back-up is “{part}” al gewijzigd. Kies de back-up van vóór de installatie van Glassworks op de huidige firmware van je paneel"
