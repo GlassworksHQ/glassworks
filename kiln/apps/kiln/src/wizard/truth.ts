@@ -660,7 +660,9 @@ export function failureAdvice(
   const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
   // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
   const copyFull = titleKey === 'explain.storageCopy.title';
-  const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
+  const cantFlush = fixKey === 'explain.storageRefused.fixFlush' || fixKey === 'explain.writesStopped.fixFlush';
+  // an install the device refused before a write: installing again is the way on, also when this try or an earlier one wrote
+  const writesRefused = titleKey === 'explain.writesRefused.title' || titleKey === 'explain.writesStopped.title';
   const appOutcome = s.undo?.appOutcome;
   const appRemovedPreBootStop = Boolean(
     s.flow === 'undo'
@@ -831,7 +833,7 @@ export function failureAdvice(
     primaryAction = 'help';
   } else if (copyFull) {
     primaryAction = 'undo';
-  } else if (copyRefused) {
+  } else if (copyRefused || writesRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
   } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {

@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { KeyBlocked } from '../device/usbKey';
 import { diagnose, diagnosisAdvice } from './diagnosis';
@@ -62,6 +62,11 @@ const rules = (): Rule[] => [
   { test: (e) => e instanceof StorageNotErased && e.why === 'copy', title: t('explain.storageCopy.title'), fix: t('explain.storageCopy.fix') },
   { test: (e) => e instanceof StorageNotErased && e.why === 'flush', title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fixFlush') },
   { test: (e) => e instanceof StorageNotErased, title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fix') },
+  // an install the device refused, right before its first write or (`wrote`) before a later one
+  { test: (e) => e instanceof WritesRefused && e.wrote && e.why === 'flush', title: t('explain.writesStopped.title'), fix: t('explain.writesStopped.fixFlush') },
+  { test: (e) => e instanceof WritesRefused && e.wrote, title: t('explain.writesStopped.title'), fix: t('explain.writesRefused.fix') },
+  { test: (e) => e instanceof WritesRefused && e.why === 'flush', title: t('explain.writesRefused.title'), fix: t('explain.storageRefused.fixFlush') },
+  { test: (e) => e instanceof WritesRefused, title: t('explain.writesRefused.title'), fix: t('explain.writesRefused.fix') },
   // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help.
   // First, because its words ("install") match the disconnect rule's /stall/.
   { test: (e) => e instanceof BootMismatchError, title: t('explain.bootMismatch.title'), fix: t('explain.bootMismatch.fix') },
@@ -166,7 +171,7 @@ export function explain(
   const installStop = stop?.check ? stop : undefined;
   const unconfirmedLoader = stop?.loader === 'unconfirmed';
   const diagnosis = diagnose(e, installStop);
-  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed) && !(e instanceof StorageNotErased)
+  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed) && !(e instanceof StorageNotErased) && !(e instanceof WritesRefused)
     ? diagnosisAdvice(diagnosis) : undefined;
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const bootCheckStop: Failure['bootCheckStop'] = e instanceof BootMismatchError
@@ -188,7 +193,7 @@ export function explain(
     : recoveryOpen ? t('explain.said.recoveryOpen')
     : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
-    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : t('explain.said.storageRefused'))
+    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : before && earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.storageRefused'))
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
@@ -207,17 +212,19 @@ export function explain(
     ? t('explain.bootInterrupted.fix')
     : keptNeedsReconnect
       ? t('explain.fix.loaderKeptReconnect')
-      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased
+      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased || e instanceof WritesRefused
         ? ruleFix
         : before && named('NotFoundError')(e) && at === pickAt
           ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
           : changed
             ? t('explain.fix.undo')
             : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+  // "before writing anything" is about this try: not a title once an earlier one wrote, or may have
+  const earlierToo = e instanceof WritesRefused && (before || unsure);
   const connectHelp = !precise && !unconfirmedLoader && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
     ...(diagnosis && { diagnosis }),
-    title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : rule?.title ?? fallbackTitle,
+    title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : earlierToo ? t('explain.writesStopped.title') : rule?.title ?? fallbackTitle,
     body: t('explain.body', { said, fix }, ['said', 'fix']),
     happened: said,
     fix,

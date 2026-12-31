@@ -25,7 +25,7 @@ export {
   type CopyAState, type LoaderRead, type LoaderStopWhy, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
 } from './rockusb';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
-export { BCB_BYTES, PendingReset, StorageNotErased, WipeFailed, WipeRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, wipeMessage, type BootMessage, type PendingResetKind } from './wipe';
+export { BCB_BYTES, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, wipeMessage, type BootMessage, type PendingResetKind } from './wipe';
 export { RestoreRefused, checkRestorePoint, deviceFileState, recordRestoreFiles, restoreFileRecord, type DeviceFileState, type RestoreCheckInput, type RestoreFileRecord, type RestoredFile } from './restore';
 export {
   BundleSignatureError, IdbBundleCache, hmacSha256Hex, memoryBundleCache, parseGwsbBundle, sha256Hex, verifyGwsbBundle,

@@ -88,8 +88,27 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
 
 `boot0`, `boot1`, `boot_a`, `dtbo_a`, `vbmeta_a`, `misc` and `super` are never written.
 
-The install's own steps for emptying `userdata` and writing `uboot_env` and `boot_b` have run on a real Mirror, so they stay as
-they are. The install should flush its writes the same way, in a change of its own.
+## The install writes the same way
+
+Since 2026-12-30 (untested on a real Mirror). The bytes and their order are the ones the install always wrote; new are the check,
+the flushes, the first 4 KiB on their own, and reading the emptied storage back.
+
+1. Checks, without a write: `/data` is in the helper's RAM, nothing has `userdata` mounted, and a flushed write works on a file in
+   RAM. If not, Kiln stops with nothing written and says what to do.
+2. **Writes** `boot_b`, read back whole, flushed.
+3. **Writes** `userdata` as in steps 6 and 7 above. No copy is kept: an install starts the app storage fresh, as before.
+4. **Writes** `uboot_env`, read back whole, flushed. It stays last, so until then U-Boot starts what it did before.
+
+A power cut leaves a Mirror that starts, with two exceptions:
+
+- **Half of the first 4 KiB,** the same as Undo's. A stock Mirror then waits in recovery, and one with Glassworks restarts over and
+  over.
+- **Half of a new `boot_b`, on a Mirror that already has Glassworks.** Its U-Boot environment starts `boot_b` while the install
+  writes another version there, so a cut in the middle of that write leaves a Mirror that doesn't start. That was so before this
+  order too. A stock Mirror starts `boot_a` until the last step, so it isn't affected.
+
+From every state left, these two included, installing again finishes: the RAM helper starts from `boot_a`, not from `boot_b`
+(`installer/test/install.test.ts`, on the simulated Mirror, untested on hardware).
 
 ## What Undo takes for granted
 
@@ -158,7 +177,9 @@ and plug it in again.
    `kiln/apps/kiln/test/mirror11-serial-tool.test.ts` clears a request with the page's buttons, checks that no start command goes
    out, and has Kiln's Connect take over on the same port. It also checks that nothing is written when no request waits, that
    the command box refuses everything that isn't on its list, and what the sanitized log leaves out.
-4. **Undo on a real Mirror 1.1** (2026-12-30, verified): run by the maintainer, reported as "worked". Nothing else was reported.
+4. **The install on the same simulated Mirror** (2026-12-30, untested on hardware): `installer/test/install.test.ts`, with Kiln's
+   real install flow, on a stock Mirror and on one with Glassworks. The install as it was before fails 9 of its 10 tests.
+5. **Undo on a real Mirror 1.1** (2026-12-30, verified): run by the maintainer, reported as "worked". Nothing else was reported.
    The log lines for the slot data and the saved environment, and the texts for a full browser and for other requests, came after
    that run. What Undo writes, and in which order, is the same.
 
@@ -178,6 +199,7 @@ Mirror.
 | A power cut during Undo leaves a Mirror that starts, and Undo again finishes it | `untested` on a real Mirror (not reported); passes on the simulated one |
 | Clearing a waiting request with the serial tool's button, then Undo | `untested` on a real Mirror; passes on the simulated U-Boot |
 | Undo again, or installing again, from a black screen | `untested` |
+| The install with its check and flushes | `untested` on a real Mirror; passes on the simulated one |
 
 ## How to reproduce
 
@@ -215,6 +237,18 @@ Mirror's serial number after `androidboot.serialno=`. In the tool, use **Downloa
 MAC and IP addresses, and the rest of every line after `ssid`, `psk` or `password`. Look through it before you share it: a Wi-Fi
 name on a line without one of those words stays in, and so does a serial number whose label arrived garbled over the serial line
 (`androidboot.seialno=…`).
+
+### The install, once
+
+About 45 minutes. It erases the Mirror's app storage, so only on a Mirror whose settings you can lose. Keep a second copy of the
+backup from before Glassworks.
+
+1. **Install** Glassworks with Kiln as usual, to the end. *Stop* at any error page: nothing more to try, copy the technical log.
+2. **Keep these lines** of the technical log, in this order: `app storage: free to erase, and writes can be flushed to the eMMC`,
+   `boot_b verified byte-for-byte`, `app storage flushed to the eMMC (its cache: …)`, `uboot_env verified byte-for-byte`. The words
+   after `its cache:` say whether this Mirror's eMMC has a cache to flush.
+3. **Use it for a minute:** Glassworks starts and shows its setup or your dashboard.
+4. **Unplug the Mirror for 10 seconds and plug it in again.** Glassworks starts again.
 
 ## Recovery and handback
 

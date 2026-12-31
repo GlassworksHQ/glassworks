@@ -26,6 +26,8 @@ export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 
   readStorage?(): Promise<Uint8Array>;
   /** Erases the app storage so Android sets it up fresh, and reads it back (BackupPlan.erasesStorage). Throws `StorageNotErased`. */
   eraseStorage?(): Promise<void>;
+  /** Before an install's first write: throws `WritesRefused` when the device couldn't take or keep what comes. Writes nothing. Returns a line for the log. */
+  checkWrites?(): Promise<string>;
   /** Has the device's flash keep what was written so far before anything else is written, where a write's read-back doesn't already mean that. */
   flushWrites?(): Promise<void>;
   close?(): Promise<void>;
