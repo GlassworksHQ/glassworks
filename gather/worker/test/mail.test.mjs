@@ -882,7 +882,7 @@ test('a mail stays readable without its glow, pictures and styles, in every lang
       assert.ok(contrast(colors.foot, colors.page) >= 4.5);
       assert.ok(contrast(colors.ink, /bgcolor="(#[0-9a-f]{6})" style="[^"]*"><a /.exec(bare)[1]) >= 4.5);
       assert.match(html, /<meta name="color-scheme" content="light dark">/);
-      assert.match(html, new RegExp('<html lang="' + language + '">'));
+      assert.ok(html.includes('<html lang="' + language + '">'));
       assert.doesNotMatch(html, /<script|undefined|src="(?!cid:mark")|@import|url\(/);
       assert.doesNotMatch(text, /undefined|&#/);
       assert.ok(subject.length <= 60 && !/[\r\n]/.test(subject), subject);
