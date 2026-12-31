@@ -1240,6 +1240,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
+            runtime.dashboardLoading = false
             glassworks.afterFirstFrame.reached("setup screen")
             if (welcomeDue && !wifiSetupLocked()) welcome()
             val screen = setup()
@@ -1525,12 +1526,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page on screen is one to keep, or (its sign-in page) isn't. */
     private fun nowShown(keep: Boolean) {
+        runtime.dashboardLoading = false
         pageShown = keep
         if (keep && !drawnSinceMoved) { drawnSinceMoved = true; handler.post { refreshSetup() } }
     }
 
     /** The full loading screen in [s], over everything the page shows: the next page change shows it too. */
     private fun showLoadingScreen(s: LoadingOverlay.State) {
+        runtime.dashboardLoading = true
         pageShown = false
         hideLoadingBar(null)
         // Keep the boot artwork out of the normal handoff. Failures and retries still update a visible screen.
@@ -2814,6 +2817,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun onPageStart(url: String) {
             if (deniedShown) return
+            runtime.dashboardLoading = true
             notDrawnAfterAll()
             handler.removeCallbacks(retryLoad)
             handler.removeCallbacks(hideLoading)

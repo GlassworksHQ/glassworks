@@ -8,6 +8,9 @@ import dev.glassworks.pane.NOT_RUNNING
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.CoreSettings
+import dev.glassworks.update.Optimization
+import dev.glassworks.update.OptimizationStatus
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.PageShell.Look
 import org.junit.Assume.assumeTrue
@@ -27,6 +30,25 @@ class ManagePageMockups {
     private fun save(name: String, r: HttpResponse) {
         val out = File(System.getProperty("s1.mockupDir")!!, "manage").apply { mkdirs() }
         File(out, "$name.html").writeBytes(r.body)
+    }
+
+    @Test fun aboutOptimization() {
+        assumeTrue(System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        val about = SettingsSection("about", "About", listOf(
+            SettingsItem.Info({ "Glassworks 1.3.0-beta.2" }, { "" }),
+            SettingsItem.Info({ CoreSettings.LICENCES_TITLE }, { "" }),
+            SettingsItem.Info({ CoreSettings.STAR_TITLE }, { "${CoreSettings.STAR_DETAIL}\n${CoreSettings.STAR_ADDRESS}" }),
+        ))
+        f.statusFn = { f.status.copy(sections = f.status.sections + about, about = f.status.about.drop(1) + listOf(
+            "Engine" to "Vitro", "License" to "MPL-2.0 and MIT", "Source" to "github.com/GlassworksHQ/glassworks",
+        )) }
+        val b = f.Browser().also { it.signInWithHa() }
+        save("optimized-before", b.get("/about"))
+        for (state in Optimization.entries) {
+            f.optimization = OptimizationStatus(state, state == Optimization.RUNNING)
+            save("optimized-${state.name.lowercase()}", b.get("/about"))
+        }
     }
 
     /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */
