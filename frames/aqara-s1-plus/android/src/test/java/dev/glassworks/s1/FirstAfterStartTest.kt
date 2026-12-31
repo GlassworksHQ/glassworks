@@ -4,11 +4,13 @@
 
 package dev.glassworks.s1
 
+import android.graphics.RectF
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
@@ -17,6 +19,7 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.i18n.Language
 import dev.glassworks.notifications.Notification
 import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationStore
@@ -227,6 +230,58 @@ class FirstAfterStartTest {
         assertTrue(layer.listOpen)
         assertTrue(layer.back())
         assertFalse(layer.listOpen)
+    }
+
+    /** Out of the window and back in, with everything that may reach a layer meanwhile, before it ever had anything to show. */
+    @Test fun aLayerThatShowedNothingLeavesTheWindowAndComesBack() = started { h ->
+        h.still()
+        val notes = h.layer<NotificationOverlay>()
+        val layers = listOf(h.layer<TimerOverlay>(), notes, h.layer<VoiceOverlay>())
+        val prefs = KioskPrefs(h.app)
+        val theme = prefs.overlayTheme
+        fun nudge() {
+            layers.forEach { it.dispatchWindowVisibilityChanged(View.GONE); it.dispatchWindowVisibilityChanged(View.VISIBLE) }
+            notes.keepClear = RectF(0f, 0f, 100f, 50f)
+            notes.keepClear = null
+            notes.update(NotificationsHub.State())
+            notes.closeList()
+            notes.back()
+            h.refreshTimers(layers)
+            Language.setProfile("de")
+            Language.setProfile(null)
+            prefs.overlayTheme = if (prefs.overlayTheme == "dune/light") "dune/dark" else "dune/light"
+            h.advance(5_000) // past every delay a layer has
+        }
+        try {
+            nudge()
+            val root = notes.parent as ViewGroup
+            val places = layers.map { root.indexOfChild(it) to it.layoutParams }
+            layers.forEach(root::removeView)
+            nudge()
+            layers.forEachIndexed { i, v -> root.addView(v, places[i].first, places[i].second) }
+            h.frames(2)
+            nudge()
+            assertEquals("nothing was made on the way", listOf(0, 0, 0), layers.map { it.childCount })
+
+            val parcel = NotificationStore({ 0L }).post(Notification("Parcel", "On the porch"), true).entry
+            h.publish(parcel)
+            h.frames(5)
+            assertTrue("the first card", notes.says("Parcel"))
+            TimerBoard.finished("Tea")
+            h.refreshTimers(layers)
+            assertTrue("the first ring", layers[0].says(dev.glassworks.timers.TimerDoneView.STOP_LABEL))
+            h.parts.voiceUi = VoiceUi("idle")
+            h.parts.onVoiceEvent(h.app.glassworksRuntime, VoiceEvent.WakeDetected)
+            assertEquals("the first wake word", View.VISIBLE, layers[2].visibility)
+        } finally {
+            prefs.overlayTheme = theme
+            Language.reset()
+        }
+    }
+
+    private fun GeckoPinHarness.refreshTimers(layers: List<View>) {
+        layers.filterIsInstance<TimerOverlay>().single().refresh()
+        frames(1)
     }
 
     @Test fun anOfflineScreensButtonsComeInTheirOrder() = started { h ->
