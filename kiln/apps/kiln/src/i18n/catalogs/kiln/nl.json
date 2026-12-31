@@ -137,7 +137,7 @@
   "explain.inAndroid.title": "Zet je paneel eerst in herstelmodus",
   "explain.inAndroid.fix": "Er draait nog Android op. Koppel het los, start het in herstelmodus en probeer het opnieuw.",
   "explain.maskrom.title": "Koppel alle voeding los, ook USB",
-  "explain.maskrom.fix": "Probeer een andere USB-datakabel of poort. Een zwart scherm kan ook wijzen op de MaskROM-modus. Daarin kan Kiln je paneel niet uitlezen. Heb je deze stappen al geprobeerd, stop dan en vraag om hulp.",
+  "explain.maskrom.fix": "Gebruik deze keer een andere USB-datakabel of poort. Stopt de installatie weer, dan staat je paneel misschien in een modus waarin Kiln het niet kan uitlezen. Stuur ons dan het rapport.",
   "explain.loaderStopped.title": "Koppel je paneel los en begin opnieuw",
   "explain.loaderStopped.fix": "Zet het weer in herstelmodus en probeer het opnieuw. Stopt het weer, gebruik dan een andere USB-datakabel of poort.",
   "explain.cable.fix": "Probeer een andere USB-datakabel of poort en probeer het opnieuw.",

@@ -137,7 +137,7 @@
   "explain.inAndroid.title": "Primeiro coloque o painel no modo de recuperação",
   "explain.inAndroid.fix": "Ele ainda está rodando o Android. Desconecte-o, inicie-o no modo de recuperação e tente novamente.",
   "explain.maskrom.title": "Desconecte todas as fontes de energia, inclusive o USB",
-  "explain.maskrom.fix": "Tente outro cabo de dados USB ou outra porta. Uma tela preta também pode indicar o modo MaskROM, em que o Kiln não consegue ler o painel. Se você já seguiu essas etapas, pare e peça ajuda.",
+  "explain.maskrom.fix": "Desta vez, use outro cabo de dados USB ou outra porta. Se a instalação parar de novo, o painel pode estar em um modo que impede o Kiln de ler os dados. Nesse caso, envie o relatório para nós.",
   "explain.loaderStopped.title": "Desconecte o painel e comece de novo",
   "explain.loaderStopped.fix": "Coloque-o de volta no modo de recuperação e tente novamente. Se parar de novo, use outro cabo USB de dados ou outra porta.",
   "explain.cable.fix": "Tente outro cabo USB de dados ou outra porta e tente novamente.",

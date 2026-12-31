@@ -615,7 +615,6 @@ export function failureAdvice(
   t: KilnT,
   tx: TextFn,
   canUndo = false,
-  stoppedAgain = false,
 ): FailureAdvice {
   const f = s.failure;
   const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
@@ -826,9 +825,6 @@ export function failureAdvice(
     secondaryByHand = true;
   } else if (isWipeRefused) {
     primaryAction = 'choose-undo';
-  } else if (stoppedAgain && f.startOver === 'maskrom' && !f.wrote && s.flow === 'install' && frame?.help?.recovery) {
-    primaryAction = 'help';
-    secondaryRetry = true;
   } else if (cantFlush) {
     primaryAction = 'help';
   } else if (copyFull) {

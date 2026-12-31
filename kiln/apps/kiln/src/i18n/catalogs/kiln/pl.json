@@ -137,7 +137,7 @@
   "explain.inAndroid.title": "Najpierw uruchom panel w trybie odzyskiwania",
   "explain.inAndroid.fix": "Nadal działa na nim Android. Odłącz go, uruchom w trybie odzyskiwania i spróbuj ponownie.",
   "explain.maskrom.title": "Odłącz wszystkie źródła zasilania, w tym USB",
-  "explain.maskrom.fix": "Wypróbuj inny kabel USB do transmisji danych lub inny port. Czarny ekran może też oznaczać tryb MaskROM, w którym Kiln nie może odczytać danych z panelu. Jeśli te kroki nie pomogły, przerwij i poproś o pomoc.",
+  "explain.maskrom.fix": "Tym razem użyj innego kabla USB do transmisji danych lub innego portu. Jeśli instalacja znów się zatrzyma, panel może być w trybie, w którym Kiln nie może odczytać z niego danych. Wyślij nam wtedy raport.",
   "explain.loaderStopped.title": "Odłącz panel i zacznij od nowa",
   "explain.loaderStopped.fix": "Uruchom go ponownie w trybie odzyskiwania i spróbuj jeszcze raz. Jeśli znów się zatrzyma, użyj innego kabla USB do transmisji danych lub innego portu.",
   "explain.cable.fix": "Użyj innego kabla USB do transmisji danych lub innego portu i spróbuj ponownie.",

@@ -137,7 +137,7 @@
   "explain.inAndroid.title": "Prima metti il pannello in modalità di ripristino",
   "explain.inAndroid.fix": "Sta ancora eseguendo Android. Scollegalo, avvialo in modalità di ripristino e riprova.",
   "explain.maskrom.title": "Scollega ogni fonte di alimentazione, USB compresa",
-  "explain.maskrom.fix": "Prova un altro cavo dati USB o un’altra porta. Lo schermo nero può anche indicare la modalità MaskROM, in cui Kiln non può leggere il pannello. Se hai già seguito questi passaggi, fermati e chiedi aiuto.",
+  "explain.maskrom.fix": "Questa volta usa un altro cavo dati USB o un'altra porta. Se l'installazione si ferma di nuovo, il pannello potrebbe essere in una modalità che impedisce a Kiln di leggerlo. In tal caso, inviaci il rapporto.",
   "explain.loaderStopped.title": "Scollega il pannello e ricomincia",
   "explain.loaderStopped.fix": "Rimettilo in modalità di ripristino e riprova. Se si ferma di nuovo, usa un altro cavo USB dati o un’altra porta.",
   "explain.cable.fix": "Prova un altro cavo USB dati o un’altra porta, poi riprova.",

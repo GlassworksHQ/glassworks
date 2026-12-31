@@ -24,8 +24,7 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { stopsInRow } from '../report/tries';
-import { CheckDetails } from '../report/CheckDetails';
+import { CheckDetails, reportAvailability } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
@@ -1487,8 +1486,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     ? () => { void session.click('restore-anyway', () => (session as Session).undoRestoreAnyway()); }
     : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
-  const repeated = f.startOver === 'maskrom' && stopsInRow(session.standard.id) >= 2;
-  const advice = failureAdvice(s, os, frame, t, tx, session.canUndo, repeated);
+  const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
+  const reportFirst = f.startOver === 'maskrom' && !f.wrote && advice.primaryAction === 'retry' && reportAvailability(session, s.flow).card;
   const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
   const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'
@@ -1585,7 +1584,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {!f.backup?.diagnostic && saved}
-      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
+      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again primary={reportFirst} session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
@@ -1605,7 +1604,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               </>
             ) : advice.primaryAction === 'help' ? (
               pendingResetHelp ? (
-                <a className={repeated ? 'btn ember' : 'btn ghost'} href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
+                <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
               ) : null
             ) : advice.primaryAction === 'continue-restore' && restoreAnyway ? (
               <button type="button" className="btn ember" disabled={!!s.busy} onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
@@ -1620,11 +1619,11 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             ) : advice.primaryAction === 'by-hand' ? (
               <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
             ) : (
-              <button type="button" className="btn ember" onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
+              <button type="button" className={reportFirst ? 'btn ghost' : 'btn ember'} onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
             )}
             {advice.secondaryChooseBackup && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>}
             {advice.secondaryByHand && help?.undoCli && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
-            {advice.primaryAction === 'help' && advice.secondaryRetry && <button type="button" className={repeated ? 'btn ghost' : 'btn ember'} onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.primaryAction === 'help' && advice.secondaryRetry && <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.primaryAction !== 'help' && advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={answer} />}
