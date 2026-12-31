@@ -4,7 +4,10 @@
 
 package dev.glassworks.s1
 
+import android.app.Activity
+import android.app.Application
 import android.graphics.RectF
+import android.os.Bundle
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
@@ -21,14 +24,21 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.i18n.Language
 import dev.glassworks.notifications.Notification
+import dev.glassworks.notifications.NotificationCenter
+import dev.glassworks.notifications.NotificationOutputs
 import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationStore
 import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.Priority
+import dev.glassworks.notifications.Sound
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.PanelTimer
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.timers.EdgePillView
+import dev.glassworks.timers.TimerDoneView
 import dev.glassworks.timers.TimersPane
+import dev.glassworks.ui.OverlayStage
 import dev.glassworks.voice.VoiceEvent
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,11 +79,15 @@ class FirstAfterStartTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         TimerBoard.reset()
         GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
-            // Robolectric's window is GONE from its first frame on; a resumed activity's on the panel is VISIBLE.
-            h.frames(2)
-            h.activity.window.decorView.dispatchWindowVisibilityChanged(View.VISIBLE)
+            h.onScreen()
             test(h)
         }
+    }
+
+    /** Robolectric's window is GONE from its first frame on; a resumed activity's on the panel is VISIBLE. */
+    private fun GeckoPinHarness.onScreen() {
+        frames(2)
+        activity.window.decorView.dispatchWindowVisibilityChanged(View.VISIBLE)
     }
 
     private inline fun <reified T : View> GeckoPinHarness.layer() = rootChildren().filterIsInstance<T>().single()
@@ -136,10 +150,10 @@ class FirstAfterStartTest {
             assertEquals(0, layer.childCount)
             h.frames(1)
             assertTrue("the done screen is up", layer.interruptsIdle)
-            assertTrue(layer.says(dev.glassworks.timers.TimerDoneView.STOP_LABEL))
+            assertTrue(layer.says(TimerDoneView.STOP_LABEL))
             assertTrue("TalkBack hears it", views(layer).any { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE && it.contentDescription?.contains("Tea") == true })
             assertEquals(listOf("Guide", "Dock", "HideChip", "Peek", "TimerDoneView"), layer.children())
-            assertEquals(listOf(dev.glassworks.timers.TimerDoneView.STOP_LABEL), layer.focusOrder())
+            assertEquals(listOf(TimerDoneView.STOP_LABEL), layer.focusOrder())
             h.frames(5)
             h.tap(700f, 300f)
             assertTrue("a tap ends it", TimerBoard.done.isEmpty())
@@ -147,25 +161,132 @@ class FirstAfterStartTest {
         } finally { pane.stop() }
     }
 
-    @Test fun aTimerThatEndedBeforeTheActivityIsThereShowsWithTheNextLook() {
+    /** The done screen as a person sees it: there, all the way in, and with the timer's name on it. */
+    private fun assertDone(layer: TimerOverlay, name: String) {
+        val done = views(layer).single { it is TimerDoneView }
+        assertTrue("the done screen is there", done.isShown && done.width == layer.width && done.width > 0)
+        assertEquals("and not see-through", 1f, (done as TimerDoneView).stage.content.alpha, 0f)
+        assertTrue("it names the timer", views(done).any { it is TextView && it.isShown && it.text.contains(name) })
+        assertTrue(layer.says(TimerDoneView.STOP_LABEL))
+        assertTrue(layer.interruptsIdle)
+    }
+
+    private fun pills(layer: View) = views(layer).filter { it is EdgePillView && it.isShown && it.width > 0 }.map { it as EdgePillView }
+
+    /** Android makes the activity again (a new language, a font size) while the service and its timers go on. */
+    private fun GeckoPinHarness.recreated(meanwhile: () -> Unit = {}): TimerOverlay {
+        frames(5) // what's under way is drawn
+        val old = layer<TimerOverlay>()
+        // The service hears of a timer after the old activity is gone and before the new one is there, and what it then
+        // tells the screen reaches nobody.
+        val app = activity.application
+        val gone = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(a: Activity) { meanwhile(); idle() }
+            override fun onActivityCreated(a: Activity, b: Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+        }
+        app.registerActivityLifecycleCallbacks(gone)
+        ShadowChoreographer.setPaused(false) // Robolectric makes no window for the new one without frames
+        try { controller.recreate() } finally {
+            app.unregisterActivityLifecycleCallbacks(gone)
+            ShadowChoreographer.setPaused(true)
+        }
+        onScreen()
+        frames(5)
+        return layer<TimerOverlay>().also { assertTrue("another activity's layer", it !== old) }
+    }
+
+    @Test fun aTimerThatEndedBeforeTheFirstActivityIsOnItsFirstScreen() {
         ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         TimerBoard.reset()
         TimerBoard.finished("Tea")
         GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
-            h.still()
-            h.app.glassworksRuntime.screen.onStateChanged?.invoke()
-            assertTrue(h.layer<TimerOverlay>().interruptsIdle)
+            h.onScreen()
+            h.frames(60) // it fades in
+            assertDone(h.layer(), "Tea")
         }
     }
 
     @Test fun aRunningTimerIsTheFirstThing() = started { h ->
         h.still()
+        val pane = h.timersPane(mutableListOf())
         val layer = h.layer<TimerOverlay>()
-        TimerBoard.update(listOf(TimerBoard.Entry("tea", "Tea", 60, 60, true)))
-        layer.refresh()
+        assertEquals(0, layer.childCount)
+        pane.onEvent(PanelEvent.TimersChanged(listOf(PanelTimer("tea", "Tea", 60, 60, true))))
         h.frames(5)
-        assertTrue(views(layer).any { it is dev.glassworks.timers.EdgePillView && it.isShown && it.width > 0 })
+        assertEquals(listOf("Tea"), pills(layer).map { it.timer?.name })
         assertFalse(layer.interruptsIdle)
+    }
+
+    @Test fun aRunningTimerIsThereAgainWhenTheActivityIsMadeAgain() = started { h ->
+        h.still()
+        val pane = h.timersPane(mutableListOf())
+        pane.onEvent(PanelEvent.TimersChanged(listOf(PanelTimer("tea", "Tea", 60, 60, true))))
+        h.frames(5)
+        val layer = h.recreated()
+        val pill = pills(layer).single()
+        assertEquals("Tea", pill.timer?.name)
+        assertTrue("the cards keep clear of it", h.layer<NotificationOverlay>().keepClear?.isEmpty == false)
+        // It ticks by itself: the end is seen within a second, with nobody telling the screen.
+        TimerBoard.finished("Tea")
+        TimerBoard.update(emptyList())
+        repeat(3) { h.advance(484); h.frames(1) }
+        assertDone(layer, "Tea")
+    }
+
+    @Test fun aTimerThatEndsBetweenTwoActivitiesRingsAndIsOnTheNewOne() = started { h ->
+        h.still()
+        val played = mutableListOf<String>()
+        val pane = h.timersPane(played)
+        pane.start()
+        try {
+            pane.onEvent(PanelEvent.TimersChanged(listOf(PanelTimer("tea", "Tea", 60, 1, true))))
+            h.frames(5)
+            val layer = h.recreated {
+                pane.onEvent(PanelEvent.TimerFinished("Tea", "tea"))
+                pane.onEvent(PanelEvent.TimersChanged(emptyList()))
+            }
+            assertEquals(listOf("chime"), played)
+            assertDone(layer, "Tea")
+            h.tap(700f, 300f)
+            assertTrue("a tap ends it", TimerBoard.done.isEmpty())
+            assertEquals("and its sound", "silence", played.last())
+        } finally { pane.stop() }
+    }
+
+    /** A run on screen isn't carried over to a new activity: its next step shows it there. */
+    @Test fun aVoiceRunGoesOnInANewActivityWithItsNextStep() = started { h ->
+        h.still()
+        h.parts.voiceUi = VoiceUi("idle")
+        h.parts.onVoiceEvent(h.app.glassworksRuntime, VoiceEvent.WakeDetected)
+        assertEquals(View.VISIBLE, h.layer<VoiceOverlay>().visibility)
+        h.recreated()
+        val layer = h.layer<VoiceOverlay>()
+        assertEquals(View.GONE, layer.visibility)
+        h.parts.onVoiceEvent(h.app.glassworksRuntime, VoiceEvent.Reply("Dinner is ready.", announcement = false))
+        h.parts.onVoiceEvent(h.app.glassworksRuntime, VoiceEvent.Speaking)
+        h.frames(2)
+        assertEquals(View.VISIBLE, layer.visibility)
+        assertTrue(layer.says("Dinner is ready."))
+    }
+
+    @Test fun aCriticalAlertIsThereAgainWhenTheActivityIsMadeAgain() = started { h ->
+        h.still()
+        val none = object : NotificationOutputs {
+            override fun render(cards: List<NotificationStore.Entry>, page: NotificationStore.Entry?, list: List<NotificationStore.Entry>) {}
+            override fun wake(overNight: Boolean) {}
+            override fun play(sound: Sound, critical: Boolean) {}
+        }
+        val center = NotificationCenter(NotificationStore({ 0L }), none, {}, { false }, { "http://192.0.2.10:8123" }, { 0L }, { _, _ -> CompletableFuture<Unit>() })
+        h.parts.notifications.attach(center) // the pane runs
+        h.publish(leak())
+        h.recreated()
+        assertTrue(h.layer<NotificationOverlay>().says("Water leak"))
     }
 
     @Test fun theWakeWordIsTheFirstThing() = started { h ->
@@ -212,15 +333,21 @@ class FirstAfterStartTest {
         assertEquals(listOf("Dismiss"), layer.focusOrder())
     }
 
-    /** With animations on, as most panels have them: the alert is on its way in from the first frame. */
+    /** With animations on, as most panels have them: the alert is on its way in from the first frame, not there at once. */
     @Test fun aCriticalAlertComesInWithTheFirstFrames() = started { h ->
-        h.publish(leak())
-        h.frames(1)
         val layer = h.layer<NotificationOverlay>()
-        assertEquals(View.VISIBLE, layer.visibility)
-        h.frames(30)
+        h.publish(leak())
+        fun shown() = views(layer).filterIsInstance<OverlayStage>().single { it.isShown }.content.alpha
+        h.frames(2)
+        val first = shown()
+        assertTrue("on its way in: $first", first > 0f && first < 1f)
+        assertTrue("read once it can be seen", views(layer).none { it.contentDescription == "Critical. Water leak. Under the sink" })
+        h.frames(3)
+        assertTrue("further in", shown() > first && shown() < 1f)
+        h.frames(25)
+        assertEquals("all the way in", 1f, shown(), 0f)
         assertTrue(layer.says("Water leak"))
-        assertTrue("faded in and read", views(layer).any { it.contentDescription == "Critical. Water leak. Under the sink" })
+        assertTrue("and read", views(layer).any { it.contentDescription == "Critical. Water leak. Under the sink" })
     }
 
     @Test fun theListOpensBeforeAnythingElseWasShown() = started { h ->
@@ -269,7 +396,7 @@ class FirstAfterStartTest {
             assertTrue("the first card", notes.says("Parcel"))
             TimerBoard.finished("Tea")
             h.refreshTimers(layers)
-            assertTrue("the first ring", layers[0].says(dev.glassworks.timers.TimerDoneView.STOP_LABEL))
+            assertTrue("the first ring", layers[0].says(TimerDoneView.STOP_LABEL))
             h.parts.voiceUi = VoiceUi("idle")
             h.parts.onVoiceEvent(h.app.glassworksRuntime, VoiceEvent.WakeDetected)
             assertEquals("the first wake word", View.VISIBLE, layers[2].visibility)

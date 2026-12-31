@@ -157,6 +157,8 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         super.onAttachedToWindow()
         applyTheme()
         kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
+        // The board outlives the activity: a new one's layer shows what runs, and what ended while there was none.
+        if (TimerBoard.timers.isNotEmpty() || TimerBoard.done.isNotEmpty()) refresh()
     }
 
     /**

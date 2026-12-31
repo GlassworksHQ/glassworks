@@ -344,6 +344,7 @@ class NotificationOverlay(
         kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
         detached = false
         windowShown = windowVisibility == VISIBLE
+        if (!built) reportBounds() // who keeps clear of the cards may still know the last activity's
         // A new activity's overlay has heard nothing yet of what the pane already shows.
         post { if (!detached && hub.running && hub.state != state) update(hub.state) }
     }
@@ -365,6 +366,7 @@ class NotificationOverlay(
         kiosk = null
         // A picture that arrives later, or a tick, must not keep this (and its activity) alive.
         detached = true
+        windowShown = false
         motion.clear()
         pictures.clear()
         closePreview()
