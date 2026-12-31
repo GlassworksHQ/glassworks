@@ -156,6 +156,7 @@ internal object ButtonCardAbsolute {
         val gravity: Int,
         val clip: Boolean?,
         val ellipsize: TextUtils.TruncateAt?,
+        val lineCount: Int,
     )
 
     /** Restores any end/bottom padding reduced for overflow drawing so the next measure sees CSS paddings. */
@@ -185,6 +186,7 @@ internal object ButtonCardAbsolute {
     fun relaxEndPadding(v: View, p: ButtonGridLayout.Params, w: Int, h: Int, rtl: Boolean) {
         if (v !is TextView || v.text.isEmpty() || w <= 0 || h <= 0) return
         val l = v.paddingLeft; val t = v.paddingTop; val r = v.paddingRight; val b = v.paddingBottom
+        val origLines = v.lineCount
         var newL = l; var newR = r; var newB = b
         var forceStart = false; var bareClip = false
         val startPad = if (rtl) r else l
@@ -234,7 +236,7 @@ internal object ButtonCardAbsolute {
         if (newL == l && newR == r && newB == b) return
         val gct = v as? GeckoCutText
         val savedEllip = v.ellipsize ?: if (GeckoCutTransforms.isCut(v.transformationMethod)) TextUtils.TruncateAt.END else null
-        p.relaxed = SavedPad(l, t, r, b, v.gravity, if (bareClip && gct != null) gct.clip else null, if (bareClip) savedEllip else null)
+        p.relaxed = SavedPad(l, t, r, b, v.gravity, if (bareClip && gct != null) gct.clip else null, if (bareClip) savedEllip else null, origLines)
         if (bareClip && gct != null) {
             gct.clip = true
             gct.ellipsize = null

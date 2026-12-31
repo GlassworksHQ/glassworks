@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
@@ -545,6 +546,100 @@ class ButtonCardHeightPosition5592Test {
             )
             assertTrue("translucent name before static field must enable custom drawing order", customDrawingOrderEnabled(translucent))
         }
+    }
+
+    @Test
+    fun stateOpacityChangeInvalidatesGridOnlyWhenDrawingOrderChanges() {
+        RuntimeEnvironment.setQualifiers("w960dp-h1200dp-160dpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val host = controller.get()
+            // Case 1: opacity 1 -> 0.8 via state change (same sizes) changes drawing order -> grid invalidated & pixel flips.
+            store.putLocal(EntityState("light.op", "off", mapOf("friendly_name" to "Op")))
+            val flipCard = buildCard(
+                host,
+                """"entity": "light.op", "show_icon": false, "name": "N", "custom_fields": {"n": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                    "name": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
+                    "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}},
+                    "state": [{"value": "on", "styles": {"name": [{"opacity": "0.8"}]}}]""",
+                200,
+            )
+            val flipGrid = all(flipCard).filterIsInstance<ButtonGridLayout>().single()
+            val beforeBmp = Bitmap.createBitmap(flipCard.width, flipCard.height, Bitmap.Config.ARGB_8888)
+            flipCard.draw(Canvas(beforeBmp))
+            assertEquals(Color.rgb(0xaa, 0x22, 0x22), beforeBmp.getPixel(20, 15))
+
+            Shadows.shadowOf(flipGrid).clearWasInvalidated()
+            store.putLocal(EntityState("light.op", "on", mapOf("friendly_name" to "Op")))
+            idleMainLooper()
+            assertTrue("grid must invalidate when state change alters drawing order", Shadows.shadowOf(flipGrid).wasInvalidated())
+            val afterBmp = Bitmap.createBitmap(flipCard.width, flipCard.height, Bitmap.Config.ARGB_8888)
+            flipCard.draw(Canvas(afterBmp))
+            val flipped = afterBmp.getPixel(20, 15)
+            assertTrue("overlap pixel must flip to translucent green on top, got ${Color.red(flipped)},${Color.green(flipped)},${Color.blue(flipped)}", Color.green(flipped) > Color.red(flipped) + 50)
+
+            // Case 2: opacity 0.8 -> 0.6 keeps the exact same drawing order -> grid is not invalidated by refreshDrawingOrder.
+            store.putLocal(EntityState("light.same", "off", mapOf("friendly_name" to "Same")))
+            val sameCard = buildCard(
+                host,
+                """"entity": "light.same", "show_icon": false, "name": "N", "custom_fields": {"n": "F"},
+                    "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "50px"}],
+                    "grid": [{"grid-template-areas": "'n'"}, {"grid-template-rows": "1fr"}],
+                    "name": [{"opacity": "0.8"}, {"width": "100%"}, {"height": "100%"}, {"background-color": "#22aa22"}],
+                    "custom_fields": {"n": [{"width": "100%"}, {"height": "100%"}, {"background-color": "#aa2222"}]}},
+                    "state": [{"value": "on", "styles": {"name": [{"opacity": "0.6"}]}}]""",
+                200,
+            )
+            val sameGrid = all(sameCard).filterIsInstance<ButtonGridLayout>().single()
+            Shadows.shadowOf(sameGrid).clearWasInvalidated()
+            store.putLocal(EntityState("light.same", "on", mapOf("friendly_name" to "Same")))
+            idleMainLooper()
+            assertFalse("grid must not invalidate when drawing order is unchanged", Shadows.shadowOf(sameGrid).wasInvalidated())
+        }
+    }
+
+    @Test
+    fun contentSizedCardWithRelaxedTextMatchesFreshCardAcrossRemeasures() = atPanelDensities { host, dpi, dp ->
+        fun px(css: Float): Int = (css * dp).roundToInt()
+        val w1 = px(200f)
+        val w2 = px(260f)
+        val tag = "${dpi}dpi"
+        // Content-sized card (no fixed card height) with both a wrapping relaxed text (explicit line-height so exactTextOf uses lineCount)
+        // and a single-line relaxed text with % padding.
+        val opts = """"show_icon": false, "show_name": false, "custom_fields": {"w": "a b cccc", "p": "PadW"},
+            "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+            "grid": [{"grid-template-areas": "'w' 'p'"}, {"grid-template-columns": "80px"}, {"grid-template-rows": "auto auto"}],
+            "custom_fields": {
+                "w": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "0 40px"}, {"white-space": "normal"}, {"line-height": "20px"}],
+                "p": [{"align-self": "stretch"}, {"justify-self": "stretch"}, {"padding": "30px 50%"}]
+            }}"""
+        val reused = buildCard(host, opts, w1)
+        // Measure a second time at the exact same width w1.
+        reused.measure(
+            View.MeasureSpec.makeMeasureSpec(w1, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val fresh1 = buildCard(host, opts, w1)
+        assertEquals("$tag same-width remeasure height", fresh1.measuredHeight, reused.measuredHeight)
+        assertEquals("$tag same-width remeasure exactHeightPx", fresh1.exactHeightPx, reused.exactHeightPx, 0.01f)
+        assertEquals("$tag same-width remeasure w height", text(fresh1, "a b cccc").measuredHeight, text(reused, "a b cccc").measuredHeight)
+        assertEquals("$tag same-width remeasure p width", text(fresh1, "PadW").measuredWidth, text(reused, "PadW").measuredWidth)
+
+        // Now measure the reused card at a different width w2 and compare to a fresh card built at w2.
+        reused.measure(
+            View.MeasureSpec.makeMeasureSpec(w2, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        reused.layout(0, 0, w2, reused.measuredHeight)
+        val fresh2 = buildCard(host, opts, w2)
+        assertEquals("$tag width-change remeasure height", fresh2.measuredHeight, reused.measuredHeight)
+        assertEquals("$tag width-change remeasure exactHeightPx", fresh2.exactHeightPx, reused.exactHeightPx, 0.01f)
+        val rw = text(reused, "a b cccc"); val fw = text(fresh2, "a b cccc")
+        assertEquals("$tag width-change w size", fw.measuredWidth to fw.measuredHeight, rw.measuredWidth to rw.measuredHeight)
+        val rp = text(reused, "PadW"); val fp = text(fresh2, "PadW")
+        assertEquals("$tag width-change p size", fp.measuredWidth to fp.measuredHeight, rp.measuredWidth to rp.measuredHeight)
+        assertEquals("$tag width-change p padding", listOf(fp.paddingLeft, fp.paddingTop, fp.paddingRight, fp.paddingBottom), listOf(rp.paddingLeft, rp.paddingTop, rp.paddingRight, rp.paddingBottom))
     }
 
     @Test

@@ -140,7 +140,7 @@ internal object ButtonCardSheet {
  */
 internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context) {
     private var drawOrder: IntArray? = null
-    fun refreshDrawingOrder() { drawOrder = ButtonCardAbsolute.drawingOrder(this); isChildrenDrawingOrderEnabled = drawOrder != null }
+    fun refreshDrawingOrder() { val next = ButtonCardAbsolute.drawingOrder(this); if (!drawOrder.contentEquals(next)) { drawOrder = next; isChildrenDrawingOrderEnabled = next != null; invalidate() } }
     override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int = drawOrder?.takeIf { it.size == childCount }?.get(drawingPosition) ?: drawingPosition
 
     class Params(var area: String, val isField: Boolean = false) : ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
@@ -253,9 +253,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var measuring = false
 
     /** A padding in % is set as the grid measures, and what it's set on is measured next: no new pass for it. */
-    override fun requestLayout() {
-        if (!measuring) super.requestLayout()
-    }
+    override fun requestLayout() { if (!measuring) super.requestLayout() }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measuring = true
@@ -700,7 +698,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     }
 
     /** A text's exact height: the whole px it measured at its width, whatever its cell's height made it since, and [Params.textRemainder]. */
-    private fun TextView.exactTextOf(p: Params): Float = lineCount.let { n ->
+    private fun TextView.exactTextOf(p: Params): Float = (p.relaxed?.lineCount ?: lineCount).let { n ->
         if (n == 0 || (p.linePx > 0f && p.linePx < 1f)) Float.NaN else contentPx.getValue(this) + p.textRemainder + (n * p.linePx).let { it - CssLineBoxSpan.toPx(it) }
     }
 
