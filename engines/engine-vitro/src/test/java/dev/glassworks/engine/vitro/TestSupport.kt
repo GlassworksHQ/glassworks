@@ -296,6 +296,8 @@ class FakeHaServer {
      */
     @Volatile var otherPanels: Map<String, String> = emptyMap()
     @Volatile var yamlPanels: Set<String> = emptySet()
+    /** Overview is a dashboard of its own (`lovelace`), as Home Assistant moved an old one to. */
+    @Volatile var overviewDashboard = false
     @Volatile var yamlResources = false
     @Volatile var panelTitles: Map<String, String> = emptyMap()
 
@@ -386,6 +388,7 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        if (overviewDashboard) out.optJSONObject("lovelace")?.put("config", JSONObject().put("mode", "storage"))
         for (path in yamlPanels) out.optJSONObject(path)?.put("config", JSONObject().put("mode", "yaml"))
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
         for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
@@ -476,6 +479,17 @@ class FakeHaServer {
     val systemData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>().apply {
         // Set up lately: a home from before 2026.2 has the welcome on Home ([HomeWelcomeTest]).
         put("core", JSONObject().put("onboarded_version", "2026.10.1"))
+    }
+
+    /** The signed-in user's data (`frontend/subscribe_user_data`), by key: one that isn't here is refused, as before. */
+    val userData = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+    /** The default dashboard of the user or the system ([scope]) becomes [path] (null: none), for every subscription on the newest connection. */
+    fun pushDefaultPanel(scope: String, path: String?) {
+        val value = JSONObject().putOpt("default_panel", path)
+        (if (scope == "user") userData else systemData)["core"] = value
+        sockets.last().received.filter { it.optString("type") == "frontend/subscribe_${scope}_data" && it.optString("key") == "core" }
+            .forEach { pushEvent(it.getInt("id"), JSONObject().put("value", value)) }
     }
 
     /** `usage_prediction/common_control`'s entities (the Home overview's predicted common controls). */
@@ -602,6 +616,13 @@ class FakeHaServer {
     /** The id of the newest connection's last command of [type] (a subscription's, for [pushEvent]). */
     fun lastId(type: String): Int? = sockets.lastOrNull()?.received?.lastOrNull { it.optString("type") == type }?.optInt("id")
 
+    /**
+     * The id of the newest connection's `frontend/subscribe_system_data` for [key], or null while it hasn't come. The last
+     * one of any key isn't it: every connection follows `core` too, for the default dashboard.
+     */
+    fun systemDataFeed(key: String): Int? = sockets.lastOrNull()?.received
+        ?.lastOrNull { it.optString("type") == "frontend/subscribe_system_data" && it.optString("key") == key }?.optInt("id")
+
     /** Pushes an `event` message for subscription [subscriptionId] over the newest connection. */
     fun pushEvent(subscriptionId: Int, event: JSONObject) {
         sockets.last().push(JSONObject().put("id", subscriptionId).put("type", "event").put("event", event))
@@ -721,7 +742,10 @@ class FakeHaServer {
             "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
                 initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }
                 ok(sock, id, JSONObject.NULL)
-            } else fail(sock, id, "unknown_command")
+            } else userData[m.optString("key")]?.let {
+                ok(sock, id, JSONObject.NULL)
+                event(sock, id, JSONObject().put("value", it))
+            } ?: fail(sock, id, "unknown_command")
             "frontend/get_user_data" -> if (m.optString("key") == "theme") {
                 ok(sock, id, JSONObject().put("value", themeUserData ?: JSONObject.NULL))
             } else fail(sock, id, "unknown_command")
