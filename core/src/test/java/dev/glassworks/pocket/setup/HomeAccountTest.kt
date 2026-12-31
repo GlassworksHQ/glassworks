@@ -53,6 +53,12 @@ class HomeAccountTest {
         assertEquals("Upstairs", a.dashboards[0].title)
     }
 
+    @Test fun aDefaultThatIsNoDashboardHasItsOwnName() {
+        val a = ask(HaAnswers(answers("frontend/get_user_data core" to JSONObject().put("value", JSONObject().put("default_panel", "map")))))!!
+        assertEquals("the map opens, and isn't one to pick otherwise", listOf("map" to "Map", "attic" to "Attic", "upstairs" to "Upstairs"), a.dashboards.map { it.at to it.title })
+        assertEquals("Map", SetupScenes.titleOf(a.dashboards[0]))
+    }
+
     /** Home Assistant opens its Home for a panel that's gone, that they may not see, or an Overview nobody made. */
     @Test fun aDefaultThatIsNotThereForThemIsHome() {
         val own = JSONObject(panels.toString()).put("home", panel("home", kind = "home"))

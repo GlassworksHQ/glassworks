@@ -23,6 +23,9 @@ class HomeScreen(val width: Int = 0, val height: Int = 0, val night: Boolean = t
     }
 }
 
+/** What [read] makes of something a home wrote itself, or null: no theme and no dashboard takes the others along. */
+internal inline fun <T> orNull(read: () -> T): T? = try { read() } catch (_: Exception) { null } catch (_: StackOverflowError) { null }
+
 /**
  * The dashboards [user] has in a Home Assistant, for setup's pictures of them: which one it opens by itself, its colors, and
  * what each looks like. On a connection somebody else holds: [ask] answers a message with its result, or null. No states.
@@ -45,25 +48,34 @@ internal class HomeDashboards(private val user: JSONObject, private val panels: 
      * where there is such a panel for them, else its Home. One from before 2026 has no Home, and opens the Overview.
      */
     val default: String by lazy {
-        val chosen = listOf("user", "system").firstNotNullOfOrNull { (data(it, "core")?.opt("default_panel") as? String)?.trim('/', ' ')?.takeIf(String::isNotEmpty) }
+        val chosen = listOf("user", "system").firstNotNullOfOrNull { (data(it, "core")?.opt("default_panel") as? String)?.takeIf(String::isNotBlank) }
         val own = if (panels.has(HOME)) HOME else OVERVIEW
         chosen?.takeIf { panel(it) != null && (it != OVERVIEW || overviewIsOwn) } ?: own
     }
 
-    /** "" for Home Assistant's own, whose names are words of its translations. */
-    fun title(path: String): String =
-        (lovelace(path)?.takeIf { path != OVERVIEW && path != HOME }?.opt("title") as? String).orEmpty().trim().take(60)
+    /** "" for the Home and the Overview, whose names are words of Home Assistant's translations. One without a title goes by its [path]. */
+    fun title(path: String): String {
+        val panel = panel(path)?.takeIf { path != OVERVIEW && path != HOME } ?: return ""
+        val title = (panel.opt("title") as? String).orEmpty().trim()
+        // A page of Home Assistant's own, as "energy", has the key of its translation there.
+        val key = panel.optString("component_name") !in setOf("lovelace", "custom", "iframe") && KEY.matches(title)
+        return (if (key) DashboardOutline.named(title) else title.ifEmpty { path }).take(60)
+    }
 
-    fun look(): HomeLook = HomeLook.of(ask("frontend/get_themes") as? JSONObject, data("user", "theme"), screen.night)
+    fun look(): HomeLook {
+        val themes = ask("frontend/get_themes") as? JSONObject
+        val own = data("user", "theme")
+        return orNull { HomeLook.of(themes, own, screen.night) } ?: HomeLook.of(null, null, screen.night)
+    }
 
     fun config(path: String): JSONObject? =
         ask(JSONObject().put("type", "lovelace/config").put("url_path", if (path == OVERVIEW) JSONObject.NULL else path)) as? JSONObject
 
-    fun outline(config: JSONObject?): DashboardOutline = DashboardOutline.of(config, viewer) ?: DashboardOutline.STAND_IN
+    fun outline(config: JSONObject?): DashboardOutline = orNull { DashboardOutline.of(config, viewer) } ?: DashboardOutline.STAND_IN
 
-    /** The one at [path], read anew: Home by its rooms, one of cards by its config, and anything else by nothing. */
-    fun outline(path: String): DashboardOutline = when {
-        lovelace(path) != null -> outline(config(path))
+    /** The one at [path]: Home by its rooms, one of cards by its [config], and anything else by nothing. */
+    fun outline(path: String, config: JSONObject? = if (lovelace(path) != null) config(path) else null): DashboardOutline = when {
+        lovelace(path) != null -> outline(config)
         path == HOME && panel(path) != null ->
             DashboardOutline.ofRooms(ask("config/area_registry/list") as? JSONArray, ask("config/floor_registry/list") as? JSONArray) ?: DashboardOutline.STAND_IN
         else -> DashboardOutline.STAND_IN
@@ -77,5 +89,6 @@ internal class HomeDashboards(private val user: JSONObject, private val panels: 
         /** Home Assistant's own dashboards: the Home it makes up, which opens where nobody chose another, and the Overview. */
         const val HOME = "home"
         const val OVERVIEW = "lovelace"
+        private val KEY = Regex("[a-z_]+")
     }
 }

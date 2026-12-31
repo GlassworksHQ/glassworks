@@ -83,6 +83,10 @@ it('reads the letters of an app from before 1.3.0', () => {
   const all = readPreviews(undefined, { 1: ['w2g', 'do'] }, 3);
   expect(all.views.get(1)!.groups.map(g => g.cards.map(c => c.kind).join(''))).toEqual(['wttg', 'dt']);
   expect(readPreviews(undefined, { 1: ['zz'] }, 3).views.size).toBe(0);
+  const kept = (columns: string[]) => readPreviews(undefined, { 0: columns }, 1).views.get(0)?.groups.map(g => g.cards.length);
+  expect(kept(['222222', '222222', '222222']), 'all 36 cards it can say').toEqual([8, 8, 8]);
+  expect(kept(['222222', '22222o', '222g'])).toEqual([8, 8, 7]);
+  expect(kept(['222222'])).toEqual([12]);
 });
 
 it('hints at the first visible item after fast scrolling and releases the observer on exit', async () => {

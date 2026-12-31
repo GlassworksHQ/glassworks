@@ -41,6 +41,7 @@ class DashboardStepMockups {
         for (night in listOf(true, false)) with(DashboardFixture()) {
             options = initial.copy(outlines = mapOf("Default" to MadeUp.ROOMS, "Tablet" to MadeUp.TABLET, "Energy" to MadeUp.ENERGY), home = DashboardHome(MadeUp.look(night), "", "home"))
             show(tablet = kind != "1440x720", w = w, h = h)
+            SetupEyes.stage(screen).inPlace = true // the light up to the picture, which else comes a moment later
             fun save(name: String) { Mockup.idle(); Mockup.save("wall-$kind-${if (night) "dark" else "light"}-$name", screen, w, h) }
             tap(Catalog("onboarding")("onboarding.continue"))
             save("default")
@@ -68,6 +69,7 @@ class DashboardStepMockups {
     private fun render(prefix: String, w: Int, h: Int) = with(DashboardFixture()) {
         val tablet = prefix == "tablet"
         show(tablet)
+        SetupEyes.stage(screen).inPlace = true
         fun save(suffix: String) = Mockup.save("$prefix-$suffix", screen, w, h)
         save("mode")
         tap(Catalog("onboarding")("onboarding.continue"))

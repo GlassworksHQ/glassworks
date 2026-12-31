@@ -37,7 +37,7 @@ object DashboardCompatibility {
  */
 internal data class DashboardCheck(val count: Int?, val outline: DashboardOutline?, val home: DashboardHome? = null)
 
-/** A home's own colors, and the [title] and [path] of the dashboard it opens by itself. "" for one of Home Assistant's own, which has no title. */
+/** A home's own colors, and the [title] and [path] of the dashboard it opens by itself. [title] is "" for its Home and its Overview, whose names are words. */
 data class DashboardHome(val look: HomeLook, val title: String, val path: String = "")
 internal data class DashboardSession(val auth: StoredAuth, val epoch: Long)
 

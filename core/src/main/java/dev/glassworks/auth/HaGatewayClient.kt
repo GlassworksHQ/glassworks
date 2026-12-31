@@ -10,7 +10,9 @@ import dev.glassworks.dashboard.CompatibilityChecks
 import dev.glassworks.dashboard.DashboardCheck
 import dev.glassworks.dashboard.DashboardHome
 import dev.glassworks.dashboard.HomeDashboards
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.dashboard.HomeScreen
+import dev.glassworks.dashboard.orNull
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
@@ -129,17 +131,22 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
                 val userId = (user.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return@signedIn Unit
                 val panels = read("get_panels") as? JSONObject ?: return@signedIn Unit
                 val all = HomeDashboards(user, panels, screen, ::read)
+                var opens: String? = null
+                var opened: JSONObject? = null
                 if (CompatibilityChecks.DEFAULT in paths) {
-                    val home = DashboardHome(all.look(), all.title(all.default), all.default)
-                    val outline = try { all.outline(all.default) } catch (_: Exception) { null }
+                    val look = orNull { all.look() } ?: HomeLook.of(null, null, screen.night)
+                    opens = orNull { all.default }
+                    opened = orNull { opens?.takeIf { all.lovelace(it) != null }?.let(all::config) }
+                    val outline = orNull { opens?.let { all.outline(it, opened) } }
+                    val home = DashboardHome(look, orNull { opens?.let(all::title) }.orEmpty(), opens.orEmpty())
                     if (active()) publish(CompatibilityChecks.DEFAULT, DashboardCheck(null, outline, home))
                 }
                 val resources = read("lovelace/resources") as? JSONArray
                 for (path in paths) {
                     if (all.lovelace(path) == null) continue
                     if (!active()) break
-                    val config = all.config(path) ?: continue
-                    val outline = try { all.outline(config) } catch (_: Exception) { null }
+                    val config = (if (path == opens) opened else all.config(path)) ?: continue
+                    val outline = orNull { all.outline(config) }
                     val count = try { resources?.let { plan(userId, it, config) } } catch (_: Exception) { null }
                     if (active()) publish(path, DashboardCheck(count, outline))
                 }

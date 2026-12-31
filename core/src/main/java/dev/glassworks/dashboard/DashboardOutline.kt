@@ -10,9 +10,9 @@ import org.json.JSONObject
 /**
  * What a dashboard's first view looks like from afar: its headings, and its cards by kind, size and name, in the groups they
  * stand in. Read from its Lovelace config, which holds no states, so there's no reading, picture or token in it, and it's only
- * ever in memory. Setup draws it on a wall panel and in Pocket ([OutlineArt]). Pure.
+ * ever in memory. Setup draws it on a wall panel and in Pocket ([OutlineArt]). Two that look alike are equal. Pure.
  */
-class DashboardOutline(
+data class DashboardOutline(
     val groups: List<Group>,
     /** How many views the dashboard has for this person, 0 when nobody can tell. */
     val views: Int,
@@ -29,12 +29,12 @@ class DashboardOutline(
     enum class About { LIGHT, COVER, CLIMATE, MEDIA, LOCK, SWITCH, POWER, CAMERA, WEATHER, PERSON, OTHER }
 
     /** [columns]: how much of a section's width it takes, of 12; [FULL], all of it. [rows]: the names in a [Kind.LIST]. */
-    class Item(val kind: Kind, val name: String = "", val about: About = About.OTHER, val columns: Int = FULL, val rows: List<String> = emptyList()) {
+    data class Item(val kind: Kind, val name: String = "", val about: About = About.OTHER, val columns: Int = FULL, val rows: List<String> = emptyList()) {
         val wide get() = columns > COLUMNS / 2
     }
 
     /** A section, or a card of a masonry view with what's stacked in it. [span]: as many columns of the view as it wants. */
-    class Group(val items: List<Item>, val span: Int = 1)
+    data class Group(val items: List<Item>, val span: Int = 1)
 
     val items: List<Item> get() = groups.flatMap { it.items }
 
@@ -185,7 +185,7 @@ class DashboardOutline(
         private fun columns(c: JSONObject, type: String, inGrid: Boolean, share: Int): Int {
             if (share > 1) return maxOf(COLUMNS / share, 3)
             if (!inGrid) return FULL
-            val wants = c.optJSONObject("grid_options")?.opt("columns") ?: c.optJSONObject("layout_options")?.opt("grid_columns")?.let { if (it is Int) it * 3 else it }
+            val wants = c.optJSONObject("grid_options")?.opt("columns") ?: c.optJSONObject("layout_options")?.opt("grid_columns")?.let { if (it is Number) it.toDouble() * 3 else it }
             return when (wants) {
                 is Number -> wants.toInt().coerceIn(2, COLUMNS * MOST_COLUMNS).let { if (it == COLUMNS) FULL else it }
                 "full" -> FULL
@@ -269,7 +269,7 @@ class Viewer(private val userId: String? = null, private val width: Int = 0, pri
 
     /** Only widths, heights and which way up it is: what Home Assistant's own editor writes. */
     private fun media(query: String): Boolean? {
-        if (width <= 0 || height <= 0 || query.isBlank()) return null
+        if (width <= 0 || height <= 0 || query.isBlank() || query.length > MAX_QUERY) return null
         val any = query.split(',').map { one ->
             one.trim().split(Regex("\\s+and\\s+")).fold(true as Boolean?) { so, part ->
                 val m = FEATURE.matchEntire(part.trim())
@@ -289,6 +289,8 @@ class Viewer(private val userId: String? = null, private val width: Int = 0, pri
     }
 
     private companion object {
+        /** Many times what the editor writes; matching takes the square of the length. */
+        const val MAX_QUERY = 200
         val FEATURE = Regex("""\(\s*([a-z-]+)\s*:\s*([^)]+?)\s*\)""")
     }
 }

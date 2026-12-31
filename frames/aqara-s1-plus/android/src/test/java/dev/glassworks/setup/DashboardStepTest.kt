@@ -5,10 +5,14 @@
 package dev.glassworks.setup
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import dev.glassworks.dashboard.DashboardHome
 import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.LightInPlace
@@ -28,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.ref.WeakReference
 
 /** Made-up dashboards, for the pictures of them. */
 internal object MadeUp {
@@ -35,6 +40,7 @@ internal object MadeUp {
     private fun of(name: String) = DashboardOutline.of(made.getJSONObject(name))!!
     val TABLET = of("home")
     val ENERGY = of("energy")
+    fun fresh() = of("home")
     val MUSIC = of("music")
     /** Home Assistant's own Home. */
     val ROOMS = DashboardOutline.ofRooms(made.getJSONArray("areas"), made.getJSONArray("floors"))!!
@@ -135,6 +141,41 @@ class DashboardStepTest {
         assertFalse(first === sketch.of("Room"))
     }
 
+    /** A look through a long list, with what's known coming in bit by bit: a panel with 1 GB keeps the pictures it shows. */
+    @Test fun picturesThatAreGoneLeaveMemory() = with(DashboardFixture()) {
+        val names = List(16) { "Room $it" }
+        val seen = ArrayList<WeakReference<Bitmap>>()
+        val canvas = Canvas(Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888))
+        fun look() {
+            Mockup.idle()
+            screen.draw(canvas)
+            val now = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+            if (seen.none { it.get() === now }) seen += WeakReference(now)
+        }
+        fun knows(home: Boolean, outlines: Boolean) {
+            // Read anew each time, as every batch is.
+            options = initial.copy(dashboards = names, dashboard = names[0], home = if (home) DashboardHome(MadeUp.look(), "") else null,
+                outlines = if (outlines) names.associateWith { MadeUp.fresh() } else emptyMap())
+            screen.tick()
+            look()
+        }
+        options = initial.copy(dashboards = names, dashboard = names[0])
+        show()
+        tap("Continue")
+        for (name in names) {
+            knows(home = false, outlines = false)
+            choose(name)
+            look()
+            knows(home = true, outlines = false)
+            repeat(3) { knows(home = true, outlines = true) }
+        }
+        repeat(5) { System.gc(); System.runFinalization(); Thread.sleep(20) }
+        val left = seen.mapNotNull { it.get() }
+        println("MEMORY made=${seen.size} left=${left.size} MB=${left.sumOf { it.allocationByteCount } / 1_048_576f}")
+        assertTrue("${left.size} of ${seen.size}", left.size <= 3)
+        assertTrue("one that looks the same isn't drawn again: ${seen.size}", seen.size <= names.size * 3 + 1)
+    }
+
     @Test fun aLateSketchReplacesOnlyThePicture() = with(DashboardFixture()) {
         show()
         tap("Continue")
@@ -171,6 +212,27 @@ class DashboardStepTest {
             picture().let { b -> IntArray(b.width * b.height / 10).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height / 10) }.toList() }
         }
         assertEquals("Home, Overview, and no wrong name for another page", 3, titles.toSet().size)
+    }
+
+    /** It's made on another thread, so it may come a moment after the picture. */
+    @Test fun theLightGoesUpToWhicheverIsChosen() = with(DashboardFixture()) {
+        show()
+        tap(Catalog("onboarding")("onboarding.continue"))
+        fun lit(): Boolean {
+            val at = SetupEyes.stage(screen).heldAt!!
+            val b = Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888)
+            screen.draw(Canvas(b))
+            fun light(x: Float) = b.getPixel(x.toInt(), (at.bottom + 45).toInt()).let { Color.green(it) + Color.blue(it) }
+            return light(at.centerX()) > light(at.left) + 30
+        }
+        for (name in listOf("Default", "Tablet", "Energy", "Default")) {
+            choose(name)
+            val until = System.nanoTime() + 5_000_000_000
+            while (!lit() && System.nanoTime() < until) { Thread.sleep(10); Mockup.idle() }
+            assertTrue(name, lit())
+            repeat(3) { Mockup.idle() }
+            assertTrue("$name: and it stays", lit())
+        }
     }
 
     /** #4936: the sketch drawn for the screen as it was got squashed into the new one. */

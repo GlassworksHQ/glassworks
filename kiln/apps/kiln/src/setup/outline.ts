@@ -37,7 +37,9 @@ function view(raw: unknown): View | undefined {
 const OLD: Record<string, string> = { o: 'tof', '2': 'to6to6', g: 'gof', d: 'dcf', w: 'wwf', m: 'mmf', p: 'pof', e: 'lof' };
 function old(raw: unknown): View | undefined {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 3 || !raw.every(c => typeof c === 'string' && /^[o2gdwmpe]{1,6}$/.test(c))) return undefined;
-  return view({ form: 's', groups: raw.map((c: string) => `1${Array.from(c, k => OLD[k]).join('')}`) });
+  // A full one has up to 12 cards in each column: each keeps its first ones, as many as the picture has room for.
+  const most = Math.floor(MAX_CARDS / raw.length);
+  return view({ form: 's', groups: raw.map((c: string) => `1${Array.from(c, k => OLD[k]).join('').slice(0, most * 3)}`) });
 }
 
 export function readPreviews(raw: DashboardPreviews | undefined, outlines: Record<number, string[]> | undefined, count: number): Previews {

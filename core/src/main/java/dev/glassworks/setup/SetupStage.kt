@@ -132,10 +132,19 @@ class SetupStage(context: Context) : View(context) {
 
     // What's held up: 0 lying as plate [from], 1 standing.
     private var held: Held? = null
+        set(v) { field = v; painted() }
     private var from = 1
     private val up = Num(0f); private val upA = Num(0f); private val picture = Num(0f); private val cone = Num(0f); private val lum = Num(.25f)
     private val opened = Num(0f); private val turn = Num(1f); private val comes = Num(1f); private val upFlash = Num(0f); private val upSweep = Num(-1f); private val full = Num(0f)
+    /** The picture that was there before, while it turns over or fades into the one that's held. */
     private var before: Bitmap? = null
+        set(v) { field = v; painted() }
+
+    /** Its paint keeps the pictures it still draws, and no other: each is about a megabyte. */
+    private fun painted() {
+        val now = when (val h = held) { is Held.Dashboard -> h.picture; is Held.Code -> h.picture; else -> null }
+        painter?.only(now, before, real)
+    }
 
     /** It goes back into a plate that stays lit meanwhile: the phone, into yours. */
     private var folding = false
@@ -504,10 +513,10 @@ class SetupStage(context: Context) : View(context) {
                 before = now.picture
                 clock.set(comes, 1f)
                 clock.set(turn, 0f)
-                clock.to(turn, 1f, TURN_OVER_MS, SMOOTH)
+                clock.to(turn, 1f, TURN_OVER_MS, SMOOTH) { before = null }
             } else if (what is Held.Dashboard && now is Held.Dashboard && what.picture !== now.picture) {
                 // The same one, now that it's known what's on it: the new picture comes up through the old.
-                if (turn.now >= 1f && what.picture.width == now.picture.width && what.picture.height == now.picture.height) { before = now.picture; clock.set(comes, 0f); clock.to(comes, 1f, COMES_MS, SMOOTH) }
+                if (turn.now >= 1f && what.picture.width == now.picture.width && what.picture.height == now.picture.height) { before = now.picture; clock.set(comes, 0f); clock.to(comes, 1f, COMES_MS, SMOOTH) { before = null } }
                 sweep()
             }
             return
@@ -714,6 +723,7 @@ class SetupStage(context: Context) : View(context) {
     }
 
     private var real: Bitmap? = null
+        set(v) { field = v; painted() }
     private var night: ((Float) -> Unit)? = null
 
     /** Setup is over: none of its pictures stays in memory. */

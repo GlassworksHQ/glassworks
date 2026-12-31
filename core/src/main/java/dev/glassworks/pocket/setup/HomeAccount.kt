@@ -96,7 +96,7 @@ internal class HomeAccount(
             // The Overview is one more once someone has made it theirs.
             val overview = OVERVIEW.takeIf { it != default && all.overviewIsOwn }
             val others = panels.keys().asSequence().filter { path ->
-                path != default && path != OVERVIEW && all.title(path).isNotEmpty() && all.lovelace(path)?.opt("show_in_sidebar") != false
+                path != default && path != OVERVIEW && all.title(path).isNotEmpty() && all.lovelace(path)?.let { it.opt("show_in_sidebar") != false } == true
             }.sortedBy { all.title(it).lowercase() }.take(MAX_DASHBOARDS - 1).toList()
             return (listOf(default) + listOfNotNull(overview) + others).map { at -> Dashboard(at, all.title(at), all.outline(at), default = at == default) }
         }

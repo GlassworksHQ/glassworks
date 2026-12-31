@@ -24,6 +24,7 @@ class DashboardLookupTest {
     private var user = JSONObject("""{"id":"alex","is_admin":false}""")
     private var onReceive = {}
     private val data = mutableMapOf<String, JSONObject>()
+    private var primary = "#f59e5b"
     private val panels = JSONObject("""{
         "dash-admin":{"component_name":"lovelace","require_admin":true},
         "dash-missing":{"component_name":"lovelace"},
@@ -41,6 +42,10 @@ class DashboardLookupTest {
                 reply = """{"type":"auth_ok"}"""
                 return
             }
+            if (sent.last() == "dash-deep") {
+                reply = """{"type":"result","id":${message.getInt("id")},"success":true,"result":{"views":${"[".repeat(100_000)}${"]".repeat(100_000)}}}"""
+                return
+            }
             val result = when (type) {
                 "auth/current_user" -> user
                 "get_panels" -> panels
@@ -49,7 +54,7 @@ class DashboardLookupTest {
                     JSONObject("""{"views":[{"visible":[{"user":"alex"}],"cards":[{"type":"thermostat"}]}]}""")
                 } else null
                 "frontend/get_user_data", "frontend/get_system_data" -> data[sent.last()]?.let { JSONObject().put("value", it) }
-                "frontend/get_themes" -> JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"#f59e5b","modes":{"dark":{},"light":{"primary-background-color":"#fefefe"}}}}}""")
+                "frontend/get_themes" -> JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"$primary","modes":{"dark":{},"light":{"primary-background-color":"#fefefe"}}}}}""")
                 "config/area_registry/list" -> JSONArray("""[{"area_id":"k","name":"Kitchen"}]""")
                 "config/floor_registry/list" -> JSONArray()
                 else -> error("unexpected request")
@@ -138,6 +143,30 @@ class DashboardLookupTest {
         assertEquals("Living room", it.home!!.title)
         assertEquals(listOf(0xFFF59E5B.toInt(), 0xFFFEFEFE.toInt()), listOf(it.home!!.look.primary, it.home!!.look.page))
         assertEquals(listOf(DashboardOutline.Kind.DIAL), it.outline!!.items.map { i -> i.kind })
+    }
+
+    @Test fun theOneThatOpensIsReadOnceAlsoWhereItStandsInTheList() {
+        data["frontend/get_user_data core"] = JSONObject().put("default_panel", "dash-room")
+        check(listOf(CompatibilityChecks.DEFAULT, "dash-room"))
+        assertEquals(basics + listOf("dash-room", "lovelace/resources"), sent)
+        assertEquals(published.getValue("dash-room").outline, published.getValue(CompatibilityChecks.DEFAULT).outline)
+        assertEquals(0, published.getValue("dash-room").count)
+    }
+
+    /** Somebody's theme, or the dashboard that opens, may have anything in it. */
+    @Test fun whatCannotBeReadTakesNothingElseAlong() {
+        primary = "rgb(99999999999,0,0)"
+        data["frontend/get_user_data core"] = JSONObject().put("default_panel", "dash-deep")
+        panels.put("dash-deep", JSONObject().put("component_name", "lovelace").put("title", "Deep"))
+        check(listOf(CompatibilityChecks.DEFAULT, "dash-room"))
+        assertEquals(setOf(CompatibilityChecks.DEFAULT, "dash-room"), published.keys)
+        val it = published.getValue(CompatibilityChecks.DEFAULT)
+        assertEquals("Deep" to "dash-deep", it.home!!.title to it.home!!.path)
+        assertEquals("Home Assistant's own color", HomeLook.of(null, null, false).primary, it.home!!.look.primary)
+        assertEquals("the theme's other colors", 0xFFFEFEFE.toInt(), it.home!!.look.page)
+        assertEquals(DashboardOutline.STAND_IN, it.outline)
+        val room = published.getValue("dash-room")
+        assertEquals(listOf(DashboardOutline.Kind.DIAL) to 0, room.outline!!.items.map { i -> i.kind } to room.count)
     }
 
     @Test fun homeIsItsRoomsAndTheOtherDashboardsStillCome() {

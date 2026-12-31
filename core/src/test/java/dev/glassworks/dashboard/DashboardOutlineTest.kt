@@ -104,6 +104,21 @@ class DashboardOutlineTest {
         assertEquals("nobody can tell", listOf(0, 0), listOf(at("(hover: none)", 960, 480), at("(min-width: 1px)", 0, 0)))
     }
 
+    /** Matching one takes the square of its length. */
+    @Test(timeout = 20_000) fun anEndlessQueryIsNotRead() =
+        assertEquals(0, shown("""{"type":"tile","visibility":[{"condition":"screen","media_query":"(a:${" ".repeat(400_000)}"}]}""", Viewer(null, 960, 480)))
+
+    @Test fun anOlderCardsColumnsMayBeADecimal() {
+        fun columns(n: String) = of("""{"views":[{"sections":[{"cards":[{"type":"markdown","layout_options":{"grid_columns":$n}}]}]}]}""")!!.items.single().columns
+        assertEquals(listOf(6, 6, DashboardOutline.FULL, DashboardOutline.FULL), listOf("2", "2.0", "4", "4.0").map(::columns))
+    }
+
+    @Test fun readAgainItIsTheSame() {
+        fun read(name: String) = of("""{"views":[{"cards":[{"type":"entities","entities":["light.a"]},{"type":"tile","name":"$name"}]}]}""")
+        assertEquals(read("Lamp"), read("Lamp"))
+        assertFalse(read("Lamp") == read("Fan"))
+    }
+
     /** An empty page would say the dashboard is empty. */
     @Test fun aViewWithNextToNothingLeftIsNotDrawn() {
         val gone = """{"type":"tile","visibility":[{"condition":"state","entity":"light.a","state":"on"}]}"""
