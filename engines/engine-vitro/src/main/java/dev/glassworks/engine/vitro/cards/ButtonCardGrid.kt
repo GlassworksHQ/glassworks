@@ -182,7 +182,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var alignItems = "center"
     val rowAlignItems: String get() = alignItems
     private var justifyItems: String? = null
-    private var alignContentCenter = false
+    private var alignContent = ButtonCardCss.RowAlignment.STRETCH
     private val dp = context.resources.displayMetrics.density
 
     /** Sizes of the last measure, px. */
@@ -215,7 +215,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         colGap: ButtonCardCss.Length?,
         alignItems: String,
         justifyItems: String?,
-        alignContentCenter: Boolean,
+        alignContent: ButtonCardCss.RowAlignment,
     ) {
         this.areas = areas
         this.cols = cols
@@ -224,7 +224,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         this.colGap = colGap
         this.alignItems = alignItems
         this.justifyItems = justifyItems
-        this.alignContentCenter = alignContentCenter
+        this.alignContent = alignContent
         requestLayout()
     }
 
@@ -311,7 +311,12 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         rowSizes = if (rowsShare) snapped(rs) else IntArray(nRows) { rs[it].roundToInt() }
         val total = rowSizes.sum() + rg * (nRows - 1).coerceAtLeast(0)
         val h = definiteH ?: total
-        contentTop = if (alignContentCenter && definiteH != null) ((definiteH - total) / 2).coerceAtLeast(0) else 0
+        // Center and end also align overflowing tracks. With an open height h == total.
+        contentTop = when (alignContent) {
+            ButtonCardCss.RowAlignment.CENTER -> (h - total) / 2
+            ButtonCardCss.RowAlignment.END -> h - total
+            ButtonCardCss.RowAlignment.START, ButtonCardCss.RowAlignment.STRETCH -> 0
+        }
 
         // The section may round its track to a wider device pixel (497.8 CSS px → 747 at hdpi).
         // Only a full-width area inherits the track and padding remainders.
@@ -439,8 +444,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         if (definiteH != null) {
             val room = definiteH - rg * (nRows - 1)
             rowsShare = share(rs, rTracks, room, least)
-            // .section #container centers the rows as a group. Only fr tracks can take the extra height there.
-            if (!alignContentCenter || frSum > 0f) distribute(rs, rTracks, room - rs.sum(), least)
+            // Fractional tracks grow before alignment. Only stretch gives spare height to auto tracks.
+            if (frSum > 0f || alignContent == ButtonCardCss.RowAlignment.STRETCH) distribute(rs, rTracks, room - rs.sum(), least)
         } else if (frSum > 0f) {
             // The browser's "find the size of an fr" with an open height: the largest share any item needs.
             var unit = 0f
