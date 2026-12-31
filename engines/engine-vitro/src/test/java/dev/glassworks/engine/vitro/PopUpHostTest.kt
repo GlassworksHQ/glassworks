@@ -387,9 +387,17 @@ class PopUpHostTest {
             new(tile("Inside"), options = """"open_action":{"action":"fire-dom-event","browser_mod":{}},""") to false,
             new(tile("Inside"), options = """"popup_style":"classic",""") to false,
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
-            // renderHeaderButton (cards/pop-up/create.js:198) clears sub_button.bottom before drawing the header.
+            // renderHeaderButton (cards/pop-up/create.js:198) clears sub_button.bottom after setConfig (src/index.js:68-82, 505) validates it.
             new(tile("Inside"), options = """"sub_button": {"main": [{"icon": "mdi:fan"}], "bottom": []},""") to true,
-            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan"}]},""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": "mdi:fan", "name": "Fan"}]},""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"icon": "mdi:fan", "name": "Fan"}]}]},""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main_layout": "rows", "main": [{"icon": "mdi:fan"}], "bottom": [{"icon": "mdi:lamp"}]}, "rows": 2,""") to true,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": "not-a-list"},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": {"icon": "mdi:fan"}},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"name": {"states('light.a')": null}}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"icon": {"mdi:fan": null}}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"name": {"bad": 1}}]}]},""") to false,
+            new(tile("Inside"), options = """"sub_button": {"main": [], "bottom": [{"group": [{"icon": {"bad": 1}}]}]},""") to false,
             new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
             new(List(20) { island }.joinToString()) to false,
@@ -1505,6 +1513,88 @@ class PopUpHostTest {
                 assertNull("dp=$dp bottom sub-buttons are cleared before rendering header", bs.header!!.subLayer)
                 assertEquals("dp=$dp bottom upgrades header to large", Math.round(56 * dp), bs.header!!.measuredHeight)
                 assertEquals("dp=$dp bottom upgrades close button to large", Math.round(56 * dp), bs.closeButton.height)
+                vv.popUps.close(); layoutPopUp()
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    @Test fun popUpHeaderIgnoresRowsAndDropsMainLayoutLikeUpstream() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                fun layoutPopUp() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        vv.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        vv.layout(0, 0, w, h)
+                    }
+                }
+
+                // 1. Sections 64 px rows, 8 px gap, large-2-rows, rows: 2 (and grid_options.rows: 2), four main buttons:
+                // upstream applyRowSize skips pop-up headers (context.popUp !== context.content), so header is 64 dp, not 136 dp.
+                vv.setThemes(
+                    ThemeCatalog(
+                        "tall",
+                        themes = mapOf("tall" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "8px"))),
+                    ),
+                )
+                for (rowOpt in listOf(""""rows":2""", """"grid_options":{"rows":2}""")) {
+                    url = url.substringBefore('#')
+                    val pop = new(
+                        tile("Inside"),
+                        options = """"card_layout":"large-2-rows",$rowOpt,"sub_button":{"main":[{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"}]},""",
+                    )
+                    vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, "sections"))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                    layoutPopUp()
+                    val s = sheet()
+                    val expected64 = Math.round(64 * dp)
+                    assertEquals("dp=$dp $rowOpt header ignores rows (64, not 136)", expected64, s.header!!.measuredHeight)
+                    assertEquals("dp=$dp $rowOpt close button height", expected64, s.closeButton.height)
+                    val subs = s.header!!.subLayer!!.views.values.toList()
+                    assertEquals(4, subs.size)
+                    // 4 buttons in 2 rows -> 2 distinct Y positions, 2 columns, all inside 64 dp header.
+                    assertEquals("dp=$dp $rowOpt 2 rows of sub-buttons", 2, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp $rowOpt 2 columns of sub-buttons", 2, subs.map { it.left }.distinct().size)
+                    for (sv in subs) {
+                        assertEquals("dp=$dp $rowOpt sub height 20 dp", Math.round(20f * dp).toFloat(), sv.height.toFloat(), 1f)
+                        assertTrue("dp=$dp $rowOpt sub inside 64 dp header", sv.top >= 0 && sv.bottom <= expected64)
+                    }
+                    vv.popUps.close(); layoutPopUp()
+                }
+
+                // 2. Masonry large-2-rows with main_layout: "rows", three main and one bottom:
+                // renderHeaderButton drops main_layout as well as bottom, so the 3 main buttons use the 2-row grid.
+                vv.setThemes(ThemeCatalog(null, emptyMap()))
+                url = url.substringBefore('#')
+                val mainLayoutPop = new(
+                    tile("Inside"),
+                    options = """"card_layout":"large-2-rows","sub_button":{"main_layout":"rows","main":[{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"}],"bottom":[{"entity":"switch.pump","icon":"mdi:water-pump"}]},""",
+                )
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(mainLayoutPop, "masonry"))), "a")
+                layoutPopUp()
+                url = url.substringBefore('#') + "#kitchen"
+                vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                layoutPopUp()
+                val ms = sheet()
+                val expected56 = Math.round(56 * dp)
+                assertEquals("dp=$dp masonry header height 56 dp", expected56, ms.header!!.measuredHeight)
+                val mSubs = ms.header!!.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp bottom dropped, 3 main buttons kept", 3, mSubs.size)
+                assertEquals("dp=$dp main_layout dropped -> 2 rows in grid", 2, mSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp main_layout dropped -> 2 columns in grid", 2, mSubs.map { it.left }.distinct().size)
+                for (sv in mSubs) {
+                    assertEquals("dp=$dp large-2-rows sub height 20 dp", Math.round(20f * dp).toFloat(), sv.height.toFloat(), 1f)
+                    assertTrue("dp=$dp sub inside 56 dp header", sv.top >= 0 && sv.bottom <= expected56)
+                }
                 vv.popUps.close(); layoutPopUp()
             }
         } finally {

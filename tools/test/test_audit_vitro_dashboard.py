@@ -1030,6 +1030,37 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("BROWSER VIEW", out)
 
+    def test_bubble_pop_up_bottom_sub_buttons_match_set_config_validation(self):
+        def dash(sub_button):
+            return {"views": [{"path": "home", "cards": [
+                {"type": "tile", "entity": "light.a", "tap_action": {"action": "navigate", "navigation_path": "#kitchen"}},
+                {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen",
+                 "sub_button": sub_button, "cards": []},
+            ]}]}
+        for label, sub in [
+            ("empty-bottom", {"main": [], "bottom": []}),
+            ("valid-bottom-and-group", {"main_layout": "rows", "main": [{"icon": "mdi:fan"}],
+                                        "bottom": [{"name": "Lamp", "icon": "mdi:lamp"}, {"group": [{"name": "A", "icon": "mdi:fan"}]}]}),
+        ]:
+            with self.subTest(native=label):
+                rc, out, err = run_audit(dash(sub))
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("WARN", out)
+        for label, sub in [
+            ("non-list-string", {"main": [], "bottom": "not-a-list"}),
+            ("non-list-object", {"main": [], "bottom": {"icon": "mdi:fan"}}),
+            ("object-name", {"main": [], "bottom": [{"name": {"states('light.a')": None}}]}),
+            ("object-icon", {"main": [], "bottom": [{"icon": {"mdi:fan": None}}]}),
+            ("group-object-name", {"main": [], "bottom": [{"group": [{"name": {"bad": 1}}]}]}),
+            ("group-object-icon", {"main": [], "bottom": [{"group": [{"icon": {"bad": 1}}]}]}),
+        ]:
+            with self.subTest(fallback=label):
+                rc, out, err = run_audit(dash(sub))
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("the pop-up opens in Home Assistant's frontend", out)
+
 
 if __name__ == "__main__":
     unittest.main()

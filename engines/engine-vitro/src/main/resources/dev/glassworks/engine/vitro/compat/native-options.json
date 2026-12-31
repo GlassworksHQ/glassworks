@@ -1797,6 +1797,22 @@
         }
       ]
     },
+    "bubblePopUpBottomValue": {"anyOf": ["text", {"list": "any", "array": true}]},
+    "bubblePopUpBottomItem": {
+      "note": "Bubble 3.4.3 BubbleCard.setConfig (src/index.js:68-82, 505) rejects plain objects as name or icon on sub_button.bottom entries (and recursively inside group) before renderHeaderButton clears bottom",
+      "anyOf": [
+        {
+          "keys": {
+            "name": "@bubblePopUpBottomValue",
+            "icon": "@bubblePopUpBottomValue",
+            "group": {"anyOf": [{"list": "@bubblePopUpBottomItem", "array": true}, "text"]}
+          },
+          "others": "any"
+        },
+        "text",
+        {"list": "any", "array": true}
+      ]
+    },
     "bubbleOpenSlider": {
       "note": "BubbleSubSlider covers the top row of a button. The main sub-button names the slider's entity. Bottom groups still need Bubble Card.",
       "required": ["sub_button_type", "entity"],
@@ -3910,14 +3926,14 @@
           }
         },
         "pop-up": {
-          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, open_action and close_action; without close_on_click, triggers or the previous button. renderHeaderButton (src/cards/pop-up/create.js:198) clears sub_button.bottom before drawing, while _hasHeaderContent (:23) and setLayout (tools/utils.js:1084-1088) still count it. Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
+          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet with auto_close, open_action and close_action; without close_on_click, triggers or the previous button. BubbleCard.setConfig (src/index.js:68-82, 505) validates sub_button.bottom entries for unquoted-template objects on name/icon before renderHeaderButton (src/cards/pop-up/create.js:198) replaces sub_button with { main, bottom: [] }, dropping bottom, main_layout and bottom_layout (while _hasHeaderContent :23 and setLayout tools/utils.js:1084-1088 still inspect bottom). applyRowSize (tools/utils.js:1141) skips pop-up headers (context.popUp !== context.content), so rows stays at 1. Non-slider button_type leaves slider_live_update, slider_fill_orientation, slider_value_position and read_only_slider unread (tap_to_slide is still read at button/create.js:72,76-78 and stays excluded). Its `cards` are checked as it opens (PopUpHost)",
           "keys": {
             "card_type": "any",
             "button_type": {"values": ["switch", "state", "name"]},
             "sub_button": {
               "anyOf": [
                 {"list": "@bubbleSubButton", "array": true},
-                {"keys": {"main": {"list": "@bubbleSubItem", "array": true}, "bottom": "any", "main_layout": "@bubbleSubLayout", "bottom_layout": "any"}}
+                {"keys": {"main": {"list": "@bubbleSubItem", "array": true}, "bottom": {"list": "@bubblePopUpBottomItem", "array": true}, "main_layout": "any", "bottom_layout": "any"}}
               ]
             },
             "entity": "@bubbleEntity",

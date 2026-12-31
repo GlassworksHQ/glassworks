@@ -45,15 +45,19 @@ internal class BubbleSubButtons(
         fun of(raw: JSONObject): BubbleSubButtons? {
             val given = raw.opt("sub_button")
             val sections = given as? JSONObject
-            // cards/sub-buttons/index.js clears main; cards/pop-up/create.js:198 clears bottom before handleButton.
+            // cards/sub-buttons/index.js clears main; cards/pop-up/create.js:198 replaces sub_button with
+            // { main: sectioned.main || [], bottom: [] }, dropping bottom, main_layout and bottom_layout.
+            val popUp = raw.opt("card_type") == "pop-up"
             val main = if (raw.opt("card_type") == "sub-buttons") emptyList() else items(given as? JSONArray ?: sections?.optJSONArray("main"))
-            val bottom = if (raw.opt("card_type") == "pop-up") emptyList() else items(sections?.optJSONArray("bottom"))
+            val bottom = if (popUp) emptyList() else items(sections?.optJSONArray("bottom"))
             if (main.isEmpty() && bottom.isEmpty()) return null
             val indices = numberButtons(main, bottom)
+            val mainRows = !popUp && sections?.text("main_layout") == "rows"
+            val bottomRows = !popUp && sections?.text("bottom_layout") == "rows"
             return BubbleSubButtons(
                 groups(main, bottom = false, indices), groups(bottom, bottom = true, indices),
-                mainRows = sections?.text("main_layout") == "rows", bottomRows = sections?.text("bottom_layout") == "rows",
-                apart = bottom.isEmpty() && sections?.text("main_layout") != "rows" && main.none { (it.opt("group") as? JSONArray)?.length().let { n -> n != null && n > 0 } },
+                mainRows = mainRows, bottomRows = bottomRows,
+                apart = bottom.isEmpty() && !mainRows && main.none { (it.opt("group") as? JSONArray)?.length().let { n -> n != null && n > 0 } },
             )
         }
 

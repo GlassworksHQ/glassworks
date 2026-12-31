@@ -138,8 +138,12 @@ class BubbleCardView internal constructor(
     /**
      * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
      * rule allows a shorter separator because its contents can extend above and below it.
+     * On a pop-up header, `cards/button/index.js:25` skips `changeStyle` and `cards/pop-up/changes.js:116` calls
+     * `setLayout(context, context.popUp)`, where `applyRowSize` (`tools/utils.js:1141`) checks
+     * `targetElement === context.content`, so `--row-size` stays at its default.
      */
     private fun rowSize(default: Float): Float {
+        if (inPopUp) return default
         val v = raw.optJSONObject("grid_options")?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
         val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
         val minimum = if (raw.opt("card_type") == "separator") 0.5f else BUBBLE_MIN_ROWS
