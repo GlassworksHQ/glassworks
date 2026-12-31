@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -92,6 +93,8 @@ internal class TileTimeSet(
     private inner class Menu(private val edit: (String, TimeSetModel.Time) -> TimeSetModel.Time) :
         HaSelectMenuBox(ctx.context, featureFill(ctx)) {
         private val value = cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, ctx.pageWeight(PageWeight.NORMAL)).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setCssLetterSpacing(VALUE_LETTER_SPACING_EM)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
