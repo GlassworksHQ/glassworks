@@ -128,7 +128,9 @@ object CssFilter {
  * a picture of its own ([CssFilter.applySteps]), as CSS clamps the colors after each.
  */
 internal class CssFilteredImage(private val view: ImageView) {
-    private var source: Bitmap? = null
+    /** The loader's bitmap, before a chain of filters creates a separate display bitmap. */
+    var source: Bitmap? = null
+        private set
     private var filtered: Bitmap? = null
 
     var steps: List<ColorMatrix> = emptyList()

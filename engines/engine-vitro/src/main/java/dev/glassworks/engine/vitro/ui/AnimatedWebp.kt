@@ -27,6 +27,8 @@ internal class AnimatedWebp private constructor(
     private val first: Bitmap,
     private val main: Handler,
 ) {
+    // The displayed still may be a filtered copy or use nearest-neighbor scaling.
+    private val still = view.drawable
     private var pending: Runnable? = null
     private var animation: Animatable2? = null
     private var failed = false
@@ -38,27 +40,43 @@ internal class AnimatedWebp private constructor(
 
         override fun onAnimationEnd(drawable: Drawable) {
             val player = owner.get() ?: return
-            if (drawable !== player.animation) return
+            if (player.finished || drawable !== player.animation) return
             player.finished = true
-            player.stop()
+            // The completed drawable owns the last canvas. Leave it in place until hidden or replaced.
+            cardMoves(player.view, false)
+            player.releaseSlot()
         }
     }
 
     /** Main thread. A late decode must never put an animation over a different entity state. */
     fun show(visible: Boolean) {
-        if (!visible) {
+        if (!visible || failed || first.isRecycled) {
+            shown.remove(this)
+            if (shown.isEmpty()) {
+                stopWatching?.invoke()
+                stopWatching = null
+            }
+            stop()
             finished = false
-            waiting.remove(this)
+            return
+        }
+        shown.add(this)
+        if (stopWatching == null) {
+            stopWatching = AnimatorScale.follow(view.context.applicationContext) {
+                for (player in shown.toList()) player.sync()
+            }
+        }
+        sync()
+    }
+
+    private fun sync() {
+        if (finished) return
+        if (!AnimatorScale.animating(view.context)) {
             stop()
             return
         }
-        if (failed || finished || pending != null || animation != null || first.isRecycled) return
-        if (active.size >= MAX_ACTIVE) {
-            waiting.add(this)
-            return
-        }
+        if (this in active || active.size >= MAX_ACTIVE || first.isRecycled) return
         val bytes = sources.get(first)?.bytes ?: return
-        if (!AnimatorScale.animating(view.context)) return
         active.add(this)
         val task = object : Runnable {
             override fun run() {
@@ -73,6 +91,10 @@ internal class AnimatedWebp private constructor(
                     if (pending !== this) return@post
                     if (decoded !is Animatable2) {
                         failed = true
+                        show(false)
+                        return@post
+                    }
+                    if (!AnimatorScale.animating(view.context) || first.isRecycled) {
                         stop()
                         return@post
                     }
@@ -90,20 +112,25 @@ internal class AnimatedWebp private constructor(
     }
 
     private fun stop() {
-        if (!active.remove(this)) return
         pending?.let { ImagePool.remove(it) }
         pending = null
         animation?.let {
             animation = null
-            it.stop()
-            if (view.drawable === it && !first.isRecycled) view.setImageBitmap(first)
-            cardMoves(view, false)
+            if (!finished) {
+                it.stop()
+                cardMoves(view, false)
+            }
+            if (view.drawable === it && !first.isRecycled) view.setImageDrawable(still)
         }
-        // An element can still be on screen after its source was evicted. Try the next waiter then.
-        while (active.size < MAX_ACTIVE) {
-            val next = waiting.firstOrNull() ?: break
-            waiting.remove(next)
-            next.show(true)
+        releaseSlot()
+    }
+
+    private fun releaseSlot() {
+        if (!active.remove(this)) return
+        // A visible element can lose its source to eviction. Keep looking for a ready one.
+        for (next in shown.toList()) {
+            if (active.size >= MAX_ACTIVE) break
+            if (next !== this && next !in active) next.sync()
         }
     }
 
@@ -113,7 +140,8 @@ internal class AnimatedWebp private constructor(
         private const val MAX_PIXELS = 256 * 256
         // Main thread only. Neither set owns a card, its activity or its dashboard.
         private val active = Collections.newSetFromMap(WeakHashMap<AnimatedWebp, Boolean>())
-        private val waiting = Collections.newSetFromMap(WeakHashMap<AnimatedWebp, Boolean>())
+        private val shown = Collections.newSetFromMap(WeakHashMap<AnimatedWebp, Boolean>())
+        private var stopWatching: (() -> Unit)? = null
         private class Source(val bytes: ByteArray, val cost: Int)
         private val sources = object : LruCache<Bitmap, Source>(1024 * 1024) {
             // Stable even if a sharp bitmap was recycled between insertion and eviction.
@@ -134,8 +162,7 @@ internal class AnimatedWebp private constructor(
             sources.evictAll()
             // A token change can originate on a loader thread. Leave any new arrivals alone.
             fun release() {
-                waiting.removeAll { sources.get(it.first) == null }
-                for (player in active.toList()) if (sources.get(player.first) == null) player.stop()
+                for (player in shown.toList()) if (sources.get(player.first) == null) player.show(false)
             }
             if (Looper.myLooper() == Looper.getMainLooper()) release() else Handler(Looper.getMainLooper()).post { release() }
         }

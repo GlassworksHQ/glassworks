@@ -11,7 +11,6 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.Animatable
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
@@ -88,7 +87,21 @@ internal class PictureImageElement(
         (raw.actionOf("tap_action")?.text("action") ?: "more-info") != "none"
     }
 
-    private val imageView: ImageView = PhotoView(ctx.context).apply {
+    private var frameFilters = emptyList<Paint>()
+    private val imageView: ImageView = object : PhotoView(ctx.context) {
+        override fun onDraw(canvas: Canvas) {
+            if (frameFilters.isEmpty() || drawable !is Animatable) {
+                super.onDraw(canvas)
+                return
+            }
+            // A layer applies its filter when restored. Unwind in CSS order to clamp after
+            // each step, just like the static image, without copying each animated frame.
+            val saved = canvas.saveCount
+            for (paint in frameFilters) canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            super.onDraw(canvas)
+            canvas.restoreToCount(saved)
+        }
+    }.apply {
         scaleType = if (aspectRatio != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY
     }
     private val sized = SizedPicture(ctx, imageView) { pictureBox() }
@@ -389,12 +402,15 @@ internal class PictureImageElement(
         if (feed != null || ctx.scope.lookOnly) return
         // Equivalent CSS filters leave the running drawable in place.
         if (imageView.drawable is Animatable) return
-        val still = (imageView.drawable as? BitmapDrawable)?.bitmap
-        val next = still?.let { AnimatedWebp.forImage(imageView, it, ctx.main) }
+        val next = filtered.source?.let { AnimatedWebp.forImage(imageView, it, ctx.main) }
         if (playback == null && next == null) return
         playback?.show(false)
         if (playback != null && isAttachedToWindow) unlinkMedia()
         playback = next
+        // A single filter is already on the ImageView. The still bitmap has the entire chain baked in.
+        frameFilters = if (next != null && filtered.steps.size > 1) {
+            filtered.steps.asReversed().map { step -> Paint().apply { colorFilter = ColorMatrixColorFilter(step) } }
+        } else emptyList()
         media = next?.let { DashboardCover.Media(::followShown) }
         if (next != null && isAttachedToWindow) {
             linkMedia()

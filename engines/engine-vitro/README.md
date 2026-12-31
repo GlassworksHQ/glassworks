@@ -206,7 +206,9 @@ An `image` in `picture-elements` can play an animated WebP on Android 9 or later
 `state_image` to show turning blades while a fan is on and a still picture when it stops. Keep each
 file at or below 256 KiB and its canvas at or below 65,536 pixels. Vitro plays up to eight visible
 animations at once. It shows the first frame on older devices, when Android animations are disabled,
-or when an image exceeds these limits. Hidden elements release their decoders.
+or when an image exceeds these limits. Turning off Android animations during playback returns the image
+to its first frame. An animation that finishes its last loop keeps the final frame on screen until the
+element is hidden or its image changes. Hidden elements release their decoders.
 
 ### HACS cards
 

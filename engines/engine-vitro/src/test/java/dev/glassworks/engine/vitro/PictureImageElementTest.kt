@@ -14,6 +14,7 @@ import android.graphics.drawable.Animatable
 import android.graphics.drawable.BitmapDrawable
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
@@ -403,6 +404,113 @@ class PictureImageElementTest {
             Thread.sleep(5)
         }
         assertTrue(description, ready())
+    }
+
+    @Test
+    fun aFilterChainClampsAnimatedFramesAndRestoresTheFilteredStill() {
+        val card = buildCard(
+            """{"type":"image","image":"$loop","filter":"brightness(2) brightness(0.5)","style":{"left":"50%","top":"50%","width":"40px"}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        fun red(): Int {
+            bitmap.eraseColor(Color.TRANSPARENT)
+            image.draw(Canvas(bitmap))
+            return Color.red(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+        }
+        try {
+            await("animation uses the unfiltered source") { image.drawable is Animatable }
+            assertTrue("white clamps to white before halving", red() in 126..129)
+            card.setViewHidden(true)
+            assertTrue(image.drawable is BitmapDrawable)
+            assertTrue("the still uses the same chain exactly once", red() in 126..129)
+            card.setViewHidden(false)
+            await("a filtered image restarts") { image.drawable is Animatable }
+        } finally {
+            activity.setContentView(View(activity))
+        }
+    }
+
+    @Test
+    fun aFiniteWebpKeepsTheLastFrameAndFreesItsPlace() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val first = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val other = first.copy(first.config!!, false)
+        // The ANIM chunk's little-endian loop count is one for this player only.
+        AnimatedWebp.remember(first, bytes.clone().apply { this[42] = 1 }, bytes.size, 4, 4)
+        AnimatedWebp.remember(other, bytes, bytes.size, 4, 4)
+        val main = Handler(Looper.getMainLooper())
+        val image = ImageView(activity).apply { setImageBitmap(first) }
+        val others = List(8) { ImageView(activity).apply { setImageBitmap(other) } }
+        val player = AnimatedWebp.forImage(image, first, main)!!
+        try {
+            player.show(true)
+            val players = others.map { AnimatedWebp.forImage(it, other, main)!! }
+            for (another in players) another.show(true)
+            await("finite animation starts") { image.drawable is Animatable }
+            val drawable = image.drawable
+            drawable.setBounds(0, 0, 4, 4)
+            val canvas = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            fun frame(): Int {
+                canvas.eraseColor(Color.TRANSPARENT)
+                drawable.draw(Canvas(canvas))
+                return canvas.getPixel(2, 2)
+            }
+            await("the last frame frees a place for the ninth player") {
+                frame()
+                others.last().drawable is Animatable
+            }
+            player.show(true)
+            assertTrue("a layout pass keeps the completed drawable", image.drawable === drawable)
+            assertFalse((drawable as Animatable).isRunning)
+            assertTrue("the final translucent frame remains visible", Color.alpha(frame()) in 1..254)
+            player.show(false)
+            assertTrue("a hidden view lets go of its decoder", image.drawable is BitmapDrawable)
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    @Test
+    fun aMotionChangeStopsAndResumesVisibleImagesAndBlocksALateDecode() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val first = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        AnimatedWebp.remember(first, bytes, bytes.size, 4, 4)
+        val image = ImageView(activity).apply { setImageBitmap(first) }
+        val player = AnimatedWebp.forImage(image, first, Handler(Looper.getMainLooper()))!!
+        val reader = AnimatorScale.reader
+        var enabled = true
+        var reads = 0
+        fun notifySetting() = activity.contentResolver.notifyChange(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), null)
+        try {
+            AnimatorScale.reader = { reads++; if (enabled) 1f else 0f }
+            player.show(true)
+            enabled = false // The worker is still pending on the main looper. No setting notification yet.
+            await("the decoder rechecks motion before installing its drawable") { reads >= 2 }
+            assertTrue(image.drawable is BitmapDrawable)
+            enabled = true
+            notifySetting()
+            await("enabling motion starts the visible image") { image.drawable is Animatable }
+            enabled = false
+            notifySetting()
+            await("removing motion stops playback without a layout pass") { image.drawable is BitmapDrawable }
+            enabled = true
+            notifySetting()
+            await("enabling motion resumes the image") { image.drawable is Animatable }
+            enabled = false
+            player.show(true)
+            assertTrue("a visibility recheck also stops playback", image.drawable is BitmapDrawable)
+            player.show(false)
+            val before = reads
+            enabled = true
+            notifySetting()
+            idleMainLooper()
+            assertEquals("a hidden player stops observing motion", before, reads)
+        } finally {
+            AnimatorScale.reader = reader
+            VitroImageCache.clear()
+        }
     }
 
     @Test
