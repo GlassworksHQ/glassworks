@@ -165,6 +165,7 @@ class HaReleaseTableTest {
             "SOLAR_FORECAST_TIMES" to "2027.1",
             "NUMBER_ROW_VALUE" to "2027.1",
             "HISTORY_STATISTICS_ERROR" to "2027.1",
+            "LIGHT_PENDING_COLOR" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)

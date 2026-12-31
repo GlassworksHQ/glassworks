@@ -109,6 +109,7 @@ internal object InputRows {
     private class PendingDateTime(private val ctx: VitroCardContext, private val rebind: () -> Unit) {
         var date: LocalDate? = null
         var time: String? = null
+        private var initial = false
         private var dateGen = 0
         private var timeGen = 0
         private var dateSettle: Runnable? = null
@@ -126,19 +127,33 @@ internal object InputRows {
         }
 
         fun reset() {
+            initial = false
             clearDate()
             clearTime()
         }
 
         fun onState(s: EntityState?) {
-            if (s?.domain == "datetime" && s.state == "unknown" && profileZone(ctx)) return
-            if (s == null || s.isUnavailable) {
+            if (initial && s?.state == "unknown") return
+            if (initial || s == null || s.isUnavailable) {
                 reset()
                 return
             }
             val incoming = read(s, ctx)
             if (date != null && incoming.date == date) clearDate()
             if (time != null && incoming.time == time) clearTime()
+        }
+
+        // With no entity value to edit, the two fields make one write. A real state
+        // supersedes even an unfinished pair. A newer edit replaces the whole attempt.
+        fun editInitial(entityId: String, day: LocalDate? = date, clock: String? = time) {
+            reset()
+            initial = true
+            date = day
+            time = clock
+            rebind()
+            if (day == null || clock == null) return
+            val value = ProfileDateTime.iso(day.atTime(LocalTime.parse(clock)))
+            sendDate("datetime", entityId, "set_value", dateGen, "datetime" to value)
         }
 
         fun beginDate(day: LocalDate): Int {
@@ -189,21 +204,15 @@ internal object InputRows {
             timeSettle = null
         }
 
+        private fun finishDate() {
+            if (initial) reset() else clearDate()
+            rebind()
+        }
+
         private fun onDateReply(gen: Int, ok: Boolean) {
             if (gen != dateGen) return
-            cancelDateSettle()
-            if (!ok) {
-                date = null
-                rebind()
-                return
-            }
-            val timer = Runnable {
-                dateSettle = null
-                if (!detached && gen == dateGen) {
-                    date = null
-                    rebind()
-                }
-            }
+            if (!ok) return finishDate()
+            val timer = Runnable { if (!detached && gen == dateGen) finishDate() }
             dateSettle = timer
             ctx.main.postDelayed(timer, VitroCardContext.OPTIMISTIC_SETTLE_MS)
         }
@@ -246,6 +255,7 @@ internal object InputRows {
         pending = PendingDateTime(ctx) { rebind(now()) }.also { it.attach(fields) }
         fields.date.onTap = { fields.open(pending.date ?: now()?.let { read(it, ctx).date }) { day ->
             val s = now()
+            if (profile && s?.state == "unknown") return@open pending.editInitial(row.entity, day = day)
             val gen = pending.beginDate(day)
             val time = pending.time ?: when (domain) {
                 "datetime" -> s?.let { read(it, ctx).time }
@@ -261,8 +271,9 @@ internal object InputRows {
                 else -> pending.sendDate(domain, row.entity, "set_datetime", gen, "time" to time, "date" to day.toString())
             }
         } }
-        fields.time.onChange = { time ->
+        fields.time.onChange = change@{ time ->
             val s = now()
+            if (profile && s?.state == "unknown") return@change pending.editInitial(row.entity, clock = time)
             val gen = pending.beginTime(time)
             when (domain) {
                 "time" -> pending.sendTime(domain, row.entity, "set_value", gen, "time" to time)

@@ -20,7 +20,9 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
@@ -65,7 +67,9 @@ internal class TileLightColor(
 
     /** What Home Assistant had reported last as [sent] went out. Anything else since, but for [older], is from somewhere else, and counts. */
     private var before: List<*>? = null
-    private val forgetSent = Runnable { forget() }
+
+    private val showPending = HaRelease.has(HaChange.LIGHT_PENDING_COLOR, ctx.haConfig())
+    private val forgetSent = Runnable { discard() }
 
     init {
         orientation = HORIZONTAL
@@ -148,9 +152,14 @@ internal class TileLightColor(
         ctx.main.removeCallbacks(forgetSent)
     }
 
+    private fun discard() {
+        forget()
+        if (showPending) bind(ctx.store[entityId])
+    }
+
     private fun answered(color: List<Number>, ok: Boolean) {
         if (sent !== color) return
-        if (!ok) return forget()
+        if (!ok) return discard()
         ctx.main.removeCallbacks(forgetSent)
         ctx.main.postDelayed(forgetSent, VitroCardContext.OPTIMISTIC_SETTLE_MS)
         checkSent()
@@ -163,7 +172,7 @@ internal class TileLightColor(
         visibility = if (supported) VISIBLE else GONE
         val enabled = supported && state.state != "unavailable"
         inactive = enabled && !HaStateActive.of(state)
-        val hs = state?.attributes?.get("hs_color") as? List<*>
+        val hs = (if (showPending) sent else null) ?: state?.attributes?.get("hs_color") as? List<*>
         reportedHue = (hs?.getOrNull(0) as? Number)?.toFloat()
         hue?.bind(reportedHue, enabled)
         saturation?.bind((hs?.getOrNull(1) as? Number)?.toFloat(), enabled)

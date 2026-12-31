@@ -326,6 +326,57 @@ class InputRowsTest {
         }
     }
 
+    @Test fun aRealDatetimeSupersedesEitherUnsentHalf() {
+        version = "2027.1.0"
+        for (dateFirst in listOf(true, false)) {
+            calls.clear()
+            put("datetime.party", "unknown")
+            val fields = one<DateTimeFields>(card("datetime.party"))
+            if (dateFirst) pick(fields, 10) else fields.time.type(0, "7")
+            put("datetime.party", "2026-11-12T14:00:00Z")
+            assertEquals("11/12/2026", fields.date.text)
+            assertEquals(listOf("8", "00", "AM"), fields.time.texts)
+            if (dateFirst) fields.time.type(0, "9") else pick(fields, 13)
+            val utc = if (dateFirst) "12T15" else "13T14"
+            assertEquals(listOf("datetime.set_value(datetime=2026-11-${utc}:00:00.000Z)"), calls)
+        }
+    }
+
+    @Test fun bothInitialFieldsSettleOnRefusalOrMissingEcho() {
+        version = "2027.1.0"
+        for (accept in listOf(false, true)) for (dateFirst in listOf(true, false)) {
+            calls.clear()
+            serviceAccepted = accept
+            put("datetime.party", "unknown")
+            val fields = one<DateTimeFields>(card("datetime.party"))
+            if (dateFirst) pick(fields, 10)
+            fields.time.type(0, "9")
+            if (!dateFirst) pick(fields, 10)
+            assertEquals(listOf("datetime.set_value(datetime=2026-11-10T15:00:00.000Z)"), calls)
+            idle()
+            if (accept) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroCardContext.OPTIMISTIC_SETTLE_MS))
+            assertEquals("" to listOf("", "", "AM"), fields.date.text to fields.time.texts)
+            if (dateFirst) fields.time.type(0, "7") else pick(fields, 13)
+            assertEquals(1, calls.size)
+        }
+    }
+
+    @Test fun anOlderRefusalCannotClearANewerDatetimePair() {
+        version = "2027.1.0"
+        deferReplies = true
+        put("datetime.party", "unknown")
+        val fields = one<DateTimeFields>(card("datetime.party"))
+        fields.time.type(0, "9")
+        pick(fields, 10)
+        fields.time.type(0, "8")
+        pendingReplies.removeAt(0)(false)
+        idle()
+        assertEquals("11/10/2026" to listOf("8", "00", "AM"), fields.date.text to fields.time.texts)
+        pendingReplies.removeAt(0)(false)
+        idle()
+        assertEquals("" to listOf("", "", "AM"), fields.date.text to fields.time.texts)
+    }
+
     @Test fun januaryWaitsForBothPartsOfAnUnknownDatetimeInEitherOrder() {
         version = "2027.1.0b1"
         for (dateFirst in listOf(true, false)) {

@@ -342,6 +342,31 @@ class MoreInfoSensorTest {
         assertEquals("a refusal is permanent", 4, answers.size)
     }
 
+    @Test fun firstStatisticsRefreshWaitsAMinuteAfterTheAnswer() = firstRefresh(reconnect = false)
+
+    @Test fun retryAtFiftyNineSecondsStartsItsOwnMinute() = firstRefresh(reconnect = true)
+
+    private fun firstRefresh(reconnect: Boolean) = withGraphWork {
+        val sheet = open(sensor(mapOf("state_class" to "measurement")))
+        fun advance(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (reconnect) {
+            answers.last().second(false, null, JSONObject().put("code", "disconnected"))
+            idle()
+            advance(59_000)
+            sheet.reconnected()
+            idle()
+        } else advance(2_000)
+        val count = if (reconnect) 4 else 2
+        assertEquals(count, answers.size)
+        answers[count - 2].second(true, JSONArray().put(JSONObject().put("statistic_id", SENSOR)), null)
+        answers.last().second(true, JSONObject(), null)
+        idle()
+        advance(59_000)
+        assertEquals(count, answers.size)
+        advance(1_001)
+        assertEquals(count + 2, answers.size)
+    }
+
     @Test fun disconnectedStatisticsRetryAndLateRepliesCannotOpenAStreamAfterDismissal() {
         val sheet = open(sensor(mapOf("state_class" to "measurement")))
         answers.last().second(false, null, JSONObject().put("code", "disconnected"))

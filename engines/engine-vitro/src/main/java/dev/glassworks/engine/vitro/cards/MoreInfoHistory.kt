@@ -92,6 +92,7 @@ internal class MoreInfoHistoryView(
 
     /** This shows the state history (not statistics), whether or not its subscription is up now: [reconnected]. */
     private var historyMode = false
+    private val waitForStatistics = HaRelease.has(HaChange.HISTORY_STATISTICS_ERROR, ctx.haConfig())
     private var retryStatistics = false
 
     /**
@@ -241,6 +242,7 @@ internal class MoreInfoHistoryView(
             stateClass.toString().isNotEmpty()
         ) {
             fetchStatistics(gen, first = true)
+            if (waitForStatistics) return
         } else {
             subscribeHistory(gen)
         }
@@ -259,10 +261,14 @@ internal class MoreInfoHistoryView(
         var settled = false
         // A timeout still falls back to state history. From January an explicit refusal ends
         // the initial attempt immediately. A failed refresh keeps the chart it has.
+        fun fallback() {
+            subscribeHistory(gen)
+            if (waitForStatistics) tick.schedule(MINUTE_MS)
+        }
         val deadline = Runnable {
             if (settled || gen != generation) return@Runnable
             settled = true
-            if (first) subscribeHistory(gen)
+            if (first) fallback()
         }
         if (first) {
             pendingDeadline = deadline
@@ -270,7 +276,7 @@ internal class MoreInfoHistoryView(
         }
         fun done(ok: Boolean, error: JSONObject?) {
             if (gen != generation || attempt <= statsApplied || settled) return
-            if (!ok && first && HaRelease.has(HaChange.HISTORY_STATISTICS_ERROR, ctx.haConfig())) {
+            if (!ok && first && waitForStatistics) {
                 settled = true
                 ctx.main.removeCallbacks(deadline)
                 retryStatistics = error == null || subscriptionDisconnected(error)
@@ -291,8 +297,9 @@ internal class MoreInfoHistoryView(
                     metadata = m.firstOrNull { it.optString("statistic_id") == entityId } ?: m.first()
                     statistics = s
                     renderStatistics()
+                    if (first && waitForStatistics) tick.schedule(MINUTE_MS)
                 } else if (first) {
-                    subscribeHistory(gen)
+                    fallback()
                 }
             }
         }

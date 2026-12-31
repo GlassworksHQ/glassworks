@@ -31,6 +31,8 @@ import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.max
@@ -43,13 +45,11 @@ internal object MoreInfoMediaPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding =
         MediaDialog(host, entityId).also { dialog ->
-            // A full transport row can reach into the sheet padding. Android only dispatches
+            // A full transport row or a narrow volume slider can reach into the sheet padding. Android only dispatches
             // taps inside every ancestor, so let the dialog and its controls span the sheet.
             host.body.addView(dialog, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                if (!dialog.wrap) {
-                    leftMargin = -host.body.paddingLeft
-                    rightMargin = -host.body.paddingRight
-                }
+                leftMargin = -host.body.paddingLeft
+                rightMargin = -host.body.paddingRight
             })
         }
 }
@@ -91,14 +91,23 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     }
     private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
     private val controlsWidth = ctx.px(320f)
-    val wrap = HaRelease.has(HaChange.MEDIA_WRAP_CONTROLS, ctx.haConfig())
+    private val wrap = HaRelease.has(HaChange.MEDIA_WRAP_CONTROLS, ctx.haConfig())
     private val main = row(Group.TRANSPORT)
     private val bottom = object : LinearLayout(ctx.context) {
-        init { orientation = VERTICAL }
+        init {
+            orientation = VERTICAL
+            if (wrap) clipChildren = false
+        }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = minOf(controlsWidth, MeasureSpec.getSize(widthMeasureSpec))
-            super.onMeasure(if (wrap) MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
+            if (!wrap) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val sheet = MeasureSpec.getSize(widthMeasureSpec)
+            val width = (sheet - host.body.paddingLeft - host.body.paddingRight).coerceIn(0, controlsWidth)
+            main.layoutParams.width = width
+            secondary.layoutParams.width = width
+            // Keep both ends of a wrapped track inside the touch bounds, even in the sheet padding.
+            val span = if (volume.visibility == VISIBLE && level.visibility == VISIBLE) max(width, ctx.px(100f)) else width
+            super.onMeasure(MeasureSpec.makeMeasureSpec(span, MeasureSpec.EXACTLY), heightMeasureSpec)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -108,10 +117,39 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             if (main.width > controlsWidth) main.offsetLeftAndRight((width - controlsWidth) / 2 - main.left)
         }
     }
-    private val volume = row().apply {
-        clipChildren = false
-        clipToPadding = false
-        setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+    private val volume = object : LinearLayout(ctx.context) {
+        private var stacked = false
+
+        init {
+            gravity = Gravity.CENTER
+            layoutDirection = LAYOUT_DIRECTION_LTR
+            clipChildren = false
+            clipToPadding = false
+            setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val icon = if (volumeButtons.getChildAt(0) is MdiIconView) 24f else 32f
+            stacked = wrap && level.visibility == VISIBLE && width < ctx.px(16f + icon + 12f + 100f)
+            if (!stacked) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            measureChildWithMargins(volumeButtons, widthMeasureSpec, 0, heightMeasureSpec, 0)
+            val track = max(ctx.px(100f), width - paddingLeft - paddingRight)
+            // A 12 px row gap and a 4 px track. Center the larger touch target on the track.
+            level.measure(MeasureSpec.makeMeasureSpec(track + level.paddingLeft + level.paddingRight, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(ctx.px(28f), MeasureSpec.EXACTLY))
+            setMeasuredDimension(width, volumeButtons.measuredHeight + ctx.px(16f))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (!stacked) return super.onLayout(changed, l, t, r, b)
+            var y = 0
+            for (child in listOf(volumeButtons, level)) {
+                val x = (width - child.measuredWidth) / 2
+                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+                y += child.measuredHeight
+            }
+        }
     }
     private val volumeButtons = row(Group.VOLUME)
     private val secondary = row(Group.SECONDARY).apply { layoutDirection = LAYOUT_DIRECTION_INHERIT }
@@ -149,14 +187,12 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     }
 
     private fun inset(height: Int = WRAP_CONTENT) = LayoutParams(MATCH_PARENT, height).apply {
-        if (!wrap) {
-            leftMargin = host.body.paddingLeft
-            rightMargin = host.body.paddingRight
-        }
+        leftMargin = host.body.paddingLeft
+        rightMargin = host.body.paddingRight
     }
 
-    private fun row(group: Group? = null): LinearLayout =
-        (if (wrap && group != null) ControlRow(group) else LinearLayout(context)).apply {
+    private fun row(group: Group): LinearLayout =
+        (if (wrap) ControlRow(group) else LinearLayout(context)).apply {
             gravity = Gravity.CENTER
             layoutDirection = LAYOUT_DIRECTION_LTR
         }
@@ -165,7 +201,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
     /** more-info-media_player, 20261230.1. Each flex line distributes its own remaining space. */
     private inner class ControlRow(private val group: Group) : LinearLayout(ctx.context) {
-        private val gap = if (group == Group.VOLUME) ctx.px(12f) else 0
+        private val gapCss = if (group == Group.VOLUME) 12f else 0f
+        private val gap = ctx.px(gapCss)
         private val rowGap = if (group == Group.SECONDARY) ctx.px(8f) else gap
         private var compact = false
         private val lines = ArrayList<List<View>>()
@@ -175,25 +212,31 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             compact = group == Group.TRANSPORT && width <= ctx.px(250f)
             lines.clear()
             var line = ArrayList<View>()
-            var used = 0
+            var usedCss = 0f
             for (i in 0 until childCount) {
                 val child = getChildAt(i)
                 val lp = child.layoutParams
                 // Empty transport slots have width but no height.
                 if (compact && lp.height == 0) continue
                 measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0)
-                val w = outer(child)
-                if (line.isNotEmpty() && used + gap + w > width) {
+                // Compare the whole CSS line once. Truncating each slot lets 250 px fit in 249 at 213 dpi.
+                val slot = when (group) {
+                    Group.TRANSPORT -> if (lp.width == ctx.px(58f)) 58f else 48f
+                    Group.SECONDARY -> 48f
+                    Group.VOLUME -> if (child is MdiIconView) 24f else 32f
+                }
+                if (line.isNotEmpty() && ctx.px(usedCss + gapCss + slot) > width) {
                     lines.add(line)
                     line = ArrayList()
-                    used = 0
+                    usedCss = 0f
                 }
-                used += (if (line.isEmpty()) 0 else gap) + w
+                usedCss += (if (line.isEmpty()) 0f else gapCss) + slot
                 line.add(child)
             }
             if (line.isNotEmpty()) lines.add(line)
             val height = lines.sumOf { heightOf(it) } + rowGap * (lines.size - 1).coerceAtLeast(0)
-            setMeasuredDimension(if (group == Group.VOLUME && lines.size <= 1) used else width, height)
+            val natural = if (group == Group.VOLUME && lines.size == 1) line.sumOf { outer(it) } + gap * (line.size - 1) else width
+            setMeasuredDimension(natural, height)
         }
 
         private fun outer(v: View) = v.measuredWidth + (v.layoutParams as LayoutParams).let { it.leftMargin + it.rightMargin }
@@ -202,6 +245,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val rtl = group == Group.SECONDARY && pageRtl(this)
             var y = 0
             for (line in lines) {
                 val h = heightOf(line)
@@ -214,7 +258,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
                         else -> free * index / (line.size - 1).coerceAtLeast(1)
                     }
                     val start = x + offset + (child.layoutParams as LayoutParams).leftMargin
-                    val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - start - child.measuredWidth else start
+                    val left = inlineLeft(rtl, width, start, child.measuredWidth)
                     val top = y + (h - child.measuredHeight) / 2
                     child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
                     x += outer(child) + gap

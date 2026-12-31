@@ -17,11 +17,12 @@ internal fun previewIcons(context: Context) {
     MdiIcons.catalogSize()
 }
 
-internal fun previewShot(view: View, tag: String) {
+internal fun previewShot(view: View, tag: String, side: Int = 0, below: Int = 0) {
     val dir = System.getProperty("vitro.mockupDir") ?: return
-    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    val bitmap = Bitmap.createBitmap(view.width + side * 2, view.height + below, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.drawColor(0xff1c1c1c.toInt())
+    canvas.translate(side.toFloat(), 0f)
     view.draw(canvas)
     File(File(dir).apply { mkdirs() }, "$tag-${view.resources.displayMetrics.densityDpi}.png").outputStream().use {
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)

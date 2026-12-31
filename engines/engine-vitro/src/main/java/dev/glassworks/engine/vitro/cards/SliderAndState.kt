@@ -63,7 +63,7 @@ internal class SliderAndState(
 
     private fun widthCss(): Float = rowContentWidth() / ctx.dp
 
-    private fun stateShown(): Boolean = widthCss() > 300f
+    private fun stateShown(): Boolean = widthCss().roundToInt() > 300
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)

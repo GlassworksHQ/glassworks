@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -173,7 +174,27 @@ class EntityRowControlsTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w480dp-h900dp-420dpi")
     fun narrowNumberRowsAt420dpi() = narrowNumberRows()
 
+    private fun bothNumberDomainsUseIntegerClientWidthForTheStateThreshold() {
+        // At 420 dpi, 788 physical pixels round to 300 CSS pixels, 789 to 301.
+        val firstShown = kotlin.math.ceil(300.5 * activity.resources.displayMetrics.density).toInt()
+        for (release in listOf("2026.12.4", "2027.1.0")) for (id in listOf("number.flow", "input_number.flow")) {
+            version = release
+            put(id, "35", "min" to 0, "max" to 100, "mode" to "slider")
+            fun stateAt(px: Int): Boolean {
+                val row = EntityRowConfig(entity = id)
+                val control = checkNotNull(EntityRowControls.build(ctx(), row, { "Flow" }, { px }))
+                control.update(store[id])
+                layout(control.view, 350)
+                return "35" in texts(control.view)
+            }
+            assertFalse("$release $id at 300", stateAt(firstShown - 1))
+            assertTrue("$release $id at 301", stateAt(firstShown))
+        }
+    }
+
     private fun narrowNumberRows() {
+        bothNumberDomainsUseIntegerClientWidthForTheStateThreshold()
+        version = "2026.12.4"
         previewIcons(activity)
         put("number.flow", "81250", "min" to 0, "max" to 100000, "step" to 10, "mode" to "slider",
             "unit_of_measurement" to "m³", "friendly_name" to "Flow")

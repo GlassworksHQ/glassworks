@@ -420,4 +420,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** More Info shows a rejected first statistics request and retries after a lost connection. Earlier versions fall back to state history. */
     HISTORY_STATISTICS_ERROR(2027, 1),
+
+    /** Light tiles display the pending hue and saturation together. Earlier tiles display the latest entity state. */
+    LIGHT_PENDING_COLOR(2027, 1),
 }

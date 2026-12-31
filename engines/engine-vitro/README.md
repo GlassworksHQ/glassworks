@@ -489,6 +489,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `SOLAR_FORECAST_TIMES` | 2027.1 | Stacked solar forecasts share timestamps and fill missing samples with zero. Earlier series keep their own timestamps | `energy/EnergyMeterGraph.kt` |
 | `NUMBER_ROW_VALUE` | 2027.1 | Number rows leave the state all the space beyond the minimum slider width. Earlier rows can shrink the state in narrow cards | `cards/SliderAndState.kt` |
 | `HISTORY_STATISTICS_ERROR` | 2027.1 | More Info shows a rejected first statistics request and retries after a lost connection. Earlier versions fall back to state history | `cards/MoreInfoHistory.kt` |
+| `LIGHT_PENDING_COLOR` | 2027.1 | Light tiles display pending hue and saturation together. Earlier tiles display the latest entity state | `cards/TileLightColor.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
