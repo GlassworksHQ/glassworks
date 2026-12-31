@@ -20,7 +20,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * mode): the styles content.js puts in it are `huiStyles`. [haPanel]: a function giving what partial-panel-resolver
  * shows now (null: nothing yet), in place of [hui].
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined, innerHeight = 800, visualHeight = undefined, activeElement = null } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined, innerHeight = 800, activeElement = null } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -37,11 +37,6 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const events = [];
   const fromApp = [];
   const winListeners = {};
-  const vvListeners = {};
-  const visualViewport = visualHeight === undefined ? undefined : {
-    height: visualHeight,
-    addEventListener: (type, fn) => { (vvListeners[type] ||= []).push(fn); },
-  };
   // The page's localStorage ([storage]: its items, changed by the test as it goes).
   const items = storage ?? {};
   let storageReads = 0;
@@ -69,7 +64,6 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
 
   const window = {
     innerHeight,
-    visualViewport,
     wrappedJSObject: { externalBus: (m) => toPage.push(m), history: { state: null } },
     dispatchEvent: (e) => events.push(e),
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
@@ -143,11 +137,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   return {
     steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
-    resize(height, vvHeight) {
+    resize(height) {
       window.innerHeight = height;
-      if (visualViewport && vvHeight !== undefined) visualViewport.height = vvHeight;
       (winListeners.resize || []).forEach((f) => f());
-      if (visualViewport && vvHeight !== undefined) (vvListeners.resize || []).forEach((f) => f());
     },
     edit(on) { editing = on; },
     emit(type, detail, source) {
@@ -2120,6 +2112,35 @@ test("viewport shrink respects an ancestor scroll container's own bottom clip (#
     getBoundingClientRect: () => ({ top: 108, bottom: 470 }),
   };
   input.parentElement = scroller;
+  const p = page({ launchScreen: false, innerHeight: 900, activeElement: input });
+
+  p.resize(510);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "center", inline: "nearest" }]);
+});
+
+test("viewport shrink follows assignedSlot into a host shadow-DOM scroller (#5569)", () => {
+  const scrolls = [];
+  // Light-DOM child of <ha-dialog> is projected into <slot> inside the dialog's shadow-root scroller
+  // ending at y=420 inside a 510px viewport; input at y=430..454 is inside window (510 - 24 = 486)
+  // but clipped below the shadow-DOM scroller's bottom (420).
+  const host = { overflowY: "visible", scrollHeight: 420, clientHeight: 420 };
+  const scroller = {
+    overflowY: "auto",
+    scrollHeight: 520,
+    clientHeight: 320,
+    getBoundingClientRect: () => ({ top: 100, bottom: 420 }),
+    getRootNode: () => ({ host }),
+  };
+  const slot = { parentElement: scroller };
+  const input = {
+    localName: "input",
+    type: "text",
+    parentElement: host,
+    assignedSlot: slot,
+    getBoundingClientRect: () => ({ top: 430, bottom: 454, height: 24, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
   const p = page({ launchScreen: false, innerHeight: 900, activeElement: input });
 
   p.resize(510);

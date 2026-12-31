@@ -1178,16 +1178,13 @@
     return null;
   }
   function composedParent(node) {
+    if (node.assignedSlot) return node.assignedSlot;
     if (node.parentElement) return node.parentElement;
     const root = node.getRootNode && node.getRootNode();
     return root && root.host ? root.host : null;
   }
   function viewportHeight() {
-    const winH = typeof window.innerHeight === "number" && window.innerHeight > 0 ? window.innerHeight : 0;
-    const vv = window.visualViewport;
-    const vvH = vv && typeof vv.height === "number" && vv.height > 0 ? vv.height : 0;
-    if (winH && vvH) return Math.min(winH, vvH);
-    return winH || vvH;
+    return typeof window.innerHeight === "number" && window.innerHeight > 0 ? window.innerHeight : 0;
   }
   function revealFocusedField() {
     try {
@@ -1234,9 +1231,6 @@
     else run();
   }
   window.addEventListener("resize", onViewportResize);
-  if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
-    window.visualViewport.addEventListener("resize", onViewportResize);
-  }
 
   // HA renders lazily and re-renders on navigation; re-apply cheaply.
   setInterval(apply, 1000);
