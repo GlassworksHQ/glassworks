@@ -45,7 +45,7 @@ const outcomes = {
   compare: { same: 'The image matches the reference.', different: 'The image differs from the reference.' },
 };
 
-// What the page gives this tab: `signedOut` for a sign-in that ended, `unread` for the count in the header. Without it the
+// What the page gives this tab: `fetch` for a maintainer's requests, `unread` for the count in the header. Without it the
 // tab is closed: it keeps nothing, shows nothing and asks for nothing.
 let host;
 let current = '';
@@ -85,14 +85,10 @@ function block(title) {
   return box;
 }
 
-// Said at once, also when nobody waits for this answer any more: the next one may never come.
-function refused({ status }) {
-  if ([401, 403].includes(status)) host?.signedOut();
-}
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed same-origin route plus a validated receipt id, redirects disabled
-  const r = await fetch('/kiln-reports' + path, {
+  const r = await host.fetch('/kiln-reports' + path, {
     method: action ? 'POST' : 'GET',
     cache: 'no-store',
     credentials: 'same-origin',
@@ -100,7 +96,6 @@ async function api(path, action, binary = false) {
     headers: { 'X-Gather': 'inbox', ...(action ? { 'Content-Type': 'application/json' } : {}) },
     body: action ? JSON.stringify(action) : undefined,
   });
-  refused(r);
   if (!r.ok) throw Object.assign(Error('Report not available'), { status: r.status });
   return binary ? r : r.json();
 }
@@ -120,7 +115,6 @@ function forget() {
   news = root.hidden;
 }
 function failure(e, id = current) {
-  if (!host) return;
   if (e.status === 410) {
     drafts.delete(id);
     forget();
@@ -418,12 +412,11 @@ async function counts() {
   shown = 'installs';
   status.textContent = 'Loading shared installs…';
   try {
-    const response = await fetch('/kiln-stats', {
+    const response = await host.fetch('/kiln-stats', {
       headers: { 'X-Gather': 'inbox' },
       cache: 'no-store',
       redirect: 'error',
     });
-    refused(response);
     if (!response.ok) throw Object.assign(Error('Counts unavailable'), { status: response.status });
     const totals = await response.json();
     if (before !== generation) return;
@@ -463,7 +456,7 @@ export function update(page) {
   host = page;
   return list(true);
 }
-// The sign-in ended. Whatever is still on its way finds a closed tab.
+// The sign-in ended. Nothing that was still on its way arrives any more.
 export function clear() {
   host = undefined;
   close();

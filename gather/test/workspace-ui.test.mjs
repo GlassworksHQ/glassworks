@@ -687,23 +687,23 @@ test('the invitation says whether a maintainer or their agent opened the session
 // Sessions, Inbox and Agent access are tabs of one page.
 const hex = (x) => x.repeat(64);
 const codeOf = (id) => id.slice(0, 6).toUpperCase() + ' · ' + id.slice(-6).toUpperCase();
-function server({ signedIn = true, agents = [] } = {}) {
+function server({ signedIn = true, agents = [], login = 'robin' } = {}) {
   const at = Date.now();
   const row = (n, status) => ({ id: String(n).repeat(32), frame: 'Panel ' + n, subject: 'Stopped ' + n, status, created: at, expires: at + 1e6 });
-  const state = { signedIn, agents, rows: [row(1, 'new'), row(2, 'updated'), row(3, 'new'), row(4, 'replied')], calls: [] };
+  const state = { signedIn, agents, rows: [row(1, 'new'), row(2, 'updated'), row(3, 'new'), row(4, 'replied')], rooms: [], calls: [] };
   state.answer = (url, init) => {
     const body = init?.body && JSON.parse(init.body);
     state.calls.push(body ? [url, body] : [url]);
     if (url === '/seat') return new Response(null, { status: 204 });
     if (!state.signedIn) return new Response(null, { status: 401 });
     if (url === '/workspace')
-      return Response.json({ frames: [{ id: 'example', name: 'Example panel', status: 'alpha' }], rooms: [], login: 'robin' });
+      return Response.json({ frames: [{ id: 'example', name: 'Example panel', status: 'alpha' }], rooms: state.rooms, login });
     if (url === '/kiln-reports') return Response.json(state.rows);
     if (url === '/kiln-stats') return Response.json({ rows: [], weeks: [], from: 0, names: {} });
     if (url === '/maintainer-access') {
       if (body?.op === 'authorize') state.agents = [...state.agents, body.id];
       if (body?.op === 'revoke') state.agents = body.id ? state.agents.filter((id) => id !== body.id) : [];
-      return Response.json({ login: 'robin', agents: state.agents });
+      return Response.json({ login, agents: state.agents });
     }
     const report = url.startsWith('/kiln-reports/') && state.rows.find((r) => r.id === url.slice(14));
     if (!report) return url.startsWith('/kiln-reports/') ? new Response(null, { status: 410 }) : Response.json([]);
@@ -984,7 +984,7 @@ test('nothing of the tabs is loaded or asked for before the room says that this 
         const state = server({ agents: [hex('1')] });
         const { el, open, path: at, show } = visit(t, path, state, seat);
         if (first === 'http') await delay(20);
-        assert.deepEqual([tabCalls(state.calls), tabText(el), open(), el('places').hidden], [[], '', [], true], what);
+        assert.deepEqual([tabCalls(state.calls), tabText(el), open(), el('places').hidden, el('kilnRefresh').onclick], [[], '', [], true, null], what);
         show({ role, you: 'Sam', observers: { chat: true } });
         await delay(20);
         if (role === 'maintainer') {
@@ -1005,6 +1005,8 @@ test('an owner’s room asks for nothing of the tabs when the browser goes to on
       w.dispatchEvent(new w.Event('popstate'));
       await delay(10);
       assert.deepEqual([tabCalls(state.calls), tabText(el), open(), el('places').hidden], [[], '', known ? ['room'] : [], true], path);
+      // The inbox gives this button its work as soon as its code is loaded.
+      assert.equal(el('kilnRefresh').onclick, null, path);
     }
   }
 });
@@ -1142,7 +1144,7 @@ test('a room whose sign-in ended stays readable with its draft, without the tabs
   tab('Sessions');
   el('message').value = 'half a sen';
   state.answer = () => new Response(null, { status: 401 });
-  await page.socket.onclose({ code: 1006 });
+  void page.socket.onclose({ code: 1006 });
   await delay(20);
   assert.deepEqual([open(), el('places').hidden, el('message').value, tabText(el)], [['room'], true, 'half a sen', '']);
   assert.match(el('error').textContent, /sign-in expired. The session is still open. Sign in again/);
@@ -1162,6 +1164,178 @@ test('a room that is still connected goes on after the sign-in ended, and keeps 
   assert.deepEqual([open(), el('places').hidden], [['signin'], true]);
   assert.match(el('error').textContent, /Sign in to open the Kiln inbox/);
   assert.match(el('feed').textContent, /Still here/);
+});
+
+// A sign-out can happen while something else is under way. Whatever was asked before it changes nothing afterwards.
+const listed = () => ({ key: hex('d'), frame: 'example', device: 'Hallway', created: Date.now(), expires: Date.now() + 1e6 });
+const isOut = ({ el, open }, what) => {
+  assert.deepEqual([open(), el('places').hidden, el('account').textContent, tabText(el)], [['signin'], true, '', ''], what);
+  assert.ok(!el('directory').querySelector('a, button') && !el('frameFiles').querySelector('a'), what);
+};
+const refuse = (state, url, status) => {
+  const { answer } = state;
+  state.answer = (asked, init) => (asked === url ? Response.json({ error: 'No' }, { status }) : answer(asked, init));
+};
+
+test('a front page that was still loading doesn’t come back after the sign-in ended', async (t) => {
+  for (const late of ['/checks/index.json', '/workspace'])
+    for (const how of ['answered', 'failed']) {
+      const what = late + ' ' + how;
+      const state = server();
+      state.rooms = [listed()];
+      const { answer } = state;
+      const page = visit(t, '', state);
+      await delay(20);
+      assert.ok(page.el('directory').querySelector('a, button'));
+      let finish;
+      state.answer = (url, init) =>
+        url === late
+          ? new Promise((resolve, reject) => (finish = () => (how === 'answered' ? resolve(answer(url, init)) : reject(new TypeError('offline')))))
+          : answer(url, init);
+      page.el('refresh').click();
+      await delay(10);
+      refuse(state, '/kiln-reports', 401);
+      page.tab('Inbox');
+      await delay(20);
+      isOut(page, what);
+      const said = page.el('error').textContent;
+      finish();
+      await delay(20);
+      isOut(page, what);
+      assert.equal(page.el('error').textContent, said, what);
+      // Nothing stays switched off for whoever signs in again.
+      assert.equal(page.el('refresh').disabled, false, what);
+    }
+});
+
+test('every request a sign-in pays for notices that it ended, and a refusal about something else doesn’t', async (t) => {
+  const press = (page, scope, text) => [...page.el(scope).querySelectorAll('button')].find((b) => b.textContent === text).click();
+  const move = async (page) => {
+    press(page, 'directory', 'Move');
+    await delay(10);
+    page.el('sheetBody').querySelector('[role=radio], input[type=radio]').click();
+    page.el('sheetActions').querySelector('.primary').click();
+  };
+  const ways = [
+    ['/workspace', (page) => page.el('refresh').click(), [401, 403]],
+    ['/rooms', (page) => page.el('create').click(), [401, 403]],
+    ['/integrations', (page) => page.el('verifyGitHub').click(), [401, 403]],
+    ['/rooms/frame', move, [401]],
+  ];
+  for (const [url, go, statuses] of ways)
+    for (const status of statuses) {
+      const state = server();
+      state.rooms = [listed()];
+      const page = visit(t, '', state);
+      await delay(20);
+      refuse(state, url, status);
+      await go(page);
+      await delay(20);
+      isOut(page, url + ' ' + status);
+      assert.equal(page.el('sheet').hasAttribute('open'), false, url);
+      assert.match(page.el('error').textContent, /sign-in expired/, url);
+    }
+  // This maintainer is signed in. It's only this session that they can't move.
+  const state = server();
+  state.rooms = [listed()];
+  const page = visit(t, '', state);
+  await delay(20);
+  refuse(state, '/rooms/frame', 403);
+  await move(page);
+  await delay(20);
+  assert.deepEqual([page.open(), page.el('places').hidden], [['start'], false]);
+  assert.match(page.el('sheetBody').textContent, /No/);
+});
+
+test('a GitHub action that is refused for itself leaves the sign-in alone, and one without a sign-in doesn’t', async (t) => {
+  for (const status of [403, 401]) {
+    const state = server();
+    const { el, open, show, w } = visit(t, '?session#' + hex('a'), state);
+    show({});
+    await delay(20);
+    el('message').value = 'half a sen';
+    refuse(state, '/github', status);
+    el('ref').value = '#42';
+    el('linkForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
+    await delay(20);
+    assert.deepEqual([open(), el('places').hidden, el('message').value], [['room'], status === 401, 'half a sen']);
+    assert.equal(el('feedback').textContent, status === 403 ? 'No' : '');
+    assert.match(el('error').textContent, status === 403 ? /^$/ : /sign-in expired. The session is still open/);
+  }
+});
+
+test('a connection from before the sign-in ended doesn’t bring it back, and a new one does', async (t) => {
+  const state = server();
+  const { answer } = state;
+  const page = visit(t, 'inbox?session', state, seat);
+  page.show({});
+  await delay(20);
+  // The room is connecting again when the sign-in ends.
+  void page.socket.onclose({ code: 4001 });
+  refuse(state, '/kiln-reports', 401);
+  page.el('kilnRefresh').click();
+  await delay(20);
+  // Every request would be answered again, so only the connection itself can keep the tabs closed.
+  state.answer = answer;
+  const asked = tabCalls(state.calls).length;
+  for (let i = 0; i < 2; i++) {
+    page.show({});
+    await delay(20);
+    assert.deepEqual([page.open(), page.el('places').hidden, tabText(page.el)], [['signin'], true, '']);
+  }
+  assert.equal(tabCalls(state.calls).length, asked);
+  void page.socket.onclose({ code: 4001 });
+  page.show({});
+  await delay(20);
+  assert.deepEqual([page.open(), page.el('places').hidden], [['inbox'], false]);
+});
+
+test('an agent’s request goes with the login that saw it, never to the next one', async (t) => {
+  const kept = (w) => w.sessionStorage.getItem('gather.approval');
+  const again = (value, tab) => (w) => {
+    if (value) w.sessionStorage.setItem('gather.approval', value);
+    if (tab) w.sessionStorage.setItem('gather.tab', tab);
+  };
+  const shown = ({ el }) => (el('approval').hidden ? null : el('approval').querySelector('pre').textContent);
+  // Nobody was signed in. The request waits for the sign-in on the way to it.
+  const before = visit(t, 'access#' + hex('a'), server({ signedIn: false }));
+  await delay(20);
+  assert.match(before.el('error').textContent, /check the request/);
+  const first = visit(t, '', server(), again(kept(before.w), '/access'));
+  await delay(20);
+  assert.equal(shown(first), codeOf(hex('a')));
+  const seen = kept(first.w);
+  // Their login ends on this page: gone.
+  const state = server();
+  const page = visit(t, 'access#' + hex('a'), state);
+  await delay(20);
+  assert.equal(shown(page), codeOf(hex('a')));
+  refuse(state, '/maintainer-access', 401);
+  page.tab('Sessions');
+  page.tab('Agent access');
+  await delay(20);
+  assert.deepEqual([page.open(), kept(page.w)], [['signin'], null]);
+  assert.match(page.el('error').textContent, /see your authorized agents/);
+  // Or before the tab could even show it.
+  const slow = server();
+  refuse(slow, '/kiln-reports', 401);
+  const { answer } = slow;
+  slow.answer = (url, init) => (url === '/maintainer-access' ? new Promise(() => {}) : answer(url, init));
+  const early = visit(t, 'access#' + hex('a'), slow);
+  await delay(20);
+  assert.deepEqual([early.open(), kept(early.w)], [['signin'], null]);
+  // Or while the page was reloading: gone too.
+  const reload = visit(t, 'access', server({ signedIn: false }), again(seen));
+  await delay(20);
+  assert.equal(kept(reload.w), null);
+  // Or somebody else signed in meanwhile, in another window.
+  const other = visit(t, 'access', server({ login: 'sam' }), again(seen));
+  await delay(20);
+  assert.deepEqual([shown(other), kept(other.w), other.open()], [null, null, ['access']]);
+  // A reload by the same person still shows it.
+  const same = visit(t, 'access', server(), again(seen));
+  await delay(20);
+  assert.equal(shown(same), codeOf(hex('a')));
 });
 
 test('a room’s update leaves the parts of the open tab alone', async (t) => {
@@ -1249,12 +1423,12 @@ test('a reload keeps an agent’s request in this tab until it is answered or ov
   await delay(20);
   assert.deepEqual(front.open(), ['start']);
   // Five minutes after it was opened it is over, on screen or not.
-  const [id, until] = JSON.parse(value);
+  const [id, until, by] = JSON.parse(value);
   assert.ok(until > Date.now() + 290_000 && until <= Date.now() + 300_000);
-  const late = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() - 1])));
+  const late = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() - 1, by])));
   await delay(20);
   assert.deepEqual([shown(late), kept(late.w)], [null, null]);
-  const ending = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() + 80])));
+  const ending = visit(t, 'access', server(), again(JSON.stringify([id, Date.now() + 80, by])));
   await delay(30);
   assert.equal(shown(ending), codeOf(id));
   await delay(100);

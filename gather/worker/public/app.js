@@ -19,26 +19,31 @@ let page = placeOf(location.pathname),
   installs = page === 'inbox' && location.hash === '#installs',
   // The code in a link from a coding agent. It is only ever shown for the maintainer to compare and approve.
   asking = '',
-  deadline = 0;
+  deadline = 0,
+  // Whose request it is. Empty until somebody is signed in, so it lasts through the sign-in on the way to it and no other.
+  askedBy = '';
 // A reload shows the same request again, in this tab only and for the five minutes it can last. Never in the address.
 function askedFor() {
   try {
-    const [id, until] = JSON.parse(sessionStorage.getItem('gather.approval'));
-    if (isKey(id) && until > Date.now()) return [id, until];
+    const [id, until, by] = JSON.parse(sessionStorage.getItem('gather.approval'));
+    if (isKey(id) && until > Date.now()) return [id, until, by];
     sessionStorage.removeItem('gather.approval');
   } catch {
     /* Nothing is waiting. */
   }
-  return ['', 0];
+  return ['', 0, ''];
 }
-function ask(id) {
-  const [kept, until] = askedFor();
-  [asking, deadline] = [id, id === kept ? until : Date.now() + 5 * 60_000];
+function keepRequest(...request) {
+  [asking, deadline, askedBy] = request;
   try {
-    sessionStorage.setItem('gather.approval', JSON.stringify([asking, deadline]));
+    sessionStorage.setItem('gather.approval', JSON.stringify(request));
   } catch {
     /* Then it lasts until the page is reloaded. */
   }
+}
+function ask(id) {
+  const kept = askedFor();
+  keepRequest(...(id === kept[0] ? kept : [id, Date.now() + 5 * 60_000, '']));
 }
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
@@ -70,7 +75,7 @@ try {
 if (page === 'access') {
   const link = location.hash.slice(1);
   if (isKey(link)) ask(link);
-  else [asking, deadline] = askedFor();
+  else [asking, deadline, askedBy] = askedFor();
 }
 let over = false;
 // A reload opens the same tab and the same room. No secret and no code ever stays in the address.
@@ -149,7 +154,7 @@ function send(event) {
 async function create(body = { frame: selected }) {
   el('error').textContent = '';
   try {
-    const res = await fetch('/rooms', {
+    const res = await asMaintainer('/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -1517,7 +1522,7 @@ el('propose').onsubmit = async (e) => {
 async function githubAction(body) {
   el('feedback').textContent = '';
   try {
-    const res = await fetch('/github', {
+    const res = await asMaintainer('/github', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -1787,8 +1792,8 @@ function listen() {
   const ws = new WebSocket(endpoint, ['gather', key]);
   socket = ws;
   let opened = false,
-    synced = false,
-    greeted = false;
+    synced = false;
+  const opening = signIns;
   ws.onopen = () => (opened = true);
   ws.onmessage = (e) => {
     if (ws !== socket || stopped) return;
@@ -1862,9 +1867,8 @@ function listen() {
     }
     failures = 0;
     room = update;
-    // The server only lets a maintainer in who is signed in, so a new connection ends a sign-out. An old one doesn't.
-    if (!greeted && room.role === 'maintainer') out = false;
-    greeted = true;
+    // The server only lets a maintainer in who is signed in, so a connection opened after a sign-out ends it.
+    if (opening === signIns && room.role === 'maintainer') out = false;
     if (!out && (!initialBuild || !update.build || update.build === initialBuild)) el('error').textContent = '';
     if (room.joined && room.events) {
       if (!synced) {
@@ -1907,17 +1911,13 @@ async function turnedAway(ws) {
   let status = 0;
   try {
     const headers = { Authorization: 'Bearer ' + key };
-    status = (await fetch('/seat', { cache: 'no-store', headers })).status;
+    // A maintainer who isn't signed in any more is told so there, and this stops.
+    status = (await asMaintainer('/seat', { cache: 'no-store', headers })).status;
   } catch {
     if (!room) el('error').textContent = 'Can’t reach Gather. Check your connection. Trying again…';
     return false;
   }
   if (ws !== socket || stopped) return true;
-  if (status === 401) {
-    stopped = true;
-    signedOut();
-    return true;
-  }
   if (status !== 410) return false;
   if (fallback) {
     setKey(fallback);
@@ -1953,7 +1953,7 @@ const loaded = {};
 let counted = false,
   counting = 0;
 const host = {
-  signedOut,
+  fetch: asMaintainer,
   // The reports that wait for a maintainer: nobody opened them yet, or the owner answered.
   unread(rows) {
     counted = true;
@@ -1962,8 +1962,14 @@ const host = {
   },
   // When the request on screen can't be approved any more.
   until: () => deadline,
+  // Whether this login may see the request on screen. The first one that sees it keeps it.
+  claim(login) {
+    if (askedBy && askedBy !== '?' && askedBy !== login) host.answered();
+    else if (asking) keepRequest(asking, deadline, login);
+    return !!asking;
+  },
   answered() {
-    asking = '';
+    asking = askedBy = '';
     try {
       sessionStorage.removeItem('gather.approval');
     } catch {
@@ -1976,14 +1982,43 @@ const host = {
 function member() {
   if (staff || out || (room ? room.role !== 'maintainer' : key && !over)) return;
   staff = true;
+  if (asking && !askedBy) keepRequest(asking, deadline, '?');
   paint();
   titled();
   // Once, for the count. After that it follows the list whenever somebody opens or refreshes it.
   if (page !== 'inbox' || installs) void countReports();
   void enter();
 }
+// Every request that needs a maintainer's sign-in goes through here, and so does what follows from it. A refusal ends the
+// sign-in for the whole page. When it ended while a request was under way, the answer never arrives: whoever waits for
+// it simply doesn't go on, so nothing old is drawn, said or asked for again.
+let signIns = 0;
+const never = new Promise(() => {});
+// Here a 403 is about the session or the archive. The sign-in itself is fine.
+const notTheSignIn = ['/github', '/rooms/frame'];
+async function asMaintainer(url, init) {
+  const started = signIns;
+  const current = async (work) => {
+    try {
+      const result = await work();
+      if (started === signIns) return result;
+    } catch (e) {
+      if (started === signIns) throw e;
+    }
+    return never;
+  };
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- every caller passes a path of this origin
+  const res = await current(() => fetch(url, init));
+  if (res.status === 401 || (res.status === 403 && !notTheSignIn.includes(url))) {
+    signedOut();
+    return never;
+  }
+  const { ok, status, headers } = res;
+  return { ok, status, headers, json: () => current(() => res.json()), arrayBuffer: () => current(() => res.arrayBuffer()) };
+}
 // The tabs forget everything they had, on screen and in memory, and nothing that is still on its way brings it back.
 function closeTabs() {
+  signIns++;
   staff = counted = false;
   counting++;
   badge('newReports', 0);
@@ -1995,12 +2030,17 @@ function signedOut() {
   const before = staff;
   closeTabs();
   out = true;
-  if (base === 'start') base = 'signin';
-  if (shownTab() !== 'sessions' || base !== 'room') closeSheet();
+  // Somebody else may sign in next. A request nobody has seen yet still waits for the sign-in on the way to it.
+  if (askedBy) host.answered();
+  if (base !== 'room' && (!key || over)) base = 'signin';
+  closeSheet();
   // Both link to rooms by their key.
   for (const id of ['directory', 'frameFiles']) el(id).replaceChildren();
   el('logout').hidden = true;
   if (base !== 'room') el('account').textContent = '';
+  // They waited for an answer that isn't coming.
+  el('refresh').disabled = el('verifyGitHub').disabled = false;
+  el('gitStatus').textContent = '';
   if (!el('signinStage').firstChild)
     stage(el('signinStage'), { name: 'Glassworks Gather' })([
       [false, 'Hardware', 'Unknown'],
@@ -2010,12 +2050,21 @@ function signedOut() {
   drawSeats();
   paint();
   titled();
-  if (page !== 'sessions')
+  if (pendingFrame)
+    try {
+      sessionStorage.setItem('gather.frame', pendingFrame);
+    } catch {
+      /* The link still has it. */
+    }
+  if (denied && !before)
+    el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
+  else if (page !== 'sessions')
     el('error').textContent = asking
       ? 'Sign in to check the request from your coding agent.'
       : page === 'inbox'
         ? 'Sign in to open the Kiln inbox.'
         : 'Sign in to see your authorized agents.';
+  else if (pendingFrame) el('error').textContent = 'Sign in to review the proposed frame.';
   else if (key && !over)
     el('error').replaceChildren(
       room ? 'Your GitHub sign-in expired. The session is still open. ' : 'Sign in with GitHub to open this session. ',
@@ -2028,8 +2077,7 @@ async function countReports() {
   if (loaded.inbox) return loaded.inbox.update(host);
   const turn = ++counting;
   try {
-    const res = await fetch('/kiln-reports', { cache: 'no-store', headers: { 'X-Gather': 'inbox' } });
-    if (staff && [401, 403].includes(res.status)) return signedOut();
+    const res = await asMaintainer('/kiln-reports', { cache: 'no-store', headers: { 'X-Gather': 'inbox' } });
     const rows = res.ok && (await res.json());
     if (rows && turn === counting) host.unread(rows);
   } catch {
@@ -2254,7 +2302,7 @@ function betaButton(frame, pr) {
         url.searchParams.set('frame', frame);
         url.searchParams.set('pr', String(pr));
         // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Same-origin GET with URLSearchParams, same-origin mode and no redirects.
-        const result = await fetch(url, { mode: 'same-origin', redirect: 'error' });
+        const result = await asMaintainer(url, { mode: 'same-origin', redirect: 'error' });
         if (!result.ok) throw Error();
         const beta = await result.json();
         if (!beta.ready) {
@@ -2456,7 +2504,7 @@ function drawDetail() {
 async function recentCommits(id, history) {
   try {
     // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a same-origin path with an encoded query value
-    const response = await fetch('/revisions?frame=' + encodeURIComponent(id));
+    const response = await asMaintainer('/revisions?frame=' + encodeURIComponent(id));
     if (!response.ok) return;
     const entries = await response.json();
     if (!history.isConnected) return;
@@ -2493,7 +2541,7 @@ function reviewFrame() {
           'Save frame',
           async () => {
             try {
-              const result = await fetch('/workspace/frame', {
+              const result = await asMaintainer('/workspace/frame', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data),
@@ -2539,20 +2587,8 @@ async function load() {
   let status;
   el('error').replaceChildren();
   try {
-    const res = await fetch('/workspace', { cache: 'no-store' });
+    const res = await asMaintainer('/workspace', { cache: 'no-store' });
     status = res.status;
-    if (res.status === 401) {
-      base = 'signin';
-      signedOut();
-      if (pendingFrame) {
-        try {
-          sessionStorage.setItem('gather.frame', pendingFrame);
-        } catch {}
-        el('error').textContent = 'Sign in to review the proposed frame.';
-      }
-      if (denied) el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
-      return;
-    }
     if (!res.ok) throw Error();
     workspace = await res.json();
     out = false;
@@ -2560,7 +2596,8 @@ async function load() {
     if (staff) void countReports();
     else member();
     try {
-      const list = await (await fetch('/checks/index.json')).json();
+      // Nothing secret, but what follows shows the workspace.
+      const list = await (await asMaintainer('/checks/index.json')).json();
       recipes = Array.isArray(list) ? list : [];
     } catch {
       recipes = [];
@@ -2606,7 +2643,7 @@ el('verifyGitHub').onclick = async () => {
   btn.disabled = true;
   label.textContent = 'Checking permissions…';
   try {
-    const res = await fetch('/integrations', { cache: 'no-store' });
+    const res = await asMaintainer('/integrations', { cache: 'no-store' });
     if (!res.ok) throw Error();
     const { issues, archivePush } = await res.json();
     label.textContent =
@@ -2788,7 +2825,7 @@ async function moveSession(session, current, name) {
       return false;
     }
     try {
-      const res = await fetch('/rooms/frame', {
+      const res = await asMaintainer('/rooms/frame', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
         body: JSON.stringify({ frame: picked }),
@@ -2829,7 +2866,7 @@ async function moveSession(session, current, name) {
   );
   let frames;
   try {
-    frames = workspace?.frames ?? (await (await fetch('/workspace', { cache: 'no-store' })).json()).frames;
+    frames = workspace?.frames ?? (await (await asMaintainer('/workspace', { cache: 'no-store' })).json()).frames;
     frames = [...frames].sort((a, b) => a.name.localeCompare(b.name));
   } catch {
     body.replaceChildren(piece('p', 'Could not load the frames. Close this and try again.'));

@@ -280,6 +280,11 @@
   .agents pre {
     padding: 8px 14px;
   }
+  .answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
   .flag {
     color: var(--muted);
     font-size: 13px;

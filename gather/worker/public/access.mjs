@@ -6,8 +6,8 @@ const find = (id) => document.getElementById(id);
 const state = find('accessState'),
   approval = find('approval'),
   current = find('agents');
-// What the page gives this tab: `signedOut` for a sign-in that ended, `until` when the request is over, and `answered` once it
-// is decided. Without it the tab is closed: it keeps nothing and shows nothing.
+// What the page gives this tab: `fetch` for a maintainer's requests, `claim` for whose request it is, `until` when it is over,
+// and `answered` once it is decided. Without it the tab is closed: it keeps nothing and shows nothing.
 let host;
 // The code from the link an agent gave out. Opening the link never approves anything.
 let pending = '';
@@ -16,19 +16,15 @@ let expiry;
 const code = (id) => id.slice(0, 6).toUpperCase() + ' · ' + id.slice(-6).toUpperCase();
 
 async function update(body) {
-  const response = await fetch('/maintainer-access', {
+  const response = await host.fetch('/maintainer-access', {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
     redirect: 'error',
     headers: { 'X-Gather': 'access', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if ([401, 403].includes(response.status)) host?.signedOut();
   if (!response.ok) throw Object.assign(Error(), { status: response.status });
-  const data = await response.json();
-  // The sign-in may have ended meanwhile.
-  if (!host) throw Error();
-  return data;
+  return response.json();
 }
 function control(text, action, cls = 'strong', keepAsk = false) {
   const b = part('button', text, cls);
@@ -39,7 +35,6 @@ function control(text, action, cls = 'strong', keepAsk = false) {
       const result = await update(action);
       if (result) show(result, keepAsk);
     } catch (e) {
-      if (!host) return;
       const why = 'Approval expired or unavailable. Check your agent and try again.';
       // Gather says that this request can't be approved any more. Without an answer it may still be.
       if (action.op === 'authorize' && e.status === 409) drop(why);
@@ -72,6 +67,8 @@ function show(data, ask) {
   current.hidden = true;
   clearTimeout(expiry);
   if (!data) return;
+  // Somebody else signed in since this request was opened. It isn't theirs to answer.
+  if (pending && !host.claim(data.login)) pending = '';
   // The code on screen and the one the button approves are the same value.
   const id = pending;
   const agents = Array.isArray(data.agents) ? data.agents : data.active ? [data.active] : [];
@@ -113,9 +110,10 @@ function show(data, ask) {
           : 'You can keep up to 10 coding agents authorized across different machines or environments. The request expires in five minutes.',
       ),
       part('p', 'Once authorized, it keeps access until you revoke it or sign out.'),
-      control('Authorize as maintainer', { op: 'authorize', id }),
-      dismiss(),
     );
+    const answers = part('div', '', 'answers');
+    answers.append(control('Authorize as maintainer', { op: 'authorize', id }), dismiss());
+    approval.append(answers);
     expiry = setTimeout(
       () => drop('This request has expired. Ask your agent for a new one.'),
       Math.max(0, host.until() - Date.now()),
@@ -138,10 +136,10 @@ export async function open(page, request) {
     const data = await update();
     if (data && turn === asked) show(data, true);
   } catch {
-    if (host && turn === asked) state.textContent = 'Couldn’t verify your login. Refresh to try again.';
+    if (turn === asked) state.textContent = 'Couldn’t verify your login. Refresh to try again.';
   }
 }
-// The sign-in ended. Whatever is still on its way finds a closed tab. The page keeps the request for the way back.
+// The sign-in ended. Nothing that was still on its way arrives any more.
 export function clear() {
   host = undefined;
   pending = '';

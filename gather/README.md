@@ -111,8 +111,9 @@ five minutes. The number next to **Inbox** counts the reports that wait for you:
 answered. It's read once with the page and then follows the list; nothing polls for it.
 
 The tabs load nothing and ask for nothing until the server confirmed the maintainer: the room when one is open, else the
-workspace. `signedOut()` in [app.js](worker/public/app.js) is the one place for a sign-in that ended. It empties the tabs,
-on screen and in memory, without asking the server again.
+workspace. In [app.js](worker/public/app.js), send every request that needs the sign-in through `asMaintainer()`. A 401 or 403
+ends the sign-in for the whole page: `signedOut()` empties the tabs, on screen and in memory, and drops every answer and
+connection from before it. An agent's code goes too, unless nobody was signed in yet.
 
 Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
