@@ -586,7 +586,7 @@ function undoBlock(entry, name) {
   for (const row of entry.rows) {
     const item = part('li');
     const facts = [
-      undoSteps[row.step], reasonOf(row), row.last === 'written' && 'After a write',
+      undoSteps[row.step], reasonOf(row), row.last === 'written' && 'May have written',
       row.choice === 'factory' ? 'Factory reset' : row.choice === 'keep' && 'Keep settings',
       row.source === 'browser' ? 'Browser backup' : row.source === 'file' && 'Backup file',
       row.skippedRemove && 'Remove Glassworks skipped',

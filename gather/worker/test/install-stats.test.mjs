@@ -817,6 +817,10 @@ test('Undo alone or alongside installs is separate, including skipped steps, sou
   assert.match(ui.main.textContent, /Undo.*Started.*4.*Finished.*1.*Stopped.*2.*Left.*1/s);
   assert.match(ui.main.textContent, /start not checked/i);
   assert.ok(ui.main.textContent.includes(fail.detail));
+  assert.match(ui.main.textContent, /May have written/);
+  assert.doesNotMatch(ui.main.textContent, /After a write|Write verified/);
+  const installsOnly = page(t, { rows: [{ ...stopped, last: 'written', count: 1 }] });
+  assert.match(installsOnly.main.textContent, /Write verified/);
   assert.match(ui.main.textContent, /radio restore skipped/i);
   assert.match(ui.main.textContent, /radio restored/i);
   assert.match(ui.main.textContent, /radio restore unconfirmed/i);

@@ -122,16 +122,17 @@ reason and last confirmed milestone. When the connect part stops, they can also 
 device, the first read, the loader's copies, sending the loader, restarting or coming back. If there is an error, the count can include up to 600 characters
 of the original message, related errors and USB details. An unknown reason counts as `other` with the message.
 Kiln removes known serials, addresses, network and user names, passwords and tokens before sending.
+Messages from the browser or panel can still contain details Kiln doesn’t recognize.
 The page and inbox treat messages as untrusted text. Gather groups identical results and keeps up to 64 distinct
 messages per frame each week. Further messages count under their reason without the text. Successes include an elapsed time range. APK download clicks include the
 build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). Kiln sends no log, backup, account, receipt or exact time.
 
 **Undo** has its own section per frame in the stats page and the inbox. Started counts attempts with a
 result, including retries. Finished, stopped and left count their outcomes. Each row says how far the attempt
-got and flags a stop after writing. When relevant it includes the choice to keep settings or reset, whether the
+got and flags when Kiln may have started writing. When relevant it includes the choice to keep settings or reset, whether the
 backup came from this browser or a file and whether removal was skipped. Kiln reports whether it restored
-the radio, skipped the step or couldn’t confirm the result. No backup name, date, digest
-or contents are part of the count. A recovery restore distinguishes verified read-back from fastboot accepting
+the radio, skipped the step or couldn’t confirm the result. Kiln doesn’t send the backup or include its name,
+date, digest or contents as stats fields. An error can still mention a file inside the backup. A recovery restore distinguishes verified read-back from fastboot accepting
 the writes. Kiln marks startup unchecked unless someone confirms seeing it. Undo never enters install trends.
 
 **Installs, not results.** One install that stopped five times isn't five installs that stopped once. Kiln can say with
