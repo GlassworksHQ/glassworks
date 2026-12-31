@@ -43,6 +43,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -728,7 +729,7 @@ class TileCoverValveFeaturesTest {
         assertEquals(listOf(0.0, 50.0), normalizeFavoritePositions(listOf(null, 50)))
     }
 
-    @Test fun januaryKeepsTheRowButOffersNoPositionUntilTheRegistryAnswers() {
+    @Test fun aStalledCoverStreamOffersWorkingDefaultsThenTheSavedPositions() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore().apply {
             putLocal(EntityState("cover.shade", "open", mapOf("supported_features" to 4, "current_position" to 50)))
@@ -745,11 +746,20 @@ class TileCoverValveFeaturesTest {
         assertTrue(holder.height > 0)
         assertEquals(View.INVISIBLE, holder.visibility)
         assertTrue(all(holder).filterIsInstance<TextView>().isEmpty())
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertEquals(View.VISIBLE, holder.visibility)
+        assertEquals(listOf("0%", "25%", "75%", "100%"), all(holder).filterIsInstance<TextView>().map { it.text.toString() })
+        all(holder).filterIsInstance<HaControlSelect>().single().getChildAt(3).performClick()
+        val call = calls.single()
+        assertEquals("cover", call.domain)
+        assertEquals("set_cover_position", call.service)
+        assertEquals("cover.shade", call.data!!.getString("entity_id"))
+        assertEquals(100, call.data.getInt("position"))
         entries(JSONObject("""{"cover.shade":{"options":{"cover":{"favorite_positions":[60]}}}}"""))
         ShadowLooper.idleMainLooper()
         assertEquals(View.VISIBLE, holder.visibility)
         assertEquals(listOf("60%"), all(holder).filterIsInstance<TextView>().map { it.text.toString() })
-        assertTrue(calls.isEmpty())
+        assertEquals(1, calls.size)
     }
 
     @Test

@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -30,8 +31,14 @@ class RegistryStreamsTest {
     private lateinit var refuse: (JSONObject?) -> Unit
     private var stopped = 0
     private var legacy = 0
+    private var reads = 0
     private val session = testSession(
         EntityStore(), haConfig = { JSONObject().put("version", version) },
+        callWs = { msg, done ->
+            assertEquals("config/entity_registry/get", msg.getString("type"))
+            reads++
+            done(false, null, JSONObject().put("code", "timeout"))
+        },
         subscribeWsFresh = { message, event, error ->
             requests += message
             events += event
@@ -94,6 +101,27 @@ class RegistryStreamsTest {
         assertEquals(1, heard.size)
         second()
         assertEquals(0, legacy)
+    }
+
+    @Test fun aPartialSnapshotRetriesTheSharedReadTwiceAndStops() {
+        var answers = 0
+        val one = session.entityRegistryEntries.watch("light.hall") { answers++ }
+        val two = session.entityRegistryEntries.watch("light.hall") { answers++ }
+        send("{}", first = true)
+        assertEquals(1, reads)
+        one()
+        idleMainLooper(60, TimeUnit.SECONDS)
+        assertEquals(3, reads)
+        assertEquals(1, answers)
+        two()
+    }
+
+    @Test fun leavingCancelsTheRetryAndTheDeadline() {
+        val stop = session.entityRegistryEntries.watch("light.hall") { error("already gone") }
+        send("{}", first = true)
+        stop()
+        idleMainLooper(60, TimeUnit.SECONDS)
+        assertEquals(1, reads)
     }
 
     @Test fun featuresOfOneEntityShareItsStreamWhileOthersHaveTheirOwn() {

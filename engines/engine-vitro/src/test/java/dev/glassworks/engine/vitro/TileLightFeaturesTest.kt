@@ -39,6 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** `hui-light-color-favorites-card-feature.ts` and `hui-light-effect-card-feature.ts` on a tile. */
 @RunWith(RobolectricTestRunner::class)
@@ -115,6 +116,18 @@ class TileLightFeaturesTest {
 
     private fun color(v: View): Int = (v.background as GradientDrawable).color!!.defaultColor
 
+    @Test fun aStalledLightShowsDefaultsUntilHaSendsAnEntry() {
+        version = "2027.1.0b0"
+        light()
+        val row = mount("light-color-favorites") as LightColorRow
+        assertEquals(0, row.childCount)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertEquals(8, row.childCount)
+        entries!!(JSONObject().put(ID, JSONObject.NULL))
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, row.childCount)
+    }
+
     @Test fun aFailureCannotEraseTheLastColorsButAnEmptyAnswerCan() {
         version = "2027.1.0b0"
         light()
@@ -125,6 +138,7 @@ class TileLightFeaturesTest {
         refused!!(JSONObject().put("code", "unknown_command"))
         ShadowLooper.idleMainLooper()
         registry!!(false, null, JSONObject().put("code", "timeout"))
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
         val saved = shown(row).single()
         saved.performClick()
         assertEquals(listOf("""light.turn_on {"rgb_color":[1,2,3],"entity_id":"$ID"}"""), calls)

@@ -387,6 +387,26 @@ class CoreCardCommandsTest {
         assertTrue(key(card, "1") != null)
     }
 
+    @Test fun aDisconnectedFallbackCannotLeaveTheKeypadHidden() {
+        version = "2027.1.0b0"
+        val card = alarm()
+        scoped!!(JSONObject().put("alarm_control_panel.home", entry("fixture")))
+        idleMainLooper()
+        assertEquals(null, key(card, "1"))
+        refuseScope!!(JSONObject().put("code", "unknown_command"))
+        idleMainLooper()
+        socket = null
+        listeners.toList().forEach { it(false) }
+        lookups.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertTrue(key(card, "1") != null)
+        socket = Any()
+        listeners.toList().forEach { it(true) }
+        idleMainLooper()
+        answer("fixture")
+        assertEquals(null, key(card, "1"))
+    }
+
     @Test fun aRefusedAlarmStreamFallsBackToTheKeypadLookup() {
         version = "2027.1.0b0"
         val card = alarm()

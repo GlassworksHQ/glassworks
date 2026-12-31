@@ -348,6 +348,25 @@ class TileActionFeaturesTest {
         assertEquals(View.GONE, row.visibility)
     }
 
+    @Test fun aFailedFallbackReleasesTheTimerRowAndALateRetryCanRestoreIt() {
+        version = "2027.1.0b0"
+        state("timer.tea", "idle")
+        val row = mount("timer.tea", """{"type":"timer-presets"}""") as TextButtonGroup
+        refused!!(JSONObject().put("code", "unknown_command"))
+        layout()
+        val first = registry!!
+        first(false, null, JSONObject().put("code", "timeout"))
+        ShadowLooper.idleMainLooper(1400, TimeUnit.MILLISECONDS)
+        assertEquals(View.INVISIBLE, row.visibility)
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, row.visibility)
+        assertTrue(first !== registry)
+        presets(listOf(120))
+        assertEquals(View.VISIBLE, row.visibility)
+        row.at(0).press()
+        assertEquals(listOf("""timer.start {"entity_id":"timer.tea","duration":120}"""), calls)
+    }
+
     @Test fun aRefusedSubscriptionKeepsTheDropdownSlotForTheOrdinaryRead() {
         version = "2027.1.0b0"
         state("timer.tea", "idle")
