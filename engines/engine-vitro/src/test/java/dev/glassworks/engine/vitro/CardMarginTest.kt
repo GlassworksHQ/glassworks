@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.cards.AlertCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -226,6 +227,47 @@ class CardMarginTest {
             assertEquals(slots[1].height, list.height)
             val old = dashboard(activity, section(cell(alert, rows)))
             assertTrue(ParityViews.all(old).filterIsInstance<AlertCardView>().single().cardBoxHeight < frames(old).single().height)
+        }
+    }
+
+    @Test
+    fun shoppingListUsesTheSlotsMarginWhileItsBackgroundTemplateIsPending() = densities { activity ->
+        val card = """{"type":"shopping-list","entity":"todo.shopping","card_mod":{"style":"ha-card { margin-top: 24px; background: {{ 'red' }}; }"}}"""
+        val slot = frames(dashboard(activity, section(cell(card, 4)))).single()
+        val list = ParityViews.all(slot).filterIsInstance<CardSurface>().first()
+        assertEquals((24 * activity.resources.displayMetrics.density).roundToInt(), slot.paddingTop)
+        assertEquals(slot.height, list.height)
+    }
+
+    @Test
+    fun noSurfaceMeansNoMarginEvenAsTheAlertAppearsAndDisappears() = densities { activity ->
+        val store = EntityStore()
+        val alert = mod("""{"type":"alert","entity":"binary_sensor.gate"}""")
+        val page = dashboard(activity, section(cell(alert, 2)), "2027.1.0b0", store)
+        fun check(top: Int) {
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val slot = frames(page).single() as SlotHeightFrame
+            assertEquals(top, slot.paddingTop)
+            assertEquals(top, slot.runsPastSlotPx)
+        }
+        check(0)
+        store.putLocal(EntityState("binary_sensor.gate", "on", emptyMap()))
+        check((24 * activity.resources.displayMetrics.density).roundToInt())
+        store.applyCompressedEvent(JSONObject("""{"r":["binary_sensor.gate"]}"""))
+        check(0)
+        val mushroom = mod("""{"type":"custom:mushroom-entity-card"}""")
+        assertTrue(frames(dashboard(activity, section(cell(mushroom, 2)))).isEmpty())
+    }
+
+    @Test
+    fun anIslandAppliesTheMarginInThePageOnly() = densities { activity ->
+        for (type in listOf("map", "distribution", "timer-list")) {
+            val card = mod("""{"type":"$type","entities":["sensor.hall"],"entity":"timer_list.kitchen"}""")
+            val page = dashboard(activity, section(cell(card, 2)))
+            val island = ParityViews.all(page).filterIsInstance<WebIslandCardView>().single()
+            assertTrue(type, WebIslandCardView.cardModFallback(testContext(activity), island.config)?.contains("24px") == true)
+            assertTrue(type, frames(page).isEmpty())
+            assertEquals(type, 120.0, island.height / activity.resources.displayMetrics.density.toDouble(), 1.0)
         }
     }
 

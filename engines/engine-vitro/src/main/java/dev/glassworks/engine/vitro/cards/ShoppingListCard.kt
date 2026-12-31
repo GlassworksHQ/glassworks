@@ -9,6 +9,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.ContainedCard
+import dev.glassworks.engine.vitro.ui.SlotHeightFrame
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.pageStates
@@ -79,10 +81,15 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
         val raw = JSONObject(config.raw.toString()).put("type", "todo-list").put("entity", entity)
         val inner = TodoListCardView(ctx, CardConfig(type = "todo-list", raw = raw))
         inner.applyCardMod(config)
-        // hui-shopping-list-card inherits the to-do card directly. Pass the margin frame's height through this wrapper.
-        val vertical = inner.activeCardMod.marginInsets?.let { it.top != 0f || it.bottom != 0f } == true
-        addView(inner, LayoutParams(LayoutParams.MATCH_PARENT, if (vertical) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT))
+        addView(inner, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return true
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // HA inherits the to-do card directly. Its frame already knows the margin while a template is pending.
+        val fill = (parent as? ContainedCard)?.parent is SlotHeightFrame
+        getChildAt(0)?.layoutParams?.height = if (fill) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onDetachedFromWindow() {

@@ -52,6 +52,13 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
      */
     private var empty = false
 
+    /** The margin belongs to the ha-card, which exists only while the entity has a state. */
+    internal var showMargin: ((Boolean) -> Unit)? = null
+        set(value) {
+            field = value
+            value?.invoke(!empty)
+        }
+
     /** Whether the card has an action (`ha-tile-container .interactive`): a control TalkBack and keys reach. */
     private var tappable = false
 
@@ -83,6 +90,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private fun render(s: EntityState?) {
         if (empty != (s == null)) {
             empty = s == null
+            showMargin?.invoke(!empty)
             // No ha-card, so no control: nothing for TalkBack or keys to reach (and nothing to name) until it's back.
             importantForAccessibility = if (empty) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
             isFocusable = !empty && tappable
