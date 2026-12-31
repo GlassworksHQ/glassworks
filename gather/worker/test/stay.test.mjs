@@ -67,11 +67,10 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
       refresh = 'ghr_' + randomUUID();
     hub.secrets.push(token, refresh);
     hub.access.set(token, { refresh, ends: expiring ? now() + 8 * hour : Infinity });
-    return {
-      access_token: token,
-      ...(expiring ? { expires_in: 28800 } : {}),
-      ...(expiring && refreshes ? { refresh_token: refresh, refresh_token_expires_in: 15897600 } : {}),
-    };
+    const answer = { access_token: token };
+    if (expiring) answer.expires_in = 28800;
+    if (expiring && refreshes) Object.assign(answer, { refresh_token: refresh, refresh_token_expires_in: 15897600 });
+    return answer;
   }
   async function oauth(req) {
     const params = new URLSearchParams(await req.text());
@@ -102,6 +101,7 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
       if (url.pathname === '/login/oauth/access_token') return oauth(req);
       if (url.pathname === '/applications/demo/token' && req.method === 'DELETE') {
         assert.equal(req.headers.get('Authorization'), 'Basic ' + btoa('demo:demo-secret'));
+        assert.equal(req.headers.get('Content-Type'), 'application/json');
         if (hub.revokeFails) return new Response(null, { status: 503 });
         const { access_token } = await req.json();
         hub.revoked.push(access_token);
@@ -566,6 +566,10 @@ test('a revoked agent whose grant is still around does not keep its old login al
   }
   assert.equal(w.hub.tried, 0);
   assert.equal(await w.status(cookie), 401);
+  // What the failed release left behind goes by itself.
+  assert.ok((await w.login(agent.grant, 'ring')).delegation);
+  await w.age(220 * day);
+  assert.deepEqual(await w.login(agent.grant, 'ring'), {});
 });
 
 test('a request nobody approved still ends after five minutes', async (t) => {

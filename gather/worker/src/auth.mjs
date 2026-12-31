@@ -97,36 +97,31 @@ const expiring = (login, now) => !!login.refresh && login.access - now < renewMs
 // Best effort. The login is already gone here, whatever GitHub answers.
 async function revoke(env, token) {
   try {
-    await fetch('https://api.github.com/applications/' + encodeURIComponent(env.GITHUB_CLIENT_ID) + '/token', {
+    const { GITHUB_CLIENT_ID: app, GITHUB_CLIENT_SECRET: secret } = env;
+    await api('applications/' + encodeURIComponent(app) + '/token', 'Basic ' + btoa(app + ':' + secret), {
       method: 'DELETE',
-      headers: {
-        Authorization: 'Basic ' + btoa(env.GITHUB_CLIENT_ID + ':' + env.GITHUB_CLIENT_SECRET),
-        Accept: 'application/vnd.github+json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'Glassworks-Gather',
-      },
       body: JSON.stringify({ access_token: token }),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(6000),
     });
   } catch {
     /* The token ends by itself. */
   }
 }
 
-async function api(path, token) {
-  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the host is fixed to api.github.com and the login in the path is validated
+async function api(path, authorization, init) {
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the host is fixed to api.github.com and the path holds a validated login or our own client id
   const res = await fetch('https://api.github.com/' + path, {
+    ...init,
     headers: {
-      Authorization: 'Bearer ' + token,
+      Authorization: authorization,
       Accept: 'application/vnd.github+json',
       'User-Agent': 'Glassworks-Gather',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
     },
     redirect: 'manual',
     signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status, ...(await reason(res)) });
-  return res.json();
+  return res.status === 204 ? null : res.json();
 }
 // Whether GitHub refused for sure, or how long it wants us to wait. Neither means an outage.
 async function reason(res) {
@@ -146,9 +141,9 @@ async function reason(res) {
   return { refused: typeof message === 'string' };
 }
 async function permission(token) {
-  const user = await api('user', token);
+  const user = await api('user', 'Bearer ' + token);
   if (!Number.isSafeInteger(user.id) || !/^[a-z0-9-]{1,39}$/i.test(user.login)) return null;
-  const access = await api('repos/' + repo + '/collaborators/' + user.login + '/permission', token);
+  const access = await api('repos/' + repo + '/collaborators/' + user.login + '/permission', 'Bearer ' + token);
   if (!allowed.has(access.role_name) || access.user?.id !== user.id) return null;
   return { id: String(user.id), login: user.login };
 }
@@ -292,7 +287,7 @@ export class Login extends DurableObject {
     const agents = await this.agents();
     await this.ctx.storage.deleteAll();
     if (ended?.token) this.ctx.waitUntil(revoke(this.env, ended.token));
-    // These stopped working just now. Without a clock of their own, nothing else would delete them.
+    // These stopped working just now. Don't leave them around for months.
     for (const id of agents)
       this.ctx.waitUntil(
         agentGrant(this.env, id)
@@ -301,8 +296,8 @@ export class Login extends DurableObject {
       );
   }
   // Pending challenges live in their own objects, under a hash of the agent's secret.
-  // A grant refers to the browser Login object, never to its cookie or GitHub token. It has no
-  // end of its own once approved: it works for as long as that login lists it.
+  // A grant refers to the browser Login object, never to its cookie or GitHub token. Once
+  // approved it works for as long as that login lists it.
   async challenge() {
     return this.ctx.blockConcurrencyWhile(async () => {
       if (await this.ctx.storage.get('delegation')) return false;
@@ -316,14 +311,16 @@ export class Login extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       const pending = await this.ctx.storage.get('delegation');
       if (!pending || pending.parent || pending.expires <= Date.now()) return false;
-      await this.ctx.storage.deleteAlarm();
-      await this.ctx.storage.put('delegation', { parent });
+      // The login always ends before this. It only removes what a failed release left behind.
+      const expires = Date.now() + longest * 1000;
+      await this.ctx.storage.setAlarm(expires);
+      await this.ctx.storage.put('delegation', { parent, expires });
       return true;
     });
   }
   async grant() {
     const grant = await this.ctx.storage.get('delegation');
-    return grant && !(grant.expires <= Date.now()) ? grant : null;
+    return grant?.expires > Date.now() ? grant : null;
   }
   async release(parent) {
     const grant = await this.ctx.storage.get('delegation');
@@ -363,11 +360,10 @@ export class Login extends DurableObject {
       return { removed: list.includes(id) ? [id] : [], agents: next };
     });
   }
-  // A renewed login ends later than its alarm was set for, and an approved agent has no end.
+  // A renewed login ends later than its alarm was set for.
   async alarm() {
     const kept = await this.ctx.storage.get(['attempt', 'session', 'delegation']);
-    for (const { parent, expires } of kept.values()) {
-      if (parent && !expires) return;
+    for (const { expires } of kept.values()) {
       if (expires > Date.now()) {
         await this.ctx.storage.setAlarm(expires);
         return;

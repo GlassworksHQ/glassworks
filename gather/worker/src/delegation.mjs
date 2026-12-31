@@ -18,9 +18,9 @@ async function account(env, id, local) {
   const parent = login(env, grant.parent);
   // Asked first too: a revoked agent whose grant is still around must not keep the login alive.
   if (!(await parent.hasAgent(id))) return;
-  const user = local ? { id: 'demo', login: 'Local maintainer', until: Infinity } : await parent.identify(true);
+  const user = local ? { id: 'demo', login: 'Local maintainer', until: grant.expires } : await parent.identify(true);
   if (!user || !(await parent.hasAgent(id))) return;
-  return { ...user, delegated: id, until: Math.min(grant.expires ?? Infinity, user.until, Date.now() + 60_000) };
+  return { ...user, delegated: id, until: Math.min(grant.expires, user.until, Date.now() + 60_000) };
 }
 
 export async function activeAgent(env, id, local) {
