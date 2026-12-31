@@ -365,7 +365,10 @@ def compare(what, a, b, own_stops=False):
             elif y is None:
                 bad.append(f"  GONE     entity {k}")
             else:
-                bad += [f"  CHANGED  entity {k}, {w}: {str(x[w])[:90]} -> {str(y[w])[:90]}" for w in x if x[w] != y[w] and not (w == "state" and MOVES.match(k))]
+                def only(p, q):
+                    """What of [p] isn't in [q], for two states: the rest of a long one would hide it."""
+                    return {f: v for f, v in p.items() if v != q.get(f)} if isinstance(p, dict) and isinstance(q, dict) else p
+                bad += [f"  CHANGED  entity {k}, {w}: {str(only(x[w], y[w]))[:300]} -> {str(only(y[w], x[w]))[:300]}" for w in x if x[w] != y[w] and not (w == "state" and MOVES.match(k))]
     kept = len([k for k in sa if k in sb and same(k)])
     say(f"  kept     {kept} of {len(sa)} stored values" + (f", {len(ea['entities'])} entities before, {len(eb['entities'])} after" if ea and eb else ""))
     for line in bad:
