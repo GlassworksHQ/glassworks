@@ -12,10 +12,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.HorizontalStackRow
-import dev.glassworks.engine.vitro.ui.MarginCardFrame
 import dev.glassworks.engine.vitro.ui.RunsPastSlot
 import dev.glassworks.engine.vitro.ui.SlotOverrun
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
@@ -36,6 +33,9 @@ internal class OwnHeightSlot(
     private val overrun = SlotOverrun(this, onSpill)
     private val spill = CardSpill(this)
 
+    /** Only a horizontal stack's direct flex item stretches. A conditional can return its inner view. */
+    var stretchesInRow = false
+
     override var spillsPastSlot = false
         private set
     override var runsPastSlotPx = 0
@@ -49,7 +49,7 @@ internal class OwnHeightSlot(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val exactSlot = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-        val fillSlot = exactSlot && (card.activeCardMod.fixedHeight?.trim()?.equals("100%", ignoreCase = true) == true || stretchesInRow())
+        val fillSlot = exactSlot && (card.activeCardMod.fixedHeight?.trim()?.equals("100%", ignoreCase = true) == true || stretchesInRow)
         val innerW = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         val cardHeightSpec = if (fillSlot) {
             MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.EXACTLY)
@@ -67,14 +67,6 @@ internal class OwnHeightSlot(
         // A margin frame or a filter between the slot and the grid would otherwise clip the overflow.
         if (spillsPastSlot) spill.spill() else spill.unspill()
         overrun.measured()
-    }
-
-    // mini-graph-card's flex: 1 fills a horizontal stack's stretched host (style.js:4–14).
-    private fun stretchesInRow(): Boolean {
-        if (card !is MiniGraphCardView) return false
-        var host = parent
-        while (host is ContainedCard || host is MarginCardFrame) host = host.parent
-        return host is HorizontalStackRow
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {

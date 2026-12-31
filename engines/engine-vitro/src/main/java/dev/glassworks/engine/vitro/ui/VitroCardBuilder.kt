@@ -34,6 +34,8 @@ import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.MdCascade
+import dev.glassworks.engine.vitro.cards.MiniGraphCardSpec
+import dev.glassworks.engine.vitro.cards.OwnHeightSlot
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.headerText
@@ -498,7 +500,13 @@ internal fun VitroView.buildCardWithVars(
                 gapBetweenShown(horizontalGap, vertical = false)
                 // Each card is stretched to the row (`align-items: normal`), a lone one too.
                 card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                    val view = buildCard(child, ctx, false)
+                    // mini-graph-card (style.js:4–14) fills its stretched host only when it is the flex item.
+                    if (child.type == MiniGraphCardSpec.type) {
+                        val guard = view.unwrapMarginFrame() as? ContainedCard
+                        (guard?.content as? OwnHeightSlot)?.stretchesInRow = true
+                    }
+                    addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 }
             })
             // HA's `square` is on unless the config turns it off (`square !== false`).

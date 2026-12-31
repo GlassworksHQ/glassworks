@@ -197,15 +197,43 @@ class MiniGraphGroupTest {
             }
             // In HA's horizontal flex row the host stretches to 56 px and ha-card clips at that height.
             assertEquals(type, if (type == "horizontal-stack") 56 else 179, card.height)
-            // A correctly sized SVG still disappears if a wrapper clips at the slot's edge.
-            var bottom = card.height
-            var child: View = card
-            while (true) {
-                val parent = child.parent as? ViewGroup ?: break
-                bottom += child.top
-                assertTrue("$type clipped by ${parent.javaClass.simpleName}", !parent.clipChildren || bottom <= parent.height)
-                child = parent
+            checkClipping(type, card)
+        }
+    }
+
+    private fun checkClipping(type: String, card: MiniGraphCardView) {
+        // A correctly sized SVG still disappears if a wrapper clips at the slot's edge.
+        var bottom = card.height
+        var child: View = card
+        while (true) {
+            val parent = child.parent as? ViewGroup ?: break
+            bottom += child.top
+            assertTrue("$type clipped by ${parent.javaClass.simpleName}", !parent.clipChildren || bottom <= parent.height)
+            child = parent
+        }
+    }
+
+    @Test fun onlyTheDirectChildOfAHorizontalStackStretches() {
+        val visible = JSONArray("""[{"condition":"state","entity":"binary_sensor.front_door","state":"on"}]""")
+        fun conditional(inner: JSONObject) = JSONObject("""{"type":"conditional","conditions":[]}""").put("card", inner)
+        fun stack(type: String, child: JSONObject) = JSONObject().put("type", type).put("cards", JSONArray().put(child))
+        for (type in listOf("direct", "visibility", "conditional", "inner visibility", "nested conditional",
+            "entity-filter", "vertical-stack", "custom:mod-card")) {
+            val card = draw(416, rows = 1) { inner ->
+                val child = when (type) {
+                    "direct" -> inner
+                    "visibility" -> inner.put("visibility", visible)
+                    "conditional" -> conditional(inner)
+                    "inner visibility" -> conditional(inner.put("visibility", visible))
+                    "nested conditional" -> conditional(conditional(inner))
+                    "entity-filter" -> JSONObject("""{"type":"entity-filter","entities":["binary_sensor.front_door"],"state_filter":["on"]}""").put("card", inner)
+                    "vertical-stack" -> stack(type, inner)
+                    else -> JSONObject().put("type", type).put("card", inner)
+                }
+                stack("horizontal-stack", child)
             }
+            assertEquals(type, if (type == "direct" || type == "visibility") 56 else 179, card.height)
+            checkClipping(type, card)
         }
     }
 
