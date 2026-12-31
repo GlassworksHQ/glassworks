@@ -1692,6 +1692,7 @@
   "undo.done.bootOnly": "Opstartsoftware hersteld en gecontroleerd",
   "undo.done.bootVerified": "Boot en kopie A van U-Boot komen overeen met je back-up. Je kunt de kabel loshalen zodra je paneel klaar is met opstarten.",
   "undo.done.radioSkipped": "Kiln heeft het herstel van de radio overgeslagen",
+  "undo.done.radioUnconfirmed": "Kiln kon het herstel van de radio niet bevestigen",
   "undo.done.radioNext": "De radio gebruikt mogelijk nog de firmware voor Thread of de Zigbee-router. Zodra Android start, installeer je Glassworks opnieuw en maak je de installatie weer ongedaan. Sla het verwijderen van de app niet over om de oorspronkelijke Zigbee-firmware te herstellen.",
   "undo.done.launcherOff": "Zie je het startscherm van {maker} niet?",
   "undo.done.launcherOffBody": "Installeer {app} opnieuw en maak de installatie daarna ongedaan zonder een stap over te slaan. Daarmee zet je het startscherm van {maker} weer aan.",

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ReachingScrollView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -49,20 +50,23 @@ class OwnHeightSlotTest {
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    /** [above] tiles, the weather card in [rows], and [below] more tiles. */
-    private fun shown(rows: String, above: Int = 0, below: Int = 1, css: String = ""): VitroView {
+    /** [above] tiles, the weather card or tall graph in [rows], and [below] more tiles. */
+    private fun shown(rows: String, above: Int = 0, below: Int = 1, css: String = "", graph: String? = null): VitroView {
         val store = EntityStore().apply {
+            if (graph != null) putLocal(EntityState("sensor.a", "21", emptyMap()))
             putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp")))
             putLocal(EntityState("weather.home", "sunny", mapOf("friendly_name" to "Home", "temperature" to 12, "temperature_unit" to "°C")))
         }
         val tile = """{"type": "tile", "entity": "light.a", "grid_options": {"columns": 12, "rows": 1}}"""
         val weather = """{"type": "custom:clock-weather-card", "entity": "weather.home", "grid_options": {"columns": 12, "rows": $rows}, "card_mod": {"style": "$css"}}"""
+        val first = if (graph == null) weather else JSONObject(graph)
+            .put("grid_options", JSONObject().put("columns", 12).put("rows", rows.toInt())).toString()
         val vv = VitroView(activity, store, Color.BLACK).apply {
             holdFirstBuildForStatesMs = 0
             useTestSession(accessToken = { FakeHaServer.TOKEN }, openMoreInfo = { opened += it })
-            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [${(List(above) { tile } + weather + List(below) { tile }).joinToString()}]}]}]}""")), null)
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [${(List(above) { tile } + first + List(below) { tile }).joinToString()}]}]}]}""")), null)
         }
-        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 600)) })
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, if (graph != null) FrameLayout.LayoutParams(432, 400) else FrameLayout.LayoutParams(480, 600)) })
         idle(800)
         return vv
     }
@@ -81,6 +85,34 @@ class OwnHeightSlotTest {
             assertEquals("$rows rows: the next card stands under the slot", vv.top(card) + slot + 8, vv.top(all(vv).filterIsInstance<TileCardView>().single()))
         }
         assertEquals("a card_mod height fills the slot", 504, shown("8", css = "ha-card { height: 100%; }").weather().height)
+    }
+
+    @Test fun theTallGraphIsDrawnAfterItsSlotHasScrolledAway() {
+        val graph = """{"type":"custom:mini-graph-card","group":true,"entities":["sensor.a"],"height":1000}"""
+        checkCulling(shown("1", below = 30, graph = graph), 300)
+        checkCulling(shown("1", below = 30, graph = """{"type":"vertical-stack","cards":[$graph]}"""), 300)
+    }
+
+    @Test fun theWeatherCardIsDrawnAfterItsSlotHasScrolledAway() {
+        checkCulling(shown("1", below = 30, css = "ha-card { padding-bottom: 700px; }"), 420)
+    }
+
+    private fun checkCulling(vv: VitroView, distance: Int) {
+        val slot = all(vv).filterIsInstance<OwnHeightSlot>().single()
+        val cell = generateSequence<View>(slot) { it.parent as? View }.first { it.parent is HaGridLayout }
+        val cull = checkNotNull(vv.currentCull())
+        val scroll = all(vv).filterIsInstance<ReachingScrollView>().single { it.isShown }
+        fun scrolled(y: Int): Boolean {
+            scroll.scrollTo(0, y)
+            idle(50)
+            cull.update()
+            return cull.skips(cell)
+        }
+        assertEquals(56, cell.height)
+        assertTrue("the end is still visible, height ${slot.card.height}", slot.card.height > distance)
+        assertTrue("draw the part past the slot", !scrolled(distance))
+        assertTrue("stop drawing past the card", scrolled(slot.card.height + scroll.height))
+        assertTrue("draw it again on the way back", !scrolled(distance))
     }
 
     @Test fun aViewScrollsToItsEnd() {

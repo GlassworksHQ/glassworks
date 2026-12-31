@@ -61,6 +61,8 @@
   "vitro.styles.too_long": "testo troppo lungo",
   "vitro.styles.too_many": "troppe dichiarazioni",
   "vitro.styles.value": "un valore della proprietà `{name}`",
+  "vitro.mini_graph.states": "Aggiungi una `state_map` per gli stati non numerici. Altrimenti nemmeno la mini-graph-card originale mostra un grafico.",
+  "vitro.mini_graph.paint": "Usa un colore CSS o una variabile del tema. Per questo colore di mini-graph-card, Vitro richiede la vista web.",
   "vitro.time.hour": "Ora",
   "vitro.time.minute": "Minuto",
   "vitro.time.period": "AM o PM"

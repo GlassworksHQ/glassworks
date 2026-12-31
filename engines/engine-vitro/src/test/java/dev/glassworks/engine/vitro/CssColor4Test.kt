@@ -32,6 +32,13 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CssColor4Test {
+    @Test fun aDecimalPointNeedsAFollowingDigit() {
+        for (bad in listOf("rgb(1., 2, 3)", "hsl(180., 50%, 50%)", "rgb(1 2 3 / 1.)", "hwb(3 0.% 0%)")) {
+            assertNull(bad, CssColors.parse(bad))
+        }
+        assertEquals(0xff010203.toInt(), CssColors.parse("rgb(1.0, 2, 3)"))
+    }
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore().apply {
         putLocal(EntityState("sensor.temp", "50", mapOf("friendly_name" to "Temp")))
