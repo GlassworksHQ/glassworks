@@ -87,7 +87,12 @@ object EnergyMeterGraph {
                 before = p.start
             }
             val name = named(input, m).let { if (meter == EnergyMeter.SOLAR) input.say("energy_solar_graph.production", mapOf("name" to it)) else it }
-            EnergySeries((if (compare) "compare-" else "") + m.stat, name, if (compare) meter.compareStack else meter.type, EnergyColor(meter.color, idx), compare, points)
+            val stack = when {
+                !compare -> meter.type
+                input.data.prefs.byResource && meter == EnergyMeter.WATER -> "compare-water"
+                else -> meter.compareStack
+            }
+            EnergySeries((if (compare) "compare-" else "") + m.stat, name, stack, EnergyColor(meter.color, idx), compare, points)
         }
 
     /** `processForecast`: align each stacked line to the union of the nonempty sources' buckets. */
