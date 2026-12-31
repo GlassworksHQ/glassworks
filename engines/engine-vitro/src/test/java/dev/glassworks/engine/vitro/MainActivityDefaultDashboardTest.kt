@@ -18,13 +18,16 @@ import dev.glassworks.auth.StoredAuth
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.setup.SetupPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +56,7 @@ class MainActivityDefaultDashboardTest {
     private val server = FakeHaServer().apply {
         acceptedTokens = setOf(WarmStartTest.TOKEN)
         haConfig.put("state", "RUNNING")
-        otherPanels = mapOf("home" to "home")
+        otherPanels = mapOf("home" to "home", "map" to "map", "calendar" to "calendar")
         dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall"}, {"url_path": "other-dash", "title": "Other"}]""")
         fun view(path: String) = """{"path": "$path", "cards": [{"type": "markdown", "content": "$path"}]}"""
         dashboardConfigs = mapOf(
@@ -69,6 +72,7 @@ class MainActivityDefaultDashboardTest {
     private lateinit var app: MainActivitySignInApp
     private lateinit var controller: ActivityController<MainActivity>
     private var engine: VitroEngine? = null
+    private lateinit var browser: RecordingEngine
 
     @Before fun setUp() {
         app = RuntimeEnvironment.getApplication() as MainActivitySignInApp
@@ -100,19 +104,25 @@ class MainActivityDefaultDashboardTest {
         HaAuth.signInStored("initial")
         MainActivitySignInApp.engineProvider = {
             VitroEngine(
-                fallback = RecordingEngine(),
+                fallback = RecordingEngine(paints = false).also { browser = it },
                 settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = "$base/") },
                 enabled = { true }, tokenProvider = HaToken.panel, socketFactory = server::connect, testDashboard = { null },
             ).also { engine = it }
         }
-        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        startApp()
         at("wall-test/living")
         after(1_000)
     }
 
+    private fun startApp() { controller = Robolectric.buildActivity(MainActivity::class.java).setup() }
+
+    private fun stopApp() {
+        controller.pause().stop().destroy()
+        engine?.islandServer?.stop()
+    }
+
     @After fun tearDown() {
-        runCatching { controller.pause().stop().destroy() }
-        runCatching { engine?.islandServer?.stop() }
+        runCatching { stopApp() }
         httpField.set(HaAuth, realHttp)
         HaAuth.dashboardClient = realDashboards
         server.shutdown()
@@ -186,6 +196,50 @@ class MainActivityDefaultDashboardTest {
         at("other-dash/second")
         idleReturn()
         at("other-dash/first")
+    }
+
+    /** The first view is hidden from this user, so the dashboard starts at the second. A link can still open the hidden one. */
+    @Test fun aHiddenFirstViewIsNotTheStart() {
+        server.dashboardConfigs = server.dashboardConfigs + ("other-dash" to JSONObject("""{"title": "Other", "views": [
+            {"visible": false, "cards": [{"type": "markdown", "content": "hidden"}]},
+            {"path": "first", "cards": [{"type": "markdown", "content": "first"}]}]}"""))
+        after(RootPanel.ALONE_MS)
+        server.pushDefaultPanel("user", "other-dash")
+        at("other-dash/first")
+        assertFalse("its start", opens(::idleReturn))
+        page.load("$base/other-dash/0")
+        at("other-dash/0")
+        idleReturn()
+        at("other-dash/first")
+    }
+
+    /** Map was the default, and Calendar is since the app stopped. Home Assistant's page knows, and there it stays. */
+    @Test fun aPanelHomeAssistantDrawsIsNotOpenedAgainAndAgain() {
+        // Web cards open on nothing, Home Assistant's own page on the app's background.
+        var from = 0
+        fun whole() = browser.opens.withIndex().indexOfFirst { (i, o) -> i >= from && o.background != android.graphics.Color.TRANSPARENT }
+        fun loads() = whole().let { if (it < 0) emptyList() else browser.pages[it].loads.toList() }
+        after(RootPanel.ALONE_MS)
+        server.pushDefaultPanel("user", "map")
+        awaitCondition("Map", tick = { idle() }) { loads().isNotEmpty() }
+        awaitCondition("Map is kept", tick = { idle() }) { WarmDashboardCache.of(app).root(RootPanel.name(base)) == "map" }
+        controller.pause().stop().destroy() // the engine stays, as in the app
+        from = browser.opens.size
+        server.userData["core"] = JSONObject().put("default_panel", "calendar")
+        startApp()
+        awaitCondition("Home Assistant's page", tick = { idle() }) { loads().isNotEmpty() }
+        assertEquals(listOf("$base/"), loads().map { it.substringBefore('?') })
+        val page = browser.opens[whole()].host
+        page.onLocationChange("$base/")
+        page.onLocationChange("$base/calendar")
+        page.readyPage("$base/calendar")
+        settle()
+        after(1_000)
+        assertEquals("$base/calendar", location)
+        assertFalse("the return when idle", opens(::idleReturn))
+        assertFalse("the Home key", opens(::home))
+        page.onLocationChange("$base/auth/authorize?client_id=x")
+        assertTrue("the Home key leaves a sign-in", opens(::home))
     }
 
     /** An integration reloads, and its dashboard is gone for a while: that's no reason to leave it. */

@@ -518,7 +518,9 @@ class VitroEngine(
             override val start get() = settings(activity.applicationContext).dashboard
             override val drawn get() = displayedDashboard != null || fallbackInFront() || NativePanels.isOpen(vitroView)
             override val location get() = if (fallbackInFront()) fallbackLocation else currentUrl
-            override fun shows(address: String) = startsAt(address, location) || sameDisplayedView(address, location.orEmpty())
+            private fun known(address: String) = vitroView.dashboard?.takeIf { displayedDashboard == (OAuth.origin(address) to LovelaceParser.parseRoute(address).first) }
+            override fun shows(address: String) = if (known(address) != null) sameDisplayedView(address, location.orEmpty()) else startsAt(address, location)
+            override fun startView(address: String) = known(address)?.startUrl(address, currentUserId())
             override fun whenUnused(go: () -> Unit) = if (fallbackInFront()) trip.askWhenIdle() else if (!assist.showing && vitroView.unused()) go() else Unit
             override fun open(address: String) = loadPage(address, PageVisit.REPLACE)
         }).also { vitroView.sidebar.rootLeadsTo = it::at }

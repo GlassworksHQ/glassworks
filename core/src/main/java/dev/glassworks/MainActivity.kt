@@ -863,6 +863,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var dashboardLoadAt = 0L
     private var awaitingDashboardView = false
     private var firstDashboardView: String? = null
+    private val idleReturn = dev.glassworks.page.IdleReturn()
 
     /** What the web engine should have now (KioskPrefs.engineStart): the legacy one a test's dashboard, while there is one. */
     private fun engineStartWanted(): List<String> =
@@ -1950,7 +1951,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun returnAfterIdle() {
         if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null || threadJoinOverlay.isShowing) return
         val dashboard = homeTarget() ?: return
-        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, startView(dashboard))) loadDashboard(home = true)
+        if (idleReturn.opens(currentUrl, dashboard, startView(dashboard))) loadDashboard(home = true)
     }
 
     private fun goHome() {
@@ -2951,6 +2952,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (awaitingDashboardView && shown) {
             awaitingDashboardView = false
             firstDashboardView = currentUrl
+            idleReturn.landed(currentUrl)
         }
         val drawn = Runnable {
             pageDrawn = null

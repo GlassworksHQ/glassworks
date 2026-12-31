@@ -555,6 +555,10 @@ object FrontendUrls {
         }
     }
 
+    /** Whether [a] and [b] are one page of one origin, whatever their queries. */
+    fun samePath(a: String?, b: String?): Boolean =
+        a != null && b != null && originOf(a) != null && originOf(a) == originOf(b) && viewPath(a) == viewPath(b)
+
     private fun viewPath(url: String) = segments(url).map { android.net.Uri.decode(it) }
 
     /** [url]'s path, as its segments: after the authority, before any query or fragment. */

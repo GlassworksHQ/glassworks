@@ -14,6 +14,7 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.DefaultPanel
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.inUse
@@ -50,6 +51,8 @@ internal class RootPanel(
         val location: String?
         /** The page is where [address] leads. */
         fun shows(address: String): Boolean
+        /** The address of the view that [address], a dashboard, opens on, when the page knows its views. */
+        fun startView(address: String): String?
         /** Runs [go] now if nothing of anybody's is open. Home Assistant's own page says so a moment later ([idle]). */
         fun whenUnused(go: () -> Unit)
         /** Opens [address] in place of what's there. */
@@ -104,8 +107,9 @@ internal class RootPanel(
      */
     fun startOf(url: String): String? {
         if (!isRoot(url)) return null
-        val default = path(OAuth.origin(url)!!) ?: return null
-        return if (page.shows(address(url, default))) page.location else at(url)
+        val default = address(url, path(OAuth.origin(url)!!) ?: return null)
+        if (page.shows(default)) return page.startView(default) ?: page.location
+        return at(url)?.let { page.startView(it) ?: it }
     }
 
     private fun isRoot(url: String): Boolean = addressPath(url).isEmpty() && OAuth.origin(url) != null && onPanelsHa(url)
@@ -143,17 +147,21 @@ internal class RootPanel(
     /**
      * Home Assistant's own page went to [url] from the root it was sent to ([frontend]): true while that's still the root,
      * which its router replaces at once, and when it led to a dashboard that isn't the one Vitro knew, which Vitro opens.
+     * Any other panel, such as Calendar, is where the root leads now too, and stays that page's.
      */
     fun routed(url: String?): Boolean {
         if (!sent || url == null || FallbackReturn.inFrontendWorkflow(url)) return false
         if (isRoot(url)) return true
         val origin = OAuth.origin(url) ?: return false
         val path = addressPath(url)
-        if (path.substringBefore('/') == "auth") return false
+        val panel = path.substringBefore('/')
+        if (panel == "auth") return false
         sent = false
         val last = path(origin)
-        if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || path == last || path.startsWith("$last/")) return false
-        known = origin to path.substringBefore('/')
+        // No panel has a dot: that's a page such as onboarding.html.
+        if (!onPanelsHa(url) || '.' in panel || path == last || path.startsWith("$last/")) return false
+        known = origin to panel
+        if (!LovelaceParser.isDashboardUrl(url)) return false
         main.post { page.start?.takeIf(::isRoot)?.let(page::open) }
         return true
     }
@@ -165,6 +173,7 @@ internal class RootPanel(
     fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
         val last = path(origin)
         if (last != null && !settled) return
+        stay() // what Home Assistant's page was asked for the answer before this one
         this.warm = warm
         val corrects = first
         if (settled) first = false
@@ -259,6 +268,14 @@ internal class TouchedFrame(context: Context) : FrameLayout(context) {
 /** Nobody is at the dashboard, nor has its sidebar or menu open. */
 internal fun VitroView.unused(): Boolean = !sidebar.open && !header.menu.open && !inUse()
 
-/** Whether the page at [location] is where [address] starts: that view, or its dashboard's first ([landsOn] knows the native ones). */
+/**
+ * Whether the page at [location] is where [address] starts: that view, or its dashboard's first by number. For a dashboard
+ * whose views Vitro doesn't know: a hidden view may come before the one that opens ([landsOn] knows).
+ */
 internal fun startsAt(address: String, location: String?): Boolean =
-    location != null && OAuth.origin(location) == OAuth.origin(address) && !FrontendUrls.shouldReturnOnIdle(location, address)
+    location != null && OAuth.origin(location) == OAuth.origin(address) && !addressPath(location).startsWith("auth/") &&
+        !FrontendUrls.shouldReturnOnIdle(location, address)
+
+/** The address of the view this dashboard, at [address], opens on for [userId]: a hidden one may come before it. */
+internal fun DashboardConfig.startUrl(address: String, userId: String?): String? =
+    views.getOrNull(viewIndex(null, userId))?.let { buildViewUrl(OAuth.origin(address), LovelaceParser.parseRoute(address).first, it.path ?: it.index.toString()) }

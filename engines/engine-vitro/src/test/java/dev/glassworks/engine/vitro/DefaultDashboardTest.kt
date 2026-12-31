@@ -529,6 +529,65 @@ class DefaultDashboardTest {
         page.at("other-dash/first")
     }
 
+    /** The new default goes too while Home Assistant's page is asked: Home in its place moves no open page, however late the answer. */
+    @Test fun aNewerAnswerEndsTheQuestion() {
+        server.userData["core"] = JSONObject().put("default_panel", "map")
+        val fb = RecordingEngine()
+        val page = newPage(fb)
+        page.load(start)
+        val document = fb.standsAt("map")
+        server.pushDefaultPanel("user", "other-dash")
+        awaitMain("asked") { "whenIdle" in document.asked }
+        server.dashboards = without("other-dash")
+        server.pushPanelsUpdated()
+        settle(150)
+        fb.saysIdle(document)
+        settle(150)
+        assertEquals("Home Assistant's page stays", View.GONE, vitroView(page).visibility)
+        assertEquals("$base/map", host.locations.last())
+    }
+
+    /**
+     * The default changed while the app was stopped, and Vitro has no connection behind Home Assistant's page: its router
+     * says which one it is now, whatever kind of panel.
+     */
+    @Test fun whereHomeAssistantsPageLandsIsTheStartFromThenOn() {
+        for (panel in listOf("calendar", "history", "logbook", "todo", "media-browser", "config")) {
+            HaPageData.forgetWarmStart(activity.applicationContext.cacheDir)
+            server.userData["core"] = JSONObject().put("default_panel", "map")
+            val first = RecordingEngine()
+            newPage(first).also { it.load(start); first.standsAt("map"); flush(); stop(it) }
+            val fb = RecordingEngine()
+            val again = newPage(fb)
+            again.load(start)
+            awaitMain("Home Assistant's page") { fb.fallbackLoads().isNotEmpty() }
+            assertEquals("the kept one", "$base/map", again.startOf(start))
+            fb.fallbackHost().onLocationChange("$base/")
+            fb.fallbackHost().onLocationChange("$base/$panel")
+            after(1_000)
+            assertEquals("$base/$panel", again.startOf(start))
+            assertEquals("and it stays Home Assistant's", 1, fb.fallbackLoads().size)
+            stop(again)
+            host.locations.clear()
+        }
+    }
+
+    /** A sign-in or a page to set Home Assistant up on the way is no default panel. */
+    @Test fun aSignInOnTheWayIsNoDefault() {
+        server.userData["core"] = JSONObject().put("default_panel", "map")
+        val first = RecordingEngine()
+        newPage(first).also { it.load(start); first.standsAt("map"); flush(); stop(it) }
+        val fb = RecordingEngine()
+        val again = newPage(fb)
+        again.load(start)
+        awaitMain("Home Assistant's page") { fb.fallbackLoads().isNotEmpty() }
+        fb.fallbackHost().onLocationChange("$base/auth/authorize?client_id=x")
+        assertEquals("$base/map", again.startOf(start))
+        fb.fallbackHost().onLocationChange("$base/")
+        fb.fallbackHost().onLocationChange("$base/calendar")
+        assertEquals("$base/calendar", again.startOf(start))
+    }
+
     /** A view only Home Assistant draws keeps its own name in the address: it's the default's first one all the same. */
     @Test fun aFirstViewHomeAssistantDrawsFollowsToo() {
         server.dashboardConfigs = server.dashboardConfigs + ("wall-test" to JSONObject("""{"title": "Wall", "views": [
