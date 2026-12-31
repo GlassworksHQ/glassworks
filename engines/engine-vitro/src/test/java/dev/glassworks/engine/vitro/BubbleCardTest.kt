@@ -262,6 +262,7 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "always_visible",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
+            """{"type": "custom:bubble-card", "card_type": "separator", "entity": "light.desk", "styles": ".bubble-name { display: none }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "light.desk", "select_attribute": "alarm_modes"}]}""" to "sub_button",

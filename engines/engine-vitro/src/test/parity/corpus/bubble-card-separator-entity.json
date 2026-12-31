@@ -8,13 +8,15 @@
    {
     "type": "custom:bubble-card",
     "card_type": "separator",
-    "entity": "switch.vent"
+    "entity": "switch.vent",
+    "styles": ".bubble-icon { color: #ff986b } .bubble-name { color: #69cfff }"
    },
    {
     "type": "custom:bubble-card",
     "card_type": "separator",
     "entity": "switch.vent",
-    "button_type": "name"
+    "button_type": "name",
+    "styles": ".bubble-icon { color: #69cfff; --mdc-icon-size: 30px; opacity: 0.75 } .bubble-name { color: red }"
    },
    {
     "type": "custom:bubble-card",

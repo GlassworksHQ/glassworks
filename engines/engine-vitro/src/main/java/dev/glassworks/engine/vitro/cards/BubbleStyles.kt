@@ -563,13 +563,22 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     }
 }
 
+/** A separator can acquire its icon and friendly name when the entity first reports a state. */
+internal class BubbleSeparatorTitle(raw: org.json.JSONObject, entity: String?) {
+    val name = raw.text("name").orEmpty()
+    val useFriendlyName = name.isEmpty() && entity != null && raw.text("button_type") != "name"
+    val hasName = name.isNotEmpty() || useFriendlyName
+    val hasIcon = entity != null || raw.text("icon") != null
+}
+
 /**
  * Which parts a Bubble card has, now or in another state of its entity: a color for another part, or for one its options
  * hide, says nothing about it.
  */
 internal class BubbleUses(private val raw: org.json.JSONObject, private val entity: String?) {
     private val standalone = raw.text("card_type") == "sub-buttons"
-    private val separator = raw.text("card_type") == "separator"
+    private val separatorTitle = if (raw.text("card_type") == "separator") BubbleSeparatorTitle(raw, entity) else null
+    private val separator = separatorTitle != null
     private val media = raw.text("card_type") == "media-player"
     val popUp = raw.text("card_type") == "pop-up"
     private val button = raw.text("button_type") ?: if (entity != null) "switch" else "name"
@@ -585,7 +594,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
     private val showsClose = popUp && showsHeader && raw.optBoolean("show_close_button", true)
     private val hasBackdrop = popUp && !raw.optBoolean("hide_backdrop", false)
 
-    private val icon = if (separator) raw.text("icon") != null else !standalone && hasHeader && raw.optBoolean("show_icon", true)
+    private val icon = separatorTitle?.hasIcon ?: (!standalone && hasHeader && raw.optBoolean("show_icon", true))
     private val isColorSlider = !separator && !media && !popUp && button == "slider" && entity?.startsWith("light.") == true &&
         raw.text("light_slider_type") in COLOR_SLIDERS
 
@@ -594,7 +603,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
 
     fun has(selector: String): Boolean = when (selector) {
         BubbleStyles.ICON -> icon
-        BubbleStyles.NAME -> if (separator) raw.text("name") != null else !standalone && hasHeader && raw.optBoolean("show_name", true)
+        BubbleStyles.NAME -> separatorTitle?.hasName ?: (!standalone && hasHeader && raw.optBoolean("show_name", true))
         BubbleStyles.LINE -> separator
         BubbleStyles.CONTAINER -> !standalone && !separator && !media && hasHeader
         BubbleStyles.BUBBLE_CONTAINER -> hasHeader && !hidesBubbleFrame(raw)

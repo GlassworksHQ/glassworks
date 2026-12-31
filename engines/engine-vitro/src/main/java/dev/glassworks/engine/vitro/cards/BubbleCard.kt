@@ -283,11 +283,10 @@ class BubbleCardView internal constructor(
         val icon = MdiIconView(ctx.context).apply { alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f }
         if (pinned) row.gravity = Gravity.TOP
         row.addView(icon, LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f) })
-        val name = raw.text("name").orEmpty()
-        val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, inherited)
         val eid = config.entity
-        val useFriendlyName = name.isEmpty() && buttonType != "name" && eid != null
-        val title = if (name.isEmpty() && !useFriendlyName) null else (bubbleText(ctx, set) as GeckoCutText).apply {
+        val parts = BubbleSeparatorTitle(raw, eid)
+        val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, inherited)
+        val title = if (!parts.hasName) null else (bubbleText(ctx, set) as GeckoCutText).apply {
             pageParagraph = true
             maxLines = 1
             // A flex container clips the text. A pinned title is a block and cuts with an ellipsis.
@@ -301,7 +300,7 @@ class BubbleCardView internal constructor(
             val iconName = ownIcon?.trim() ?: eid?.let { HaDisplay.registry[it]?.icon }
                 ?: state?.let { MdiIcons.resolveIconName(null, it) }.orEmpty()
             // changeName(context, false) writes plain text. A template that resolves to "" stays blank.
-            val label = if (useFriendlyName) state?.attributes?.get("friendly_name") as? String ?: "" else answers[name] ?: name
+            val label = if (parts.useFriendlyName) state?.attributes?.get("friendly_name") as? String ?: "" else answers[parts.name] ?: parts.name
             val empty = iconName.isEmpty()
             icon.setIcon(iconName.ifEmpty { "mdi:blank" }, iconColor)
             icon.layoutParams = (icon.layoutParams as LinearLayout.LayoutParams).apply {
@@ -370,7 +369,7 @@ class BubbleCardView internal constructor(
             }
         }
         addBlock(wrapped, height, containerRadius, clearsShadow)
-        if (eid != null && (useFriendlyName || ownIcon == null)) {
+        if (eid != null && (parts.useFriendlyName || ownIcon == null)) {
             observe(eid) { refreshTitle() }
         }
         if (subs != null) followSubButtons { null }
