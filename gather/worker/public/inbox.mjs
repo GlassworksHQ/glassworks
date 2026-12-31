@@ -45,13 +45,16 @@ const outcomes = {
   compare: { same: 'The image matches the reference.', different: 'The image differs from the reference.' },
 };
 
-// What the page gives this tab: `member` and `signIn` for the sign-in, `unread` for the count in the header.
+// What the page gives this tab: `signedOut` for a sign-in that ended, `unread` for the count in the header. Without it the
+// tab is closed: it keeps nothing, shows nothing and asks for nothing.
 let host;
 let current = '';
 let trends = false;
 let rows = [];
 // What the right side shows: a report's id, `intro`, `installs`, or nothing yet.
 let shown = '';
+// Something happened to the open report while another tab was in front. The message waits until they are back.
+let news = false;
 // A reply somebody is still writing stays with its report, whatever else they open.
 const drafts = new Map();
 const chosen = { frame: '', version: '' };
@@ -82,6 +85,10 @@ function block(title) {
   return box;
 }
 
+// Said at once, also when nobody waits for this answer any more: the next one may never come.
+function refused({ status }) {
+  if ([401, 403].includes(status)) host?.signedOut();
+}
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed same-origin route plus a validated receipt id, redirects disabled
@@ -93,8 +100,8 @@ async function api(path, action, binary = false) {
     headers: { 'X-Gather': 'inbox', ...(action ? { 'Content-Type': 'application/json' } : {}) },
     body: action ? JSON.stringify(action) : undefined,
   });
+  refused(r);
   if (!r.ok) throw Object.assign(Error('Report not available'), { status: r.status });
-  host.member();
   return binary ? r : r.json();
 }
 
@@ -104,22 +111,19 @@ function close() {
   current = '';
   root.classList.remove('reading');
 }
+// The open report is gone. Nothing of it stays, also when another tab is in front.
+function forget() {
+  close();
+  if (trends) return;
+  intro();
+  status.textContent = 'This report has expired or was deleted.';
+  news = root.hidden;
+}
 function failure(e, id = current) {
-  if (e.status === 401 || e.status === 403) {
-    close();
-    clearTimeout(listTimer);
-    rows = [];
-    shown = '';
-    box.replaceChildren();
-    view.replaceChildren();
-    status.replaceChildren('Maintainer access is required. ', host.signIn());
-    return;
-  }
+  if (!host) return;
   if (e.status === 410) {
     drafts.delete(id);
-    close();
-    intro();
-    status.textContent = 'This report has expired or was deleted.';
+    forget();
     void list();
     return;
   }
@@ -332,7 +336,8 @@ function intro() {
   status.textContent = '';
   view.replaceChildren(
     part('h1', 'Kiln reports'),
-    part('p', 'Private reports expire 24 hours after delivery. No session is needed.'),
+    // How long a report stays is the server's to say, so each one shows its own date.
+    part('p', 'Private reports are deleted after a while, and each one shows when. No session is needed.'),
   );
 }
 const mark = () => {
@@ -361,7 +366,9 @@ function drawList() {
   mark();
 }
 
-async function list() {
+// `quiet` is for a refresh nobody asked this tab for, so nobody has to read that it failed.
+async function list(quiet = false) {
+  if (!host) return;
   const before = ++listing;
   try {
     const found = await api('');
@@ -369,6 +376,8 @@ async function list() {
     rows = found.filter((row) => reportId(row.id));
     host.unread(rows);
     for (const id of drafts.keys()) if (!rows.some((row) => row.id === id)) drafts.delete(id);
+    const gone = !!current && !rows.some((row) => row.id === current);
+    if (gone) forget();
     drawList();
     clearTimeout(listTimer);
     if (rows.length)
@@ -376,9 +385,9 @@ async function list() {
         () => void list(),
         Math.max(100, Math.min(...rows.map((r) => r.expires)) - Date.now()),
       );
-    return true;
+    return !gone;
   } catch (e) {
-    if (before === listing) failure(e);
+    if (before === listing && !quiet) failure(e);
   }
 }
 async function read(id) {
@@ -414,8 +423,8 @@ async function counts() {
       cache: 'no-store',
       redirect: 'error',
     });
+    refused(response);
     if (!response.ok) throw Object.assign(Error('Counts unavailable'), { status: response.status });
-    host.member();
     const totals = await response.json();
     if (before !== generation) return;
     status.textContent = '';
@@ -444,8 +453,27 @@ export async function open(page, installsWanted) {
     intro();
     if (!rows.length) status.textContent = 'Opening the private inbox…';
   }
-  if ((await list()) && !current && !trends) status.textContent = '';
+  const told = news;
+  news = false;
+  if ((await list()) && !current && !trends && !told) status.textContent = '';
 }
 export const unsent = () => drafts.size > 0;
+// The list again without opening the tab, for the count in the header.
+export function update(page) {
+  host = page;
+  return list(true);
+}
+// The sign-in ended. Whatever is still on its way finds a closed tab.
+export function clear() {
+  host = undefined;
+  close();
+  clearTimeout(listTimer);
+  listing++;
+  rows = [];
+  shown = '';
+  news = false;
+  drafts.clear();
+  for (const part of [box, view, status]) part.replaceChildren();
+}
 document.getElementById('kilnRefresh').onclick = () =>
   void (trends ? counts() : current ? read(current) : open(host, false));

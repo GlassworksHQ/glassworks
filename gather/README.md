@@ -106,8 +106,13 @@ comes back by itself.
 Sessions, Inbox and Agent access are tabs of one page, shown only once the server confirmed a maintainer. Switching
 keeps an open room connected and leaves half-written messages alone. `/inbox`, `/inbox#installs` and `/access#<code>`
 open the right tab ([_redirects](worker/public/_redirects)). A code from an agent's link is only shown. Nothing is
-approved before the click on **Authorize as maintainer**. The number next to **Inbox** counts reports nobody has opened.
-It's read once with the page and then follows the list; nothing polls for it.
+approved before the click on **Authorize as maintainer**. A reload shows the code again in the same browser tab, for up to
+five minutes. The number next to **Inbox** counts the reports that wait for you: nobody opened them yet, or the owner
+answered. It's read once with the page and then follows the list; nothing polls for it.
+
+The tabs load nothing and ask for nothing until the server confirmed the maintainer: the room when one is open, else the
+workspace. `signedOut()` in [app.js](worker/public/app.js) is the one place for a sign-in that ended. It empties the tabs,
+on screen and in memory, without asking the server again.
 
 Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a

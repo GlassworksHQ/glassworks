@@ -6,11 +6,13 @@ const find = (id) => document.getElementById(id);
 const state = find('accessState'),
   approval = find('approval'),
   current = find('agents');
-// What the page gives this tab: `member` and `signIn` for the sign-in, `answered` once the request is decided.
+// What the page gives this tab: `signedOut` for a sign-in that ended, `until` when the request is over, and `answered` once it
+// is decided. Without it the tab is closed: it keeps nothing and shows nothing.
 let host;
 // The code from the link an agent gave out. Opening the link never approves anything.
 let pending = '';
 let asked = 0;
+let expiry;
 const code = (id) => id.slice(0, 6).toUpperCase() + ' · ' + id.slice(-6).toUpperCase();
 
 async function update(body) {
@@ -21,14 +23,12 @@ async function update(body) {
     headers: { 'X-Gather': 'access', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (response.status === 401) {
-    show(null);
-    state.replaceChildren('This action needs maintainer access. ', host.signIn());
-    return;
-  }
-  if (!response.ok) throw Error();
-  host.member();
-  return response.json();
+  if ([401, 403].includes(response.status)) host?.signedOut();
+  if (!response.ok) throw Object.assign(Error(), { status: response.status });
+  const data = await response.json();
+  // The sign-in may have ended meanwhile.
+  if (!host) throw Error();
+  return data;
 }
 function control(text, action, cls = 'strong', keepAsk = false) {
   const b = part('button', text, cls);
@@ -38,12 +38,31 @@ function control(text, action, cls = 'strong', keepAsk = false) {
     try {
       const result = await update(action);
       if (result) show(result, keepAsk);
-    } catch {
-      state.textContent = 'Approval expired or unavailable. Check your agent and try again.';
+    } catch (e) {
+      if (!host) return;
+      const why = 'Approval expired or unavailable. Check your agent and try again.';
+      // Gather says that this request can't be approved any more. Without an answer it may still be.
+      if (action.op === 'authorize' && e.status === 409) drop(why);
+      else state.textContent = why;
     } finally {
       b.disabled = false;
     }
   };
+  return b;
+}
+// Only this browser forgets the request. It was never approved, and Gather drops it after five minutes.
+function drop(why) {
+  pending = '';
+  clearTimeout(expiry);
+  approval.replaceChildren();
+  approval.hidden = true;
+  state.textContent = why;
+  host.answered();
+}
+function dismiss() {
+  const b = part('button', 'Don’t authorize', 'ghost');
+  b.type = 'button';
+  b.onclick = () => drop('Not authorized. The agent has no access.');
   return b;
 }
 function show(data, ask) {
@@ -51,6 +70,7 @@ function show(data, ask) {
   current.replaceChildren();
   approval.hidden = true;
   current.hidden = true;
+  clearTimeout(expiry);
   if (!data) return;
   // The code on screen and the one the button approves are the same value.
   const id = pending;
@@ -94,6 +114,11 @@ function show(data, ask) {
       ),
       part('p', 'Once authorized, it keeps access until you revoke it or sign out.'),
       control('Authorize as maintainer', { op: 'authorize', id }),
+      dismiss(),
+    );
+    expiry = setTimeout(
+      () => drop('This request has expired. Ask your agent for a new one.'),
+      Math.max(0, host.until() - Date.now()),
     );
   } else if (!agents.length && !data.revoked) {
     state.append(part('p', 'No agent is connected to this login. Use gather_access to start from your coding agent.'));
@@ -113,6 +138,14 @@ export async function open(page, request) {
     const data = await update();
     if (data && turn === asked) show(data, true);
   } catch {
-    if (turn === asked) state.textContent = 'Couldn’t verify your login. Refresh to try again.';
+    if (host && turn === asked) state.textContent = 'Couldn’t verify your login. Refresh to try again.';
   }
+}
+// The sign-in ended. Whatever is still on its way finds a closed tab. The page keeps the request for the way back.
+export function clear() {
+  host = undefined;
+  pending = '';
+  asked++;
+  show(null);
+  state.textContent = 'Checking your maintainer sign-in…';
 }
