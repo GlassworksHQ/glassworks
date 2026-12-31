@@ -60,8 +60,8 @@ export function clockDatePart(selector: string): string | undefined {
 
 const isSome = (length: RegExpMatchArray): boolean => /[1-9]/.test(length[2]);
 
-/** Whether the clock leaves out its card's own margin: a length below zero, a share of the page or the width, a function. */
-export function clockMarginUndrawn(value: string): boolean {
+/** Whether a card leaves out its own margin: a length below zero, a share of the page or the width, a function. */
+export function cardMarginUndrawn(value: string): boolean {
   if ([...value.matchAll(FUNCTION)].length > 0) return true;
   const lengths = [...value.matchAll(LENGTH)];
   if (!lengths.some(isSome)) return false;

@@ -17,6 +17,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
+import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.MoreInfoBody
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
@@ -121,6 +123,48 @@ class ExactRowsGeometryTest {
     private fun place(view: View, widthPx: Int) {
         view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    @Test fun wrappedSectionLabelsKeepEachBaselineInsideItsCssLineBox() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = ctx(controller.get())
+                val dp = c.dp
+                // At 213 dpi the original label just fits. Use longer words to exercise wrapping at every density.
+                val twoLines = if (dpi == 160) "Explicit row types" else "Living room switches"
+                for ((words, narrowLines) in listOf(twoLines to 2, "Bedroom Bathroom Basement" to 3)) {
+                    val column = FractionalColumn(c.context)
+                    column.addView(EntityRowSupport.buildSectionRow(c, words, isFirstWithoutHeader = true))
+                    column.addView(EntityRowSupport.buildSectionRow(c, words, isFirstWithoutHeader = false))
+                    val labels = all(column).filterIsInstance<TextView>()
+                    assertEquals(2, labels.size)
+                    for (width in listOf(150, 498, 150)) {
+                        place(column, Math.round(width * dp) - 2 * CardSurface.borderPx(1f, dp))
+                        val count = if (width == 498) 1 else narrowLines
+                        val line = 22.4f * dp
+                        val firstHeight = count * line + 8f * dp
+                        if (dpi == 160 && width == 150) {
+                            assertEquals("first baseline at 1×", 16, baselineIn(labels.first(), column))
+                        }
+                        for ((i, label) in labels.withIndex()) {
+                            val where = "$dpi dpi, $width px, section $i, $words, label width ${label.width}"
+                            assertEquals(where, count, label.lineCount)
+                            // The second label follows the first section, 8 px, a 1 px divider and 16 px.
+                            val start = if (i == 0) 0f else firstHeight + 25f * dp
+                            val lineAu = GeckoSnap.au(line, dp)
+                            val first = GeckoSnap.au(start, dp) + GeckoSnap.baselineInLine(label.paint, lineAu, dp)
+                            val layout = label.layout
+                            for (j in 0 until count) {
+                                val actual = baselineIn(label, column) + layout.getLineBaseline(j) - layout.getLineBaseline(0)
+                                assertEquals("$where, line $j", GeckoSnap.snap(first + j * lineAu, dp), actual)
+                            }
+                        }
+                        assertEquals("both section heights at $dpi", Math.round(2 * firstHeight + 25f * dp), column.height)
+                    }
+                }
+            }
+        }
     }
 
     @Test fun wideEnergyChartKeepsItsTitleInsetAndCappedHeightAboveTotals() {

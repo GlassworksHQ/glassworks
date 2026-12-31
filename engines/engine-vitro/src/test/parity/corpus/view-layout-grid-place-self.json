@@ -1,0 +1,122 @@
+{
+ "title": "layout-card grid view: place-self down and across, cards over each other by grid-area lines, and `gap`, `align-self` and `justify-self`, which layout-card never reads",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "1fr 1fr",
+   "grid-template-rows": "200px auto",
+   "grid-gap": "8px 16px",
+   "gap": "60px"
+  },
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp",
+    "name": "Middle",
+    "view_layout": {
+     "place-self": "center stretch"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.porch_lamp",
+    "name": "Bottom left",
+    "view_layout": {
+     "place-self": "end start"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.stair_lamp",
+    "name": "Top right",
+    "view_layout": {
+     "grid-area": "1 / 2 / 2 / 3",
+     "place-self": "start end"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Fills its cell",
+    "view_layout": {
+     "grid-row": 2,
+     "align-self": "end",
+     "justify-self": "end"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.stair_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 200,
+     "friendly_name": "Stair Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Reading Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

@@ -582,6 +582,10 @@ FIELD_WITH = {
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
+# The keys of `layout` that only layout-card's column layouts read (base-column-layout.ts, masonry.ts): their defaults, which
+# take no sample value and so nothing from FIELD_WITH, would draw the base, a grid.
+COLUMN_LAYOUT_KEYS = tuple(k for (t, f, k), w in FIELD_WITH.items() if (t, f) == ("card:custom:layout-card", "layout"))
+
 BUBBLE_SLIDER = {"button_type": "slider", "show_state": True}
 
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
@@ -903,6 +907,10 @@ def plan(native=None):
                 # FIELD_WITH and FIELD_ENTITIES hold for the arms that take a sample value, not the field's literals;
                 # FIELD_CONTEXT for every arm
                 sampled = a["value"] == "$set" or (isinstance(a["value"], dict) and "$set" in a["value"].values())
+                if not sampled and (target, f) == ("card:custom:layout-card", "layout") and isinstance(a["value"], dict) and a["value"].keys() <= set(COLUMN_LAYOUT_KEYS):
+                    rec["skip"] = "only the column layouts read it, and the base is a grid: it would draw the base"
+                    arms.append(rec)
+                    continue
                 if sampled and (target, f) in NO_SAMPLE:
                     rec["skip"] = NO_SAMPLE[(target, f)]
                     arms.append(rec)

@@ -22,12 +22,14 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.energy.EnergyColor
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergySourcesTable
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -54,9 +56,15 @@ import kotlin.math.roundToInt
  * under a 56 px header, with the numbers as wide as they are and the names in what's left. A row opens its statistic's
  * entity. The table scrolls in a slot that's shorter or narrower than it.
  */
-class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig) :
-    EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.GAS, EnergyPart.WATER, EnergyPart.NAMES)),
+class EnergySourcesTableCardView internal constructor(
+    ctx: VitroCardContext, private val config: CardConfig, private val hostContext: VitroCardContext = ctx,
+) : EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.GAS, EnergyPart.WATER, EnergyPart.NAMES)),
     ExactHeight, LaysOutFromOriginY {
+    internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private var seenPaletteVersion = -1L
+    private var drawnPrimary = 0
+    private var drawnSecondary = 0
+    private var drawnDivider = 0
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = Column()
     override val noticeSpot: LinearLayout get() = column
@@ -101,6 +109,25 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
         addView(loading, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         loading.setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
         column.visibility = View.GONE
+        ctx.onColors(rows) { refreshColors() }
+    }
+
+    override fun onCardModApplied(mod: CardModStyle) {
+        refreshColors()
+    }
+
+    private fun refreshColors() {
+        val v = hostPalette.sync()
+        val primary = ctx.primaryInk
+        val secondary = ctx.secondaryInk
+        val divider = ctx.liveColor("divider-color")
+        val swatchChanged = v != seenPaletteVersion
+        if (!swatchChanged && primary == drawnPrimary && secondary == drawnSecondary && divider == drawnDivider) return
+        seenPaletteVersion = v
+        drawnPrimary = primary
+        drawnSecondary = secondary
+        drawnDivider = divider
+        rows.repaintColors(swatchChanged, primary, secondary, divider)
     }
 
     /** Stacks the optional header, table and notice from the card's exact top so fractional lines carry into the rows. */
@@ -209,6 +236,10 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
 
         fun show(table: EnergySourcesTable) {
             removeAllViews()
+            seenPaletteVersion = hostPalette.sync()
+            drawnPrimary = ctx.primaryInk
+            drawnSecondary = ctx.secondaryInk
+            drawnDivider = ctx.liveColor("divider-color")
             fun word(key: String) = HaText.ui("ui.panel.lovelace.cards.energy.energy_sources_table.$key")
             fun was(key: String) = if (table.comparing) word(key) else null
             val head = listOf(Cell(word("energy"), was("previous_energy"))) + if (table.costs) listOf(Cell(word("cost"), was("previous_cost"))) else emptyList()
@@ -247,6 +278,12 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             return listOf(cell(energy(r.energy), was(energy(r.compared)))) + if (table.costs) listOf(cell(cost(r.cost), was(cost(r.comparedCost)))) else emptyList()
         }
 
+        fun repaintColors(swatches: Boolean, primary: Int, secondary: Int, divider: Int) {
+            for (i in 0 until childCount) {
+                (getChildAt(i) as? Row)?.repaint(swatches, primary, secondary, divider)
+            }
+        }
+
         private fun row(r: EnergySourcesTable.Row?, label: String, cells: List<Cell>, widths: List<Int>, bullets: Int, last: Boolean, first: Boolean): View {
             val bold = r == null || r.total
             val spacing = if (r == null) HEAD else BODY
@@ -254,12 +291,14 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             return Row(minCss, over = r?.total == true, under = !last).apply {
                 minimumHeight = ctx.px(minCss)
                 addView(FrameLayout(ctx.context).apply {
-                    val color = r?.color?.of(ctx.theme) ?: return@apply
-                    addView(View(ctx.context).apply {
-                        background = GradientDrawable().apply { setColor(EnergyChart.see(color, 0x7F)); setStroke(line, color); cornerRadius = 4f * ctx.dp }
-                    }, FrameLayout.LayoutParams(ctx.px(BULLET) + 2 * line, ctx.px(16f) + 2 * line, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { if (pageRtl(this@Rows)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL })
+                    val ec = r?.color ?: return@apply
+                    val color = hostPalette.colorOf(ec)
+                    val bg = GradientDrawable().apply { setColor(EnergyChart.see(color, 0x7F)); setStroke(line, color); cornerRadius = 4f * ctx.dp }
+                    val swatch = View(ctx.context).apply { background = bg }
+                    bindSwatch(ec, bg, swatch, color)
+                    addView(swatch, FrameLayout.LayoutParams(ctx.px(BULLET) + 2 * line, ctx.px(16f) + 2 * line, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { if (pageRtl(this@Rows)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL })
                 }, LayoutParams(bullets, MATCH_PARENT))
-                addView(text(label, size, bold, spacing).apply {
+                addView(text(label, size, bold, spacing, drawnPrimary).apply {
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(ctx.px(SIDE), 0, ctx.px(SIDE), 0)
@@ -273,9 +312,9 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
                     val rtl = end == Gravity.LEFT
                     // A number may be a fraction of a px wider than its cell's whole ones: it has the side before it too.
                     setPadding(if (rtl) side else 0, 0, if (rtl) 0 else side, 0)
-                    addView(text(c.text, size, bold, spacing).apply { maxLines = 1; gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    addView(text(c.text, size, bold, spacing, drawnPrimary).apply { maxLines = 1; gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     c.compared?.let {
-                        addView(text(it, small, r != null && bold, spacing, ctx.theme.secondaryTextColor).apply { cssWrap(); gravity = end },
+                        addView(text(it, small, r != null && bold, spacing, drawnSecondary).apply { cssWrap(); gravity = end },
                             LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (rtl) rightMargin = side - 1 else leftMargin = side - 1 })
                     }
                 }, LayoutParams(widths[i], WRAP_CONTENT))
@@ -299,7 +338,7 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
     /** A text's own width, px. The marks that give it its direction have none, but Android gives each the letter spacing. */
     private fun TextView.measure(): Float = CssFlex.width(this, text.filter { it != '\u200E' && it != '\u200F' })
 
-    private fun text(words: String, sizeCss: Float, bold: Boolean, spacing: Float, color: Int = ctx.theme.primaryTextColor): TextView =
+    private fun text(words: String, sizeCss: Float, bold: Boolean, spacing: Float, color: Int = ctx.primaryInk): TextView =
         cssText(ctx, sizeCss, color, if (bold) Inter.MEDIUM else Inter.REGULAR).apply {
             (this as? GeckoCutText)?.pageParagraph = !words.startsWith(LRM)
             text = words
@@ -311,7 +350,46 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
     @SuppressLint("ViewConstructor")
     private inner class Row(private val minCss: Float, private val over: Boolean, private val under: Boolean) :
         MirrorLinearLayout(ctx.context), ExactHeight {
-        private val rule = Paint().apply { color = ctx.theme.dividerColor }
+        private val rule = Paint().apply { color = drawnDivider }
+        private var swatchColor: EnergyColor? = null
+        private var swatchBg: GradientDrawable? = null
+        private var swatchView: View? = null
+        private var swatchArgb = 0
+
+        fun bindSwatch(ec: EnergyColor, bg: GradientDrawable, view: View, argb: Int) {
+            swatchColor = ec
+            swatchBg = bg
+            swatchView = view
+            swatchArgb = argb
+        }
+
+        fun repaint(swatches: Boolean, primary: Int, secondary: Int, divider: Int) {
+            if (swatches) {
+                val ec = swatchColor
+                val bg = swatchBg
+                if (ec != null && bg != null) {
+                    val next = hostPalette.colorOf(ec)
+                    if (next != swatchArgb) {
+                        swatchArgb = next
+                        bg.setColor(EnergyChart.see(next, 0x7F))
+                        bg.setStroke(line, next)
+                        swatchView?.invalidate()
+                    }
+                }
+            }
+            (getChildAt(1) as? TextView)?.let { if (it.currentTextColor != primary) it.setTextColor(primary) }
+            for (i in 2 until childCount) {
+                val cell = getChildAt(i) as? ViewGroup ?: continue
+                (cell.getChildAt(0) as? TextView)?.let { if (it.currentTextColor != primary) it.setTextColor(primary) }
+                if (cell.childCount > 1) {
+                    (cell.getChildAt(1) as? TextView)?.let { if (it.currentTextColor != secondary) it.setTextColor(secondary) }
+                }
+            }
+            if (rule.color != divider) {
+                rule.color = divider
+                invalidate()
+            }
+        }
 
         init {
             orientation = HORIZONTAL
@@ -406,6 +484,6 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
 
 internal object EnergySourcesTableCardSpec : CardSpec(
     type = "energy-sources-table",
-    build = { EnergySourcesTableCardView(ctx, card) },
+    build = { EnergySourcesTableCardView(ctx, card, hostContext) },
     masonry = MasonrySize.Static { 3 },
 )

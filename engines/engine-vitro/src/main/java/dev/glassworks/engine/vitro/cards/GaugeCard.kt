@@ -358,10 +358,12 @@ internal class GaugeLevel(val level: Double, val color: Int, val label: String?)
  */
 internal class GaugeCanvasView(
     context: Context,
-    private val track: Int,
+    private var track: Int,
     textColor: Int,
-    internal val needleStroke: Int,
+    needleStroke: Int,
 ) : View(context) {
+    internal var needleStroke: Int = needleStroke
+        private set
     private val dp = resources.displayMetrics.density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -382,6 +384,24 @@ internal class GaugeCanvasView(
         if (textPaint.color == color) return
         textPaint.color = color
         needleFill.color = color
+        invalidate()
+    }
+
+    /** Updates track, text/needle fill, and needle stroke colors in place when CSS variables change. */
+    fun setChrome(track: Int, ink: Int, needleStroke: Int) {
+        if (this.track == track && textPaint.color == ink && this.needleStroke == needleStroke) return
+        this.track = track
+        this.needleStroke = needleStroke
+        textPaint.color = ink
+        needleFill.color = ink
+        needleLine.color = needleStroke
+        invalidate()
+    }
+
+    /** Updates the active value arc color without restarting the sweep animation. */
+    fun setArcColor(arcColor: Int) {
+        if (color == arcColor) return
+        color = arcColor
         invalidate()
     }
 
@@ -426,6 +446,7 @@ internal class GaugeCanvasView(
         this.levels = levels
         this.min = min
         this.max = max
+        invalidate()
     }
 
     /** The value, its text, the arc's color, and the level label shown instead of the value (if any). */

@@ -75,14 +75,14 @@ internal class SlotOverrun<T>(private val slot: T, private val onSpill: ((Boolea
 internal open class ReachingScrollView(context: Context) : InsetScrollView(context) {
     private val runners: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
 
-    // A slot can be inside a guard, a filter or a stack. Record its end against the direct child
-    // the column culls, during the same walk as the scroll extent. Never walk card trees on scroll.
-    private val drawnBottoms = java.util.IdentityHashMap<View, Int>()
-
-    fun drawnBottom(child: View): Int = drawnBottoms[child] ?: child.bottom
-
     /** Where the lowest of the [runners] ends in the content, px; 0 without one. */
     private var reach = 0
+
+    // Margins and tall cards can extend past the band ViewportCull keeps ready. Record how far each
+    // outer grid or masonry item extends during the existing layout walk, including cards nested in stacks.
+    private var overruns: MutableMap<View, Int>? = null
+
+    fun overrunOf(child: View): Int = overruns?.get(child) ?: 0
 
     fun reachFor(card: View) {
         if ((card as RunsPastSlot).spillsPastSlot) runners.add(card) else if (!runners.remove(card)) return
@@ -98,7 +98,7 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
         super.onLayout(changed, l, t, r, b)
         val content = getChildAt(0) ?: return
         val was = reach
-        drawnBottoms.clear()
+        overruns?.clear()
         reach = if (runners.isEmpty()) 0 else runners.maxOf { endIn(content, it) }
         // The content must grow, or was made this tall for a card that no longer needs it.
         if (reach > content.height || reach < was && content.height == was) post(::requestLayout)
@@ -110,10 +110,12 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
         var v = card
         while (v !== content) {
             if (v.visibility != VISIBLE) return 0
+            if (y > v.height && (v.parent as? CullableContainer)?.cullsChildren == true) {
+                val extra = overruns ?: java.util.IdentityHashMap<View, Int>().also { overruns = it }
+                extra[v] = maxOf(extra[v] ?: 0, y - v.height)
+            }
             y += v.top
-            val parent = v.parent as? View ?: return 0
-            if (parent is CullableContainer && parent.cullsChildren && y > drawnBottom(v)) drawnBottoms[v] = y
-            v = parent
+            v = v.parent as? View ?: return 0
         }
         return y
     }
