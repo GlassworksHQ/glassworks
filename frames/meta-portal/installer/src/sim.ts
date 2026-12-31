@@ -69,7 +69,6 @@ export class SimMetaPortal extends FakeAndroid {
   override async run(cmd: string) {
     if (this.hold.test(cmd)) return new Promise<never>(() => {});
     if (this.delayMs) await new Promise<void>((r) => { setTimeout(r, this.delayMs); });
-    let m: RegExpExecArray | null;
 
     if (cmd === 'cmd package resolve-activity --brief -a android.settings.SETTINGS') {
       this.cmds.push(cmd);
@@ -79,41 +78,42 @@ export class SimMetaPortal extends FakeAndroid {
       const comp = this.simOpts.settingsComponent ?? STOCK_PORTAL_SETTINGS;
       return { out: `priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${comp}\n`, code: 0 };
     }
-    if ((m = /^settings get secure (\S+)$/.exec(cmd))) {
+    const key = /^settings get secure (\S+)$/.exec(cmd)?.[1];
+    if (key) {
       this.cmds.push(cmd);
-      const key = m[1]!;
       if (key === PREV_HOME_KEY && this.simOpts.failReadSavedHome) {
         return { out: 'Error: settings service unavailable\n', code: 1 };
       }
       return { out: `${this.secure.get(key) ?? 'null'}\n`, code: 0 };
     }
-    if ((m = /^settings put secure (\S+) (\S+)$/.exec(cmd))) {
+    const put = /^settings put secure (\S+) (\S+)$/.exec(cmd);
+    if (put?.[1] && put[2]) {
       this.cmds.push(cmd);
-      const key = m[1]!;
-      const val = m[2]!;
-      if (key === PREV_HOME_KEY && this.simOpts.refuseSaveHome) {
+      if (put[1] === PREV_HOME_KEY && this.simOpts.refuseSaveHome) {
         return { out: 'SecurityException: permission denied\n', code: 255 };
       }
-      this.secure.set(key, val);
+      this.secure.set(put[1], put[2]);
       return { out: '', code: 0 };
     }
-    if ((m = /^settings delete secure (\S+)$/.exec(cmd))) {
+    const removed = /^settings delete secure (\S+)$/.exec(cmd)?.[1];
+    if (removed) {
       this.cmds.push(cmd);
-      this.secure.delete(m[1]!);
+      this.secure.delete(removed);
       return { out: 'Deleted 1 rows\n', code: 0 };
     }
-    if ((m = /^cmd package set-home-activity (\S+)$/.exec(cmd))) {
+    const home = /^cmd package set-home-activity (\S+)$/.exec(cmd)?.[1];
+    if (home) {
       if (this.simOpts.refuseAnySetHome) {
         this.cmds.push(cmd);
         return { out: 'Error: Failed to set default home.\n', code: 255 };
       }
-      if (m[1] === this.app.home) {
+      if (home === this.app.home) {
         this.restoredHome = undefined;
         return super.run(cmd);
       }
       this.cmds.push(cmd);
-      this.home = m[1]!;
-      this.restoredHome = m[1]!;
+      this.home = home;
+      this.restoredHome = home;
       return { out: 'Success\n', code: 0 };
     }
     if (cmd === 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' && this.restoredHome) {

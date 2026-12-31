@@ -335,11 +335,11 @@ export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | unde
     return byId(shellyX1i.id, apps.has(shellyX1i.id));
   if (d.hardware?.trim() === 'rk30board' && /^shelly_x2_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
     return byId(shellyX2i.id, apps.has(shellyX2i.id));
-  if (['omni', 'atlas', 'aloha'].includes(d.device?.trim() ?? '') && /^Portal(?:\s+Mini)?$/i.test(d.model?.trim() ?? ''))
+  if (['omni', 'atlas', 'aloha'].includes(d.device?.trim() ?? '') && /^(?:Portal|Portal\s+Mini)$/i.test(d.model?.trim() ?? ''))
     return byId(metaPortal.id, false);
   if (['cipher', 'ohana'].includes(d.device?.trim() ?? '') && /^Portal(?:\s+Plus|\+)$/i.test(d.model?.trim() ?? ''))
     return byId(metaPortalPlus.id, false);
-  if (d.device?.trim() === 'terry' && /^Portal(?:\s+Go)?$/i.test(d.model?.trim() ?? ''))
+  if (d.device?.trim() === 'terry' && /^(?:Portal|Portal\s+Go)$/i.test(d.model?.trim() ?? ''))
     return byId(metaPortalGo.id, false);
   if (apps.size > 1) throw new Error('Several Glassworks apps are installed. Kiln could not identify this panel.');
   const [id] = apps;

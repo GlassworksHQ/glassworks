@@ -12,6 +12,7 @@ import android.os.Looper
 import android.util.Log
 import dev.glassworks.screen.PresenceSource
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -128,8 +129,10 @@ internal class MetaPortalPresence(
                                 onLine(line)
                             }
                         }
-                    } catch (e: Exception) {
+                    } catch (e: IOException) {
                         if (active.get()) Log.w(TAG, "Portal presence logcat stream stopped", e)
+                    } catch (e: SecurityException) {
+                        if (active.get()) Log.w(TAG, "Portal presence logcat access denied", e)
                     } finally {
                         process = null
                         runCatching { proc?.destroy() }

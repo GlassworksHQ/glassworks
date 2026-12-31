@@ -552,7 +552,7 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
 
   r.step(plan.installed ? `Update ${app.name} (${plan.installed.name ?? plan.installed.code})` : `Install ${app.name}`);
   phase({ step: 'apk', stage: 'copy' });
-  const out = await r.tryInstall('glassworks', o.apk, o.grantAllOnInstall ?? true, () => phase({ step: 'apk', stage: 'install' }));
+  const out = await r.tryInstall('glassworks', o.apk, o.grantAllOnInstall ?? true, () => { phase({ step: 'apk', stage: 'install' }); });
   const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, app).catch((e: unknown) => { throw e instanceof OtherKey ? new Refused(e.message) : e; }) : undefined;
   if (!keptNewer && !/Success/.test(out)) throw installError(out, app);
   await r.ensureOn(app, 'the device');

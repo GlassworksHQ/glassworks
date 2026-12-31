@@ -16,9 +16,9 @@ const META_PORTAL_SETUP = {
 };
 
 /** Allowed `ro.product.model` patterns per Meta Portal family frame (never Portal TV). */
-export const PORTAL_MODEL_RE = /^Portal(?:\s+Mini)?$/i;
+export const PORTAL_MODEL_RE = /^(?:Portal|Portal\s+Mini)$/i;
 export const PORTAL_PLUS_MODEL_RE = /^Portal(?:\s+Plus|\+)$/i;
-export const PORTAL_GO_MODEL_RE = /^Portal(?:\s+Go)?$/i;
+export const PORTAL_GO_MODEL_RE = /^(?:Portal|Portal\s+Go)$/i;
 
 /** Supported Meta Portal codenames (`ro.product.device`), grouped by their Kiln frame. */
 export const PORTAL_DEVICES: Readonly<Record<string, { label: string; frame: PortalFrameId; minSdk: number; maxSdk: number; modelRe: RegExp }>> = {
@@ -34,11 +34,6 @@ const PORTAL_FRAME_META: Readonly<Record<PortalFrameId, { name: string; route: s
   'meta-portal': { name: 'Meta Portal', route: '/meta-portal' },
   'meta-portal-plus': { name: 'Meta Portal+', route: '/meta-portal-plus' },
   'meta-portal-go': { name: 'Meta Portal Go', route: '/meta-portal-go' },
-};
-
-/** Excluded Portal codenames with explicit refusal messages. */
-const EXCLUDED_PORTALS: Readonly<Record<string, string>> = {
-  ripley: 'This is a Meta Portal TV (ripley, HDMI box without a touchscreen), which this frame does not support.',
 };
 
 export const PORTAL_ABI = 'arm64-v8a';
@@ -105,8 +100,8 @@ export async function assertPortalIdentity(shell: PanelShell, target: PortalFram
   const sdk = Number(sdkRaw) || 0;
   const abis = abilistRaw.split(',').map((a) => a.trim()).filter(Boolean);
 
-  if (Object.hasOwn(EXCLUDED_PORTALS, device)) {
-    throw new Refused(EXCLUDED_PORTALS[device]!);
+  if (device === 'ripley') {
+    throw new Refused('This is a Meta Portal TV (ripley, HDMI box without a touchscreen), which this frame does not support.');
   }
   const spec = Object.hasOwn(PORTAL_DEVICES, device) ? PORTAL_DEVICES[device] : undefined;
   if (!spec || !spec.modelRe.test(model)) {
