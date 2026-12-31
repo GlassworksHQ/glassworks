@@ -23,7 +23,7 @@ function Face({ p: { kind, about, w, h }, look }: { p: Placed; look: Look }) {
     case 'g': {
       const b = h - 26;
       return <>
-        <Bar x={14} y={16} w={78} h={9} o={0.28} fill={text}/>
+        <Bar x={14} y={16} w={Math.min(78, w - 28)} h={9} o={0.28} fill={text}/>
         <path d={`M0 ${b}C${w * .13} ${b + 5} ${w * .2} ${b + 3} ${w * .3} ${b - 7}S${w * .5} ${b - 27} ${w * .64} ${b - 20}S${w * .87} ${b - 10} ${w} ${b - 24}`} fill="none" stroke={color} strokeWidth="5"/>
       </>;
     }
@@ -37,7 +37,7 @@ function Face({ p: { kind, about, w, h }, look }: { p: Placed; look: Look }) {
       <circle cx={w * .78} cy={h * .27} r="11"/>
     </g>;
     case 'd': {
-      const r = h * .33;
+      const r = Math.min(h * .33, w / 2 - 10);
       const at = (deg: number) => `${w / 2 + r * Math.cos(deg * Math.PI / 180)} ${h / 2 + 4 + r * Math.sin(deg * Math.PI / 180)}`;
       return <g fill="none" strokeWidth="9" strokeLinecap="round">
         <path d={`M${at(135)}A${r} ${r} 0 1 1 ${at(45)}`} stroke={text} opacity=".12"/>

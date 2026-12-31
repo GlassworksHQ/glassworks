@@ -109,10 +109,11 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
     /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
     internal fun checkDashboards(
         base: String, token: String, paths: List<String>, screen: HomeScreen, current: () -> Boolean, publish: (String, DashboardCheck) -> Unit,
+        clock: () -> Long = System::nanoTime,
         plan: (userId: String, resources: JSONArray, config: JSONObject) -> Int?,
     ) {
-        val start = System.nanoTime()
-        fun active() = System.nanoTime() - start < 10_000_000_000L && current()
+        var start = clock()
+        fun active() = clock() - start < 10_000_000_000L && current()
         if (!active()) return
         try {
             signedIn<Unit>(base, token, current = ::active) { ws, _ ->
@@ -140,12 +141,14 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
                     val outline = orNull { opens?.let { all.outline(it, opened) } }
                     val home = DashboardHome(look, orNull { opens?.let(all::title) }.orEmpty(), opens.orEmpty())
                     if (active()) publish(CompatibilityChecks.DEFAULT, DashboardCheck(null, outline, home))
+                    // On a slow connection the others still get their time.
+                    start = clock()
                 }
                 val resources = read("lovelace/resources") as? JSONArray
                 for (path in paths) {
                     if (all.lovelace(path) == null) continue
                     if (!active()) break
-                    val config = (if (path == opens) opened else all.config(path)) ?: continue
+                    val config = (if (path == opens) opened else orNull { all.config(path) }) ?: continue
                     val outline = orNull { all.outline(config) }
                     val count = try { resources?.let { plan(userId, it, config) } } catch (_: Exception) { null }
                     if (active()) publish(path, DashboardCheck(count, outline))

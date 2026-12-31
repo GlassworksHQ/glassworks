@@ -23,6 +23,7 @@ class DashboardLookupTest {
     private var resources: JSONArray? = JSONArray("""[{"url":"/local/example.js"}]""")
     private var user = JSONObject("""{"id":"alex","is_admin":false}""")
     private var onReceive = {}
+    private var now = 0L
     private val data = mutableMapOf<String, JSONObject>()
     private var primary = "#f59e5b"
     private val panels = JSONObject("""{
@@ -73,7 +74,7 @@ class DashboardLookupTest {
             socket
         }
         gateway.checkDashboards(origin, "example", paths, HomeScreen(960, 480, night = false),
-            { current }, { path, count -> published[path] = count }) { id, scripts, config ->
+            { current }, { path, count -> published[path] = count }, { now }) { id, scripts, config ->
             assertEquals("alex", id)
             assertEquals("/local/example.js", scripts.getJSONObject(0).getString("url"))
             assertEquals(1, config.getJSONArray("views").length())
@@ -167,6 +168,21 @@ class DashboardLookupTest {
         assertEquals(DashboardOutline.STAND_IN, it.outline)
         val room = published.getValue("dash-room")
         assertEquals(listOf(DashboardOutline.Kind.DIAL) to 0, room.outline!!.items.map { i -> i.kind } to room.count)
+    }
+
+    @Test fun oneNobodyCanReadLeavesTheOnesAfterItTheirs() {
+        panels.put("dash-deep", JSONObject().put("component_name", "lovelace"))
+        check(listOf("dash-deep", "dash-room"))
+        assertEquals(0, onlyRoom())
+    }
+
+    @Test fun onASlowConnectionTheOthersStillHaveTheirTime() {
+        data["frontend/get_user_data core"] = JSONObject().put("default_panel", "dash-room")
+        panels.put("dash-two", JSONObject().put("component_name", "lovelace"))
+        onReceive = { now += 1_200_000_000L }
+        check(listOf(CompatibilityChecks.DEFAULT, "dash-two", "dash-room"))
+        assertEquals(setOf(CompatibilityChecks.DEFAULT, "dash-room"), published.keys)
+        assertEquals("dash-two", sent.last())
     }
 
     @Test fun homeIsItsRoomsAndTheOtherDashboardsStillCome() {

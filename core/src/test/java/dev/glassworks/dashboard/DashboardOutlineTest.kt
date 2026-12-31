@@ -93,6 +93,10 @@ class DashboardOutlineTest {
         for (c in listOf(state, """{"entity":"lock.front","state":"unlocked"}""", """{"condition":"numeric_state","entity":"sensor.a","above":1}""", """{"condition":"not","conditions":[$state]}""",
             """{"condition":"made-up"}""", """{"condition":"and","conditions":[$mine,$state]}""", "$mine,$state")) assertEquals(c, 0, shown(card(c), alex))
         assertEquals("either is enough", 1, shown(card("""{"condition":"or","conditions":[$state,$mine]}"""), alex))
+        assertEquals("one by itself is as good as a list", listOf(0, 0, 0), listOf("and", "or", "not").map { shown(card("""{"condition":"$it","conditions":$state}"""), alex) })
+        assertEquals(listOf(1, 1, 0), listOf("and", "or", "not").map { shown(card("""{"condition":"$it","conditions":$mine}"""), alex) })
+        assertEquals("a group without any holds", listOf(1, 1, 1), listOf("and", "or", "not").map { shown(card("""{"condition":"$it"}"""), alex) })
+        assertEquals(0, shown(card("""{"condition":"and","conditions":"{{ true }}"}"""), alex))
         assertEquals("no list of conditions", 0, shown("""{"type":"tile","visibility":"{{ true }}"}""", alex))
     }
 
@@ -110,7 +114,22 @@ class DashboardOutlineTest {
 
     @Test fun anOlderCardsColumnsMayBeADecimal() {
         fun columns(n: String) = of("""{"views":[{"sections":[{"cards":[{"type":"map","layout_options":{"grid_columns":$n}}]}]}]}""")!!.items.single().columns
-        assertEquals(listOf(6, 6, DashboardOutline.FULL, DashboardOutline.FULL), listOf("2", "2.0", "4", "4.0").map(::columns))
+        assertEquals(listOf(6, 6, 12, 12), listOf("2", "2.0", "4", "4.0").map(::columns))
+    }
+
+    /** Home Assistant gives a card 12 columns unless it or its kind says otherwise, however wide the section is. */
+    @Test fun aWideSectionHasRoomForMoreBesideACard() {
+        val o = of("""{"views":[{"sections":[{"column_span":2,"cards":[{"type":"heading","heading":"All"},{"type":"history-graph"},{"type":"entities","entities":["light.a"]},
+            {"type":"markdown","grid_options":{"columns":18}},{"type":"tile"},{"type":"map","grid_options":{"columns":"full"}}]}]}]}""")!!
+        assertEquals(listOf(DashboardOutline.FULL, 12, 12, 18, 6, DashboardOutline.FULL), o.items.map { it.columns })
+    }
+
+    /** Its entities come and go with their states, and it may not be there at all. */
+    @Test fun aFilterOfEntitiesIsLeftOut() {
+        val filter = """"type":"entity-filter","entities":["light.kitchen"],"state_filter":["on"]"""
+        assertEquals(0, shown("{$filter}"))
+        assertEquals(0, shown("""{$filter,"card":{"type":"glance","title":"On now"},"show_empty":false}"""))
+        assertNull(of("""{"views":[{"cards":[{$filter}]}]}"""))
     }
 
     @Test fun readAgainItIsTheSame() {

@@ -620,7 +620,7 @@ class SetupChannelTest {
     }
 
     /** kiln/apps/kiln/src/setup/outline.ts reads just this. */
-    private val GROUP = Regex("[1-4](?:[htglpxdwmrb][lvcmkspawno][1-9a-cf]){1,24}")
+    private val GROUP = Regex("[1-4](?:[htglpxdwmrb][lvcmkspawno][1-9a-zA-N]){1,24}")
     private val look = HomeLook.of(null, null, night = true)
 
     @Test fun setupCarriesModeAndOnlyKnownOpeningViewResults() {

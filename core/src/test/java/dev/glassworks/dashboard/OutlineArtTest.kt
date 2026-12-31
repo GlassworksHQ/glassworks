@@ -66,6 +66,26 @@ class OutlineArtTest {
         assertEquals(RectF(0f, OutlineArt.HEADER, 960f, 900f), boxes(map, 960, 900).single().second)
     }
 
+    /** The way into a dashboard is one drawing that grows. */
+    @Test fun aCardAloneGrowsWithTheScreen() {
+        val art = art(DashboardOutline(listOf(DashboardOutline.Group(listOf(DashboardOutline.Item(Kind.PICTURE)))), 1, DashboardOutline.Form.PANEL))
+        val b = Bitmap.createBitmap(375, 800, Bitmap.Config.ARGB_8888)
+        art.draw(Canvas(b), 375f, 300f)
+        art.draw(Canvas(b), 375f, 800f)
+        assertTrue("the card is still there further down", b.getPixel(187, 780) != look.page)
+    }
+
+    @Test fun aNarrowCardKeepsWhatsDrawnOnIt() {
+        val nothing = android.graphics.Color.TRANSPARENT
+        for (kind in listOf(Kind.DIAL, Kind.GRAPH)) {
+            val o = DashboardOutline(listOf(DashboardOutline.Group(listOf(DashboardOutline.Item(kind, columns = 2)))), 1)
+            val b = Bitmap.createBitmap(375, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(nothing) }
+            val card = boxes(o, 375).single().second
+            art(o).draw(Canvas(b), 375f, 300f)
+            for (x in listOf(card.left.toInt() - 3, card.right.toInt() + 3)) for (y in card.top.toInt()..card.bottom.toInt()) assertEquals("$kind at $x,$y", look.page, b.getPixel(x, y))
+        }
+    }
+
     @Test fun theDrawingHasTheHomesColors() {
         val b = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)
         art(DashboardOutline.STAND_IN).draw(Canvas(b), 960f, 480f)

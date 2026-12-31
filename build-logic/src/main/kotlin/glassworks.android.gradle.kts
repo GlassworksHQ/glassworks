@@ -151,6 +151,11 @@ fun Test.readsRepoFiles(repo: File) {
         inputs.file(File(repo, "frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")).withPropertyName("radioHelper")
             .withPathSensitivity(PathSensitivity.NONE)
     }
+    // DashboardStepTest and the setup mockups draw core's made-up home.
+    if (project.path == ":kiosk") {
+        inputs.file(File(repo, "core/src/test/resources/dev/glassworks/dashboard/made-up.json")).withPropertyName("madeUpHome")
+            .withPathSensitivity(PathSensitivity.NONE)
+    }
     val roots = listOf("libs", "core", "pane-api", "engines", "panes", "frames") // RepoFiles.SEARCH, by top folder
     inputs.files(roots.map { dir ->
         fileTree(File(repo, dir)) {

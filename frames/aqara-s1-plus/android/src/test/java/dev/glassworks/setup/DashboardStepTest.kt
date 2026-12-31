@@ -141,6 +141,15 @@ class DashboardStepTest {
         assertFalse(first === sketch.of("Room"))
     }
 
+    @Test fun withoutTheHomesColorsItFollowsDarkMode() {
+        RuntimeEnvironment.setQualifiers("+night")
+        val sketch = DashboardSketch(RuntimeEnvironment.getApplication())
+        fun page() = sketch.of("Room").let { it.getPixel(1, it.height - 2) }
+        assertEquals(HomeLook.of(null, null, true).page, page())
+        RuntimeEnvironment.setQualifiers("+notnight")
+        assertEquals(HomeLook.of(null, null, false).page, page())
+    }
+
     /** A look through a long list, with what's known coming in bit by bit: a panel with 1 GB keeps the pictures it shows. */
     @Test fun picturesThatAreGoneLeaveMemory() = with(DashboardFixture()) {
         val names = List(16) { "Room $it" }

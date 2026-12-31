@@ -39,11 +39,13 @@ internal class OutlineArt(context: Context, private val title: String, private v
     private class Placed(val item: Item, val x: Float, val y: Float, val w: Float, val h: Float, val row: Int)
     private var placed = emptyList<Placed>()
     private var laidOutFor = 0f
+    private var laidOutHigh = 0f
     private val round = RectF()
 
     /** [w] by [h] of it, in dp. [arrive]: from 0, its cards still on their way up, to 1, in place. */
     fun draw(c: Canvas, w: Float, h: Float, arrive: Float = 1f) {
-        if (laidOutFor != w) layOut(w, h)
+        // Only one card alone is as high as the screen.
+        if (laidOutFor != w || outline.form == Form.PANEL && laidOutHigh != h) layOut(w, h)
         fill.color = look.page
         c.drawRect(0f, 0f, w, h, fill)
         for (p in placed) {
@@ -88,6 +90,7 @@ internal class OutlineArt(context: Context, private val title: String, private v
 
     private fun layOut(w: Float, h: Float) {
         laidOutFor = w
+        laidOutHigh = h
         val out = ArrayList<Placed>()
         val left = docked(w)
         val room = w - left
@@ -195,7 +198,7 @@ internal class OutlineArt(context: Context, private val title: String, private v
             }
             Kind.GRAPH -> {
                 name(c, item.name, 14f, 25f, p.w - 28f)
-                bar(c, 14f, 34f, 56f, 10f, soft)
+                bar(c, 14f, 34f, minOf(56f, p.w - 28f), 10f, soft)
                 val color = color(item.about)
                 path.reset()
                 val base = p.h - 26f
@@ -231,7 +234,7 @@ internal class OutlineArt(context: Context, private val title: String, private v
                 if (item.name.isNotEmpty()) text(c, item.name, 14f, 25f, 13.5f, look.text, medium, p.w * .6f)
             }
             Kind.DIAL -> {
-                val r = p.h * .33f
+                val r = minOf(p.h * .33f, p.w / 2 - 10f)
                 round.set(p.w / 2 - r, p.h / 2 - r + 4f, p.w / 2 + r, p.h / 2 + r + 4f)
                 line.strokeWidth = 9f
                 line.color = soft

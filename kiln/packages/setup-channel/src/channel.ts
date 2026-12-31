@@ -70,7 +70,7 @@ export type DashboardEngine = 'browser' | 'vitro';
 
 /**
  * What the dashboards look like, without a name in it (core's DashboardPreviews.kt). `screen` is the panel's, in CSS px. A
- * group is its span and three letters per card: its kind, what it's about, and its columns of 12 in hex (`f`: all).
+ * group is its span and three letters per card: its kind, what it's about, and how many columns it takes (`f`: all).
  */
 export interface DashboardPreviews {
   screen: [number, number];

@@ -31,8 +31,10 @@ class DashboardPreviews(
         val views = JSONObject()
         for ((i, o) in chosen(labels)) {
             var left = MAX_CARDS
-            val groups = o.groups.map { g -> g.items.take(left).also { left -= it.size }.joinToString("", "${g.span}") { letters(it) } }.filter { it.length > 1 }
-            if (groups.isNotEmpty()) views.put("$i", JSONObject().put("form", FORMS.getValue(o.form)).put("most", o.most).put("groups", JSONArray(groups)))
+            val groups = o.groups.map { g -> g.items.take(left).also { left -= it.size }.joinToString("", "${g.span}") { letters(it) } }
+                // What's beside the rest stays beside it, also where one of the two is empty.
+                .filter { it.length > 1 || o.form == Form.SIDEBAR }
+            if (groups.any { it.length > 1 }) views.put("$i", JSONObject().put("form", FORMS.getValue(o.form)).put("most", o.most).put("groups", JSONArray(groups)))
         }
         if (views.length() == 0) return null
         return JSONObject().put("screen", JSONArray(listOf(screen.width, screen.height))).put("sidebar", sidebar).put("views", views).apply {
@@ -54,7 +56,7 @@ class DashboardPreviews(
     private fun chosen(labels: List<String>) = labels.withIndex().mapNotNull { (i, label) -> outlines[label]?.let { i to it } }
         .take(CompatibilityChecks.MAX_DASHBOARDS + 1)
 
-    private fun letters(i: Item) = "${KINDS.getValue(i.kind)}${ABOUT.getValue(i.about)}${if (i.columns >= DashboardOutline.COLUMNS) 'f' else i.columns.toString(16)}"
+    private fun letters(i: Item) = "${KINDS.getValue(i.kind)}${ABOUT.getValue(i.about)}${WIDTHS.getOrElse(i.columns - 1) { 'f' }}"
 
     private fun old(o: DashboardOutline): List<String>? {
         val groups = o.groups.map { g -> g.items.mapNotNull { OLD[it.kind] }.joinToString("").replace("oo", "2") }.filter { it.isNotEmpty() }
@@ -64,6 +66,8 @@ class DashboardPreviews(
     private companion object {
         /** More than Kiln's small picture has room for. */
         const val MAX_CARDS = 24
+        /** One letter for each of up to 48 columns, but for 'f': [DashboardOutline.FULL]. */
+        const val WIDTHS = "123456789abcdeghijklmnopqrstuvwxyzABCDEFGHIJKLMN"
         val FORMS = mapOf(Form.SECTIONS to "s", Form.MASONRY to "m", Form.PANEL to "p", Form.SIDEBAR to "b")
         val KINDS = mapOf(Kind.HEADING to 'h', Kind.TILE to 't', Kind.GRAPH to 'g', Kind.LIST to 'l', Kind.PICTURE to 'p', Kind.TEXT to 'x',
             Kind.DIAL to 'd', Kind.WEATHER to 'w', Kind.MEDIA to 'm', Kind.ROOM to 'r', Kind.BLANK to 'b')

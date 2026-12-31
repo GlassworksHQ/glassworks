@@ -19,7 +19,7 @@ import kotlin.math.min
  * ([OutlineArt]), without anything it shows. The real one is only there once it opens. Main thread.
  */
 class DashboardSketch(private val context: Context) {
-    private data class Key(val name: String, val outline: DashboardOutline, val look: HomeLook?, val sidebar: Boolean, val screen: Triple<Int, Int, Float>)
+    private data class Key(val name: String, val outline: DashboardOutline, val look: HomeLook, val sidebar: Boolean, val screen: Triple<Int, Int, Float>)
 
     // Only the current and previous pictures, even after visiting every dashboard in a long list.
     private val made = android.util.LruCache<Key, Bitmap>(2)
@@ -35,9 +35,9 @@ class DashboardSketch(private val context: Context) {
     fun of(name: String, outline: DashboardOutline? = null, look: HomeLook? = null, sidebar: Boolean = false): Bitmap {
         // Asked for each time: the panel may have turned since.
         val m = context.resources.displayMetrics
-        val key = Key(name, outline ?: DashboardOutline.STAND_IN, look, sidebar, Triple(m.widthPixels, m.heightPixels, m.density))
+        val screen = HomeScreen.of(context, zoom)
+        val key = Key(name, outline ?: DashboardOutline.STAND_IN, look ?: HomeLook.of(null, null, screen.night), sidebar, Triple(m.widthPixels, m.heightPixels, m.density))
         return made.get(key) ?: run {
-            val screen = HomeScreen.of(context, zoom)
             val scale = min(0.5f, 720f / maxOf(m.widthPixels, m.heightPixels))
             val w = (m.widthPixels * scale).toInt().coerceAtLeast(1)
             val h = (m.heightPixels * scale).toInt().coerceAtLeast(1)
@@ -45,7 +45,7 @@ class DashboardSketch(private val context: Context) {
                 val wide = screen.width.coerceAtLeast(1).toFloat()
                 val c = Canvas(it)
                 c.scale(w / wide, w / wide)
-                OutlineArt(context, name, key.outline, look ?: HomeLook.of(null, null, screen.night), sidebar).draw(c, wide, h * wide / w)
+                OutlineArt(context, name, key.outline, key.look, sidebar).draw(c, wide, h * wide / w)
                 made.put(key, it)
             }
         }

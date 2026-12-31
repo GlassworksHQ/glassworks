@@ -63,7 +63,7 @@ it('draws a preview without a name, in the home\'s colors, and falls back for on
     expect(container.innerHTML).toContain('#17120f');
     expect(container.innerHTML).not.toMatch(/NaN|undefined|example/);
   }
-  for (const bad of [{ form: 's', groups: ['1secret'] }, { form: 's', groups: ['5tof'] }, { form: 'x', groups: ['1tof'] }, { form: 's', groups: [] }, { form: 's', groups: [`1${'tof'.repeat(25)}`] },
+  for (const bad of [{ form: 's', groups: ['1secret'] }, { form: 's', groups: ['5tof'] }, { form: 'x', groups: ['1tof'] }, { form: 's', groups: [] }, { form: 'b', groups: ['1', '1'] }, { form: 's', groups: ['1toO'] }, { form: 's', groups: [`1${'tof'.repeat(25)}`] },
     { form: 's', groups: ['1' + 'tof'.repeat(20), '1' + 'tof'.repeat(20)] }, 'tof', null]) expect(read({ screen: [960, 480], views: { 0: bad } }).views.size).toBe(0);
 });
 
@@ -77,6 +77,24 @@ it('puts the cards where the panel does', () => {
   expect([375, 480, 960, 1280].map(w => lefts(at(sections, w)))).toEqual([1, 1, 2, 3]);
   expect([320, 600, 960, 1280].map(w => lefts(at(Array(9).fill('1gof'), w, 'm')))).toEqual([1, 2, 3, 4]);
   expect(Math.min(...at(sections, 1280, 's', true).map(c => c.x))).toBeGreaterThan(256);
+  const one = (letters: string) => at([`2${letters}`], 1280)[0]?.w ?? 0;
+  expect([one('toc'), one('toj'), one('toN')].map(w => Math.round((w + 9) / (one('tof') + 9) * 24)), 'of a section two wide').toEqual([12, 18, 24]);
+  expect(at(['1mmf'], 960, 'p').map(c => c.h), 'as high as the screen').toEqual([480 - 56]);
+  const beside = at(['1tof', '1gof'], 960, 'b')[1];
+  expect(at(['1', '1gof'], 960, 'b'), 'on the right also by itself').toEqual([beside]);
+  expect(at(['1', '1gof'], 480, 'b')).toEqual(at(['1gof'], 480, 'm'));
+});
+
+it('keeps a narrow card\'s drawing on it', () => {
+  const all = readPreviews({ screen: [375, 480], sidebar: false, views: { 0: { form: 's', groups: ['1go2'] }, 1: { form: 's', groups: ['1dc2'] } } }, undefined, 2);
+  for (const view of all.views.values()) {
+    const wide = layOut(view, all)[0]?.w ?? 0;
+    const { container } = render(<DashboardSketch view={view} previews={all}/>);
+    const card = container.querySelector('g[transform]')!;
+    for (const bar of card.querySelectorAll('rect')) expect(Number(bar.getAttribute('x') ?? 0) + Number(bar.getAttribute('width'))).toBeLessThanOrEqual(wide);
+    for (const arc of card.querySelectorAll('path[d*="A"]')) expect(2 * Number(/A([\d.]+)/.exec(arc.getAttribute('d')!)?.[1]) + 9).toBeLessThanOrEqual(wide);
+    cleanup();
+  }
 });
 
 it('reads the letters of an app from before 1.3.0', () => {

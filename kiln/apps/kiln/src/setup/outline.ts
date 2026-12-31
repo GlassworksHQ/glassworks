@@ -4,13 +4,15 @@ import type { DashboardPreviews } from '@glassworks/setup-channel';
 // instruction to draw a fixed shape, never text or a URL.
 export const WINDOW_SIZE = 17;
 const MAX_CARDS = 24;
-const GROUP = /^[1-4](?:[htglpxdwmrb][lvcmkspawno][1-9a-cf]){1,24}$/;
+const GROUP = /^[1-4](?:[htglpxdwmrb][lvcmkspawno][1-9a-zA-N]){0,24}$/;
+/** One letter for each of up to 48 columns, but for 'f': all there are. */
+const WIDTHS = '123456789abcdeghijklmnopqrstuvwxyzABCDEFGHIJKLMN';
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 export interface Card { kind: string; about: string; columns: number }
 export interface View { form: string; most: number; groups: { span: number; cards: Card[] }[] }
 export interface Look { page: string; card: string; header: string; text: string; headerText: string; primary: string; accent: string }
-export interface Previews { views: Map<number, View>; look: Look; width: number; sidebar: boolean }
+export interface Previews { views: Map<number, View>; look: Look; width: number; height: number; sidebar: boolean }
 export interface Placed extends Card { x: number; y: number; w: number; h: number }
 
 /** Home Assistant's own dark colors. */
@@ -23,9 +25,10 @@ function view(raw: unknown): View | undefined {
   if (raw.groups.length < 1 || raw.groups.length > 12 || !raw.groups.every((g): g is string => typeof g === 'string' && GROUP.test(g))) return undefined;
   const groups = raw.groups.map(g => ({
     span: Number(g[0]),
-    cards: Array.from(g.slice(1).matchAll(/(.)(.)(.)/g), ([, kind = '', about = '', width = 'f']) => ({ kind, about, columns: width === 'f' ? 99 : parseInt(width, 16) })),
+    cards: Array.from(g.slice(1).matchAll(/(.)(.)(.)/g), ([, kind = '', about = '', width = 'f']) => ({ kind, about, columns: WIDTHS.indexOf(width) + 1 || 99 })),
   }));
-  if (groups.reduce((n, g) => n + g.cards.length, 0) > MAX_CARDS) return undefined;
+  const cards = groups.reduce((n, g) => n + g.cards.length, 0);
+  if (cards < 1 || cards > MAX_CARDS) return undefined;
   const most = typeof raw.most === 'number' && raw.most >= 1 && raw.most <= 4 ? Math.floor(raw.most) : 4;
   return { form: raw.form, most, groups };
 }
@@ -54,8 +57,11 @@ export function readPreviews(raw: DashboardPreviews | undefined, outlines: Recor
       if (typeof color === 'string' && COLOR.test(color)) look[key] = color;
     }
   }
-  const width = Array.isArray(said?.screen) ? Number(said.screen[0]) : 0;
-  return { views, look, width: width >= 200 && width <= 8000 ? width : 1280, sidebar: said?.sidebar === true };
+  const size = (at: number, or: number) => {
+    const n = Array.isArray(said?.screen) ? Number(said.screen[at]) : 0;
+    return n >= 200 && n <= 8000 ? n : or;
+  };
+  return { views, look, width: size(0, 1280), height: size(1, 800), sidebar: said?.sidebar === true };
 }
 
 export const HEADER = 56;
@@ -66,12 +72,13 @@ const WIDEST = 500;
 
 export const docked = (p: Pick<Previews, 'width' | 'sidebar'>) => (p.sidebar && p.width > 870 ? 256 : 0);
 
-const HEIGHTS: Record<string, (w: number) => number> = {
-  h: () => 28, t: () => 58, b: () => 58, g: () => 112, l: () => 122, p: w => w * 0.56, x: () => 78, d: w => (w < 220 ? 124 : 190), w: () => 118, m: () => 92, r: () => 112,
-};
+const HEIGHTS = new Map<string, (w: number) => number>([
+  ['h', () => 28], ['t', () => 58], ['b', () => 58], ['g', () => 112], ['l', () => 122], ['p', w => w * 0.56], ['x', () => 78],
+  ['d', w => (w < 220 ? 124 : 190)], ['w', () => 118], ['m', () => 92], ['r', () => 112],
+]);
 
 /** Where Home Assistant puts the cards on a page [width] CSS px wide, as OutlineArt.kt has it. */
-export function layOut(v: View, p: Pick<Previews, 'width' | 'sidebar'>): Placed[] {
+export function layOut(v: View, p: Pick<Previews, 'width' | 'height' | 'sidebar'>): Placed[] {
   const out: Placed[] = [];
   const left = docked(p);
   const room = p.width - left;
@@ -86,7 +93,7 @@ export function layOut(v: View, p: Pick<Previews, 'width' | 'sidebar'>): Placed[
       if (at + takes > columns) { y += high + GAP; at = 0; high = 0; }
       if (card.kind === 'h' && at === 0 && y > top) y += GAP;
       const wide = takes * one - GAP;
-      const h = HEIGHTS[card.kind]?.(wide) ?? 58;
+      const h = HEIGHTS.get(card.kind)?.(wide) ?? 58;
       out.push({ ...card, x: x + at * one, y, w: wide, h });
       high = Math.max(high, h);
       at += takes;
@@ -94,21 +101,23 @@ export function layOut(v: View, p: Pick<Previews, 'width' | 'sidebar'>): Placed[
     return y + high;
   };
   const masonry = (fit: number) => {
-    const used = Math.max(1, Math.min(fit, v.groups.length));
+    const groups = v.groups.filter(g => g.cards.length);
+    const used = Math.max(1, Math.min(fit, groups.length));
     const col = Math.min((room - 2 * SIDE - (used - 1) * GAP) / used, WIDEST);
     const x = left + (room - used * col - (used - 1) * GAP) / 2;
     const bottoms = Array<number>(used).fill(HEADER + TOP);
-    for (const g of v.groups) {
+    for (const g of groups) {
       const top = Math.min(...bottoms);
       const at = bottoms.indexOf(top);
       bottoms[at] = flow(g, x + at * (col + GAP), top, col) + GAP;
     }
   };
-  const [first, second] = v.groups;
+  const first = v.groups.at(0);
+  const second = v.groups.at(1);
   if (v.form === 'p' && first) {
     flow(first, left, HEADER, room);
-    const [card] = out;
-    if (card && out.length === 1) card.h = Math.max(card.h, p.width);
+    const card = out.at(0);
+    if (card && out.length === 1) card.h = Math.max(card.h, p.height - HEADER);
   } else if (v.form === 'm') {
     masonry(Math.max(1, [300, 600, 900, 1200].filter(w => p.width >= w).length - (left ? 1 : 0)));
   } else if (v.form === 'b') {

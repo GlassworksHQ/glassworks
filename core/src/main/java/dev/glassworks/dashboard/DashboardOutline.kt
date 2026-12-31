@@ -28,7 +28,7 @@ data class DashboardOutline(
     /** What a card is about, for its color and icon. */
     enum class About { LIGHT, COVER, CLIMATE, MEDIA, LOCK, SWITCH, POWER, CAMERA, WEATHER, PERSON, OTHER }
 
-    /** [columns]: how much of a section's width it takes, of 12; [FULL], all of it. [rows]: the names in a [Kind.LIST]. */
+    /** [columns]: how much of a section's width it takes, of 12 for each column the section spans; [FULL], all of it. [rows]: the names in a [Kind.LIST]. */
     data class Item(val kind: Kind, val name: String = "", val about: About = About.OTHER, val columns: Int = FULL, val rows: List<String> = emptyList()) {
         val wide get() = columns > COLUMNS / 2
     }
@@ -92,7 +92,7 @@ data class DashboardOutline(
         private fun JSONObject.text(key: String): String? =
             (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() && "{{" !in it && "{%" !in it && "[[" !in it }?.take(MAX_NAME)
 
-        private val LISTS = setOf("entities", "glance", "logbook", "todo-list", "shopping-list", "calendar", "entity-filter", "area-list")
+        private val LISTS = setOf("entities", "glance", "logbook", "todo-list", "shopping-list", "calendar", "area-list")
         private val DIALS = setOf("thermostat", "humidifier", "gauge")
         /** What takes half a section unless it says so. */
         private val HALF = setOf("tile", "button", "entity", "gauge", "sensor", "light", "mushroom-light-card", "mushroom-entity-card",
@@ -154,6 +154,8 @@ data class DashboardOutline(
             left--
             if (!shows(c)) return
             val type = c.optString("type").removePrefix("custom:")
+            // Which entities it has, and whether it shows at all, hangs on their states.
+            if (type == "entity-filter") { unsure = true; return }
             val inside = c.optJSONArray("cards")
             if (inside != null) {
                 c.text("title")?.let { put(Item(Kind.HEADING, it)) }
@@ -168,8 +170,8 @@ data class DashboardOutline(
             when {
                 type.isEmpty() || "chips" in type -> Unit
                 type == "heading" || "title" in type -> put(Item(Kind.HEADING, name))
-                type in LISTS -> put(Item(Kind.LIST, c.text("title").orEmpty(), about, rows = rows(c)))
-                type == "markdown" || "clock" in type && "weather" !in type -> put(Item(Kind.TEXT, c.text("title").orEmpty()))
+                type in LISTS -> put(Item(Kind.LIST, c.text("title").orEmpty(), about, columns(c, type, inGrid, share), rows(c)))
+                type == "markdown" || "clock" in type && "weather" !in type -> put(Item(Kind.TEXT, c.text("title").orEmpty(), columns = columns(c, type, inGrid, share)))
                 "mushroom" in type -> add(Kind.TILE)
                 type == "area" -> add(if (c.optString("display_type") in setOf("compact", "icon")) Kind.TILE else Kind.PICTURE)
                 type.startsWith("picture") || type == "map" || type == "iframe" || "camera" in type -> add(Kind.PICTURE)
@@ -181,15 +183,15 @@ data class DashboardOutline(
             }
         }
 
-        /** A section has 12 columns, and a tile takes 6 unless it says so. [share]: as many stand beside each other in its stack. */
+        /** A section has 12 columns for each one it spans. A tile takes 6 unless it says so, and most others 12. [share]: as many stand beside each other in its stack. */
         private fun columns(c: JSONObject, type: String, inGrid: Boolean, share: Int): Int {
             if (share > 1) return maxOf(COLUMNS / share, 3)
             if (!inGrid) return FULL
             val wants = c.optJSONObject("grid_options")?.opt("columns") ?: c.optJSONObject("layout_options")?.opt("grid_columns")?.let { if (it is Number) it.toDouble() * 3 else it }
             return when (wants) {
-                is Number -> wants.toInt().coerceIn(2, COLUMNS * MOST_COLUMNS).let { if (it == COLUMNS) FULL else it }
+                is Number -> wants.toInt().coerceIn(2, COLUMNS * MOST_COLUMNS)
                 "full" -> FULL
-                else -> if (type in HALF) COLUMNS / 2 else FULL
+                else -> if (type in HALF) COLUMNS / 2 else COLUMNS
             }
         }
 
@@ -252,17 +254,19 @@ class Viewer(private val userId: String? = null, private val width: Int = 0, pri
 
     private fun holds(c: Any?, depth: Int): Boolean? {
         if (c !is JSONObject || depth > 8) return null
-        val inner = c.optJSONArray("conditions")
-        fun any(): Boolean? {
-            val each = (0 until (inner?.length() ?: 0)).map { holds(inner!!.opt(it), depth + 1) }
+        fun any(inner: JSONArray): Boolean? {
+            val each = (0 until inner.length()).map { holds(inner.opt(it), depth + 1) }
             return if (true in each) true else if (null in each) null else false
         }
         return when (c.optString("condition")) {
             "user" -> c.optJSONArray("users")?.let { u -> userId?.let { id -> (0 until u.length()).any { u.opt(it) == id } } }
             "screen" -> media(c.optString("media_query"))
-            "and" -> all(inner, depth + 1)
-            "or" -> any()
-            "not" -> any()?.not()
+            "and", "or", "not" -> {
+                // A group without conditions holds, whichever it is. They're a list, or one by itself.
+                if (!c.has("conditions")) return true
+                val inner = when (val those = c.opt("conditions")) { is JSONArray -> those; is JSONObject -> JSONArray().put(those); else -> return null }
+                when (c.optString("condition")) { "and" -> all(inner, depth + 1); "or" -> any(inner); else -> any(inner)?.not() }
+            }
             else -> null
         }
     }
