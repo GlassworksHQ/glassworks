@@ -270,6 +270,15 @@ describe("auditDashboard and custom:button-card", () => {
     expect(audit([{ type: "custom:button-card", styles: { card: [{ padding: "0;" }] } }]).totals.tier3).toBe(0);
     // A quoted slash-star is text: it doesn't hide the dashed border after it.
     expect(audit([{ type: "custom:button-card", styles: { card: [{ border: "'/*' 1px dashed red '*/'" }] } }]).totals.tier3).toBe(1);
+    // #5605 / #5592: unsupported flex properties, negative dimensions, max-*: auto, and unsupported fit-content route to island; valid height: fit-content and negative insets stay native.
+    expect(audit([{ type: "custom:button-card", styles: { icon: [{ "flex-shrink": "0" }] } }]).totals.tier3).toBe(1);
+    expect(audit([{ type: "custom:button-card", styles: { name: [{ height: "fit-content" }, { top: "-8px" }] } }]).totals.tier3).toBe(0);
+    for (const style of [
+      { width: "-20px" }, { height: "-10px" }, { "min-height": "-5px" }, { "max-height": "-5px" },
+      { "max-width": "auto" }, { "max-height": "auto" }, { "min-height": "fit-content" }, { top: "fit-content" },
+    ]) {
+      expect(audit([{ type: "custom:button-card", styles: { name: [style] } }]).totals.tier3, JSON.stringify(style)).toBe(1);
+    }
   });
 
   it("sends a shortcut whose default only HA's frontend knows, and an iframe of HA's own pages, to HA's frontend", () => {
