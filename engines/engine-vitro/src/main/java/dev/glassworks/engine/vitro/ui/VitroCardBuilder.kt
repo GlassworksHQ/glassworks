@@ -503,6 +503,7 @@ internal fun VitroView.buildCardWithVars(
             })
             // HA's `square` is on unless the config turns it off (`square !== false`).
             override fun grid(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, GridCardLayout(context, card.gridColumns(), gridGap, square = card.raw.opt("square") != false).apply {
+                gapLostPx = cardGapCss(ctx, listOf("grid-card-gap")) * ctx.dp - gridGap
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
