@@ -165,7 +165,7 @@ class Uplight(context: Context) : View(context) {
             reachStage = stageMode
             val cx = if (stageMode) stageFullWidth() / 2f else centre(0)
             fun share(x: Float) = (x - cx) / w + 0.5f
-            val dark = UplightMath(color).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
+            val dark = UplightMath(color, stageMode).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
             reach = ((fy - text.bottom) / (h * dark)).coerceIn(LEAST_REACH, 1f)
         }
         return reach
@@ -195,7 +195,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** A light as baked: its size and its colors. */
-    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
+    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?, val stage: Boolean = false)
 
     /** The room, and what the lamp throws on it: baked together, so they change together. */
     internal class Baked(val key: Key, val room: Bitmap, val cast: Bitmap?) {
@@ -928,7 +928,7 @@ class Uplight(context: Context) : View(context) {
         val w = (fullW * scale).toInt()
         val h = (fullH * scale).toInt()
         if (w < 2 || h < 2) return null
-        return Key(w, h, wash?.color ?: color, wash)
+        return Key(w, h, wash?.color ?: color, wash, stage = stageMode && wash == null)
     }
 
     /** While a new picture is baking, keep the old one if it fits. Otherwise there's a [sketch] of the new one first. */
@@ -1004,7 +1004,7 @@ class Uplight(context: Context) : View(context) {
         val h = (key.h / part).coerceAtLeast(2)
         val even = part > 1
         return try {
-            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
+            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color, key.stage).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
         } catch (e: OutOfMemoryError) {
             Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then, or the sketch
             null
