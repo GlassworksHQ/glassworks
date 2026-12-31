@@ -30,6 +30,7 @@ import dev.glassworks.pane.shown
 import dev.glassworks.brand.Tokens
 import dev.glassworks.theme.Themes
 import dev.glassworks.update.Optimization
+import dev.glassworks.update.OptimizationReport
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
@@ -580,9 +581,9 @@ ${foot(viewer)}"""
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     /** A name with its value under it, as the panel's rows; [right]: a word at the row's end. */
-    private fun row(title: String, value: String, right: String? = null, dim: Boolean = false, fix: Boolean = false, hint: String? = null) =
+    private fun row(title: String, value: String, right: String? = null, dim: Boolean = false, fix: Boolean = false, hint: String? = null, form: String = "") =
         """<div class="row static${if (dim) " quiet" else ""}${if (hint == null) "" else " hint"}"><div><b>${esc(title)}</b>${if (value.isNotEmpty()) "<span${if (fix) " class=\"fix\"" else ""}>${esc(value)}</span>" else ""}</div>""" +
-            """${right?.let { "<em>${esc(it)}</em>" }.orEmpty()}${hint?.let { "<span>${esc(it)}</span>" }.orEmpty()}</div>"""
+            """${right?.let { "<em>${esc(it)}</em>" }.orEmpty()}${hint?.let { "<span>${esc(it)}</span>" }.orEmpty()}$form</div>"""
 
     /** The core's own section with [id] (Log's, About's) as a card, or nothing. */
     private fun ownCard(v: Viewer, s: PanelStatus, id: String, afterFirst: String = ""): String {
@@ -711,23 +712,30 @@ ${foot(viewer)}"""
         if (paused) """<p class="sub">${esc(livePaused(follows))} <a href="${esc(path)}">${esc(manageText("manage.live.resume"))}</a></p>"""
         else """<p class="sub">${esc(liveOn(follows))} <a href="${esc(path)}?$LIVE_PARAM=off">${esc(manageText("manage.live.pause"))}</a></p>"""
 
-    private fun optimized(state: Optimization): String {
+    private fun optimized(v: Viewer, report: OptimizationReport): String {
+        val state = report.state
         val value = when (state) {
             Optimization.YES -> manageText("manage.about.yes")
             Optimization.NO -> manageText("manage.about.no")
             Optimization.CHECKING -> manageText("manage.about.checking")
             Optimization.RUNNING -> manageText("manage.about.optimizing")
-            Optimization.UNKNOWN -> manageText("manage.about.unchecked")
+            Optimization.INCONCLUSIVE, Optimization.UNKNOWN -> manageText("manage.about.unchecked")
         }
-        val hint = if (state == Optimization.NO) manageText("manage.about.idle") else null
-        return row(manageText("manage.about.optimized"), "", right = value, hint = hint)
+        val hint = when {
+            state == Optimization.NO && report.attempted -> manageText("manage.about.stillSlow")
+            report.canOptimize -> manageText("manage.about.optimizeHint")
+            state == Optimization.NO -> manageText("manage.about.idle")
+            else -> null
+        }
+        val form = if (report.canOptimize) action(v, "/action/optimize", manageText("manage.about.optimize")) else ""
+        return row(manageText("manage.about.optimized"), "", right = value, hint = hint, form = form)
     }
 
-    fun about(s: PanelStatus, v: Viewer, status: Optimization? = null, paused: Boolean = false): String {
-        val live = status?.refresh == true
+    fun about(s: PanelStatus, v: Viewer, status: OptimizationReport? = null, paused: Boolean = false): String {
+        val live = status?.state?.refresh == true
         val line = if (live) liveLine("/about", manageText("manage.live.optimization"), paused) else ""
         val reload = if (live && !paused) liveReload("/about") else ""
-        val own = ownCard(v, s, "about", status?.let(::optimized).orEmpty())
+        val own = ownCard(v, s, "about", status?.let { optimized(v, it) }.orEmpty())
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
         val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>$line$own<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main, head = reload)
@@ -962,7 +970,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
 .lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
-.row.hint{flex-wrap:wrap;row-gap:4px}.row.hint>span{flex-basis:100%}
+.row.hint{flex-wrap:wrap;row-gap:4px}.row.hint>span{flex-basis:100%}.row.hint>form{margin-top:8px}
 .row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.row .me{display:inline;font-size:inherit}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}

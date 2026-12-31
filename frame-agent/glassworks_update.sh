@@ -7,7 +7,7 @@
 # this service with `setprop ctl.start glassworks_update`.
 #
 # Other apps may be able to start init services too (SELinux is permissive on supported rooted frames), and to
-# set properties. So this script takes no input at all except the one fixed file, and checks:
+# set properties. The only other entry is the agent's root-only optimize ticket (below). For installs it checks:
 #   1. the kiosk's uid, from PackageManager and from its data dir owner (they must agree);
 #   2. $SRC and its directories are not symlinks, are owned by that uid (only the kiosk can write
 #      its private dir), and $SRC is a single-link regular file of sane size;
@@ -119,7 +119,15 @@ num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; return 0; }
 uptime_s() { u_=0; read -r u_ x_ < /proc/uptime; echo "${u_%%.*}"; } 2>/dev/null   # monotonic, unlike date (0 off-device without /proc)
 
 # --- 5. the compile after an update (in the foreground; see the header) --------------------------
-cstatus() { setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"; }
+cstatus() {
+  # Keep the installed version and the origin even in a truncated failure or low-memory wait.
+  if [ "$manual" = 1 ]; then
+    detail_=${1#*: }
+    detail_=${detail_#"speed-profile, versionCode $v_, "}
+    set -- "${1%%:*}: manual, versionCode $v_, $detail_"
+  fi
+  setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"
+}
 # The app set "requested" for a newer update. Its ctl.start found this service still running, so init
 # ignored it: nothing else will take the update.
 requested() { case "$(getprop sys.glassworks.update.status)" in requested*) return 0 ;; esac; return 1; }
@@ -191,12 +199,17 @@ profman_ref() {
   [ -s "$PROFILES/ref/$PKG/primary.prof" ] || { pwhy_="profman left no reference profile"; return 1; }
   say "compile: profman ($pb_) wrote the reference profile from the APK's baseline profile"
 }
-compile_after_update() { # <versionCode> the update installed
+compile_app() { # <installed versionCode> [manual]
   v_=$1
+  manual=$2
   [ "${COMPILE_AFTER_UPDATE:-1}" = 0 ] && { cstatus "off: not on this frame (COMPILE_AFTER_UPDATE=0)"; return; }
   [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
-  cstatus "waiting: versionCode $v_, the kiosk's first start"
-  nap "$COMPILE_DELAY" || newer "during the compile's wait"
+  if [ "$manual" = 1 ]; then
+    cstatus "waiting: checking memory"
+  else
+    cstatus "waiting: versionCode $v_, the kiosk's first start"
+    nap "$COMPILE_DELAY" || newer "during the compile's wait"
+  fi
   i_=0
   while :; do
     [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
@@ -217,6 +230,7 @@ compile_after_update() { # <versionCode> the update installed
   # The baseline profile in the APK, written where the compile reads it. profman first (API 29-30; see the
   # header). Else ProfileInstaller's broadcast, as the app's own first start does (which an install that
   # restarts the kiosk midway can lose); its receiver writes synchronously.
+  requested && newer "before preparing the profile"
   if profman_ref; then
     how_=profman; chk_="--check-prof false"   # compile from profman's reference alone: no merge of the current
   else
@@ -237,7 +251,7 @@ compile_after_update() { # <versionCode> the update installed
   p_=$!
   while kill -0 "$p_" 2>/dev/null; do
     bg_dex2oat
-    if requested; then # installd's dex2oat may still finish; the newer update compiles again anyway
+    if [ "$manual" != 1 ] && requested; then # for manual jobs wait for installd before handing over
       kill -9 "$p_" 2>/dev/null; wait "$p_" 2>/dev/null; rm -f "$o_"
       newer "while compiling (cmd stopped after $(( $(uptime_s) - t0_ )) s)"
     fi
@@ -253,6 +267,18 @@ compile_after_update() { # <versionCode> the update installed
   esac
 }
 
+optimize_installed() {
+  num "$ticket_uid" && num "$mtime" || return 1
+  age=$(( $(date +%s) - mtime ))
+  [ "$age" -ge 0 ] && [ "$age" -le 120 ] || return 1
+  line=$(pkg_line)
+  uid=$(field "$line" uid)
+  installed=$(field "$line" versionCode)
+  [ "$uid" = "$ticket_uid" ] && [ "$uid" -ge 10000 ] && num "$installed" || return 1
+  [ "$(stat -c %u "$DATA" 2>/dev/null)" = "$uid" ] || return 1
+  if ! requested; then compile_app "$installed" 1; fi
+}
+
 num "$RESTART_WAIT" || RESTART_WAIT=300
 [ "$RESTART_WAIT" = 300 ] || say "RESTART_WAIT is ${RESTART_WAIT}s (GWU_RESTART_WAIT), not 300"
 num "$COMPILE_DELAY" || COMPILE_DELAY=60
@@ -261,6 +287,17 @@ num "$COMPILE_TRIES" || COMPILE_TRIES=10
 num "$COMPILE_MIN_MB" || COMPILE_MIN_MB=300
 [ "$COMPILE_DELAY $COMPILE_RETRY $COMPILE_TRIES $COMPILE_MIN_MB" = "60 60 10 300" ] && [ -z "${GWU_MEMINFO}${GWU_CGROUPS}${GWU_PROFILES}${GWU_PROFMAN}" ] ||
   say "compile test knobs: delay $COMPILE_DELAY retry $COMPILE_RETRY tries $COMPILE_TRIES min $COMPILE_MIN_MB MB, meminfo ${GWU_MEMINFO:-default}, cgroups ${GWU_CGROUPS:-default}, profiles ${GWU_PROFILES:-default}, profman ${GWU_PROFMAN:-default}"
+# Both requests use this one init slot. Discard the ticket on an update, never let a bad or
+# expired ticket fall through to installing a leftover APK, and leave update.status alone.
+if [ -f "$STAGE_DIR/optimize" ]; then
+  read -r ticket_uid mtime < "$STAGE_DIR/optimize"
+  rm -f "$STAGE_DIR/optimize" || exit 1
+  if ! requested; then
+    optimize_installed || say "optimize: expired request or kiosk changed"
+    requested && again "after manual optimization"
+    exit 0
+  fi
+fi
 status "running: checking the request"
 
 # 1. the kiosk's uid
@@ -288,6 +325,14 @@ num "$size" && [ "$size" -gt 0 ] && [ "$size" -le "$MAX_BYTES" ] || fail "pendin
 chown root:root "${STAGE_DIR%/*}" "$STAGE_DIR" && chmod 700 "${STAGE_DIR%/*}" "$STAGE_DIR" || fail "cannot prepare $STAGE_DIR"
 rm -f "$STAGE"
 if [ -x "$VERIFY" ]; then
+  # An update can reach init before the agent's next pass. Consume a still-queued tap so the
+  # new app doesn't get a second compile when the agent wakes up after installation.
+  if [ -f "$DATA/files/optimize" ]; then
+    cancel=$STAGE_DIR/cancel-optimize
+    rm -f "$cancel"
+    "$VERIFY" --move "$DATA" files/optimize "$uid" 8 "$cancel" >/dev/null 2>&1
+    rm -f "$cancel"
+  fi
   out=$("$VERIFY" --copy "$DATA" files/update/pending.apk "$uid" "$size" "$STAGE" 2>&1 >/dev/null) ||
     fail "pending.apk: ${out#*_verify: }"
 else # a boot image without glassworks_verify
@@ -342,6 +387,6 @@ pidof "$PKG" >/dev/null 2>&1 || am start -n "$ACTIVITY" >/dev/null 2>&1
 
 # 5. compile the start path, after the status above, in the foreground: init kills this service's
 # process group when it exits, so a detached job wouldn't outlive it (see the header).
-compile_after_update "$after"
+compile_app "$after"
 requested && again "after the compile"   # asked for after the job's last check, or with the compile off
 exit 0

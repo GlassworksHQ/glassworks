@@ -5,11 +5,78 @@
 package dev.glassworks.update
 
 import dev.glassworks.testing.RepoFiles
+import java.io.File
 import java.util.concurrent.FutureTask
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class OptimizationTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun onlyMeasuredResultsOnIdleCapableFramesCanRequestOptimization() {
+        val props = mutableMapOf<String, String>()
+        val check = OptimizationCheck(123, "arm", { true }, { 0L }) { props[it].orEmpty() }
+        fun send() = check.request(Optimization.NO, folder.root, false)
+        assertEquals(false, send())
+        props["init.svc.glassworks_agent"] = "running"
+        assertEquals(false, send())
+        props["sys.glassworks.optimize.version"] = "1"
+        assertEquals(false, check.request(Optimization.NO, folder.root, true))
+        for ((key, value) in listOf(
+            "sys.glassworks.update.status" to "requested",
+            "sys.glassworks.update.status" to "running: installing",
+            "sys.glassworks.bundle.status" to "requested",
+            "init.svc.glassworks_bundle" to "running",
+            "init.svc.glassworks_update" to "running",
+            "persist.glassworks.compile_after_update" to "off",
+        )) {
+            props[key] = value
+            assertEquals(false, send())
+            props.remove(key)
+        }
+        for (state in Optimization.entries) {
+            val allowed = state == Optimization.NO || state == Optimization.INCONCLUSIVE
+            assertEquals(allowed, check.report(state, folder.root, false).canOptimize)
+            if (!allowed) assertEquals(false, check.request(state, folder.root, false))
+        }
+        assertEquals(0, folder.root.listFiles()!!.size)
+        assertEquals(true, check.request(Optimization.INCONCLUSIVE, folder.root, false))
+        assertEquals("optimize", File(folder.root, "optimize").readText())
+    }
+
+    @Test fun queuedAndRunningJobsCoalesceAndOnlyThisVersionsManualResultCounts() {
+        var now = 0L
+        val props = mutableMapOf("init.svc.glassworks_agent" to "running", "sys.glassworks.optimize.version" to "1")
+        val check = OptimizationCheck(123, "arm", { true }, { now }) { props[it].orEmpty() }
+        fun send() = check.request(Optimization.NO, folder.root, false)
+        fun report() = check.report(Optimization.NO, folder.root, false)
+        assertEquals(true, send())
+        assertEquals(false, send())
+        assertEquals(true, File(folder.root, "optimize").delete())
+        assertEquals(Optimization.RUNNING, report().state)
+        assertEquals(false, send())
+        props["init.svc.glassworks_update"] = "running"
+        props["sys.glassworks.compile.status"] = "running: manual, versionCode 123, speed-profile"
+        assertEquals(false, send())
+        props["init.svc.glassworks_update"] = "stopped"
+        for (s in listOf("ok: manual, versionCode 1234,", "ok: speed-profile, versionCode 123,")) {
+            props["sys.glassworks.compile.status"] = s
+            assertEquals(false, report().attempted)
+        }
+        for (result in listOf("ok", "error", "skipped")) {
+            props["sys.glassworks.compile.status"] = "$result: manual, versionCode 123, details"
+            assertEquals(true, report().attempted)
+        }
+        assertEquals(0, folder.root.listFiles()!!.size)
+        assertEquals(true, send())
+        now += 30_000L
+        assertEquals(Optimization.NO, report().state)
+        assertEquals(true, report().attempted)
+        assertEquals(0, folder.root.listFiles()!!.size)
+    }
+
     @Test fun unmeasuredProcessesHaveNoCheckEvenOnAMeasuredDevice() {
         assertEquals("arm64", measuredIsa(27, "arm64-v8a"))
         assertEquals("arm", measuredIsa(29, "armeabi-v7a"))
@@ -31,8 +98,8 @@ class OptimizationTest {
         for ((api, isa, listed, compiled) in samples) {
             assertEquals(Optimization.YES, optimization(api, isa, listed, compiled))
             assertEquals(Optimization.YES, optimization(api, isa, listed, 4 * listed))
-            assertEquals(Optimization.UNKNOWN, optimization(api, isa, listed, 4 * listed - 1))
-            assertEquals(Optimization.UNKNOWN, optimization(api, isa, listed, 2 * listed + 1))
+            assertEquals(Optimization.INCONCLUSIVE, optimization(api, isa, listed, 4 * listed - 1))
+            assertEquals(Optimization.INCONCLUSIVE, optimization(api, isa, listed, 2 * listed + 1))
             assertEquals(Optimization.NO, optimization(api, isa, listed, 2 * listed))
         }
         assertEquals(Optimization.NO, optimization(29, "arm", 3_085_434, 564_000))
@@ -60,8 +127,8 @@ class OptimizationTest {
         val no = number("notPrepared") * min
         assertEquals(Optimization.YES, optimization(27, "arm64", min, yes))
         assertEquals(Optimization.UNKNOWN, optimization(27, "arm64", min - 1, yes))
-        assertEquals(Optimization.UNKNOWN, optimization(27, "arm64", min, yes - 1))
-        assertEquals(Optimization.UNKNOWN, optimization(27, "arm64", min, no + 1))
+        assertEquals(Optimization.INCONCLUSIVE, optimization(27, "arm64", min, yes - 1))
+        assertEquals(Optimization.INCONCLUSIVE, optimization(27, "arm64", min, no + 1))
         assertEquals(Optimization.NO, optimization(27, "arm64", min, no))
     }
 

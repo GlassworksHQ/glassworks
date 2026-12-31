@@ -109,6 +109,13 @@ gw_announce_agent() { # publishes the running agent's contract version and sourc
   trap gw_agent_term TERM
   setprop sys.glassworks.agent.version "$CONTRACT"
   setp sys.glassworks.agent.source "$SOURCE"
+  # A separate capability: a new app can run on an old bundle (or an old boot verifier).
+  updater_=$BOOT/glassworks_update.sh
+  [ -n "$RBUNDLE" ] && updater_=$RBUNDLE/services/update.sh
+  [ -n "$DEV" ] && updater_=${0%/*}/update.sh
+  GW_OPTIMIZE=""
+  if [ -x "$VERIFY" ] && grep -q '^optimize_installed()' "$updater_" 2>/dev/null; then GW_OPTIMIZE=1; fi
+  setprop sys.glassworks.optimize.version "$GW_OPTIMIZE"
 }
 
 # --- files the app hands over --------------------------------------------------------------------
@@ -154,6 +161,39 @@ take_app_file() {
   ( umask 077; cp "$src_" "$3" ) || { rm -f "$3"; WHY="cannot copy ${1##*/}"; return 2; }
   [ "$4" = move ] && rm -f "$src_"
   return 0
+}
+
+# Manage's one fixed command. Even on frames where the app can't set ctl.start, the agent can.
+# Properties are hints only. The updater accepts only a root-owned ticket with the verified uid
+# and mtime, and checks them again against PackageManager and the clock.
+optimize_request() {
+  [ "$GW_OPTIMIZE" = 1 ] || return 0
+  # init ignores ctl.start until the oneshot exits. Cover a request in the last instant after
+  # its final check, including on frames whose app doesn't repeat ctl.start.
+  if [ -n "$GW_OPTIMIZE_KICK" ] && [ "$(getprop init.svc.glassworks_update)" = stopped ]; then
+    GW_OPTIMIZE_KICK=""
+    case "$(getprop sys.glassworks.update.status)" in requested*) setprop ctl.start glassworks_update ;; esac
+  fi
+  [ -f "$APP_DATA/files/optimize" ] && [ -x "$VERIFY" ] || return 0
+  take_app_file optimize 8 "$DIR/optimize" move || return 0
+  cmd_=$(cat "$DIR/optimize"); rm -f "$DIR/optimize"
+  [ "$cmd_" = optimize ] || return 0
+  age_=$(( $(date +%s) - TAKE_MTIME ))
+  [ "$age_" -ge 0 ] && [ "$age_" -le 120 ] || return 0
+  case "$(getprop sys.glassworks.update.status)" in requested*|running*) return 0 ;; esac
+  case "$(getprop sys.glassworks.bundle.status)" in requested*|running*) return 0 ;; esac
+  # A disabled oneshot may have no init.svc value before its first start.
+  case "$(getprop init.svc.glassworks_update)" in ""|stopped) ;; *) return 0 ;; esac
+  stage_=${GWU_STAGE:-/data/glassworks/update}
+  mkdir -p "$stage_" && chown root:root "${stage_%/*}" "$stage_" && chmod 700 "${stage_%/*}" "$stage_" || return 1
+  if [ -f "$stage_/optimize" ]; then
+    read -r old_uid_ old_time_ < "$stage_/optimize"
+    old_age_=$(( $(date +%s) - old_time_ ))
+    [ "$old_uid_" = "$APP_UID" ] && [ "$old_age_" -ge 0 ] && [ "$old_age_" -le 120 ] && return 0
+  fi
+  echo "$APP_UID $TAKE_MTIME" > "$stage_/optimize.tmp" && mv "$stage_/optimize.tmp" "$stage_/optimize" || return 1
+  GW_OPTIMIZE_KICK=1
+  setprop ctl.start glassworks_update
 }
 
 # --- time zone (time-zone) -----------------------------------------------------------------------

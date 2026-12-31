@@ -44,10 +44,16 @@ class ManagePageMockups {
         )) }
         val b = f.Browser().also { it.signInWithHa() }
         save("optimized-before", b.get("/about"))
+        f.optimization = Optimization.NO
+        save("optimized-previous", b.get("/about"))
+        f.canOptimize = true
         for (state in Optimization.entries) {
             f.optimization = state
             save("optimized-${state.name.lowercase()}", b.get("/about"))
         }
+        f.optimization = Optimization.NO
+        f.attempted = true
+        save("optimized-after", b.get("/about"))
     }
 
     /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */
