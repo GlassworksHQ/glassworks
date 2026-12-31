@@ -62,8 +62,8 @@ class HomeAccountTest {
     /** Home Assistant opens its Home for a panel that's gone, that they may not see, or an Overview nobody made. */
     @Test fun aDefaultThatIsNotThereForThemIsHome() {
         val own = JSONObject(panels.toString()).put("home", panel("home", kind = "home"))
-        fun opens(user: String?, system: String?, p: JSONObject = own) = ask(HaAnswers(answers("get_panels" to p, *listOf("user" to user, "system" to system).mapNotNull { (who, what) ->
-            what?.let { "frontend/get_${who}_data core" to JSONObject().put("value", JSONObject().put("default_panel", it)) } }.toTypedArray())))!!.dashboards.first().at
+        fun opens(user: String?, system: String?, p: JSONObject = own) = ask(HaAnswers(answers("get_panels" to p) + listOf("user" to user, "system" to system).mapNotNull { (who, what) ->
+            what?.let { "frontend/get_${who}_data core" to JSONObject().put("value", JSONObject().put("default_panel", it)) } }))!!.dashboards.first().at
         assertEquals(listOf("home", "attic", "attic", "upstairs"), listOf(opens(null, null), opens("attic", "upstairs"), opens("attic", null), opens(null, "upstairs")))
         assertEquals(listOf("home", "home", "home"), listOf(opens("gone", null), opens("garage", null), opens("lovelace", null)))
         val made = JSONObject(own.toString()).apply { getJSONObject("lovelace").put("config", JSONObject().put("mode", "storage")) }

@@ -23,10 +23,7 @@ function view(raw: unknown): View | undefined {
   if (raw.groups.length < 1 || raw.groups.length > 12 || !raw.groups.every((g): g is string => typeof g === 'string' && GROUP.test(g))) return undefined;
   const groups = raw.groups.map(g => ({
     span: Number(g[0]),
-    cards: Array.from({ length: (g.length - 1) / 3 }, (_, i) => {
-      const width = g[i * 3 + 3]!;
-      return { kind: g[i * 3 + 1]!, about: g[i * 3 + 2]!, columns: width === 'f' ? 99 : parseInt(width, 16) };
-    }),
+    cards: Array.from(g.slice(1).matchAll(/(.)(.)(.)/g), ([, kind = '', about = '', width = 'f']) => ({ kind, about, columns: width === 'f' ? 99 : parseInt(width, 16) })),
   }));
   if (groups.reduce((n, g) => n + g.cards.length, 0) > MAX_CARDS) return undefined;
   const most = typeof raw.most === 'number' && raw.most >= 1 && raw.most <= 4 ? Math.floor(raw.most) : 4;
@@ -89,7 +86,7 @@ export function layOut(v: View, p: Pick<Previews, 'width' | 'sidebar'>): Placed[
       if (at + takes > columns) { y += high + GAP; at = 0; high = 0; }
       if (card.kind === 'h' && at === 0 && y > top) y += GAP;
       const wide = takes * one - GAP;
-      const h = HEIGHTS[card.kind]!(wide);
+      const h = HEIGHTS[card.kind]?.(wide) ?? 58;
       out.push({ ...card, x: x + at * one, y, w: wide, h });
       high = Math.max(high, h);
       at += takes;
@@ -102,21 +99,24 @@ export function layOut(v: View, p: Pick<Previews, 'width' | 'sidebar'>): Placed[
     const x = left + (room - used * col - (used - 1) * GAP) / 2;
     const bottoms = Array<number>(used).fill(HEADER + TOP);
     for (const g of v.groups) {
-      const at = bottoms.indexOf(Math.min(...bottoms));
-      bottoms[at] = flow(g, x + at * (col + GAP), bottoms[at]!, col) + GAP;
+      const top = Math.min(...bottoms);
+      const at = bottoms.indexOf(top);
+      bottoms[at] = flow(g, x + at * (col + GAP), top, col) + GAP;
     }
   };
-  if (v.form === 'p') {
-    flow(v.groups[0]!, left, HEADER, room);
-    if (out.length === 1) out[0]!.h = Math.max(out[0]!.h, p.width);
+  const [first, second] = v.groups;
+  if (v.form === 'p' && first) {
+    flow(first, left, HEADER, room);
+    const [card] = out;
+    if (card && out.length === 1) card.h = Math.max(card.h, p.width);
   } else if (v.form === 'm') {
     masonry(Math.max(1, [300, 600, 900, 1200].filter(w => p.width >= w).length - (left ? 1 : 0)));
   } else if (v.form === 'b') {
-    if (room < 760 || v.groups.length < 2) masonry(1);
+    if (room < 760 || !first || !second) masonry(1);
     else {
       const side = Math.min(380, (room - 3 * GAP) / 3);
-      flow(v.groups[0]!, left + GAP, HEADER + TOP, room - side - 3 * GAP);
-      flow(v.groups[1]!, left + room - side - GAP, HEADER + TOP, side);
+      flow(first, left + GAP, HEADER + TOP, room - side - 3 * GAP);
+      flow(second, left + room - side - GAP, HEADER + TOP, side);
     }
   } else {
     const between = room <= 600 ? 8 : 32;

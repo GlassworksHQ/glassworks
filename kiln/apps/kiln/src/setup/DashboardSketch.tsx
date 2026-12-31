@@ -1,8 +1,9 @@
 import s from './Dashboard.module.css';
 import { docked, HEADER, layOut, type Look, type Placed, type Previews, type View } from './outline';
 
+const MEDIA = '#38bdf8';
 const ABOUT: Record<string, string> = {
-  l: '#fbbf24', p: '#fbbf24', v: '#a78bfa', c: '#f59e5b', m: '#38bdf8', w: '#38bdf8', a: '#38bdf8', k: '#34d399', n: '#34d399',
+  l: '#fbbf24', p: '#fbbf24', v: '#a78bfa', c: '#f59e5b', m: MEDIA, w: '#38bdf8', a: '#38bdf8', k: '#34d399', n: '#34d399',
 };
 
 function Bar({ x, y, w, h, o = 0.12, fill }: { x: number; y: number; w: number; h: number; o?: number; fill: string }) {
@@ -49,10 +50,10 @@ function Face({ p: { kind, about, w, h }, look }: { p: Placed; look: Look }) {
       {[.1, .3, .5, .7, .9].map(k => <circle key={k} cx={w * k} cy="82" r="9" fill={text} opacity=".12"/>)}
     </>;
     case 'm': return <>
-      <rect x="12" y="12" width={h - 24} height={h - 24} rx="9" fill={ABOUT.m} opacity=".3"/>
+      <rect x="12" y="12" width={h - 24} height={h - 24} rx="9" fill={MEDIA} opacity=".3"/>
       <Bar x={h + 2} y={22} w={Math.min(78, w - h - 14)} h={9} o={0.28} fill={text}/>
       <Bar x={h + 2} y={h - 24} w={w - h - 16} h={5} fill={text}/>
-      <Bar x={h + 2} y={h - 24} w={(w - h) * .35} h={5} o={1} fill={ABOUT.m!}/>
+      <Bar x={h + 2} y={h - 24} w={(w - h) * .35} h={5} o={1} fill={MEDIA}/>
     </>;
     case 'r': return <>
       <circle cx={w / 2} cy="42" r="20" fill={color} opacity=".24"/>
