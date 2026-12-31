@@ -71,6 +71,16 @@ export const words6: Loaders = {
   "sv": () => import("../../../frames/meta-portal/design/words/sv.json"),
 };
 export const words7: Loaders = {
+  "de": () => import("../../../frames/meta-portal-go/design/words/de.json"),
+  "fr": () => import("../../../frames/meta-portal-go/design/words/fr.json"),
+  "es": () => import("../../../frames/meta-portal-go/design/words/es.json"),
+  "nl": () => import("../../../frames/meta-portal-go/design/words/nl.json"),
+  "it": () => import("../../../frames/meta-portal-go/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/meta-portal-go/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/meta-portal-go/design/words/pl.json"),
+  "sv": () => import("../../../frames/meta-portal-go/design/words/sv.json"),
+};
+export const words8: Loaders = {
   "de": () => import("../../../frames/meta-portal-plus/design/words/de.json"),
   "fr": () => import("../../../frames/meta-portal-plus/design/words/fr.json"),
   "es": () => import("../../../frames/meta-portal-plus/design/words/es.json"),
@@ -80,7 +90,7 @@ export const words7: Loaders = {
   "pl": () => import("../../../frames/meta-portal-plus/design/words/pl.json"),
   "sv": () => import("../../../frames/meta-portal-plus/design/words/sv.json"),
 };
-export const words8: Loaders = {
+export const words9: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-x1i/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-x1i/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-x1i/design/words/es.json"),
@@ -90,7 +100,7 @@ export const words8: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-x1i/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-x1i/design/words/sv.json"),
 };
-export const words9: Loaders = {
+export const words10: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-x2i/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-x2i/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-x2i/design/words/es.json"),
@@ -100,7 +110,7 @@ export const words9: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-x2i/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-x2i/design/words/sv.json"),
 };
-export const words10: Loaders = {
+export const words11: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-xl/design/words/es.json"),
@@ -110,7 +120,7 @@ export const words10: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-xl/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-xl/design/words/sv.json"),
 };
-export const words11: Loaders = {
+export const words12: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/es.json"),
@@ -120,7 +130,7 @@ export const words11: Loaders = {
   "pl": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/pl.json"),
   "sv": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/sv.json"),
 };
-export const words12: Loaders = {
+export const words13: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/es.json"),
@@ -197,10 +207,11 @@ export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {
   "lululemon-mirror": words4,
   "lululemon-mirror-1.1": words5,
   "meta-portal": words6,
-  "meta-portal-plus": words7,
-  "shelly-wall-display-x1i": words8,
-  "shelly-wall-display-x2i": words9,
-  "shelly-wall-display-xl": words10,
-  "sonoff-nspanel-pro-120": words11,
-  "sonoff-nspanel-pro-gen2": words12,
+  "meta-portal-go": words7,
+  "meta-portal-plus": words8,
+  "shelly-wall-display-x1i": words9,
+  "shelly-wall-display-x2i": words10,
+  "shelly-wall-display-xl": words11,
+  "sonoff-nspanel-pro-120": words12,
+  "sonoff-nspanel-pro-gen2": words13,
 };

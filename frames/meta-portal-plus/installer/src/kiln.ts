@@ -2,7 +2,7 @@
 import type { SilentWords, UsbFrame, UsbSilentUpdates } from '@glassworks/kiln-core';
 import { APPS, androidName } from '@glassworks/generic-android-installer';
 import installer from '../../design/installer.json';
-import { identifyMetaPortalPlus, installMetaPortalPlus, planMetaPortalPlus, undoMetaPortal } from './index';
+import { identifyMetaPortalPlus, installMetaPortalPlus, planMetaPortalPlus, undoMetaPortalPlus } from './index';
 
 const d = installer.device;
 const { why: _, ...grants } = d.grants;
@@ -38,5 +38,5 @@ export const kilnFrame: UsbFrame = {
   identifyPicked: () => identifyMetaPortalPlus(),
   plan: planMetaPortalPlus,
   install: installMetaPortalPlus,
-  undo: undoMetaPortal,
+  undo: undoMetaPortalPlus,
 };

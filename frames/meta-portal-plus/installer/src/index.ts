@@ -12,9 +12,13 @@ import {
   undoMetaPortal,
 } from '@glassworks/meta-portal-installer';
 
-export { PREV_HOME_KEY, credits, undoMetaPortal };
+export { PREV_HOME_KEY, credits };
 
 export const assertPortalPlusIdentity = (shell: PanelShell) => assertPortalIdentity(shell, 'meta-portal-plus');
 export const identifyMetaPortalPlus = (label = 'Meta Portal+') => identifyMetaPortal(label, 'meta-portal-plus');
 export const planMetaPortalPlus = (shell: PanelShell, apk: Uint8Array) => planMetaPortal(shell, apk, 'meta-portal-plus');
 export const installMetaPortalPlus = (shell: PanelShell, o: UsbInstallOptions) => installMetaPortal(shell, o, 'meta-portal-plus');
+export const undoMetaPortalPlus = (
+  shell: PanelShell,
+  o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
+) => undoMetaPortal(shell, o, 'meta-portal-plus');

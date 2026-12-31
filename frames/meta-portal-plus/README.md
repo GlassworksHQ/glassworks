@@ -45,7 +45,7 @@
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-This folder defines the **Meta Portal+** device frame (`design/frame.json`, [format](../README.md)), showcased at [glassworks.dev/frames/meta-portal-plus](https://www.glassworks.dev/frames/meta-portal-plus). For 8" Portal Mini and 10" Portal picture-frame models, see [Meta Portal](../meta-portal/README.md).
+This folder defines the **Meta Portal+** device frame (`design/frame.json`, [format](../README.md)), showcased at [glassworks.dev/frames/meta-portal-plus](https://www.glassworks.dev/frames/meta-portal-plus). For 8" Portal Mini and 10" Portal picture-frame models, see [Meta Portal](../meta-portal/README.md). For the battery-powered 10" Portal Go, see [Meta Portal Go](../meta-portal-go/README.md).
 
 ## Status
 
@@ -58,7 +58,7 @@ This folder defines the **Meta Portal+** device frame (`design/frame.json`, [for
 | **Portal+ (14", 2nd gen)** *(3D model shown)* | `cipher` | Android 10 (API 29) | 2160 × 1440 (3:2) |
 | **Portal+ (15.6", 1st gen)** *(rotating body)* | `ohana` | Android 9 (API 28) | 1920 × 1080 |
 
-*(For 8" Portal Mini `atlas` and 10" Portal `omni`/`aloha`, use [Meta Portal](../meta-portal/README.md). Portal Go `terry` and Portal TV `ripley` are excluded and refused before any write.)*
+*(For 8" Portal Mini `atlas` and 10" Portal `omni`/`aloha`, use [Meta Portal](../meta-portal/README.md). For battery-powered Portal Go `terry`, use [Meta Portal Go](../meta-portal-go/README.md). **Portal TV** `ripley` is excluded and refused before any write.)*
 
 ## Install
 

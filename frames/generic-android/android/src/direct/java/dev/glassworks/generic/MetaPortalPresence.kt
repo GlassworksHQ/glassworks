@@ -16,7 +16,8 @@ import java.io.InputStreamReader
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Clean-room [PresenceSource] for corded Meta Portal devices (Android 9–10, direct/Kiln build only).
+ * Clean-room [PresenceSource] for Meta Portal smart displays (corded tabletop models and battery-powered
+ * Portal Go `terry`, Android 9–10, direct/Kiln build only).
  *
  * Meta's stock Smart Camera service holds exclusive camera access and logs room-presence heartbeats
  * to Android's system log (`PresenceManager` every ~30 s while someone is in front of the display,

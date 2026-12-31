@@ -17,9 +17,10 @@ import { UsbSession } from '../src/device/usbSession';
 import { kilnFrame as amazonFireTablet } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
+import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
 import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
 
-it.each([android, apolosign, amazonFireTablet, metaPortal, metaPortalPlus])('$id Undo checks the frame before removing a shared home app', async (frame) => {
+it.each([android, apolosign, amazonFireTablet, metaPortal, metaPortalPlus, metaPortalGo])('$id Undo checks the frame before removing a shared home app', async (frame) => {
   const tablet = new FakeAndroid({ installed: 700 });
   const run = tablet.run.bind(tablet);
   tablet.run = async (cmd) => cmd === 'getprop ro.glassworks.frame.id'

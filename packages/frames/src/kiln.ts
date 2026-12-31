@@ -19,6 +19,8 @@ export const KILN: Record<string, () => Promise<KilnEntry>> = {
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'meta-portal-plus': () => Promise.all([import('@glassworks/meta-portal-plus-installer/kiln'), import('@glassworks/meta-portal-plus-installer/sim')])
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
+  'meta-portal-go': () => Promise.all([import('@glassworks/meta-portal-go-installer/kiln'), import('@glassworks/meta-portal-go-installer/sim')])
+    .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'generic-android': () => Promise.all([import('@glassworks/generic-android-installer/kiln'), import('@glassworks/generic-android-installer/sim')])
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'sonoff-nspanel-pro-120': () => Promise.all([import('@glassworks/sonoff-nspanel-pro-120-installer/kiln'), import('@glassworks/sonoff-nspanel-pro-120-installer/sim')])

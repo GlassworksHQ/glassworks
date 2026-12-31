@@ -18,6 +18,10 @@ export interface SimMetaPortalOptions extends FakeAndroidOptions {
   settingsComponent?: string | null;
   /** Initial stock Home component when Glassworks is not installed. */
   stockHome?: string;
+  /** Other enabled HOME activities returned by `cmd package query-activities` (defaults to `[stockHome]`). */
+  otherHomes?: string[];
+  /** Fail `cmd package query-activities --brief ... HOME` with exit code 1. */
+  failQueryHomes?: boolean;
   /** Refuse `cmd package set-home-activity` for any target. */
   refuseAnySetHome?: boolean;
   /** Refuse `settings put secure glassworks_prev_home`. */
@@ -56,6 +60,7 @@ export class SimMetaPortal extends FakeAndroid {
     });
     this.simOpts = o;
     this.secure = new Map(o.secure ?? []);
+    this.otherHomes = o.otherHomes ?? [o.stockHome ?? STOCK_PORTAL_HOME];
     if (!o.installed) {
       this.home = o.stockHome ?? STOCK_PORTAL_HOME;
     }
@@ -114,6 +119,10 @@ export class SimMetaPortal extends FakeAndroid {
     if (cmd === 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' && this.restoredHome) {
       this.cmds.push(cmd);
       return { out: `priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.restoredHome}\n`, code: 0 };
+    }
+    if (cmd === 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' && this.simOpts.failQueryHomes) {
+      this.cmds.push(cmd);
+      return { out: 'Error: package service unavailable\n', code: 1 };
     }
     if (this.simOpts.refuseDropAdmin && cmd.endsWith('--ez remove_admin true')) {
       this.cmds.push(cmd);

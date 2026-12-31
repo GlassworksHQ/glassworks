@@ -25,6 +25,7 @@
     "@glassworks/kiln-core": "0.0.0",
     "@glassworks/lululemon-mirror-installer": "0.0.0",
     "@glassworks/lululemon-mirror-1.1-installer": "0.0.0",
+    "@glassworks/meta-portal-go-installer": "0.0.0",
     "@glassworks/meta-portal-installer": "0.0.0",
     "@glassworks/meta-portal-plus-installer": "0.0.0",
     "@glassworks/shelly-wall-display-x1i-installer": "0.0.0",

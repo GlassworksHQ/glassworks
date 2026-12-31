@@ -7,7 +7,7 @@
   "status": "beta",
   "summary": "Discontinued 14\" tilting tabletop smart display on a fabric speaker base, running Glassworks on stock Android 9–10 with no root.",
   "tagline": "14\" smart display on stock Android 9–10.",
-  "notice": "Covers corded Portal+ models: 14\" 2nd gen (cipher, 2160 × 1440, shown in the 3D model) and 15.6\" 1st gen (ohana, 1920 × 1080 rotating body). Use Meta Portal for 8\" Mini and 10\" models; excludes Portal Go (battery) and Portal TV (no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
+  "notice": "Covers corded Portal+ models: 14\" 2nd gen (cipher, 2160 × 1440, shown in the 3D model) and 15.6\" 1st gen (ohana, 1920 × 1080 rotating body). Use Meta Portal for 8\" Mini and 10\" models or Meta Portal Go for battery-powered Portal Go (terry); excludes Portal TV (ripley, no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
   "kiln": "/meta-portal-plus",
   "unverified": true,
   "model": {

@@ -27,7 +27,11 @@ internal object FrameAgentFactory {
         }
 
     fun presenceFor(frame: DeviceFrame?): PresenceSource? =
-        if (frame == DeviceFrame.META_PORTAL || frame == DeviceFrame.META_PORTAL_PLUS) MetaPortalPresence() else null
+        if (frame == DeviceFrame.META_PORTAL || frame == DeviceFrame.META_PORTAL_PLUS || frame == DeviceFrame.META_PORTAL_GO) {
+            MetaPortalPresence()
+        } else {
+            null
+        }
 
     fun manageOwn(agent: FrameAgent): AppManage.Own =
         if (agent is DeviceFrameAgent) {

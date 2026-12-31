@@ -1,41 +1,45 @@
-// Meta Portal tabletop family installer recipe: thin wrapper around @glassworks/generic-android-installer
-// for corded Portal models (8" Mini atlas, 10" omni/aloha, Portal+ cipher/ohana) on Android 9-10 (arm64-v8a).
+// Meta Portal family installer recipe: thin wrapper around @glassworks/generic-android-installer
+// for corded Portal models (8" Mini atlas, 10" omni/aloha, Portal+ cipher/ohana) and battery-powered
+// Portal Go (terry, Android 10) on arm64-v8a. Portal TV (ripley) remains excluded.
 // No root, no package disabling, no camera grant, no Home chooser fallback, and Meta's Home is saved before
 // changing it and restored first on Undo.
 import type { PanelShell } from '@glassworks/adb';
 import { Steps, dropAdmin, kioskVersion } from '@glassworks/app-adb';
-import { APPS, currentHome, installGeneric, planInstall } from '@glassworks/generic-android-installer';
+import { APPS, currentHome, installGeneric, otherEnabledHome, planInstall } from '@glassworks/generic-android-installer';
 import { OwnFrameRefused, Refused, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoResult } from '@glassworks/kiln-core';
 
-export type PortalFrameId = 'meta-portal' | 'meta-portal-plus';
+export type PortalFrameId = 'meta-portal' | 'meta-portal-plus' | 'meta-portal-go';
 
 const META_PORTAL_SETUP = {
   title: 'Meta Horizon Developers: Set up Portal for Android app development',
   href: 'https://developers.meta.com/vr/documentation/android-apps/portal-setup/',
 };
 
-/** Corded tabletop Meta Portal codenames (`ro.product.device`), grouped by their Kiln frame. */
-export const PORTAL_DEVICES: Readonly<Record<string, { label: string; frame: PortalFrameId; minSdk: number; maxSdk: number }>> = {
-  atlas: { label: 'Meta Portal Mini (8", 2nd gen)', frame: 'meta-portal', minSdk: 29, maxSdk: 29 },
-  omni: { label: 'Meta Portal 10" (2nd gen, WD50JM)', frame: 'meta-portal', minSdk: 29, maxSdk: 29 },
-  aloha: { label: 'Meta Portal (1st gen)', frame: 'meta-portal', minSdk: 28, maxSdk: 29 },
-  cipher: { label: 'Meta Portal+ (14", 2nd gen)', frame: 'meta-portal-plus', minSdk: 29, maxSdk: 29 },
-  ohana: { label: 'Meta Portal+ (15.6", 1st gen)', frame: 'meta-portal-plus', minSdk: 28, maxSdk: 29 },
+/** Allowed `ro.product.model` patterns per Meta Portal family frame (never Portal TV). */
+export const PORTAL_MODEL_RE = /^Portal(?:\s+Mini)?$/i;
+export const PORTAL_PLUS_MODEL_RE = /^Portal(?:\s+Plus|\+)$/i;
+export const PORTAL_GO_MODEL_RE = /^Portal(?:\s+Go)?$/i;
+
+/** Supported Meta Portal codenames (`ro.product.device`), grouped by their Kiln frame. */
+export const PORTAL_DEVICES: Readonly<Record<string, { label: string; frame: PortalFrameId; minSdk: number; maxSdk: number; modelRe: RegExp }>> = {
+  atlas: { label: 'Meta Portal Mini (8", 2nd gen)', frame: 'meta-portal', minSdk: 29, maxSdk: 29, modelRe: PORTAL_MODEL_RE },
+  omni: { label: 'Meta Portal 10" (2nd gen, WD50JM)', frame: 'meta-portal', minSdk: 29, maxSdk: 29, modelRe: PORTAL_MODEL_RE },
+  aloha: { label: 'Meta Portal (1st gen)', frame: 'meta-portal', minSdk: 28, maxSdk: 29, modelRe: PORTAL_MODEL_RE },
+  cipher: { label: 'Meta Portal+ (14", 2nd gen)', frame: 'meta-portal-plus', minSdk: 29, maxSdk: 29, modelRe: PORTAL_PLUS_MODEL_RE },
+  ohana: { label: 'Meta Portal+ (15.6", 1st gen)', frame: 'meta-portal-plus', minSdk: 28, maxSdk: 29, modelRe: PORTAL_PLUS_MODEL_RE },
+  terry: { label: 'Meta Portal Go (10", battery)', frame: 'meta-portal-go', minSdk: 29, maxSdk: 29, modelRe: PORTAL_GO_MODEL_RE },
 };
 
 const PORTAL_FRAME_META: Readonly<Record<PortalFrameId, { name: string; route: string }>> = {
   'meta-portal': { name: 'Meta Portal', route: '/meta-portal' },
   'meta-portal-plus': { name: 'Meta Portal+', route: '/meta-portal-plus' },
+  'meta-portal-go': { name: 'Meta Portal Go', route: '/meta-portal-go' },
 };
 
 /** Excluded Portal codenames with explicit refusal messages. */
 const EXCLUDED_PORTALS: Readonly<Record<string, string>> = {
-  terry: 'This is a Meta Portal Go (terry, battery-powered), which this corded tabletop frame does not support.',
   ripley: 'This is a Meta Portal TV (ripley, HDMI box without a touchscreen), which this frame does not support.',
 };
-
-/** Allowed `ro.product.model` values for corded tabletop Portals (never Portal Go or Portal TV). */
-export const PORTAL_MODEL_RE = /^Portal(?:\s+(?:Mini|Plus)|\+)?$/i;
 
 export const PORTAL_ABI = 'arm64-v8a';
 export const PREV_HOME_KEY = 'glassworks_prev_home';
@@ -56,6 +60,8 @@ function canonicalComponent(c: string): string {
 function sameComponent(a: string | undefined, b: string): boolean {
   return !!a && canonicalComponent(a) === canonicalComponent(b);
 }
+
+const GLASSWORKS_PKGS = new Set<string>([...APPS.map((a) => a.package), 'dev.glassworks.play']);
 
 function isGlassworksComponent(c: string): boolean {
   return c.startsWith('dev.glassworks.') || APPS.some((a) => c.startsWith(`${a.package}/`));
@@ -83,10 +89,11 @@ export interface PortalIdentity {
 }
 
 /**
- * Strict read-only guard run before any write: accepts only allowlisted corded tabletop Meta Portal
- * codenames matching [target] (`meta-portal`: `atlas`, `omni`, `aloha`; `meta-portal-plus`: `cipher`, `ohana`),
- * Portal model names, supported Android API levels (28-29), and `arm64-v8a`.
- * A Portal belonging to the sibling frame throws `OwnFrameRefused`; any other mismatch throws `Refused`.
+ * Strict read-only guard run before any write: accepts only allowlisted Meta Portal
+ * codenames matching [target] (`meta-portal`: `atlas`, `omni`, `aloha`; `meta-portal-plus`: `cipher`, `ohana`;
+ * `meta-portal-go`: `terry`), matching Portal model names, supported Android API levels (28-29), and `arm64-v8a`.
+ * A Portal belonging to a sibling Portal frame throws `OwnFrameRefused`; Portal TV (`ripley`) and any other
+ * mismatch throw `Refused`.
  */
 export async function assertPortalIdentity(shell: PanelShell, target: PortalFrameId = 'meta-portal'): Promise<PortalIdentity> {
   const device = await readProp(shell, 'ro.product.device');
@@ -100,9 +107,9 @@ export async function assertPortalIdentity(shell: PanelShell, target: PortalFram
     throw new Refused(EXCLUDED_PORTALS[device]!);
   }
   const spec = Object.hasOwn(PORTAL_DEVICES, device) ? PORTAL_DEVICES[device] : undefined;
-  if (!spec || !PORTAL_MODEL_RE.test(model)) {
+  if (!spec || !spec.modelRe.test(model)) {
     throw new Refused(
-      `This device reports model "${model || '?'}" and device "${device || '?'}", which is not a supported corded Meta Portal (8" Mini, 10", or Portal+).`,
+      `This device reports model "${model || '?'}" and device "${device || '?'}", which is not a supported Meta Portal (8" Mini, 10", Portal Go, or Portal+).`,
     );
   }
   if (spec.frame !== target) {
@@ -139,13 +146,14 @@ export const PORTAL_STEPS: UsbDebugSteps = {
   sources: [META_PORTAL_SETUP],
 };
 
-/** Every unit on /meta-portal or /meta-portal-plus is a Meta Portal; no brand picker needed. */
+/** Every unit on /meta-portal, /meta-portal-plus, or /meta-portal-go is a Meta Portal; no brand picker needed. */
 export function identifyMetaPortal(label = 'Meta Portal', frame: PortalFrameId = 'meta-portal'): UsbIdentified {
   return {
     brand: { id: 'meta', name: 'Meta' },
     model: { name: label, frame },
     steps: PORTAL_STEPS,
-    tested: true,
+    // Unverified on real Glassworks bench hardware.
+    tested: false,
     pick: false,
   };
 }
@@ -264,7 +272,10 @@ export async function installMetaPortal(shell: PanelShell, o: UsbInstallOptions,
 
 /**
  * Strict, verified Undo for Meta Portal (every failure throws — nothing swallowed):
- * 1. Restores the saved Meta Home component (if present) and confirms read-back.
+ * 0. Guards exact Portal target identity via `assertPortalIdentity` before any write.
+ * 1. Restores the saved Meta Home component (if present) and confirms read-back; if the saved Home
+ *    key is missing and Glassworks is installed, refuses to uninstall unless another enabled Home app
+ *    is confirmed (so the Portal is never left without a home screen).
  * 2. Drops device admin if an earlier install left it active, and verifies it was dropped.
  * 3. Uninstalls Glassworks and confirms `kioskVersion` reports it gone.
  * 4. Deletes the saved Home key and confirms Meta's Home (not Glassworks) is active.
@@ -272,19 +283,37 @@ export async function installMetaPortal(shell: PanelShell, o: UsbInstallOptions,
 export async function undoMetaPortal(
   shell: PanelShell,
   o: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> } = {},
+  target: PortalFrameId = 'meta-portal',
 ): Promise<UsbUndoResult> {
+  const portal = await assertPortalIdentity(shell, target);
   const r = new Steps(shell, o.onStep);
   const sleep = o.sleep ?? defaultSleep;
-  const sdkRes = await shell.run('getprop ro.build.version.sdk');
-  if (sdkRes.code !== 0) {
-    throw new Error(`Could not read Android version before undo (${firstLine(sdkRes.out) || `exit ${sdkRes.code}`}).`);
-  }
-  const sdk = Number(sdkRes.out.trim()) || 29;
+  const sdk = portal.sdk;
 
-  // 1. Restore saved Home first and confirm it reads back.
+  // 1. Read saved Home first (read-only), then check installed apps so missing-backup safety runs before any write.
   const saved = await readSavedHome(shell);
   if (!saved.ok) {
     throw new Error(`Could not read the saved Portal Home screen (${saved.reason}). Nothing was uninstalled.`);
+  }
+  const installedApps = [];
+  for (const app of APPS) {
+    if (await kioskVersion(shell, undefined, app)) installedApps.push(app);
+  }
+  if (saved.value === 'none' && installedApps.length > 0) {
+    const other = await otherEnabledHome(shell, GLASSWORKS_PKGS);
+    if (other === 'no') {
+      throw new Refused(
+        'The saved Portal Home screen is missing and Glassworks is the only enabled Home app on this device. Keeping Glassworks installed so it is not left without a home screen.',
+      );
+    }
+    if (other === 'error') {
+      const activeHome = await currentHome(shell, sdk);
+      if (!isValidHomeComponent(activeHome)) {
+        throw new Refused(
+          'The saved Portal Home screen is missing and Kiln could not confirm another enabled Home app on this device. Keeping Glassworks installed so it is not left without a home screen.',
+        );
+      }
+    }
   }
   if (saved.value !== 'none') {
     r.step('Restoring Meta Home screen');
@@ -301,8 +330,7 @@ export async function undoMetaPortal(
 
   // 2 & 3. Drop device admin only if active, uninstall each installed Glassworks app, and confirm it is gone.
   const removed = [];
-  for (const app of APPS) {
-    if (!(await kioskVersion(shell, undefined, app))) continue;
+  for (const app of installedApps) {
     r.step(`Removing ${app.name}`);
     const policy = await shell.run('dumpsys device_policy');
     if (policy.out.includes(`${app.package}/`)) {

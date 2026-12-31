@@ -155,8 +155,8 @@ class DeviceFrame(
 
         /**
          * Corded picture-frame Meta / Facebook Portal models: Portal Mini 8" (`atlas`), Portal 10" 2nd gen (`omni`,
-         * WD50JM) and 1st gen (`aloha`). Battery-powered Portal Go (`terry`) and screenless Portal TV (`ripley`) are
-         * excluded; Portal+ models have [META_PORTAL_PLUS].
+         * WD50JM) and 1st gen (`aloha`). Battery-powered Portal Go (`terry`) has [META_PORTAL_GO], Portal+ models have
+         * [META_PORTAL_PLUS], and screenless Portal TV (`ripley`) is excluded.
          */
         val META_PORTAL = DeviceFrame(
             id = "meta-portal",
@@ -169,7 +169,7 @@ class DeviceFrame(
             // service stays active (full screen-off puts it into standby, and community reports also note wake
             // loops under lockNow). Also removes the need for Device Admin on Portal.
             sleepMode = SleepMode.BACKLIGHT_OFF,
-            // Corded tabletop AC displays with no internal battery (Portal Go `terry` is excluded).
+            // Corded tabletop AC displays with no internal battery (Portal Go `terry` uses META_PORTAL_GO).
             mayHaveBattery = false,
             mayAutoRotate = true,
             // Keeps Home Assistant entity names stable if installed before this frame existed.
@@ -196,12 +196,43 @@ class DeviceFrame(
             offersSystemGrantDialogs = false,
         )
 
+        /**
+         * Battery-powered Meta / Facebook Portal Go 10" (`terry`, hardware model `TN49KC`, FCC ID `2AGOZ-H38W`,
+         * Android 10 / API 29) with charging dock. Separately recognized from corded [META_PORTAL] and
+         * [META_PORTAL_PLUS] so [mayHaveBattery] stays true and standard [GenericAndroid.dock] behavior
+         * (`Dock.IF_SEEN`) is preserved, while sharing backlight-only sleep and clean-room `READ_LOGS` presence
+         * wake. Screenless Portal TV (`ripley`) remains excluded.
+         */
+        val META_PORTAL_GO = DeviceFrame(
+            id = "meta-portal-go",
+            brand = "Meta",
+            modelName = "Portal Go",
+            mark = { prop ->
+                prop("ro.product.device") in PORTAL_GO_DEVICES && PORTAL_GO_MODEL.matches(prop("ro.product.model"))
+            },
+            sleepMode = SleepMode.BACKLIGHT_OFF,
+            // Battery-powered portable Portal with charging dock: preserve normal battery diagnostics and power state.
+            mayHaveBattery = true,
+            mayAutoRotate = true,
+            namedBy = NamedBy.MODEL,
+            offersSystemGrantDialogs = false,
+        )
+
         private val PORTAL_DEVICES = setOf("omni", "atlas", "aloha")
         private val PORTAL_MODEL = Regex("""^Portal(?:\s+Mini)?$""", RegexOption.IGNORE_CASE)
         private val PORTAL_PLUS_DEVICES = setOf("cipher", "ohana")
         private val PORTAL_PLUS_MODEL = Regex("""^Portal(?:\s+Plus|\+)$""", RegexOption.IGNORE_CASE)
+        private val PORTAL_GO_DEVICES = setOf("terry")
+        private val PORTAL_GO_MODEL = Regex("""^Portal(?:\s+Go)?$""", RegexOption.IGNORE_CASE)
 
-        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR, META_PORTAL, META_PORTAL_PLUS)
+        val ALL: List<DeviceFrame> = listOf(
+            LULULEMON_MIRROR,
+            LULULEMON_MIRROR_1_1,
+            APOLOSIGN_CALENDAR,
+            META_PORTAL,
+            META_PORTAL_PLUS,
+            META_PORTAL_GO,
+        )
 
         /** The device frame whose mark this device carries, by its system properties ([prop]); null for any other device. */
         fun of(prop: (String) -> String): DeviceFrame? = ALL.firstOrNull { it.mark(prop) }

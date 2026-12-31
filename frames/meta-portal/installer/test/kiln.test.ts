@@ -7,6 +7,7 @@ import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-install
 import { Refused } from '@glassworks/kiln-core';
 import {
   PREV_HOME_KEY,
+  identifyMetaPortal,
   installMetaPortal,
   planMetaPortal,
   undoMetaPortal,
@@ -32,14 +33,13 @@ const portalApk = () => fakeGenericApk({
 
 describe('model guard (zero writes on refusal)', () => {
   it.each([
-    ['Portal Go (terry, battery-powered)', { productDevice: 'terry', model: 'Portal Go', sdk: 29, release: '10' }, /Portal Go/],
     ['Portal TV (ripley, HDMI box)', { productDevice: 'ripley', model: 'Portal TV', sdk: 29, release: '10' }, /Portal TV/],
     ['wrong API on 2nd gen omni (API 28)', { productDevice: 'omni', model: 'Portal', sdk: 28, release: '9' }, /API 29/],
     ['wrong API on 2nd gen omni (API 30)', { productDevice: 'omni', model: 'Portal', sdk: 30, release: '11' }, /API 29/],
     ['wrong API on 1st gen aloha (API 27)', { productDevice: 'aloha', model: 'Portal', sdk: 27, release: '8.1' }, /API 28/],
     ['wrong ABI (32-bit only)', { productDevice: 'omni', model: 'Portal', sdk: 29, release: '10', abilist: 'armeabi-v7a,armeabi' }, /arm64-v8a/],
-    ['another Android tablet', { productDevice: 'tangorpro', model: 'Pixel Tablet', sdk: 29, release: '10' }, /not a supported corded Meta Portal/],
-    ['omni device with non-Portal model', { productDevice: 'omni', model: 'Generic Tab', sdk: 29, release: '10' }, /not a supported corded Meta Portal/],
+    ['another Android tablet', { productDevice: 'tangorpro', model: 'Pixel Tablet', sdk: 29, release: '10' }, /not a supported Meta Portal/],
+    ['omni device with non-Portal model', { productDevice: 'omni', model: 'Generic Tab', sdk: 29, release: '10' }, /not a supported Meta Portal/],
   ])('refuses %s with zero writes', async (_label, opts, match) => {
     const dev = new SimMetaPortal(opts);
     await expect(planMetaPortal(dev, portalApk())).rejects.toThrow(Refused);
@@ -56,24 +56,31 @@ describe('model guard (zero writes on refusal)', () => {
     const plan = await planMetaPortal(dev, portalApk());
     expect(plan.identified.model?.name).toBe(expectedName);
     expect(plan.identified.model?.frame).toBe('meta-portal');
+    expect(plan.identified.tested).toBe(false);
     expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
-  it('redirects Portal+ devices (cipher, ohana) to /meta-portal-plus with zero writes', async () => {
-    for (const [productDevice, model] of [['cipher', 'Portal+'], ['ohana', 'Portal Plus']] as const) {
+  it('redirects Portal+ (cipher, ohana) and Portal Go (terry) to their own frames with zero writes', async () => {
+    for (const [productDevice, model, frame, route] of [
+      ['cipher', 'Portal+', 'meta-portal-plus', '/meta-portal-plus'],
+      ['ohana', 'Portal Plus', 'meta-portal-plus', '/meta-portal-plus'],
+      ['terry', 'Portal Go', 'meta-portal-go', '/meta-portal-go'],
+      ['terry', 'Portal', 'meta-portal-go', '/meta-portal-go'],
+    ] as const) {
       const dev = new SimMetaPortal({ productDevice, model, sdk: 29, release: '10' });
       const err = await planMetaPortal(dev, portalApk()).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(OwnFrameRefused);
-      expect((err as OwnFrameRefused).own).toMatchObject({ frame: 'meta-portal-plus', route: '/meta-portal-plus' });
+      expect((err as OwnFrameRefused).own).toMatchObject({ frame, route });
       expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
     }
   });
 
-  it('generic /android planInstall redirects matching Portals to /meta-portal or /meta-portal-plus', async () => {
+  it('generic /android planInstall redirects matching Portals to /meta-portal, /meta-portal-plus, or /meta-portal-go', async () => {
     for (const [productDevice, model, frame, route] of [
       ['omni', 'Portal', 'meta-portal', '/meta-portal'],
       ['atlas', 'Portal Mini', 'meta-portal', '/meta-portal'],
       ['cipher', 'Portal+', 'meta-portal-plus', '/meta-portal-plus'],
+      ['terry', 'Portal Go', 'meta-portal-go', '/meta-portal-go'],
     ] as const) {
       const dev = new FakeAndroid({ productDevice, model, sdk: 29, release: '10', hardware: 'qcom' });
       const err = await planInstall(dev, portalApk()).catch((e: unknown) => e);
@@ -219,16 +226,64 @@ describe('undo order and error surfacing', () => {
     const dev = new SimMetaPortal({ installed: 700, failReadSavedHome: true });
     await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow(/Could not read the saved Portal Home screen/);
   });
+
+  it.each([
+    ['Portal TV (ripley, HDMI box)', { productDevice: 'ripley', model: 'Portal TV', sdk: 29, release: '10' }, /Portal TV/],
+    ['another Android tablet', { productDevice: 'tangorpro', model: 'Pixel Tablet', sdk: 29, release: '10' }, /not a supported Meta Portal/],
+    ['wrong API on omni (API 30)', { productDevice: 'omni', model: 'Portal', sdk: 30, release: '11' }, /API 29/],
+    ['wrong ABI (32-bit only)', { productDevice: 'omni', model: 'Portal', sdk: 29, release: '10', abilist: 'armeabi-v7a,armeabi' }, /arm64-v8a/],
+  ])('undo refuses %s with zero writes and keeps apps installed', async (_label, opts, match) => {
+    const dev = new SimMetaPortal({ ...opts, installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
+    await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow(Refused);
+    await expect(undoMetaPortal(dev, { sleep: noSleep })).rejects.toThrow(match);
+    expect(dev.installed).toBe(700);
+    expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+  });
+
+  it('undo redirects sibling Portals (Portal+ and Portal Go) to their own frames with zero writes', async () => {
+    for (const [productDevice, model, frame, route] of [
+      ['cipher', 'Portal+', 'meta-portal-plus', '/meta-portal-plus'],
+      ['terry', 'Portal Go', 'meta-portal-go', '/meta-portal-go'],
+    ] as const) {
+      const dev = new SimMetaPortal({ productDevice, model, sdk: 29, release: '10', installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
+      const err = await undoMetaPortal(dev, { sleep: noSleep }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(OwnFrameRefused);
+      expect((err as OwnFrameRefused).own).toMatchObject({ frame, route });
+      expect(dev.installed).toBe(700);
+      expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+    }
+  });
+
+  it('undo refuses to remove the last Home when saved Home is missing and Glassworks is the only confirmed Home', async () => {
+    const onlyGlassworks = new SimMetaPortal({ installed: 700, otherHomes: [] });
+    await expect(undoMetaPortal(onlyGlassworks, { sleep: noSleep })).rejects.toThrow(Refused);
+    expect(onlyGlassworks.installed).toBe(700);
+    expect(onlyGlassworks.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+
+    const queryFailed = new SimMetaPortal({ installed: 700, failQueryHomes: true });
+    await expect(undoMetaPortal(queryFailed, { sleep: noSleep })).rejects.toThrow(Refused);
+    expect(queryFailed.installed).toBe(700);
+    expect(queryFailed.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+  });
+
+  it('undo proceeds when saved Home is missing if another enabled Home app is confirmed', async () => {
+    const dev = new SimMetaPortal({ installed: 700, otherHomes: [STOCK_PORTAL_HOME] });
+    const res = await undoMetaPortal(dev, { sleep: noSleep });
+    expect(res.removed.map((a) => a.package)).toEqual([GENERIC.package]);
+    expect(dev.installed).toBeUndefined();
+  });
 });
 
 describe('kiln frame & sim metadata', () => {
-  it('declares USB-only prepared flow with Allow prompt and no onDevice page', () => {
+  it('declares USB-only prepared flow with Allow prompt, unverified tested=false, and no onDevice page', () => {
     expect(kilnFrame.id).toBe('meta-portal');
     expect(kilnFrame.onDevice).toBeUndefined();
     expect(kilnFrame.prepared?.allowPrompt).toBe(true);
     expect(kilnFrame.prepared?.missing).toMatch(/ADB Enabled/);
     expect(kilnFrame.prepared?.undoIntro).toMatch(/Apps → Glassworks → Uninstall/);
     expect(kilnFrame.silent(undefined, '10')?.word).toBe('Update over USB');
+    expect(identifyMetaPortal().tested).toBe(false);
+    expect(kilnFrame.identifyUsb({ vendorId: 0x2ec6, productName: 'Portal' }).tested).toBe(false);
     expect(kilnSim.demo('done', { fast: true }).known).toBe(true);
   });
 });

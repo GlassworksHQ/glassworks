@@ -208,6 +208,14 @@ export const OWN_FRAMES: OwnFrame[] = [
     devices: ['cipher', 'ohana'],
     models: ['Portal+', 'Portal Plus'],
   },
+  // Meta Portal Go (10" battery-powered terry): shares the unrooted Portal recipe on its own frame page.
+  {
+    frame: 'meta-portal-go',
+    name: 'Meta Portal Go',
+    route: '/meta-portal-go',
+    devices: ['terry'],
+    models: ['Portal Go', 'Portal'],
+  },
 ];
 
 /** The frame of its own this device is, from adb's `ro.hardware` or `ro.product.device` + `ro.product.model`; undefined for any other device. */

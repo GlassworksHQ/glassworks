@@ -192,18 +192,41 @@ class DeviceFrameTest {
         }
     }
 
-    @Test fun portalGoPortalTvAndNonPortalDevicesAreExcluded() {
+    @Test fun metaPortalGoGoesByItsFrameAndPreservesBatteryAndDockBehavior() {
+        for (model in listOf("Portal Go", "Portal")) {
+            val frame = device("Facebook", model, mapOf("ro.product.device" to "terry", "ro.product.model" to model))
+            val generic = device("Facebook", model)
+            assertEquals("terry/$model", generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals("terry/$model", model, frame.friendlyName())
+            assertEquals("terry/$model", "Meta", frame.hardware.manufacturer)
+            assertEquals("terry/$model", "Portal Go", frame.hardware.model)
+            assertEquals("terry/$model", "meta-portal-go", frame.board)
+            assertEquals("terry/$model must keep battery diagnostics enabled", true, frame.mayHaveBattery)
+            assertEquals("terry/$model must keep standard Android dock detection", Dock.IF_SEEN, frame.dock)
+            assertEquals("terry/$model", true, frame.mayAutoRotate)
+            assertEquals("terry/$model", Orientation.ANY, frame.orientation)
+            assertEquals("terry/$model", SleepMode.BACKLIGHT_OFF, frame.sleepMode)
+            assertEquals("terry/$model", NamedBy.MODEL, frame.namedBy)
+            assertFalse("terry/$model", frame.offersSystemGrantDialogs)
+            assertNull("terry/$model", frame.frameRelease)
+        }
+    }
+
+    @Test fun portalTvAndMismatchedPortalDevicesAreExcluded() {
         val excluded = listOf(
-            "terry" to "Portal Go",
-            "terry" to "Portal",
             "ripley" to "Portal TV",
             "ripley" to "Portal",
+            "terry" to "Portal+",
+            "terry" to "Pixel Tablet",
+            "omni" to "Portal Go",
             "omni" to "Pixel Tablet",
+            "cipher" to "Portal Go",
             "tangorpro" to "Portal",
+            "tangorpro" to "Portal Go",
         )
         for ((dev, model) in excluded) {
             val props = mapOf("ro.product.device" to dev, "ro.product.model" to model)
-            assertNull("$dev/$model must not match META_PORTAL", DeviceFrame.of { props[it].orEmpty() })
+            assertNull("$dev/$model must not match any Meta Portal frame", DeviceFrame.of { props[it].orEmpty() })
         }
     }
 

@@ -9,6 +9,8 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
 import { kilnSim as metaPortalSim } from '@glassworks/meta-portal-installer/sim';
+import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
+import { kilnSim as metaPortalGoSim } from '@glassworks/meta-portal-go-installer/sim';
 import { detectWrongFrame } from '../src/standard/detectFrame';
 import { Screens } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
@@ -108,5 +110,68 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
       hasGlassworks: false,
     });
     await expect(detectWrongFrame(portalPlusShell, 'meta-portal-plus')).resolves.toBeUndefined();
+
+    const portalGoShell = {
+      run: async (cmd: string) => {
+        if (cmd === 'getprop ro.product.device') return { code: 0, out: 'terry\n' };
+        if (cmd === 'getprop ro.product.model') return { code: 0, out: 'Portal Go\n' };
+        return { code: 0, out: '' };
+      },
+      push: async () => {},
+    };
+    await expect(detectWrongFrame(portalGoShell, 'generic-android')).resolves.toEqual({
+      id: 'meta-portal-go',
+      name: 'Meta Portal Go',
+      route: '/meta-portal-go',
+      hasGlassworks: false,
+    });
+    await expect(detectWrongFrame(portalGoShell, 'meta-portal')).resolves.toEqual({
+      id: 'meta-portal-go',
+      name: 'Meta Portal Go',
+      route: '/meta-portal-go',
+      hasGlassworks: false,
+    });
+    await expect(detectWrongFrame(portalGoShell, 'meta-portal-plus')).resolves.toEqual({
+      id: 'meta-portal-go',
+      name: 'Meta Portal Go',
+      route: '/meta-portal-go',
+      hasGlassworks: false,
+    });
+    await expect(detectWrongFrame(portalGoShell, 'meta-portal-go')).resolves.toBeUndefined();
+
+    const portalTvShell = {
+      run: async (cmd: string) => {
+        if (cmd === 'getprop ro.product.device') return { code: 0, out: 'ripley\n' };
+        if (cmd === 'getprop ro.product.model') return { code: 0, out: 'Portal TV\n' };
+        return { code: 0, out: '' };
+      },
+      push: async () => {},
+    };
+    await expect(detectWrongFrame(portalTvShell, 'generic-android')).resolves.toBeUndefined();
+  });
+
+  it('shows Portal Go USB-C rubber-cover instructions, Allow prompt, and undo-done cleanly', async () => {
+    const s = await usbDemo(metaPortalGo, metaPortalGoSim, 'find', true);
+    render(<Screens session={s} />);
+    expect(screen.getByText('Plug in the Portal Go')).toBeTruthy();
+    expect(document.body.textContent).toContain('protective rubber cover over the USB-C port');
+    expect(document.body.textContent).toContain('Settings → Debug → ADB Enabled');
+    expect(document.body.textContent).toContain('battery/dock behavior untouched');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo install' }));
+    expect(screen.getByText('Plug in the Portal Go to undo')).toBeTruthy();
+    expect(document.body.textContent).toContain('ADB turns off when the Portal Go restarts');
+    expect(document.body.textContent).toContain('Apps → Glassworks → Uninstall');
+
+    cleanup();
+    const allow = await usbDemo(metaPortalGo, metaPortalGoSim, 'allow', true);
+    render(<Screens session={allow} />);
+    expect(screen.getByText('Tap Allow on the Portal Go')).toBeTruthy();
+    expect(screen.queryByText('Waiting for the paired browser')).toBeNull();
+
+    cleanup();
+    const undoDone = await usbDemo(metaPortalGo, metaPortalGoSim, 'undo-done', true);
+    render(<Screens session={undoDone} />);
+    expect(screen.getByText('Glassworks is off the Portal Go')).toBeTruthy();
   });
 });

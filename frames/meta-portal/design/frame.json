@@ -7,7 +7,7 @@
   "status": "beta",
   "summary": "Discontinued 8\" and 10\" tabletop picture-frame smart displays on stock Android 9–10 with no root, running Glassworks over USB.",
   "tagline": "8\" & 10\" tabletop displays on stock Android 9–10.",
-  "notice": "Covers corded picture-frame models only: Portal Mini 8\" (atlas) and Portal 10\" 2nd gen (omni, WD50JM) & 1st gen (aloha). Use Meta Portal+ for 14\"/15.6\" Portal+ models; excludes Portal Go (battery) and Portal TV (no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
+  "notice": "Covers corded picture-frame models only: Portal Mini 8\" (atlas) and Portal 10\" 2nd gen (omni, WD50JM) & 1st gen (aloha). Use Meta Portal+ for 14\"/15.6\" Portal+ models or Meta Portal Go for battery-powered Portal Go (terry); excludes Portal TV (ripley, no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
   "kiln": "/meta-portal",
   "unverified": true,
   "model": {

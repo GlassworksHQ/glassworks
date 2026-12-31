@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { GENERIC, OwnFrameRefused, planInstall } from '@glassworks/generic-android-installer';
 import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
 import { Refused } from '@glassworks/kiln-core';
-import { PREV_HOME_KEY, installMetaPortalPlus, planMetaPortalPlus, undoMetaPortal } from '../src/index';
+import { PREV_HOME_KEY, identifyMetaPortalPlus, installMetaPortalPlus, planMetaPortalPlus, undoMetaPortalPlus } from '../src/index';
 import { kilnFrame } from '../src/kiln';
 import { STOCK_PORTAL_HOME, SimMetaPortalPlus, kilnSim } from '../src/sim';
 
@@ -33,25 +33,28 @@ describe('Meta Portal+ guard and redirect', () => {
     const plan = await planMetaPortalPlus(dev, portalApk());
     expect(plan.identified.model?.name).toBe(expectedName);
     expect(plan.identified.model?.frame).toBe('meta-portal-plus');
+    expect(plan.identified.tested).toBe(false);
     expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
-  it('redirects 8" Mini and 10" Portals to /meta-portal with zero writes', async () => {
-    for (const [productDevice, model] of [['omni', 'Portal'], ['atlas', 'Portal Mini']] as const) {
+  it('redirects 8" Mini, 10" Portals, and Portal Go to their own frames with zero writes', async () => {
+    for (const [productDevice, model, frame, route] of [
+      ['omni', 'Portal', 'meta-portal', '/meta-portal'],
+      ['atlas', 'Portal Mini', 'meta-portal', '/meta-portal'],
+      ['terry', 'Portal Go', 'meta-portal-go', '/meta-portal-go'],
+    ] as const) {
       const dev = new SimMetaPortalPlus({ productDevice, model, sdk: 29, release: '10' });
       const err = await planMetaPortalPlus(dev, portalApk()).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(OwnFrameRefused);
-      expect((err as OwnFrameRefused).own).toMatchObject({ frame: 'meta-portal', route: '/meta-portal' });
+      expect((err as OwnFrameRefused).own).toMatchObject({ frame, route });
       expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
     }
   });
 
-  it('refuses Portal Go and Portal TV with zero writes', async () => {
-    for (const [productDevice, model] of [['terry', 'Portal Go'], ['ripley', 'Portal TV']] as const) {
-      const dev = new SimMetaPortalPlus({ productDevice, model, sdk: 29, release: '10' });
-      await expect(planMetaPortalPlus(dev, portalApk())).rejects.toThrow(Refused);
-      expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
-    }
+  it('refuses Portal TV with zero writes', async () => {
+    const dev = new SimMetaPortalPlus({ productDevice: 'ripley', model: 'Portal TV', sdk: 29, release: '10' });
+    await expect(planMetaPortalPlus(dev, portalApk())).rejects.toThrow(Refused);
+    expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
   it('generic /android redirects Portal+ devices to /meta-portal-plus', async () => {
@@ -73,16 +76,43 @@ describe('Meta Portal+ install and undo', () => {
     expect(res.grants.some((g) => g.what === 'camera' || g.what === 'device-admin')).toBe(false);
     expect(dev.secure.get(PREV_HOME_KEY)).toBe(STOCK_PORTAL_HOME);
 
-    const undone = await undoMetaPortal(dev, { sleep: noSleep });
+    const undone = await undoMetaPortalPlus(dev, { sleep: noSleep });
     expect(undone.removed.map((a) => a.package)).toEqual([GENERIC.package]);
     expect(dev.home).toBe(STOCK_PORTAL_HOME);
     expect(dev.secure.has(PREV_HOME_KEY)).toBe(false);
   });
 
-  it('declares USB-only prepared flow metadata', () => {
+  it('undo refuses Portal TV and non-Portals, and redirects corded Portals and Portal Go with zero writes', async () => {
+    for (const [opts, match] of [
+      [{ productDevice: 'ripley', model: 'Portal TV', sdk: 29, release: '10' }, /Portal TV/],
+      [{ productDevice: 'tangorpro', model: 'Pixel Tablet', sdk: 29, release: '10' }, /not a supported Meta Portal/],
+    ] as const) {
+      const dev = new SimMetaPortalPlus({ ...opts, installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
+      await expect(undoMetaPortalPlus(dev, { sleep: noSleep })).rejects.toThrow(Refused);
+      await expect(undoMetaPortalPlus(dev, { sleep: noSleep })).rejects.toThrow(match);
+      expect(dev.installed).toBe(700);
+      expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+    }
+
+    for (const [productDevice, model, frame, route] of [
+      ['omni', 'Portal', 'meta-portal', '/meta-portal'],
+      ['terry', 'Portal Go', 'meta-portal-go', '/meta-portal-go'],
+    ] as const) {
+      const dev = new SimMetaPortalPlus({ productDevice, model, sdk: 29, release: '10', installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]] });
+      const err = await undoMetaPortalPlus(dev, { sleep: noSleep }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(OwnFrameRefused);
+      expect((err as OwnFrameRefused).own).toMatchObject({ frame, route });
+      expect(dev.installed).toBe(700);
+      expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+    }
+  });
+
+  it('declares USB-only prepared flow metadata with unverified tested=false', () => {
     expect(kilnFrame.id).toBe('meta-portal-plus');
     expect(kilnFrame.onDevice).toBeUndefined();
     expect(kilnFrame.prepared?.allowPrompt).toBe(true);
+    expect(identifyMetaPortalPlus().tested).toBe(false);
+    expect(kilnFrame.identifyUsb({ vendorId: 0x2ec6, productName: 'Portal+' }).tested).toBe(false);
     expect(kilnSim.demo('done', { fast: true }).known).toBe(true);
   });
 });

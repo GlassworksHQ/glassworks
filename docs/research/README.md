@@ -362,7 +362,7 @@ This page is the index of every note. Notes about one device live with its frame
 
 | File | What's in it |
 |---|---|
-| [hardware.md](../../frames/meta-portal/research/hardware.md) | Phase 0 hardware research for corded tabletop Meta Portal models (8" Mini `atlas`, 10" 2nd gen `omni` WD50JM & 1st gen `aloha`, Portal+ 14" `cipher` & 15.6" `ohana`): stock Android 9–10 ADB Enabled quirks (identical on/off toggle, resets on reboot, locked Qualcomm AVB), Portal+ `com.millennium` mic hold & tilting arm, reversible Home-saving USB install, and real-device verification checklist (untested) |
+| [hardware.md](../../frames/meta-portal/research/hardware.md) | Phase 0 hardware research for Meta Portal models (corded 8" Mini `atlas`, 10" 2nd gen `omni` WD50JM & 1st gen `aloha`, Portal+ 14" `cipher` & 15.6" `ohana`, and battery-powered Portal Go `terry` / `TN49KC`): stock Android 9–10 ADB Enabled quirks (USB-C rubber cover on Portal Go, identical on/off toggle, resets on reboot, locked Qualcomm AVB), Portal+ `com.millennium` mic hold & tilting arm, Portal Go battery/dock behavior, reversible Home-saving USB install, and real-device verification checklist (untested) |
 
 ### Dahua VTH5341G-W ([`frames/dahua-vth5341g/`](../../frames/dahua-vth5341g/README.md))
 
