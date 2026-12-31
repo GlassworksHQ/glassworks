@@ -46,8 +46,8 @@
       "**Relâche après 2 secondes.** Un écran sombre est normal."
     ],
     "drivers": {
-      "win": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et rebranche-le.",
-      "linux": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 1f3a:efe8 / 1f3a:1010, puis débranche ton panneau et rebranche-le."
+      "win": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et remets-le en mode de récupération.",
+      "linux": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 1f3a:efe8 / 1f3a:1010, puis débranche ton panneau et remets-le en mode de récupération."
     },
     "undo": {
       "factory": {

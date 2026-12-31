@@ -186,15 +186,15 @@ class PocketActivity : Activity() {
         super.onCreate(savedInstanceState)
         Platform.guardAutofill(window)
         if (!PocketMode.on(this)) {
-            // The settings were wiped, or a stale icon: the panel's entry back on, and the panel, or the question which it is.
+            // The settings were wiped, or a stale icon: the panel, or the question which it is.
             val asks = FirstRun.open(this)
             Log.i(TAG, "Pocket: not the app's mode, ${if (asks) "asking" else "opening the panel"}")
             handedOver = true
-            if (!asks) runtime.app.pocket?.let { PocketMode.syncEntries(this, it) }
             startActivity(Intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
             finish()
             return
         }
+        PocketMode.syncEntries(this, runtime.app.pocket)
         if (PocketSetupActivity.addsHome(this)) { // someone went away from there, and comes back by the app's icon
             handedOver = true
             startActivity(PocketSetupActivity.addHome(this))

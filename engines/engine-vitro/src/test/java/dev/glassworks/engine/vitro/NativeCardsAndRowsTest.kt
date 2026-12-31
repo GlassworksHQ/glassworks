@@ -647,7 +647,9 @@ class NativeCardsAndRowsTest {
         assertTrue(texts(v).containsAll(listOf("Today", "Thursday, November 12")))
         val parts = DateCardView(ctx(), card("""{"type": "date", "time_zone": "America/Chicago", "date_format": ["day-2-digit", "separator-slash", "month-2-digit", "separator-new-line", "year-numeric"]}"""))
         assertEquals("12/11\n2026", parts.textAt(Date(NOW)))
-        assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "date", "date_size": "large"}""")))
+        val large = card("""{"type": "date", "date_size": "large"}""")
+        for ((version, size) in listOf("2026.12.4" to HaGridSize(6, 2), "2027.1.0b0" to HaGridSize(12, 3)))
+            assertEquals(version, size, HaGridSize.of(large, haConfig = JSONObject().put("version", version)))
         assertEquals(1.0, HaCardSize.of(card("""{"type": "date"}""")), 0.0)
     }
 

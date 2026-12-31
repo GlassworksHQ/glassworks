@@ -9,6 +9,9 @@ import dev.glassworks.pane.PaneState
 
 internal val settingsText = Catalog("settings")
 
+/** For the way to Glassworks Pocket, in the words of the way back there. */
+internal val pocketText = Catalog("pocket")
+
 /**
  * Manage API v1 uses the original slash-separated titles as identifiers when copying settings.
  * Only the displayed path follows the language. Keep these wire values stable even if the copy

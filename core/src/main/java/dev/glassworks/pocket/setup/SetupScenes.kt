@@ -220,6 +220,8 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
     interface Taps {
         fun pocket()
         fun wallPanel()
+        fun wallPanelInstead()
+        fun wallPanelAnyway()
         fun typeAddress()
         fun lookAgain()
         fun use(home: HaDiscovery.Found)
@@ -238,10 +240,20 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         if (phone) { pocket(20f); wall(10f) } else { wall(20f); pocket(10f) }
     }
 
-    fun find() = SetupScene(context, T("pocket.setup.find")).apply {
+    /** Someone picked Pocket, got somewhere with it ([signedIn], or only an address), and then picked the wall panel. */
+    fun leave(signedIn: Boolean) = SetupScene(context, T("pocket.setup.leave")).apply {
+        heading()
+        sub(if (signedIn) T("pocket.setup.leave.signedIn") else T("pocket.setup.leave.address"))
+        primary(T("pocket.wall")) { taps.wallPanelAnyway() }
+        other(T("pocket.setup.leave.stay")) { taps.pocket() }
+    }
+
+    /** [first]: the app isn't Pocket yet, and may still be a wall panel. */
+    fun find(first: Boolean) = SetupScene(context, T("pocket.setup.find")).apply {
         heading()
         sub(T("pocket.setup.find.sub"))
         other(T("pocket.setup.type"), above = 26f) { taps.typeAddress() }
+        if (first) other(T("pocket.setup.wall")) { taps.wallPanelInstead() }
     }
 
     fun found(homes: List<HaDiscovery.Found>): SetupScene {
@@ -261,8 +273,8 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         }
     }
 
-    /** [why]: what to say of the search that found nothing, or null when someone chose to type. */
-    fun lost(why: String?, typed: String): Lost {
+    /** [why]: what to say of the search that found nothing, or null when someone chose to type. [first] as in [find]. */
+    fun lost(why: String?, typed: String, first: Boolean): Lost {
         val scene = SetupScene(context, T("pocket.setup.lost"))
         scene.heading()
         scene.sub(why ?: T("pocket.setup.lost.typing"))
@@ -271,6 +283,7 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         val problem = scene.problem()
         val go = scene.primary(T("pocket.setup.continue")) { taps.tryAddress(field.text.toString()) }
         scene.other(T("pocket.setup.lookAgain")) { taps.lookAgain() }
+        if (first) scene.other(T("pocket.setup.wall")) { taps.wallPanelInstead() }
         return Lost(scene, field, problem, go)
     }
 
