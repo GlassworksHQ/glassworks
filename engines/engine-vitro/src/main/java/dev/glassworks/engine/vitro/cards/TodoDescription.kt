@@ -17,10 +17,10 @@ import android.text.style.LeadingMarginSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.TypefaceSpan
-import android.text.style.UnderlineSpan
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
 import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -148,8 +148,9 @@ internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeC
                     "code" -> span(TypefaceSpan("monospace"), from)
                     "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
                         ctx.markdownPath(href)?.let { span(ctx.markdownLink(it), from) }
-                        span(ForegroundColorSpan(ctx.liveColor("primary-color")), from)
-                        span(UnderlineSpan(), from)
+                        val ink = ctx.liveColor("primary-color")
+                        span(ForegroundColorSpan(ink), from)
+                        span(GeckoUnderlineSpan(ink), from) // [TodoText] draws it.
                     }
                 }
             }

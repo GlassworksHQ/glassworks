@@ -5,6 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 
 /**
@@ -22,4 +25,14 @@ internal object AnimatorScale {
 
     /** Whether animations run now: any scale but 0. */
     fun animating(context: Context): Boolean = reader(context) != 0f
+
+    /** Runs [changed] on the main thread each time the setting is written, until the handle this returns is called. */
+    fun follow(context: Context, changed: () -> Unit): () -> Unit {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = changed()
+        }
+        val resolver = context.contentResolver
+        runCatching { resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer) }
+        return { runCatching { resolver.unregisterContentObserver(observer) } }
+    }
 }

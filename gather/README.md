@@ -103,7 +103,20 @@ comes back by itself.
 
 ## Kiln inbox
 
-Open **Kiln inbox** in the maintainer workspace. The inbox uses the same GitHub role check as the
+Sessions, Inbox and Agent access are tabs of one page, shown only once the server confirmed a maintainer. Switching
+keeps an open room connected and leaves half-written messages alone. `/inbox`, `/inbox#installs` and `/access#<code>`
+open the right tab ([_redirects](worker/public/_redirects)). A code from an agent's link is only shown. Nothing is
+approved before the click on **Authorize as maintainer**. A reload shows the code again in the same browser tab, for up to
+five minutes. The number next to **Inbox** counts the reports that wait for you: nobody opened them yet, or the owner
+answered. It's read once with the page and then follows the list; nothing polls for it.
+
+The tabs load nothing and ask for nothing until the server confirmed the maintainer: the room when one is open, else the
+workspace. In [app.js](worker/public/app.js), send every request that needs the sign-in through `asMaintainer()`. It
+only reaches the routes listed in [request.mjs](worker/public/request.mjs). A 401 or 403 ends the sign-in for the whole
+page: `signedOut()` empties the tabs, on screen and in memory, and drops every answer and connection from before it. An
+agent's code goes too, unless nobody was signed in yet.
+
+Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
 private report. Room credentials, observers and public issue forms have no access.
 
@@ -119,9 +132,9 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. The first receipt sets the 24-hour deadline for all follow-ups
-   and replies. The Worker denies expired reads even before cleanup. Delete any downloaded copies after
-   use. The service cannot recall them.
+4. The owner can delete a delivery early. Otherwise a report lives a week, at least three days after your last
+   message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
+   before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
 For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
 [the temporary copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-loader-put-back)

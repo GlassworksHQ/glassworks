@@ -111,7 +111,10 @@ class MushroomLightCardTest {
         fun spoken(options: String) = build(options).createAccessibilityNodeInfo().contentDescription?.toString()
         assertEquals("Desk, 50%", spoken(""","hide_name":true"""))
         assertEquals("Desk", spoken(""","hide_name":true,"hide_state":true"""))
-        assertEquals("Reading Lamp", spoken(""","name":"Reading Lamp","hide_name":true,"hide_state":true,"hide_icon":true,"show_brightness_control":true"""))
+        // Its slider alone: no button (nothing there acts but the slider), and still its name.
+        val alone = build(""","name":"Reading Lamp","hide_name":true,"hide_state":true,"hide_icon":true,"show_brightness_control":true""")
+        assertEquals("Reading Lamp", alone.contentDescription?.toString())
+        assertEquals(false, alone.isClickable)
         // One that shows its name is read from its texts, once.
         for (options in listOf(""","hide_icon":true""", ""","hide_state":true,"hide_icon":true""", ""","show_brightness_control":true""")) assertEquals(options, null, spoken(options))
         val card = build(""","hide_name":true,"hide_state":true""")

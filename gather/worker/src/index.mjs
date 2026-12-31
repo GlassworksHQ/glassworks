@@ -1380,7 +1380,10 @@ export class Room extends DurableObject {
     // Memory is enough for whoever reads everything, and while nothing has left it. After that, something this reader
     // may not see can have pushed out what they may, even when it's gone itself.
     if (reader === 'maintainer' || room.events[0]?.seq === 1) return room.events.filter((e) => visible(reader, e));
-    return page(this.ctx.storage.sql, reader, room.seq + 1, 40, 26000).events;
+    // A running step reports its progress several times a second, and none of that is an event. So each kind of reader's
+    // window is read once, and again only when there is a new one.
+    if (this.windows?.seq !== room.seq) this.windows = { seq: room.seq };
+    return (this.windows[reader] ??= page(this.ctx.storage.sql, reader, room.seq + 1, 40, 26000).events);
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
   // a quiet room gets a full week from its last activity. Never retain a stale
@@ -1486,7 +1489,7 @@ export class Room extends DurableObject {
   async erase() {
     clearTimeout(this.flush);
     this.flush = undefined;
-    this.terminal = this.currentAgent = undefined;
+    this.terminal = this.currentAgent = this.windows = undefined;
     const room = await this.ctx.storage.get('room');
     // The history goes first, whatever happens to the files.
     await this.ctx.storage.deleteAll();

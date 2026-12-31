@@ -1,0 +1,42 @@
+{
+ "title": "HA in Hebrew (right to left): a vertical Mushroom climate card's action badge is on the icon's upper left (#5510)",
+ "expect": {
+  "climate.den": "heat"
+ },
+ "card": {
+  "type": "custom:mushroom-climate-card",
+  "entity": "climate.den",
+  "layout": "vertical",
+  "show_temperature_control": true
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "climate.den": {
+    "state": "heat",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Den",
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "heat",
+      "off"
+     ],
+     "hvac_action": "heating",
+     "supported_features": 1
+    }
+   }
+  }
+ }
+}

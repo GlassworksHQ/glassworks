@@ -31,8 +31,11 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
         return point(of("x") + dump.optInt("viewX"), of("y") + dump.optInt("viewY"), of("w"), of("h"))
     }
 
-    /** What came of tapping Home Assistant's page: how many taps it took, and why it can't be compared, or null. */
-    class Outcome(val taps: Int, val problem: String?)
+    /**
+     * What came of tapping Home Assistant's page: how many taps it took, why it can't be compared, or null, and what a
+     * timeline's box was for after each tap (`bars` of `cardTapState`).
+     */
+    class Outcome(val taps: Int, val problem: String?, val bars: List<JSONObject> = emptyList())
 
     companion object {
         /** How long a page may take until the bar or point is where the tap goes, and one tap may go without an answer. */
@@ -72,12 +75,25 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
                     (here != null && here == before).also { before = here }
                 }
                 if (!aimed) return Outcome(n - 1, "web: no bar or point came under the tap, but ${seen?.optString("on")}")
-                // A second tap on Home Assistant's own chart zooms it, so it never gets one, whatever the page says after.
+                // A second tap on Home Assistant's own chart zooms it, so it never gets one, whatever the page says after, but for a box
+                // that's for another bar: the page then sees to it that the next tap isn't a double one.
                 val once = seen?.optBoolean("once") == true
                 tap(before!!)
                 val (after, answered) = wait(ANSWER_MS) { it.optBoolean("touched") || it.optBoolean("dialog") }
                 if (after?.optBoolean("dialog") == true) return Outcome(n, "web: the tap opened a dialog")
-                if (answered) return Outcome(n, null)
+                if (answered) {
+                    // #5675: Home Assistant's page once showed the box of the bar next to the one under the finger. Such a page gets
+                    // one more tap, and is never compared or stored while its box is for another bar.
+                    sleep(SETTLE_MS)
+                    val first = state()?.optJSONObject("bars") ?: return Outcome(n, null)
+                    if (first.optBoolean("same")) return Outcome(n, null, listOf(first))
+                    tap(before!!)
+                    sleep(SETTLE_MS)
+                    val (last, right) = wait(ANSWER_MS) { it.optBoolean("touched") && it.optJSONObject("bars")?.optBoolean("same") == true }
+                    val second = last?.optJSONObject("bars")
+                    val problem = "harness: after two taps Home Assistant's box is still for another bar than the one under the tap: first $first, then $second"
+                    return Outcome(n + 1, problem.takeIf { !right }, listOfNotNull(first, second))
+                }
                 if (once) return Outcome(n, "web: the page didn't answer the tap")
             }
             return Outcome(2, "web: the page didn't answer the tap")

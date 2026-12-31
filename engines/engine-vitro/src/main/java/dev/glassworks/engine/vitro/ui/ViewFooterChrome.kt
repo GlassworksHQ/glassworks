@@ -97,7 +97,7 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
             }
         }
     val eid = card.entity
-    if (collapsible && !inIsland && built !is ErrorCardView && eid != null) {
+    if ((collapsible && !inIsland || HaGridSize.mushroomFollowsState(card) && islandsIn(built).isEmpty()) && built !is ErrorCardView && eid != null) {
         var current = size.rowSize
         fun update() {
             val next = HaGridSize.of(card, store[eid]).rowSize

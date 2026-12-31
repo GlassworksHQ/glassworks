@@ -228,14 +228,16 @@ export function Note({ tone = 'info', title, children, action, icon, role }: {
   role?: 'note' | 'status' | 'alert';
 }) {
   const Icon = TONE_ICON[tone];
+  const words = (
+    <div className="grow">
+      {title && <b>{title}</b>}
+      {children && <div>{children}</div>}
+    </div>
+  );
   return (
     <div className={`note ${tone}`} role={role ?? (tone === 'bad' ? 'alert' : 'note')}>
       <span className="ico">{icon ?? <Icon />}</span>
-      <div className="grow">
-        {title && <b>{title}</b>}
-        {children && <div>{children}</div>}
-      </div>
-      {action && <span className="note-act">{action}</span>}
+      {action ? <div className="note-body">{words}<span className="note-act">{action}</span></div> : words}
     </div>
   );
 }

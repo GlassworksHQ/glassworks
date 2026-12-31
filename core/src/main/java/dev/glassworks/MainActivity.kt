@@ -38,6 +38,7 @@ import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
@@ -99,7 +100,6 @@ import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
-import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import org.json.JSONObject
@@ -844,9 +844,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!prefs.isAutoUrl && route != loggedRoute) {
             loggedRoute = route
             when (route) {
-                is LocalRoute.ByAddress -> Log.i(TAG, "Dashboard through ${route.address}: Android can't resolve ${route.name} before 12")
-                is LocalRoute.NoAddressYet -> Log.i(TAG, "Dashboard at ${route.name} as set: Android can't resolve it before 12, and Home Assistant's address isn't known yet")
-                is LocalRoute.KeptForCertificate -> Log.i(TAG, "Dashboard at ${route.name} as set, though Android can't resolve it before 12: https, and its certificate is for the name")
+                is LocalRoute.ByAddress -> Log.i(TAG, "Dashboard through the discovered address: Android can't resolve .local before 12")
+                is LocalRoute.NoAddressYet -> Log.i(TAG, "Dashboard as set: Android can't resolve .local before 12, and Home Assistant's address isn't known yet")
+                is LocalRoute.KeptForCertificate -> Log.i(TAG, "Dashboard as set despite .local before Android 12: https, and its certificate is for the name")
                 is LocalRoute.AsSet -> Unit
             }
         }
@@ -1240,6 +1240,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
+            runtime.dashboardLoading = false
             glassworks.afterFirstFrame.reached("setup screen")
             if (welcomeDue && !wifiSetupLocked()) welcome()
             val screen = setup()
@@ -1525,12 +1526,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page on screen is one to keep, or (its sign-in page) isn't. */
     private fun nowShown(keep: Boolean) {
+        runtime.dashboardLoading = false
         pageShown = keep
         if (keep && !drawnSinceMoved) { drawnSinceMoved = true; handler.post { refreshSetup() } }
     }
 
     /** The full loading screen in [s], over everything the page shows: the next page change shows it too. */
     private fun showLoadingScreen(s: LoadingOverlay.State) {
+        runtime.dashboardLoading = true
         pageShown = false
         hideLoadingBar(null)
         // Keep the boot artwork out of the normal handoff. Failures and retries still update a visible screen.
@@ -1802,7 +1805,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                     HaDiscovery.Typed.NOT_THERE -> if (why == NoHome.NAME && dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else (why ?: NoHome.SILENT).text
                     HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
                 })
-                if (url != null) { insteadOfTheSetOne(url); onHaFound(url) }
+                if (url != null) { insteadOfTheSetOne(url); onHaFound() }
             }
         }
     }
@@ -1830,7 +1833,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 val another = saved && !prefs.wouldUse(home.url)
-                if (another) { insteadOfTheSetOne(home.url); onHaFound(home.url) }
+                if (another) { insteadOfTheSetOne(home.url); onHaFound() }
                 refreshSetup()
                 then(if (saved) null else T("panel.find.not_saved"))
             }
@@ -1838,10 +1841,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** Discovery (or manual entry) found Home Assistant. */
-    private fun onHaFound(url: String) {
-        val setting = if (prefs.isAutoUrl) KioskPrefs.AUTO else LocalName.forLog(prefs.urlSetting)
-        Log.i(TAG, "Home Assistant at ${LocalName.forLog(url)} (dashboard setting: $setting)")
+    private fun onHaFound() {
         val loads = prefs.loadsFoundAddress && glassworks.screen.testDashboard == null
+        Log.i(TAG, "Home Assistant found (load dashboard: $loads)")
         if (loads && !engineHasAddress) moved()
         refreshSetup()
         if (loads) loadAtItsAddress()
@@ -1988,7 +1990,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 return
             }
         }
-        intent.getStringExtra("ha_discovered")?.let { if (fromNewIntent) onHaFound(it) }
+        if (fromNewIntent && intent.getStringExtra("ha_discovered") != null) onHaFound()
         if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
         // From the web installer: the panel's language (it recreates this activity if it changes).
         intent.getStringExtra("set_locale")?.let { tag ->
@@ -2498,9 +2500,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         handler.post(::restartProcess)
     }
 
+    // The settings tick rebuilds the model. Read the asset once, on first opening.
+    private val settingsCommit by lazy { BuildCommit.read(this) }
+
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) },
+            openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this, commit = settingsCommit)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
@@ -2814,6 +2820,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun onPageStart(url: String) {
             if (deniedShown) return
+            runtime.dashboardLoading = true
             notDrawnAfterAll()
             handler.removeCallbacks(retryLoad)
             handler.removeCallbacks(hideLoading)

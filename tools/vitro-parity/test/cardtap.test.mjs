@@ -130,6 +130,46 @@ test("a chart of Home Assistant's is aimed at once its canvas is there, and touc
   assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1' }), [true, true]);
 });
 
+test("a timeline's box is held against the bar under the tap as the chart stands now", (t) => {
+  const was = [globalThis.document, globalThis.getComputedStyle];
+  t.after(() => { [globalThis.document, globalThis.getComputedStyle] = was; });
+  // Two bars, an hour each, on a plot that starts at `left`; the tap is 150 px into the canvas.
+  const hour = 3600e3;
+  const rows = ['Detected', 'Clear'].map((words, i) => ({ value: ['a', new Date(i * hour), new Date((i + 1) * hour), words] }));
+  let left = 60;
+  let onTip;
+  const chart = {
+    on: (_, f) => { onTip = f; },
+    convertToPixel: (_, [time]) => [left + 100 * (time / hour), 50],
+    getModel: () => ({
+      getComponent: () => ({ coordinateSystem: { getRect: () => ({ x: left, width: 200 }) } }),
+      getSeriesCount: () => 1,
+      getSeriesByIndex: () => ({ subType: 'custom', getData: () => ({ count: () => 2, getRawDataItem: (i) => rows[i] }) }),
+    }),
+  };
+  const shown = { opacity: '1' };
+  const marker = { getBoundingClientRect: () => box(0, 0, 10, 10), style: shown, parentElement: null };
+  const base = el('ha-chart-base', '', null, {
+    chart, _lastTapTime: 5,
+    shadowRoot: { querySelector: () => ({ getBoundingClientRect: () => box(100, 0, 300, 100) }), querySelectorAll: (q) => (q === '*' ? [] : [marker]) },
+  });
+  globalThis.getComputedStyle = (e) => e.style;
+  globalThis.document = { querySelectorAll: () => [el('hui-history-graph-card', '', box(100, 0, 300, 100), { shadowRoot: { querySelectorAll: () => [base] } })] };
+  const bars = () => cardTapState({ x: 0.5, y: 0.5 }).bars;
+  assert.equal(bars(), null, 'no box said which bar it is for');
+  onTip({ type: 'showTip' });
+  assert.equal(bars(), null, 'nor did this one');
+  onTip({ type: 'showTip', seriesIndex: 0, dataIndex: 0, dataIndexInside: 0 });
+  const first = 'Detected 1970-01-01T00:00 to 1970-01-01T01:00';
+  assert.deepEqual(bars(), { same: true, box: first, under: [first], plotAtTap: [60, 200], plot: [60, 200] });
+  assert.equal(base._lastTapTime, 5);
+  left = 28; // laid out again under the box
+  assert.deepEqual(bars(), { same: false, box: first, under: ['Clear 1970-01-01T01:00 to 1970-01-01T02:00'], plotAtTap: [60, 200], plot: [28, 200] });
+  assert.equal(base._lastTapTime, undefined, "so the next tap isn't a double tap");
+  onTip({ type: 'showTip', seriesIndex: 0, dataIndex: 1, dataIndexInside: 1 });
+  assert.equal(bars().same, true);
+});
+
 test("a zoomed card is one with charts of its own, alone on its screens, or a More Info", () => {
   const graph = { type: 'history-graph', entities: ['sensor.a'] };
   assert.equal(cardZoom({ id: 'a', card: graph }), null);

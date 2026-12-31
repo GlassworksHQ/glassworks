@@ -54,7 +54,8 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         val state = s?.state.orEmpty()
         // Mushroom's color for the state ([mushroomAlarmColor]). The icon is HA's for it.
         setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:shield", mushroomAlarmColor(ctx, state), s != null)
-        val pulses = mushroomAlarmPulses(state)
+        // The pulse is mushroom-shape-icon's: a picture (mushroom-shape-avatar) stands still.
+        val pulses = mushroomAlarmPulses(state) && pictureOf(s) == null
         if (pulses && pulse == null) pulse = MushroomPulse(shape)
         pulse?.on = pulses
         setSecondary(s?.formattedState() ?: "…")
@@ -64,6 +65,10 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         // `.disabled=${!isAvailable}`: only an unavailable alarm's button is disabled.
         val enabled = AlarmModes.available(s)
         (armButtons.values + listOfNotNull(disarmButton)).forEach { setMushroomButtonEnabled(it, enabled) }
+    }
+
+    override fun onNotFound() {
+        pulse?.on = false
     }
 
     override fun onPausedChanged(paused: Boolean) {

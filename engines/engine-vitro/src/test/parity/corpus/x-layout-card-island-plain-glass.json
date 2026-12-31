@@ -22,7 +22,7 @@
    {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
-    "icon_animation": true
+    "collapsible_controls": true
    },
    {
     "type": "tile",

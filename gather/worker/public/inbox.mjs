@@ -1,11 +1,12 @@
-import { part, themeControl } from './uplight.mjs';
+// The Inbox tab: private Kiln reports, with the list beside the open one, and the shared install counts.
+import { part } from './uplight.mjs';
 import { digest, maxBoot, optionsFor, reportId } from './kiln-report.mjs';
 import { installs } from './install-trends.mjs';
 
-const view = document.getElementById('view');
-const status = document.getElementById('state');
-const reload = document.getElementById('refresh');
-themeControl(document.getElementById('theme'));
+const root = document.getElementById('inbox');
+const view = document.getElementById('kilnView');
+const status = document.getElementById('kilnState');
+const box = document.getElementById('kilnList');
 const date = (at) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const flags = { new: 'New', opened: 'Opened', waiting: 'Waiting', updated: 'Updated', replied: 'Replied' };
 const questions = {
@@ -44,10 +45,25 @@ const outcomes = {
   compare: { same: 'The image matches the reference.', different: 'The image differs from the reference.' },
 };
 
+// What the page gives this tab: `fetch` for a maintainer's requests, `unread` for the count in the header. Without it the
+// tab is closed: it keeps nothing, shows nothing and asks for nothing.
+let host;
 let current = '';
+let trends = false;
+let rows = [];
+// What the right side shows: a report's id, `intro`, `installs`, or nothing yet.
+let shown = '';
+// Something happened to the open report while another tab was in front. The message waits until they are back.
+let news = false;
+// A reply somebody is still writing stays with its report, whatever else they open.
+const drafts = new Map();
 const chosen = { frame: '', version: '' };
 let generation = 0;
+// The report that was asked for last, and the generation it was asked in.
+let wanted = { id: '', turn: 0 };
+let listing = 0;
 let expireTimer;
+let listTimer;
 function button(label, fn, cls) {
   const b = part('button', label, cls);
   b.type = 'button';
@@ -73,8 +89,8 @@ function block(title) {
 
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
-  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed same-origin route plus a validated receipt id, redirects disabled
-  const r = await fetch('/kiln-reports' + path, {
+  const r = await host.fetch('/kiln-reports', {
+    item: path,
     method: action ? 'POST' : 'GET',
     cache: 'no-store',
     credentials: 'same-origin',
@@ -86,17 +102,26 @@ async function api(path, action, binary = false) {
   return binary ? r : r.json();
 }
 
-function failure(e) {
-  if (e.status === 401 || e.status === 403) {
-    view.replaceChildren();
-    const sign = part('a', 'Sign in to Gather');
-    sign.href = '/auth/login';
-    status.replaceChildren('Maintainer access is required. ', sign);
-    return;
-  }
+function close(stop = true) {
+  clearTimeout(expireTimer);
+  if (stop) generation++;
+  current = '';
+  root.classList.remove('reading');
+}
+// The open report is gone. Nothing of it stays, also when another tab is in front.
+function forget() {
+  // Somebody may already be on the way to another report, or to the install counts. That goes on.
+  close(!trends && (wanted.turn !== generation || wanted.id === current));
+  if (trends) return;
+  intro();
+  status.textContent = 'This report has expired or was deleted.';
+  news = root.hidden;
+}
+function failure(e, id = current) {
   if (e.status === 410) {
-    view.replaceChildren(button('Back to inbox', list, 'link'));
-    status.textContent = 'This report has expired or was deleted.';
+    drafts.delete(id);
+    forget();
+    void list();
     return;
   }
   status.textContent =
@@ -132,7 +157,9 @@ async function download(report) {
 async function change(report, action) {
   const before = generation;
   const updated = await api('/' + report.id, action);
+  if (action.op === 'reply') drafts.delete(report.id);
   if (before === generation) display(updated);
+  void list();
 }
 function offered(report, kind, primary) {
   const box = part('div', '', 'block');
@@ -215,6 +242,8 @@ function replyBox(report) {
   const input = part('textarea');
   input.maxLength = 1200;
   input.placeholder = 'What did you learn? What should they do next?';
+  input.value = drafts.get(report.id) || '';
+  input.oninput = () => (input.value ? drafts.set(report.id, input.value) : drafts.delete(report.id));
   label.append(input);
   box.append(
     label,
@@ -250,14 +279,16 @@ const mails = {
 
 function display(r) {
   clearTimeout(expireTimer);
-  current = r.id;
+  current = shown = r.id;
   generation++;
   status.textContent = '';
+  if (r.reply) drafts.delete(r.id);
+  // An expired report leaves the page too, also while another tab is open.
   expireTimer = setTimeout(
     () => {
-      generation++;
+      if (!trends) return failure({ status: 410 });
+      drafts.delete(r.id);
       current = '';
-      failure({ status: 410 });
     },
     Math.max(0, r.expires - Date.now()),
   );
@@ -296,87 +327,163 @@ function display(r) {
   );
   aside.append(replyBox(r), visibility);
   columns.append(facts, aside);
-  view.replaceChildren(
-    button('← Private inbox', list, 'link'),
-    part('h1', r.title),
-    part('p', 'Received ' + date(r.created)),
-    columns,
-  );
+  const back = part('button', '← All reports', 'link back');
+  back.type = 'button';
+  back.onclick = () => {
+    const id = current;
+    close();
+    intro();
+    drawList();
+    box.querySelector('[data-id="' + id + '"]')?.focus();
+  };
+  view.replaceChildren(back, part('h1', r.title), part('p', 'Received ' + date(r.created)), columns);
+  mark();
 }
 
-async function list() {
-  clearTimeout(expireTimer);
-  current = '';
-  const before = ++generation;
-  status.textContent = 'Opening the private inbox…';
-  view.replaceChildren();
-  const rows = await api('');
-  if (before !== generation) return;
+function intro() {
+  shown = 'intro';
   status.textContent = '';
-  const box = part('div', '', 'list');
-  for (const row of rows) {
-    if (!reportId(row.id)) continue;
-    const b = button('', () => openReport(row.id), 'row');
-    const summary = part('span', '', 'summary');
-    summary.append(part('b', row.frame), part('small', row.subject));
-    b.append(part('span', flags[row.status], 'flag ' + row.status), summary, part('time', date(row.created)));
-    box.append(b);
-  }
-  if (!rows.length) box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
   view.replaceChildren(
     part('h1', 'Kiln reports'),
-    part('p', 'Private reports expire a week after delivery, or later if we wrote in the last three days. Boot images are deleted after 24 hours. No session is needed.'),
-    box,
+    // How long a report stays is the server's to say, so each one shows its own date.
+    part('p', 'Private reports are deleted after a while, and each one shows when. No session is needed.'),
   );
-  if (rows.length)
-    expireTimer = setTimeout(
-      () => {
-        void list().catch(failure);
-      },
-      Math.max(100, Math.min(...rows.map((r) => r.expires)) - Date.now()),
-    );
 }
-async function openReport(id) {
-  const before = ++generation;
-  const report = await api('/' + id);
-  if (before === generation) display(report);
+const mark = () => {
+  for (const row of box.querySelectorAll('.row')) row.setAttribute('aria-current', String(row.dataset.id === current));
+};
+function drawList() {
+  const focused = box.contains(document.activeElement) && document.activeElement.dataset.id;
+  box.replaceChildren(
+    ...rows.map((row) => {
+      const b = part('button', '', 'row');
+      b.type = 'button';
+      b.dataset.id = row.id;
+      b.onclick = () => void read(row.id);
+      const summary = part('span', '', 'summary');
+      summary.append(part('b', row.frame), part('small', row.subject));
+      b.append(part('span', flags[row.status], 'flag ' + row.status), part('time', date(row.created)), summary);
+      const item = part('div');
+      item.role = 'listitem';
+      item.append(b);
+      return item;
+    }),
+  );
+  if (!rows.length)
+    box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
+  if (focused) box.querySelector('[data-id="' + focused + '"]')?.focus();
+  mark();
 }
-async function route() {
-  const trends = location.hash === '#installs';
-  let before = generation;
-  for (const a of document.querySelectorAll('nav a')) {
-    if (a.hash === (trends ? '#installs' : '#inbox')) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  }
+
+// `quiet` is for a refresh nobody asked this tab for, so nobody has to read that it failed.
+async function list(quiet = false) {
+  if (!host) return;
+  const before = ++listing;
   try {
-    if (!trends) return await list();
-    clearTimeout(expireTimer);
-    before = ++generation;
-    current = '';
-    // A refresh keeps the last counts on screen until the new ones arrive.
-    if (!view.querySelector('.results')) view.replaceChildren();
-    status.textContent = 'Loading shared installs…';
-    const response = await fetch('/kiln-stats', {
+    const found = await api('');
+    if (before !== listing) return;
+    rows = found.filter((row) => reportId(row.id));
+    host.unread(rows);
+    for (const id of drafts.keys()) if (!rows.some((row) => row.id === id)) drafts.delete(id);
+    const gone = !!current && !rows.some((row) => row.id === current);
+    if (gone) forget();
+    drawList();
+    clearTimeout(listTimer);
+    if (rows.length)
+      listTimer = setTimeout(
+        () => void list(),
+        Math.max(100, Math.min(...rows.map((r) => r.expires)) - Date.now()),
+      );
+    return !gone;
+  } catch (e) {
+    if (before === listing && !quiet) failure(e);
+  }
+}
+async function read(id) {
+  const before = ++generation;
+  wanted = { id, turn: before };
+  try {
+    const report = await api('/' + id);
+    if (before !== generation) return;
+    const other = shown !== id;
+    display(report);
+    // On a phone the report takes the place of the list.
+    root.classList.add('reading');
+    if (other) {
+      window.scrollTo(0, 0);
+      const title = view.querySelector('h1');
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }
+    void list();
+  } catch (e) {
+    if (before !== generation) return;
+    wanted.id = current;
+    failure(e, id);
+  }
+}
+async function counts() {
+  const before = ++generation;
+  // A refresh keeps the last counts on screen until the new ones arrive.
+  if (shown !== 'installs') view.replaceChildren();
+  shown = 'installs';
+  status.textContent = 'Loading shared installs…';
+  try {
+    const response = await host.fetch('/kiln-stats', {
       headers: { 'X-Gather': 'inbox' },
       cache: 'no-store',
       redirect: 'error',
     });
     if (!response.ok) throw Object.assign(Error('Counts unavailable'), { status: response.status });
     const totals = await response.json();
-    if (before === generation) {
-      status.textContent = '';
-      installs(view, totals, chosen);
-    }
+    if (before !== generation) return;
+    status.textContent = '';
+    installs(view, totals, chosen);
   } catch (e) {
-    if (trends && before !== generation) return;
-    if (trends) view.replaceChildren();
+    if (before !== generation) return;
+    view.replaceChildren();
+    shown = '';
     failure(e);
   }
 }
-reload.onclick = () => {
-  void (current ? openReport(current) : route()).catch(failure);
-};
-addEventListener('hashchange', () => {
-  void route();
-});
-void route();
+
+// Called each time the tab opens. A report that is already open stays as it is, with a reply half written.
+export async function open(page, installsWanted) {
+  host = page;
+  trends = installsWanted;
+  root.classList.toggle('trends', trends);
+  for (const a of root.querySelectorAll('.seg a')) {
+    if ((a.hash === '#installs') === trends) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  if (trends) return counts();
+  if (current && shown !== current) return read(current);
+  if (!current && shown !== 'intro') {
+    generation++;
+    intro();
+    if (!rows.length) status.textContent = 'Opening the private inbox…';
+  }
+  const told = news;
+  news = false;
+  if ((await list()) && !current && !trends && !told) status.textContent = '';
+}
+export const unsent = () => drafts.size > 0;
+// The list again without opening the tab, for the count in the header.
+export function update(page) {
+  host = page;
+  return list(true);
+}
+// The sign-in ended. Nothing that was still on its way arrives any more.
+export function clear() {
+  host = undefined;
+  close();
+  clearTimeout(listTimer);
+  listing++;
+  rows = [];
+  shown = '';
+  news = false;
+  drafts.clear();
+  for (const part of [box, view, status]) part.replaceChildren();
+}
+document.getElementById('kilnRefresh').onclick = () =>
+  void (trends ? counts() : current ? read(current) : open(host, false));

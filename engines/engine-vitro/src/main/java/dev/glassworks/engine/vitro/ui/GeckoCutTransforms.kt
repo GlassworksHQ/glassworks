@@ -30,6 +30,13 @@ internal object GeckoCutTransforms {
     fun directed(inner: TransformationMethod?, mark: Char): TransformationMethod = Directed(inner, mark)
 }
 
+/** Shows this text through [method], or as it is with null: under the direction mark and the cut, which stay the view's own. */
+internal fun GeckoCutText.showThrough(method: TransformationMethod?) {
+    if (GeckoCutTransforms.unwrapDirected(GeckoCutTransforms.unwrapCut(transformationMethod)) === method) return
+    clearCut()
+    transformationMethod = method // The view puts its mark back as TextView sets the text again.
+}
+
 /**
  * The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation; or, in a menu
  * that reads right to left ([rtl]) or a left-to-right line with right-to-left text ([ltr]), the clusters Gecko keeps

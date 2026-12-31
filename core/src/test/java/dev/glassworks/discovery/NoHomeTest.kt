@@ -57,7 +57,7 @@ class NoHomeTest {
             assertEquals("get says no more than that it failed", -1, http.get("$url/manifest.json", 1024).first)
             return NoHome.of(e)
         }
-        throw AssertionError("$url answered ${answer.first}")
+        return NoHome.of(answer.first, answer.second) ?: throw AssertionError("Unexpected Home Assistant manifest")
     }
 
     // ---- certificates
@@ -127,6 +127,19 @@ class NoHomeTest {
     }
 
     private fun saying(raw: String) = "http://$NAME:${serve(plain, raw)}"
+
+    @Test fun aGatewayMayAnswerWhileHomeAssistantStarts() {
+        for (status in 502..504) {
+            assertEquals(NoHome.UNAVAILABLE, why(saying("HTTP/1.1 $status Unavailable\r\nContent-Length: 0\r\n\r\n")))
+        }
+    }
+
+    @Test fun aLoginPageIsNotAHomeAssistantManifest() {
+        val page = "<html>Sign in</html>"
+        for (status in listOf(200, 404, 500, 505)) {
+            assertEquals(NoHome.OTHER, why(saying("HTTP/1.1 $status Page\r\nContent-Length: ${page.length}\r\n\r\n$page")))
+        }
+    }
 
     @Test fun oneThatHangsUp() = assertEquals(NoHome.OTHER, why(saying("")))
     @Test fun oneThatSpeaksSomethingElse() = assertEquals(NoHome.OTHER, why(saying("SSH-2.0-example\r\n")))
