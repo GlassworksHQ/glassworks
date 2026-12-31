@@ -38,6 +38,7 @@ import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
@@ -1239,6 +1240,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
+            runtime.dashboardLoading = false
             glassworks.afterFirstFrame.reached("setup screen")
             if (welcomeDue && !wifiSetupLocked()) welcome()
             val screen = setup()
@@ -1524,12 +1526,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page on screen is one to keep, or (its sign-in page) isn't. */
     private fun nowShown(keep: Boolean) {
+        runtime.dashboardLoading = false
         pageShown = keep
         if (keep && !drawnSinceMoved) { drawnSinceMoved = true; handler.post { refreshSetup() } }
     }
 
     /** The full loading screen in [s], over everything the page shows: the next page change shows it too. */
     private fun showLoadingScreen(s: LoadingOverlay.State) {
+        runtime.dashboardLoading = true
         pageShown = false
         hideLoadingBar(null)
         // Keep the boot artwork out of the normal handoff. Failures and retries still update a visible screen.
@@ -2496,9 +2500,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         handler.post(::restartProcess)
     }
 
+    // The settings tick rebuilds the model. Read the asset once, on first opening.
+    private val settingsCommit by lazy { BuildCommit.read(this) }
+
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) },
+            openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this, commit = settingsCommit)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
@@ -2812,6 +2820,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun onPageStart(url: String) {
             if (deniedShown) return
+            runtime.dashboardLoading = true
             notDrawnAfterAll()
             handler.removeCallbacks(retryLoad)
             handler.removeCallbacks(hideLoading)

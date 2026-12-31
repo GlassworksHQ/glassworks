@@ -51,6 +51,7 @@ import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.i18n.Language
 import dev.glassworks.page.PageAuth
@@ -1130,7 +1131,7 @@ class PocketActivity : Activity() {
             homes = { prefs.homes?.all.orEmpty() },
             dashboard = { DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, it) },
             vitro = prefs.vitroEnabled,
-            version = runtime.build.shown,
+            version = BuildCommit.aboutVersion(runtime.build, BuildCommit.read(this)),
             homeAssistantApp = from == null && homeAssistantApp,
             anotherOpens = prefs.homes?.run { current?.let { signedInBeside(it.id) } } != null,
         )

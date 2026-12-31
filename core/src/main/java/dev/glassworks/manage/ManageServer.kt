@@ -984,7 +984,7 @@ class ManageServer(
             }
             path == "/log/diagnostics.txt" -> diagnostics()
             path == "/security" && req.query["edit"] == null -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
-            path == "/about" -> html(200, pages.about(status, viewer))
+            path == "/about" -> html(200, pages.about(status, viewer, host.optimization(), req.query[ManagePages.LIVE_PARAM] == "off"))
             path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)

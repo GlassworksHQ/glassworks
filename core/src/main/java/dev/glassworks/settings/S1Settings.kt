@@ -23,6 +23,7 @@ import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.pane.paneSections
 import dev.glassworks.pane.settingsOrder
 import dev.glassworks.pane.withHaLink
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.Glassworks
 import dev.glassworks.KioskPrefs
@@ -58,6 +59,8 @@ object S1Settings {
         toPocket: dev.glassworks.pocket.PocketMode.Offer? = null,
         /** The device: the frame's Device page and the Screen page's hardware ([ScreenHardware.of]) read it. */
         context: Context,
+        /** Manage shows the commit in a separate row. */
+        commit: String = "",
     ): KioskSettingsOverlay.Model {
         val frame = runtime.frame
         val hardware = ScreenHardware.of(frame, panes, context)
@@ -65,7 +68,7 @@ object S1Settings {
         val device = runCatching { frame.deviceSection(context, runtime::runningPane) }.onFailure { Log.w(TAG, "the device page failed", it) }.getOrNull()
             ?.let { DockRow.withRow(it, runtime::docked) }
         val core = CoreSettings(
-            prefs, version,
+            prefs, BuildCommit.aboutVersion(runtime.build, commit, version),
             status = { runtime.screen.status(hardware) },
             deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.deviceSettingsDetail(frame)) { c ->
                 if (!frame.openSystemSettings(c)) (c as? Activity)?.panelMessage(settingsText("settings.device.unavailable"))

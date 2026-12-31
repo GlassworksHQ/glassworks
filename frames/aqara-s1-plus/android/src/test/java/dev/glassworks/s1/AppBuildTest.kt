@@ -4,16 +4,21 @@ import android.app.Application
 import android.content.Context
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.manage.ManagePages
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.settings.KioskSettingsOverlay
+import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.HttpPoster
@@ -100,16 +105,50 @@ class AppBuildTest {
         val manage = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, KioskPrefs(app))
         val status = manage.status()
         assertEquals("9.8.7 · test build f00ba47", status.version)
-        val about = status.sections.single { it.id == "about" }.items.filterIsInstance<SettingsItem.Info>().first()
-        assertEquals("Glassworks 9.8.7 · test build f00ba47", about.title())
+        val about = ManagePages().about(status, ManagePages.Viewer("Alex", "csrf"))
+        assertTrue("<b>Glassworks 9.8.7 · test build</b>" in about)
+        assertTrue("<em>f00ba47</em>" in about)
+        assertEquals(1, Regex("f00ba47").findAll(about).count())
         assertEquals("Version: Glassworks 9.8.7 · test build f00ba47 (90807)", manage.diagnostics().lineSequence().first())
     }
 
     @Test fun theSettingsMenuShowsTheGivenBuild() {
-        val model = S1Settings.model(runtime, KioskPrefs(app), emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+        val model = S1Settings.model(runtime, KioskPrefs(app), emptyList(), deviceSettings = false, fullScreen = {}, context = app, commit = "f00ba47")
         assertEquals("9.8.7 · test build f00ba47", model.version)
         val about = model.sections.single { it.id == "about" }.items.filterIsInstance<SettingsItem.Info>().first()
         assertEquals("Glassworks 9.8.7 · test build f00ba47", about.title())
+    }
+
+    private fun release() = KioskApp.runtime(AqaraS1Plus(), build.copy(testBuild = ""))
+
+    private fun aboutTitle(commit: String) = S1Settings.model(release(), KioskPrefs(app), emptyList(), false, {}, context = app, commit = commit)
+        .sections.single { it.id == "about" }.items.filterIsInstance<SettingsItem.Info>().first().title()
+
+    @Test fun onlyAValidCommitGoesBesideTheReleaseVersion() {
+        assertEquals("Glassworks 9.8.7", aboutTitle(""))
+        assertEquals("Glassworks 9.8.7", aboutTitle("abc1234<script>"))
+        assertEquals("Glassworks 9.8.7 · abc1234", aboutTitle("ABC1234"))
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aboutOnSquarePanel() = aboutOnPanel(480, 480)
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aboutOnWidePanel() = aboutOnPanel(Mockup.W, Mockup.H)
+
+    private fun aboutOnPanel(width: Int, height: Int) {
+        Mockup.interFromSources()
+        val menu = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        val r = release()
+        val model = S1Settings.model(r, KioskPrefs(app), r.paneDefinitions(app), true, {},
+            context = app, commit = "460e9b30e6e1faed8b0e8a10d45084bc848b6bd2")
+        menu.show(model)
+        menu.previewSection("about")
+        Mockup.idle()
+        Mockup.layout(menu, width, height)
+        if (Mockup.dir != null) Mockup.save("about-$width", menu, width, height)
+        assertEquals("9.8.7", model.version)
+        Mockup.assertFullText(Mockup.label(menu, "Glassworks 9.8.7 · 460e9b3"))
     }
 
     /**

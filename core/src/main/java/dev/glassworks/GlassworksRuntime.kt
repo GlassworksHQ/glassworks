@@ -271,6 +271,15 @@ class GlassworksRuntime(
     /** The screen as the activity draws it, and the overlay that says which panel this is ([dev.glassworks.manage.PanelScreen]). */
     val panelScreen = dev.glassworks.manage.AppScreen()
 
+    /** No APK scan before the dashboard (or setup) is on screen, including during a reload. */
+    @Volatile internal var dashboardLoading = true
+    internal val optimization by lazy {
+        val isa = dev.glassworks.update.measuredIsa(Platform.apiLevel, Platform.processAbi) ?: return@lazy null
+        dev.glassworks.update.OptimizationCheck(build.versionCode, isa, { !dashboardLoading }) { key ->
+            if (frame.agent.appUpdates == null) "" else dev.glassworks.manage.AppManage.prop(key)
+        }
+    }
+
     override fun homeAssistantConnected(): Boolean = device?.homeAssistantConnected() == true
 
     override fun docked(): Boolean? = device?.docked()
