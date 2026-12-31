@@ -93,8 +93,22 @@ internal object NativePanels {
         return true
     }
 
+    /** Whether [url] is on [view]'s active Home Assistant session's origin. */
+    private fun sameOrigin(view: VitroView, url: String) =
+        OAuth.origin(url)?.let { it == view.session?.haBase?.let(OAuth::origin) } == true
+
     /** Whether [url] is a folder this page browsed, for Back from Home Assistant's page. */
-    fun browsed(view: VitroView, url: String) = MediaRoute.parse(url)?.player?.let { it == view.session?.browsedPlayer } == true
+    fun browsed(view: VitroView, url: String) =
+        sameOrigin(view, url) && MediaRoute.parse(url)?.player?.let { it == view.session?.browsedPlayer } == true
+
+    /** Forgets the browsed player once neither [currentUrl] nor [history] holds any of its folders (#5512). */
+    fun forgetBrowsedIfGone(view: VitroView, currentUrl: String?, history: Iterable<String>) {
+        val session = view.session ?: return
+        if (session.browsedPlayer == null) return
+        if (currentUrl != null && browsed(view, currentUrl)) return
+        if (history.any { browsed(view, it) }) return
+        session.browsedPlayer = null
+    }
 
     /** Whether the native panel shows over [view]. */
     fun isOpen(view: VitroView): Boolean = view.nativePanel != null
@@ -111,18 +125,19 @@ internal object NativePanels {
     }
 
     /**
-     * [close], except when [url] is another folder of the player the media page over [view] shows: [open] moves it there. One that
-     * waits for Home Assistant's page to cover it is done, and a new one opens.
+     * [close], except when [url] is another folder of the player the media page over [view] shows, on the same Home Assistant:
+     * [open] moves it there. One that waits for Home Assistant's page to cover it is done, and a new one opens.
      */
     fun closeUnlessItMoves(view: VitroView, url: String) {
         val media = view.nativePanel as? MediaPanelView
-        if (media == null || media.leaving || MediaRoute.parse(url)?.player != media.player) close(view)
+        if (media == null || media.leaving || !sameOrigin(view, url) || MediaRoute.parse(url)?.player != media.player) close(view)
     }
 }
 
 /** The native panel on screen over this view, or null. */
 internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ctx.context) {
     abstract val sidebarPath: String
+    open fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = null
     abstract fun sidebar(owner: VitroView, docked: Boolean)
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()

@@ -194,7 +194,8 @@ object HaFrontend {
         val r = fresh ?: runCatching { readCached(origin, language) }.getOrNull()
         synchronized(lock) { if (wanted === mine) wanted = null }
         if (r != null && install(requester, mine.key, r)) mine.done()
-        return fresh?.complete == true
+        // Words of a language nobody asks for any more weren't installed.
+        return fresh?.complete == true && synchronized(lock) { owner === requester && latest == mine.key }
     }
 
     /** Once it's no longer [wanted], nobody joins it any more. */

@@ -42,10 +42,12 @@ import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applySidebarInset
 import dev.glassworks.engine.vitro.ui.headerBorder
 import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.sidebarSafeSides
 import dev.glassworks.engine.vitro.ui.toolbarBottomPadding
 import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.web.HaPageStorage
@@ -57,9 +59,37 @@ import org.json.JSONObject
  * each tap. What it doesn't do itself (another player, searching, managing files) opens Home Assistant's page at the same folder, before anything is sent.
  */
 @SuppressLint("ViewConstructor")
-internal class MediaPanelView(
-    private val ctx: VitroCardContext, private var route: MediaRoute, private val frontend: (String) -> Unit,
+internal class MediaPanelView private constructor(
+    private val ctx: VitroCardContext,
+    private var route: MediaRoute,
+    private val frontend: (String) -> Unit,
+    private val restored: Restored?,
 ) : NativePanelView(ctx), MediaTaps {
+    constructor(ctx: VitroCardContext, route: MediaRoute, frontend: (String) -> Unit) : this(ctx, route, frontend, null)
+    internal class Restored(
+        val folder: MediaFolder?,
+        val failed: Boolean,
+        val errorGone: Boolean,
+        val errorWords: String,
+        val kept: Pair<MediaRoute, MediaFolder>?,
+        val places: Map<MediaRoute, Pair<Int, Int>>,
+        val place: Pair<Int, Int>?,
+        val filter: MediaHeader.TypedFilter?,
+        val layout: MediaLayout,
+        val playedAt: Long,
+        val play: InFlightPlay?,
+        val widthPx: Int,
+    )
+
+    internal class InFlightPlay(val at: Long, val spinAt: Long, val arriveAt: Long) {
+        var refused = false
+        var onRefuse: (() -> Unit)? = null
+        fun refuse() {
+            refused = true
+            onRefuse?.invoke()
+        }
+    }
+
     val player = route.player
     override val sidebarPath = "media-browser"
     override val pageName get() = HaText.ui("panel.media_browser")
@@ -69,15 +99,19 @@ internal class MediaPanelView(
     private val modern = HaRelease.has(HaChange.MEDIA_PAGE_ROWS, ctx.haConfig())
     private val newest = HaRelease.has(HaChange.MEDIA_PAGE_ROOT_SEARCH, ctx.haConfig())
     private val admin get() = ctx.haUser().optBoolean("is_admin")
-    private var layout = MediaLayout.of(ctx.pageStorage()?.optString(MediaLayout.STORED))
+    private var layout = restored?.layout ?: MediaLayout.of(ctx.pageStorage()?.optString(MediaLayout.STORED))
 
-    private var folder: MediaFolder? = null
+    private var folder: MediaFolder? = restored?.folder
     private var failed = false
-    private var kept: Pair<MediaRoute, MediaFolder>? = null
-    private val places = HashMap<MediaRoute, Pair<Int, Int>>()
-    private var filter = ""
+    private var errorState: Pair<Boolean, String>? = null
+    private var kept: Pair<MediaRoute, MediaFolder>? = restored?.kept
+    private val places = HashMap<MediaRoute, Pair<Int, Int>>().apply { restored?.places?.let(::putAll) }
+    private var pendingPlace: Pair<Int, Int>? = restored?.place
+    private var pendingFilter: MediaHeader.TypedFilter? = restored?.filter
+    private var filter = MediaItem.fold(restored?.filter?.text.orEmpty())
     private var asked = 0
-    private var playedAt = -SAME_TAP_MS
+    private var playedAt = restored?.playedAt ?: -SAME_TAP_MS
+    private var inFlightPlay: InFlightPlay? = null
     private val again = AskWhenBack(ctx)
 
     private val pictures: MediaPictures = MediaPictures(ctx, ::askAgain)
@@ -130,7 +164,8 @@ internal class MediaPanelView(
             override fun onScroll(view: AbsListView?, first: Int, visible: Int, total: Int) = scrolled()
         })
         ctx.store[player]?.let(playerBar::bind)
-        show()
+        restored?.play?.let(::restorePlay)
+        show(restoring = restored != null)
     }
 
     private fun icon(into: LinearLayout, tap: (View) -> Unit) = FrameLayout(context).also { box ->
@@ -160,17 +195,23 @@ internal class MediaPanelView(
         show()
     }
 
-    private fun show() {
+    private fun show(restoring: Boolean = false) {
         asked++
         again.cancel()
         popup.dismiss()
-        filter = ""
+        if (!restoring) {
+            filter = ""
+            pendingFilter = null
+            pendingPlace = null
+        }
         failed = false
+        errorState = null
         val back = route.folders.isNotEmpty()
         if (back) lead.face(if (pageRtl(this)) "mdi:arrow-right" else "mdi:arrow-left", HaText.ui("ui.common.back"))
         else lead.face("mdi:menu", HaText.ui("ui.sidebar.sidebar_toggle"))
         lead.visibility = if (back || !docked) VISIBLE else GONE
-        folder?.let { return draw(it) }
+        folder?.let { return draw(it, restoring) }
+        if (restoring && restored?.failed == true) return alert(restored.errorGone, restored.errorWords)
         say(null)
         name(HaText.ui("ui.components.media-browser.media-player-browser"))
         manage.visibility = GONE
@@ -218,6 +259,7 @@ internal class MediaPanelView(
     /** In the folder's place: the player is [gone], or what Home Assistant said. */
     private fun alert(gone: Boolean, words: String = "") {
         failed = true
+        errorState = gone to words
         say(null)
         val alert = HaAlert(ctx).apply {
             bind(if (gone) HaText.ui("ui.components.media-browser.media_player_unavailable") else words)
@@ -229,7 +271,7 @@ internal class MediaPanelView(
         })
     }
 
-    private fun draw(folder: MediaFolder) {
+    private fun draw(folder: MediaFolder, restoring: Boolean = false) {
         val item = folder.item
         // Collections have buttons of their own on the page, for administrators.
         if (newest && admin && item.id.id.startsWith("media-source://collection_image")) return handOffSoon()
@@ -238,11 +280,15 @@ internal class MediaPanelView(
         manage.visibility = if (id.startsWith(FILES) || admin && id.startsWith("media-source://image_upload")) VISIBLE else GONE
         header?.let(body::removeView)
         val find = find(folder)
+        val savedFilter = if (restoring) pendingFilter else null
+        val initial = if (find == MediaFind.FILTER) savedFilter?.text.orEmpty() else ""
+        filter = MediaItem.fold(initial)
         header = if (!item.canPlay && find == MediaFind.NONE) null else
-            MediaHeader(ctx, pictures, item, find, newest, ::filterBy, { handOff() }, { play(item) }).also {
+            MediaHeader(ctx, pictures, item, find, newest, ::filterBy, { handOff() }, { play(item) }, initialFilter = initial).also {
                 body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                if (savedFilter != null && find == MediaFind.FILTER) it.restoreFilterFocus(savedFilter)
             }
-        drawItems(places.remove(route))
+        drawItems(if (restoring) pendingPlace else places.remove(route))
     }
 
     private fun find(folder: MediaFolder): MediaFind {
@@ -256,6 +302,7 @@ internal class MediaPanelView(
         val folded = MediaItem.fold(text)
         if (folded == filter) return
         filter = folded
+        pendingPlace = null
         drawItems()
     }
 
@@ -270,7 +317,8 @@ internal class MediaPanelView(
         }, points = filter.isEmpty() && folder.item.id.id == LOCAL)
         if (message != null) return
         val grid = layout.grid(folder)
-        list.show(folder, items, grid, body.width.takeIf { it > 0 } ?: ctx.viewport.widthPx, folder.notShown > 0, place?.first ?: 0, place?.second ?: 0)
+        val widthPx = body.width.takeIf { it > 0 } ?: restored?.widthPx?.takeIf { it > 0 } ?: ctx.viewport.widthPx
+        list.show(folder, items, grid, widthPx, folder.notShown > 0, place?.first ?: 0, place?.second ?: 0)
         list.visibility = VISIBLE
         if (grid && folder.notShown > 0) rest = MediaRest.restText(ctx).apply {
             maxLines = 2
@@ -328,6 +376,7 @@ internal class MediaPanelView(
             if (layout == choice) return@Action
             layout = choice
             store(MediaLayout.STORED, choice.key)
+            pendingPlace = null
             if (folder != null) drawItems()
         }
     })
@@ -360,12 +409,46 @@ internal class MediaPanelView(
         if (playerBar.expects || now - playedAt < SAME_TAP_MS) return
         if (!ctx.haConnected()) return ctx.showToast(HaToast(HaText.ui("ui.notification_toast.connection_lost")))
         playedAt = now
+        val call = InFlightPlay(now, now + MediaPlayerBar.SPIN_MS, now + MediaPlayerBar.EXPECTED_MS)
+        inFlightPlay = call
+        call.onRefuse = { if (playedAt == now && isAttachedToWindow && !leaving) playerBar.arrived() }
         playerBar.expect()
         val data = JSONObject().put("entity_id", player).put("media_content_id", item.id.id).put("media_content_type", item.id.type)
         ctx.callServiceWithOutcome("media_player", "play_media", data, null, ctx.session.connection()) { outcome ->
             // The toast with Home Assistant's own words comes with the refusal.
-            if (outcome != ServiceCallOutcome.ACCEPTED && playedAt == now && isAttachedToWindow && !leaving) playerBar.arrived()
+            if (outcome != ServiceCallOutcome.ACCEPTED) call.refuse()
         }
+    }
+
+    private fun restorePlay(play: InFlightPlay) {
+        if (play.refused) return
+        val now = SystemClock.elapsedRealtime()
+        val left = play.arriveAt - now
+        if (left <= 0L) return
+        inFlightPlay = play
+        play.onRefuse = { if (playedAt == play.at && isAttachedToWindow && !leaving) playerBar.arrived() }
+        playerBar.expect((play.spinAt - now).coerceAtLeast(0L), left)
+    }
+
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? {
+        if (leaving) return null
+        val place = if (list.childCount > 0) list.firstVisiblePosition to (list.getChildAt(0)?.top ?: 0) else pendingPlace
+        val typed = header?.typedFilter() ?: pendingFilter
+        val savedPlay = inFlightPlay?.takeIf { playerBar.expects && !it.refused }
+        return MediaPanelView(ctx, route, frontend, Restored(
+            folder = folder,
+            failed = failed,
+            errorGone = errorState?.first == true,
+            errorWords = errorState?.second.orEmpty(),
+            kept = kept,
+            places = HashMap(places),
+            place = place,
+            filter = typed,
+            layout = layout,
+            playedAt = playedAt,
+            play = savedPlay,
+            widthPx = body.width.takeIf { it > 0 } ?: restored?.widthPx ?: 0,
+        ))
     }
 
     private fun handOffSoon() {
@@ -390,8 +473,9 @@ internal class MediaPanelView(
         stopWatching = { states(); back(); release() }
         // The page remembers the player it showed last, for when it's opened with none.
         store("mediaBrowseEntityId", player)
+        if (inFlightPlay?.refused == true) playerBar.arrived()
         refresh.run()
-        if (folder == null) ask()
+        if (folder == null && !failed) ask()
     }
 
     private val refresh = Runnable {
@@ -434,12 +518,7 @@ internal class MediaPanelView(
     override fun sidebar(owner: VitroView, docked: Boolean) {
         this.docked = docked
         lead.visibility = if (docked && route.folders.isEmpty()) GONE else VISIBLE
-        val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.marginStart != owner.sidebar.inset) {
-            lp.marginStart = owner.sidebar.inset
-            lp.resolveLayoutDirection(owner.layoutDirection)
-            forceLayout()
-        }
+        if (applySidebarInset(owner)) forceLayout()
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -462,13 +541,13 @@ internal class MediaPanelView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val inset = (parent as? VitroView)?.sidebar?.inset ?: 0
-        val left = if (inset == 0) safe.left else 0
+        val (left, right) = sidebarSafeSides(safe)
         val narrow = (width + inset) / ctx.dp <= NativePanels.NARROW_MAX_CSS
-        bar.setPadding(left + ctx.px(12f), safe.top, safe.right + ctx.px(12f), toolbarBottomPadding(bar.border))
+        bar.setPadding(left + ctx.px(12f), safe.top, right + ctx.px(12f), toolbarBottomPadding(bar.border))
         bar.layoutParams.height = ctx.px(BAR) + safe.top
         heading.insetPanelTitle(ctx, width + inset)
-        val inner = width - left - safe.right
-        for (part in listOf(body, playerBar)) (part.layoutParams as LayoutParams).apply { leftMargin = left; rightMargin = safe.right }
+        val inner = width - left - right
+        for (part in listOf(body, playerBar)) (part.layoutParams as LayoutParams).apply { leftMargin = left; rightMargin = right }
         (playerBar.layoutParams as LayoutParams).bottomMargin = safe.bottom
         playerBar.fit(narrow)
         list.fit(inner)
