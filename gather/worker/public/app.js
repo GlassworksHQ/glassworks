@@ -7,51 +7,121 @@ import { markdown } from './report.mjs';
 import * as seats from './seats.mjs';
 import { agentName, agentOf } from './names.mjs';
 import { download, upload } from './transfers.mjs';
+import { request } from './request.mjs';
 import { redact } from './bench/policy.mjs';
 
 const denied = location.search === '?access=denied';
 const el = (id) => document.getElementById(id);
-themeControl(el('theme'));
+const chosenTheme = themeControl(el('theme'));
+const isKey = (text) => /^[a-f0-9]{64}$/.test(text ?? '');
+// Sessions, Inbox and Agent access are tabs of this one page, so a room stays connected behind the other two.
+const placeOf = (path) => ({ '/inbox': 'inbox', '/access': 'access' })[path] ?? 'sessions';
+let page = placeOf(location.pathname),
+  installs = page === 'inbox' && location.hash === '#installs',
+  // The code in a link from a coding agent. It is only ever shown for the maintainer to compare and approve.
+  asking = '',
+  deadline = 0,
+  // Whose request it is. Empty until somebody is signed in, so it lasts through the sign-in on the way to it and no other.
+  askedBy = '';
+// A reload shows the same request again, in this tab only and for the five minutes it can last. Never in the address.
+function askedFor() {
+  try {
+    const [id, until, by] = JSON.parse(sessionStorage.getItem('gather.approval'));
+    if (isKey(id) && until > Date.now()) return [id, until, by];
+    sessionStorage.removeItem('gather.approval');
+  } catch {
+    /* Nothing is waiting. */
+  }
+  return ['', 0, ''];
+}
+function keepRequest(...request) {
+  [asking, deadline, askedBy] = request;
+  try {
+    sessionStorage.setItem('gather.approval', JSON.stringify(request));
+  } catch {
+    /* Then it lasts until the page is reloaded. */
+  }
+}
+// A sign-in is there while the request waits, so it belongs to that sign-in, also before the server has said whose it is.
+function holdRequest() {
+  if (asking && !askedBy) keepRequest(asking, deadline, '?');
+}
+function ask(id) {
+  const kept = askedFor();
+  keepRequest(...(id === kept[0] ? kept : [id, Date.now() + 5 * 60_000, '']));
+}
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
 let pendingFrame = location.search === '?frame' ? location.hash.slice(1) : '';
-let key = pendingFrame ? '' : location.hash.slice(1);
+let key = pendingFrame || page !== 'sessions' ? '' : location.hash.slice(1);
 const invited = !!key && !location.search;
 try {
-  const approval = sessionStorage.getItem('gather.approval');
-  if (!location.hash && !location.search && /^[a-f0-9]{64}$/.test(approval ?? '')) {
-    sessionStorage.removeItem('gather.approval');
-    location.replace('/access#' + approval);
+  const front = location.pathname === '/' && !location.hash && !location.search;
+  if (front) {
+    // Signing in always comes back to the front page. Go on in the tab it was asked for.
+    const [path, view] = (sessionStorage.getItem('gather.tab') || '').split('#');
+    sessionStorage.removeItem('gather.tab');
+    page = placeOf(path);
+    installs = page === 'inbox' && view === 'installs';
   }
-  if (!key && !location.search) pendingFrame ||= sessionStorage.getItem('gather.frame') || '';
-  sessionStorage.removeItem('gather.frame');
+  if (!key && !location.search && page === 'sessions') {
+    pendingFrame ||= sessionStorage.getItem('gather.frame') || '';
+    sessionStorage.removeItem('gather.frame');
+  }
   // Signing in again returns a maintainer to the room they were in.
   const back = location.pathname === '/' && !location.search && sessionStorage.getItem('gather.return');
   sessionStorage.removeItem('gather.return');
   if (!pendingFrame && !key && (back || location.search === '?session') && !window.opener)
     key = sessionStorage.getItem('gather.room') || '';
-  if (/^[a-f0-9]{64}$/.test(key)) sessionStorage.setItem('gather.room', key);
+  if (isKey(key)) sessionStorage.setItem('gather.room', key);
 } catch {
   /* A reload with storage disabled needs a new link. */
 }
-history.replaceState(null, '', key ? '/?session' : '/');
+if (page === 'access') {
+  const link = location.hash.slice(1);
+  if (isKey(link)) ask(link);
+  else [asking, deadline, askedBy] = askedFor();
+}
+let over = false;
+// A reload opens the same tab and the same room. No secret and no code ever stays in the address.
+const address = () =>
+  (page === 'sessions' ? '/' : '/' + page) + (key && !over ? '?session' : '') + (installs ? '#installs' : '');
+history.replaceState(null, '', address());
 const endpoint = new URL('/events', location.origin);
 endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 let socket,
   room,
   stopped = false;
+// What the Sessions tab shows, whether the server told us that this is a maintainer, and whether that has ended since.
+let base = null,
+  staff = false,
+  out = false;
 const show = (id) => {
-  el('kilnInbox').hidden = id !== 'start';
-  el('agentAccess').hidden = id !== 'start';
-  el('theme').hidden = id === 'room';
-  if (id === 'room') document.documentElement.dataset.theme = 'dark';
-  for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
+  base = id;
+  paint();
 };
+const shownTab = () => (staff || out ? page : 'sessions');
+function paint() {
+  const at = shownTab();
+  const open = at === 'sessions' ? base : staff ? at : 'signin';
+  el('places').hidden = !staff;
+  for (const a of el('places').children) {
+    if (placeOf(a.pathname) === at) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  el('crumb').hidden = at !== 'sessions';
+  el('notices').hidden = staff && at !== 'sessions';
+  el('theme').hidden = open === 'room';
+  if (open === 'room') document.documentElement.dataset.theme = 'dark';
+  else chosenTheme();
+  for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== open;
+}
 let renew;
 function end(message, keepSeat = false) {
   if (key && !keepSeat) seats.drop(key);
-  if (el('sheet').open) el('sheet').close();
+  closeSheet();
   closeDevice();
+  freeThumbs([]);
   log.clear();
   unread(0);
   el('consoleText').textContent = '';
@@ -66,14 +136,17 @@ function end(message, keepSeat = false) {
   try {
     sessionStorage.removeItem('gather.room');
   } catch {}
-  stopped = true;
+  stopped = over = true;
   socket?.close();
+  history.replaceState(null, '', address());
   show(null);
   el('home').hidden = false;
   el('error').textContent = message;
   el('feed').replaceChildren();
   el('openOwner').removeAttribute('href');
   el('kiln').removeAttribute('href');
+  // Without a room it's the sign-in that decides about the tab they came for.
+  if (!staff && !out && page !== 'sessions') void load();
 }
 function send(event) {
   if (socket?.readyState !== WebSocket.OPEN) {
@@ -86,7 +159,7 @@ function send(event) {
 async function create(body = { frame: selected }) {
   el('error').textContent = '';
   try {
-    const res = await fetch('/rooms', {
+    const res = await asMaintainer('/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -101,6 +174,12 @@ async function create(body = { frame: selected }) {
 const called = (r) => r.title || r.typed || r.frame.name;
 function render() {
   const owner = room.role === 'owner';
+  if (room.role === 'maintainer') member();
+  else if (staff || page !== 'sessions') {
+    closeTabs();
+    [page, installs] = ['sessions', false];
+    history.replaceState(null, '', address());
+  }
   const watching = room.role === 'observer';
   el('account').textContent = owner
     ? room.you || 'Panel owner'
@@ -111,7 +190,8 @@ function render() {
         : '@' + (room.you || room.login);
   el('roomName').textContent = called(room);
   el('rename').hidden = el('move').hidden = room.role !== 'maintainer';
-  el('crumb').textContent = owner ? 'Live support' : called(room) !== room.frame.name ? room.frame.name : 'Session';
+  const crumb = called(room) !== room.frame.name ? room.frame.name : staff ? '' : 'Session';
+  el('crumb').textContent = owner ? 'Live support' : crumb;
   el('home').hidden = true;
   el('back').hidden = room.role !== 'maintainer';
   if (!room.joined && room.role !== 'maintainer') {
@@ -130,6 +210,7 @@ function render() {
   if (!owner && room.invite) el('openOwner').href = '/#' + room.invite;
   else el('openOwner').removeAttribute('href');
   el('connected').hidden = !room.joined;
+  freeThumbs(room.files ?? []);
   if (!room.joined) return;
   el('kiln').hidden = !owner || !room.kiln;
   el('kiln').textContent = room.local ? 'Open Kiln demo ↗' : 'Open Kiln ↗';
@@ -337,7 +418,8 @@ const unsent = () =>
   !!el('message').value ||
   Object.entries(drafts).some(([to, text]) => text && to !== channel()) ||
   !el('composeRequest').hidden ||
-  el('sheet').open;
+  el('sheet').open ||
+  !!loaded.inbox?.unsent();
 el('sayAll').onclick = () => sayTo(false);
 el('sayPrivately').onclick = () => sayTo(true);
 function selectTab(next) {
@@ -560,6 +642,7 @@ function renderThread(scroll = false) {
       ),
     );
   if (!same) el('feed').replaceChildren(...rows);
+  loadThumbs();
   const request = room.request || room.diagnostic;
   el('review').hidden = !shared || !request;
   if (!request || reviewId !== request.id) {
@@ -1444,7 +1527,7 @@ el('propose').onsubmit = async (e) => {
 async function githubAction(body) {
   el('feedback').textContent = '';
   try {
-    const res = await fetch('/github', {
+    const res = await asMaintainer('/github', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -1621,16 +1704,38 @@ const recall = (name) => {
 let missed = 0;
 function unread(count) {
   missed = count;
-  document.title =
-    (count ? '(' + count + ') ' : '') + (room && count ? called(room) : 'Gather · Glassworks');
+  titled();
 }
+// The number beside a tab's name, and the same in words for a screen reader.
+function badge(id, count) {
+  const link = el(id).parentElement;
+  el(id).textContent = count || '';
+  if (count) link.setAttribute('aria-label', link.firstChild.textContent + ', ' + count + ' new');
+  else link.removeAttribute('aria-label');
+}
+function titled() {
+  const at = shownTab();
+  badge('missedCount', at === 'sessions' ? 0 : missed);
+  document.title =
+    (missed ? '(' + missed + ') ' : '') +
+    (at === 'inbox'
+      ? 'Kiln inbox · Gather'
+      : at === 'access'
+        ? 'Agent access · Gather'
+        : room && missed
+          ? called(room)
+          : 'Gather · Glassworks');
+}
+// Nobody sees a new message while the window or the room is behind something else.
+const behind = () => shownTab() !== 'sessions';
+const away = () => document.hidden || behind();
 const alerting = () => recall('gather.notify') === 'on' && window.Notification?.permission === 'granted';
 // Say that something arrived, never what it says. Lock screens are public.
 function announce(fresh) {
   const news = fresh.filter(
     (e) => ['chat', 'request', 'result', 'shared', 'joined', 'agentJoined'].includes(e.type) && !(e.role && mine(e)),
   );
-  if (!news.length || !document.hidden) return;
+  if (!news.length || !away()) return;
   unread(missed + news.length);
   if (!alerting()) return;
   const e = news.at(-1);
@@ -1651,11 +1756,12 @@ function announce(fresh) {
   const note = new Notification(called(room), { body, icon: '/mark.svg', tag: 'gather' });
   note.onclick = () => {
     window.focus();
+    if (page !== 'sessions') go('sessions');
     note.close();
   };
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) unread(0);
+  if (!away()) unread(0);
 });
 const drawBell = () => el('bell').setAttribute('aria-pressed', String(alerting()));
 el('bell').onclick = async () => {
@@ -1692,6 +1798,7 @@ function listen() {
   socket = ws;
   let opened = false,
     synced = false;
+  const opening = signIns;
   ws.onopen = () => (opened = true);
   ws.onmessage = (e) => {
     if (ws !== socket || stopped) return;
@@ -1765,7 +1872,9 @@ function listen() {
     }
     failures = 0;
     room = update;
-    if (!initialBuild || !update.build || update.build === initialBuild) el('error').textContent = '';
+    // The server only lets a maintainer in who is signed in, so a connection opened after a sign-out ends it.
+    if (opening === signIns && room.role === 'maintainer') out = false;
+    if (!out && (!initialBuild || !update.build || update.build === initialBuild)) el('error').textContent = '';
     if (room.joined && room.events) {
       if (!synced) {
         synced = true;
@@ -1807,20 +1916,13 @@ async function turnedAway(ws) {
   let status = 0;
   try {
     const headers = { Authorization: 'Bearer ' + key };
-    status = (await fetch('/seat', { cache: 'no-store', headers })).status;
+    // A maintainer who isn't signed in any more is told so there, and this stops.
+    status = (await asMaintainer('/seat', { cache: 'no-store', headers })).status;
   } catch {
     if (!room) el('error').textContent = 'Can’t reach Gather. Check your connection. Trying again…';
     return false;
   }
   if (ws !== socket || stopped) return true;
-  if (status === 401) {
-    stopped = true;
-    el('error').replaceChildren(
-      room ? 'Your GitHub sign-in expired. The session is still open. ' : 'Sign in with GitHub to open this session. ',
-      button(room ? 'Sign in again' : 'Sign in', signBackIn),
-    );
-    return true;
-  }
   if (status !== 410) return false;
   if (fallback) {
     setKey(fallback);
@@ -1832,18 +1934,221 @@ async function turnedAway(ws) {
   return true;
 }
 function signBackIn() {
+  comeBack();
+  location.assign('/auth/login');
+}
+// Signing in leaves the page. It comes back to this tab, this room and the agent's request.
+function comeBack() {
   try {
-    sessionStorage.setItem('gather.return', '1');
+    if (key && !over) sessionStorage.setItem('gather.return', '1');
+    if (page !== 'sessions') sessionStorage.setItem('gather.tab', address().replace('?session', ''));
   } catch {
     /* The dashboard lists the session anyway. */
   }
-  location.assign('/auth/login');
 }
-// Pasting an invitation into a tab that already shows Gather only changes the
-// fragment. Start over with the new link.
-window.addEventListener('hashchange', () => {
-  if (/^#[a-f0-9]{64}$/.test(location.hash)) location.reload();
-});
+el('signInLink').onclick = comeBack;
+
+// The other two tabs load their code when a maintainer first opens them.
+const codeOf = (tab) => (tab === 'inbox' ? import('./inbox.mjs') : import('./access.mjs'));
+const loaded = {};
+// Whether the number beside Inbox is known, and which answer is the latest. An older one never replaces it.
+let counted = false,
+  counting = 0;
+const host = {
+  fetch: asMaintainer,
+  // The reports that wait for a maintainer: nobody opened them yet, or the owner answered.
+  unread(rows) {
+    counted = true;
+    counting++;
+    badge('newReports', rows.filter((r) => ['new', 'updated'].includes(r.status)).length);
+  },
+  // When the request on screen can't be approved any more.
+  until: () => deadline,
+  // Whether this login may see the request on screen. The first one that sees it keeps it.
+  claim(login) {
+    if (askedBy && askedBy !== '?' && askedBy !== login) host.answered();
+    else if (asking) keepRequest(asking, deadline, login);
+    return !!asking;
+  },
+  answered() {
+    asking = askedBy = '';
+    try {
+      sessionStorage.removeItem('gather.approval');
+    } catch {
+      /* It was never kept. */
+    }
+  },
+};
+// Only the server's answer opens the tabs, never the address: the room's when there is one, and the sign-in's without.
+// Until then nothing of them is loaded or asked for. An owner's room has none, also in a maintainer's own browser.
+function member() {
+  if (staff || out || (room ? room.role !== 'maintainer' : key && !over)) return;
+  staff = true;
+  holdRequest();
+  paint();
+  titled();
+  // Once, for the count. After that it follows the list whenever somebody opens or refreshes it.
+  if (page !== 'inbox' || installs) void countReports();
+  void enter();
+}
+// Every request that needs a maintainer's sign-in goes through here, and so does what follows from it. A refusal ends the
+// sign-in for the whole page. When it ended while a request was under way, the answer never arrives: whoever waits for
+// it simply doesn't go on, so nothing old is drawn, said or asked for again.
+let signIns = 0;
+const never = new Promise(() => {});
+// Here a 403 is about the session or the archive. The sign-in itself is fine.
+const notTheSignIn = ['/github', '/rooms/frame'];
+async function asMaintainer(route, options) {
+  const started = signIns;
+  const current = async (work) => {
+    try {
+      const result = await work();
+      if (started === signIns) return result;
+    } catch (e) {
+      if (started === signIns) throw e;
+    }
+    return never;
+  };
+  const res = await current(() => request(route, options));
+  if (res.status === 401 || (res.status === 403 && !notTheSignIn.includes(route))) {
+    signedOut();
+    return never;
+  }
+  const { ok, status, headers } = res;
+  return { ok, status, headers, json: () => current(() => res.json()), arrayBuffer: () => current(() => res.arrayBuffer()) };
+}
+// The tabs forget everything they had, on screen and in memory, and nothing that is still on its way brings it back.
+function closeTabs() {
+  signIns++;
+  staff = counted = false;
+  counting++;
+  badge('newReports', 0);
+  for (const tab of Object.values(loaded)) tab.clear();
+}
+// The one place for a sign-in that ended: signed out in another window, or no longer a maintainer. Whoever hears it first
+// calls this, and it asks nobody. An open room keeps its messages and its draft until the server closes it.
+function signedOut() {
+  const before = staff;
+  closeTabs();
+  out = true;
+  // Somebody else may sign in next. A request nobody has seen yet still waits for the sign-in on the way to it.
+  if (askedBy) host.answered();
+  if (base !== 'room' && (!key || over)) base = 'signin';
+  closeSheet();
+  // Both link to rooms by their key.
+  for (const id of ['directory', 'frameFiles']) el(id).replaceChildren();
+  el('logout').hidden = true;
+  if (base !== 'room') el('account').textContent = '';
+  // They waited for an answer that isn't coming.
+  el('refresh').disabled = el('verifyGitHub').disabled = false;
+  el('gitStatus').textContent = '';
+  if (!el('signinStage').firstChild)
+    stage(el('signinStage'), { name: 'Glassworks Gather' })([
+      [false, 'Hardware', 'Unknown'],
+      [false, 'USB', 'Unknown'],
+      [false, 'Android', 'Unknown'],
+    ]);
+  drawSeats();
+  paint();
+  titled();
+  if (pendingFrame)
+    try {
+      sessionStorage.setItem('gather.frame', pendingFrame);
+    } catch {
+      /* The link still has it. */
+    }
+  if (denied && !before)
+    el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
+  else if (page !== 'sessions')
+    el('error').textContent = asking
+      ? 'Sign in to check the request from your coding agent.'
+      : page === 'inbox'
+        ? 'Sign in to open the Kiln inbox.'
+        : 'Sign in to see your authorized agents.';
+  else if (pendingFrame) el('error').textContent = 'Sign in to review the proposed frame.';
+  else if (key && !over)
+    el('error').replaceChildren(
+      room ? 'Your GitHub sign-in expired. The session is still open. ' : 'Sign in with GitHub to open this session. ',
+      button(room ? 'Sign in again' : 'Sign in', signBackIn),
+    );
+  else if (before) el('error').textContent = 'Your GitHub sign-in expired.';
+}
+async function countReports() {
+  // The inbox has its own list by now. Then both follow the same answer.
+  if (loaded.inbox) return loaded.inbox.update(host);
+  const turn = ++counting;
+  try {
+    const res = await asMaintainer('/kiln-reports', { cache: 'no-store', headers: { 'X-Gather': 'inbox' } });
+    const rows = res.ok && (await res.json());
+    if (rows && turn === counting) host.unread(rows);
+  } catch {
+    /* The tab itself says what is wrong. */
+  }
+}
+async function enter() {
+  const at = page;
+  if (!staff || at === 'sessions') return;
+  try {
+    loaded[at] ??= await codeOf(at);
+  } catch {
+    if (!staff) return;
+    el(at === 'inbox' ? 'kilnState' : 'accessState').replaceChildren(
+      'Could not load this tab. ',
+      button('Try again', enter),
+    );
+    return;
+  }
+  if (staff && page === at) await loaded[at].open(host, at === 'inbox' ? installs : asking);
+}
+// Changes the tab and nothing else: the room keeps its connection, its place in the chat and what somebody was typing.
+let reading, handled;
+function go(next, trends = false, visited = false) {
+  if (!el('room').hidden) reading = el('scroller').scrollTop;
+  const moved = next !== page || trends !== installs;
+  // A dialog belongs to the tab it was opened in.
+  if (next !== page) closeSheet();
+  page = next;
+  installs = trends;
+  history[moved && !visited ? 'pushState' : 'replaceState'](null, '', address());
+  handled = location.href;
+  paint();
+  // The first try may have failed.
+  if (staff && !counted && (page !== 'inbox' || installs)) void countReports();
+  if (page !== 'sessions') void enter();
+  else if (!el('room').hidden) {
+    renderThread();
+    fit();
+    if (!pinned) el('scroller').scrollTop = reading;
+  }
+  if (away()) titled();
+  else unread(0);
+}
+function follow(e) {
+  if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const link = e.currentTarget;
+  go(placeOf(link.pathname), link.hash === '#installs');
+}
+for (const link of document.querySelectorAll('#places a, #inbox .seg a')) link.onclick = follow;
+// Back, forward, and a link pasted into a tab that already shows Gather. The browser only changes the address, so a
+// room's invitation starts the page over, and an agent's link opens its request.
+function arrive() {
+  // A changed fragment is reported twice.
+  if (location.href === handled) return;
+  const link = location.hash.slice(1),
+    next = placeOf(location.pathname);
+  if (next === 'sessions' && isKey(link)) {
+    location.reload();
+    return;
+  }
+  if (next === 'access' && isKey(link)) {
+    ask(link);
+    if (staff) holdRequest();
+  }
+  go(next, next === 'inbox' && link === 'installs', true);
+}
+window.addEventListener('popstate', arrive);
+window.addEventListener('hashchange', arrive);
 window.addEventListener('online', () => {
   if (!stopped && room && socket?.readyState > 1) listen();
 });
@@ -1997,11 +2302,8 @@ function betaButton(frame, pr) {
     async () => {
       lookup.disabled = true;
       try {
-        const url = new URL('/kiln-beta', location.origin);
-        url.searchParams.set('frame', frame);
-        url.searchParams.set('pr', String(pr));
-        // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Same-origin GET with URLSearchParams, same-origin mode and no redirects.
-        const result = await fetch(url, { mode: 'same-origin', redirect: 'error' });
+        const query = { frame, pr };
+        const result = await asMaintainer('/kiln-beta', { query, mode: 'same-origin', redirect: 'error' });
         if (!result.ok) throw Error();
         const beta = await result.json();
         if (!beta.ready) {
@@ -2202,8 +2504,7 @@ function drawDetail() {
 }
 async function recentCommits(id, history) {
   try {
-    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a same-origin path with an encoded query value
-    const response = await fetch('/revisions?frame=' + encodeURIComponent(id));
+    const response = await asMaintainer('/revisions', { query: { frame: id } });
     if (!response.ok) return;
     const entries = await response.json();
     if (!history.isConnected) return;
@@ -2240,7 +2541,7 @@ function reviewFrame() {
           'Save frame',
           async () => {
             try {
-              const result = await fetch('/workspace/frame', {
+              const result = await asMaintainer('/workspace/frame', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data),
@@ -2286,39 +2587,28 @@ async function load() {
   let status;
   el('error').replaceChildren();
   try {
-    const res = await fetch('/workspace', { cache: 'no-store' });
+    const res = await asMaintainer('/workspace', { cache: 'no-store' });
     status = res.status;
-    if (res.status === 401) {
-      show('signin');
-      stage(el('signinStage'), { name: 'Glassworks Gather' })([
-        [false, 'Hardware', 'Unknown'],
-        [false, 'USB', 'Unknown'],
-        [false, 'Android', 'Unknown'],
-      ]);
-      if (pendingFrame) {
-        try {
-          sessionStorage.setItem('gather.frame', pendingFrame);
-        } catch {}
-        el('error').textContent = 'Sign in to review the proposed frame.';
-      }
-      drawSeats();
-      if (denied) el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
-      return;
-    }
     if (!res.ok) throw Error();
     workspace = await res.json();
+    out = false;
+    // Refreshing the front page refreshes the count too.
+    if (staff) void countReports();
+    else member();
     try {
-      const list = await (await fetch('/checks/index.json')).json();
+      // Nothing secret, but what follows shows the workspace.
+      const list = await (await asMaintainer('/checks/index.json')).json();
       recipes = Array.isArray(list) ? list : [];
     } catch {
       recipes = [];
     }
     if (selected !== 'other' && !workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
     el('account').textContent = workspace.local ? 'Local workspace' : '@' + workspace.login;
-    el('crumb').textContent = 'Frames';
+    el('crumb').textContent = '';
     el('logout').hidden = workspace.local;
     el('verifyGitHub').hidden = !!workspace.local;
     el('total').textContent = workspace.frames.length;
+    el('home').hidden = true;
     el('error').textContent = '';
     show('start');
     if (!document.getElementById('modelRenderer')) {
@@ -2353,7 +2643,7 @@ el('verifyGitHub').onclick = async () => {
   btn.disabled = true;
   label.textContent = 'Checking permissions…';
   try {
-    const res = await fetch('/integrations', { cache: 'no-store' });
+    const res = await asMaintainer('/integrations', { cache: 'no-store' });
     if (!res.ok) throw Error();
     const { issues, archivePush } = await res.json();
     label.textContent =
@@ -2379,11 +2669,18 @@ el('copy').onclick = async () => {
   }
 };
 // One reusable dialog. An action keeps it open by returning false.
+function closeSheet() {
+  const box = el('sheet');
+  if (!box.hasAttribute('open')) return;
+  if (box.close) box.close();
+  else box.removeAttribute('open');
+}
 function sheet(title, body, actions) {
+  // Something slow finished after they went to another tab.
+  if (behind()) return;
   const box = el('sheet');
   el('sheetTitle').textContent = title;
   el('sheetBody').replaceChildren(...body);
-  const close = () => (box.close ? box.close() : box.removeAttribute('open'));
   el('sheetActions').replaceChildren(
     ...actions.map(([label, handler, style = 'secondary']) =>
       button(
@@ -2393,7 +2690,7 @@ function sheet(title, body, actions) {
           pressed.disabled = true;
           const stay = (await handler?.(pressed)) === false;
           pressed.disabled = false;
-          if (!stay) close();
+          if (!stay) closeSheet();
         },
         style,
       ),
@@ -2497,7 +2794,7 @@ el('create').onclick = async () => {
 function open(res) {
   if (!res) return false;
   setKey(res.key);
-  history.replaceState(null, '', '/?session');
+  history.replaceState(null, '', address());
   show(null);
   listen();
 }
@@ -2528,7 +2825,7 @@ async function moveSession(session, current, name) {
       return false;
     }
     try {
-      const res = await fetch('/rooms/frame', {
+      const res = await asMaintainer('/rooms/frame', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
         body: JSON.stringify({ frame: picked }),
@@ -2569,7 +2866,7 @@ async function moveSession(session, current, name) {
   );
   let frames;
   try {
-    frames = workspace?.frames ?? (await (await fetch('/workspace', { cache: 'no-store' })).json()).frames;
+    frames = workspace?.frames ?? (await (await asMaintainer('/workspace', { cache: 'no-store' })).json()).frames;
     frames = [...frames].sort((a, b) => a.name.localeCompare(b.name));
   } catch {
     body.replaceChildren(piece('p', 'Could not load the frames. Close this and try again.'));
@@ -2999,7 +3296,7 @@ const noPrivateFiles = () => {
 };
 el('scroller').onscroll = () => {
   const { scrollHeight, scrollTop, clientHeight } = el('scroller');
-  if (logTabs.includes(tab)) pinned = scrollHeight - scrollTop - clientHeight < 60;
+  if (!el('room').hidden && logTabs.includes(tab)) pinned = scrollHeight - scrollTop - clientHeight < 60;
 };
 window.addEventListener('resize', settle);
 el('scroller').ondragover = (e) => {
@@ -3012,6 +3309,31 @@ el('scroller').ondrop = (e) => {
   if (!noPrivateFiles()) void offerFile(file);
 };
 const thumbs = new Map();
+// Pictures load while somebody can see the room, and leave the memory with their file.
+function loadThumbs() {
+  if (behind()) return;
+  for (const { dataset } of el('feed').querySelectorAll('[data-thumb]:not([src])')) {
+    const id = dataset.thumb;
+    if (thumbs.has(id)) continue;
+    const loading = downloadBinary(id)
+      .then((res) => res.blob())
+      .then((blob) => {
+        if (thumbs.get(id) !== loading) return;
+        const url = URL.createObjectURL(new Blob([blob], { type: 'image/*' }));
+        thumbs.set(id, url);
+        for (const img of document.querySelectorAll('[data-thumb="' + id + '"]')) img.src = url;
+      })
+      .catch(() => thumbs.get(id) === loading && thumbs.delete(id));
+    thumbs.set(id, loading);
+  }
+}
+function freeThumbs(files) {
+  for (const [id, known] of thumbs) {
+    if (files.some((f) => f.id === id)) continue;
+    if (typeof known === 'string') URL.revokeObjectURL(known);
+    thumbs.delete(id);
+  }
+}
 function sharedFile(file) {
   const box = piece('div', '', 'attachment');
   if (file.image && room.role !== 'observer') {
@@ -3020,17 +3342,6 @@ function sharedFile(file) {
     img.loading = 'lazy';
     const known = thumbs.get(file.id);
     if (typeof known === 'string') img.src = known;
-    else if (!known) {
-      const loading = downloadBinary(file.id)
-        .then((res) => res.blob())
-        .then((blob) => {
-          const url = URL.createObjectURL(new Blob([blob], { type: 'image/*' }));
-          thumbs.set(file.id, url);
-          for (const other of document.querySelectorAll('[data-thumb="' + file.id + '"]')) other.src = url;
-        })
-        .catch(() => thumbs.delete(file.id));
-      thumbs.set(file.id, loading);
-    }
     img.dataset.thumb = file.id;
     img.onload = settle;
     img.onclick = () => {
@@ -3069,6 +3380,6 @@ message.onkeydown = (e) => {
   e.preventDefault();
   el('chat').requestSubmit();
 };
-if (/^[a-f0-9]{64}$/.test(key)) listen();
+if (isKey(key)) listen();
 else if (key) end('Invalid invitation.');
 else load();

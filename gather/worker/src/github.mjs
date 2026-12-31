@@ -104,7 +104,9 @@ export async function integrationCheck(token) {
   return response({ issues, archivePush });
 }
 export async function githubAction(stub, key, user, b, env) {
-  if (!user || !b || !(await stub.manages(key, user.id))) return response({ error: 'Room access required.' }, 403);
+  // A page that hears 401 goes back to the sign-in. Not every 403 below means that.
+  if (!user) return response({ error: 'Sign in required' }, 401);
+  if (!b || !(await stub.manages(key, user.id))) return response({ error: 'Room access required.' }, 403);
   if (b.op === 'link' || b.op === 'unlink') {
     try {
       const ref = b.op === 'link' ? await lookup(b.ref, user.token) : reference(b.ref);
