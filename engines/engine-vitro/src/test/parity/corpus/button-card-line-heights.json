@@ -1,0 +1,234 @@
+{
+ "title": "button-card's texts with a line-height: one line, lines lower than the text, the card's own, and wrapped",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "name": "Taller lines",
+    "custom_fields": {
+     "f": "30px"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "name": [
+      {
+       "line-height": "2"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "line-height": "30px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Lower lines",
+    "custom_fields": {
+     "f": "12px"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "name": [
+      {
+       "line-height": "1"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "line-height": "12px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "From the card",
+    "custom_fields": {
+     "f": "normal"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      },
+      {
+       "line-height": "40px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "name": [
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "line-height": "normal"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "A name that wraps on a narrow card and has a second line on the others as well",
+    "custom_fields": {
+     "f": "Padding"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "padding": "0"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "name": [
+      {
+       "line-height": "1.8"
+      },
+      {
+       "white-space": "normal"
+      },
+      {
+       "background-color": "#f2b84b"
+      },
+      {
+       "color": "#10243a"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "line-height": "150%"
+       },
+       {
+        "padding": "5px 0"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,208 @@
+{
+ "title": "Media page: an album's tracks, right to left (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": false,
+ "route": "native",
+ "panel": "/media-browser/media_player.kitchen/albums%2Calbums/album%2Calbum%2C3%2Fa",
+ "fixture": {
+  "admin": false,
+  "panels": [
+   "media-browser"
+  ],
+  "states": {
+   "media_player.kitchen": {
+    "state": "paused",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 450495,
+     "volume_level": 0.4,
+     "media_title": "Song one",
+     "media_artist": "The Fixtures",
+     "media_content_type": "music",
+     "media_duration": 245,
+     "media_position": 61,
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "shuffle": false,
+     "repeat": "off"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.kitchen",
+    "pl": "demo",
+    "en": "Kitchen speaker",
+    "ai": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ],
+  "media": {
+   "media_player.kitchen": {
+    "album,3/a": {
+     "title": "Zażółć Gęślą, live / 1998",
+     "media_class": "album",
+     "media_content_type": "album",
+     "media_content_id": "album,3/a",
+     "can_play": true,
+     "can_expand": true,
+     "can_search": false,
+     "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+     "children_media_class": "track",
+     "children": [
+      {
+       "title": "1. Track number 1",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-1",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "2. A track whose name runs on for much longer than any phone is wide enough to show",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-2",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "3. Track number 3",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-3",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "4. Track number 4",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-4",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "5. Track number 5",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-5",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "6. Track number 6",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-6",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "7. Track number 7",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-7",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "8. Track number 8",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-8",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "9. Track number 9",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-9",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "10. Track number 10",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-10",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "11. Track number 11",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-11",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "12. Track number 12",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "track-12",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      }
+     ],
+     "not_shown": 0
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

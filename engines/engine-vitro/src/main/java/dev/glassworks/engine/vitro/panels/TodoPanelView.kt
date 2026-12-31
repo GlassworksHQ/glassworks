@@ -61,6 +61,7 @@ internal class TodoPanelView(
     private val moved: (String) -> Unit,
 ) : NativePanelView(ctx) {
     override val sidebarPath = "todo"
+    override val pageName get() = HaText.ui("panel.todo")
     private val theme = ctx.theme
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val title = HaText.ui("panel.todo")
@@ -74,7 +75,6 @@ internal class TodoPanelView(
         private set
     private val drafts = mutableMapOf<String, String>()
     private val popup = HaDropdownPopup()
-    private var leaving = false
     private var stopWatching: (() -> Unit)? = null
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
@@ -292,14 +292,6 @@ internal class TodoPanelView(
         if (leaving) return
         leaving = true
         frontend(url)
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (leaving && visibility != VISIBLE && changedView !== this) {
-            stop()
-            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
-        }
     }
 
     /** A dashboard may have subscribed to just its own entities. Borrow the rest of this domain until detach. */

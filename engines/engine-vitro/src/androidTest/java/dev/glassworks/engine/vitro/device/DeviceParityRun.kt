@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import dev.glassworks.engine.vitro.panels.showMediaPanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.showTodoPanel
 import dev.glassworks.engine.vitro.panels.showCalendarPanel
@@ -665,6 +666,13 @@ class DeviceParityRun {
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
                 val panelRoot = panel.substringBefore('?').trimStart('/').substringBefore('/')
                 val isStrategyPanel = panelRoot in dev.glassworks.engine.vitro.model.StrategyPanels.ALL
+                // The page opens for a player the dashboard's own card already follows. Here no card does.
+                val media = dev.glassworks.engine.vitro.panels.MediaRoute.parse(panel)
+                val follows = media?.let { route -> onMain { VitroDump.vitroView(page.view)?.session?.followWhile(setOf(route.player)) } }
+                while (media != null && SystemClock.elapsedRealtime() < bootDeadline) {
+                    if (onMain { VitroDump.vitroView(page.view)?.session?.store?.get(media.player) != null }) break
+                    SystemClock.sleep(100)
+                }
                 val opened = onMain {
                     if (!FrontendStringsGate.panelReady(lang)) {
                         Log.w(TAG, "$id: panel strings not ready for the profile language")
@@ -678,6 +686,7 @@ class DeviceParityRun {
                         return@onMain true
                     }
                     val widthCss = activity.root.width / density
+                    if (media != null) return@onMain vv.showMediaPanel(media) {}.also { follows?.invoke() }
                     if (panelRoot == "todo") return@onMain vv.showTodoPanel(panel, {}, {})
                     if (panelRoot == "calendar") return@onMain vv.showCalendarPanel(panel, {})
                     val baseQ = HistoryQuery.of(panel, panelNow)

@@ -1177,7 +1177,10 @@ export async function pageProbe(opts, topLevelViewCards) {
     // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
     // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231). A pop-up scrolls
     // its cards the same way: what is past its bottom edge isn't read, as in Vitro's dump (#3362).
-    const sheet = popUpMode ? opts.popUpInfo?.el : opts?.moreInfo && opts.dialog?.el;
+    // The Media page's albums are cards in its list, under which its player's bar lies: they too are read as the
+    // page's clips leave them, up to the page.
+    const mediaPage = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-media-browser' && opts.panelInfo.el;
+    const sheet = popUpMode ? opts.popUpInfo?.el : (opts?.moreInfo && opts.dialog?.el) || mediaPage;
     const energyPanel = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-energy';
     const clip = sheet || energyPanel ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
@@ -2363,10 +2366,11 @@ export function moreInfoDialog(opts) {
 }
 
 /**
- * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`), logbook detail (`dialog-logbook-detail`, #3989) or
+ * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`), logbook detail (`dialog-logbook-detail`, #3989), event
+ * detail (`dialog-calendar-event-detail`) or
  * media players (`dialog-join-media-players`, #4416) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, a media card's join button for `speakers`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, a calendar list's first event for `calendar-event`, a media card's join button for `speakers`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2390,7 +2394,7 @@ export function actionDialog(opts) {
     }
     return out;
   };
-  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail', speakers: 'dialog-join-media-players' }[kind] || 'dialog-enter-code';
+  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail', 'calendar-event': 'dialog-calendar-event-detail', speakers: 'dialog-join-media-players' }[kind] || 'dialog-enter-code';
   const hostEl = find(document, hostTag);
   if (hostEl && hostEl.shadowRoot) {
     for (const wrapper of ['wa-dialog', 'wa-drawer']) {
@@ -2435,6 +2439,10 @@ export function actionDialog(opts) {
     } else if (kind === 'logbook-detail') {
       const entry = find(document, 'ha-logbook-entry');
       target = (entry && entry.shadowRoot && entry.shadowRoot.querySelector('[role="button"]')) || null;
+    } else if (kind === 'calendar-event') {
+      // FullCalendar listens on the calendar itself: `ha-fc-event` is Home Assistant's class for an event, `fc-event` FullCalendar 6's.
+      const cal = find(document, 'ha-full-calendar');
+      target = (cal && cal.shadowRoot && cal.shadowRoot.querySelector('.ha-fc-event, .fc-event')) || null;
     } else if (kind === 'code-text') {
       const feat = find(document, 'hui-lock-commands-card-feature');
       const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];

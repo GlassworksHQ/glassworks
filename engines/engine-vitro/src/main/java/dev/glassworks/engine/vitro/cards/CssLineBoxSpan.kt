@@ -157,7 +157,8 @@ class CssLineBoxSpan(
             }
             laidOut += above + below
             val end2 = toPx(laidOut)
-            val height = (end2 - laidOutPx).coerceAtLeast(1)
+            // A `line-height: 0` leaves the line no height.
+            val height = (end2 - laidOutPx).coerceAtLeast(if (above + below == 0f) 0 else 1)
             laidOutPx = end2
             fm.ascent = -ascent
             fm.descent = height - ascent
@@ -172,7 +173,7 @@ class CssLineBoxSpan(
 
     companion object {
         /** The px nearest [place], a half down the page. A sum of Floats can be a hair short of the half: 21.6 + 64.9 is 86.49999. */
-        private fun toPx(place: Float): Int = ((place * 1000f).roundToInt() / 1000f).roundToInt()
+        internal fun toPx(place: Float): Int = ((place * 1000f).roundToInt() / 1000f).roundToInt()
 
         /**
          * How far a line box of [lineHeight] device px reaches above its baseline, as Blink lays text out: the font's

@@ -502,6 +502,31 @@ class VitroPerfLeversTest {
         held.forEach { assertEquals("no layer on ${it.javaClass.simpleName} over the island", View.LAYER_TYPE_NONE, it.layerType) }
     }
 
+    // Drawn anew in every frame while a finger moves its slider, a tile is off its layer, and on it again as the finger lifts.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aTileIsOffItsLayerOnlyWhileItsSliderMoves() {
+        val store = EntityStore()
+        put(store, "light.kitchen", "on", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [
+            {"type": "tile", "entity": "light.kitchen", "features": [{"type": "light-brightness"}]}]}]}""")), null)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        val slider = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HaHorizontalSliderView>().single()
+        fun layered() = generateSequence(slider as View) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
+        fun finger(action: Int, at: Float) = android.view.MotionEvent.obtain(0, 16, action, slider.width * at, slider.height / 2f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+        assertTrue("at rest", layered())
+        finger(android.view.MotionEvent.ACTION_DOWN, 0.2f)
+        finger(android.view.MotionEvent.ACTION_MOVE, 0.6f)
+        assertFalse("moving", layered())
+        finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+        assertTrue("let go", layered())
+    }
+
     // A history graph's title wider than a narrow card spills past it as the card lays out (CardHeaderRow): the card
     // comes off its layer and gives its share of the budget back, and once the title fits again (a wider view) it clips
     // and takes its layer as a card built at that width would.

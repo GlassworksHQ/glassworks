@@ -73,7 +73,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private val headerIcon = MeteoconView(ctx.context) { paused || ctx.scope.lookOnly }
     private val header: HeaderGrid?
     private val stripSection = CssColumn(ctx.context)
-    private val listSection = CssColumn(ctx.context).apply { clipChildren = false }
+    private val listSection = ListSection(ctx.context) { syncLayers() }.apply { clipChildren = false }
     private val content: LinearLayout
 
     /** Forecast lists by type, as the subscriptions last pushed them; absent until the first push. */
@@ -272,11 +272,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (failure == null && running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (now % 60_000L))
     }
 
+    private fun syncLayers(): Unit = syncClockWeatherSectionLayers(this, running && !paused && isShown && header != null && headerIcon.moves, stripSection, model.stripAnimated, listSection, model.listAnimated, header?.detailsBox)
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Attention.here()
         running = true
-        redraw("attach")
+        redraw("attach"); syncLayers()
     }
 
     // The screen on, or the dashboard back in front: somebody is there. The card says so and not its icons, which it makes
@@ -287,7 +289,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
     override fun onDetachedFromWindow() {
-        running = false
+        running = false; syncLayers()
         ctx.main.removeCallbacks(tick)
         unsubscribeAll()
         super.onDetachedFromWindow()
@@ -295,7 +297,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The card turned into HA's error card: its clock and its subscriptions stop. */
     override fun onCardFailed() {
-        running = false
+        running = false; syncLayers()
         ctx.main.removeCallbacks(tick)
         unsubscribeAll()
     }
@@ -304,21 +306,20 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         super.onVisibilityChanged(changedView, visibility)
         if (!running) return
         if (isShown) redraw("visibility") else schedule()
+        syncLayers()
     }
 
     // [paused] (CardSurface's): culled, hidden by its view, HA's frontend in front or the screen off.
     override fun onPausedChanged(paused: Boolean) {
         if (!running) return
-        if (!paused) redraw("resume") else schedule()
         if (!paused) {
+            redraw("resume")
             if (!waitedOutOfSight) Attention.here()
-            restartIcons(this)
+        } else {
+            schedule()
         }
-    }
-
-    /** An animated icon asks for no frame while the card is paused. */
-    private fun restartIcons(v: View) {
-        if (v is MeteoconView) v.start() else if (v is ViewGroup) for (i in 0 until v.childCount) restartIcons(v.getChildAt(i))
+        syncClockWeatherIcons(this, paused)
+        syncLayers()
     }
 
     /** Whether the minute timer is waiting to fire (tests). */
@@ -362,6 +363,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             listOf(temperatureView, temperatureUnitView, conditionView, dateView).forEach { lined(it, rem, 1f, HEADER_INK) }
             lined(timeView, clockSize, 1f, HEADER_INK)
             header.requestLayout()
+            if (running) syncLayers()
         }
         subscribe(model.stripType, !model.stripHide)
         subscribe(model.listType, !model.listHide)
@@ -378,7 +380,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         (listSection.getChildAt(listSection.childCount - 1) as? ListGrid)?.place()
     }
 
-    override fun onCardModApplied(mod: CardModStyle) = shadows.take(mod)
+    override fun onCardModApplied(mod: CardModStyle) { shadows.take(mod); listSection.castsPast = mod.textShadow != null }
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
     private fun divider(section: View): View = View(ctx.context).apply {
@@ -511,6 +513,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private inner class HeaderGrid : ViewGroup(ctx.context), ExactHeight {
         override val exactHeightPx get() = exacts.of(this)
         private val details = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        internal val detailsBox = HeaderDetailsBox(ctx.context, em(HEADER_INK * rem), details)
         private val thermometer = iconLine("mdi:thermometer", 400)
         private val calendar = iconLine("mdi:calendar", 400)
         private fun row(gravity: Int) = LinearLayout(ctx.context).apply { clipChildren = false; orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
@@ -530,7 +533,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             details.addView(r1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             details.addView(r2, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
             details.addView(r3, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
-            addView(details)
+            addView(detailsBox)
         }
 
         private var timeSize = 0f
@@ -575,6 +578,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val gap = ctx.px(8f)
             val detailsW = min(maxContent, max(0, w - iconW - gap))
             details.measure(MeasureSpec.makeMeasureSpec(detailsW, MeasureSpec.EXACTLY), unspecified)
+            detailsBox.measure(MeasureSpec.makeMeasureSpec(detailsW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(details.measuredHeight + 2 * detailsBox.padY, MeasureSpec.EXACTLY))
             headerIcon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconH, MeasureSpec.EXACTLY))
             val free = max(0, w - iconW - gap - detailsW) / 3f
             iconX = free.roundToInt()
@@ -594,7 +598,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             headerIcon.layout(ix, (h - headerIcon.measuredHeight) / 2, ix + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
             val dy = (h - details.measuredHeight) / 2
             val dx = x(detailsX, details.measuredWidth)
-            details.layout(dx, dy, dx + details.measuredWidth, dy + details.measuredHeight)
+            detailsBox.layout(dx, dy - detailsBox.padY, dx + details.measuredWidth, dy + details.measuredHeight + detailsBox.padY)
         }
     }
 
@@ -717,9 +721,6 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
         }
     }
-
-    // --- The forecast list --------------------------------------------------------------------------------------------
-
 }
 
 /**

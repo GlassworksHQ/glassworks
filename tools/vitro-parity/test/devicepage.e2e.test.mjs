@@ -2062,6 +2062,37 @@ test('visible text: a nested ha-card is clipped by an outer ha-card with overflo
   }
 });
 
+test("the Media page: a card's name under the end of its list isn't read (#1736)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const read = async (tag) => {
+      await page.setContent('<style>body{margin:0;font:16px/20px sans-serif}</style><home-assistant></home-assistant>');
+      await page.evaluate((name) => {
+        const add = (into, what, css, words = '') => {
+          const el = document.createElement(what);
+          el.style.cssText = css;
+          el.textContent = words;
+          into.append(el);
+          return el;
+        };
+        const inside = add(document.body, name, 'display:block;height:400px').attachShadow({ mode: 'open' });
+        const list = add(inside, 'div', 'height:240px;overflow:auto');
+        for (const album of ['Album 1', 'Album 2', 'Album 3']) add(list, 'ha-card', 'display:block;height:60px;padding-top:40px', album);
+        add(inside, 'div', '', 'Song one');
+      }, tag);
+      const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({ panel: '/${tag.replace('ha-panel-', '')}' })`);
+      return r.texts.map((t) => t.visible);
+    };
+    // The third name's middle is at 250, past the list's end at 240.
+    assert.deepEqual(await read('ha-panel-media-browser'), ['Album 1', 'Album 2', 'Song one']);
+    assert.deepEqual(await read('ha-panel-other'), ['Album 1', 'Album 2', 'Album 3', 'Song one'], 'other pages are read as before');
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel view's card that drew without its layout is told again, and the page waits for it (#4404)", { skip: !run }, async (t) => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
