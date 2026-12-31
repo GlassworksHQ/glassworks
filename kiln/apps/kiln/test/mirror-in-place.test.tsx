@@ -1366,7 +1366,7 @@ describe('a second install keeps the way back to the original system', () => {
       const one = rig();
       await install(one);
       const again = (await one.store.restores())[0]!;
-      await one.store.putRestore(again.serial, 'broken', [{ filename: 'manifest.json', data: new Uint8Array([1]) }]);
+      await one.store.putRestore(again.serial, 'broken', [{ filename: 'manifest.json', data: new Uint8Array([1]) }, { filename: 'services.jar.orig', data: new Uint8Array([2]) }]);
       const no = rig({ dev: one.dev, store: one.store, deps: { requestAdb: async () => { const a = one.adb(); const pull = a.pull!.bind(a); return Object.assign(a, { pull: async (path: string) => { if (path === ANIM) throw new Error('Permission denied'); return pull(path); } }); } } });
       await no.image.startUndo();
       await no.image.undoRestart();
@@ -1375,6 +1375,28 @@ describe('a second install keeps the way back to the original system', () => {
       await r.image.startUndo();
       expect(r.image.state.undo?.blocked).toBe(true);
       await back(r);
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(await jar(one.dev)).toEqual(await stock());
+    });
+
+    it('one that says nothing of its services.jar may hold the same: over USB only its zip lifts that, the named risk by the buttons stays', async () => {
+      const one = rig();
+      await install(one);
+      const [first] = await one.store.restores();
+      await one.store.putRestore(first!.serial, 'broken', [{ filename: 'manifest.json', data: new Uint8Array([1]) }]);
+      const r = rig({ dev: one.dev, store: one.store });
+      await r.image.startUndo();
+      expect(r.image.state.undo).toEqual({ at: 'start', source: 'browser', blocked: true, onlyZip: true });
+      show(r);
+      expect(text()).toContain('pick the ZIP of that restore point');
+      expect(text()).not.toContain('Or click Restart over USB'); // it would only refuse
+      cleanup();
+      await r.image.undoRestart();
+      expect(r.image.state.undo).toMatchObject({ at: 'start', refused: expect.stringMatching(/^Pick the ZIP of the restore point this browser can't use\. It holds the same services\.jar/) });
+      expect(r.flashed).toEqual([]);
+      await r.image.startUndo();
+      r.image.takeRisk(true);
+      await back(r, 'hand');
       expect(r.image.state.undo?.at).toBe('startup');
       expect(await jar(one.dev)).toEqual(await stock());
     });
@@ -2406,11 +2428,12 @@ describe('a second install keeps the way back to the original system', () => {
 
   describe('restore points with the same services.jar in other blocks', () => {
     /** A restore point of this Mirror as an install made it when services.jar and the boot animation lay somewhere else: every check in fastboot passes. */
-    async function moved(createdAt: string, by = 4096 * 1000) {
-      const b = await buildFakeGwsbBundle({ jarBytes: await stock(), bootAnimation: new Uint8Array(8192).fill(0x4c) });
+    async function moved(createdAt: string, by = 4096 * 1000, bytes?: Uint8Array) {
+      const jarBytes = bytes ?? await stock();
+      const b = await buildFakeGwsbBundle({ jarBytes, bootAnimation: new Uint8Array(8192).fill(0x4c) });
       const meta = structuredClone(b.meta) as { fiemap: { extents: { physical: number; block: number }[] }; bootAnimation: { fiemap: { extents: { physical: number; block: number }[] } } };
       for (const e of [...meta.fiemap.extents, ...meta.bootAnimation.fiemap.extents]) { e.physical += by; e.block += by / 4096; }
-      const bundle = (await buildFakeGwsbBundle({ jarBytes: await stock(), metaPatch: { fiemap: meta.fiemap, bootAnimation: meta.bootAnimation } })).bytes;
+      const bundle = (await buildFakeGwsbBundle({ jarBytes, metaPatch: { fiemap: meta.fiemap, bootAnimation: meta.bootAnimation } })).bytes;
       const { restore, manifest, files } = await sim.code.build(bundle, { adbKey: 'QAAA= kiln@test', userdataBytes: 0, partitionBytes: { system: await sim.device({}).fastboot().partitionSize('system') }, serial: FAKE_SERIAL });
       const kept = [{ filename: 'restore-services.sparse', data: await bytesOf(restore) }, ...Object.entries(files ?? {}).map(([filename, data]) => ({ filename, data }))];
       const whole = { ...manifest, createdAt, deviceIdHash: await sha256Hex(new TextEncoder().encode(FAKE_SERIAL)), kiln: { files: await recordRestoreFiles(kept) } };
@@ -2490,6 +2513,47 @@ describe('a second install keeps the way back to the original system', () => {
         expect(r.image.state.undo?.at).toBe('start');
         expect(r.flashed).toEqual([]);
       } finally { restore(); }
+    });
+
+    it.each(['unread', 'damaged'] as const)('the right one is %s: files that fit over USB don\'t let the other one through, and its zip brings the right one back', async (how) => {
+      const { r: a, store, digest, restore } = await beside();
+      try {
+        const zip = await restorePointZip(RECIPE.id, (await store.getRestore(FAKE_SERIAL, `${digest}.2`))!);
+        await a.image.connectAdb();
+        const bad: InPlaceStore = how === 'unread' ? unreadable(store, `${digest}.2`)
+          : { ...store, getRestore: async (s, d) => (await store.getRestore(s, d))?.map((f) => (d === `${digest}.2` && f.filename === 'services.jar.orig' ? { ...f, data: f.data.map((x, i) => (i === 9 ? x ^ 1 : x)) } : f)) };
+        const r = rig({ dev: a.dev, store: bad });
+        await r.image.startUndo();
+        expect(r.image.state.undo).toEqual({ at: 'start', source: 'browser', blocked: true, onlyZip: true });
+        await r.image.undoRestart();
+        expect(r.image.state.undo).toMatchObject({ at: 'start', refused: expect.stringMatching(/^Pick the ZIP of the restore point/) });
+        await r.image.undoFlash();
+        expect(r.flashed).toEqual([]);
+        await r.image.startUndo();
+        await r.image.pickRestoreZip(await picked(zip), zip.name);
+        expect(r.image.state.undo?.blocked).toBeUndefined();
+        expect(r.image.state.undo).toMatchObject({ differ: 'place', options: [{ kind: 'original' }, { kind: 'original' }] });
+        r.image.chooseRestore(r.image.state.undo!.options!.findIndex((x) => x.made !== LATER));
+        await back(r);
+        expect(r.image.state.undo?.at).toBe('startup');
+        expect(await jar(r.dev)).toEqual(await stock());
+      } finally { restore(); }
+    });
+
+    it('the one that can\'t be read holds another services.jar: over USB the files that fit settle it, as before', async () => {
+      const store = memoryInPlaceStore();
+      const other = await stock();
+      other.fill(0x33, 100, 200);
+      const digest = await sha256Hex(other);
+      await store.putRestore(FAKE_SERIAL, digest, await moved(LATER, 4096 * 1000, other));
+      const one = rig({ store });
+      await install(one);
+      const r = rig({ dev: one.dev, store: unreadable(store, digest) });
+      await r.image.startUndo();
+      expect(r.image.state.undo).toEqual({ at: 'start', source: 'browser', blocked: true });
+      await back(r);
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(await jar(one.dev)).toEqual(await stock());
     });
 
     it('an older mark with only one that can be this run\'s goes on with it', async () => {
