@@ -1376,8 +1376,9 @@ export class Room extends DurableObject {
   }
   // Everyone gets a full window of what they may read, however much came in that they may not.
   recent(room, reader) {
-    const own = room.events.filter((e) => visible(reader, e));
-    if (own.length === room.events.length) return own;
+    // Memory is enough for whoever reads everything, and while nothing has left it. After that, something this reader
+    // may not see can have pushed out what they may, even when it's gone itself.
+    if (reader === 'maintainer' || room.events[0]?.seq === 1) return room.events.filter((e) => visible(reader, e));
     return page(this.ctx.storage.sql, reader, room.seq + 1, 40, 26000).events;
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so

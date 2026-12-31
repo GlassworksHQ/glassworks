@@ -304,5 +304,11 @@ test('private messages push nothing out of what an agent sees', limit, async () 
     assert.ok(events.some((e) => e.text === 'the last public word'));
     assert.ok(!/secret/.test(JSON.stringify(events)));
   }
+  // Public ones push the last private message out of the room's memory. What it had pushed out is still missing there.
+  for (let i = 0; i < 6; i++) r.m.send({ op: 'chat', text: long(i).replace('secret', 'public') });
+  const latest = said(long(5).replace('secret', 'public'));
+  const { events: left } = await r.m.until(latest);
+  assert.ok(!left.some((e) => e.channel === 'direct' || e.text === 'the last public word'));
+  for (const p of peers) assert.ok((await p.until(latest)).events.some((e) => e.text === 'the last public word'));
   r.m.send({ op: 'end' });
 });
