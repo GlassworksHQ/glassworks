@@ -279,3 +279,6 @@ internal fun centeredWidthPx(viewport: Int, width: Float): Int {
     val start = (viewport - width) / 2f
     return Math.round(start + width) - Math.round(start)
 }
+
+/** How long a dialog's quiet parts keep their layers once a finger lifts ([MoreInfoHost.setControlDragging]): the next drag often follows. */
+internal const val CONTROL_DRAG_COOLDOWN_MS = 2_500L

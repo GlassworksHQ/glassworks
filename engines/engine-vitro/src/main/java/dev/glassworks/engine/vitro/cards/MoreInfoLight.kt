@@ -233,7 +233,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private fun setControlDragging(active: Boolean) {
         removeCallbacks(releaseDragLayers)
         if (active) applyControlDragLayers(true)
-        else postDelayed(releaseDragLayers, dev.glassworks.engine.vitro.ui.LayerPool.DRAG_COOLDOWN_MS)
+        else postDelayed(releaseDragLayers, CONTROL_DRAG_COOLDOWN_MS)
     }
 
     private fun applyControlDragLayers(active: Boolean) {

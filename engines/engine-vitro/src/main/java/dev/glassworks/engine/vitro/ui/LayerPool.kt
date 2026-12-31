@@ -5,12 +5,8 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import dev.glassworks.engine.vitro.R
-import dev.glassworks.engine.vitro.cards.hasLayerUnsafeChild
 
 /**
  * The hardware layers of a [VitroView]'s cards ([cacheCardAsLayer]): which cards get one on this device ([cardLayers]),
@@ -43,29 +39,6 @@ internal class LayerPool(context: Context) {
 
     /** Only panel views need enumeration ([follow]). Never hold a check here: its budget reaches the whole tree. */
     private val panelCards = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
-    private val isolatedByDrag = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
-    private val activeCardMovers = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
-    private val dragSiblingLayers = ArrayList<View>()
-    private val liftedAncestors = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
-    private val pendingDragSiblings = ArrayDeque<View>()
-    private val pendingRestores = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
-    private val main = Handler(Looper.getMainLooper())
-    private var promoteScheduled = false
-    private var promoteAnchor: View? = null
-    private val cooldownTask = Runnable {
-        clearDragSiblings()
-        flushPendingRestores()
-    }
-    private val promoteSiblingTask = Runnable {
-        promoteScheduled = false
-        promoteAnchor = null
-        if (isolatedByDrag.isEmpty()) {
-            pendingDragSiblings.clear()
-            return@Runnable
-        }
-        promoteOneDragSibling()
-        if (pendingDragSiblings.isNotEmpty()) scheduleNextDragSibling(isolatedByDrag.firstOrNull())
-    }
 
     private class LayerCheck(val pool: LayerPool, val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
 
@@ -86,179 +59,13 @@ internal class LayerPool(context: Context) {
 
     /**
      * [card] is drawn anew in every frame for now ([moves]), or not any more: a layer would only add a detour, as all of it is
-     * drawn into it each time (#4221). It keeps its share of the budget meanwhile. When [isolateSiblings] is true during a
-     * finger drag on [CardLayers.BIG] panels, static sibling columns/sections are transiently cached so unlayered tiles in
-     * other columns are not re-rasterized on every drag frame. False when it's no card of this view's.
+     * drawn into it each time (#4221). It keeps its share of the budget meanwhile. False when it's no card of this view's.
      */
-    fun moves(card: View, moves: Boolean, isolateSiblings: Boolean = false, staggerSiblings: Boolean = false): Boolean {
+    fun moves(card: View, moves: Boolean): Boolean {
+        if (!moves) return again(card)
         checkFor(card) ?: return false
-        if (!moves) {
-            activeCardMovers.remove(card)
-            if (isolateSiblings) {
-                isolatedByDrag.remove(card)
-                pendingRestores.add(card)
-                for (a in liftedAncestors) pendingRestores.add(a)
-                liftedAncestors.clear()
-                if (isolatedByDrag.isEmpty()) {
-                    cancelPendingPromotions()
-                    if (dragSiblingLayers.isNotEmpty() || pendingRestores.isNotEmpty()) {
-                        main.removeCallbacks(cooldownTask)
-                        main.postDelayed(cooldownTask, DRAG_COOLDOWN_MS)
-                    }
-                }
-                return true
-            }
-            val anc = liftedAncestors.toList()
-            for (a in anc) if (!hasActiveMover(a)) {
-                liftedAncestors.remove(a)
-                if (a.parent != null) again(a)
-            }
-            return again(card)
-        }
-        activeCardMovers.add(card)
-        pendingRestores.remove(card)
         if (card.layerType == View.LAYER_TYPE_HARDWARE) card.setLayerType(View.LAYER_TYPE_NONE, null)
-        releaseLayersCovering(card)
-        if (isolateSiblings && cardLayers == CardLayers.BIG) {
-            main.removeCallbacks(cooldownTask)
-            isolatedByDrag.add(card)
-            cacheDragSiblings(card, staggerSiblings)
-        }
         return true
-    }
-
-    private fun flushPendingRestores() {
-        if (pendingRestores.isEmpty()) return
-        val cards = pendingRestores.toList()
-        pendingRestores.clear()
-        for (c in cards) {
-            if (!hasActiveMover(c) && c.parent != null) again(c)
-        }
-    }
-
-    private fun cancelPendingPromotions() {
-        pendingDragSiblings.clear()
-        if (promoteScheduled) {
-            promoteAnchor?.removeCallbacks(promoteSiblingTask)
-            main.removeCallbacks(promoteSiblingTask)
-            promoteScheduled = false
-            promoteAnchor = null
-        }
-    }
-
-    private fun scheduleNextDragSibling(anchor: View?) {
-        if (promoteScheduled || pendingDragSiblings.isEmpty() || anchor == null) return
-        promoteScheduled = true
-        promoteAnchor = anchor
-        if (anchor.isAttachedToWindow) anchor.postOnAnimationDelayed(promoteSiblingTask, 16L)
-        else main.postDelayed(promoteSiblingTask, 16L)
-    }
-
-    private fun releaseLayersCovering(card: View) {
-        var v: View? = card.parent as? View
-        while (v != null && v !is VitroView) {
-            pendingDragSiblings.remove(v)
-            if (dragSiblingLayers.remove(v) && v.layerType == View.LAYER_TYPE_HARDWARE) {
-                v.setLayerType(View.LAYER_TYPE_NONE, null)
-            } else if (v.layerType == View.LAYER_TYPE_HARDWARE) {
-                checkFor(v)?.let { check ->
-                    v.setLayerType(View.LAYER_TYPE_NONE, null)
-                    check.budget.release(v)
-                    liftedAncestors.add(v)
-                }
-            }
-            v = v.parent as? View
-        }
-        pendingDragSiblings.remove(card)
-        dragSiblingLayers.remove(card)
-    }
-
-    internal fun hasActiveMover(v: View): Boolean {
-        if (v in activeCardMovers) return true
-        for (mover in activeCardMovers) {
-            var p = mover.parent
-            while (p is View) {
-                if (p === v) return true
-                p = p.parent
-            }
-        }
-        return false
-    }
-
-    private fun cacheDragSiblings(card: View, stagger: Boolean) {
-        var child: View = card
-        var p = card.parent
-        while (p is ViewGroup && p !is VitroView) {
-            if (p is MasonryColumnsLayout || p is SidebarColumnsLayout || (p is HaGridLayout && child is HaGridLayout)) {
-                var used = if (stagger) 0L else dragSiblingLayers.sumOf { layerBytes(it.width, it.height) }
-                fun handle(sib: View) {
-                    if (stagger) enqueueDragSibling(sib)
-                    else {
-                        val next = tryPromoteSibling(sib, used)
-                        if (next >= 0L) used = next
-                    }
-                }
-                for (i in 0 until p.childCount) {
-                    val sib = p.getChildAt(i)
-                    if (sib !== child) handle(sib)
-                }
-                val col = child as? ViewGroup
-                if (col != null) {
-                    for (i in 0 until col.childCount) {
-                        val sibCard = col.getChildAt(i)
-                        if (sibCard !== card) handle(sibCard)
-                    }
-                }
-                if (stagger) {
-                    promoteOneDragSibling()
-                    if (pendingDragSiblings.isNotEmpty()) scheduleNextDragSibling(card)
-                }
-                return
-            }
-            child = p
-            p = p.parent
-        }
-    }
-
-    private fun tryPromoteSibling(sib: View, used: Long): Long {
-        if (sib.visibility != View.VISIBLE || sib.layerType != View.LAYER_TYPE_NONE || sib.parent == null) return -1L
-        if (hasActiveMover(sib)) return -1L
-        val w = sib.width
-        val h = sib.height
-        if (w <= 0 || h <= 0 || w > MAX_DRAG_SIBLING_SIDE || h > MAX_DRAG_SIBLING_SIDE) return -1L
-        val bytes = layerBytes(w, h)
-        if (used + bytes > MAX_DRAG_SIBLING_BYTES) return -1L
-        if (spillsPastCard(sib) || hasLayerUnsafeChild(sib)) return -1L
-        pendingDragSiblings.remove(sib)
-        sib.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        dragSiblingLayers += sib
-        return used + bytes
-    }
-
-    private fun enqueueDragSibling(sib: View) {
-        if (sib.visibility != View.VISIBLE || sib.layerType != View.LAYER_TYPE_NONE) return
-        if (sib in pendingDragSiblings || hasActiveMover(sib)) return
-        val w = sib.width
-        val h = sib.height
-        if (w <= 0 || h <= 0 || w > MAX_DRAG_SIBLING_SIDE || h > MAX_DRAG_SIBLING_SIDE) return
-        pendingDragSiblings.addLast(sib)
-    }
-
-    private fun promoteOneDragSibling() {
-        val used = dragSiblingLayers.sumOf { layerBytes(it.width, it.height) }
-        while (pendingDragSiblings.isNotEmpty()) {
-            if (tryPromoteSibling(pendingDragSiblings.removeFirst(), used) >= 0L) return
-        }
-    }
-
-    internal fun clearDragSiblings() {
-        main.removeCallbacks(cooldownTask)
-        cancelPendingPromotions()
-        for (v in dragSiblingLayers) {
-            if (v.layerType == View.LAYER_TYPE_HARDWARE) v.setLayerType(View.LAYER_TYPE_NONE, null)
-        }
-        dragSiblingLayers.clear()
-        isolatedByDrag.clear()
     }
 
     /**
@@ -269,12 +76,6 @@ internal class LayerPool(context: Context) {
      */
     fun follow(root: View, hidden: Boolean) {
         VitroThreads.assertMain("LayerPool.follow")
-        if (hidden) {
-            clearDragSiblings()
-            activeCardMovers.clear()
-            liftedAncestors.clear()
-            flushPendingRestores()
-        }
         val cards = panelCards.mapNotNull { card -> budgetOf(card)?.takeIf { root in it.roots }?.let { card to it } }
         val budget = cards.firstOrNull()?.second?.takeIf { it.parks } ?: return
         if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
@@ -468,9 +269,6 @@ internal class LayerPool(context: Context) {
     companion object {
         /** Batch replacements on small views so a handful of cards can lay out without scanning one another. */
         private const val MIN_PRUNE_SIZE = 16
-        private const val MAX_DRAG_SIBLING_SIDE = 1536
-        private const val MAX_DRAG_SIBLING_BYTES = 8L * 1024 * 1024
-        internal const val DRAG_COOLDOWN_MS = 2500L
 
         /**
          * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):

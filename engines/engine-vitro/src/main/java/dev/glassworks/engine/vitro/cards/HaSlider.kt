@@ -341,7 +341,7 @@ internal class HaHorizontalSliderView(
     private fun setCardMoving(moving: Boolean) {
         if (movingCard == moving) return
         movingCard = moving
-        cardMoves(this, moving, isolateSiblings = true)
+        cardMoves(this, moving)
     }
 
     private val touch = SliderTouch(

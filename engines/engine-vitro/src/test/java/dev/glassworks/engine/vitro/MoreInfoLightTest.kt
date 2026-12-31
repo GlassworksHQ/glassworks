@@ -1025,7 +1025,7 @@ class MoreInfoLightTest {
         slider.onTouchEvent(up)
         up.recycle()
         ShadowLooper.idleMainLooper(
-            dev.glassworks.engine.vitro.ui.LayerPool.DRAG_COOLDOWN_MS + 100,
+            dev.glassworks.engine.vitro.cards.CONTROL_DRAG_COOLDOWN_MS + 100,
             java.util.concurrent.TimeUnit.MILLISECONDS,
         )
         assertEquals("chrome layer released after cooldown", View.LAYER_TYPE_NONE, lightHeader.layerType)
