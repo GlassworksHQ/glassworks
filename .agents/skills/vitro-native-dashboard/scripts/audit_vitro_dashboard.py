@@ -968,10 +968,11 @@ def _grid_lines(view_layout) -> tuple[dict, str]:
 
     def line(text):
         text = text.strip()
-        if text.lower() == "auto":
+        if text.lower() in ("", "auto"):
             return None
-        if re.fullmatch(r"[+-]?0*[1-9][0-9]*", text, re.A):
-            return max(-_MAX_GRID_LINE, min(_MAX_GRID_LINE, int(text[:12])))
+        if m := re.fullmatch(r"([+-]?)0*([1-9][0-9]*)", text, re.A):
+            n = min(_MAX_GRID_LINE, int(m.group(2)[:12]))  # Python won't read a number of thousands of digits.
+            return -n if m.group(1) == "-" else n
         if m := re.fullmatch(r"span\s+0*([1-9][0-9]*)", text, re.A | re.I):
             return ("span", min(_MAX_GRID_LINE, int(m.group(1)[:12])))
         return text
@@ -1097,7 +1098,9 @@ def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
 def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if not isinstance(layout, dict) or not isinstance(cards, list) or not cards:
         return None
-    card_objs = [c for c in cards if isinstance(c, dict)]
+    # A card that never shows isn't in the grid. One that shows at times counts as if it did.
+    shown = [i for i, c in enumerate(cards) if isinstance(c, dict) and not (isinstance(vl := c.get("view_layout"), dict) and vl.get("show") == "never")]
+    card_objs = [cards[i] for i in shown]
     if not card_objs:
         return None
     allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
@@ -1109,22 +1112,21 @@ def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
         return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
     names = areas[1] if areas else set()
-    for c in card_objs:
-        vl = c.get("view_layout")
-        ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
-        if ga and not re.fullmatch(r"[0-9]+", ga) and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
-            return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
     # A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
     asked = [_grid_lines(c.get("view_layout")) for c in card_objs]
+    for c, (lines, _) in zip(card_objs, asked):
+        area = lines["column"][0]
+        if isinstance(area, str) and area not in names and not _is_auto_grid_measurable(c, allowed):
+            return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
     rows = max(areas[3] if areas else 0, len(_expand_column_tokens(layout.get("grid-template-rows"))))
     placed, _, before, width = _place_in_grid(areas[2] if areas else {}, total_cols, rows, [lines for lines, _ in asked])
     for i, c in enumerate(card_objs):
         if _is_auto_grid_measurable(c, allowed):
             continue
         if width > 1 and (placed[i][1] < before or placed[i][3] > before + total_cols):
-            return f"{subject} `cards[{i}].view_layout` isn't drawn natively: a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"
+            return f"{subject} `cards[{shown[i]}].view_layout` isn't drawn natively: a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"
         if asked[i][1] != "stretch":
-            return f"{subject} `cards[{i}].view_layout.place-self` isn't drawn natively: a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"
+            return f"{subject} `cards[{shown[i]}].view_layout.place-self` isn't drawn natively: a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"
     return None
 
 
@@ -1143,14 +1145,18 @@ def grid_notes(layout, cards) -> list[str]:
     if not isinstance(layout, dict):
         return []
     queries = layout.get("mediaquery")
-    queries = [over for over in queries.values() if isinstance(over, dict)] if isinstance(queries, dict) else []
+    layouts = [layout]
+    for over in queries.values() if isinstance(queries, dict) else ():
+        if isinstance(over, dict):
+            # The script sets its keys after the layout's own (LayoutGrids.now).
+            read = {k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}
+            layouts.append({**{k: v for k, v in layout.items() if k not in read}, **read})
     notes = []
-    for over in queries:
-        now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
-        if _auto_grid_column_reason("", now, cards):
-            notes.append(GRID_QUERY_NOTE)
-            break
-    if any("var(" in gap for part in [layout, *queries] for k in ("grid-gap", "grid-row-gap", "grid-column-gap") if isinstance(gap := part.get(k), str)):
+    if any(_auto_grid_column_reason("", now, cards) for now in layouts[1:]):
+        notes.append(GRID_QUERY_NOTE)
+    # The last key to set each gap decides (gridGapKeys).
+    gaps = [next((now[k] for k in reversed(now) if k in (own, "grid-gap")), None) for now in layouts for own in ("grid-row-gap", "grid-column-gap")]
+    if any(isinstance(gap, str) and "var(" in gap for gap in gaps):
         notes.append(GRID_GAP_NOTE)
     return notes
 

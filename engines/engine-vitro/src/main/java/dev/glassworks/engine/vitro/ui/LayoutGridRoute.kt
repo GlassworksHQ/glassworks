@@ -4,7 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import dev.glassworks.engine.vitro.cards.GRID_GAPS
+import dev.glassworks.engine.vitro.cards.gridGapKeys
 import dev.glassworks.engine.vitro.cards.gridGaps
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -29,7 +29,7 @@ internal fun ViewChecks.layoutGridDecision(view: ViewConfig): WebFallback.Decisi
         if (grid.card?.inIsland(scripts) == true) continue
         val now = LayoutGrids.now(grid.layout, ::windowMatches)
         NativeOptions.gridReason(grid.type, now, grid.cards)?.let { return WebFallback.Decision(it, grid.type) }
-        for (key in GRID_GAPS) {
+        for (key in gridGapKeys(now)) {
             val gap = now.text(key)?.takeIf { '(' in it } ?: continue
             val gaps = varsAt(grid, theme, gap)?.let { gridGaps(JSONObject().put(key, gap), it) }
             if (gaps?.read != true) {

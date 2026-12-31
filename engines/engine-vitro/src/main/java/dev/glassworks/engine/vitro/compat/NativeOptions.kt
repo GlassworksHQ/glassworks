@@ -192,7 +192,9 @@ object NativeOptions {
 
     private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
         if (layout == null || cards == null || cards.length() == 0) return null
-        val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
+        // A card that never shows isn't in the grid (layoutCardShows). One that shows at times counts as if it did.
+        val shown = (0 until cards.length()).filter { i -> cards.optJSONObject(i)?.let { it.optJSONObject("view_layout")?.opt("show") != "never" } == true }
+        val cardObjs = shown.map(cards::getJSONObject)
         if (cardObjs.isEmpty()) return null
         val areas = GridTemplateAreas.parse(layout.text("grid-template-areas"))
         val colTokens = expandColumnTokens(layout.text("grid-template-columns").orEmpty())
@@ -203,22 +205,19 @@ object NativeOptions {
             return "layout.grid-template-columns" to "layoutCardAutoCard"
         }
         val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
-        for (c in cardObjs) {
-            val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
-            val t = ga.trim()
-            if (t.isNotEmpty() && t.any { !it.isDigit() } && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
-                return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
-            }
-        }
         // A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
         val places = cardObjs.map { GridPlaces.of(it.optJSONObject("view_layout")) }
+        for ((i, place) in places.withIndex()) {
+            val area = (place.columnStart as? GridPlaces.Line.Area)?.name
+            if (area != null && area !in names && !isAutoGridMeasurable(cardObjs[i])) return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
+        }
         val placed = GridPlaces.place(areas, colTokens.size, expandColumnTokens(layout.text("grid-template-rows").orEmpty()).size, places)
         val own = placed.columnShift until placed.columnShift + totalCols
         for ((i, c) in cardObjs.withIndex()) {
             if (isAutoGridMeasurable(c)) continue
             val at = placed.cells[i]
-            if (placed.columns > 1 && (at.c0 < own.first || at.c1 > own.last + 1)) return "cards[$i].view_layout" to "layoutCardOutsideCard"
-            if (places[i].justify != GridPlaces.Self.STRETCH) return "cards[$i].view_layout.place-self" to "layoutCardPlacedCard"
+            if (placed.columns > 1 && (at.c0 < own.first || at.c1 > own.last + 1)) return "cards[${shown[i]}].view_layout" to "layoutCardOutsideCard"
+            if (places[i].justify != GridPlaces.Self.STRETCH) return "cards[${shown[i]}].view_layout.place-self" to "layoutCardPlacedCard"
         }
         return null
     }

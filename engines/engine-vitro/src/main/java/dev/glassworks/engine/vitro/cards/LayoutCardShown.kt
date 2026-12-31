@@ -59,6 +59,12 @@ internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key
 /** The keys of a grid's `layout` that set its gaps: the script reads no other ([LayoutGrids.now]), so a `gap` or `row-gap` sets none. */
 internal val GRID_GAPS = listOf("grid-gap", "grid-row-gap", "grid-column-gap")
 
+/** The keys that say what [layout]'s row gap and column gap are: the last to set each, as the script sets one after another. */
+internal fun gridGapKeys(layout: JSONObject): Set<String> {
+    val keys = layout.keys().asSequence().filter { it in GRID_GAPS }.toList()
+    return setOfNotNull(keys.lastOrNull { it != "grid-column-gap" }, keys.lastOrNull { it != "grid-row-gap" })
+}
+
 /** A grid's gaps as its CSS writes them; null: none. [read]: Vitro can read every value set, one that another goes over as well. */
 internal class GridGaps(val rows: String?, val columns: String?, val read: Boolean)
 
