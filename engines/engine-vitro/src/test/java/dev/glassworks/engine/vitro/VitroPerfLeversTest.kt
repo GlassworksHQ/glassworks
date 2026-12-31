@@ -782,6 +782,24 @@ class VitroPerfLeversTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aRippleRunsOutBehindADialogWhereThePageHasNoLayer() {
+        val store = EntityStore()
+        put(store, "light.b1", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [{"type": "tile", "entity": "light.b1"}]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        vv.shell.addView(android.view.SurfaceView(activity)) // live video keeps the page off a layer
+        val button = all(vv).first { it.foreground is dev.glassworks.engine.vitro.cards.HaRipple }
+        button.isPressed = true
+        vv.openMoreInfo("light.b1")
+        assertEquals(View.LAYER_TYPE_NONE, vv.shell.layerType)
+        assertTrue("it runs out", (button.foreground as dev.glassworks.engine.vitro.cards.HaRipple).drawable != null)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
     fun moreInfoClimateAndLightDeferUnusedOptionalControls() {
         val store = EntityStore()
         put(

@@ -15,8 +15,6 @@ import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.findVitroView
-import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
 import kotlin.math.min
 import kotlin.math.roundToInt
 import android.content.Context
@@ -60,12 +58,6 @@ internal class MeteoconView(
 
     /** Whether Android's animations are on, read as the icon starts and not on each frame. */
     private var animating = true
-    private var coveredByOverlay = false
-    internal fun setCoveredByOverlay(covered: Boolean) {
-        if (coveredByOverlay == covered) return
-        coveredByOverlay = covered
-        if (covered) stand() else start()
-    }
     private val onScreen = OnScreenWatch(this) { start() }
 
     /** Whether another frame is on its way (tests). */
@@ -99,7 +91,6 @@ internal class MeteoconView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        coveredByOverlay = findVitroView()?.isCoveredByOverlay(this) == true
         onScreen.attach()
         start()
     }
@@ -152,7 +143,7 @@ internal class MeteoconView(
             val ms = if (animating) moved + (if (since == 0L) 0L else now - since) else STILL_MS
             f.draw(canvas, ms)
             canvas.restoreToCount(saved)
-            if (!animating || !isAttachedToWindow || coveredByOverlay || paused() || !onScreen.showsAtDraw()) return stand()
+            if (!animating || !isAttachedToWindow || paused() || !onScreen.showsAtDraw()) return stand()
             // With nobody there it rests, at the next moment every drop and flake shows.
             if (Attention.away() && (ms - STILL_MS).mod(TURN_MS) < 2 * SlowTicker.FRAME_MS) {
                 Attention.onBack(this) { start() }
