@@ -302,8 +302,15 @@ export class Room extends DurableObject {
     // Before anything else, even the alarm that would have ended the room.
     ctx.blockConcurrencyWhile(async () => {
       const room = await ctx.storage.get('room');
-      if (!room || !lengthen(room)) return;
+      if (!room) return;
+      // Agents could make and read a replacement owner link once. Whoever opens one reads the private messages, so
+      // only a link that a person is known to have made still works.
+      const stray = !!room.keys.invite && room.keys.invite !== room.personal;
+      if (stray) delete room.keys.invite;
+      const longer = lengthen(room);
+      if (!stray && !longer) return;
       await ctx.storage.put('room', room);
+      if (!longer) return;
       await this.schedule(room);
       this.listed(room);
     });
@@ -336,6 +343,7 @@ export class Room extends DurableObject {
           title,
           creator,
           login,
+          agentOf,
           local,
         });
         await directory(this.env).add({
@@ -896,6 +904,7 @@ export class Room extends DurableObject {
     } else if (b.op === 'reinvite' && role === 'maintainer') {
       // The current owner keeps their seat until the new link is used.
       room.keys.invite = b.cancel === true ? undefined : room.id + random(20);
+      room.personal = room.keys.invite;
       if (!room.keys.invite) delete room.keys.invite;
       else record(room, 'reinvite', signed(attachment));
     } else if (b.op === 'phone' && role === 'owner') {
@@ -933,9 +942,12 @@ export class Room extends DurableObject {
         id: crypto.randomUUID(),
         check: 'archive',
         fileId: file.id,
+        requestedBy: role,
+        ...signed(attachment),
         title: 'Keep boot.img in the private archive?',
         reason:
-          'The maintainer wants to keep the image shared at ' +
+          (attachment.agentOf ? 'A maintainer’s agent' : 'The maintainer') +
+          ' wants to keep the image shared at ' +
           new Date(file.at).toISOString() +
           ' after this session. Members of the private GitHub repository could download it. You can decline and continue support.',
       };
@@ -1245,7 +1257,6 @@ export class Room extends DurableObject {
         tell(ws, { code, stage });
         return;
       }
-      const events = room.events.filter((e) => visible('agent', e));
       tell(ws, {
         stage,
         title: room.title,
@@ -1256,7 +1267,7 @@ export class Room extends DurableObject {
         uploads: !!this.env.FILES,
         links: room.links || [],
         frame: room.frame,
-        events,
+        events: this.recent(room, 'agent'),
         progress: room.progress,
         files: (room.files || []).map(({ id, name, size, role, by, agentOf, at, backup }) => ({
           id,
@@ -1286,7 +1297,7 @@ export class Room extends DurableObject {
         people: this.people(room),
         created: room.created,
         expires: room.expires,
-        events: room.events.filter((e) => visible(audience(state), e)),
+        events: this.recent(room, audience(state)),
         request: room.request ?? null,
         device: deviceView(room),
         links: room.links || [],
@@ -1316,6 +1327,7 @@ export class Room extends DurableObject {
       title: room.title,
       typed: typedName(room),
       login: room.login,
+      agentOf: room.agentOf,
       you: role === 'owner' ? room.ownerName : state.by,
       ownerName: room.ownerName,
       people: this.people(room),
@@ -1328,7 +1340,7 @@ export class Room extends DurableObject {
       joined: room.joined,
       created: room.created,
       expires: room.expires,
-      events: room.events.filter((e) => visible(audience(state), e)),
+      events: this.recent(room, audience(state)),
       request: room.request ?? null,
       links: room.links || [],
       files: (room.files || []).map(({ object, lock, release, backup, renewed, ...publicFile }) => ({
@@ -1361,6 +1373,12 @@ export class Room extends DurableObject {
     if (role === 'owner' && room.keys.kiln && !room.device) data.kiln = kilnLink(room);
     data.kilnSharing = kilnView(room);
     tell(ws, data);
+  }
+  // Everyone gets a full window of what they may read, however much came in that they may not.
+  recent(room, reader) {
+    const own = room.events.filter((e) => visible(reader, e));
+    if (own.length === room.events.length) return own;
+    return page(this.ctx.storage.sql, reader, room.seq + 1, 40, 26000).events;
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
   // a quiet room gets a full week from its last activity. Never retain a stale

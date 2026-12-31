@@ -332,6 +332,12 @@ function sayTo(privately) {
   renderThread();
   el('message').focus();
 }
+// Something somebody typed and didn't send, on whichever side or tab they left it.
+const unsent = () =>
+  !!el('message').value ||
+  Object.entries(drafts).some(([to, text]) => text && to !== channel()) ||
+  !el('composeRequest').hidden ||
+  el('sheet').open;
 el('sayAll').onclick = () => sayTo(false);
 el('sayPrivately').onclick = () => sayTo(true);
 function selectTab(next) {
@@ -399,6 +405,18 @@ function renderAgent() {
   } else card.append(piece('p', 'Waiting for the owner to allow AI access.'), button('Cancel', detach, 'quiet'));
 }
 
+// Who can read what is about to be sent. An agent that comes or goes changes it at once.
+function renderReaders() {
+  const ai = room.agent?.stage === 'connected' || room.people?.some((p) => agentOf({ ...p, by: p.name }));
+  const everyone = 'Everyone here' + (ai ? ', AI too' : '');
+  const readers =
+    channel() === 'direct'
+      ? 'Only ' + (room.role === 'owner' ? 'you' : 'the owner') + ' and the maintainers. No AI.'
+      : everyone;
+  if (el('readers').textContent !== readers) el('readers').textContent = readers;
+  // A request is never private, whatever the message box is set to.
+  if (el('askReaders').textContent !== everyone) el('askReaders').textContent = everyone;
+}
 function renderThread(scroll = false) {
   const owner = room.role === 'owner';
   const watching = room.role === 'observer';
@@ -453,11 +471,10 @@ function renderThread(scroll = false) {
   el('who').hidden = el('readers').hidden = !choice;
   el('sayAll').setAttribute('aria-pressed', String(!privately));
   el('sayPrivately').setAttribute('aria-pressed', String(privately));
-  const ai = room.agent?.stage === 'connected' || room.people?.some((p) => agentOf({ ...p, by: p.name }));
-  const readers = privately
-    ? 'Only ' + (owner ? 'you' : 'the owner') + ' and the maintainers. No AI.'
-    : 'Everyone here' + (ai ? ', AI too' : '');
-  if (el('readers').textContent !== readers) el('readers').textContent = readers;
+  // The team notes say who reads them in their own header.
+  if (choice) el('message').setAttribute('aria-describedby', 'readers');
+  else el('message').removeAttribute('aria-describedby');
+  renderReaders();
   el('message').placeholder = privately
     ? 'Message ' + (owner ? 'the maintainers' : 'the owner') + ' privately'
     : tab === 'notes'
@@ -624,7 +641,7 @@ function entry(e, prev, request) {
       ? (agentOf(e) ? workerName(agentOf(e)) : e.by || 'A maintainer') + ' '
       : '') +
       (labels[e.type] || '') ||
-    (e.type === 'shared' && e.role ? speakerName(e) + ' shared ' + e.title : '') ||
+    (e.type === 'shared' && e.role ? (fromBefore(e) ? 'A maintainer' : speakerName(e)) + ' shared ' + e.title : '') ||
     e.text ||
     [
       e.status && e.status !== e.title ? e.status : '',
@@ -938,7 +955,15 @@ async function saveFile(file) {
     el('feedback').textContent = 'Could not verify the download. Try again.';
   }
 }
-const sharer = (file) => (file.role === 'agent' ? 'Gather AI' : agentOf(file) ? workerName(agentOf(file)) : file.by);
+const fromBefore = (e) =>
+  e.role === 'maintainer' && !agentOf(e) && room.files.some((f) => f.id === e.requestId && !f.role);
+function sharer(file) {
+  if (file.role === 'agent') return 'Gather AI';
+  if (agentOf(file)) return workerName(agentOf(file));
+  // Files from before the server kept `role` name the maintainer even when their agent shared them.
+  const role = file.role ?? ordered.find((e) => e.type === 'shared' && e.requestId === file.id)?.role;
+  return file.role || role === 'owner' || file.by === room.ownerName ? file.by : 'a maintainer';
+}
 function fileCard(file) {
   const li = piece('li', '', 'card file');
   const glyph = piece('span', '', 'fileicon');
@@ -1676,7 +1701,7 @@ function listen() {
       // A deploy already dropped every device connection, and this tab keeps its
       // seat. Pick up the new version, unless that would lose something unsent.
       closeDevice();
-      if (!el('message').value && !el('sheet').open && el('composeRequest').hidden) {
+      if (!unsent()) {
         stopped = true;
         location.reload();
         return;
@@ -1699,7 +1724,10 @@ function listen() {
     if (update.presence) {
       if (!room) return;
       room.people = update.presence;
-      if (room.joined) renderRoster();
+      if (room.joined) {
+        renderRoster();
+        renderReaders();
+      }
       return;
     }
     if (update.ack) {
@@ -2799,8 +2827,12 @@ const invitations = {
     'Glassworks live support',
     () => 'Get help with your ' + room.frame.name,
     () =>
-      (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
-      ' is ready to help with your panel. Joining opens a chat. It never gives anyone access to your device.',
+      (room.agentOf
+        ? (room.local ? 'A maintainer’s agent' : agentName('@' + room.agentOf)) +
+          ' opened this session for Glassworks to help'
+        : (room.login && !room.local ? '@' + room.login + ' from Glassworks' : 'A Glassworks maintainer') +
+          ' is ready to help') +
+      ' with your panel. Joining opens a chat. It never gives anyone access to your device.',
     'Join chat',
   ],
   phone: [
@@ -2838,21 +2870,27 @@ function drawInvitation() {
   if (!el('myName').value) el('myName').value = recall('gather.name');
   show('invitation');
 }
+// Each seat is asked about once. One that is over stays off the list, also when the browser can't store that.
+const checked = new Map();
 function drawSeats() {
-  const rows = seats.list();
+  const rows = seats.list().filter((seat) => checked.get(seat.key) !== 'over');
   el('seats').hidden = !rows.length;
   el('seatList').replaceChildren(
     ...rows.map((seat) => {
       // Only the server knows whether a session is really over.
-      const headers = { Authorization: 'Bearer ' + seat.key };
-      fetch('/seat', { cache: 'no-store', headers })
-        .then(({ status }) => {
-          if (status !== 410) return;
-          seats.drop(seat.key);
-          // Another tab may have a newer seat in this room by now. It gets the button instead.
-          drawSeats();
-        })
-        .catch(() => {});
+      if (!checked.has(seat.key)) {
+        checked.set(seat.key, 'asked');
+        const headers = { Authorization: 'Bearer ' + seat.key };
+        fetch('/seat', { cache: 'no-store', headers })
+          .then(({ status }) => {
+            if (status !== 410) return;
+            checked.set(seat.key, 'over');
+            seats.drop(seat.key);
+            // Another tab may have a newer seat in this room by now. It gets the button instead.
+            drawSeats();
+          })
+          .catch(() => {});
+      }
       const row = button('', () => {
         setKey(seat.key);
         location.assign('/#' + seat.key);

@@ -58,9 +58,13 @@ not anyone is there. A failed copy is tried again every five minutes and never h
 - **An agent never passes for a person.** The server marks everything a maintainer's coding agent does with `agentOf`,
   from the grant it signed in with. A name proves nothing, so the page never guesses from one that people can choose.
 - **Private messages are for people.** They reach the owner and signed-in maintainers. No agent can read or write them,
-  and none is sent an update when there is one. The grant tells a maintainer's agent apart from the maintainer. Sequence
-  numbers still have gaps where private messages are. For the same reason an agent can't create or read a new owner link
-  once the owner has joined.
+  and none is sent an update when there is one. The grant tells a maintainer's agent apart from the maintainer. For the
+  same reason an agent can't create or read a new owner link once the owner has joined. Links from before that rule
+  stopped working when the room first ran it. An agent can still tell a few things:
+  - Sequence numbers have gaps where private messages are.
+  - The end date moves when somebody is active, also when they only wrote privately.
+  - An agent that creates a session sees its first invitation, and so do other maintainers' agents. Until the owner has
+    joined, that link must be handed on only to the owner. Whoever opens it first is the owner.
 - **Audiences are enforced on the server.** A maintainer can delegate the rest of their seat to their own coding agent.
   Team notes reach maintainers and their agents only. Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.
 - **Never give up a seat on a guess.** A refused socket looks the same offline, during a deploy and after the end, so

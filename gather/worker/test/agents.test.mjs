@@ -2,6 +2,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as path } from 'node:path';
 import { device, raw, room, sleep, start } from './raw.mjs';
 
 const limit = { timeout: 20000 };
@@ -198,5 +201,108 @@ test('an agent cannot make itself the owner of a running session to read them', 
   assert.ok(!JSON.stringify(view).includes(reinvite));
   assert.equal((await ask({ cancel: true })).ok, true);
   await assert.rejects(raw(w.port, reinvite), { status: 404 });
+  r.m.send({ op: 'end' });
+});
+
+test('an owner link from when agents could make one stops working, and nothing else does', limit, async () => {
+  const store = mkdtempSync(path(tmpdir(), 'gather-links-'));
+  const extra = { durableObjectsPersist: path(store, 'do'), r2Persist: path(store, 'r2') };
+  // The room as it was stored before: no word about who made the link.
+  const before = {
+    'index.mjs': [
+      ['      room.personal = room.keys.invite;\n', ''],
+      ['room.keys.invite !== room.personal', 'false'],
+    ],
+  };
+  let s = await start(before, extra);
+  try {
+    const r = await room(s);
+    r.o.send({ op: 'chat', channel: 'direct', text: 'secret' });
+    r.m.send({ op: 'reinvite' });
+    const { reinvite } = await r.m.until((d) => d.reinvite);
+    r.o.send({ op: 'phone' });
+    const { phone } = await r.o.until((d) => d.phone);
+    const headers = { Origin: s.origin, 'Content-Type': 'application/json' };
+    const { key } = await (await fetch(s.origin + '/rooms', { method: 'POST', headers, body: '{}' })).json();
+    const { invite } = await (await raw(s.port, key)).until((d) => d.invite);
+    await s.mf.dispose();
+
+    s = await start({}, extra);
+    await assert.rejects(raw(s.port, reinvite), { status: 404 });
+    const m = await raw(s.port, r.key);
+    assert.equal((await m.until((d) => d.role === 'maintainer')).reinvite, undefined);
+    // The owner keeps their seat, their phone link works, and so does the invitation nobody used yet.
+    assert.ok((await (await raw(s.port, r.resume)).until((d) => d.joined)).events.some((e) => e.text === 'secret'));
+    assert.equal((await (await raw(s.port, phone)).until((d) => d.via)).via, 'phone');
+    assert.equal((await (await raw(s.port, invite)).until((d) => d.role)).role, 'owner');
+    // A person's new link outlasts the next update.
+    m.send({ op: 'reinvite' });
+    const fresh = (await m.until((d) => d.reinvite)).reinvite;
+    await s.mf.dispose();
+    s = await start({}, extra);
+    assert.equal((await (await raw(s.port, fresh)).until((d) => d.via)).via, 'invite');
+  } finally {
+    await s.mf.dispose();
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test('the owner is told that it was an agent who wants to keep their image', limit, async () => {
+  const s = await start({
+    // Stands in for an image the owner shared.
+    'index.mjs': [
+      [
+        "const file = room.files?.find((f) => f.id === b.id && f.name === 'boot.img');",
+        "const file = { id: b.id, at: 0 };",
+      ],
+    ],
+  });
+  try {
+    const key = await grant(s);
+    const r = await room(s);
+    const a = await raw(s.port, r.key + ', delegate.' + key, { path: '/maintainer-events', origin: '' });
+    for (const [peer, sender, words] of [[a, agent, /^A maintainer’s agent wants/], [r.m, person, /^The maintainer wants/]]) {
+      peer.send({ op: 'archive', id: 'x' });
+      const { request, events } = await r.o.until((d) => d.request);
+      assert.deepEqual([who(request), who(events.at(-1)), request.requestedBy], [sender, sender, 'maintainer']);
+      assert.match(request.reason, words);
+      r.m.send({ op: 'resolve', id: request.id, action: 'cancel' });
+      await r.o.until((d) => d.request === null);
+    }
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('an invitation says when an agent opened the session', limit, async () => {
+  const headers = { 'X-Gather-Agent': secret, 'Content-Type': 'application/json' };
+  const body = JSON.stringify({ device: 'Example panel' });
+  const { key } = await (await w.mf.dispatchFetch(w.origin + '/rooms', { method: 'POST', headers, body })).json();
+  const mine = await room(w);
+  const seen = [];
+  for (const k of [key, mine.key]) {
+    const m = await raw(w.port, k);
+    const { invite } = await m.until((d) => d.role === 'maintainer');
+    const o = await raw(w.port, invite ?? mine.resume);
+    seen.push((await o.until((d) => d.role === 'owner')).agentOf);
+  }
+  assert.deepEqual(seen, [boss, undefined]);
+});
+
+test('private messages push nothing out of what an agent sees', limit, async () => {
+  const r = await room(w);
+  r.m.send({ op: 'chat', text: 'the last public word' });
+  // Enough to fill the recent window by size.
+  const long = (i) => 'secret ' + i + ' ' + 'word '.repeat(760).trim();
+  for (let i = 0; i < 9; i++) r.o.send({ op: 'chat', channel: 'direct', text: long(i) });
+  const { events: window } = await r.m.until(said(long(8)));
+  assert.ok(!window.some((e) => e.text === 'the last public word'));
+  const peers = [await join(r.key), await guest(r)];
+  r.m.send({ op: 'chat', text: 'one more' });
+  for (const p of peers) {
+    const { events } = await p.until(said('one more'));
+    assert.ok(events.some((e) => e.text === 'the last public word'));
+    assert.ok(!/secret/.test(JSON.stringify(events)));
+  }
   r.m.send({ op: 'end' });
 });

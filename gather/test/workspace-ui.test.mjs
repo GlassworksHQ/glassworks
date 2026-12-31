@@ -542,3 +542,139 @@ test('private is a switch in the message box: off at first, unmistakable, and no
   show({ role: 'observer', you: 'Alex', observers: { chat: true } });
   assert.ok(el('who').hidden && el('readers').hidden);
 });
+
+// One room in a test page, with everything it sends and asks for.
+function openRoom(t, { hash = '?session#' + 'a'.repeat(64), before, answer = () => Response.json([]) } = {}) {
+  const { window: w } = new JSDOM(read('index.html'), { url: 'https://gather.glassworks.dev/' + hash, runScripts: 'outside-only' });
+  t.after(() => w.close());
+  const page = { w, el: (id) => w.document.getElementById(id), sent: [], asked: [] };
+  w.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor() {
+      page.socket = this;
+    }
+    send(body) {
+      page.sent.push(JSON.parse(body));
+    }
+    close() {}
+  };
+  w.fetch = async (url, init) => (page.asked.push([url, init]), answer(url, init));
+  before?.(w);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  const at = Date.now();
+  const people = [{ role: 'maintainer', name: 'robin', online: true }, { role: 'owner', name: 'Sam', online: true }];
+  const view = {
+    role: 'maintainer', you: 'robin', login: 'robin', ownerName: 'Sam', frame: { id: 'other', name: 'Panel' }, joined: true, uploads: true,
+    created: at, expires: at + 1e6, links: [], files: [], events: [], people,
+  };
+  page.tell = (body) => page.socket.onmessage({ data: JSON.stringify(body) });
+  page.show = (extra) => page.tell({ ...view, ...extra });
+  page.people = people;
+  return page;
+}
+const helper = { role: 'maintainer', name: 'robin (agent)', agentOf: 'robin', online: true };
+
+test('the request form always says that everyone reads it, and leaves a private draft alone', (t) => {
+  const { el, show, tell, people, sent, w } = openRoom(t);
+  show({ people: [...people, helper] });
+  el('sayPrivately').click();
+  el('message').value = 'a secret';
+  el('ask').click();
+  assert.ok(!el('composeRequest').hidden);
+  assert.equal(el('askReaders').textContent, 'Everyone here, AI too');
+  assert.equal(el('readers').textContent, 'Only the owner and the maintainers. No AI.');
+  assert.deepEqual([el('reason').value, el('message').value], ['', 'a secret']);
+  // An agent that leaves or comes changes both texts at once, without anything else happening in the room.
+  tell({ presence: people });
+  assert.equal(el('askReaders').textContent, 'Everyone here');
+  el('reason').value = 'Look at the screen';
+  el('composeRequest').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  assert.deepEqual(sent.filter((b) => b.op !== 'history'), [{ op: 'ask', check: 'physical', reason: 'Look at the screen' }]);
+  assert.deepEqual([el('message').value, el('sayPrivately').getAttribute('aria-pressed')], ['a secret', 'true']);
+  el('sayAll').click();
+  assert.equal(el('readers').textContent, 'Everyone here');
+  tell({ presence: [...people, helper] });
+  assert.equal(el('readers').textContent, 'Everyone here, AI too');
+});
+
+test('a screen reader hears who reads a message only where the box says it', (t) => {
+  const { el, show } = openRoom(t);
+  show();
+  const described = () => el('message').getAttribute('aria-describedby');
+  assert.equal(described(), 'readers');
+  el('notes').click();
+  assert.equal(described(), null);
+  el('channels').querySelector('[data-tab=all]').click();
+  assert.equal(described(), 'readers');
+});
+
+test('an update never throws away a draft on the other side of the message box', (t) => {
+  const { el, show, tell } = openRoom(t);
+  show({ build: 'one' });
+  el('sayPrivately').click();
+  el('message').value = 'a secret';
+  el('sayAll').click();
+  assert.equal(el('message').value, '');
+  tell({ reload: true });
+  assert.match(el('error').textContent, /Gather was updated. Reload/);
+  el('sayPrivately').click();
+  assert.equal(el('message').value, 'a secret');
+});
+
+test('each remembered seat is asked about once, also when the browser cannot store what is over', async (t) => {
+  const keys = ['a', 'b', 'c'].map((x) => x.repeat(64));
+  const page = openRoom(t, {
+    hash: '',
+    before(w) {
+      const seats = Object.fromEntries(keys.map((key, i) => [key.slice(0, 24), { key, name: key[0], at: Date.now() - i }]));
+      w.localStorage.setItem('gather.seats', JSON.stringify(seats));
+      w.Storage.prototype.setItem = () => {
+        throw Error('full');
+      };
+    },
+    answer(url, init) {
+      if (url !== '/seat') return new Response(null, { status: 401 });
+      return new Response(null, { status: init.headers.Authorization.endsWith('c') ? 204 : 410 });
+    },
+  });
+  await delay(50);
+  const asked = page.asked.filter(([url]) => url === '/seat').map(([, init]) => init.headers.Authorization.slice(7));
+  assert.deepEqual(asked, keys);
+  assert.deepEqual([...page.el('seatList').children].map((row) => row.firstChild.textContent), ['c']);
+});
+
+test('a file from before the server knew agents names nobody who may not have shared it', (t) => {
+  const { el, show, w } = openRoom(t);
+  const at = Date.now();
+  const file = (id, extra) => ({ id, name: id + '.txt', size: 3, at, ...extra });
+  const shared = (seq, id, role, by) => ({ seq, at, type: 'shared', requestId: id, title: id + '.txt', role, by });
+  show({
+    files: [
+      file('old', { by: 'robin' }), file('older', { by: 'robin' }), file('owners', { by: 'Sam' }), file('renamed', { by: 'Samuel' }),
+      file('person', { by: 'robin', role: 'maintainer' }),
+    ],
+    events: [shared(1, 'old', 'maintainer', 'robin'), shared(2, 'renamed', 'owner', 'Samuel'), shared(3, 'person', 'maintainer', 'robin')],
+  });
+  const lines = [...el('feed').children].map((li) => li.textContent);
+  assert.match(lines[0], /^A maintainer shared old.txt/);
+  assert.match(lines[2], /^You shared person.txt/);
+  w.document.querySelector('[data-tab=files]').click();
+  const from = Object.fromEntries([...el('feed').querySelectorAll('.file')].map((li) => [
+    li.querySelector('strong').textContent, li.querySelector('small').textContent.split(' · ')[0],
+  ]));
+  assert.deepEqual(from, {
+    'old.txt': 'From a maintainer', 'older.txt': 'From a maintainer', 'owners.txt': 'From Sam', 'renamed.txt': 'From Samuel',
+    'person.txt': 'From robin',
+  });
+});
+
+test('the invitation says whether a maintainer or their agent opened the session', (t) => {
+  const { el, show } = openRoom(t, { hash: '#' + 'a'.repeat(64) });
+  const invite = { role: 'owner', you: undefined, joined: false, people: [] };
+  show(invite);
+  assert.match(el('inviteText').textContent, /^@robin from Glassworks is ready to help with your panel\. Joining/);
+  show({ ...invite, agentOf: 'robin' });
+  assert.match(el('inviteText').textContent, /^@robin’s agent opened this session for Glassworks to help with your panel\. Joining/);
+});

@@ -533,7 +533,9 @@
                 <label
                   >Explain what you need and why<textarea id="reason" rows="2" required maxlength="1000"></textarea>
                 </label>
-                <div class="row"><button>Send request</button></div>
+                <div class="row">
+                  <button aria-describedby="askReaders">Send request</button><small id="askReaders" aria-live="polite"></small>
+                </div>
               </form>
               <div id="actions" hidden>
                 <button class="chip" id="screen">Ask about screen</button>
