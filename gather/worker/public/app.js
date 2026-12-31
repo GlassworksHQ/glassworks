@@ -7,6 +7,7 @@ import { markdown } from './report.mjs';
 import * as seats from './seats.mjs';
 import { agentName, agentOf } from './names.mjs';
 import { download, upload } from './transfers.mjs';
+import { request } from './request.mjs';
 import { redact } from './bench/policy.mjs';
 
 const denied = location.search === '?access=denied';
@@ -1944,10 +1945,7 @@ function comeBack() {
 el('signInLink').onclick = comeBack;
 
 // The other two tabs load their code when a maintainer first opens them.
-const tabs = {
-  inbox: () => import('./inbox.mjs'),
-  access: () => import('./access.mjs'),
-};
+const codeOf = (tab) => (tab === 'inbox' ? import('./inbox.mjs') : import('./access.mjs'));
 const loaded = {};
 // Whether the number beside Inbox is known, and which answer is the latest. An older one never replaces it.
 let counted = false,
@@ -1996,7 +1994,7 @@ let signIns = 0;
 const never = new Promise(() => {});
 // Here a 403 is about the session or the archive. The sign-in itself is fine.
 const notTheSignIn = ['/github', '/rooms/frame'];
-async function asMaintainer(url, init) {
+async function asMaintainer(route, options) {
   const started = signIns;
   const current = async (work) => {
     try {
@@ -2007,9 +2005,8 @@ async function asMaintainer(url, init) {
     }
     return never;
   };
-  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- every caller passes a path of this origin
-  const res = await current(() => fetch(url, init));
-  if (res.status === 401 || (res.status === 403 && !notTheSignIn.includes(url))) {
+  const res = await current(() => request(route, options));
+  if (res.status === 401 || (res.status === 403 && !notTheSignIn.includes(route))) {
     signedOut();
     return never;
   }
@@ -2088,7 +2085,7 @@ async function enter() {
   const at = page;
   if (!staff || at === 'sessions') return;
   try {
-    loaded[at] ??= await tabs[at]();
+    loaded[at] ??= await codeOf(at);
   } catch {
     if (!staff) return;
     el(at === 'inbox' ? 'kilnState' : 'accessState').replaceChildren(
@@ -2298,11 +2295,8 @@ function betaButton(frame, pr) {
     async () => {
       lookup.disabled = true;
       try {
-        const url = new URL('/kiln-beta', location.origin);
-        url.searchParams.set('frame', frame);
-        url.searchParams.set('pr', String(pr));
-        // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Same-origin GET with URLSearchParams, same-origin mode and no redirects.
-        const result = await asMaintainer(url, { mode: 'same-origin', redirect: 'error' });
+        const query = { frame, pr };
+        const result = await asMaintainer('/kiln-beta', { query, mode: 'same-origin', redirect: 'error' });
         if (!result.ok) throw Error();
         const beta = await result.json();
         if (!beta.ready) {
@@ -2503,8 +2497,7 @@ function drawDetail() {
 }
 async function recentCommits(id, history) {
   try {
-    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- a same-origin path with an encoded query value
-    const response = await asMaintainer('/revisions?frame=' + encodeURIComponent(id));
+    const response = await asMaintainer('/revisions', { query: { frame: id } });
     if (!response.ok) return;
     const entries = await response.json();
     if (!history.isConnected) return;

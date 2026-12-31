@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import { app, read } from './page.mjs';
 import { JSDOM } from 'jsdom';
 import { setTimeout as delay } from 'node:timers/promises';
+import { request } from '../worker/public/request.mjs';
+
+// The page sends a maintainer's requests to full addresses. The answers below go by path.
+const answerPaths = (w) => {
+  const answer = w.fetch;
+  w.fetch = (url, init) => answer(String(url).replace(w.location.origin, ''), init);
+};
+
+test('a request that needs the sign-in only ever goes to a known route of this origin', async (t) => {
+  const sent = [];
+  const before = [globalThis.fetch, globalThis.location];
+  t.after(() => ([globalThis.fetch, globalThis.location] = before));
+  globalThis.location = new URL('https://gather.glassworks.dev/inbox');
+  globalThis.fetch = async (url, init) => (sent.push([String(url), init]), Response.json({}));
+  for (const [route, item] of [
+    ['https://example.test/workspace'], ['//example.test/workspace'], ['/\\example.test/workspace'], ['/example'], ['workspace'], [''],
+    ['/kiln-reports', '/..//example.test'], ['/kiln-reports', '/../rooms'], ['/kiln-reports', '?a=b'], ['/kiln-reports', '#a'],
+  ])
+    await assert.rejects(request(route, { item }), /Not a route of Gather/, route + ' ' + item);
+  assert.deepEqual(sent, []);
+  const id = '1'.repeat(32);
+  await request('/kiln-reports', { item: '/' + id + '/boot', method: 'POST' });
+  await request('/kiln-beta', { query: { frame: 'a&b', pr: 7 }, redirect: 'error' });
+  await request('/workspace');
+  assert.deepEqual(sent, [
+    ['https://gather.glassworks.dev/kiln-reports/' + id + '/boot', { method: 'POST' }],
+    ['https://gather.glassworks.dev/kiln-beta?frame=a%26b&pr=7', { redirect: 'error' }],
+    ['https://gather.glassworks.dev/workspace', {}],
+  ]);
+});
 
 test('a directory error can be retried without signing out or requiring a live catalog', async (t) => {
   const { window } = new JSDOM(read('index.html'), {
@@ -24,6 +54,7 @@ test('a directory error can be retried without signing out or requiring a live c
     });
   };
   const el = (id) => window.document.getElementById(id);
+  answerPaths(window);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   window.eval(app());
   await delay(0);
@@ -78,6 +109,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
     local: true,
   };
   w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   await delay(0);
@@ -150,6 +182,7 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
     }
     return new Response(null, { status: [over, moved].includes(key) ? 410 : 204 });
   };
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   await delay(20);
@@ -195,6 +228,7 @@ test('a frame review link opens the workspace, never joins a room, and saves onl
     assert.equal(url, '/checks/index.json');
     return Response.json([]);
   };
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- this checkout's own built page
   w.eval(app());
   await delay(0);
@@ -223,6 +257,7 @@ test('reviewed reports and customized checks are scoped to one frame and never p
     calls.push(url);
     return Response.json(url === '/workspace' ? { frames, rooms: [], local: true } : []);
   };
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- this checkout's own built page
   w.eval(app());
   await delay(0);
@@ -295,6 +330,7 @@ test('a session is moved from the list with the keyboard or a finger, and a refu
     if (answer.status === 200) session.frame = 'mirror';
     return Response.json({ error: answer.error }, { status: answer.status });
   };
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   await delay(0);
@@ -366,6 +402,7 @@ test('a room keeps the name somebody typed for its device as its heading after a
     close() {}
   };
   w.fetch = async (url) => Response.json(url === '/workspace' ? { frames: [], rooms: [], local: true } : []);
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   const el = (id) => w.document.getElementById(id);
@@ -401,6 +438,7 @@ test('a maintainer’s agent looks and reads differently from the person, and no
     close() {}
   };
   w.fetch = async () => Response.json([]);
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   const el = (id) => w.document.getElementById(id);
@@ -477,6 +515,7 @@ test('private is a switch in the message box: off at first, unmistakable, and no
   };
   const uploads = [];
   w.fetch = async (url) => (uploads.push(url), Response.json([]));
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   const el = (id) => w.document.getElementById(id);
@@ -566,6 +605,7 @@ function openRoom(t, { hash = '?session#' + 'a'.repeat(64), before, answer = () 
   };
   w.fetch = async (url, init) => (page.asked.push([url, init]), answer(url, init));
   before?.(w);
+  answerPaths(w);
   // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
   w.eval(app());
   const at = Date.now();

@@ -87,8 +87,8 @@ function block(title) {
 
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
-  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed same-origin route plus a validated receipt id, redirects disabled
-  const r = await host.fetch('/kiln-reports' + path, {
+  const r = await host.fetch('/kiln-reports', {
+    item: path,
     method: action ? 'POST' : 'GET',
     cache: 'no-store',
     credentials: 'same-origin',
