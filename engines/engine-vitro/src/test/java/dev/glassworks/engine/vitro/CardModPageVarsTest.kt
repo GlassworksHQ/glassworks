@@ -133,6 +133,12 @@ class CardModPageVarsTest {
             assertEquals("$selector, one the theme has", 0xFFFF0000.toInt(), tile("$selector { background: var(--bg); }", "bg" to "#ff0000").backgroundColor)
             assertEquals("$selector in @supports", 0xFFFF0000.toInt(), tile("@supports (display: grid) { $selector { background: red; } }").backgroundColor)
         }
+        for (not in listOf("@supports not (display: grid)", "@SUPPORTS  NOT (display: grid)")) {
+            assertNull(not, tile("$not { :host(.mine) ha-card { background: red; } }").backgroundColor)
+            fun sheet(rule: String) = theme(mapOf("card-mod-theme" to "T", "ha-card-background" to "#102030", "card-mod-card" to rule)).cardBackgroundColor
+            assertEquals("$not, every card", 0xFF102030.toInt(), sheet("$not { ha-card { background: red; } }"))
+            assertEquals("every card without it", 0xFFFF0000.toInt(), sheet("@supports (display: grid) { ha-card { background: red; } }"))
+        }
         assertNull("another card's", tile("@supports (display: grid) { :host(.type-button) ha-card { background: red; } }").backgroundColor)
         assertNull("not on a panel", tile("@media (hover: hover) { :host(.type-tile) ha-card { background: red; } }").backgroundColor)
         // In the sheet's order, wherever a rule is.

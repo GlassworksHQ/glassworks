@@ -27,7 +27,7 @@ internal object CardModLayer {
             ThemeResolver.forEachRule(css) { selector, all, start, end ->
                 val head = selector.trim()
                 val body = all.substring(start, end)
-                if (head.startsWith("@supports", ignoreCase = true)) return@forEachRule read(body)
+                if (head.startsWith("@supports", ignoreCase = true)) return@forEachRule if (CardModClasses.supported(head)) read(body) else Unit
                 if (head.startsWith("@")) { if (LAYER_IN.containsMatchIn(body)) odd = true; return@forEachRule }
                 for (one in ThemeResolver.selectorList(head).map { it.trim() }) {
                     val before = BEFORE.find(one)

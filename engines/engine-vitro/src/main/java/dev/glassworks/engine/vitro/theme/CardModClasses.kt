@@ -117,7 +117,7 @@ internal object CardModClasses {
         fun read(css: String) {
             ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
                 val head = selector.trim()
-                if (head.startsWith("@supports", ignoreCase = true)) read(sheet.substring(start, end))
+                if (head.startsWith("@supports", ignoreCase = true)) { if (supported(head)) read(sheet.substring(start, end)) }
                 else if (ThemeResolver.selectorList(head).any(::everyCard)) {
                     val hostOnly = ThemeResolver.selectorList(head).filter(::everyCard).all { it.trim().equals(":host", ignoreCase = true) }
                     rules.append(if (hostOnly) ":host{" else "ha-card{").append(ownLines(sheet.substring(start, end))).append("}\n")
@@ -127,6 +127,11 @@ internal object CardModClasses {
         read(ThemeResolver.stripCssComments(theme))
         return rules.toString()
     }
+
+    /** Whether the browser takes the rules of [head], an `@supports`: it has what a theme asks for, so not what it asks for with `not`. */
+    fun supported(head: String): Boolean = !SUPPORTS_NOT.containsMatchIn(head)
+
+    private val SUPPORTS_NOT = Regex("""(?i)^@supports\s+not\b""")
 
     /** [body] without the rules nested in it (`&:hover { … }`, `.content { … }`): they're for something else. */
     private fun ownLines(body: String): String {
@@ -206,7 +211,7 @@ internal object CardModClasses {
             ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
                 // As in [defaults]: the browser has what a theme asks for.
                 if (fromTheme && selector.startsWith("@supports", ignoreCase = true)) {
-                    append(sheet.substring(start, end), true)
+                    if (supported(selector)) append(sheet.substring(start, end), true)
                     return@forEachRule
                 }
                 val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->

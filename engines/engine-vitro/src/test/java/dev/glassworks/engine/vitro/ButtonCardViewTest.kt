@@ -159,6 +159,74 @@ class ButtonCardViewTest {
         assertEquals(0.4f, name.alpha, 0.001f)
     }
 
+    private fun styled(styles: String, more: String = "", width: Int = 200): CustomButtonCardView {
+        put("light.a", "on", "friendly_name" to "Lamp")
+        return button("""{"type": "custom:button-card", "entity": "light.a", "color": "rgb(255, 0, 0)", $more "styles": {$styles}}""", width)
+    }
+
+    /** `ha-card` > `#container` (`grid`) > `#img-cell` > the icon, and `#container` > the texts: each has the variables of what it's in. */
+    @Test fun aPartHasTheVariablesOfWhatItsIn() {
+        fun iconWidth(styles: String) = icon(styled(styles)).width
+        val wanted = iconWidth(""""icon": [{"width": "24px"}]""")
+        for (around in listOf("card", "grid", "img_cell")) assertEquals(around, wanted, iconWidth(""""$around": [{"--lamp-size": "24px"}], "icon": [{"width": "var(--lamp-size)"}]"""))
+        assertEquals("the nearest", wanted, iconWidth(""""card": [{"--s": "80px"}], "img_cell": [{"--s": "24px"}], "icon": [{"width": "var(--s)"}]"""))
+        assertEquals("one made of the card's", wanted, iconWidth(""""card": [{"--a": "24px"}], "grid": [{"--b": "var(--a)"}], "icon": [{"width": "var(--b)"}]"""))
+        assertEquals("not a neighbor's", iconWidth(""""icon": [{"width": "auto"}]"""), iconWidth(""""name": [{"--s": "24px"}], "icon": [{"width": "var(--s)"}]"""))
+        val blue = 0xFF0000FF.toInt()
+        for (part in listOf("name", "state", "label")) {
+            val card = styled(""""grid": [{"--ink": "#0000ff"}], "$part": [{"color": "var(--ink)"}]""", """"show_state": true, "state_display": "Here", "label": "Below", "show_label": true,""")
+            assertEquals(part, blue, text(card, mapOf("name" to "Lamp", "state" to "Here", "label" to "Below").getValue(part)).currentTextColor)
+        }
+        val field = styled(""""grid": [{"--ink": "#0000ff"}], "custom_fields": {"f": [{"color": "var(--ink)"}]}""", """"custom_fields": {"f": "Field"},""")
+        assertEquals("a field", blue, text(field, "Field").currentTextColor)
+    }
+
+    /** A variable that names one that isn't there isn't there itself, and the order of a list doesn't matter. */
+    @Test fun aPartsOwnVariablesAreWorkedOutTogether() {
+        fun ink(vararg lines: String) = text(styled(""""card": [{"color": "#00ff00"}], "name": [${lines.joinToString { "{$it}" }}]"""), "Lamp").currentTextColor
+        val (red, green) = 0xFFFF0000.toInt() to 0xFF00FF00.toInt()
+        assertEquals("the fallback", red, ink(""""--ink": "var(--optional-brand)"""", """"color": "var(--ink, #ff0000)""""))
+        assertEquals("none: the card's", green, ink(""""--ink": "var(--optional-brand)"""", """"color": "var(--ink)""""))
+        assertEquals("a later one", red, ink(""""color": "var(--a)"""", """"--a": "var(--b)"""", """"--b": "#ff0000""""))
+        assertEquals("a circle", red, ink(""""--a": "var(--b)"""", """"--b": "var(--a)"""", """"color": "var(--a, #ff0000)""""))
+        fun fill(vararg lines: String) = all(styled(""""card": [${lines.joinToString { "{$it}" }}]""")).filterIsInstance<CardSurface>().first().activeCardMod.backgroundColor
+        assertEquals("the card's own too", red, fill(""""--bg": "var(--optional-brand)"""", """"background": "var(--bg, #ff0000)""""))
+        assertEquals("in any order", red, fill(""""--a": "var(--b)"""", """"--b": "#ff0000"""", """"background": "var(--a)""""))
+    }
+
+    /** `!important`, then the later line: for a shorthand and its longhands too. */
+    @Test fun anImportantShorthandGoesOverItsLonghands() {
+        fun gap(vararg lines: String): Int {
+            val card = styled(""""grid": [${lines.joinToString { "{$it}" }}]""", """"show_state": true, "state_display": "Here",""")
+            return box(card, text(card, "Here")).top - box(card, text(card, "Lamp")).bottom
+        }
+        val none = gap()
+        assertEquals("the important one", none + 16, gap(""""gap": "16px !important"""", """"row-gap": "var(--missing)""""))
+        assertEquals("the later one", none + 16, gap(""""row-gap": "4px"""", """"gap": "16px""""))
+        assertEquals("the longhand after it", none + 4, gap(""""gap": "16px"""", """"row-gap": "4px""""))
+        assertEquals("an important longhand", none + 4, gap(""""row-gap": "4px !important"""", """"gap": "16px""""))
+        assertEquals("the other axis", none + 16, gap(""""gap": "16px"""", """"column-gap": "4px""""))
+        fun height(part: String, vararg lines: String) = styled(""""$part": [${lines.joinToString { "{$it}" }}]""").height
+        for (part in listOf("card", "name")) {
+            assertEquals("$part: padding", height(part, """"padding": "20px 0""""), height(part, """"padding": "20px 0 !important"""", """"padding-top": "2px""""))
+            assertEquals("$part: an important side", height(part, """"padding": "2px 0 20px"""") , height(part, """"padding-top": "2px !important"""", """"padding": "20px 0""""))
+        }
+        assertEquals("margin", height("name", """"margin": "20px 0""""), height("name", """"margin": "20px 0 !important"""", """"margin-top": "2px""""))
+        fun border(vararg lines: String) = all(styled(""""card": [${lines.joinToString { "{$it}" }}]""")).filterIsInstance<CardSurface>().first().activeCardMod.borderWidthDp
+        assertEquals("border", 6f, border(""""border": "6px solid red !important"""", """"border-width": "1px""""))
+        assertEquals("no style", 0f, border(""""border-style": "none !important"""", """"border": "6px solid red""""))
+    }
+
+    /** `--icon-…` is what other cards set on themselves. On a button-card one that isn't there is missing. */
+    @Test fun aNameAnotherCardSetsIsMissingOnAButtonCard() {
+        val ink = text(styled(""), "Lamp").currentTextColor
+        for (name in listOf("icon-missing-brand", "state-missing-brand", "tile-color", "title-color"))
+            assertEquals(name, ink, icon(styled(""""icon": [{"color": "var(--$name)"}]""")).tintColor)
+        assertEquals("a fallback", 0xFF0000FF.toInt(), icon(styled(""""icon": [{"color": "var(--icon-missing-brand, #0000ff)"}]""")).tintColor)
+        val fill = all(styled(""""card": [{"background": "var(--icon-missing-brand)"}]""")).filterIsInstance<CardSurface>().first().activeCardMod.backgroundColor
+        assertEquals("the card's fill", 0, fill)
+    }
+
     /** The lines of a wrapping name in just the room [fits] takes, without what no reader sees. */
     private fun lines(name: String, fits: String, style: String = """{"white-space": "normal"}"""): List<String> {
         put("light.a", "on")
