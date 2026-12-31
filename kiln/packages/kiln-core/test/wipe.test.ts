@@ -58,6 +58,115 @@ describe('the wipe request', () => {
   });
 });
 
+describe('what an earlier request left in the message (#5408)', () => {
+  const enc = new TextEncoder();
+  const OURS = 'recovery\n--wipe_data\n', UPDATE = 'recovery\n--update_package=/cache/x.zip\n';
+  /** A message by its fields, each a string or one byte throughout; the rest is zero. */
+  function message(f: { command?: string | number; status?: string; recovery?: string | number; stage?: string; reserved?: string }): Uint8Array {
+    const m = new Uint8Array(BCB_BYTES);
+    const put = (at: number, size: number, x: string | number | undefined) => { if (typeof x === 'number') m.fill(x, at, at + size); else if (x) m.set(enc.encode(x), at); };
+    put(0, 32, f.command); put(32, 32, f.status); put(64, 768, f.recovery); put(832, 32, f.stage); put(864, 1184, f.reserved);
+    return m;
+  }
+  // fields no bootloader or recovery starts anything from: what they hold never matters, and none of it may end up as an instruction
+  const elsewhere = { status: 'OKAY', stage: '1/3', reserved: UPDATE };
+  const NOTHING_WAITING: [string, Uint8Array][] = [
+    ['all zero', message({})],
+    ['never written (all 0xFF)', new Uint8Array(BCB_BYTES).fill(0xff)],
+    ['an empty command and an old status', message({ status: 'OKAY' })],
+    ['an empty command and Kiln\'s own text, as a reset cut off before recovery took it', message({ recovery: OURS })],
+    ['an unwritten command and Kiln\'s own text', message({ command: 0xff, recovery: OURS })],
+    ['an empty command, an unwritten text, and other fields in use', message({ recovery: 0xff, ...elsewhere })],
+    ['an unwritten command, an empty text, and other fields in use', message({ command: 0xff, ...elsewhere })],
+    ['Kiln\'s own text, and other fields in use', message({ recovery: OURS, ...elsewhere })],
+  ];
+  const REFUSED: [string, Uint8Array][] = [
+    ['someone else\'s text without a command', message({ recovery: UPDATE })],
+    ['someone else\'s text and an unwritten command', message({ command: 0xff, recovery: UPDATE })],
+    ['Kiln\'s text with another line', message({ recovery: `${OURS}--locale=en_US\n` })],
+    ['someone else\'s text whose first byte is cleared', message({ recovery: `\0${UPDATE.slice(1)}` })],
+    ['text after the end of Kiln\'s own', message({ recovery: `${OURS}\0--update_package=/cache/x.zip\n` })],
+    ['another command', message({ command: 'bootonce-bootloader' })],
+    ['another command beside Kiln\'s text', message({ command: 'boot-efex', recovery: OURS })],
+    ['Kiln\'s command with someone else\'s text', message({ command: 'boot-recovery', recovery: UPDATE })],
+    ['Kiln\'s command without a text', message({ command: 'boot-recovery' })],
+    ['a command written halfway', message({ command: 'boot-' })],
+    ['a command written halfway over unwritten flash', (() => { const m = new Uint8Array(BCB_BYTES).fill(0xff); m.set(enc.encode('boot-reco')); return m; })()],
+    ['a command whose first byte is cleared', message({ command: '\0oot-recovery' })],
+    ['a byte this check doesn\'t know, last in the command', (() => { const m = message({}); m[31] = 1; return m; })()],
+  ];
+
+  it.each(NOTHING_WAITING)('nothing waiting: %s. Undo writes the whole request, and the rest of misc stays', async (_, head) => {
+    const { u, fb, before } = panel(head);
+    await restoreFromBackup(plan, fb, files(), () => {}, undefined, undefined, 'misc');
+    expect(u.flashed).toEqual(['boot', 'vbmeta', 'misc']);
+    expect(u.data('misc').subarray(0, BCB_BYTES)).toEqual(wipeMessage());
+    expect(u.data('misc').subarray(BCB_BYTES)).toEqual(before.subarray(BCB_BYTES));
+    expect(u.rebooted).toBe(true);
+  });
+
+  it.each(REFUSED)('refused: %s. Nothing at all is written, and the panel isn\'t restarted', async (_, head) => {
+    const { u, fb } = panel(head);
+    const was = [...u.parts.keys()].map((p) => u.data(p).slice());
+    await expect(restoreFromBackup(plan, fb, files(), () => {}, undefined, undefined, 'misc')).rejects.toBeInstanceOf(WipeRefused);
+    expect(u.flashed).toEqual([]);
+    expect(u.commands.filter((c) => /^(download|flash|erase|reboot)/.test(c))).toEqual([]);
+    expect([...u.parts.keys()].map((p) => u.data(p))).toEqual(was);
+    expect(u.rebooted).toBe(false);
+  });
+
+  it('says that no command is waiting when only someone else\'s text is in the way, and names a command that is', async () => {
+    await expect(checkWipe(panel(message({ recovery: UPDATE })).fb, 'misc')).rejects.toThrow(/^No command is waiting on the panel, but .* that Kiln didn't write, so Kiln stopped .*Nothing was changed\.$/);
+    await expect(checkWipe(panel(message({ command: 'boot-efex', recovery: OURS })).fb, 'misc')).rejects.toThrow('pending recovery command ("boot-efex")');
+  });
+
+  // in and at the edges of every field, and where a 512-byte sector ends
+  const OWN = wipeMessage();
+  const CUTS = [0, 1, 5, 12, 13, 14, 31, 32, 33, 40, 63, 64, 65, 72, 73, 74, 80, 84, 85, 86, 511, 512, 513, 831, 832, 835, 864, 900, 1024, 1536, 2047, 2048];
+  /** misc's write stops after `cut` bytes, and so does putting it back after `again` (none: the panel is gone by then). */
+  function breaking(head: Uint8Array) {
+    const p = panel(head);
+    const misc = p.u.data('misc');
+    let stops: (number | undefined)[] = [];
+    vi.spyOn(p.fb, 'flashVerified').mockImplementation(async (_, data) => {
+      misc.set(data.subarray(0, stops.shift() ?? 0), 0);
+      throw new Error('transferOut: the device was disconnected');
+    });
+    const run = async (read: Uint8Array, cut: number, again?: number) => {
+      misc.set(p.before);
+      stops = [cut, again];
+      await expect(queueWipe(p.fb, 'misc', read, () => {})).rejects.toThrow('disconnected');
+    };
+    return { ...p, misc, run };
+  }
+  /** Where the command or the text holds a byte that is neither blank nor Kiln's own at that place. */
+  const foreign = (misc: Uint8Array) => {
+    const at: number[] = [];
+    for (let i = 0; i < 832; i++) if ((i < 32 || i >= 64) && misc[i] !== 0 && misc[i] !== 0xff && misc[i] !== OWN[i]) at.push(i);
+    return at;
+  };
+
+  it.each(NOTHING_WAITING)('a write that breaks off leaves only Kiln\'s own request or parts of it: over %s', async (_, head) => {
+    const { fb, misc, before, run } = breaking(head);
+    const read = await checkWipe(fb, 'misc');
+    const wrong: string[] = [];
+    for (const cut of CUTS) for (const again of [undefined, ...CUTS]) {
+      await run(read, cut, again);
+      const at = foreign(misc);
+      if (at.length || misc.subarray(BCB_BYTES).some((b, i) => b !== before[BCB_BYTES + i])) wrong.push(`cut at ${cut}, put back up to ${String(again)}: ${at.join()}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('which someone else\'s text would break: cut off after the command, that text stands beside it', async () => {
+    const { misc, before, run } = breaking(message({ recovery: UPDATE }));
+    await run(before, 64); // past checkWipe, which refuses it
+    expect(text(misc.subarray(0, 32))).toBe('boot-recovery');
+    expect(text(misc.subarray(64, 832))).toBe(UPDATE);
+    expect(foreign(misc)).not.toEqual([]);
+  });
+});
+
 describe('when the request doesn\'t take', () => {
   /** misc's first write fails its read-back; `putBack`: whether writing misc back as it was works */
   function failing(putBack: boolean) {
