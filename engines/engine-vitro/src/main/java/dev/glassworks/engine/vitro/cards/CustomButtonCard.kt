@@ -95,6 +95,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardMinHeight: ButtonCardCss.Length? = null
     private var cardPadding: List<ButtonCardCss.Length> = DEFAULT_PADDING
     private var measuredEm = Float.NaN
+    private var renderedFontPx = Float.NaN
+    private var hasInlineFontSize = false
     private var translate: Pair<ButtonCardCss.Length, ButtonCardCss.Length>? = null
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
@@ -253,9 +255,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         val gridDecls = ButtonCardCss.part(raw, configState, "grid")
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
+        hasInlineFontSize = "font-size" in cardDecls
+        val resolvedSizePx = cardDecls["font-size"]?.let { d ->
+            surface.activeCardMod.fontSizeSp?.takeIf { surface.activeCardMod.fontSizeImportant }
+                ?: fontSize(d.value, ctx.theme.inheritedFontPx, cardVars)
+        } ?: BASE_FONT_PX
+        renderedFontPx = resolvedSizePx
         val cardStyle = TextStyle(
             color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
-            sizePx = cardDecls["font-size"]?.let { fontSize(it.value, ctx.theme.inheritedFontPx, cardVars) } ?: BASE_FONT_PX,
+            sizePx = resolvedSizePx,
             weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
             italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
             family = cardDecls["font-family"]?.value,
@@ -957,6 +965,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
             if (applying) return
             applyBoth()
+            if (rendered && hasInlineFontSize && activeCardMod.fontSizeImportant &&
+                activeCardMod.fontSizeSp != null && activeCardMod.fontSizeSp != renderedFontPx
+            ) render(lastRender)
         }
 
         /** The card's CSS padding (top, right, bottom, left), px. */

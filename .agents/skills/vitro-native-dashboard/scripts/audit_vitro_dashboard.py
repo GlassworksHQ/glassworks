@@ -2400,24 +2400,36 @@ def _shadow_length(word: str) -> str:
             return "N"
         zero, unit = float(m.group(1)) == 0, m.group(2)
         if not unit:
-            return "L" if zero and not in_func else "N"
+            return ("Z" if in_func else "L") if zero else "N"
         if _BROWSER_UNITS.fullmatch(unit):
             seen.add("read" if zero else "browser")
         elif unit not in _SHADOW_UNITS:
             seen.add("bad")
         return "L"
 
-    # Each number a N, each length an L; M marks min/max and C marks clamp.
+    # Each number a N (Z for literal zero in math), each length an L; M marks min/max and C marks clamp.
     text, before = _SHADOW_TOKEN.sub(token, word), None
     while before != text:
         before = text
-        text = re.sub(r"(?<![MC])\(\s*([LN])\s*\)", r"\1", text)
+        if re.search(r"([LN])\s*/\s*Z", text):
+            seen.add("browser")
+            text = re.sub(r"([LN])\s*/\s*Z", r"\1", text, count=1)
+        if re.search(r"Z\s*/\s*Z", text):
+            seen.add("browser")
+            text = re.sub(r"Z\s*/\s*Z", "N", text, count=1)
+        text = re.sub(r"(?<![MC])\(\s*([LNZ])\s*\)", r"\1", text)
         text = re.sub(r"M\(\s*([LN])(?:\s*,\s*\1)*\s*\)", r"\1", text)
         text = re.sub(r"C\(\s*([LN])\s*,\s*\1\s*,\s*\1\s*\)", r"\1", text)
+        text = re.sub(r"Z\s*\*\s*[NZ]|[NZ]\s*\*\s*Z|Z\s*/\s*N", "Z", text, count=1)
+        text = re.sub(r"Z\s*\*\s*L|L\s*\*\s*Z", "L", text, count=1)
         text = re.sub(r"N\s*[*/]\s*N", "N", text, count=1)
         text = re.sub(r"N\s*\*\s*L|L\s*[*/]\s*N", "L", text, count=1)
         if text == before:
+            text = re.sub(r"([,(]\s*)Z\s+[+-]\s+Z(?!\s*[*/])", r"\1Z", text, count=1)
+        if text == before:
             text = re.sub(r"([,(]\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+        if text == before and "Z" in text:
+            text = text.replace("Z", "N")
     if text != "L" or "bad" in seen:
         return ""
     return "browser" if "browser" in seen else "read"

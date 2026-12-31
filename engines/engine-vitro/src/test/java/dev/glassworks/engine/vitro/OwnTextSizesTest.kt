@@ -968,4 +968,55 @@ class OwnTextSizesTest {
             assertEquals("Page20 + theme:Small + $expr", expected(20f), cardOn20.borderSurface!!.cornerRadius, 0.05f)
         }
     }
+
+    /**
+     * Regression guards for #5654 review findings:
+     * 1. button-card `:host { font-size: 16.8px }` + `styles.card: [{font-size: 100%}, {border-radius: 1em}, {padding: 1em}]` -> text, radius and padding all use 16.8 px.
+     * 2. button-card `card_mod.class: wide` + `ha-card.button-card-main.wide { font-size: 28px; border-radius: 1em }` preserves specificity (0,2,1) and wins over 1.2rem.
+     * 3. Theme `card-mod-card: ha-card { font-size: 28px; font-size: var(--missing); border-radius: 1em }` inherits 14 px.
+     * 4a. Card `ha-card { font-size: inherit / unset / var(--missing) }` overrides a theme `card-mod-card` 28 px font-size instead of falling back to it.
+     * 4b. Stack `:host { margin: 1em }` under a theme `card-mod-card: ha-card { font-size: 28px }` stays at 14 px (stacks have no ha-card).
+     */
+    @Test fun reviewFindingsHostInlineButtonClassSheetMissingInheritResetAndStackMargin() {
+        // 1. button-card :host 16.8px + styles.card font-size 100% -> text, radius, padding all 16.8 px.
+        val hostBtnJson = """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":[{"font-size":"100%"},{"border-radius":"1em"},{"padding":"1em"}]},"card_mod":{"style":":host { font-size: 16.8px; }"}}"""
+        val vv1 = VitroView(activity, store, 0xFF000000.toInt())
+        val hostBtnView = vv1.buildCard(LovelaceParser.parseCard(JSONObject(hostBtnJson)), testContext(activity, store, theme = theme(), session = vv1.useTestSession()), false)
+        activity.setContentView(hostBtnView)
+        ShadowLooper.idleMainLooper()
+        hostBtnView.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        hostBtnView.layout(0, 0, hostBtnView.measuredWidth, hostBtnView.measuredHeight)
+        val hostBtnSurf = all(hostBtnView).filterIsInstance<CardSurface>().first { it.cardType == "custom:button-card" }
+        val hostBtnName = all(hostBtnView).filterIsInstance<TextView>().first { it.text.toString() == "Hall" }
+        assertEquals("text uses :host 16.8px", 16.8f, hostBtnName.textSize, 0.05f)
+        assertEquals("radius uses :host 16.8px", 16.8f, hostBtnSurf.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("padding uses :host 16.8px (+1px border)", 17 + 1, hostBtnSurf.paddingTop)
+
+        // 2. button-card card_mod.class: wide + ha-card.button-card-main.wide (0,2,1) beats 1.2rem (0,1,1).
+        val clsBtn = surfaceCard(
+            """{"type":"custom:button-card","entity":"light.hall","card_mod":{"class":"wide","style":"ha-card.button-card-main.wide { font-size: 28px; border-radius: 1em; }"}}""",
+            theme(),
+        )
+        assertEquals("ha-card.button-card-main.wide beats 1.2rem", 28f, clsBtn.borderSurface!!.cornerRadius, 0.05f)
+
+        // 3. Theme sheet `font-size: 28px; font-size: var(--missing); border-radius: 1em` inherits 14 px.
+        val missingTheme = theme("card-mod-theme" to "T", "card-mod-card" to "ha-card { font-size: 28px; font-size: var(--missing); border-radius: 1em; }")
+        assertEquals("failed var(--missing) wins cascade -> 14px", 14f, missingTheme.cardBorderRadiusDp, 0.05f)
+        assertNull("failed var(--missing) leaves fontSizeSp null", missingTheme.cardMod.fontSizeSp)
+
+        // 4a. Card `font-size: inherit / unset / var(--missing)` resets theme `card-mod-card` 28 px back to 14 px.
+        val bigTheme = theme("card-mod-theme" to "T", "card-mod-card" to "ha-card { font-size: 28px; }", "ha-card-border-radius" to "1em")
+        assertEquals("baseline theme 28px", 28f, bigTheme.cardBorderRadiusDp, 0.05f)
+        for (reset in listOf("inherit", "unset", "var(--missing)")) {
+            val ownRadius = surfaceCard("""{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { font-size: $reset; border-radius: 1em; }"}}""", bigTheme)
+            assertEquals("tile $reset + border-radius: 1em -> 14px", 14f, ownRadius.borderSurface!!.cornerRadius, 0.05f)
+            val themeRadius = surfaceCard("""{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { font-size: $reset; }"}}""", bigTheme)
+            assertEquals("tile $reset + theme 1em radius -> 14px", 14f, themeRadius.borderSurface!!.cornerRadius, 0.05f)
+        }
+
+        // 4b. vertical-stack `:host { margin: 1em }` under theme `card-mod-card: ha-card { font-size: 28px }` stays 14 px.
+        val stackJson = """{"type":"vertical-stack","card_mod":{"style":":host { margin: 1em; }"},"cards":[{"type":"tile","entity":"light.hall"}]}"""
+        val stackMod = ThemeResolver.cardStyleForLayout(JSONObject(stackJson), bigTheme.vars, bigTheme)
+        assertEquals("stack :host margin 1em uses page 14px, not theme ha-card 28px", 14f, stackMod.marginInsets!!.top, 0.05f)
+    }
 }

@@ -151,8 +151,16 @@ data class CardModStyle(
         get() = if (rawCustomProperties.size == customProperties.size) customProperties
             else rawCustomProperties.mapValues { (name, _) -> customProperties[name] ?: "initial" }
 
+    /** True when `font-size:` resets to the inherited page font (`inherit`, `unset`, or failed `var()`). */
+    internal var fontSizeResets: Boolean = false
+    internal var fontSizeResetBeatsCard: Boolean = false
+
     internal val surfaceEm: Float? get() = if (fontSizeZero) 0f else fontSizeSp
-    internal fun surfaceFontSize(theme: ResolvedTheme): Float? = surfaceEm?.takeIf { theme.cardTextSize == null || fontSizeImportant }
+    internal fun surfaceFontSize(theme: ResolvedTheme): Float? = when {
+        surfaceEm != null && (theme.cardTextSize == null || fontSizeImportant) -> surfaceEm
+        fontSizeResets && (theme.cardTextSize == null || fontSizeResetBeatsCard) -> theme.inheritedFontPx
+        else -> null
+    }
 }
 
 /**
@@ -284,6 +292,10 @@ data class ResolvedTheme(
     internal val pageScale = if (setsPageSize) ThemeResolver.parseFontScale(vars) else fontScale
     internal val haBodyEm: Float get() = if (setsPageSize) haBodyFontPx(vars) else CssLength.HA_ROOT_FONT_PX
     internal val inheritedFontPx: Float get() = hostFontPx ?: haBodyEm
+    /** This theme without `card-mod-card`'s `ha-card` font-size, for stacks that have no `ha-card`. */
+    internal val withoutCardModFont: ResolvedTheme by lazy {
+        if (cardMod.surfaceEm == null) this else copy(cardMod = cardMod.copy(fontSizeSp = null, fontSizeZero = false))
+    }
 
     /** An `em` of the page's (or `button-card`'s) text, CSS px; `ha-card` surface overrides live in [cardEm]. */
     internal val em: Float get() = cardTextSize ?: (CssLength.HA_ROOT_FONT_PX * pageScale)
@@ -1225,8 +1237,14 @@ object ThemeResolver {
         val fontSizeCss = resolvedFont?.css
         val fontSize = resolvedFont?.sizeDp
         val fontSizeImportant = fontSize != null && resolvedFont.beatsCard
+        val fontReset = resolvedFont?.resets == true && fontSize == null
+        val fontResetBeats = fontReset && resolvedFont.beatsCard
         // An em is of the card's own text: the size this style gives it (when it beats button-card's 1.2rem), else the one it has.
-        val emFontDp = fontSize?.takeIf { theme?.cardTextSize == null || fontSizeImportant } ?: theme?.cardEm ?: CssLength.HA_ROOT_FONT_PX
+        val emFontDp = when {
+            fontSize != null && (theme?.cardTextSize == null || fontSizeImportant) -> fontSize
+            fontReset && (theme?.cardTextSize == null || fontResetBeats) -> pageEm
+            else -> theme?.cardEm ?: CssLength.HA_ROOT_FONT_PX
+        }
         val radius = radiusCss?.let { CssRadiusReader.fixed(it, emFontDp / CssLength.HA_ROOT_FONT_PX) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
@@ -1349,7 +1367,11 @@ object ThemeResolver {
                 exists = { !CssVarCalls.contains(it) || !needsMissing(it) { key -> key in scope } },
                 currentInk = { textColor ?: parseColor(scope["primary-text-color"]) },
             ),
-        ).also { it.textColorInherits = colorRaw != null && textColor == null && CssDropped.textColorInherits(colorRaw, css) }
+        ).also {
+            it.textColorInherits = colorRaw != null && textColor == null && CssDropped.textColorInherits(colorRaw, css)
+            it.fontSizeResets = fontReset
+            it.fontSizeResetBeatsCard = fontResetBeats
+        }
     }
 
     private val BORDER_SIDES = listOf("top", "right", "bottom", "left")
@@ -1565,7 +1587,7 @@ object ThemeResolver {
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod")), hasHaCard: Boolean = raw.text("type") !in NO_HA_CARD): CardModStyle =
-        cardStyle(raw, vars, css, theme)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        cardStyle(raw, vars, css, theme)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, if (hasHaCard) theme else theme?.withoutCardModFont) } ?: CardModStyle()
 
     /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
     private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")

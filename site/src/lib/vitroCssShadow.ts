@@ -35,22 +35,29 @@ function lengthKind(word: string): "read" | "browser" | null {
       else if (/[a-z]/.test(all)) bad = true;
       return /[a-z]/.test(all) ? "N" : all;
     }
-    if (!unit) return Number(n) === 0 && !inFunc ? "L" : "N";
+    if (!unit) return Number(n) === 0 ? (inFunc ? "Z" : "L") : "N";
     if (BROWSER_UNITS.test(unit)) {
       if (Number(n) !== 0) kind = "browser";
     } else if (!UNITS.has(unit)) bad = true;
     return "L";
   });
   // `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign; min/max/clamp take same-kind args.
+  // `Z` tracks literal zero numbers so division by zero (non-finite in the engine) stays `"browser"`.
   for (let before = ""; before !== s; ) {
     before = s;
+    if (/([LN])\s*\/\s*Z/.test(s)) { kind = "browser"; s = s.replace(/([LN])\s*\/\s*Z/, "$1"); }
+    if (/Z\s*\/\s*Z/.test(s)) { kind = "browser"; s = s.replace(/Z\s*\/\s*Z/, "N"); }
     s = s
-      .replace(/(?<![MC])\(\s*([LN])\s*\)/g, "$1")
+      .replace(/(?<![MC])\(\s*([LNZ])\s*\)/g, "$1")
       .replace(/M\(\s*([LN])(?:\s*,\s*\1)*\s*\)/g, "$1")
       .replace(/C\(\s*([LN])\s*,\s*\1\s*,\s*\1\s*\)/g, "$1")
+      .replace(/Z\s*\*\s*[NZ]|[NZ]\s*\*\s*Z|Z\s*\/\s*N/, "Z")
+      .replace(/Z\s*\*\s*L|L\s*\*\s*Z/, "L")
       .replace(/N\s*[*/]\s*N/, "N")
       .replace(/N\s*\*\s*L|L\s*[*/]\s*N/, "L");
+    if (s === before) s = s.replace(/([,(]\s*)Z\s+[+-]\s+Z(?!\s*[*/])/, "$1Z");
     if (s === before) s = s.replace(/([,(]\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])/, "$1$2");
+    if (s === before && s.includes("Z")) s = s.replace(/Z/g, "N");
   }
   return !bad && s === "L" ? kind : null;
 }

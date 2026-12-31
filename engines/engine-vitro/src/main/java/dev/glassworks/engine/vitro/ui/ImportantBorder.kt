@@ -49,7 +49,7 @@ internal fun keepBorderSides(d: Drawable?, widths: IntArray, colors: IntArray?) 
     }
 }
 
-private val CARD_SELECTORS = setOf("ha-card", ":host", ":host ha-card", ":host > ha-card", CardModClasses.INLINE_CARD_SELECTOR)
+private val CARD_SELECTORS = setOf("ha-card", ":host", ":host ha-card", ":host > ha-card", CardModClasses.INLINE_CARD_SELECTOR, CardModClasses.CLASS_CARD_SELECTOR)
 private val STYLE_SETTERS = Regex("^border(-(top|right|bottom|left))?(-style)?$")
 private val WHITESPACE = Regex("\\s+")
 

@@ -13,6 +13,7 @@ import org.json.JSONObject
  * live on the host. The extra wrapper in button-card lets the inner ha-card patch run too. */
 internal object CardModClasses {
     internal const val INLINE_CARD_SELECTOR = "ha-card[style]"
+    internal const val CLASS_CARD_SELECTOR = "ha-card.class"
     private const val CLASSES = """(?:\.[\w-]+)+"""
     private val qualified = Regex("""(?i)(?::host\(($CLASSES)\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card($CLASSES))""")
     private val importantFlag = Regex("""!\s*important""", RegexOption.IGNORE_CASE)
@@ -257,21 +258,40 @@ internal object CardModClasses {
 
     private val INHERITED_WORDS = setOf("inherit", "unset", "revert", "revert-layer")
 
-    internal data class ResolvedFontSize(val css: String, val beatsCard: Boolean, val sizeDp: Float?)
+    internal data class ResolvedFontSize(
+        val css: String?,
+        val beatsCard: Boolean,
+        val sizeDp: Float?,
+        val resets: Boolean = false,
+    )
 
-    internal data class FontSizeDecl(val direct: String?, val directBeatsCard: Boolean, val host: String?) {
+    internal data class FontSizeDecl(
+        val direct: String?,
+        val directBeatsCard: Boolean,
+        val host: String?,
+        val directReset: Boolean = false,
+    ) {
         /**
          * Resolves `var()` on `:host` and direct `ha-card` declarations. Relative `font-size` values on `ha-card`
          * (`100%`, `1em`, `120%`, `calc(100% + 2px)`) resolve against `:host`'s computed font size when `:host` sets
-         * one, otherwise against [pageEm] (the font size inherited from the page).
+         * one, otherwise against [pageEm] (the font size inherited from the page). When a winning direct declaration
+         * resets to inherited (`inherit`, `unset`, or a failed `var()`), [ResolvedFontSize.resets] is true so callers
+         * inherit from `:host` / [pageEm] rather than falling back to a theme's `card-mod-card` `ha-card` size.
          */
         fun resolveSize(pageEm: Float, computed: (String) -> String? = { it }): ResolvedFontSize? {
             val hostCss = host?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
             val hostPx = hostCss?.let { parseCardFontSizeDp(it, pageEm) }
-            val directCss = direct?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
-            if (directCss != null) {
-                val parentPx = hostPx ?: pageEm
-                return ResolvedFontSize(directCss, directBeatsCard, parseCardFontSizeDp(directCss, parentPx))
+            if (direct != null) {
+                val directCss = computed(direct)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
+                if (directCss != null) {
+                    return ResolvedFontSize(directCss, directBeatsCard, parseCardFontSizeDp(directCss, hostPx ?: pageEm))
+                }
+                return if (hostCss != null) ResolvedFontSize(hostCss, directBeatsCard, hostPx, resets = true)
+                else ResolvedFontSize(null, directBeatsCard, null, resets = true)
+            }
+            if (directReset) {
+                return if (hostCss != null) ResolvedFontSize(hostCss, directBeatsCard, hostPx, resets = true)
+                else ResolvedFontSize(null, directBeatsCard, null, resets = true)
             }
             return hostCss?.let { ResolvedFontSize(it, false, hostPx) }
         }
@@ -280,16 +300,18 @@ internal object CardModClasses {
     /**
      * Reads the winning `font-size` declarations from [css] in CSS cascade order: direct `ha-card` rules override
      * inherited `:host` rules even when `:host` is `!important`; `inherit`/`unset`/`revert` on `ha-card` clears an
-     * earlier direct declaration of equal or lower rank so `:host` (or the page) wins. `directBeatsCard` is true only
-     * when the winning direct declaration carries `!important` or comes from inline `styles.card` (`ha-card[style]`).
+     * earlier direct declaration of equal or lower rank so `:host` (or the page) wins. `directBeatsCard` is true when
+     * the winning direct declaration carries `!important`, comes from inline `styles.card` (`ha-card[style]`), or uses
+     * a matched class selector (`ha-card.class` / `ha-card.button-card-main.wide`, specificity >= `(0,1,1)`).
      */
     fun cardFontSize(css: String, allowBare: Boolean = false): FontSizeDecl? {
         if (!css.contains("font-size", ignoreCase = true)) return null
         var directVal: String? = null
-        var directRank = -1 // 0: plain ha-card, 1: inline styles.card, 2: ha-card !important
+        var directReset = false
+        var directRank = -1 // 0: plain ha-card, 1: class selector, 2: inline styles.card, 3: ha-card !important
         var hostVal: String? = null
         var hostImp = false
-        fun scan(body: String, hostOnly: Boolean, inline: Boolean) {
+        fun scan(body: String, hostOnly: Boolean, baseRank: Int) {
             for (decl in ThemeResolver.splitDeclarations(body)) {
                 val colon = decl.indexOf(':').takeIf { it > 0 } ?: continue
                 if (!decl.substring(0, colon).trim().equals("font-size", ignoreCase = true)) continue
@@ -304,31 +326,33 @@ internal object CardModClasses {
                         hostImp = imp
                     }
                 } else {
-                    val rank = when {
-                        imp -> 2
-                        inline -> 1
-                        else -> 0
-                    }
+                    val rank = if (imp) 3 else baseRank
                     if (rank >= directRank) {
                         directVal = if (inherits) null else value
+                        directReset = inherits
                         directRank = rank
                     }
                 }
             }
         }
         if ('{' !in css) {
-            if (allowBare) scan(css, hostOnly = false, inline = false)
+            if (allowBare) scan(css, hostOnly = false, baseRank = 0)
         } else {
             ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
                 if (!ThemeResolver.isHostSelector(selector)) return@forEachRule
                 val parts = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)
                 val hostOnly = parts.isNotEmpty() && parts.all { it.trim().equals(":host", ignoreCase = true) }
-                val inline = !hostOnly && parts.any { it.trim().equals(INLINE_CARD_SELECTOR, ignoreCase = true) }
-                scan(sheet.substring(start, end), hostOnly, inline)
+                val baseRank = when {
+                    hostOnly -> 0
+                    parts.any { it.trim().equals(INLINE_CARD_SELECTOR, ignoreCase = true) } -> 2
+                    parts.any { val p = it.trim(); p.equals(CLASS_CARD_SELECTOR, ignoreCase = true) || targetsCard(p) } -> 1
+                    else -> 0
+                }
+                scan(sheet.substring(start, end), hostOnly, baseRank)
             }
         }
-        if (directVal == null && hostVal == null) return null
-        return FontSizeDecl(directVal, directRank >= 1, hostVal)
+        if (directVal == null && hostVal == null && !directReset) return null
+        return FontSizeDecl(directVal, directRank >= 1, hostVal, directReset)
     }
 
     private fun match(part: String, host: Set<String>, surface: Set<String>): Pair<Int, String>? {
@@ -339,6 +363,6 @@ internal object CardModClasses {
         if (!required.all { it in names }) return null
         val hostOnly = onHost && part.endsWith(')')
         val classes = required.size + if (onHost) 1 else 0
-        return if (hostOnly) classes * 2 to ":host" else classes * 2 + 1 to "ha-card"
+        return if (hostOnly) classes * 2 to ":host" else classes * 2 + 1 to CLASS_CARD_SELECTOR
     }
 }

@@ -2276,12 +2276,12 @@ function shownValue(value: string): string {
 }
 
 const BORDER_WIDTH_WORDS: Record<string, number> = { thin: 1, medium: 3, thick: 5 };
-const BORDER_KNOWN_LEN = /^\+?(\d+(?:\.\d+)?|\.\d+)(px|r?em|pt|pc|in|cm|mm|q)?$/i;
-const BORDER_ZERO_LEN = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?$/i;
+const BORDER_KNOWN_LEN = /^\+?((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(px|r?em|pt|pc|in|cm|mm|q)?$/i;
+const BORDER_ZERO_LEN = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?:[a-z]+)?$/i;
 const BORDER_UNIT_PX: Record<string, number> = {
   px: 1, em: 14, rem: 14, in: 96, pt: 96 / 72, pc: 16, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
 };
-const BORDER_BROWSER_ONLY = /\b(?:round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
+const BORDER_BROWSER_ONLY = /\b(?:round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(|\d(?:e[+-]?\d+)?(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
 
 function evalSimpleBorderExpr(expr: string): number | null {
   const s = expr.trim().toLowerCase();
@@ -2335,7 +2335,7 @@ function borderWidthToken(tok: string): number | string | "unread" | null {
     if (!u) return n === 0 ? 0 : null;
     return n * BORDER_UNIT_PX[u];
   }
-  if (/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))$/i.test(t)) {
+  if (/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))$/i.test(t)) {
     return "unread";
   }
   return null;
@@ -2347,7 +2347,7 @@ function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-border-radius") {
     // CssRadiusReader evaluates min()/max()/clamp() on known non-percent lengths, and accepts percentages outside mixed calc()/math.
     if (BORDER_BROWSER_ONLY.test(value)) return true;
-    return splitTopLevel(value.replace(/\s*\/\s*/g, " "), " ").some((tok) => {
+    return splitTopLevel(value.replace(/\s*\/\s*/g, " ").replace(/\s+/g, " "), " ").some((tok) => {
       const t = tok.trim().toLowerCase();
       if (!t.includes("%")) return false;
       if (/\b(?:min|max|clamp)\(/.test(t)) return true;
@@ -2358,7 +2358,7 @@ function undrawnShape(name: string, value: string): boolean {
   if (name !== "--ha-card-border-width") return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
-  const tokens = splitTopLevel(trimmed, " ").filter(Boolean);
+  const tokens = splitTopLevel(trimmed.replace(/\s+/g, " "), " ").filter(Boolean);
   if (tokens.length === 0 || tokens.length > 4) return false;
   let first: number | string | undefined;
   let uniform = true;
