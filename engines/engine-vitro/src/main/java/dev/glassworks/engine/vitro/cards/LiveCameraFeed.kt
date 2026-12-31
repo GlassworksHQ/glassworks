@@ -642,6 +642,10 @@ internal class LiveCameraFeed(
             run {
                 if (asked != generation) return@run
                 if (ok && kinds != null) {
+                    // On reconnect a camera can gain talk. Never promote its delayed video peer to a call.
+                    if (slots[CameraStreamKind.WEB_RTC]?.passive == true && !knowledge.passiveCamera(entityId)) {
+                        closeReplaced(CameraStreamKind.WEB_RTC)
+                    }
                     capabilities = kinds
                     capabilitiesFailed = false
                     capabilitiesRetryMs = CAPABILITIES_RETRY_MS
@@ -770,9 +774,10 @@ internal class LiveCameraFeed(
     private fun open(kind: CameraStreamKind): CameraSlot? {
         val players = ctx.cameraPlayers
         val target = host
+        val passive = kind == CameraStreamKind.WEB_RTC && knowledge.passiveCamera(entityId)
         val talk = foreground && onMicrophone != null && kind == CameraStreamKind.WEB_RTC && knowledge.twoWayAudio(entityId) == true
         val created = if (players == null || target == null) null else guard(kind) {
-            if (talk) players.createForTalk(entityId) else players.create(entityId, kind)
+            if (talk) players.createForTalk(entityId) else players.factory(kind, passive)?.create(entityId, kind)
         }
         if (talk && created?.microphone == null) onTalkUnavailable?.invoke()
         if (created == null) {
@@ -781,7 +786,7 @@ internal class LiveCameraFeed(
             return null
         }
         val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind))
-        val slot = CameraSlot(created, frame)
+        val slot = CameraSlot(created, frame, passive)
         // A letterboxed picture leaves the still showing in its bands: it's hidden only once the picture fills the frame.
         frame.onCoverChanged = { if (slots[kind] === slot) updateStill() }
         slots[kind] = slot
@@ -793,7 +798,7 @@ internal class LiveCameraFeed(
             sound.listenTo(created)
             slot.markStarted(created.surfaceReady, SystemClock.elapsedRealtime())
             created.start()
-            if (kind == CameraStreamKind.WEB_RTC) preparation.watch()
+            if (kind == CameraStreamKind.WEB_RTC) preparation.watch(passive)
             if (!renders) created.setRendering(false)
         }
         if (ok == null) {

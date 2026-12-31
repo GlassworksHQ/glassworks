@@ -299,6 +299,7 @@ internal class ClarityCameras(private val now: () -> Double) {
         }
 
         private class Measured(private val inner: CameraStreamFactory) : CameraStreamFactory {
+            override val passiveCamera: CameraStreamFactory by lazy { inner.passiveCamera.let { if (it === inner) this else measured(it) } }
             override val supportsTalk get() = inner.supportsTalk
             override fun createForTalk(entityId: String): CameraStream? =
                 inner.createForTalk(entityId)?.let { MeasuredCameraStream(it, entityId, CameraStreamKind.WEB_RTC) }

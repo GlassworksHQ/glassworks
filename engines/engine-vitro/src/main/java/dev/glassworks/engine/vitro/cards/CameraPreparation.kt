@@ -28,28 +28,28 @@ internal class CameraPreparation(
 
     /** A known WebRTC camera may have outlived the factory's 30 s linger since its previous view. */
     fun prefetch(knowledge: CameraKnowledge) {
-        knowledge.capabilities(entityId)?.let { return prewarm(it) }
+        knowledge.capabilities(entityId)?.let { return prewarm(it, knowledge.passiveCamera(entityId)) }
         knowledge.ask(entityId, ::sendCapabilities) { _, _ -> }
     }
 
     fun sendCapabilities(answer: (Boolean, Any?) -> Unit) {
         ctx.callWs(JSONObject().put("type", "camera/capabilities").put("entity_id", entityId)) { ok, result, _ ->
             ctx.main.post {
-                if (ok) prewarm(CameraStreamChoice.kindsOf(result))
+                if (ok) prewarm(CameraStreamChoice.kindsOf(result), CameraStreamChoice.passiveCamera(result))
                 answer(ok, result)
             }
         }
     }
 
-    private fun prewarm(kinds: List<CameraStreamKind>) {
-        if (CameraStreamKind.WEB_RTC in kinds) runCatching { ctx.cameraPlayers?.prewarm(CameraStreamKind.WEB_RTC) }
+    private fun prewarm(kinds: List<CameraStreamKind>, passive: Boolean) {
+        if (CameraStreamKind.WEB_RTC in kinds) runCatching { ctx.cameraPlayers?.factory(CameraStreamKind.WEB_RTC, passive)?.prewarm() }
     }
 
     /** Start after the player has requested the factory. A warm factory needs no timer. */
-    fun watch() {
+    fun watch(passive: Boolean) {
         stop()
         val run = generation
-        cancel = ctx.cameraPlayers?.whenPreparing {
+        cancel = ctx.cameraPlayers?.factory(CameraStreamKind.WEB_RTC, passive)?.whenPreparing {
             if (run == generation) {
                 val retry = waiting
                 stop()

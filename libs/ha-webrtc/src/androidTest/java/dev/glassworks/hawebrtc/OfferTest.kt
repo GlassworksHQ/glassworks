@@ -26,6 +26,27 @@ class OfferTest {
         override fun onLevel(level: Float) {}
     }
 
+    @Test fun rapidReopenAndConcurrentTalkKeepSeparateNativeFactories() {
+        val context = instrumentation.targetContext
+        val camera = WebRtcRuntime.passive
+        val standard = WebRtcRuntime.standard
+        val first = camera.acquire(context)
+        camera.release()
+        val second = camera.acquire(context)
+        try {
+            val talk = standard.acquire(context)
+            try {
+                assertTrue(first.factory === second.factory)
+                assertTrue(second.factory !== talk.factory)
+                assertTrue(camera.playout !== standard.playout)
+            } finally {
+                standard.release()
+            }
+        } finally {
+            camera.release()
+        }
+    }
+
     private fun sdp(factory: PeerConnectionFactory, audio: Boolean, dataChannel: String?, talk: Boolean = false): String {
         lateinit var view: VideoTextureView
         instrumentation.runOnMainSync { view = VideoTextureView(instrumentation.targetContext, VideoScaling.FIT) }
@@ -42,13 +63,13 @@ class OfferTest {
 
     /** Each media section of a player's offer: its kind and its direction. */
     private fun offer(audio: Boolean, dataChannel: String?): List<Pair<String, String?>> {
-        val runtime = WebRtcRuntime.acquire(instrumentation.targetContext)
+        val runtime = WebRtcRuntime.standard.acquire(instrumentation.targetContext)
         try {
             return sdp(runtime.factory, audio, dataChannel).split(Regex("(?m)^(?=m=)")).drop(1).map { section ->
                 section.substring(2).substringBefore(' ') to Regex("(?m)^a=(sendrecv|sendonly|recvonly|inactive)\\s*$").find(section)?.groupValues?.get(1)
             }
         } finally {
-            WebRtcRuntime.release()
+            WebRtcRuntime.standard.release()
         }
     }
 
@@ -67,7 +88,7 @@ class OfferTest {
     }
 
     @Test fun cachedAndUncachedFactoriesOfferTheSameMediaIncludingTwoWayTalk() {
-        val runtime = WebRtcRuntime.acquire(instrumentation.targetContext)
+        val runtime = WebRtcRuntime.standard.acquire(instrumentation.targetContext)
         try {
             val uncached = PeerConnectionFactory.builder()
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(runtime.egl))
@@ -88,12 +109,12 @@ class OfferTest {
                 uncached.dispose()
             }
         } finally {
-            WebRtcRuntime.release()
+            WebRtcRuntime.standard.release()
         }
     }
 
     @Test fun platformCodecsAndFallbackDecodersStayInOrder() {
-        val runtime = WebRtcRuntime.acquire(instrumentation.targetContext)
+        val runtime = WebRtcRuntime.standard.acquire(instrumentation.targetContext)
         try {
             val original = DefaultVideoDecoderFactory(runtime.egl)
             val cached = CachedVideoDecoderFactory(original)
@@ -109,7 +130,7 @@ class OfferTest {
             fun chosen(factory: VideoDecoderFactory) = expected.map { factory.createDecoder(it)?.javaClass }
             assertEquals(chosen(original), chosen(cached))
         } finally {
-            WebRtcRuntime.release()
+            WebRtcRuntime.standard.release()
         }
     }
 

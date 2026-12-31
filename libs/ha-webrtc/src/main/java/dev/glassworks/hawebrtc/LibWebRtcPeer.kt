@@ -32,6 +32,7 @@ internal class LibWebRtcPeer(
     private val events: WebRtcPeer.Events,
     private val scheduler: StreamScheduler,
     sendAudio: Boolean = false,
+    private val playout: Playout = WebRtcRuntime.standard.playout,
     muted: Boolean = false,
     /** Whether the camera sends sound, once it has answered; only for a peer that may play it. On the player's thread. */
     private val onSound: (Boolean) -> Unit = {},
@@ -85,7 +86,7 @@ internal class LibWebRtcPeer(
         var channel: DataChannel? = null
         try {
             channel = config.dataChannel?.let { pc.createDataChannel(it, DataChannel.Init()) }
-            WebRtcRuntime.playout.join(heard, pc::setAudioPlayout)
+            playout.join(heard, pc::setAudioPlayout)
             joined = true
             val recvonly = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
             if (sendAudio) {
@@ -182,7 +183,7 @@ internal class LibWebRtcPeer(
         if (heard == enabled) return
         heard = enabled
         soundChannel?.receiver?.track()?.setEnabled(heard)
-        WebRtcRuntime.playout.change(heard, pc::setAudioPlayout)
+        playout.change(heard, pc::setAudioPlayout)
     }
 
     override fun replaceMicrophone(enabled: Boolean): Boolean {
@@ -231,7 +232,7 @@ internal class LibWebRtcPeer(
     private fun disposeConnection() {
         try {
             speaker.cancel()
-            if (joined) WebRtcRuntime.playout.leave(heard, pc::setAudioPlayout)
+            if (joined) playout.leave(heard, pc::setAudioPlayout)
             joined = false
             recording.dispose(recorder != null, pc::dispose)
         } finally {

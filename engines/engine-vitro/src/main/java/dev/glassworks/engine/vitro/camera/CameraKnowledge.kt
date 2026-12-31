@@ -33,6 +33,9 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
     /** The [entityId]'s capabilities HA gave on this connection, or null when not known yet. */
     fun capabilities(entityId: String): List<CameraStreamKind>? = capabilities[entityId]
 
+    /** Only an explicit false opts in. Unknown values keep the normal timing even on a muted card. */
+    internal fun passiveCamera(entityId: String): Boolean = twoWay[entityId] == false
+
     /** Whether [entityId]'s capabilities on this connection say `two_way_audio` ([CameraStreamChoice.twoWayAudio]); null when not known yet. */
     fun twoWayAudio(entityId: String): Boolean? = if (capabilities.containsKey(entityId)) twoWay[entityId] == true else null
 
@@ -69,7 +72,11 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
             val kinds = if (ok) CameraStreamChoice.kindsOf(result) else null
             if (kinds != null) {
                 capabilities[entityId] = kinds
-                twoWay[entityId] = CameraStreamChoice.twoWayAudio(result)
+                when {
+                    CameraStreamChoice.twoWayAudio(result) -> twoWay[entityId] = true
+                    CameraStreamChoice.passiveCamera(result) -> twoWay[entityId] = false
+                    else -> twoWay.remove(entityId)
+                }
             }
             for (d in waiting.toList()) d(ok, kinds)
             if (kinds != null) answered[entityId]?.toList()?.forEach { it() }
@@ -96,8 +103,8 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
 
     /** The connection came back after a drop (HA may have restarted): everything is asked and tried afresh. */
     fun forget() {
-        // [twoWay] stays: it's read only while the capabilities are known, and each answer writes both.
         capabilities.clear()
+        twoWay.clear()
         asking.clear()
         webRtcFailedAt.clear()
     }

@@ -33,6 +33,9 @@ object CameraStreamChoice {
         else -> true
     }
 
+    /** Missing or ambiguous capabilities do not opt a peer into delayed playout. */
+    internal fun passiveCamera(result: Any?): Boolean = (result as? JSONObject)?.opt("two_way_audio") == false
+
     private val NONE = emptyList<PlannedStream>()
     private val MJPEG = listOf(PlannedStream(CameraStreamKind.MJPEG, true))
 

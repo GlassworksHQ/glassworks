@@ -50,6 +50,25 @@ class VitroWebRtcTest {
     @After
     fun unregister() = CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
 
+    @Test fun startingTalkBesideAPassiveCameraAlwaysUsesTheOriginalPool() {
+        val factory = VitroWebRtc.Factory(host)
+        fun pool(stream: dev.glassworks.engine.vitro.camera.CameraStream): Any {
+            val player = org.robolectric.util.ReflectionHelpers.getField<Any>(stream, "player")
+            val options = org.robolectric.util.ReflectionHelpers.getField<Any>(player, "options")
+            return org.robolectric.util.ReflectionHelpers.getField(options, "pool")
+        }
+        val card = requireNotNull(factory.passiveCamera.create("camera.garden", CameraStreamKind.WEB_RTC))
+        val talk = requireNotNull(factory.passiveCamera.createForTalk("camera.bell"))
+        val regular = requireNotNull(factory.create("camera.bell", CameraStreamKind.WEB_RTC))
+        assertNull(card.microphone)
+        assertNotNull(talk.microphone)
+        assertTrue(pool(talk) === pool(regular))
+        assertTrue(pool(card) !== pool(regular))
+        talk.close()
+        regular.close()
+        card.close()
+    }
+
     @Test fun onlyTheExplicitTalkPlayerOffersAMicrophoneThroughClarity() {
         VitroWebRtc.register()
         val players = CameraPlayers.forHost(host) { null }

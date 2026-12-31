@@ -134,6 +134,9 @@ enum class CameraStreamKind { WEB_RTC, HLS, MJPEG }
  * reports no video.
  */
 interface CameraStreamFactory {
+    /** Only for dashboard video confirmed one-way by HA. Other players keep the normal factory. */
+    val passiveCamera: CameraStreamFactory get() = this
+
     /** Whether this player can open a two-way camera in More Info. */
     val supportsTalk: Boolean get() = false
     /** Open with speaker playback. Recording still requires a separate user action and permission. */

@@ -171,9 +171,13 @@ of the same release:
 ## Threads
 
 `HaWebRtcPlayer` is main-thread only, and its listener is called on the main thread. Each player runs its
-connection on a thread of its own. libwebrtc's factory and its EGL context are shared by every player in the
-process and freed 30 s after the last one closes, so a player opened again soon (a view rebuilt, a dialog opened) doesn't make them again. `HaWebRtcPlayer.prewarm(context)` makes them ahead of a player. `close()` frees the peer connection, HA's session, the decoder, the render
+connection on a thread of its own. Players with the same playout policy share a factory and EGL context. They are freed 30 s after the last one closes, so a player opened again soon (a view rebuilt, a dialog opened) doesn't make them again. `HaWebRtcPlayer.prewarm(context)` makes them ahead of a player. `close()` frees the peer connection, HA's session, the decoder, the render
 thread and the player's thread, and no listener call comes after it.
+
+For one-way dashboard cameras, Vitro uses a separate factory with a 250 ms minimum video delay.
+Four paired one-minute trials on the Shelly XL with four 15 fps feeds cut shared pauses from 18 to 0
+and individual gaps over 200 ms from 68 to 1. The receiver added about 0.18 s of delay with no CPU gain.
+Use the matching options' `prewarm` and `whenPreparing` methods. Calls and two-way cameras keep the default timing.
 
 The shared setup worker builds the audio module and factory while each player requests HA's client
 configuration. The pinned SDK's builder probes hardware microphone effects even with both effects

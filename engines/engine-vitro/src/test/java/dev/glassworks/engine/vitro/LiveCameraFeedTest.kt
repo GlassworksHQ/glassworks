@@ -147,6 +147,9 @@ class LiveCameraFeedTest {
     private val noSurfaceFor = HashSet<CameraStreamKind>()
     private val closesWhenHiddenFor = HashSet<CameraStreamKind>()
 
+    private val passiveEvents = ArrayList<String>()
+    private var talkOpens = 0
+
     /** The kinds whose factory was asked to get ready, in order. */
     private val prewarmed = ArrayList<CameraStreamKind>()
     private val prewarmThreads = ArrayList<Thread>()
@@ -166,6 +169,26 @@ class LiveCameraFeedTest {
     private fun factory(kinds: Set<CameraStreamKind>) = CameraPlayers(
         kinds.associateWith {
             object : CameraStreamFactory {
+                override fun createForTalk(entityId: String): CameraStream? {
+                    talkOpens++
+                    return create(entityId, WEB_RTC)
+                }
+
+                override val passiveCamera: CameraStreamFactory get() {
+                    val standard = this
+                    return object : CameraStreamFactory {
+                        override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
+                            passiveEvents += "open"
+                            return standard.create(entityId, kind)
+                        }
+                        override fun prewarm() { passiveEvents += "warm" }
+                        override fun whenPreparing(ready: () -> Unit): (() -> Unit)? {
+                            passiveEvents += "watch"
+                            return standard.whenPreparing(ready)
+                        }
+                    }
+                }
+
                 override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
                     if (kind in nullFor) return null
                     return FakeStream(kind, activity).also {
@@ -1218,6 +1241,64 @@ class LiveCameraFeedTest {
         // MJPEG's retry was dropped with its failure: it doesn't open over the video later.
         ms(LiveCameraFeed.RETRY_MS)
         assertEquals(listOf(WEB_RTC), f.runningKinds)
+    }
+
+    @Test fun moreInfoReplacesItsPassivePeerBeforeOpeningTalkOnReconnect() {
+        val s = store()
+        val answer = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        capabilities = answer.put("two_way_audio", false)
+        val sheet = LiveCameraFeed(context(s), "camera.porch", { null }, host = FrameLayout(activity), foreground = true) {}
+        sheet.onMicrophone = {}
+        sheet.start()
+        idle()
+        val silent = live(WEB_RTC)
+        assertEquals(listOf("warm", "open", "watch"), passiveEvents)
+        assertEquals(0, talkOpens)
+        silent.frame()
+        idle()
+        passiveEvents.clear()
+        answer.put("two_way_audio", true)
+        LiveCameraFeed.connectionRestored(s)
+        idle()
+        assertTrue(silent.closed)
+        assertEquals(1, talkOpens)
+        assertTrue(passiveEvents.isEmpty())
+        sheet.stop()
+    }
+
+    @Test fun onlyConfirmedOneWayVideoWarmsAndReopensThePassiveFactory() {
+        val s = store()
+        val ctx = context(s)
+        val answer = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        capabilities = answer.put("two_way_audio", false)
+        closesWhenHiddenFor += WEB_RTC
+        val f = feed(ctx)
+        f.start()
+        idle()
+        assertEquals(listOf("warm", "open", "watch"), passiveEvents)
+        val first = live(WEB_RTC)
+        f.setActive(false)
+        assertTrue(first.closed)
+        f.setActive(true)
+        idle()
+        assertEquals(listOf("open", "watch"), passiveEvents.takeLast(2))
+        val resumed = live(WEB_RTC)
+        resumed.frame()
+        idle()
+        passiveEvents.clear()
+        answer.put("two_way_audio", true)
+        LiveCameraFeed.connectionRestored(s)
+        idle()
+        assertTrue(resumed.closed)
+        assertTrue(passiveEvents.isEmpty())
+        assertEquals(listOf(WEB_RTC), running())
+        f.stop()
+        answer.remove("two_way_audio")
+        LiveCameraFeed.connectionRestored(s)
+        feed(ctx).start()
+        idle()
+        assertTrue(passiveEvents.isEmpty())
+        assertEquals(listOf(WEB_RTC), running())
     }
 
     @Test
