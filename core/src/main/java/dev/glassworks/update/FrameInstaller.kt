@@ -32,6 +32,7 @@ class FrameInstaller(
     private val log: (String) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+    private val updaterRunning: () -> Boolean = { false },
 ) {
     /** The two downloads, over HTTPS (the update manager's, which GitHub redirects to its CDN). */
     interface Net {
@@ -130,7 +131,13 @@ class FrameInstaller(
 
         FrameBundleZip.unpack(part, bundle.format, frameId, v, stage)
         part.delete()
-        if (!model.isActive(a)) return
+        // The manifest is visible to the updater before we check init. A compile that already
+        // passed its last check finishes first. A later one sees the manifest and yields.
+        while (updaterRunning()) {
+            if (expired(a)) return
+            sleep(POLL_MS)
+        }
+        if (expired(a)) return
         if (bundle.running()) return fail(a, SERVICE_BUSY)
 
         model.onPhase(a, FrameUpdateModel.Phase.STAGING, now(), "Staging frame $v")

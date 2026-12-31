@@ -15,6 +15,52 @@ import org.junit.rules.TemporaryFolder
 class OptimizationTest {
     @get:Rule val folder = TemporaryFolder()
 
+    private fun supportedAgent() = mutableMapOf(
+        "sys.glassworks.agent.source" to "bundle 1.2.3", "init.svc.glassworks_agent" to "running",
+        "sys.glassworks.optimize.version" to "1:bundle 1.2.3",
+    )
+
+    @Test fun fallbackToBootLosesSupportEvenWhenTheOldCapabilityPropertySurvives() {
+        val props = supportedAgent()
+        val check = OptimizationCheck(123, "arm", { true }, { 0L }) { props[it].orEmpty() }
+        assertEquals(true, check.report(Optimization.NO, folder.root, false).canOptimize)
+        props["sys.glassworks.agent.source"] = "boot (bundle 1.2.3: its agent script kept exiting)"
+        assertEquals(false, check.request(Optimization.NO, folder.root, false))
+    }
+
+    @Test fun aRestartBetweenAgentPickupAndFirstStatusDoesNotQueueTwice() {
+        val props = supportedAgent()
+        fun process() = OptimizationCheck(123, "arm", { true }, { 123L }) { props[it].orEmpty() }
+        assertEquals(true, process().request(Optimization.NO, folder.root, false))
+        assertEquals(true, File(folder.root, "optimize").delete())
+        assertEquals(Optimization.RUNNING, process().report(Optimization.NO, folder.root, false).state)
+        assertEquals(false, process().request(Optimization.NO, folder.root, false))
+        props["sys.glassworks.compile.status"] = "ok: manual, versionCode 123, job 456, 42 s"
+        assertEquals(Optimization.NO, process().report(Optimization.NO, folder.root, false).state)
+    }
+
+    @Test fun staleUpdatePropertiesDoNotHideTheButtonWhenBothServicesHaveStopped() {
+        val props = supportedAgent()
+        val check = OptimizationCheck(123, "arm", { true }, { 0L }) { props[it].orEmpty() }
+        for (name in listOf("update", "bundle")) {
+            props["init.svc.glassworks_$name"] = "stopped"
+            for (stale in listOf("running: checking the request", "requested")) {
+                props["sys.glassworks.$name.status"] = stale
+                assertEquals(true, check.report(Optimization.NO, folder.root, false).canOptimize)
+            }
+        }
+        val pending = File(folder.newFolder("update"), "pending.apk")
+        pending.writeText("apk")
+        assertEquals(false, check.report(Optimization.NO, folder.root, false).canOptimize)
+        assertEquals(true, pending.delete())
+        val manifest = File(folder.newFolder("frame", "bundle-in"), "manifest")
+        manifest.writeText("frame")
+        assertEquals(false, check.report(Optimization.NO, folder.root, false).canOptimize)
+        assertEquals(true, manifest.delete())
+        props["sys.glassworks.bundle.staged"] = "1.2.4"
+        assertEquals(false, check.report(Optimization.NO, folder.root, false).canOptimize)
+    }
+
     @Test fun onlyMeasuredResultsOnIdleCapableFramesCanRequestOptimization() {
         val props = mutableMapOf<String, String>()
         val check = OptimizationCheck(123, "arm", { true }, { 0L }) { props[it].orEmpty() }
@@ -22,12 +68,9 @@ class OptimizationTest {
         assertEquals(false, send())
         props["init.svc.glassworks_agent"] = "running"
         assertEquals(false, send())
-        props["sys.glassworks.optimize.version"] = "1"
+        props.putAll(supportedAgent())
         assertEquals(false, check.request(Optimization.NO, folder.root, true))
         for ((key, value) in listOf(
-            "sys.glassworks.update.status" to "requested",
-            "sys.glassworks.update.status" to "running: installing",
-            "sys.glassworks.bundle.status" to "requested",
             "init.svc.glassworks_bundle" to "running",
             "init.svc.glassworks_update" to "running",
             "persist.glassworks.compile_after_update" to "off",
@@ -48,7 +91,7 @@ class OptimizationTest {
 
     @Test fun queuedAndRunningJobsCoalesceAndOnlyThisVersionsManualResultCounts() {
         var now = 0L
-        val props = mutableMapOf("init.svc.glassworks_agent" to "running", "sys.glassworks.optimize.version" to "1")
+        val props = supportedAgent()
         val check = OptimizationCheck(123, "arm", { true }, { now }) { props[it].orEmpty() }
         fun send() = check.request(Optimization.NO, folder.root, false)
         fun report() = check.report(Optimization.NO, folder.root, false)

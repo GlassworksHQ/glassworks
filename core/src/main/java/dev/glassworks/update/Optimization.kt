@@ -95,8 +95,6 @@ internal class OptimizationCheck(
         return next
     }
 
-    private var queuedAt: Long? = null
-    private var previous = ""
     private var failed = false
 
     fun about(context: Context, installing: () -> Boolean): OptimizationReport =
@@ -105,30 +103,27 @@ internal class OptimizationCheck(
     fun optimize(context: Context, installing: () -> Boolean): Boolean =
         request(await(start(context), 1_000), context.filesDir, installing())
 
-    // The agent picks up a file on its next pass. Bridge that gap without writing any properties
-    // from the app or confusing the previous job's final status with the new one.
+    // The agent takes the request before init publishes progress. Keep the deadline and previous
+    // result in a separate app-private file so a process restart doesn't reopen that gap.
     @Synchronized fun report(state: Optimization, files: File, installing: Boolean): OptimizationReport {
-        if (property("sys.glassworks.optimize.version") != "1" ||
+        val source = property("sys.glassworks.agent.source")
+        if (source.isEmpty() || property("sys.glassworks.optimize.version") != "1:$source" ||
             property("init.svc.glassworks_agent") != "running") return OptimizationReport(state)
         val status = property("sys.glassworks.compile.status")
-        fun updating(status: String) = status.startsWith("requested") || status.startsWith("running")
-        val busy = installing || updating(property("sys.glassworks.update.status")) ||
-            updating(property("sys.glassworks.bundle.status")) || property("init.svc.glassworks_bundle") == "running"
-        val file = File(files, "optimize")
-        if (queuedAt == null && file.isFile && System.currentTimeMillis() - file.lastModified() in 0..120_000L) {
-            queuedAt = now()
-            previous = status
-        }
-        queuedAt?.let { start ->
-            if (busy || status != previous || state == Optimization.RUNNING) {
-                queuedAt = null
-            } else if (now() - start < 30_000L) {
-                return OptimizationReport(Optimization.RUNNING)
-            } else {
-                queuedAt = null
-                file.delete()
+        val busy = installing || property("init.svc.glassworks_bundle") == "running" ||
+            property("sys.glassworks.bundle.staged").isNotEmpty() || File(files, "frame/bundle-in/manifest").isFile ||
+            property("sys.glassworks.update.status") == "requested" && File(files, "update/pending.apk").isFile
+        val queued = File(files, "optimize.queued")
+        if (queued.isFile) {
+            val record = try {
+                DataInputStream(queued.inputStream()).use { it.readLong() to it.readUTF() }
+            } catch (_: IOException) { null }
+            if (!busy && state != Optimization.RUNNING && record != null && record.second == status) {
+                if (now() - record.first in 0L until 30_000L) return OptimizationReport(Optimization.RUNNING)
+                File(files, "optimize").delete()
                 failed = true
             }
+            queued.delete()
         }
         val available = !busy && property("init.svc.glassworks_update") != "running" &&
             property("persist.glassworks.compile_after_update") != "off"
@@ -140,14 +135,21 @@ internal class OptimizationCheck(
     @Synchronized fun request(state: Optimization, files: File, installing: Boolean): Boolean {
         if (!report(state, files, installing).canOptimize) return false
         val tmp = File(files, "optimize.tmp")
-        previous = property("sys.glassworks.compile.status")
+        val queued = File(files, "optimize.queued")
         failed = try {
             tmp.writeText("optimize")
+            DataOutputStream(queued.outputStream()).use {
+                it.writeLong(now())
+                it.writeUTF(property("sys.glassworks.compile.status"))
+            }
             !tmp.renameTo(File(files, "optimize"))
         } catch (_: IOException) {
             true
         }
-        if (failed) tmp.delete() else queuedAt = now()
+        if (failed) {
+            tmp.delete()
+            queued.delete()
+        }
         return !failed
     }
 

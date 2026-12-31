@@ -124,13 +124,20 @@ cstatus() {
   if [ "$manual" = 1 ]; then
     detail_=${1#*: }
     detail_=${detail_#"speed-profile, versionCode $v_, "}
-    set -- "${1%%:*}: manual, versionCode $v_, $detail_"
+    set -- "${1%%:*}: manual, versionCode $v_, job $$, $detail_"
   fi
   setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"
 }
 # The app set "requested" for a newer update. Its ctl.start found this service still running, so init
 # ignored it: nothing else will take the update.
-requested() { case "$(getprop sys.glassworks.update.status)" in requested*) return 0 ;; esac; return 1; }
+requested() { [ -f "$SRC" ] && [ "$(getprop sys.glassworks.update.status)" = requested ]; }
+# FrameInstaller unpacks before waiting for this service. A job that races its check sees
+# the manifest, the live loader or the published staged version before it can start cmd.
+bundle_busy() {
+  [ -f "$DATA/files/frame/bundle-in/manifest" ] || [ "$(getprop init.svc.glassworks_bundle)" = running ] ||
+    [ -n "$(getprop sys.glassworks.bundle.staged)" ] || return 1
+  cstatus "skipped: frame update"
+}
 # Run this script again from the top for it: the same process, so init still tracks the service, with
 # the loader's GW_* environment. Never returns.
 again() { # <when>
@@ -212,13 +219,14 @@ compile_app() { # <installed versionCode> [manual]
   fi
   i_=0
   while :; do
+    bundle_busy && return
     [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
     replaced "during the wait" && return   # (sets vc_: empty while PackageManager is away)
     m_=$(mem_mb)
     if [ -z "$vc_" ]; then why_="PackageManager isn't answering"   # a framework restart (#248)
     else
-      case "$(getprop sys.glassworks.update.status)" in
-        running*) why_="another update is running" ;;
+      case "$manual:$(getprop sys.glassworks.update.status)" in
+        :running*) why_="another update is running" ;;
         *) if num "$m_" && [ "$m_" -lt "$COMPILE_MIN_MB" ]; then why_="low memory, ${m_} MB available"; else break; fi ;;
       esac
     fi
@@ -244,6 +252,7 @@ compile_app() { # <installed versionCode> [manual]
   fi
   replaced "before compiling" && return
   requested && newer "before compiling"
+  bundle_busy && return
   cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available, $how_"
   t0_=$(uptime_s); o_=$STAGE_DIR/compile-$$.out; seen=" "
   # shellcheck disable=SC2086  # $chk_ is two words or none
@@ -251,7 +260,7 @@ compile_app() { # <installed versionCode> [manual]
   p_=$!
   while kill -0 "$p_" 2>/dev/null; do
     bg_dex2oat
-    if [ "$manual" != 1 ] && requested; then # for manual jobs wait for installd before handing over
+    if requested; then # hand over before the app times out and removes pending.apk
       kill -9 "$p_" 2>/dev/null; wait "$p_" 2>/dev/null; rm -f "$o_"
       newer "while compiling (cmd stopped after $(( $(uptime_s) - t0_ )) s)"
     fi
@@ -268,8 +277,10 @@ compile_app() { # <installed versionCode> [manual]
 }
 
 optimize_installed() {
-  num "$ticket_uid" && num "$mtime" || return 1
-  age=$(( $(date +%s) - mtime ))
+  [ -n "$ticket_boot" ] && [ "$ticket_boot" = "$(cat "${GWU_BOOT_ID:-/proc/sys/kernel/random/boot_id}" 2>/dev/null)" ] || return 1
+  now=$(date +%s)
+  num "$ticket_uid" && num "$mtime" && num "$now" || return 1
+  age=$((now - mtime))
   [ "$age" -ge 0 ] && [ "$age" -le 120 ] || return 1
   line=$(pkg_line)
   uid=$(field "$line" uid)
@@ -290,7 +301,7 @@ num "$COMPILE_MIN_MB" || COMPILE_MIN_MB=300
 # Both requests use this one init slot. Discard the ticket on an update, never let a bad or
 # expired ticket fall through to installing a leftover APK, and leave update.status alone.
 if [ -f "$STAGE_DIR/optimize" ]; then
-  read -r ticket_uid mtime < "$STAGE_DIR/optimize"
+  read -r ticket_uid mtime ticket_boot < "$STAGE_DIR/optimize"
   rm -f "$STAGE_DIR/optimize" || exit 1
   if ! requested; then
     optimize_installed || say "optimize: expired request or kiosk changed"
