@@ -118,7 +118,8 @@ evidence JSON with **Add a report**. Reports and one-off edits stay in this tab.
 
 For ongoing work with your own coding agent, ask it to start `gather_access` with action `authorize`.
 Sign in to Gather, compare the code and select **Authorize as maintainer**. This gives that local Gather
-installation your workspace permissions across threads. Sign out or open **Agent access** to revoke it.
+installation your workspace permissions across threads. Access stays until you revoke it in **Agent access** or
+sign out. It also ends after six months without use, or 400 days after you signed in.
 Use **Connect AI** instead to invite a guest to one room.
 
 For an initial check, ask your coding agent to “make a Gather day 0 script for the LinknLink iSG Display and ask
