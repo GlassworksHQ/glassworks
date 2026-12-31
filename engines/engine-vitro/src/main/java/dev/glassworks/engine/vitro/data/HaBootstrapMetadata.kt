@@ -9,8 +9,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASH
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeAccess
-import dev.glassworks.engine.vitro.theme.ProfileTheme
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -171,6 +169,7 @@ internal class HaBootstrapMetadata(
             if (!accessKnown()) return
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
+        defaultPanel.check() // before the answers held for a panel that isn't the default any more
         ready.forEach { HaWsTransport.contained("held answer") { it() } } // a throw skips no other, nor onAccessKnown
         if (!closed.get()) listener.onAccessKnown() // after the held answers: a config held for this reaches the listener first
     }
@@ -236,6 +235,9 @@ internal class HaBootstrapMetadata(
         }
         listener.onDashboardRefused(refused)
     }
+
+    private val themes = ThemeFeed(transport, listener) { haVersion }
+    private val defaultPanel = DefaultPanel(transport, listener, { haConfig }) { if (accessKnownNow()) DefaultPanel.Known(panels) else null }
 
     fun fetchResources() = resources.fetchResources()
 
@@ -764,7 +766,7 @@ internal class HaBootstrapMetadata(
 
     /** The dashboard the client's start asks for first. */
     fun startWith(dashboardUrlPath: String?) {
-        pathLock.locked { requestedDashboardPath = dashboardUrlPath }
+        pathLock.locked { requestedDashboardPath = dashboardUrlPath; dashboardActive = dashboardUrlPath != DefaultPanel.WAITING }
     }
 
     /** Before the client's first connection: the browser's language and formats, and HA's strings as cached. */
@@ -819,21 +821,10 @@ internal class HaBootstrapMetadata(
             }
             if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
+            defaultPanel.check()
         }
-        // 1. Themes
-        transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
-            if (res.optBoolean("success", false)) {
-                listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result"), haVersion))
-            }
-        }
-        // Subscribe to live theme updates
-        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "themes_updated")) {
-            transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
-                if (res.optBoolean("success", false)) {
-                    listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result"), haVersion))
-                }
-            }
-        }
+        // 1. Themes, and their live updates
+        themes.followCatalog()
         // 2. Dashboard list (for ESPHome Dashboard select)
         fetchDashboardList()
         // 3. Lovelace custom card resources (for Tier 3 Micro-Web Islands)
@@ -872,21 +863,10 @@ internal class HaBootstrapMetadata(
             releaseHeldForAccess()
             generated.userKnown()
         }
-        // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object
-        // returns to the server defaults. A late initial read must not overwrite a newer live choice.
-        var liveTheme = false
-        transport.request(JSONObject().put("type", "frontend/get_user_data").put("key", "theme")) { res ->
-            if (!liveTheme && res.optBoolean("success")) {
-                res.optJSONObject("result")?.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }
-            }
-        }
-        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "theme")) { ev ->
-            // Even a null event supersedes the initial read, while preserving the local choice.
-            liveTheme = true
-            ev.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }
-        }
+        themes.followUser()
         // The user's panels, which decide what HA's frontend opens for them ([mayOpen]), again whenever HA changes its
         // panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection does.
+        defaultPanel.follow()
         fetchPanels()
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "panels_updated")) {
             fetchPanels()

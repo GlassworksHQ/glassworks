@@ -28,6 +28,7 @@ method HaDashboardClient$Listener.onDashboardConfigFailed(java.lang.String, java
 method HaDashboardClient$Listener.onDashboardEdited(java.lang.String): void
 method HaDashboardClient$Listener.onDashboardRefused(java.lang.String): void
 method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>): void
+method HaDashboardClient$Listener.onDefaultPanel(java.lang.String, boolean, boolean): void
 method HaDashboardClient$Listener.onDevices(org.json.JSONArray): void
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
 method HaDashboardClient$Listener.onEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs): void
@@ -39,6 +40,7 @@ method HaDashboardClient$Listener.onSentToHomePanel(java.lang.String): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
 method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog): void
 method HaDashboardClient$Listener.onUserTheme(dev.glassworks.engine.vitro.theme.ProfileTheme): void
+method HaDashboardClient$Listener.storedDefaultPanel(): java.lang.String
 method HaDashboardClient.accessKnown(): boolean
 method HaDashboardClient.allowsRoomLights(int, org.json.JSONArray): boolean
 method HaDashboardClient.callService(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>): void

@@ -8,6 +8,47 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+## [1.3.0-beta.2] - 2026-12-31
+
+**Timers in every room, a second wake word, replies on any speaker, a screen that dims instead of turning off, and more of Home Assistant drawn by Vitro (beta).**
+
+A beta for panels on the **Beta** update channel. A panel that installs it stays on it until 1.3.0 comes out. It can't
+go back to 1.2.0. Vitro is still a beta too. These are the highlights since 1.3.0-beta.1. [Every
+change](https://github.com/GlassworksHQ/glassworks/compare/aqara-s1-plus-v1.3.0-beta.1...aqara-s1-plus-v1.3.0-beta.2)
+is on GitHub.
+
+### Added
+
+- **Sleep mode.** When nobody's there, the screen can turn off, dim to a brightness you choose, or stay on.
+- **Timers in every room.** With the new Home Assistant blueprint, a voice timer shows on your other panels, and stopping
+  it once stops it everywhere.
+- **Two wake words, each with its own assistant.** Some slower panels stay at one for now.
+- **Fewer false wake-ups.** With Next-generation voice on in Home Assistant's Labs, Home Assistant double-checks the wake
+  word. The panel then also sends it the 1.5 seconds up to the wake word.
+- **Hear the assistant's replies on any speaker** in Home Assistant.
+- **More of Home Assistant in Vitro.** Calendar, To-do lists, Security and a player's media library open right on the
+  panel.
+- **Setup shows what each dashboard looks like** before you pick one.
+- **Manage says why the screen came on or went off,** for the latest 10 times.
+
+### Changed
+
+- **A panel set to Default opens the dashboard you picked as default in Home Assistant.** With Vitro it always opened
+  Overview before, so some panels show another dashboard after this update. You can pick a fixed one in the settings.
+- **Pages open faster.** The panel prepares subviews and neighboring tabs while it rests.
+- **Sliders, charts, More Info and the sidebar move more smoothly.**
+- **The wake word stops a finished timer.**
+- **Android's USB debugging prompt no longer covers the dashboard.** Approve a computer in Manage → Security.
+
+### Fixed
+
+- **Ready for Home Assistant 2027.1.** Vitro draws its new Energy charts with heat and fixed charges, timer bars and
+  time pickers, and shows ready cards without waiting for the slow ones.
+- **Open pages stay as they are while Home Assistant restarts,** and custom cards come back by themselves after a power
+  cut.
+- **Many cards look more like they do in Home Assistant,** above all button-card, Mushroom, Bubble Card, and dashboards
+  in right-to-left languages.
+
 ## [1.3.0-beta.1] - 2026-12-29
 
 **Control lights over your photos, zoom into your energy use, manage several panels from one browser, and see more cards drawn right by Vitro (beta).**
