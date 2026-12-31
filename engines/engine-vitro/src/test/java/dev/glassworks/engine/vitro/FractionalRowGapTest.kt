@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid
@@ -18,11 +19,13 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaCssGrid
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
+import dev.glassworks.engine.vitro.ui.ViewFooterLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.sectionSlices
@@ -232,21 +235,13 @@ class FractionalRowGapTest {
                 )
                 val slices = vitro.sectionSlices(view, cardCtx, { 1 }, 24f)
                 val plannedRow10 = slices[0].queueAt.last()
-                // Slices uses truncated tile heights (px(56), px(120)) and fractional row gaps (8*dp, 24*dp).
-                val h1 = (56f * dp).toInt()
-                val h2 = (120f * dp).toInt()
-                val gap = 8.0 * dp
-                val plannedRows = HaCssGrid.rowsExact(
-                    11,
-                    listOf(HaCssGrid.Item(0, 2, h2), HaCssGrid.Item(0, 1, h1), HaCssGrid.Item(1, 1, h1)) +
-                        (2..10).map { r -> HaCssGrid.Item(r, 1, h1) },
-                    gap,
-                    exact = false,
-                )
-                var row10InSection = 0.0
-                for (r in 0 until 10) row10InSection += plannedRows[r] + gap
-                val expected = ExactOrigin.roundHalfUp(24.0 * dp) + ExactOrigin.roundHalfUp(row10InSection)
-                assertEquals("sectionSlices queueAt row 11 (${dc.label})", expected, plannedRow10)
+                val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().single()
+                val section = ParityViews.all(vitro).filterIsInstance<HaGridLayout>().drop(1).first()
+                val tiles = ParityViews.all(section).filterIsInstance<TileCardView>().toList()
+                // Planned top of row 11 must match live HaGridLayout (no truncation of fixed row heights:
+                // at 4/3x both are 885, not 879 planned vs 885 laid out).
+                val liveRow10 = topIn(tiles.last(), frame)
+                assertEquals("sectionSlices queueAt row 11 (${dc.label})", liveRow10, plannedRow10)
             }
         }
     }
@@ -319,6 +314,139 @@ class FractionalRowGapTest {
         for (dc in checkDensities) {
             assertEquals("DOCKED ${dc.label}", expected["DOCKED ${dc.label}"], snapshot(dc, dockedView, 1000).toString())
             assertEquals("STACKED ${dc.label}", expected["STACKED ${dc.label}"], snapshot(dc, stackedView, 500).toString())
+        }
+
+        // All-exact big mixed page (no unreported card): docked stays 0 px changed at 1x/1.5x/2x,
+        // and stacked carries the main section's exact fraction into the sidebar as Gecko does.
+        val exactSec0 = """{"type":"grid","cards":[
+            {"type":"heading","heading":"Main"},
+            {"type":"tile","entity":"light.hall","grid_options":{"columns":6,"rows":2}},
+            {"type":"tile","entity":"light.kitchen","grid_options":{"columns":6,"rows":1}},
+            {"type":"tile","entity":"light.kitchen","grid_options":{"columns":6,"rows":1}},
+            $titledStack,$headingStack,
+            {"type":"tile","entity":"light.hall","grid_options":{"columns":12,"rows":1}}
+        ]}"""
+        val exactDocked = """{"type":"sections","max_columns":2,"sections":[$exactSec0,$sec1],"sidebar":{"sections":[$side0,$side1]},"footer":$footer}"""
+        val exactStacked = """{"type":"sections","max_columns":1,"sections":[$exactSec0,$sec1],"sidebar":{"sections":[$side0,$side1]},"footer":$footer}"""
+        for (dc in checkDensities) {
+            val dp = dc.dp
+            withView(dc, exactDocked, widthCss = 1000, heightCss = 1800) { vitro, _ ->
+                val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().single()
+                assertEquals("exact docked bodyTop (${dc.label})", (24 * dp).toInt(), frame.content.top)
+                assertEquals("exact docked sideTop (${dc.label})", (24 * dp).toInt(), frame.sidebar!!.top)
+                assertEquals("exact docked originFractionY (${dc.label})", 0f, ExactOrigin.ofY(frame.content), 0f)
+                assertEquals("exact docked side originFractionY (${dc.label})", 0f, ExactOrigin.ofY(frame.sidebar!!), 0f)
+            }
+            withView(dc, exactStacked, widthCss = 500, heightCss = 1800) { vitro, _ ->
+                val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().single()
+                val mainExact = ExactHeight.of(frame.content, frame.content.measuredHeight)
+                assertTrue("all-exact main grid reports exact height (${dc.label})", !mainExact.isNaN())
+                val sideExactTop = 24.0 * dp + mainExact + 24.0 * dp
+                assertEquals("exact stacked sideTop (${dc.label})", ExactOrigin.roundHalfUp(sideExactTop), frame.sidebar!!.top)
+                assertEquals("exact stacked side fraction (${dc.label})", ExactOrigin.fraction(sideExactTop), ExactOrigin.ofY(frame.sidebar!!), 1e-4f)
+            }
+        }
+    }
+
+    @Test fun stackedSidebarUnderMainHeadingMatchesGecko107At1x() {
+        // Verified in Firefox 1x: main heading 25.6 px (24..49.6) + 24 px gap -> stacked sidebar at 73.6,
+        // sidebar heading 25.6 px (73.6..99.2) + 8 px gap -> tile top 107.2 -> 107 px (main rounded content
+        // height to 26 and put the tile at 108; keeping 107 is an intentional parity fix).
+        val viewJson = """{"type":"sections","max_columns":1,
+            "sections":[{"type":"grid","cards":[{"type":"heading","heading":"Main"}]}],
+            "sidebar":{"sections":[{"type":"grid","cards":[{"type":"heading","heading":"Side"},{"type":"tile","entity":"light.hall","grid_options":{"columns":12,"rows":1}}]}]}}"""
+        withView(DensityCase("1x", 160, 1f), viewJson, widthCss = 500, heightCss = 600) { vitro, _ ->
+            val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().single()
+            val tile = ParityViews.all(frame.sidebar!!).filterIsInstance<TileCardView>().single()
+            assertEquals("Gecko 1x stacked sidebar tile top", 107, topIn(tile, frame))
+        }
+    }
+
+    @Test fun sidebarCardExpandingInSameFrameAsMainHeadingAppearsStillMeasuresExpandedHeight() {
+        // #4767 review #1: when a 25.6 px main heading appears at 1x while a sidebar card's legend expands
+        // in the same frame, setFractionY must use remeasureY (not relayoutY/fractionOnly) so HaGridLayout
+        // still measures the pending layout request on the non-reader card.
+        RuntimeEnvironment.setQualifiers("w500dp-h900dp-mdpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val heading = object : View(activity), ExactHeight {
+                override val exactHeightPx = 25.6f
+                override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 26)
+            }.apply { visibility = View.GONE }
+            val mainSection = HaGridLayout(activity, 12, 8f, 8f, stretch = true).apply {
+                addView(heading, HaGridLayout.LayoutParams(12))
+            }
+            val mainGrid = HaGridLayout(activity, 1, 8f, 24f, stretch = false).apply {
+                addView(mainSection, HaGridLayout.LayoutParams(1))
+            }
+            var cardH = 100
+            val graph = object : View(activity) {
+                override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), cardH)
+            }
+            val sideSection = HaGridLayout(activity, 12, 8f, 8f, stretch = true).apply {
+                addView(graph, HaGridLayout.LayoutParams(12))
+            }
+            val sidebar = SidebarColumn(activity, 24f).apply {
+                addView(sideSection, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            val layout = SectionsViewLayout(activity, 8f, 24f, 500f, mainGrid, null, sidebar).apply {
+                singleColumn = true
+                columnCount = 1
+            }
+            fun pass() {
+                layout.measure(MeasureSpec.makeMeasureSpec(500, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                layout.layout(0, 0, 500, layout.measuredHeight)
+            }
+            pass()
+            assertEquals(100, graph.height)
+
+            // Same frame: main heading appears (changes sidebar originFractionY 0 -> -0.4) AND sidebar card expands 100 -> 180.
+            heading.visibility = View.VISIBLE
+            cardH = 180
+            graph.requestLayout()
+            pass()
+            assertEquals("expanded sidebar card must not keep collapsed height", 180, graph.height)
+        }
+    }
+
+    @Test fun dockedSectionsLayoutKeepsExactBottomBeforeFooterAt420DpiGecko() {
+        // #4767 review #5: at 60/23x, bodyTop is 62.6087 (63, fraction -0.3913). A docked content grid
+        // with exact height 980.4 measures 980 from -0.3913; adding its rounded measuredHeight before the
+        // bottom 62.6087 gap put the footer at 1105 instead of 1106 (round(62.6087 + 980.4 + 62.6087)).
+        val dp = 60f / 23f
+        RuntimeEnvironment.setQualifiers("w1000dp-h1600dp-420dpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            activity.resources.displayMetrics.density = dp
+            val rowGap = 24f * dp
+            val block = object : View(activity), ExactHeight {
+                override val exactHeightPx = 980.4f
+                override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 980)
+            }
+            val mainGrid = HaGridLayout(activity, 1, 32f * dp, rowGap, stretch = false).apply {
+                addView(block, HaGridLayout.LayoutParams(1))
+            }
+            val sideBlock = object : View(activity), ExactHeight {
+                override val exactHeightPx = 400.4f
+                override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 400)
+            }
+            val sidebar = SidebarColumn(activity, rowGap).apply {
+                addView(sideBlock, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            val footerCard = object : View(activity) {
+                override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 80)
+            }
+            val footer = ViewFooterLayout(activity, footerCard, maxWidthPx = 600, padV = 0, fitHeightPx = 80, viewportHeightPx = { 4000 })
+            val layout = SectionsViewLayout(activity, 32f * dp, rowGap, 500f * dp, mainGrid, null, sidebar, footer = footer).apply {
+                singleColumn = false
+                columnCount = 2
+            }
+            val w = ExactOrigin.roundHalfUp(1000.0 * dp)
+            layout.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            layout.layout(0, 0, w, layout.measuredHeight)
+            val expectedFooterTop = ExactOrigin.roundHalfUp(rowGap.toDouble() + 980.4 + rowGap.toDouble())
+            assertEquals(1106, expectedFooterTop)
+            assertEquals("docked bottom keeps exact fraction before footer", expectedFooterTop, footer.top)
         }
     }
 

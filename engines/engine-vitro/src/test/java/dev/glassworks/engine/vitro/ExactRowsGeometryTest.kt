@@ -14,12 +14,14 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.LegendItem
 import dev.glassworks.engine.vitro.cards.MoreInfoBody
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.drawnBaseline
@@ -256,6 +258,28 @@ class ExactRowsGeometryTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test fun touchChartLegendAtFourThirdsAlignsDrawnRowsWithExactHeight() {
+        // #4767 review #4: twelve 40 CSS px touch rows at 4/3x are 12 * 40 * 4/3 = 640 px (+ 16 px top
+        // padding = 656 px). Rounding each row to 53 px drew 636 px while exactHeightPx reported 640+16.
+        val dp = 60f / 45f
+        RuntimeEnvironment.setQualifiers("w400dp-h1200dp-213dpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            activity.resources.displayMetrics.density = dp
+            val base = ctx(activity)
+            assertTrue("default session is touch", base.touch)
+            val legend = ChartLegendView(base).apply { expanded = true }
+            legend.setItems((1..12).map { i -> LegendItem("s$i", "Very long sensor label number $i", 0xFF4CAF50.toInt(), null) })
+            place(legend, ExactOrigin.roundHalfUp(180.0 * dp))
+            assertEquals("12 touch rows + Less chip + 12 CSS px top pad reported", 688f, legend.exactHeightPx, 0.01f)
+            assertEquals("measured height matches exact height", 688, legend.measuredHeight)
+            val visibleRows = (0 until legend.childCount).map { legend.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+            assertEquals("12 entry rows + Less chip row drawn", 13, visibleRows.size)
+            assertEquals("last row bottom matches exact height (not 4 px short)", 688, visibleRows.last().bottom)
+            assertEquals("12 touch rows vertical span (640 px, not 636)", 640, visibleRows[11].bottom - visibleRows.first().top)
         }
     }
 

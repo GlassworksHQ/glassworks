@@ -251,14 +251,17 @@ interface ExactHeight {
          * What a vertical stack's shown children add to its whole-px height, device px, from their exact heights ([of]):
          * NaN when one of them reports none. Right after the stack's own measure, before it grows ([grownBy]).
          */
-        fun fractions(group: ViewGroup): Double {
+        fun fractions(group: ViewGroup, gap: Float = 0f): Double {
             var extra = 0.0
+            var gaps = 0
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
+                if (gaps > 0) extra += gap
                 val exact = of(c, c.measuredHeight)
                 if (exact.isNaN()) return Double.NaN
                 extra += exact - c.measuredHeight
+                gaps++
             }
             return extra
         }

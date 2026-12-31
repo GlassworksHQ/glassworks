@@ -340,8 +340,10 @@ internal class ViewHeaderLayout(
  * `hui-view-sidebar`'s `.container`: its sections stacked, `--row-gap` apart (a hidden one takes no gap). Tells
  * [onShownChanged] when its `visibility` conditions show or hide it, so the sections give or take its column.
  */
-internal class SidebarColumn(context: Context, private val rowGap: Float) : LinearLayout(context) {
+internal class SidebarColumn(context: Context, private val rowGap: Float) : LinearLayout(context), ExactHeight {
     var onShownChanged: (() -> Unit)? = null
+    override var exactHeightPx = Float.NaN
+        private set
 
     /** A section's params: they carry its exact-top fraction ([ExactOrigin.ofY]), which its rows round from (#3009). */
     class SectionParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
@@ -390,20 +392,16 @@ internal class SidebarColumn(context: Context, private val rowGap: Float) : Line
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val fy = ExactOrigin.ofY(this)
         ExactHeight.settleFractionsY(
-            this,
-            fy = fy,
-            gap = rowGap,
+            this, fy = fy, gap = rowGap,
             onLayOutAgain = { c -> if (c !in layOutAgainY) layOutAgainY += c },
             onRemeasure = { c -> (c.layoutParams as? SectionParams)?.remeasureY = true },
         ) {
             settlingY = true
-            try {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            } finally {
-                settlingY = false
-            }
+            try { super.onMeasure(widthMeasureSpec, heightMeasureSpec) } finally { settlingY = false }
         }
-        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) { exactHeightPx = Float.NaN; return }
+        val frac = ExactHeight.fractions(this, rowGap)
+        exactHeightPx = if (frac.isNaN()) Float.NaN else (measuredHeight + frac).toFloat()
         val grow = ExactHeight.grownBy(this, fy, rowGap)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
     }
@@ -433,15 +431,14 @@ internal class SectionsViewLayout(
     private val tabbable: Boolean = false,
     val footer: ViewFooterLayout? = null,
 ) : ViewGroup(context), BottomInsetTarget {
-    private class ChildParams : LayoutParams(WRAP_CONTENT, WRAP_CONTENT), ExactOrigin.CarrierY {
-        override var originFractionY = 0f
-    }
+    private class ChildParams : LayoutParams(WRAP_CONTENT, WRAP_CONTENT), ExactOrigin.CarrierY { override var originFractionY = 0f }
     override fun generateDefaultLayoutParams(): LayoutParams = ChildParams()
     private fun setFractionY(child: View, exactY: Double) {
         val p = child.layoutParams as? ChildParams ?: return
         val f = ExactOrigin.fraction(exactY)
-        if (p.originFractionY != f) { p.originFractionY = f; ExactOrigin.relayoutY(child) }
+        if (p.originFractionY != f) { p.originFractionY = f; ExactOrigin.remeasureY(child) }
     }
+    private fun exactHeight(v: View): Double = ExactHeight.of(v, v.measuredHeight).let { if (it.isNaN()) v.measuredHeight.toDouble() else it }
     /** Check a cached grid before its first frame. False asks the caller to build it again. */
     var prepareToShow: (() -> Boolean)? = null
 
@@ -667,7 +664,7 @@ internal class SectionsViewLayout(
             sideBox.measure(exactly(innerWidth), unspecified)
             sideTop = bodyTop
             sideLeft = innerLeft
-            y += (if (sidebarTab) sideBox.measuredHeight else contentBox.measuredHeight) + tabsPadPx
+            y += (if (sidebarTab) exactHeight(sideBox) else exactHeight(contentBox)) + tabsPadPx
         } else if (docked) {
             // `[content-start] repeat(content columns, 1fr) [sidebar-start] 1fr`, the column gap between every two: the
             // content's columns and one more, whatever `--column-count` (a sidebar beside sections all hidden: one
@@ -687,18 +684,17 @@ internal class SectionsViewLayout(
             contentBox.measure(exactly(ExactOrigin.roundHalfUp(contentStart + body) - contentLeft), unspecified)
             sideBox.measure(exactly(ExactOrigin.roundHalfUp(sideStart + side) - sideLeft), unspecified)
             sideTop = bodyTop
-            y += max(contentBox.measuredHeight, sideBox.measuredHeight)
+            y += max(exactHeight(contentBox), exactHeight(sideBox))
         } else {
             contentBox.measure(exactly(innerWidth), unspecified)
-            val contentExact = ExactHeight.of(contentBox, contentBox.measuredHeight)
-            y += if (contentExact.isNaN()) contentBox.measuredHeight.toDouble() else contentExact
+            y += exactHeight(contentBox)
             if (sidebarShown()) {
                 y += gapY
                 setFractionY(sideBox!!, y)
                 sideBox.measure(exactly(innerWidth), unspecified)
                 sideTop = ExactOrigin.roundHalfUp(y)
                 sideLeft = innerLeft
-                y += sideBox.measuredHeight
+                y += exactHeight(sideBox)
             }
         }
         y += gapY
