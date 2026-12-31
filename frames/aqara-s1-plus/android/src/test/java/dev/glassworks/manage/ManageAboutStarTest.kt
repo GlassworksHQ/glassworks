@@ -86,8 +86,7 @@ class ManageAboutStarTest {
             f.optimization = state
             f.canOptimize = true
             val page = b.get("/about").text()
-            assertTrue(state.name, "Free up some storage on the panel, then try again." in page)
-            assertTrue(state.name, "Glassworks couldn’t optimize the app." in page)
+            assertTrue(state.name, "Try again in a few minutes, or restart the panel first. The last try didn't finish." in page)
             assertFalse(state.name, "Makes Glassworks open faster" in page)
         }
     }
