@@ -27,7 +27,7 @@ internal object RadioPages {
         BORDER(RadioMode.THREAD),
         JOINING(RadioMode.THREAD_ROUTER, thread = ThreadRouterState(dataset = true, role = "detached", network = "Example-Thread")),
         JOINED(RadioMode.THREAD_ROUTER, thread = ThreadRouterState(dataset = true, role = "router", network = "Example-Thread")),
-        ERROR(RadioMode.ZIGBEE_TCP, "error: the radio didn't answer"),
+        ERROR(RadioMode.ZIGBEE_TCP, "error Zigbee coordinator (TCP): cpcd socket missing"),
     }
 
     class Screen(val w: Int, val h: Int, val dpi: Int) {
