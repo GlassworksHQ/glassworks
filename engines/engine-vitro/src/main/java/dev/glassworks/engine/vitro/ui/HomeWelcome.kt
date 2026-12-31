@@ -39,7 +39,7 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
     var panels: () -> List<SidebarPanel>? = { null }
 
     private val banners = Collections.newSetFromMap(WeakHashMap<HomeWelcomeBanner, Boolean>())
-    private var session: VitroSession? = null
+    @Volatile private var session: VitroSession? = null
     @Volatile private var home: JSONObject? = null
     @Volatile private var core: JSONObject? = null
     /** Home Assistant doesn't say the version, now or at the last start. It goes on without it, as for a home that has none. */
@@ -60,7 +60,7 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
     private val dismissed get() = HomeWelcomeRead.dismissed(home)
 
     /** Whether a home whose welcome isn't dismissed is still to be asked for the version it was set up with. Any thread. */
-    val versionWanted get() = core == null && !(refused && live) && !oldOverview
+    val versionWanted get() = (session !== owner.session || core == null && !(refused && live)) && !oldOverview
 
     private val oldOverview get() = panels()?.any { it.path == "lovelace" && it.configured } == true
 
@@ -139,11 +139,11 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
 
     private fun followSession() {
         if (session === owner.session) return
-        session = owner.session
         home = null
         core = null
         refused = false
         live = false
+        session = owner.session // last: until then [versionWanted] knows that the rest is another session's
         close()
     }
 

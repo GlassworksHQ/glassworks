@@ -535,9 +535,13 @@
         let kept = 0; // each one has its own second: a second try's isn't cut short by the first one's
         const keep = () => { failed = true; const mine = ++kept; setTimeout(() => { if (mine === kept) unseen(); }, SHOWN_MS); };
         const unseen = () => {
-          if (finished || !update() || !failed || toasts().some((toast) => typeof error?.text !== "string" || textOf(toast) === error.text)) return;
+          if (finished || !update() || !failed) return;
+          const texts = toasts().map(textOf);
+          const told = typeof error?.text !== "string" ? texts.length > 0 : texts.includes(error.text);
+          if (!told && typeof error?.text === "string") unsaved = error.text;
+          // An earlier one that's still there is read there too: this one's words go along once that's closed.
+          if (told || texts.some((text) => errors.has(text))) return;
           failed = false;
-          if (typeof error?.text === "string") unsaved = error.text;
           ended();
         };
         stays = () => update() && (editing() || summarySaving(panel) || failed || panel.isConnected === false);

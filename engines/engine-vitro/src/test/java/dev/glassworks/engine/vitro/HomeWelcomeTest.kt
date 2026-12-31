@@ -258,6 +258,16 @@ class HomeWelcomeTest {
         }
     }
 
+    /** Another sign-in, or another Home Assistant: what the last one said isn't its answer, also before Home hears of the change. */
+    @Test fun aNewSessionIsAskedForItsOwnVersion() = Home().open {
+        assertEquals(1, banners().size)
+        assertFalse(view.header.welcome.versionWanted)
+        view.useTestSession(testSession(store = view.store, haConfig = { config }))
+        assertTrue(view.header.welcome.versionWanted)
+        view.header.welcome.homeSettings(JSONObject(), HomeWelcomeRead.Answer.Settings(JSONObject().put("onboarded_version", "2025.12.1")))
+        assertFalse("it's known now", view.header.welcome.versionWanted)
+    }
+
     /** The disk was slow and Home Assistant quicker: only what it didn't say is taken from the last start. */
     @Test fun aLateDiskStillGivesTheVersion() = Home().apply { data["core"] = HaDashboardClient.DISCONNECTED }.open {
         assertEquals(0, banners().size)
