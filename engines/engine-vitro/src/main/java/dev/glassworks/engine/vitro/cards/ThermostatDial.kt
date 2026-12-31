@@ -8,10 +8,8 @@ import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -21,9 +19,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.KeyedText
@@ -36,9 +32,6 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-
-/** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
-internal enum class SliderMode { START, END, FULL }
 
 /**
  * The thermostat's 270° dial (`ha-control-circular-slider` as `ha-state-control-climate-temperature` drives it).
@@ -75,7 +68,6 @@ internal class ThermostatDialView(
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { style = Paint.Style.FILL }
     private var colors = DialColors(ctx)
     /** The texts in the dial's middle ([DialInfo]). */
     private val info = DialInfo(ctx, unit, showCurrentInDial, object : DialReadings {
@@ -230,7 +222,7 @@ internal class ThermostatDialView(
     private var hvacModes: List<String> = emptyList()
     private var action: String? = null
     private var dragging = false
-    private var glowKey = 0
+    private val cacheHost = ThermostatDialCacheHost(this)
     private var cx = 0f
     private var cy = 0f
     private var radius = 0f
@@ -291,8 +283,12 @@ internal class ThermostatDialView(
         strokeW = boxSize * 24f / 320f
         arcPaint.strokeWidth = strokeW
         radius = (boxSize * 145f / 320f).coerceAtLeast(10f)
-        glowKey = 0
+        cacheHost.invalidateGlow()
+        cacheHost.releaseCache()
     }
+
+    /** Releases any transient drag layers when the hosting card is hidden or paused. */
+    fun releaseCachedLayers() = cacheHost.releaseCache()
 
     /** The thumb a finger or a key is moving now (HA's `_activeSlider`). */
     private var activeHandle: ClimateHandle? = null
@@ -593,6 +589,7 @@ internal class ThermostatDialView(
     private fun moveHandle(handle: ClimateHandle, value: Double, first: Boolean) {
         if (first) peerBeforeMove = (if (handle == ClimateHandle.LOW) high else low) ?: return
         val (lo, hi) = handle.move(value, peerBeforeMove, pushRange)
+        if (dragging && !first && lo == low && hi == high) return
         low = lo
         high = hi
         describe()
@@ -606,8 +603,19 @@ internal class ThermostatDialView(
         sendSteps()
     }
 
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) cacheHost.releaseCache()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) cacheHost.releaseCache()
+    }
+
     override fun onDetachedFromWindow() {
         finishEdits()
+        cacheHost.releaseAll()
         targetAnimator?.cancel()
         targetAnimator = null
         shownTarget = target
@@ -624,11 +632,14 @@ internal class ThermostatDialView(
         return ClimateTargets.roundToStep(snapped, step).coerceIn(min, max)
     }
 
-    private val modeColors = HashMap<String, Int?>()
+    private val modeColors = DialModeColorCache()
 
     fun refreshColors() {
         colors = DialColors(ctx)
         modeColors.clear()
+        cacheHost.invalidateGlow()
+        // A current-first reading uses card ink even when the action tint stays the same.
+        cacheHost.releaseCache()
         invalidate()
     }
 
@@ -643,8 +654,7 @@ internal class ThermostatDialView(
 
     private fun stateColor(m: String, active: Boolean): Int? {
         val domain = if (humidifier) "humidifier" else if (waterHeater) "water_heater" else "climate"
-        // A humidifier's device class, when it has one, comes first in HA's list of names.
-        return modeColors.getOrPut("$domain $deviceClass $m") { HaStateColor.of(ctx, domain, deviceClass, m, active) }
+        return modeColors.get(ctx, domain, deviceClass, m, active)
     }
 
     /** A thumb's color while nothing runs: `--state-climate-off-color`, `--state-climate-inactive-color`, `--state-inactive-color`. */
@@ -704,17 +714,24 @@ internal class ThermostatDialView(
     private fun clearColor(): Int = colors.clear
 
     /** The slider's mode (`SLIDER_MODES`): heat fills from the start, cool to the end, the rest the whole ring. */
-    private fun sliderMode(): SliderMode {
-        // The water heater's slider has no mode: ha-control-circular-slider fills from the start.
-        if (waterHeater) return SliderMode.START
-        if (humidifier) return if (dehumidifier) SliderMode.END else SliderMode.START
-        val heatCool = hvacModes.filter { it == "heat" || it == "cool" || it == "heat_cool" }
-        val m = if (heatCool.size == 1 && (mode == "off" || mode == "auto")) heatCool[0] else mode
-        return when (m) {
-            "heat" -> SliderMode.START
-            "cool" -> SliderMode.END
-            else -> SliderMode.FULL
+    private fun sliderMode(): SliderMode = ClimateTargets.sliderMode(waterHeater, humidifier, dehumidifier, hvacModes, mode)
+
+    private fun drawBaseTrack(canvas: Canvas, cur: Double?, u: Float) {
+        arcPaint.color = trackColor()
+        canvas.drawArc(oval, 135f, 270f, false, arcPaint)
+        if (cur != null && cur != 0.0) {
+            fill.color = inkOpacity(colors.primary, 0.5f)
+            pointAt(dashAngleOf(cur))
+            canvas.drawCircle(pt[0], pt[1], 4f * u, fill)
         }
+    }
+
+    private fun drawGlowAndInfo(
+        canvas: Canvas, actionTint: Int?, label: String, labelColor: Int,
+        primary: DialInfo.Primary?, cur: Double?, curColor: Int, small: DialInfo.Small = DialInfo.Small.CURRENT,
+    ) {
+        val flags = (if (showCurrentInDial) 1 else 0) or (if (waterHeater) 2 else 0) or (if (humidifier) 4 else 0) or (if (pageRtl(this)) 8 else 0)
+        cacheHost.drawGlowAndInfo(canvas, width, height, cx, cy, boxSize, info, stateLabel, flags, actionTint, label, labelColor, primary, cur, curColor, small)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -722,17 +739,12 @@ internal class ThermostatDialView(
         oval.set(cx - radius, cy - radius, cx + radius, cy + radius)
         val u = unit320
         arcPaint.strokeWidth = 24f * u
-        arcPaint.color = trackColor()
-        canvas.drawArc(oval, 135f, 270f, false, arcPaint)
         val cur = current
-        // The current temperature on the track (`.current`): the text color at half strength, under the arcs.
-        if (cur != null && cur != 0.0) {
-            fill.color = inkOpacity(colors.primary, 0.5f)
-            pointAt(dashAngleOf(cur))
-            canvas.drawCircle(pt[0], pt[1], 4f * u, fill)
-        }
         val unavailable = mode == "unavailable"
         val actionTint = actionColor()
+        cacheHost.drawBase(canvas, cx, cy, radius, 24f * u, trackColor(), colors.primary, cur, min, max) {
+            drawBaseTrack(it, cur, u)
+        }
 
         if (isRange && !unavailable) {
             drawRange(canvas, actionTint)
@@ -751,8 +763,7 @@ internal class ThermostatDialView(
             val color = modeColor(mode)
             if (isActive && color != null) {
                 val sm = sliderMode()
-                val limit = if (sm == SliderMode.END) max else min
-                val c = cur ?: limit
+                val c = cur ?: if (sm == SliderMode.END) max else min
                 when (sm) {
                     SliderMode.FULL -> halfArc(canvas, min, max, color)
                     SliderMode.END -> halfArc(canvas, tgt, max, color)
@@ -763,14 +774,11 @@ internal class ThermostatDialView(
                     SliderMode.START -> c <= tgt
                     SliderMode.FULL -> false
                 }
-                if (showActive) {
-                    if (sm == SliderMode.END) arc(canvas, tgt, c, color) else arc(canvas, c, tgt, color)
-                }
+                if (showActive) if (sm == SliderMode.END) arc(canvas, tgt, c, color) else arc(canvas, c, tgt, color)
                 if (cur != null && cur in min..max && (showActive || sm == SliderMode.FULL)) onArcMarker(canvas, cur)
             }
             drawThumb(canvas, tgt, color ?: idleColor(mode), isFocused)
         }
-        drawGlow(canvas, actionTint)
 
         if (showsCurrentFirst) {
             drawCurrentFirst(canvas, actionTint)
@@ -778,20 +786,16 @@ internal class ThermostatDialView(
         }
         if (target == null || unavailable) {
             if (unavailable || stateLabel.isEmpty() || waterHeater) {
-                // HA's third control with the entity unavailable (or a water heater with no target): the state as the
-                // label (grey while unavailable), no big value.
                 val labelColor = if (unavailable) colors.secondary else colors.ink
-                info.draw(canvas, stateLabel, labelColor, DialInfo.Primary.SINGLE.takeIf { readOnlyTarget != null }, cur, colors.ink)
+                drawGlowAndInfo(canvas, actionTint, stateLabel, labelColor, DialInfo.Primary.SINGLE.takeIf { readOnlyTarget != null }, cur, colors.ink)
                 return
             }
-            // ha-state-control-climate-temperature with no target: an empty label, the state (`.primary-state`, 36 px at
-            // every size) and the current temperature, in the info's column as any other.
             val actionLabel = if (humidifierDialog) label.orEmpty() else ""
-            info.draw(canvas, actionLabel, actionTint ?: colors.ink, DialInfo.Primary.STATE, cur, colors.ink)
+            drawGlowAndInfo(canvas, actionTint, actionLabel, actionTint ?: colors.ink, DialInfo.Primary.STATE, cur, colors.ink)
             return
         }
         val tint = actionTint ?: colors.ink
-        info.draw(canvas, labelText(), tint, DialInfo.Primary.SINGLE, cur, tint)
+        drawGlowAndInfo(canvas, actionTint, labelText(), tint, DialInfo.Primary.SINGLE, cur, tint)
     }
 
     /** The dial's middle with [currentAsPrimary]: HA's `_renderLabel`, `_renderPrimary` and `_renderSecondary`. */
@@ -800,21 +804,8 @@ internal class ThermostatDialView(
         val small = if (target != null) DialInfo.Small.TARGET else if (isRange) DialInfo.Small.RANGE else DialInfo.Small.NONE
         val primary = if (cur != null) DialInfo.Primary.CURRENT else DialInfo.Primary.STATE.takeIf { mode != "unavailable" }
         val tint = actionTint ?: colors.ink
-        if (mode == "unavailable") info.draw(canvas, stateLabel, colors.secondary, primary, cur, tint, small)
-        else info.draw(canvas, labelText(), tint, primary, cur, tint, small)
-    }
-
-    /** HA's radial glow in the running action's color (the slider's `::after`, 120 % of it, at 0.15), over the arcs. */
-    private fun drawGlow(canvas: Canvas, tint: Int?) {
-        val r = 0.6f * boxSize
-        // A dial with no room (a card narrower than its 16 px of margin: GeckoDialBox.size is 0) has no glow, and a
-        // RadialGradient of radius 0 throws.
-        if (tint == null || Color.alpha(tint) == 0 || !(r > 0f)) return
-        if (glowKey != tint) {
-            glowKey = tint
-            glowPaint.shader = RadialGradient(cx, cy, r, inkOpacity(tint, 0.15f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        }
-        canvas.drawCircle(cx, cy, r, glowPaint)
+        if (mode == "unavailable") drawGlowAndInfo(canvas, actionTint, stateLabel, colors.secondary, primary, cur, tint, small)
+        else drawGlowAndInfo(canvas, actionTint, labelText(), tint, primary, cur, tint, small)
     }
 
     /** The current temperature on a colored arc (`.arc-current`): the clear background at half strength. */
@@ -890,10 +881,9 @@ internal class ThermostatDialView(
         val off = idleColor("off")
         drawThumb(canvas, lo, if (isActive) handleColor(ClimateHandle.LOW) else off, isFocused && selected == ClimateHandle.LOW)
         drawThumb(canvas, hi, if (isActive) handleColor(ClimateHandle.HIGH) else off, isFocused && selected == ClimateHandle.HIGH)
-        drawGlow(canvas, actionTint)
         if (showsCurrentFirst) return drawCurrentFirst(canvas, actionTint)
         val tint = actionTint ?: colors.ink
-        info.draw(canvas, labelText(), tint, DialInfo.Primary.RANGE, cur, tint)
+        drawGlowAndInfo(canvas, actionTint, labelText(), tint, DialInfo.Primary.RANGE, cur, tint)
     }
 
     /** The point on the ring at [angleDeg], into [pt]. */
@@ -951,6 +941,11 @@ internal class ThermostatDialView(
         return if (isRange) minOf(from(low), from(high)) else from(shownTarget ?: target)
     }
 
+    private fun setDragging(active: Boolean) {
+        dragging = active
+        cacheHost.setDragging(active)
+    }
+
     /** The ring turns to ([x], [y]): the target, or the nearer end of a range as the finger takes hold. */
     private fun turn(x: Float, y: Float) {
         val first = !dragging
@@ -958,18 +953,26 @@ internal class ThermostatDialView(
             if (isRange) {
                 activeHandle = ClimateHandle.nearest(rawValueAt(x, y), maxOf(low ?: min, min), minOf(high ?: max, max)).also(::select)
             } else if (target == null) return
-            dragging = true
+            setDragging(true)
             steps.hold()
         }
         val handle = activeHandle
-        if (handle != null) moveHandle(handle, valueAt(x, y), first) else dragTarget(valueAt(x, y))
-        invalidate()
+        val next = valueAt(x, y)
+        if (handle != null) {
+            val prevLo = low
+            val prevHi = high
+            moveHandle(handle, next, first)
+            if (first || low != prevLo || high != prevHi) invalidate()
+        } else if (first || next != target || shownTarget != next) {
+            dragTarget(next)
+            invalidate()
+        }
     }
 
     private fun drop(x: Float, y: Float) {
         turn(x, y)
         if (!dragging) return
-        dragging = false
+        setDragging(false)
         val handle = activeHandle
         activeHandle = null
         if (mode == "unavailable") {
@@ -991,7 +994,7 @@ internal class ThermostatDialView(
     /** Nothing was sent: back to everything Home Assistant reported last (a range, if it moved to one), not the preview. */
     private fun letGo() {
         activeHandle = null
-        dragging = false
+        setDragging(false)
         dropEdit()
     }
 
@@ -1416,24 +1419,6 @@ internal class ThermostatDialView(
         internal const val HIGH_NODE = 2
 
         /** `21.5` → `("21", ".5")`, with as many decimals as the step has (HA's `digits`); whole steps drop them. */
-        fun splitTemp(v: Double, step: Double): Pair<String, String> {
-            val digits = ClimateTargets.decimalsOf(step)
-            if (digits == 0) return HaDisplay.formatFixed(v, 0) to ""
-            // ha-big-number splits formatNumber's parts at the language's decimal mark.
-            val text = HaDisplay.formatFixed(v, digits)
-            val mark = HaFormat.decimalMark()
-            val at = text.lastIndexOf(mark)
-            return if (at < 0) text to "" else text.substring(0, at) to text.substring(at)
-        }
+        fun splitTemp(v: Double, step: Double): Pair<String, String> = DialInfo.fastSplitTemp(v, step)
     }
-}
-
-/**
- * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in whole app units, as many a
- * device px as Gecko's grid has ([GeckoTextCut.appUnitsPerDevPx]: 60 a CSS px over the density, rounded), then the
- * nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
- */
-internal fun geckoSnapBaseline(px: Float, density: Float): Float {
-    val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
-    return kotlin.math.floor(dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(px, au).toDouble() / au + 0.5).toFloat()
 }

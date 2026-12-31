@@ -420,8 +420,16 @@ object MdiIcons {
         synchronized(placedCache) { return placedCache.getOrPut(key) { out } }
     }
 
+    /** Bumped whenever [changed] mutates a cached icon [Path] in place (e.g. a custom icon arriving from [IconSets]). */
+    @Volatile
+    internal var pathRevision: Int = 0
+        private set
+
     /** [glyph]'s shape is another now ([IconSets]): nothing is drawn from what it was. */
-    internal fun changed(glyph: Path) { synchronized(placedCache) { placedCache.keys.removeAll { it.glyph === glyph } } }
+    internal fun changed(glyph: Path) {
+        pathRevision++
+        synchronized(placedCache) { placedCache.keys.removeAll { it.glyph === glyph } }
+    }
 
     /** A glyph (by identity: a reloaded catalog's glyph is a new path) at one size and offset. */
     private class PlacedKey(val glyph: Path, val scale: Float, val dx: Float, val dy: Float) {
