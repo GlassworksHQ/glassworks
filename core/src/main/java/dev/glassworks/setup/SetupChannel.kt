@@ -74,6 +74,8 @@ data class ChannelState(
         val engine: String? = null,
         val compatibility: Map<String, Int> = emptyMap(),
         val previews: DashboardPreviews? = null,
+        /** Home Assistant has added the panel: it has subscribed to its states. Not whether the step was skipped. Null: left out. */
+        val added: Boolean? = null,
     )
 
     /** The core's part of the `SetupState` shape of channel.ts; optional fields are left out when unknown. */
@@ -90,6 +92,7 @@ data class ChannelState(
             ha.discovered?.let { put("discovered", it) }
             put("url", ha.url)
             put("signedIn", ha.signedIn)
+            ha.added?.let { put("added", it) }
             ha.signinUrl?.let { put("signinUrl", it) }
             ha.dashboards?.let { put("dashboards", JSONArray(it)) }
             ha.dashboard?.let { put("dashboard", it) }

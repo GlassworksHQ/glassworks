@@ -126,6 +126,24 @@ class SetupChannelStepsTest {
         assertEquals("http://$IP:8099/signin", after.getString("signinUrl"))
     }
 
+    /** The app's own backend: added once Home Assistant has subscribed to the panel, not when somebody left it for later. */
+    @Test
+    fun theAppSaysWhetherHomeAssistantAddedThePanel() {
+        val seen = SetupSignals::class.java.getDeclaredField("haSubscribed").apply { isAccessible = true }
+        val before = seen.get(SetupSignals)
+        try {
+            seen.set(SetupSignals, false) // another test in this process may have had one
+            val c = SetupChannelServer.usb(app, runtime)
+            val prefs = KioskPrefs(app)
+            fun added() = reply(c, """{"id":1,"op":"state"}""").getJSONObject("state").getJSONObject("ha").get("added")
+            assertEquals(false, added())
+            prefs.haSetupSkipped = true
+            assertEquals(false, added())
+            prefs.haSeen = true
+            assertEquals("on the channel that is open", true, added())
+        } finally { seen.set(SetupSignals, before) }
+    }
+
     /** What Kiln sends, in the standard flow's order: the state, the HA address, the state again, the panes, the radio role. */
     private val kiln = listOf(
         """{"id":1,"op":"state"}""",
