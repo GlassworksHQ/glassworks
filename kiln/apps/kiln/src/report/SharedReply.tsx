@@ -15,6 +15,18 @@ export function SharedReply({ link }: { link: MailLink }) {
   const [reply, setReply] = useState<Reply>();
   const [state, setState] = useState<'idle' | 'busy' | 'ended' | 'asked' | 'failed'>('idle');
   const op = useRef<AbortController | null>(null);
+  // A button that was pressed is gone or disabled afterwards, so what it led to gets the focus and is read out.
+  const told = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (state === 'busy' || !pressed.current) return;
+    pressed.current = false;
+    told.current?.focus();
+  }, [state, reply]);
+  const press = (...args: Parameters<typeof run>) => {
+    pressed.current = true;
+    void run(...args);
+  };
   const run = async (task: (signal: AbortSignal) => Promise<Reply | undefined>, after: typeof state) => {
     op.current?.abort();
     const controller = new AbortController();
@@ -40,7 +52,9 @@ export function SharedReply({ link }: { link: MailLink }) {
   if (reply)
     return (
       <>
-        <h1>{t('handoff.link.report')}</h1>
+        <h1 ref={told} tabIndex={-1}>
+          {t('handoff.link.report')}
+        </h1>
         <div className={x.details}>
           <div className={x.status}>
             <strong>{reply.title}</strong>
@@ -66,7 +80,7 @@ export function SharedReply({ link }: { link: MailLink }) {
   return (
     <>
       <h1>{t('handoff.link.title')}</h1>
-      <p role="status">
+      <p ref={told} tabIndex={-1} role="status">
         {state === 'ended' ? t('handoff.link.ended') : state === 'asked' ? t('handoff.link.sent') : t('handoff.link.once')}
       </p>
       {state === 'failed' && (
@@ -79,7 +93,7 @@ export function SharedReply({ link }: { link: MailLink }) {
           <button
             className="btn ember"
             onClick={() => {
-              void run((signal) => askForLink(link, signal), 'asked');
+              press((signal) => askForLink(link, signal), 'asked');
             }}
           >
             {t('handoff.link.again')}
@@ -90,7 +104,7 @@ export function SharedReply({ link }: { link: MailLink }) {
               className="btn ember"
               disabled={state === 'busy'}
               onClick={() => {
-                void run((signal) => openLink(link, signal), 'idle');
+                press((signal) => openLink(link, signal), 'idle');
               }}
             >
               {t('handoff.link.open')}

@@ -10,6 +10,7 @@ import {
   forget,
   HandoffError,
   lastDay,
+  normalizeContact,
   readReceipt,
   remember,
   sendOriginal,
@@ -141,7 +142,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
-  const [status, error] = useState<number>();
+  const [status, error] = useState<number | 'contact'>();
   const [badContact, setBadContact] = useState(false);
   const running = useRef<AbortController | null>(null);
   /** What runs is the background refresh: a click takes its place. */
@@ -163,7 +164,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }, [ticket.id]);
 
   const perform = useCallback(
-    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false) => {
+    // `changed`: whether a receipt has the change to the contact that this was about.
+    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false, changed?: (latest: Receipt) => boolean) => {
       if (running.current && (quiet || !polling.current)) return;
       running.current?.abort();
       if (lastDay(ticket) <= Date.now()) {
@@ -200,7 +202,9 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             const latest = await readReceipt(ticket, op.signal).catch(() => undefined);
             if (running.current !== op) return;
             if (latest) setReceipt(latest);
-            if (!latest || latest.request) error(code);
+            if (changed) {
+              if (!latest || !changed(latest)) error('contact');
+            } else if (!latest || latest.request) error(code);
           }
         }
       } finally {
@@ -258,6 +262,10 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
 
   async function saveContact(contact: string | undefined, mail?: string) {
     let done = false;
+    const changed = (latest: Receipt) => {
+      const mails = !!latest.mail && latest.mail !== 'stopped';
+      return (done = latest.contact === (contact && normalizeContact(contact)) && mails === !!mail);
+    };
     setBadContact(false);
     await perform(async (signal) => {
       try {
@@ -269,7 +277,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
         setBadContact(true);
         return receipt ?? null;
       }
-    });
+    }, false, changed);
     return done;
   }
   function answer(result?: Result) {
@@ -378,7 +386,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
       )}
       {status !== undefined && (
         <p role="alert" className="status err">
-          {status === 422 ? t('handoff.changed') : t('handoff.error')}
+          {status === 'contact' ? t('handoff.contactFailed') : status === 422 ? t('handoff.changed') : t('handoff.error')}
         </p>
       )}
       <div className={x.actions}>

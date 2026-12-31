@@ -19,6 +19,7 @@ import {
   validReport,
   week,
   type Receipt,
+  type Offers,
   type ReportFacts,
   type SharedReply,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
@@ -27,7 +28,7 @@ import { kilnText as t } from '../i18n/kiln';
 import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
-export { hasAllowedReportMark, mailAddress };
+export { hasAllowedReportMark, mailAddress, normalizeContact };
 export type { SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
@@ -224,11 +225,25 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-/** `language`: the person was told that we'd mail to the address in it, and reads that mail in this language. */
-export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, language?: string) {
-  const mail = mailAddress(facts.contact) && language;
+export const nothing: Offers = { week: false, mail: false };
+/**
+ * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
+ * lives a day and there is no email. Nothing about the person or the report is in the question.
+ */
+export async function readOffers(signal: AbortSignal): Promise<Offers> {
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts, keep: 'week', ...(mail ? { mail } : {}) });
+    const { week: lives, mail } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    return { week: lives === true, mail: lives === true && mail === true };
+  } catch {
+    return nothing;
+  }
+}
+
+/** `offers`: what the person was told. With an address and email, they read that mail in `language`. */
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string) {
+  const mail = offers.mail && mailAddress(facts.contact) && language;
+  try {
+    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.week ? { keep: 'week' } : {}), ...(mail ? { mail } : {}) });
   } catch (error) {
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
     if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
@@ -294,26 +309,67 @@ export interface MailLink {
   key?: string;
 }
 const opened = 'kiln:shared-reply:';
+/** Which mail a key came with. Too short a piece of the link to open anything. */
+const mark = (token: string) => token.slice(-8);
+
+function readSaved(name: string) {
+  try {
+    return JSON.parse(localStorage.getItem(name) ?? 'null') as { mark?: unknown; key?: unknown; until?: unknown } | null;
+  } catch {
+    return null;
+  }
+}
+/** This browser's keys to replies that can still be there. All others go. */
+function sharedKey(id: string, token: string): string | undefined {
+  let found: string | undefined;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const name = localStorage.key(i);
+      if (!name?.startsWith(opened)) continue;
+      const saved = readSaved(name);
+      if (!saved || !digest(saved.key) || !(Number(saved.until) > Date.now())) localStorage.removeItem(name);
+      // A newer mail has a new link, and ends the key the older one gave.
+      else if (name === opened + id && saved.mark === mark(token)) found = saved.key;
+    }
+  } catch {
+    /* browser storage blocked */
+  }
+  return found;
+}
+function keepShared(link: MailLink, r: SharedReply) {
+  try {
+    const until = extendable(r) ? r.created + longest : r.expires;
+    localStorage.setItem(opened + link.id, JSON.stringify({ mark: mark(link.token), key: link.key, until }));
+  } catch {
+    /* it stays on this page */
+  }
+}
 
 /** The link in the address, if it is one. It leaves the address bar at once, so it isn't bookmarked or shared by accident. */
 export function takeLink(): MailLink | undefined {
-  const [, token, id] = /^#open=(([a-f0-9]{32})[a-f0-9]{48})$/.exec(location.hash) ?? [];
-  if (!token || !id) return;
+  const [, token = '', id = ''] = /^#open=(([a-f0-9]{32})[a-f0-9]{48})$/.exec(location.hash) ?? [];
+  const key = sharedKey(id, token);
+  if (!token) return;
   history.replaceState(history.state, '', location.pathname + location.search);
-  try {
-    const saved = JSON.parse(localStorage.getItem(opened + id) ?? 'null') as { token?: unknown; key?: unknown } | null;
-    // A newer mail has a new link, and ends the key the older one gave.
-    if (saved?.token === token && digest(saved.key)) return { id, token, key: saved.key };
-  } catch {
-    /* browser storage blocked, or a damaged entry */
-  }
-  return { id, token };
+  return { id, token, ...(key ? { key } : {}) };
 }
 
 export async function readShared(link: MailLink, signal: AbortSignal) {
-  const r = (await (await ask('link', link.key, signal)).json()) as SharedReply;
-  if (r.id !== link.id) throw new HandoffError(502);
-  return r;
+  try {
+    const r = (await (await ask('link', link.key, signal)).json()) as SharedReply;
+    if (r.id !== link.id) throw new HandoffError(502);
+    return r;
+  } catch (e) {
+    if (e instanceof HandoffError && e.status === 410) {
+      delete link.key;
+      try {
+        localStorage.removeItem(opened + link.id);
+      } catch {
+        /* browser storage blocked */
+      }
+    }
+    throw e;
+  }
 }
 
 /** Uses the link up: from here on only this browser's new key reads the reply. */
@@ -321,11 +377,7 @@ export async function openLink(link: MailLink, signal: AbortSignal) {
   link.key ??= toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const r = (await (await ask('link', link.key, signal, { token: link.token })).json()) as SharedReply;
   if (r.id !== link.id) throw new HandoffError(502);
-  try {
-    localStorage.setItem(opened + link.id, JSON.stringify({ token: link.token, key: link.key }));
-  } catch {
-    /* it stays on this page */
-  }
+  keepShared(link, r);
   return r;
 }
 

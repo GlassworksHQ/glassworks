@@ -1,8 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useKilnT } from '../i18n/kiln';
 import { useLanguage } from '../i18n/I18n';
 import { mailAddress, type Receipt } from './handoff';
+import { useOffers } from './offers';
 import { ContactField } from './ReportDialog';
 import x from './handoff.module.css';
 
@@ -11,7 +12,7 @@ function MailState({ mail, address }: { mail: NonNullable<Receipt['mail']>; addr
   const t = useKilnT();
   if (mail === 'on') return t('handoff.mail.on', { address });
   if (mail === 'sent') return t('handoff.mail.sent', { address });
-  if (mail === 'bounced') return t('handoff.mail.bounced', { address });
+  if (mail === 'refused') return t('handoff.mail.refused', { address });
   if (mail === 'stopped') return t('handoff.mail.stopped', { address });
   if (mail === 'failed') return t('handoff.mail.failed', { address });
   return t('handoff.mail.off');
@@ -31,13 +32,27 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
   const [value, setValue] = useState<string>();
   const { contact, mail } = receipt;
   const editing = value !== undefined || !contact;
+  const mailed = !!mail && mail !== 'off';
+  const mails = useOffers(editing && !mailed).mail || mailed;
+  // The control that was used is gone afterwards. What took its place gets the focus, and is read out.
+  const form = useRef<HTMLFormElement>(null);
+  const told = useRef<HTMLElement>(null);
+  const [moves, move] = useState(0);
+  const next = () => {
+    move((n) => n + 1);
+  };
+  useEffect(() => {
+    if (moves) (told.current ?? form.current?.querySelector('input'))?.focus();
+  }, [moves]);
   const send = async () => {
     const entered = (value ?? '').trim();
-    if (await save(entered || undefined, mailAddress(entered) ? lang : undefined)) setValue(undefined);
+    if (await save(entered || undefined, mails && mailAddress(entered) ? lang : undefined)) setValue(undefined);
+    next();
   };
   if (editing)
     return (
       <form
+        ref={form}
         className={x.contact}
         onSubmit={(event) => {
           event.preventDefault();
@@ -46,6 +61,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
       >
         <ContactField
           audience="private"
+          mail={mails}
           value={value ?? ''}
           error={problem ? t('handoff.badContact') : undefined}
           disabled={busy}
@@ -64,6 +80,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
               disabled={busy}
               onClick={() => {
                 setValue(undefined);
+                next();
               }}
             >
               {t('handoff.mail.cancel')}
@@ -74,7 +91,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
     );
   return (
     <div className={x.status}>
-      <strong role="status">{mail ? <MailState mail={mail} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
+      <strong ref={told} tabIndex={-1} role="status">{mail ? <MailState mail={mail} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
       <span>{t('handoff.mail.seen')}</span>
       <div className={x.actions}>
         <button
@@ -82,6 +99,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
           disabled={busy}
           onClick={() => {
             setValue(contact);
+            next();
           }}
         >
           {t('handoff.mail.change')}
@@ -91,7 +109,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
             className="link"
             disabled={busy}
             onClick={() => {
-              void save(contact);
+              void save(contact).then(next);
             }}
           >
             {t('handoff.mail.stop')}

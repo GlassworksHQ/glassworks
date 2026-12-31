@@ -25,6 +25,7 @@ import {
   type Ticket,
 } from './handoff';
 import { kilnVersion } from './installs';
+import { useOffers } from './offers';
 import { clientSystem } from './system';
 import { stopFor, stopsInRow, type Stop } from './tries';
 import sheet from '../components/DialogSheet.module.css';
@@ -74,6 +75,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   const [status, setStatus] = useState<number>();
   const [badFields, setBadFields] = useState<{ note?: boolean; contact?: boolean }>({});
   const op = useRef<AbortController | null>(null);
+  const offers = useOffers(enabled && !delivery?.confirmed);
   const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
   // where this stop was, as the counts would say it; the person sees every line of it below
@@ -117,7 +119,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
       if (controller.signal.aborted) return;
       deliveries.set(failure, { ticket });
       setDelivery({ ticket });
-      const receipt = await submit(ticket, controller.signal, preview.facts, lang);
+      const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang);
       const saved = { ticket: follow(ticket, receipt), confirmed: true };
       remember(saved.ticket);
       deliveries.set(failure, saved);
@@ -160,6 +162,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
             <>
               <ContactField
                 audience="private"
+                mail={offers.mail}
                 value={contact}
                 error={contactError}
                 disabled={busy}
@@ -214,7 +217,11 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                   {t('handoff.note')} · {preview.facts.note}
                 </p>
               )}
-              <p className="small">{excerpt ? t('handoff.log.privacy') : t('handoff.privacy')}</p>
+              <p className="small">
+                {offers.week
+                  ? excerpt ? t('handoff.log.privacyWeek') : t('handoff.privacyWeek')
+                  : excerpt ? t('handoff.log.privacy') : t('handoff.privacy')}
+              </p>
               {status !== undefined && !contactError && !noteError && (
                 <p role="alert" className="status err">
                   {status === 429 ? t('handoff.later') : t('handoff.error')}
