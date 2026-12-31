@@ -1,5 +1,6 @@
 /* global FixedLengthStream */
 import { binaryLimit, chunkSize } from '../public/transfers.mjs';
+import { signature } from '../public/names.mjs';
 import { imageKind } from './history.mjs';
 
 const deny = () => new Response(null, { status: 404 });
@@ -70,7 +71,7 @@ export async function transfer(req, env, user, id) {
       object = freshKey();
       await assemble(bucket, parts, object, size, sha);
     } else await bucket.put(object, req.body, { sha256: checksum(sha) });
-    const file = { object, size, sha, name, login: user?.login };
+    const file = { object, size, sha, name, from: user && signature(user) };
     if (scope.share) {
       const head = await bucket.get(object, { range: { offset: 0, length: Math.min(16, size) } });
       file.image = size <= 15 * 1024 * 1024 && imageKind(new Uint8Array(await head.arrayBuffer()));

@@ -51,10 +51,13 @@ function tab(t, url = origin) {
   return {
     el,
     saved,
-    select: (name) =>
+    // `direct` is a switch in the message box of the chat.
+    select: (name) => {
       el('channels')
-        .querySelector('[data-tab="' + name + '"]')
-        .click(),
+        .querySelector('[data-tab="' + (name === 'direct' ? 'all' : name) + '"]')
+        .click();
+      if (['all', 'direct'].includes(name)) el(name === 'all' ? 'sayAll' : 'sayPrivately').click();
+    },
     chat: (text) => {
       el('message').value = text;
       el('chat').requestSubmit();
@@ -82,8 +85,9 @@ test(
     o.select('direct');
     o.chat('Private discussion');
     await wait(() => m.el('feed').textContent.includes('Private discussion'));
+    const secret = [...m.el('feed').querySelectorAll('.msg.private')];
+    assert.deepEqual(secret.map((li) => li.querySelector('.mark').textContent), ['Private']);
     m.select('all');
-    assert.equal(m.el('feed').textContent.includes('Private discussion'), false);
     o.el('message').value = 'Keep this private';
     const ask = (kind) => {
       m.el('ask').click();
@@ -93,7 +97,6 @@ test(
     };
     ask('physical');
     await wait(() => o.el('review').querySelector('input'));
-    assert.equal(o.el('review').hidden, true);
     o.select('all');
     assert.equal(o.el('message').value, '');
     o.el('review').querySelector('input').value = 'Home screen';
