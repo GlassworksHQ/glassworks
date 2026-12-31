@@ -302,8 +302,14 @@ internal object DateCardSpec : CardSpec(
     configError = { SmallCardConfigs.dateError(raw) },
     build = { DateCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1 },
-    // hui-date-card: one row small, two medium or large.
-    gridDefaults = { HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1) },
+    // hui-date-card: one row small, two medium, and large the whole width and three rows from January, before as medium.
+    gridDefaults = {
+        when (raw.optString("date_size")) {
+            "medium" -> HaGridSize(6, 2)
+            "large" -> if (HaRelease.has(HaChange.DATE_LARGE_SIZE, haConfig)) HaGridSize(12, 3) else HaGridSize(6, 2)
+            else -> HaGridSize(6, 1)
+        }
+    },
     gridMinimums = {
         when (raw.text("date_size")) {
             "medium" -> HaGridSize(5, if (raw.truthyText("title") != null) 2 else 1)
