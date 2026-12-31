@@ -125,17 +125,25 @@ async function api(path, token) {
     redirect: 'manual',
     signal: AbortSignal.timeout(6000),
   });
-  if (!res.ok) {
-    // GitHub reports a rate limit as 429 or 403. A secondary one may only say so in its message.
-    const limited =
-      res.status === 429 ||
-      (res.status === 403 &&
-        (res.headers.has('Retry-After') ||
-          res.headers.get('X-RateLimit-Remaining') === '0' ||
-          /rate limit/i.test(await res.text())));
-    throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status, limited });
-  }
+  if (!res.ok) throw Object.assign(Error('Cannot verify GitHub access'), { status: res.status, ...(await reason(res)) });
   return res.json();
+}
+// Whether GitHub refused for sure, or how long it wants us to wait. Neither means an outage.
+async function reason(res) {
+  if ([401, 404].includes(res.status)) return { refused: true };
+  if (![403, 429].includes(res.status)) return {};
+  // A 403 can be a rate limit too, and a secondary one may only say so in its message.
+  const { message } = (await res.json().catch(() => null)) ?? {};
+  const after = res.headers.get('Retry-After');
+  const spent = res.headers.get('X-RateLimit-Remaining') === '0';
+  if (res.status === 429 || after || spent || /rate limit|abuse/i.test(message)) {
+    // GitHub bans apps that keep asking while limited, and wants them to wait at least a minute.
+    const reset = spent ? Number(res.headers.get('X-RateLimit-Reset')) * 1000 - Date.now() : 0;
+    const wait = Number(after) * 1000 || reset || 0;
+    return { wait: Math.min(Math.max(wait, 60000), 3600000) };
+  }
+  // GitHub explains a refusal. A page from something in front of it says nothing about the role.
+  return { refused: typeof message === 'string' };
 }
 async function permission(token) {
   const user = await api('user', token);
@@ -162,14 +170,21 @@ export class Login extends DurableObject {
     });
   }
   async signIn(next) {
-    const user = await permission(next.token);
-    if (!user) return false;
-    const now = Date.now();
-    const latest = now + longest * 1000;
-    const expires = Math.min(next.expires, latest);
-    await this.ctx.storage.setAlarm(expires);
-    await this.ctx.storage.put('session', { ...next, user, checked: now, expires, latest });
-    return true;
+    let kept = false;
+    try {
+      const user = await permission(next.token);
+      if (!user) return false;
+      const now = Date.now();
+      const latest = now + longest * 1000;
+      const expires = Math.min(next.expires, latest);
+      await this.ctx.storage.setAlarm(expires);
+      await this.ctx.storage.put('session', { ...next, user, checked: now, expires, latest });
+      kept = true;
+      return true;
+    } finally {
+      // Nobody will use a token that didn't become a login.
+      if (!kept) this.ctx.waitUntil(revoke(this.env, next.token));
+    }
   }
   async #session() {
     const current = await this.ctx.storage.get('session');
@@ -225,19 +240,14 @@ export class Login extends DurableObject {
       try {
         user = await permission(current.token);
       } catch (error) {
-        const failed = Date.now();
-        // GitHub bans apps that keep asking while limited, and wants them to wait a minute.
-        if (error.limited) this.#askAt = failed + 60000;
-        if (error.status === 401 && current.refresh && current.access - failed < endingMs) {
+        if (error.wait) this.#askAt = Date.now() + error.wait;
+        if (error.status === 401 && current.refresh && current.access - Date.now() < endingMs) {
           const next = await this.#renew(current);
           if (next?.token === current.token) return;
           current = next;
           continue;
         }
-        const refused =
-          !error.limited &&
-          ([401, 404].includes(error.status) || (error.status === 403 && !(failed - current.checked < graceMs)));
-        if (!refused) return;
+        if (!error.refused) return;
       }
       if (!user || user.id !== current.user.id) return this.clear();
       // Somebody may have signed out during the check. Never write a session back.

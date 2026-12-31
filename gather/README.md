@@ -78,7 +78,8 @@ free-form command says its effects can't be known, and it voids earlier backups.
 | Approve a step | ✓ | | | |
 | End the session | ✓ | ✓ | | |
 
-Any signed-in maintainer can join any session. Losing the GitHub role ends access within about five minutes.
+Any signed-in maintainer can join any session. Losing the GitHub role ends access within about a minute, or six minutes
+in a room that is already open. It can take ten while GitHub is down.
 
 A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
 needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or

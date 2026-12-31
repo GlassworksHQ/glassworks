@@ -382,6 +382,7 @@ const limits = {
   'a 403 with Retry-After': [403, { 'Retry-After': '60' }],
   'a 403 with nothing remaining': [403, { 'X-RateLimit-Remaining': '0' }],
   'a 403 that only says so': [403, {}, { message: 'You have exceeded a secondary rate limit.' }],
+  'a 403 about abuse': [403, {}, { message: 'You have triggered an abuse detection mechanism.' }],
   'a 429': [429, {}],
 };
 for (const [name, [status, headers, body = {}]] of Object.entries(limits)) {
@@ -412,18 +413,82 @@ for (const [name, [status, headers, body = {}]] of Object.entries(limits)) {
   });
 }
 
-test('any other 403 is ridden out for ten minutes, then ends the login', async (t) => {
+const waits = {
+  'Retry-After': [() => ({ 'Retry-After': '1800' }), 30 * minute],
+  'the reset time, once nothing remains': [
+    (now) => ({ 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': String(Math.ceil(now / 1000) + 1200) }),
+    20 * minute,
+  ],
+  'a minute, not the reset time, while requests remain': [
+    (now) => ({ 'X-RateLimit-Remaining': '4000', 'X-RateLimit-Reset': String(Math.ceil(now / 1000) + 1200) }),
+    minute,
+  ],
+  'a minute at least': [() => ({ 'Retry-After': '5' }), minute],
+  'an hour at most': [() => ({ 'Retry-After': '86400' }), hour],
+};
+for (const [name, [headers, wait]] of Object.entries(waits)) {
+  test('after a rate limit, GitHub is left alone for ' + name, async (t) => {
+    const w = await world(t);
+    const { cookie } = await w.signIn();
+    let asked = 0;
+    w.hub.onUser = () => {
+      asked++;
+      return Response.json({}, { status: 429, headers: headers(w.now()) });
+    };
+    await w.age(5 * minute);
+    assert.equal(await w.status(cookie), 200);
+    await w.age(wait - 5000);
+    await w.status(cookie);
+    assert.equal(asked, 1);
+    w.hub.onUser = () => void asked++;
+    await w.age(10_000);
+    assert.equal(await w.status(cookie), 200);
+    assert.equal(asked, 2);
+  });
+}
+
+test('a 403 that GitHub explains ends the login at once', async (t) => {
   const w = await world(t);
   const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
   w.hub.onUser = () =>
-    Response.json({ message: 'Forbidden' }, { status: 403, headers: { 'X-RateLimit-Remaining': '4999' } });
-  await w.age(9 * minute);
-  assert.equal(await w.status(cookie), 200);
+    Response.json(
+      { message: 'Resource not accessible by integration' },
+      { status: 403, headers: { 'X-RateLimit-Remaining': '4999', 'X-RateLimit-Reset': '1' } },
+    );
   await w.age(2 * minute);
   assert.equal(await w.status(cookie), 401);
   w.hub.onUser = undefined;
   assert.equal(await w.status(cookie), 401);
+  assert.equal(await agent.status(), 401);
   assert.deepEqual(await w.login(cookie, 'peek'), {});
+});
+
+test('a 403 page from in front of GitHub only pauses access', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  w.hub.onUser = () => new Response('<html>Forbidden</html>', { status: 403 });
+  await w.age(2 * minute);
+  assert.equal(await w.status(cookie), 200);
+  await w.age(hour);
+  assert.equal(await w.status(cookie), 401);
+  w.hub.onUser = undefined;
+  assert.equal(await w.status(cookie), 200);
+});
+
+test('a sign-in that is denied leaves no token behind at GitHub', async (t) => {
+  const w = await world(t);
+  w.hub.role = 'write';
+  assert.match((await w.signIn()).to, /denied/);
+  await eventually(() => w.hub.revoked.length === 1);
+  w.hub.role = 'maintain';
+  w.hub.onUser = badGateway;
+  assert.match((await w.signIn()).to, /denied/);
+  await eventually(() => w.hub.revoked.length === 2);
+  assert.equal(w.hub.access.size, 0);
+  // GitHub not taking it back changes nothing for the person.
+  w.hub.revokeFails = true;
+  assert.match((await w.signIn()).to, /denied/);
 });
 
 test('signing out during a renewal is final, and revokes the pair that arrives late', async (t) => {
