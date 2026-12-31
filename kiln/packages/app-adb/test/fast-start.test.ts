@@ -135,14 +135,14 @@ describe('the limits', () => {
 });
 
 /** An Android 11 panel, whose job runs for `polls` looks. Any field of it can be another one. */
-function device(o: { polls?: number; uptime?: number; bytes?: number; compiled?: number | string; filter?: string; abi?: string; path?: string; log?: string; gone?: RegExp; silent?: RegExp; ended?: string; code?: number } = {}) {
+function device(o: { polls?: number; uptime?: number; bytes?: number; compiled?: number | string; filter?: string; abi?: string; path?: string; log?: string; gone?: RegExp; silent?: RegExp; ended?: string; code?: number | null } = {}) {
   const cmds: string[] = [];
   let polls = o.polls ?? 0;
   const isa = ({ 'armeabi-v7a': 'arm', x86_64: 'x86_64', x86: 'x86' } as Record<string, string>)[o.abi ?? ''] ?? 'arm64'; // where this device keeps it
   const dir = o.path ?? '/data/app/~~Ab1_==/dev.example.app-Cd2-==';
   const answer = (cmd: string): string => {
     if (cmd === jobCommand(4242)) return `${polls-- > 0 ? 'running' : o.ended ?? 'none: cat: /proc/4242/cmdline: No such file or directory'}\n${o.uptime ?? 500.25} 1900.10\n`;
-    if (cmd === `dumpsys package ${APP.package}`) return `  Package [${APP.package}] (1a2b3c):\n    primaryCpuAbi=${o.abi ?? 'arm64-v8a'}\n    versionCode=${o.code ?? 10_252} minSdk=24\n`;
+    if (cmd === `dumpsys package ${APP.package}`) return `  Package [${APP.package}] (1a2b3c):\n    primaryCpuAbi=${o.abi ?? 'arm64-v8a'}\n${o.code === null ? '' : `    versionCode=${o.code ?? 10_252} minSdk=24\n`}`;
     if (cmd === `pm path ${APP.package}`) return `package:${dir}/base.apk\n`;
     if (cmd === `stat -c %s ${dir}/base.apk 2>/dev/null`) return `${o.bytes ?? 116_000_000}\n`;
     if (cmd === `stat -c %s ${dir}/oat/${isa}/base.odex 2>/dev/null`) return typeof o.compiled === 'string' ? o.compiled : `${o.compiled ?? 41_547_160}\n`;
@@ -184,6 +184,14 @@ describe('what Android prepared', () => {
     expect(await look(device({ ...bad, polls: 1e9 }))).toMatchObject({ state: 'unknown', log: expect.stringMatching(/still running/) });
   });
 
+  it('a device that restarted since is never one whose job ended, however long it has been on again', async () => {
+    const bad = { compiled: 564_000 };
+    // the job started 120 s after a start of the device; Kiln looks `after` seconds later
+    const later = (after: number, uptime: number) => readFastStart(device({ ...bad, uptime }).p, job({ uptime: 120 }), { ...clock(), now: () => after * 1000 });
+    for (const [after, uptime] of [[320, 300], [600, 590], [3600, 3599], [3600, 100]] as const) expect((await later(after, uptime)).state, `${uptime} s on after ${after} s`).toBe('unknown');
+    for (const after of [0, 320, 3600]) expect((await later(after, after + 120)).state, `on all the time, ${after} s`).toBe('no');
+  });
+
   it('tells a job that ended from one it isn\'t allowed to see: that one could still be running', async () => {
     const bad = { compiled: 564_000 };
     for (const ended of ['other', 'none: cat: read error: No such process']) expect((await look(device({ ...bad, ended }))).state, ended).toBe('no');
@@ -203,6 +211,12 @@ describe('what Android prepared', () => {
   it('an app of the same size but another version isn\'t the one Kiln installed', async () => {
     for (const compiled of [564_000, 41_547_160]) expect(await look(device({ compiled, code: 10_300 }))).toMatchObject({ state: 'unknown', log: expect.stringMatching(/isn't the version Kiln installed/) });
     expect((await look(device({ code: 10_300 }), job({ want: Promise.resolve({ bytes: 116_000_000, listed: 6_707_968 }) }))).state).toBe('yes'); // the APK's isn't known
+  });
+
+  it('never says no without both versions', async () => {
+    const compiled = 564_000, log = expect.stringMatching(/version can't be read/);
+    expect(await look(device({ compiled, code: null }))).toMatchObject({ state: 'unknown', log });
+    expect(await look(device({ compiled }), job({ want: Promise.resolve({ bytes: 116_000_000, listed: 6_707_968 }) }))).toMatchObject({ state: 'unknown', log });
   });
 
   it('says when the device was short of memory, by this job\'s own line only', async () => {

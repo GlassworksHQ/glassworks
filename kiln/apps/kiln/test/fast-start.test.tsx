@@ -25,7 +25,7 @@ function device(serial?: string) {
   const inner = withAppStreams(new FakeMirror({ kiosk: 'none' }), { online: true, radio: false });
   const own = (cmd: string): string | undefined => {
     if (cmd.startsWith('f=/proc/')) return `${now.running ? 'running' : 'none: cat: No such file or directory'}\n900.5 100.0\n`;
-    if (cmd === `dumpsys package ${app.package}`) return 'primaryCpuAbi=arm64-v8a\n';
+    if (cmd === `dumpsys package ${app.package}`) return 'primaryCpuAbi=arm64-v8a\nversionCode=7 minSdk=24\n';
     if (cmd === `pm path ${app.package}`) return `package:${dir}/base.apk\n`;
     if (cmd.includes('/base.apk 2>')) return '1000\n';
     if (cmd.includes('/base.odex 2>')) return `${now.compiled}\n`;
@@ -45,7 +45,7 @@ function device(serial?: string) {
   } };
   return { p: serial ? Object.assign(p, { serial }) : p, now, cmds };
 }
-const job = (): FastStartJob => ({ app, sdk: 30, isa: 'arm64', at: Date.now(), pid: 77, uptime: 800, want: Promise.resolve({ bytes: 1000, listed: 6_707_968 }) });
+const job = (): FastStartJob => ({ app, sdk: 30, isa: 'arm64', at: Date.now(), pid: 77, uptime: 800, want: Promise.resolve({ bytes: 1000, code: 7, listed: 6_707_968 }) });
 
 /** A session on Done, its install's job given. The clock of its waits is short, so a job can still run while a test looks. */
 const session = (d: ReturnType<typeof device>, lid = 2) => new StandardSession({
@@ -209,6 +209,22 @@ describe('one more try', () => {
     expect(start(s)).toEqual({ state: 'no' });
   });
 
+  it('that may have started before the person left isn\'t offered again', async () => {
+    const d = device();
+    d.now.compiled = 564_000;
+    const s = await done(d, job(), 50);
+    await vi.waitFor(() => { expect(start(s)).toEqual({ state: 'no' }); });
+    d.now.stalls = /^nohup/;
+    const tried = s.tryFastStart();
+    await vi.waitFor(() => { expect(jobs(d)).toBe(1); });
+    s.store.dispatch({ type: 'go', screen: 'setup' });
+    await tried;
+    s.finish();
+    expect(start(s)).toEqual({ state: 'unknown', again: true });
+    await s.tryFastStart();
+    expect(jobs(d)).toBe(1);
+  });
+
   it('isn\'t there for any other answer', async () => {
     const d = device();
     const s = await done(d);
@@ -247,6 +263,26 @@ describe('Back from Done, which starts a new session', () => {
     e.now.running = false;
     await vi.waitFor(() => { expect(start(w)).toEqual({ state: 'yes' }); });
     expect(jobs(e)).toBe(0);
+  });
+
+  it.each([['getprop', 0], ['nohup', 1]] as const)('while the one more try is at %s: another is offered only if that one can\'t have started', async (at, sent) => {
+    const d = device('one');
+    d.now.compiled = 564_000;
+    const first = await done(d, job(), 200);
+    registry.set(entry(first));
+    await vi.waitFor(() => { expect(start(first)).toEqual({ state: 'no' }); });
+    d.now.stalls = sent ? /^nohup/ : /^getprop/;
+    const tried = first.tryFastStart();
+    await vi.waitFor(() => { expect(d.cmds.some((c) => c.startsWith(at))).toBe(true); });
+    const s = session(d);
+    registry.set(entry(s));
+    await tried;
+    d.now.stalls = undefined;
+    expect(await s.connectPanel()).toBe(true);
+    s.finish();
+    expect(start(s)).toEqual(sent ? { state: 'unknown', again: true } : { state: 'no' });
+    await s.tryFastStart();
+    expect(jobs(d)).toBe(1);
   });
 
   it('says nothing of it on another device, or on one that can\'t be told apart', async () => {

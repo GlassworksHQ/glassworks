@@ -53,7 +53,7 @@ describe('the S1', () => {
     await s1('done');
     expect(block()).toBe('UpdatesAutomatic');
     // it lands after Done opens, so the live region says it too
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('One thing left. Updates: Automatic.');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('One thing left. Added to Home Assistant. Updates: Automatic.');
   });
 
   it('Done: a tap each on a boot image from before the service, and how to add it', async () => {
