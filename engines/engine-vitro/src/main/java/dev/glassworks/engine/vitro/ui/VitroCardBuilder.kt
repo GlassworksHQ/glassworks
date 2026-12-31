@@ -83,9 +83,12 @@ import dev.glassworks.engine.vitro.VitroFailures
  * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
-internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null, scrolls: () -> Boolean = { true }) {
+internal fun VitroView.cacheCardAsLayer(
+    cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null,
+    layers: CardLayerBudget? = layerPool.buildingLayers, scrolls: () -> Boolean = { true },
+) {
     if (playsLiveVideo(card) || keepsMoving(card, context)) return
-    val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
+    val budget = layers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         val wants = when {
             !scrolls() || islandsIn(v).isNotEmpty() -> false

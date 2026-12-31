@@ -66,6 +66,8 @@ internal fun CardConfig.splittableContainer(): Boolean = when (type) {
  * for one that goes by the page's columns: the page is prepared again when those change.
  */
 internal fun VitroView.cardsAhead(view: ViewConfig): Set<CardConfig> {
+    // A panel renders only its first card, even when it warns about extra cards.
+    if (view.type == "panel") return cardsAhead(view.cards.take(1))
     if (!view.isSectionsLayout) return cardsAhead(view.cards)
     val columns by lazy {
         cardContext(resolveViewTheme(view), view.index, view.type)?.also { it.scope.viewColumns = sectionsMaxColumns(view, it, sectionsWidthDp()) }
@@ -79,7 +81,7 @@ internal fun cardsAhead(cards: List<CardConfig>): Set<CardConfig> =
     cards.filterTo(Collections.newSetFromMap(IdentityHashMap<CardConfig, Boolean>()), CardConfig::readyAhead)
 
 internal fun VitroView.canPrepare(view: ViewConfig): Boolean {
-    if (view.type != "masonry" && view.type != "sections") return false
+    if (view.type != "masonry" && view.type != "sections" && view.type != "panel") return false
     if (view.layoutCardType != null || view.strategy || view.sidebar != null) return false
     if (view.sections.any { it.strategy }) return false
     val context by lazy { cardContext(resolveViewTheme(view), view.index, view.type) }

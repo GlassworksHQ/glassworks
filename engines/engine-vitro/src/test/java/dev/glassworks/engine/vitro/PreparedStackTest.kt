@@ -50,15 +50,19 @@ class PreparedStackTest {
     private val grid = """{"type":"grid","square":false,"columns":3,"cards":[$pair,$buttons]}"""
     private val stack = """{"type":"vertical-stack","title":"Stack","cards":[$grid,$list]}"""
 
-    private inner class Page(card: String, sections: Boolean = false) {
+    internal class Page(card: String, sections: Boolean = false, panel: Boolean = false, subview: Boolean = false) {
         val store = EntityStore()
         private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val owner = VitroView(activity, store, Color.BLACK)
         val frames = ArrayDeque<Runnable>()
         val requests = mutableListOf<String>()
-        private val body = if (sections) """"type":"sections","sections":[{"type":"grid","cards":[$card]}]""" else """"cards":[$card]"""
+        private val body = when {
+            panel -> """"type":"panel","subview":$subview,"cards":[$card]"""
+            sections -> """"type":"sections","sections":[{"type":"grid","cards":[$card]}]"""
+            else -> """"cards":[$card]"""
+        }
         private val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[
-            {"path":"home","cards":[$button]},{"path":"next",$body}]}"""))
+            {"path":"home","cards":[{"type":"button","name":"Button"}]},{"path":"next",$body}]}"""))
         val target = dash.views[1]
         private var clock = 0L
 

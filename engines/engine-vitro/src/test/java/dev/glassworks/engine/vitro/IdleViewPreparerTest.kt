@@ -944,7 +944,7 @@ class IdleViewPreparerTest {
 
     // ---- 8. Opus review coverage: mid-build pauses, camera/energy holds, layouts, theme/size/user, low-mem order ----
 
-    @Test fun excludesPanelLayoutCardAndStaleVisitedViews() {
+    @Test fun preparesPanelButExcludesLayoutCardAndStaleVisitedViews() {
         val store = EntityStore()
         val vv = makeVitro(store)
         val dash = dashboard(
@@ -966,7 +966,7 @@ class IdleViewPreparerTest {
         vv.viewCache.staleViews += 3
 
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_000L)
-        assertNull("Panel view must be excluded from idle preparation", vv.viewCache[1])
+        assertTrue("Native panel view is ready", 1 in vv.viewCache.preparedViews)
         assertNull("layout-card view must be excluded from idle preparation", vv.viewCache[2])
         assertSame(visitedRoot, vv.viewCache[3])
         assertTrue("Stale visited view must stay marked stale, not rebuilt off-screen", 3 in vv.viewCache.staleViews)

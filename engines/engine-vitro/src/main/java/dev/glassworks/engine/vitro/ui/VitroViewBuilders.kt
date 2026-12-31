@@ -17,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
@@ -147,32 +146,6 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         orientation = LinearLayout.VERTICAL
         addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-    }
-}
-
-private fun VitroView.panelContent(view: ViewConfig, ctx: VitroCardContext, card: CardConfig): FrameLayout {
-    // The warning over a card scrolls with it: the card's own height isn't known apart there.
-    val alone = view.cards.size == 1
-    val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }?.let(card::panelStyle)
-    val panel = ctx.forPanel(card.type).let { if (height?.setsPanelHeight() == true) VitroCardContext(it.session, it.scope.inFixedSlot()) else it }
-    // A flow card draws itself into the view's height, told that it's in one.
-    val flow = card.isFlowCard
-    val built = buildCard(card, panel, fillViewport = true, layout = if (flow) "panel" else null)
-    val island = built.unwrapMarginFrame() is IslandCard
-    val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
-    // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
-    // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-    return if (island) {
-        IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-    } else {
-        PanelScrollView(context).apply {
-            // The card can start hidden. Its height rule stays the same when its conditions change.
-            val fills = card.fillsPanel() || built.outerMarginFrame(visibleOnly = false) is SlotHeightFrame
-            fill(fills, exactly = flow && alone, height = height, card = built)
-            isVerticalScrollBarEnabled = false
-            addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            layerPanelCards(card, built, wrapped, this, panel)
-        }
     }
 }
 

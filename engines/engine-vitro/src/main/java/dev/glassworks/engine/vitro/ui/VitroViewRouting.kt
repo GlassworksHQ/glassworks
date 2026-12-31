@@ -335,7 +335,9 @@ internal fun VitroView.showView(
         val child = contentHost.getChildAt(i)
         child.visibility = if (child === viewRoot) VISIBLE else GONE
     }
-    if (scrollBg) applyBackdrop(theme, viewRoot)
+    // A scrolling panel background follows the card only if it fills the scroller and has no background of its own.
+    val waitForPanel = scrollBg && wasPrepared && viewCfg.type == "panel" && viewCache.unfinished[index]?.steps?.isNotEmpty() == true
+    if (scrollBg && !waitForPanel) applyBackdrop(theme, viewRoot)
     val activeOverlay = viewCache.overlayFrames[index]
     for (i in 0 until overlayLayer.childCount) {
         val child = overlayLayer.getChildAt(i)
@@ -368,6 +370,7 @@ internal fun VitroView.showView(
     if (wasPrepared && (unfinished.prepSteps.isNotEmpty() || unfinished.steps.isNotEmpty())) {
         promoteFirstScreen(index, viewRoot, unfinished)
         if (viewCache[index] !== viewRoot) return
+        if (waitForPanel) applyBackdrop(theme, viewRoot)
     }
     if (unfinished.steps.isEmpty()) {
         unfinished.needsFinalLayout = false
