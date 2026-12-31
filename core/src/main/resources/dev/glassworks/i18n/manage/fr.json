@@ -37,6 +37,7 @@
   "manage.token.made": "Ton nouveau jeton",
   "manage.token.once": "Copie-le maintenant. Il ne sera plus affiché.",
   "manage.token.noName": "Donne un nom au jeton.",
+  "manage.about.commit": "Commit",
   "manage.about.frame": "Cadre",
   "manage.about.optimized": "Optimisée",
   "manage.about.yes": "Oui",

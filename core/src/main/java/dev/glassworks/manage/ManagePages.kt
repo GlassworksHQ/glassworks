@@ -409,9 +409,11 @@ ${foot(viewer)}"""
 
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
 
-    private fun externalLink(address: String, title: String, detail: String) =
-        """<a class="row" href="https://${esc(address)}" target="_blank" rel="noopener noreferrer"><div><b>${esc(title)}</b>""" +
+    private fun externalLink(address: String, title: String, detail: String, tooltip: String? = null): String {
+        val hint = tooltip?.let { """ title="${esc(it)}"""" }.orEmpty()
+        return """<a class="row" href="https://${esc(address)}" target="_blank" rel="noopener noreferrer"$hint><div><b>${esc(title)}</b>""" +
             """<span class="lines">${esc(detail)}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
+    }
 
     /** [text], as a link to the item at [key] on the same page when there is one. */
     private fun see(text: String, key: String?): String =
@@ -723,12 +725,20 @@ ${foot(viewer)}"""
         return row(manageText("manage.about.optimized"), "", right = value, hint = hint)
     }
 
+    private fun commitRow(raw: String): String {
+        val sha = ManageFleet.normalizedCommit(raw) ?: return ""
+        val title = manageText("manage.about.commit")
+        val short = sha.take(7)
+        if (sha.length != 40) return row(title, "", right = short)
+        return externalLink("${CoreSettings.STAR_ADDRESS}/commit/$sha", title, short, tooltip = sha)
+    }
+
     fun about(s: PanelStatus, v: Viewer, status: Optimization? = null, paused: Boolean = false): String {
         val live = status?.refresh == true
         val line = if (live) liveLine("/about", manageText("manage.live.optimization"), paused) else ""
         val reload = if (live && !paused) liveReload("/about") else ""
         val own = ownCard(v, s, "about", status?.let(::optimized).orEmpty())
-        val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
+        val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) } + commitRow(s.gitCommit)
         val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>$line$own<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main, head = reload)
     }

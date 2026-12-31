@@ -38,6 +38,7 @@ import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
@@ -2501,9 +2502,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         handler.post(::restartProcess)
     }
 
+    // The settings tick rebuilds the model. Read the asset once, on first opening.
+    private val settingsCommit by lazy { BuildCommit.read(this) }
+
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) },
+            openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this, commit = settingsCommit)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }

@@ -14,6 +14,30 @@ import org.junit.Test
 
 /** About's star line: the panel shows GitHub's address, and the Manage page's row links to it, in a new tab. */
 class ManageAboutStarTest {
+    @Test fun onlyFullCommitsLinkToGitHub() {
+        val f = ManageFixture()
+        val b = f.Browser().also { it.signInWithHa() }
+        fun page(commit: String): String {
+            f.statusFn = { f.status.copy(gitCommit = commit, about = listOf("Frame" to "One & <two>")) }
+            return b.get("/about").text()
+        }
+        val sha = "abcdef0123456789abcdef0123456789abcdef01"
+        val full = page(" ${sha.uppercase()}\n")
+        val link = full.substringAfter("""href="https://github.com/GlassworksHQ/glassworks/commit/$sha"""", "").substringBefore("</a>")
+        assertTrue(link, """target="_blank" rel="noopener noreferrer"""" in link && """title="$sha"""" in link)
+        assertTrue(link, "<b>Commit</b>" in link && ">abcdef0</span>" in link)
+        assertTrue("One &amp; &lt;two&gt;" in full)
+        for (short in listOf("abcdef0", "abcdef012345")) {
+            val text = page(short)
+            assertTrue("<b>Commit</b>" in text && "<em>abcdef0</em>" in text)
+            assertFalse("/commit/" in text)
+        }
+        for (bad in listOf("", "123456", sha + "a", """abcdef0"><script>bad()</script>""")) {
+            val text = page(bad)
+            assertFalse("<b>Commit</b>" in text || "/commit/" in text || "bad()" in text)
+        }
+    }
+
     @Test fun aboutFollowsAnOptimizationAndOnlyOffersIdleAdviceForNo() {
         val f = ManageFixture()
         val version = SettingsItem.Info({ "Glassworks 1.3" }, { "" })

@@ -39,7 +39,8 @@ class ManagePageMockups {
             SettingsItem.Info({ CoreSettings.LICENCES_TITLE }, { "" }),
             SettingsItem.Info({ CoreSettings.STAR_TITLE }, { "${CoreSettings.STAR_DETAIL}\n${CoreSettings.STAR_ADDRESS}" }),
         ))
-        f.statusFn = { f.status.copy(sections = f.status.sections + about, about = f.status.about.drop(1) + listOf(
+        f.statusFn = { f.status.copy(gitCommit = "460e9b30e6e1faed8b0e8a10d45084bc848b6bd2",
+            sections = f.status.sections + about, about = f.status.about.drop(1) + listOf(
             "Engine" to "Vitro", "License" to "MPL-2.0 and MIT", "Source" to "github.com/GlassworksHQ/glassworks",
         )) }
         val b = f.Browser().also { it.signInWithHa() }

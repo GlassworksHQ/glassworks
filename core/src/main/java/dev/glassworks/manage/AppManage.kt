@@ -295,7 +295,9 @@ open class AppManage(
         override fun status(): PanelStatus {
             val defs = runtime.paneDefinitions(app)
             // The panel menu's own model (#242): the same sections, items and saves.
-            val model = S1Settings.model(runtime, prefs, defs, S1Settings.hasDeviceSettings(runtime, app), fullScreen = ::fullScreen, version = version,
+            // Keep the test-build label. Its SHA has its own row on Manage's About page.
+            val aboutVersion = ManageFleet.normalizedCommit(runtime.build.testBuild)?.let { version.removeSuffix(" $it") } ?: version
+            val model = S1Settings.model(runtime, prefs, defs, S1Settings.hasDeviceSettings(runtime, app), fullScreen = ::fullScreen, version = aboutVersion,
                 // Links in a new tab here: nothing opens on the panel.
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
             val panes = model.sections.filter { it.id in model.panes }

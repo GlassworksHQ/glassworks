@@ -37,6 +37,7 @@
   "manage.token.made": "Tu nuevo token",
   "manage.token.once": "Cópialo ahora. No se volverá a mostrar.",
   "manage.token.noName": "Pon un nombre al token.",
+  "manage.about.commit": "Commit",
   "manage.about.frame": "Marco",
   "manage.about.optimized": "Optimizada",
   "manage.about.yes": "Sí",
