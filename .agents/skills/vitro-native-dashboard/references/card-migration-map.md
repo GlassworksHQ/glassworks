@@ -591,23 +591,24 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssBox.anyOf[0].why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
 | `defs.cssMarginBox.anyOf[0].why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
 | `defs.layoutCardShow.anyOf[1].keys.mediaquery.why` | a screen query of min-width and max-width in px |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[0].why` | a column's number |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[1].why` | a column, a span, or a column to another |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column-start.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-start.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.why` | an area name or positive grid line numbers |
-| `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
+| `defs.gridLines.anyOf[0].why` | a line, a span, or one to another, without a line's name |
+| `defs.gridLine.anyOf[0].why` | a line or a span, without a line's name |
+| `defs.gridArea.anyOf[0].why` | an area's name, or up to four lines or spans without a line's name |
+| `defs.gridArea.anyOf[1].why` | an area's name, or up to four lines or spans without a line's name |
+| `defs.gridPlaceSelf.why` | stretch, start, center or end, down and across |
 | `defs.layoutCardAreas.why` | quoted rows of area names and `.` cells, or `none` |
 | `defs.layoutCardRowTracks.why` | row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat() |
 | `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat() |
 | `defs.layoutCardGap.anyOf[0].why` | one px or em value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardGapOne.anyOf[0].why` | one px or em value |
 | `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
 | `defs.layoutCardAutoCard.gap` | an `auto` column with a card whose width Vitro doesn't measure |
 | `defs.layoutCardGapValue.gap` | a variable whose value Vitro doesn't read as a length |
+| `defs.layoutCardOutsideCard.gap` | a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure |
+| `defs.layoutCardPlacedCard.gap` | a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure |
 | `defs.layoutCardUnknownAreaCard.gap` | an unknown `grid-area` with a card whose width Vitro doesn't measure |
+| `defs.gridOptionGap.gap` | a grid option Vitro doesn't draw |
+| `defs.layoutCardGrid.keys.height.gap` | a grid of a set height, which stretches its rows and scrolls |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |

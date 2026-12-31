@@ -353,7 +353,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
          * conservative: the reverse crossing is farther away than the boundary we just passed. */
         private fun outside(child: View, top: Int, bandHeight: Int, inset: Int): Boolean {
             val enter = child.top - bandHeight + inset
-            val leave = ((owner.scroll as? ReachingScrollView)?.drawnBottom(child) ?: child.bottom) - inset
+            val leave = child.bottom + ((owner.scroll as? ReachingScrollView)?.overrunOf(child) ?: 0) - inset
             if (top <= enter) last = minOf(last, enter)
             else if (top >= leave) first = maxOf(first, leave)
             else {

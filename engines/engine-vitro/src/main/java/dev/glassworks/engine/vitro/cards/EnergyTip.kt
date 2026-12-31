@@ -59,9 +59,16 @@ internal object EnergyTip {
     fun toggle(ctx: VitroCardContext, from: View, words: String, above: Boolean = false) {
         if (shown?.isShowing == true) return close()
         if (!OpenWindows.canOpen(ctx.context, from)) return
+        val textColor = ctx.componentInk("ha-tooltip-text-color") ?: ctx.primaryInk
+        val surface = ctx.liveColor("ha-color-surface-default")
+        val bgOverride = if (ctx.scope.colors == null) ctx.cardVars["ha-tooltip-background-color"] else ctx.scope.colors?.get("ha-tooltip-background-color")
+        val bgColor = when {
+            bgOverride != null -> ctx.cssVarColor("ha-tooltip-background-color", bgOverride) ?: android.graphics.Color.TRANSPARENT
+            else -> ctx.theme.vars["ha-tooltip-background-color"]?.let { ctx.cssVarColor("ha-tooltip-background-color", it) } ?: surface
+        }
         val text = TextView(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
-            setTextColor(ctx.theme.primaryTextColor)
+            setTextColor(textColor)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
             includeFontPadding = false
             cssWrap()
@@ -72,7 +79,7 @@ internal object EnergyTip {
             setPadding(ctx.px(7f), ctx.px(3.5f), ctx.px(7f), ctx.px(3.5f))
             maxWidth = ctx.px(236f)
             background = GradientDrawable().apply {
-                setColor(ctx.theme.color("ha-color-surface-default"))
+                setColor(bgColor)
                 cornerRadius = 8f * ctx.dp
             }
         }

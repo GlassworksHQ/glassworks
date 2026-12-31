@@ -149,6 +149,35 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     if "reason" in case:
                         self.assertIn(case["reason"], out)
 
+    def test_layout_card_grids_match_engine_and_chromium(self):
+        compat = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat"
+        cases = json.loads((compat / "native-options-cases.json").read_text(encoding="utf-8"))
+        for case in cases["cards"] + cases["views"]:
+            if case["what"].startswith("#5568:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"views": [case.get("view") or {"cards": [case["card"]]}]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+                    if "reason" in case:
+                        self.assertIn(case["reason"], out)
+        for case in json.loads((compat / "layout-grid-cases.json").read_text(encoding="utf-8"))["places"]:
+            with self.subTest(grid=case["what"]):
+                areas = auditor._parse_area_info(case.get("areas"))
+                rows = max(case.get("rows", 0), areas[3] if areas else 0)
+                columns = max(case.get("cols", 0), areas[0] if areas else 0)
+                placed, _, _, width = auditor._place_in_grid(areas[2] if areas else {}, columns, rows, [auditor._grid_lines(c)[0] for c in case["cards"]])
+                self.assertEqual(case["cells"], [list(p) for p in placed])
+                self.assertEqual(case["size"][1], width)
+
+    def test_only_a_gap_that_counts_is_noted(self):
+        both = {"grid-row-gap": "4px", "grid-column-gap": "4px"}
+        for layout, noted in (({"grid-gap": "var(--g)"}, True), ({"grid-gap": "var(--g)", **both}, False), ({**both, "grid-gap": "var(--g)"}, True),
+                              ({"grid-gap": "var(--g)", "grid-row-gap": "4px"}, True),
+                              ({**both, "mediaquery": {"(max-width: 800px)": {"grid-row-gap": "var(--g)", "grid-gap": "2px"}}}, False),
+                              ({**both, "mediaquery": {"(max-width: 800px)": {"grid-row-gap": "var(--g)"}}}, True)):
+            with self.subTest(layout=layout):
+                _, out, _ = run_audit({"views": [{"type": "custom:grid-layout", "layout": layout, "cards": []}]})
+                self.assertEqual(noted, "if the variable in one of the grid's gaps" in out, out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
@@ -462,7 +491,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
         shared = json.loads(path.read_text(encoding="utf-8"))
         for case in shared["margins"]:
             with self.subTest(css=case["css"]):
-                rc, out, err = run_audit({"views": [{"cards": [{"type": "clock", "card_mod": {"style": case["css"]}}]}]})
+                card = {**case.get("card", {"type": "clock"}), "card_mod": {"style": case["css"]}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                if case.get("island"):
+                    self.assertEqual((rc, err), (1, ""), out)
+                    self.assertIn("BROWSER VIEW", out)
+                    continue
                 self.assertEqual((rc, err), (0, ""), out)
                 self.assertEqual("WARN" not in out, case["drawn"], out)
         for case in shared["cases"]:
@@ -497,7 +531,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(auditor.clock_date_part(text), part, text[:20])
             auditor.needs_interaction(text)
         for value in ("1" * n, "a-" * (n // 2), "1.1." * (n // 4), "-" * n, "10px " * (n // 5)):
-            auditor.clock_margin_undrawn(value)
+            auditor.card_margin_undrawn(value)
             auditor.clock_date_leaves_out(".date-container", "margin-top", value)
         sheet = ".date," * 8_000 + ".date { " + "padding: 4px; " * 4_000 + "}"
         self.assertEqual(auditor.clock_date_undrawn(sheet), [".date { padding }"])
@@ -733,7 +767,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for gap, noted in ("var(--g)", True), ("8px", False):
             rc, out, err = run_audit({"views": [{"path": "home", "type": "custom:grid-layout", "layout": {"grid-gap": gap}, "cards": []}]})
             self.assertEqual((rc, err), (0, ""), out)
-            self.assertEqual(noted, "if the variable in the grid's `grid-gap`" in out)
+            self.assertEqual(noted, "if the variable in one of the grid's gaps" in out)
 
     def test_a_lone_surrogate_does_not_stop_the_audit(self):
         self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))

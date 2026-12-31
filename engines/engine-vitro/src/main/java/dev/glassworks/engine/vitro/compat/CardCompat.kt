@@ -724,7 +724,7 @@ object CardCompat {
                 continue
             }
             if (!checkable) continue
-            val problem = if (asCard && type == "clock" && name.startsWith("margin") && ClockDateStyles.marginUndrawn(value)) NOT_DRAWN
+            val problem = if ((asCard || asStack) && name.startsWith("margin") && ClockDateStyles.marginUndrawn(value)) NOT_DRAWN
             else if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
             else if (asCascade || asStack) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
