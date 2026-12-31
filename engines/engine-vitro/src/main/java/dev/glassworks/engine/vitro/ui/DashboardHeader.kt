@@ -82,6 +82,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var backArrow = false
     private var byHandRtl = false
     private var words = -1L
+    private var rtl = false
 
     init { visibility = GONE }
 
@@ -132,14 +133,16 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             if (visibility != GONE) visibility = GONE
             return
         }
+        val isRtl = pageRtl()
         val wantHandRtl = rtlByHand(this)
-        if (config !== dashboard || theme != style || words != HaText.version || backArrow != wantBack || byHandRtl != wantHandRtl) {
+        if (config !== dashboard || theme != style || words != HaText.version || rtl != isRtl || backArrow != wantBack || byHandRtl != wantHandRtl) {
             clear()
             config = dashboard
             theme = style
             backArrow = wantBack
             byHandRtl = wantHandRtl
             words = HaText.version
+            rtl = isRtl
             setBackgroundColor(headerBackground(style))
             val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
             border = if (size > 0f) (dp * size).toInt().coerceAtLeast(1) else 0
