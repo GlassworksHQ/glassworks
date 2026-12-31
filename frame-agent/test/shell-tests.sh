@@ -577,7 +577,7 @@ for state in stopped ""; do
   setp init.svc.glassworks_update "$state"
   setp sys.glassworks.update.status requested
   : > "$T/setprop.log"
-  for pass in {1..6}; do kick; done
+  for _ in {1..6}; do kick; done
   eq "lost starts (${state:-unset}): stop after three across agent restarts" "$(grep -c '^ctl.start=glassworks_update$' "$T/setprop.log")" 3
   eq "lost starts (${state:-unset}): one terminal failure" "$(grep -c '^sys.glassworks.update.status=error:' "$T/setprop.log")" 1
 done
