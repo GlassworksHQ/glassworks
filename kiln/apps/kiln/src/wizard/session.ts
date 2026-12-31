@@ -18,6 +18,7 @@ import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standar
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { tieStop } from '../report/tries';
+import { backupReason } from './backupReason';
 import type { FailureStop } from './explain';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, undoRadio, type Flow, type UndoBackupOption, type WizardState } from './state';
 
@@ -1882,12 +1883,12 @@ export class Session extends StandardSession {
 
     this.failedBrowserBackup(res.error, group);
     const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: res.problem } : o));
-    const reasonText = res.reason ? `${res.reason.charAt(0).toUpperCase()}${res.reason.slice(1).replace(/\.$/, '')}` : '';
+    const reasonText = backupReason(res.reason);
     const sub = res.problem === 'damaged'
       ? t('undo.backup.pickDamagedKept')
       : res.problem === 'unreadable'
         ? t('undo.backup.pickUnreadableKept')
-        : t('undo.backup.pickRefusedKept', { reason: reasonText });
+        : t('undo.backup.pickRefusedKept', { reason: reasonText }, ['reason']);
     const title = res.problem === 'damaged'
       ? t('undo.backup.keptPrevious.title')
       : res.problem === 'unreadable'
@@ -1983,12 +1984,12 @@ export class Session extends StandardSession {
       this.undoStats.fail(e, { ...this.undoContext(), backupNames: [f.name, this.s.undo.selectedId] }, 'backupVerify');
       const msg = (e as Error).message;
       if (prev) {
-        const reason = msg ? `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}` : '';
+        const reason = backupReason(msg);
         await this.restorePreviousBackup(prev, mine, {
           note: {
             kind: 'err',
             title: e instanceof BackupRefused ? t('explain.backupRefused.title') : t('undo.backup.badFile'),
-            sub: t('undo.backup.pickRefusedKept', { reason }),
+            sub: t('undo.backup.pickRefusedKept', { reason }, ['reason']),
             usable: true,
           },
         });
@@ -2053,7 +2054,7 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { note: {
         kind: 'err',
         title: e instanceof BackupRefused ? t('explain.backupRefused.title') : t('undo.check.title'),
-        sub: t('undo.check.body', { reason: `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}` }),
+        sub: t('undo.check.body', { reason: backupReason(msg) }, ['reason']),
         link: { href: this.d.frame.help.undo, text: t('undo.check.guide') },
       } } });
       return false;

@@ -169,5 +169,23 @@
       "Per la prima installazione dal software di lululemon, un cacciavite per il coperchio posteriore"
     ],
     "wayBack": "L’installazione sul sistema di lululemon cancella i dati delle app e poi salva un punto di ripristino del sistema. L’immagine completa sostituisce per sempre il sistema di lululemon."
+  },
+  "frame": {
+    "summary": "Uno specchio a figura intera con uno schermo verticale da 40 pollici. Puoi mantenere il sistema di lululemon o sostituirlo.",
+    "legacy": "Versione legacy: motore fermo a una versione fissa, solo con il tuo Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): dei due pulsanti affiancati sulla piccola scheda verde in alto, quello più vicino al bordo superiore"
+    },
+    "ready": {
+      "says": "In modalità fastboot. Rilascia."
+    },
+    "labels": {
+      "screws": "Svita il supporto e il retro",
+      "cover": "Solleva il retro",
+      "hold": "Tieni premuto VOL−",
+      "plug": "Collega il micro-USB"
+    }
   }
 }

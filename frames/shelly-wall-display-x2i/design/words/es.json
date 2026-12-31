@@ -5,6 +5,140 @@
       "de": "del panel",
       "a": "al panel"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Parte trasera del Shelly Wall Display X2i, con el conector empotrado de 12 pines de la base de alimentación y el puerto USB-C en el borde derecho.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic rápido para seguir",
+        "body": "Tu panel está listo para el siguiente paso en el instalador temporal de Kiln."
+      },
+      "adb": {
+        "title": "Un último clic y ya estamos dentro",
+        "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
+      },
+      "connect": {
+        "title": "Conéctate a tu panel",
+        "body": "Conéctalo a este ordenador y déjalo encendido."
+      }
+    },
+    "time": {
+      "total": "unos 10 minutos"
+    },
+    "recoveryNote": {
+      "title": "Usa un cable de datos USB-C a USB-A (y no el orificio G)",
+      "body": "Los cables USB-C a USB-C no establecen conexión con este panel, y el orificio inferior es solo un botón de reinicio. Al deshacer, Kiln reinicia automáticamente en modo de recuperación."
+    },
+    "recoveryHelp": {
+      "title": "¿La pantalla mostró el logotipo de Shelly o un robot de Android («No command»)?",
+      "body": "El panel no detectó una conexión de datos USB desde este ordenador. Desconéctalo, sepáralo de la base de alimentación y prueba con otro cable de datos USB-C a USB-A u otro puerto del ordenador."
+    },
+    "recoveryMethods": [
+      {
+        "title": "Firmware de Shelly anterior a 2.8.6 (solo USB)",
+        "detail": "No necesitas herramientas. Activa la depuración USB en el panel y deja que Kiln lo reinicie en modo de recuperación.",
+        "steps": [
+          "**Separa la pantalla de la base de alimentación** y conecta un **cable de datos USB-C a USB-A** de este ordenador al puerto del borde derecho (los cables USB-C a USB-C no funcionan).",
+          "**Desbloquea «Developer options»** (sáltate este paso en la versión 2.7.4 original si la depuración USB ya está activada): en los ajustes de Shelly, abre **General → About device** y pulsa **Firmware version (F)** y **Hardware revision (H)** con menos de 2 s entre pulsaciones — **antes de 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Activa la depuración USB:** abre el menú **Developer options** de Android que acabas de desbloquear y activa **USB debugging** (acepta lo que pregunte el panel). Los nombres de menú aparecen aquí en inglés; puede que tu panel los muestre en tu idioma.",
+          "**Pulsa «Reiniciar en Loader»** y elige `Jenna (2207:0006)`. Espera unos 2 segundos a que la pantalla se apague en Rockchip Loader (`2207:330d`) y pulsa **«Conectar»**."
+        ]
+      },
+      {
+        "title": "Cualquier versión de firmware (con una resistencia de 220 kΩ)",
+        "detail": "Funciona a partir de 2.8.6 o si Android no arranca. Puentea DOWN y GND en el conector trasero de 12 pines.",
+        "steps": [
+          "**Separa la pantalla de la base de alimentación** para que solo el USB alimente el panel (no uses el orificio inferior G, solo sirve para el reinicio por hardware).",
+          "**Sujeta una resistencia de 220 kΩ** (220–270 kΩ) entre los pines **DOWN** y **GND** del conector trasero de 12 pines de la base de alimentación.",
+          "**Conecta un cable de datos USB-C a USB-A** de este ordenador al puerto USB-C del borde derecho mientras sujetas la resistencia.",
+          "**Espera unos 2 segundos y quita la resistencia.** Es normal que la pantalla siga apagada en Rockchip Loader (`2207:330d`)."
+        ]
+      }
+    ],
+    "recoverySteps": [
+      "**Separa la pantalla de la base de alimentación** para que solo el USB alimente el panel.",
+      "**Conecta un cable de datos USB-C a USB-A** de este ordenador al puerto USB-C del borde derecho.",
+      "**Entra en RockUSB Loader:** con un firmware de Shelly anterior a 2.8.6, activa la depuración USB (pulsa **F H F F H F H H** antes de 2.8.4, o **H F H H F F F F** en 2.8.4–2.8.5) y pulsa **«Reiniciar en Loader»**, o puentea **DOWN** con **GND** mediante una **resistencia de 220 kΩ** (220–270 kΩ).",
+      "**Espera unos 2 segundos.** Es normal que la pantalla siga apagada en Rockchip Loader (`2207:330d`)."
+    ],
+    "drivers": {
+      "win": "Si Rockchip Loader (2207:330d) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego desconecta tu panel y vuelve a ponerlo en modo de recuperación.",
+      "winHelp": "Cuando la pantalla permanezca apagada en modo de recuperación, abre Zadig (zadig.akeo.ie), activa Options → List All Devices, selecciona el dispositivo con USB ID 2207 330D, elige WinUSB y pulsa Install Driver (o Replace Driver). Después, desconecta tu panel y vuelve a ponerlo en modo de recuperación.",
+      "linux": "Si Rockchip Loader (2207:330d) no aparece o no se deja abrir, añade una regla udev una sola vez para 2207:330d, luego desconecta tu panel y vuelve a ponerlo en modo de recuperación."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurar el software original (solo en modo de recuperación)",
+        "detail": "Restaura el software original de Shelly directamente en modo de recuperación. Usa esta opción si Android no arranca. Tus datos se mantienen intactos para conservar la clave de aprovisionamiento de Shelly Cloud. Si quieres empezar de cero, usa después la opción de restablecimiento de fábrica en los ajustes de Shelly.",
+        "restored": "Tu panel se está reiniciando con el software original de Shelly. Para restablecer el panel de fábrica sin perder el aprovisionamiento de Shelly Cloud, usa la opción de restablecimiento de fábrica en los ajustes de Shelly."
+      },
+      "keep": {
+        "title": "Conservar tus ajustes",
+        "detail": "Restaura el software y el lanzador originales de Shelly y conserva la configuración de la red Wi-Fi y del panel.",
+        "restored": "Tu panel se está reiniciando con el software y el lanzador originales de Shelly. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes de Shelly."
+      },
+      "giveBack": {
+        "lede": "Mantén tu panel encendido y conectado. Kiln quita Glassworks, vuelve a activar el lanzador de Shelly y reinicia directamente en modo de recuperación.",
+        "giving": "Quitando Glassworks",
+        "back": "Se ha eliminado Glassworks y se ha reactivado el lanzador de Shelly",
+        "stillOn": "Glassworks sigue activo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activado",
+        "line": "Las actualizaciones de Home Assistant se instalan automáticamente en segundo plano."
+      },
+      "missing": {
+        "word": "Un toque por actualización",
+        "line": "Cada actualización te pedirá un toque en el panel. Abre Kiln cuando quieras para activar las actualizaciones automáticas."
+      },
+      "unknown": {
+        "word": "No confirmado",
+        "line": "Kiln no pudo comprobarlo automáticamente — míralo en Ajustes → Dispositivo en tu panel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C no establecen conexión)",
+      "Firmware de Shelly anterior a 2.8.6 (solo USB), o una resistencia de 220 kΩ (220–270 kΩ) a partir de 2.8.6 o si Android no arranca"
+    ],
+    "wayBack": "Kiln guarda una copia de seguridad de tu panel antes de escribir nada, y Deshacer restaura el software original de Shelly sin borrar tu vinculación con Shelly Cloud."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Un panel de pared de 6,95 pulgadas y 1440×720 con 2 GB de RAM, rotación automática por acelerómetro, base de alimentación intercambiable de 1 o 2 relés, entrada para interruptor cableado y Wi-Fi 6. Se instala en Chrome o Edge por USB sin abrir la carcasa."
+  },
+  "recovery": {
+    "button": {
+      "what": "el conector trasero de 12 pines de la base de alimentación (clips arriba, USB-C a la derecha): puentea DOWN, abajo a la izquierda, con GND, arriba a la derecha, mediante una resistencia de 220 kΩ (220–270 kΩ); no toques +5V, abajo a la derecha",
+      "bridge": {
+        "header": {
+          "orientation": "Conector trasero de 12 pines · clips arriba · USB-C a la derecha",
+          "warning": "No toques +5V ni IO1/IO2: solo DOWN (abajo izq.) con GND (arriba der.)."
+        }
+      }
+    },
+    "ready": {
+      "says": "En Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Puentea DOWN (abajo izq.) con GND (arriba der.) con 220 kΩ",
+      "plug": "Conecta el cable USB-C a USB-A"
+    }
   }
 }

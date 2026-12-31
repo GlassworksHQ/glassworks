@@ -139,8 +139,8 @@ class LanSetup(
                 is PanelCode.Show.Ok -> json(200, JSONObject().put("ok", true).put("shown", true), newId)
                 is PanelCode.Show.Locked -> problem(429, locked(shown.untilMs))
                 is PanelCode.Show.Busy -> problem(429, when (shown.why) {
-                    PanelCode.Why.SHOWING -> "The panel is showing another code. Try again in ${seconds(shown.untilMs)} seconds."
-                    PanelCode.Why.TOO_MANY -> "The panel has shown too many codes lately. Try again in ${minutes(shown.untilMs)} minutes."
+                    PanelCode.Why.SHOWING -> "The panel is showing another code. Try again in ${seconds(shown.untilMs)}."
+                    PanelCode.Why.TOO_MANY -> "The panel has shown too many codes lately. Try again in ${minutes(shown.untilMs)}."
                 })
                 PanelCode.Show.Unavailable -> problem(503, "The panel can't show a code right now.")
             }
@@ -274,11 +274,14 @@ class LanSetup(
     /** The setup cookie: the browser's id before pairing, its session after. Empty clears it. */
     private fun cookie(value: String) = mapOf("Set-Cookie" to "$COOKIE=$value; Path=/setup; HttpOnly; SameSite=Strict" + if (value.isEmpty()) "; Max-Age=0" else "")
 
-    private fun seconds(untilMs: Long) = ((untilMs - wallMs() + 999) / 1000).coerceAtLeast(1)
+    private fun seconds(untilMs: Long) = count(((untilMs - wallMs() + 999) / 1000).coerceAtLeast(1), "second")
 
-    private fun minutes(untilMs: Long) = ((untilMs - wallMs() + 59_999) / 60_000).coerceAtLeast(1)
+    private fun minutes(untilMs: Long) = count(((untilMs - wallMs() + 59_999) / 60_000).coerceAtLeast(1), "minute")
 
-    private fun locked(untilMs: Long) = "Too many wrong codes. Try again in ${minutes(untilMs)} minutes."
+    /** "1 minute", "2 minutes": /setup knows these answers by their English (kiln, lan/panelSaid.ts). */
+    private fun count(n: Long, unit: String) = "$n $unit${if (n == 1L) "" else "s"}"
+
+    private fun locked(untilMs: Long) = "Too many wrong codes. Try again in ${minutes(untilMs)}."
 
     private fun notOwnPage() = HttpResponse.text(403, "This request didn't come from the panel's own page.")
 

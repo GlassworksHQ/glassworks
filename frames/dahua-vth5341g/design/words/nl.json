@@ -1,6 +1,107 @@
 {
   "words": {
     "the": "het paneel",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Moederbord van de Dahua VTH5341G-W met de Rockchip PX30-SoC, Toshiba eMMC, de MaskROM-contacten TP1/TP2, de micro-USB-OTG-poort J2 en de PoE-ethernetaansluiting.",
+    "asks": {
+      "fastboot": {
+        "title": "Eén korte klik om door te gaan",
+        "body": "Je paneel is opnieuw opgestart in zijn originele Rockchip Loader."
+      },
+      "adb": {
+        "title": "Nog één laatste klik",
+        "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
+      },
+      "connect": {
+        "title": "Verbind met je paneel",
+        "body": "Sluit het aan op deze computer en laat het aan staan."
+      }
+    },
+    "time": {
+      "total": "ongeveer 8 minuten"
+    },
+    "recoveryNote": {
+      "title": "Haal de brug TP1–TP2 weg voordat je verbindt",
+      "body": "TP1–TP2 trekt de eMMC-bus naar massa om MaskROM te starten. Haal de brug helemaal weg ongeveer 2 seconden nadat PoE het paneel van stroom voorziet en voordat je in Kiln verbindt, zodat de eMMC kan starten."
+    },
+    "recoverySteps": [
+      "**Verwijder de achterkap** (4 schroeven) om bij het moederbord te komen en sluit een **micro-USB-datakabel** van deze computer aan op poort **J2** (rand rechtsboven op het bord).",
+      "**Koppel PoE-ethernet los** (en eventuele 12 V-gelijkstroom), zodat het paneel uit is.",
+      "**Overbrug TP1 en TP2** (naast de eMMC-chip in het midden van het bord) met een pincet en **sluit PoE-ethernet weer aan**.",
+      "**Wacht ongeveer 2 seconden en haal de brug dan helemaal weg.** Het scherm blijft zwart in Rockchip MaskROM (`2207:330d`), dat is normaal."
+    ],
+    "drivers": {
+      "win": "Als Rockchip MaskROM / Loader (2207:330d) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, koppel je paneel daarna los en zet het weer in herstelmodus.",
+      "linux": "Als Rockchip MaskROM / Loader (2207:330d) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 2207:330d, koppel je paneel daarna los en zet het weer in herstelmodus."
+    },
+    "undo": {
+      "factory": {
+        "title": "Originele software terugzetten (alleen herstelmodus)",
+        "detail": "Zet de originele boot-image van Dahua direct in herstelmodus terug. Gebruik dit als Android niet start.",
+        "restored": "Je paneel start opnieuw op met de originele software van Dahua."
+      },
+      "keep": {
+        "title": "Je instellingen bewaren",
+        "detail": "Verwijdert Glassworks en de module in het RAM die overbodige apps uitschakelt, zet de apps van Dahua weer aan en zet de originele boot-image terug.",
+        "restored": "Je paneel start opnieuw op met de originele software en apps van Dahua."
+      },
+      "giveBack": {
+        "lede": "Laat je paneel aan staan en via micro-USB aangesloten. Kiln verwijdert Glassworks, zet de apps van Dahua weer aan en start direct opnieuw op in herstelmodus, zonder TP1–TP2.",
+        "giving": "Glassworks wordt verwijderd",
+        "back": "Glassworks is verwijderd en de apps van Dahua staan weer aan",
+        "stillOn": "Glassworks is nog actief"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Aan",
+        "line": "Updates vanuit Home Assistant worden automatisch op de achtergrond geïnstalleerd."
+      },
+      "missing": {
+        "word": "Elke keer tikken",
+        "line": "Elke update vraagt om een tik op je paneel. Start Kiln op elk moment opnieuw om automatische updates aan te zetten."
+      },
+      "unknown": {
+        "word": "Niet bevestigd",
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Een micro-USB-datakabel en een kleine schroevendraaier om de achterkap te verwijderen",
+      "Een pincet (of een stukje draad) om TP1–TP2 bij de eerste installatie kort te overbruggen tijdens een koude start via PoE"
+    ],
+    "wayBack": "Kiln maakt een back-up voordat er iets wordt geschreven en laat de bootloader en het systeem ongemoeid. Ongedaan maken start automatisch opnieuw op in herstelmodus om de originele software van Dahua terug te zetten."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installeren"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Een 10-inch 1024×600 PoE- en wifi-intercomwandpaneel met 2 GB RAM, 64-bits Android 8.1, 8 bedrade alarm-ingangen en 2 bedrade GPIO-uitgangen. Installeert in Chrome of Edge via USB met MaskROM zonder U-Boot aan te raken."
+  },
+  "recovery": {
+    "button": {
+      "what": "de testcontacten TP1 en TP2 naast de eMMC-chip, bij het midden van de printplaat (tussen U1 en U9): overbrug ze kort terwijl je de PoE-voeding aansluit en laat na ongeveer 2 seconden los"
+    },
+    "ready": {
+      "says": "In Rockchip PX30 MaskROM (2207:330d). Haal brug TP1–TP2 weg voor je verbindt."
+    },
+    "labels": {
+      "screws": "Verwijder de 4 schroeven van de plastic achterkap",
+      "cover": "Til de achterkap eraf om bij het moederbord te komen",
+      "hold": "Overbrug TP1 en TP2 naast de eMMC-chip met een pincet",
+      "plug": "Sluit een micro-USB-datakabel aan op J2 (rand rechtsboven)",
+      "cord": "Sluit PoE-ethernet (of 12 V DC) aan, wacht ongeveer 2 s en haal de brug weg"
+    }
   }
 }

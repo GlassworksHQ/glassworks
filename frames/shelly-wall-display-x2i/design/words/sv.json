@@ -1,6 +1,140 @@
 {
   "words": {
     "the": "panelen",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Baksidan av Shelly Wall Display X2i med den försänkta 12-poliga kontakten för strömbasen och USB-C-porten på högerkanten.",
+    "asks": {
+      "fastboot": {
+        "title": "Ett snabbt klick för att fortsätta",
+        "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
+      },
+      "adb": {
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
+      },
+      "connect": {
+        "title": "Anslut till din panel",
+        "body": "Anslut den till den här datorn och låt den vara på."
+      }
+    },
+    "time": {
+      "total": "cirka 10 minuter"
+    },
+    "recoveryNote": {
+      "title": "Använd en USB-C-till-USB-A-datakabel (och inte hål G)",
+      "body": "USB-C-till-USB-C-kablar kan inte ansluta till den här panelen, och i det nedre hålet sitter bara en återställningsknapp. När du ångrar startar Kiln om i återställningsläget automatiskt."
+    },
+    "recoveryHelp": {
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "body": "Panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från strömbasen och prova en annan USB-C-till-USB-A-datakabel eller datorport."
+    },
+    "recoveryMethods": [
+      {
+        "title": "Shelly-programvara före 2.8.6 (bara USB)",
+        "detail": "Inga verktyg behövs. Slå på USB-felsökning på panelen och låt sedan Kiln starta om den i återställningsläget.",
+        "steps": [
+          "**Ta loss skärmen från strömbasen** och anslut en **USB-C-till-USB-A-datakabel** från den här datorn till porten på högerkanten (USB-C-till-USB-C-kablar fungerar inte).",
+          "**Lås upp ”Developer options”** (hoppa över det här i originalversion 2.7.4 om USB-felsökning redan är på): öppna **General → About device** i Shellys inställningar och tryck sedan på **Firmware version (F)** och **Hardware revision (H)** med mindre än 2 s mellanrum — **före 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Slå på USB-felsökning:** öppna Android-menyn **Developer options** som du just låste upp och slå på **USB debugging** (godkänn eventuella frågor på panelen). Menynamnen står på engelska här, men panelen kanske visar dem på ditt språk.",
+          "**Klicka på ”Starta om i Loader”** och välj `Jenna (2207:0006)`. Vänta cirka 2 sekunder tills skärmen slocknar i Rockchip Loader (`2207:330d`) och klicka sedan på **”Anslut”**."
+        ]
+      },
+      {
+        "title": "Alla programvaruversioner (kräver ett motstånd på 220 kΩ)",
+        "detail": "Fungerar från och med 2.8.6 eller om Android inte startar. Byglar DOWN och GND på den 12-poliga kontakten på baksidan.",
+        "steps": [
+          "**Ta loss skärmen från strömbasen** så att bara USB ger panelen ström (använd inte det nedre hålet G, det är bara till för maskinvaruåterställning).",
+          "**Håll ett motstånd på 220 kΩ** (220–270 kΩ) mellan stiften **DOWN** och **GND** på den 12-poliga kontakten för strömbasen på baksidan.",
+          "**Anslut en USB-C-till-USB-A-datakabel** från den här datorn till USB-C-porten på högerkanten medan du håller motståndet på plats.",
+          "**Vänta cirka 2 sekunder och ta sedan bort motståndet.** Skärmen förblir svart i Rockchip Loader (`2207:330d`), vilket är normalt."
+        ]
+      }
+    ],
+    "recoverySteps": [
+      "**Ta loss skärmen från strömbasen** så att bara USB ger panelen ström.",
+      "**Anslut en USB-C-till-USB-A-datakabel** från den här datorn till USB-C-porten på högerkanten.",
+      "**Gå in i RockUSB Loader:** med Shelly-programvara före 2.8.6 slår du på USB-felsökning (tryck **F H F F H F H H** före 2.8.4 eller **H F H H F F F F** i 2.8.4–2.8.5) och klickar på **”Starta om i Loader”**, eller så byglar du **DOWN** till **GND** med ett **motstånd på 220 kΩ** (220–270 kΩ).",
+      "**Vänta cirka 2 sekunder.** Skärmen förblir svart i Rockchip Loader (`2207:330d`), vilket är normalt."
+    ],
+    "drivers": {
+      "win": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och försätt den i återställningsläget igen.",
+      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 330D, väljer WinUSB och klickar på Install Driver (eller Replace Driver). Koppla sedan ur panelen och försätt den i återställningsläget igen.",
+      "linux": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:330d, koppla sedan ur panelen och försätt den i återställningsläget igen."
+    },
+    "undo": {
+      "factory": {
+        "title": "Återställ originalprogramvaran (endast återställningsläge)",
+        "detail": "Återställer Shellys ursprungliga programvara direkt i återställningsläget — använd det här om Android inte startar. Dina data lämnas orörda, så Shellys nyckel för molnregistrering behålls. Använd sedan Fabriksåterställning i Shellys inställningar för att börja om från början.",
+        "restored": "Panelen startar om med Shellys ursprungliga programvara. Om du vill fabriksåterställa och behålla registreringen i Shelly Cloud använder du Fabriksåterställning i Shellys inställningar."
+      },
+      "keep": {
+        "title": "Behåll dina inställningar",
+        "detail": "Återställer Shellys ursprungliga programvara och startskärm och behåller ditt wifi och panelens inställningar.",
+        "restored": "Panelen startar om med Shellys ursprungliga programvara och startskärm. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Shellys inställningar."
+      },
+      "giveBack": {
+        "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks, slår på Shellys startskärm igen och startar om direkt i återställningsläget.",
+        "giving": "Tar bort Glassworks",
+        "back": "Glassworks är borttaget och Shellys startskärm är påslagen igen",
+        "stillOn": "Glassworks är fortfarande aktivt"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "På",
+        "line": "Uppdateringar från Home Assistant installeras automatiskt i bakgrunden."
+      },
+      "missing": {
+        "word": "Ett tryck varje gång",
+        "line": "Varje uppdatering ber om ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+      },
+      "unknown": {
+        "word": "Inte bekräftat",
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "En USB-C-till-USB-A-datakabel (USB-C-till-USB-C-kablar kan inte ansluta)",
+      "Shelly-programvara före 2.8.6 (bara USB), eller ett motstånd på 220 kΩ (220–270 kΩ) från och med 2.8.6 eller om Android inte startar"
+    ],
+    "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer Shellys ursprungliga programvara utan att ta bort kopplingen till Shelly Cloud."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installera"
+        },
+        {
+          "title": "Installera"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "En 6,95-tumsväggpanel med 1440×720, 2 GB RAM, automatisk rotation med accelerometer, utbytbar strömbas med 1 eller 2 reläer, ingång för trådbunden väggbrytare och Wi-Fi 6. Installeras i Chrome eller Edge via USB utan att höljet öppnas."
+  },
+  "recovery": {
+    "button": {
+      "what": "den 12-poliga kontakten för strömbasen på baksidan (låsklämmor upptill, USB-C till höger): bygla DOWN nere till vänster till GND uppe till höger med ett motstånd på 220 kΩ (220–270 kΩ); rör inte +5V nere till höger",
+      "bridge": {
+        "header": {
+          "orientation": "12-polig kontakt på baksidan · klämmor upptill · USB-C till höger",
+          "warning": "Rör aldrig +5V eller IO1/IO2: bara DOWN (nere t.v.) och GND (uppe t.h.)."
+        }
+      }
+    },
+    "ready": {
+      "says": "I Rockchip Loader (2207:330d)."
+    },
+    "labels": {
+      "hold": "Bygla DOWN (nere t.v.) till GND (uppe t.h.) med 220 kΩ",
+      "plug": "Anslut USB-C-till-USB-A-kabeln"
+    }
   }
 }

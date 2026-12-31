@@ -6,13 +6,116 @@
       "a": "au panneau"
     },
     "app": "Glassworks",
+    "photoAlt": "Intérieur du SONOFF NSPanel Pro (Gen 2) sans sa plaque arrière : le bouton UBOOT est celui du bas parmi les deux boutons en haut à droite, à côté de la puce Zigbee. Le port USB-C interne est en bas du bord droit.",
+    "asks": {
+      "fastboot": {
+        "title": "Un petit clic pour continuer",
+        "body": "Ton panneau est prêt pour l’étape suivante dans l’installeur temporaire de Kiln."
+      },
+      "adb": {
+        "title": "Un dernier clic et on y est",
+        "body": "Ton panneau démarre son nouveau logiciel. Ne touche pas à l’écran pendant qu’il finit de démarrer."
+      },
+      "connect": {
+        "title": "Connecte-toi à ton panneau",
+        "body": "Branche-le sur cet ordinateur et laisse-le allumé."
+      }
+    },
+    "time": {
+      "total": "environ 10 minutes"
+    },
+    "recoveryNote": {
+      "title": "Garde le secteur débranché",
+      "body": "Détache l’écran de sa base à relais, reliée au secteur, avant d’ouvrir le capot. Alimente le panneau uniquement par le câble USB-C interne relié à cet ordinateur."
+    },
+    "recoveryHelp": {
+      "title": "L’écran a affiché le logo SONOFF ou un robot Android (« No command ») ?",
+      "body": "Le panneau n’a pas détecté le bouton UBOOT ou n’a pas reçu de connexion de données USB depuis cet ordinateur. Base à relais arrière détachée, débranche l’USB-C, essaie un autre câble de données USB-C ou un autre port de l’ordinateur, puis maintiens UBOOT en rebranchant."
+    },
     "undo": {
+      "factory": {
+        "title": "Restaurer le logiciel d’origine (récupération uniquement)",
+        "detail": "Restaure l’image de démarrage et l’U-Boot d’origine de SONOFF directement dans le Loader. Utilise-le si Android ne démarre pas. Tes données et réglages restent tels quels.",
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF. Tes données et tes paramètres sont inchangés."
+      },
+      "keep": {
+        "title": "Conserver tes paramètres",
+        "detail": "Restaure le micrologiciel radio Zigbee NCP, rend l’écran d’accueil à eWeLink via ADB et supprime Glassworks, puis restaure l’image de démarrage et U-Boot d’origine de SONOFF depuis ta sauvegarde.",
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF et eWeLink comme écran d’accueil. Ton Wi-Fi et tes paramètres ont été conservés."
+      },
       "giveBack": {
         "lede": "Laisse ton panneau allumé et branché pour que Kiln puisse restaurer la radio Zigbee et redonner l’écran d’accueil à eWeLink. Si tu passes cette étape, Kiln restaure uniquement le logiciel de démarrage. Kiln ne touche plus à Glassworks ni à la radio. Une tentative précédente a peut-être déjà supprimé l’appli ou restauré la radio.",
+        "giving": "Suppression de Glassworks",
         "back": "Glassworks a été désinstallé ou désactivé",
         "stillOn": "Glassworks est toujours actif"
       }
     },
-    "usbConnectStep": "**Branche un câble de données USB-C** depuis cet ordinateur sur le port interne inférieur droit (laisse la base de relais arrière débranchée) et **attends que le panneau démarre**."
+    "usbConnectStep": "**Branche un câble de données USB-C** depuis cet ordinateur sur le port interne inférieur droit (laisse la base de relais arrière débranchée) et **attends que le panneau démarre**.",
+    "recoverySteps": [
+      "**Débranche toute alimentation** et détache l’écran de la base à relais arrière.",
+      "**Retire les 4 vis d’angle** et enlève la plaque arrière.",
+      "**Desserre les 4 vis supérieures de la carte** et déclipse les deux clips latéraux (à côté du haut-parleur et du contact à ressort du bas) pour pouvoir incliner légèrement la carte hors du boîtier.",
+      "**Maintiens enfoncé le bouton UBOOT** (celui du bas parmi les deux boutons à côté de la puce Zigbee, sous RST) pendant que tu branches un câble de données USB-C sur le port en bas à droite.",
+      "**Relâche le bouton après environ 2 secondes.** L’écran reste éteint en RockUSB Loader."
+    ],
+    "drivers": {
+      "win": "Si Rockchip Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis, base à relais arrière détachée, débranche l’USB-C et maintiens UBOOT en le rebranchant.",
+      "winHelp": "Une fois que l’écran reste éteint en mode de récupération, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 330D, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver). Ensuite, base à relais arrière détachée, débranche l’USB-C et maintiens UBOOT en le rebranchant.",
+      "linux": "Si Rockchip Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 2207:330d, puis, base à relais arrière détachée, débranche l’USB-C et maintiens UBOOT en le rebranchant."
+    },
+    "silent": {
+      "on": {
+        "word": "Activées",
+        "line": "Les mises à jour depuis Home Assistant s’installent automatiquement en arrière-plan."
+      },
+      "missing": {
+        "word": "Un appui par mise à jour",
+        "line": "Chaque mise à jour demandera une touche sur ton panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
+      },
+      "unknown": {
+        "word": "Non confirmées",
+        "line": "Kiln n’a pas pu vérifier cela tout seul — regarde dans Paramètres → Appareil sur ton panneau."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un câble de données USB-C (à brancher sur le port interne une fois la carte légèrement inclinée)",
+      "Un petit tournevis cruciforme pour retirer les 4 vis de la plaque arrière et desserrer les 4 vis supérieures de la carte",
+      "Secteur débranché : détache l’écran de la base à relais et alimente-le uniquement par USB"
+    ],
+    "wayBack": "Kiln enregistre une sauvegarde du logiciel de démarrage de ton panneau avant de rien écrire, et Annuler le remet en place."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installer"
+        },
+        {
+          "title": "Installer"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Un panneau mural carré de 4 pouces en 480×480, avec 2 Go de RAM, 32 Go de stockage, deux relais secteur intégrés et une radio Zigbee et Thread EFR32MG24 embarquée, sous Android 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "le bouton UBOOT (celui du bas parmi les deux boutons en haut à droite, juste sous RST, à côté de la puce Zigbee)"
+    },
+    "ready": {
+      "says": "Dans l’installeur. Relâche."
+    },
+    "labels": {
+      "screws": "Retire les 4 vis de la plaque arrière et desserre les 4 vis du haut de la carte",
+      "cover": "Déclipse les deux clips latéraux et incline légèrement la carte",
+      "hold": "Maintiens le bouton UBOOT (sous RST)",
+      "plug": "Branche le câble USB-C interne"
+    }
   }
 }

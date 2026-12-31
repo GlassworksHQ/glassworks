@@ -90,5 +90,20 @@
       "boot0, boot_a, vbmeta_a e super originais ficam intactos; userdata é formatado uma vez para o Keymaster por software"
     ],
     "wayBack": "O Kiln salva um backup do software de inicialização do seu espelho antes de gravar qualquer coisa, e Desfazer coloca tudo de volta para o espelho voltar a iniciar o sistema original."
+  },
+  "frame": {
+    "summary": "Reaproveita a placa Android 10 integrada, sem precisar de Raspberry Pi. Instalação reversível pelo Kiln."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Conecte o RX do adaptador ao TX da placa, TX ao RX e GND ao GND. Deixe livre o contato quadrado de energia de 1,8 V."
+    },
+    "labels": {
+      "screws": "Desparafuse o suporte e a parte de trás",
+      "cover": "Retire a parte de trás",
+      "uart": "Conecte o adaptador USB-TTL de 1,8 V",
+      "plug": "Conecte o cabo de dados micro-USB",
+      "power": "Ligue o Mirror"
+    }
   }
 }

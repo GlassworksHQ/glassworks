@@ -9,13 +9,116 @@
       "su": "sul pannello"
     },
     "app": "Glassworks",
+    "photoAlt": "Interno di SONOFF NSPanel Pro (Gen 2) senza la piastra posteriore: il pulsante UBOOT è quello in basso dei due pulsanti in alto a destra, accanto al chip Zigbee, e la porta USB-C interna è in basso sul bordo destro.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic veloce per continuare",
+        "body": "Il tuo pannello è pronto per il passaggio successivo nell’installer temporaneo di Kiln."
+      },
+      "adb": {
+        "title": "Un ultimo clic e ci siamo",
+        "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
+      },
+      "connect": {
+        "title": "Collegati al pannello",
+        "body": "Collegalo a questo computer e lascialo acceso."
+      }
+    },
+    "time": {
+      "total": "circa 10 minuti"
+    },
+    "recoveryNote": {
+      "title": "Tieni scollegata la corrente di rete",
+      "body": "Stacca lo schermo dalla base relè collegata alla rete elettrica prima di aprire il coperchio. Alimenta il pannello solo tramite il cavo USB-C interno collegato a questo computer."
+    },
+    "recoveryHelp": {
+      "title": "Lo schermo ha mostrato il logo SONOFF o un robot Android («No command»)?",
+      "body": "Il pannello non ha rilevato il pulsante UBOOT o una connessione dati USB da questo computer. Con la base relè posteriore staccata, scollega l’USB-C, prova un altro cavo dati USB-C o un’altra porta del computer e tieni premuto UBOOT mentre lo ricolleghi."
+    },
     "undo": {
+      "factory": {
+        "title": "Ripristina il software originale (solo in modalità di ripristino)",
+        "detail": "Ripristina l’immagine di avvio e l’U-Boot originali di SONOFF direttamente nel Loader. Usalo se Android non si avvia. Dati e impostazioni restano come sono.",
+        "restored": "Il pannello si sta riavviando con il software originale di SONOFF. I dati e le impostazioni sono rimasti invariati."
+      },
+      "keep": {
+        "title": "Mantieni le tue impostazioni",
+        "detail": "Ripristina il firmware radio Zigbee NCP, restituisce la schermata Home a eWeLink tramite ADB, rimuove Glassworks, poi ripristina l’immagine di avvio e U-Boot originali di SONOFF dal tuo backup.",
+        "restored": "Il pannello si sta riavviando con il software originale di SONOFF ed eWeLink come schermata Home. Il Wi-Fi e le impostazioni sono stati conservati."
+      },
       "giveBack": {
         "lede": "Tieni il pannello acceso e collegato per consentire a Kiln di ripristinare la radio Zigbee e restituire la schermata iniziale a eWeLink. Se salti questo passaggio, Kiln ripristina solo il software di avvio. Kiln non apporta altre modifiche a Glassworks o alla radio. Un tentativo precedente potrebbe aver già rimosso l’app o ripristinato la radio.",
+        "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato disinstallato o disattivato",
         "stillOn": "Glassworks è ancora attivo"
       }
     },
-    "usbConnectStep": "**Collega un cavo dati USB-C** da questo computer alla porta interna in basso a destra (lascia scollegata la base relè posteriore) e **attendi che il pannello si avvii**."
+    "usbConnectStep": "**Collega un cavo dati USB-C** da questo computer alla porta interna in basso a destra (lascia scollegata la base relè posteriore) e **attendi che il pannello si avvii**.",
+    "recoverySteps": [
+      "**Scollega ogni alimentazione** e stacca lo schermo dalla base relè posteriore.",
+      "**Togli le 4 viti agli angoli** e solleva la piastra posteriore.",
+      "**Allenta le 4 viti superiori della scheda** e sgancia le due clip laterali (accanto all’altoparlante e al contatto a molla in basso) per poter inclinare leggermente la scheda fuori dalla scocca.",
+      "**Tieni premuto il pulsante UBOOT** (quello in basso dei due pulsanti accanto al chip Zigbee, sotto RST) mentre colleghi un cavo dati USB-C alla porta in basso a destra.",
+      "**Rilascia il pulsante dopo circa 2 secondi.** Lo schermo resta spento in RockUSB Loader."
+    ],
+    "drivers": {
+      "win": "Se Rockchip Loader (2207:330d) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi, con la base relè posteriore staccata, scollega l’USB-C e tieni premuto UBOOT mentre lo ricolleghi.",
+      "winHelp": "Quando lo schermo resta spento in modalità di ripristino, apri Zadig (zadig.akeo.ie), attiva Options → List All Devices, scegli il dispositivo con USB ID 2207 330D, seleziona WinUSB e fai clic su Install Driver (o Replace Driver). Poi, con la base relè posteriore staccata, scollega l’USB-C e tieni premuto UBOOT mentre lo ricolleghi.",
+      "linux": "Se Rockchip Loader (2207:330d) non compare o non si apre, aggiungi una regola udev una volta sola per 2207:330d, poi, con la base relè posteriore staccata, scollega l’USB-C e tieni premuto UBOOT mentre lo ricolleghi."
+    },
+    "silent": {
+      "on": {
+        "word": "Attivi",
+        "line": "Gli aggiornamenti da Home Assistant si installano automaticamente in background."
+      },
+      "missing": {
+        "word": "Un tocco per aggiornamento",
+        "line": "Ogni aggiornamento chiederà un tocco sul tuo pannello. Avvia di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
+      },
+      "unknown": {
+        "word": "Non confermati",
+        "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo pannello."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cavo dati USB-C (si collega alla porta interna quando la scheda è leggermente inclinata)",
+      "Un piccolo cacciavite a croce per togliere le 4 viti della piastra posteriore e allentare le 4 viti superiori della scheda",
+      "Corrente di rete scollegata: stacca lo schermo dalla base relè e alimentalo solo tramite USB"
+    ],
+    "wayBack": "Kiln salva un backup del software di avvio del tuo pannello prima di scrivere qualsiasi cosa, e Annulla lo rimette a posto."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installa"
+        },
+        {
+          "title": "Installa"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Un pannello a parete quadrato da 4 pollici e 480×480, con 2 GB di RAM, 32 GB di spazio, due relè integrati a tensione di rete e una radio Zigbee e Thread EFR32MG24 a bordo, su Android 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "il pulsante UBOOT (quello in basso dei due pulsanti in alto a destra, appena sotto RST, accanto al chip Zigbee)"
+    },
+    "ready": {
+      "says": "Nell’installer. Rilascia."
+    },
+    "labels": {
+      "screws": "Togli le 4 viti della piastra posteriore e allenta le 4 viti superiori della scheda",
+      "cover": "Sgancia le due clip laterali e inclina leggermente la scheda",
+      "hold": "Tieni premuto il pulsante UBOOT (sotto RST)",
+      "plug": "Collega il cavo USB-C interno"
+    }
   }
 }

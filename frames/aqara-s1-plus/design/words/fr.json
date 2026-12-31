@@ -50,6 +50,10 @@
       "linux": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 1f3a:efe8 / 1f3a:1010, puis débranche ton panneau et remets-le en mode de récupération."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln a comparé le logiciel de démarrage avec ta sauvegarde. Tu peux débrancher le câble dès que ton panneau a fini de démarrer.",
+        "next": "Si tu as changé le micrologiciel de la radio dans Glassworks, la radio l’utilise peut-être encore. Pour restaurer le micrologiciel radio d’origine d’Aqara, attends qu’Android démarre, réinstalle Glassworks, puis relance Annuler. Cette fois, va au bout de l’étape « Retirer Glassworks »."
+      },
       "factory": {
         "title": "Rétablir les paramètres d’usine d’Aqara",
         "detail": "Restaure le logiciel d’origine d’Aqara et efface les données du panneau pour qu’il redémarre comme neuf. Les réseaux Wi-Fi, les paramètres et l’appairage Aqara seront supprimés.",
@@ -99,5 +103,16 @@
       "Un petit tournevis pour le cache arrière"
     ],
     "wayBack": "Kiln enregistre une sauvegarde de ton panneau avant de rien écrire, et Annuler restaure son logiciel d’origine."
+  },
+  "frame": {
+    "summary": "Un écran tactile de 6,9 pouces avec une radio Zigbee/Thread et des relais dans la base murale."
+  },
+  "recovery": {
+    "button": {
+      "what": "le petit bouton de la carte, à droite de l’encoche du blindage, sous la fenêtre ronde du capteur"
+    },
+    "ready": {
+      "says": "En mode de récupération. Relâche."
+    }
   }
 }

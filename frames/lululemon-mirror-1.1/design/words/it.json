@@ -91,5 +91,20 @@
       "boot0, boot_a, vbmeta_a e super originali restano intatti; userdata viene formattato una volta per il Keymaster software"
     ],
     "wayBack": "Kiln salva un backup del software di avvio del tuo specchio prima di scrivere qualsiasi cosa, e Annulla lo rimette a posto così lo specchio riparte con il sistema originale."
+  },
+  "frame": {
+    "summary": "Riutilizza la scheda Android 10 integrata, senza Raspberry Pi. Installazione reversibile con Kiln."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Collega RX dell’adattatore a TX della scheda, TX a RX e GND a GND. Lascia libero il contatto quadrato di alimentazione da 1,8 V."
+    },
+    "labels": {
+      "screws": "Svita il supporto e il retro",
+      "cover": "Solleva il retro",
+      "uart": "Collega l’adattatore USB-TTL da 1,8 V",
+      "plug": "Collega il cavo dati micro-USB",
+      "power": "Accendi il Mirror"
+    }
   }
 }
