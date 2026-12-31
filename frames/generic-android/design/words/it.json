@@ -40,6 +40,10 @@
         "name": "Fotocamera",
         "without": "il modulo della fotocamera non riceverà immagini"
       },
+      "notifications": {
+        "name": "Notifiche",
+        "without": "su un Samsung, lo schermo non può accendersi da solo"
+      },
       "secure-settings": {
         "name": "Posizione automatica",
         "without": "il proxy Bluetooth non può attivare automaticamente la posizione"

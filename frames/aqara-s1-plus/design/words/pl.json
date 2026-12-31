@@ -57,6 +57,10 @@
       "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln porównał oprogramowanie startowe z twoją kopią zapasową. Możesz odłączyć kabel, gdy panel zakończy uruchamianie.",
+        "next": "Jeśli zmieniono oprogramowanie radia w Glassworks, radio może nadal z niego korzystać. Aby przywrócić oryginalne oprogramowanie radia Aqara, poczekaj, aż uruchomi się Android, zainstaluj ponownie Glassworks i jeszcze raz użyj Cofnij. Tym razem ukończ krok „Usuń Glassworks”."
+      },
       "factory": {
         "title": "Przywróć ustawienia fabryczne Aqara",
         "detail": "Przywraca oryginalne oprogramowanie Aqara i czyści panel, więc uruchomi się jak nowy. Wi-Fi, ustawienia i parowanie z Aqara zostaną usunięte.",

@@ -40,6 +40,10 @@
         "name": "Câmera",
         "without": "o módulo da câmera não terá uma imagem"
       },
+      "notifications": {
+        "name": "Notificações",
+        "without": "em um Samsung, a tela não consegue ligar sozinha"
+      },
       "secure-settings": {
         "name": "Localização automática",
         "without": "o proxy Bluetooth não pode ligar a Localização automaticamente"

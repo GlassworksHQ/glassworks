@@ -7,6 +7,89 @@
       "a": "ao painel",
       "por": "pelo painel"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Placa principal do Dahua VTH5341G-W com o SoC Rockchip PX30, a eMMC Toshiba, os contatos MaskROM TP1/TP2, a porta micro-USB OTG J2 e o conector Ethernet PoE.",
+    "asks": {
+      "fastboot": {
+        "title": "Um clique rápido para seguir",
+        "body": "Seu painel reiniciou no Rockchip Loader original."
+      },
+      "adb": {
+        "title": "Um último clique e entramos",
+        "body": "Seu painel está iniciando o software novo. Deixe a tela quieta enquanto ele termina de ligar."
+      },
+      "connect": {
+        "title": "Conecte-se ao seu painel",
+        "body": "Conecte-o a este computador e deixe-o ligado."
+      }
+    },
+    "time": {
+      "total": "cerca de 8 minutos"
+    },
+    "recoveryNote": {
+      "title": "Tire a ponte TP1–TP2 antes de conectar",
+      "body": "TP1–TP2 leva o barramento da eMMC ao terra para entrar no MaskROM. Cerca de 2 segundos depois que o PoE ligar o painel, tire a ponte por completo antes de conectar no Kiln, para que a eMMC possa inicializar."
+    },
+    "recoverySteps": [
+      "**Remova a tampa traseira** (4 parafusos) para acessar a placa principal e conecte um **cabo de dados micro-USB** deste computador à porta **J2** (borda superior direita da placa).",
+      "**Desconecte o Ethernet PoE** (e qualquer alimentação de 12 V CC) para que o painel fique desligado.",
+      "**Faça a ponte entre TP1 e TP2** (ao lado do chip eMMC, no centro da placa) com uma pinça e **conecte o Ethernet PoE de novo**.",
+      "**Espere cerca de 2 segundos e tire a ponte por completo.** É normal a tela continuar apagada no Rockchip MaskROM (`2207:330d`)."
+    ],
+    "drivers": {
+      "win": "Se Rockchip MaskROM / Loader (2207:330d) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e coloque-o de novo no modo de recuperação.",
+      "linux": "Se Rockchip MaskROM / Loader (2207:330d) não aparecer ou não abrir, adicione uma regra udev uma vez para 2207:330d, depois desconecte o painel e coloque-o de novo no modo de recuperação."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurar software original (apenas recuperação)",
+        "detail": "Restaura a imagem de inicialização original da Dahua diretamente no modo de recuperação. Use esta opção se o Android não iniciar.",
+        "restored": "Seu painel está reiniciando com o software original da Dahua."
+      },
+      "keep": {
+        "title": "Manter suas configurações",
+        "detail": "Remove o Glassworks e o módulo na RAM que desativa aplicativos desnecessários, reativa os aplicativos da Dahua e restaura a imagem de inicialização original.",
+        "restored": "Seu painel está reiniciando com o software e os aplicativos originais da Dahua."
+      },
+      "giveBack": {
+        "lede": "Mantenha o painel ligado e conectado por micro-USB. O Kiln remove o Glassworks, reativa os aplicativos da Dahua e reinicia direto no modo de recuperação, sem precisar de TP1–TP2.",
+        "giving": "Removendo o Glassworks",
+        "back": "O Glassworks foi removido e os aplicativos da Dahua foram reativados",
+        "stillOn": "O Glassworks continua ativo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Ativado",
+        "line": "As atualizações do Home Assistant são instaladas automaticamente em segundo plano."
+      },
+      "missing": {
+        "word": "Um toque por atualização",
+        "line": "Cada atualização vai pedir um toque no painel. Rode o Kiln de novo quando quiser para ativar as atualizações automáticas."
+      },
+      "unknown": {
+        "word": "Não confirmado",
+        "line": "O Kiln não conseguiu checar isso sozinho — veja em Configurações → Dispositivo no seu painel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Um cabo de dados micro-USB e uma chave de fenda pequena para remover a tampa traseira",
+      "Uma pinça (ou um pedaço de fio) para fazer uma ponte rápida entre TP1 e TP2 durante a inicialização a frio por PoE na primeira instalação"
+    ],
+    "wayBack": "O Kiln salva um backup antes de gravar qualquer coisa e não altera o bootloader nem o sistema. Desfazer reinicia automaticamente no modo de recuperação para restaurar o software original da Dahua."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

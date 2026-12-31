@@ -47,6 +47,10 @@
         "name": "Aparat",
         "without": "moduł kamery nie będzie miał obrazu"
       },
+      "notifications": {
+        "name": "Powiadomienia",
+        "without": "na Samsungu ekran nie może sam się włączyć"
+      },
       "secure-settings": {
         "name": "Automatyczna lokalizacja",
         "without": "proxy Bluetooth nie włączy automatycznie lokalizacji"

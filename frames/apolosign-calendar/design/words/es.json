@@ -5,6 +5,59 @@
     "theForms": {
       "de": "del calendario",
       "a": "al calendario"
+    },
+    "app": "Glassworks for Android",
+    "off": {
+      "title": "Kiln aún no permite instalar Glassworks en los calendarios digitales Apolosign"
+    },
+    "connect": {
+      "title": "Conéctate a tu calendario",
+      "body": "Conecta un cable de datos USB-A a USB-C al puerto USB-C del calendario con la depuración USB activada. Si no te pide permitir este ordenador, instala directamente desde el navegador del calendario."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Micrófono",
+        "without": "Assist no podrá escucharte"
+      },
+      "notifications": {
+        "name": "Notificaciones",
+        "without": "el acceso a las notificaciones sigue desactivado"
+      },
+      "secure-settings": {
+        "name": "Ubicación automática",
+        "without": "el proxy de Bluetooth no puede activar la ubicación automáticamente"
+      },
+      "overlay": {
+        "name": "Mostrar sobre otras aplicaciones",
+        "without": "los códigos de emparejamiento no pueden aparecer sobre otras aplicaciones"
+      },
+      "device-admin": {
+        "name": "Apagar la pantalla",
+        "without": "Glassworks no puede apagar la pantalla automáticamente"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Un cable de datos USB-A a USB-C (o instala directamente desde el navegador del calendario)",
+      "Depuración USB activada en los ajustes"
+    ],
+    "wayBack": "No se reemplaza nada en el calendario. Deshacer elimina la aplicación."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Conectar"
+        },
+        {
+          "title": "Instalar"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Desde el calendario"
   }
 }

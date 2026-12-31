@@ -50,6 +50,10 @@
       "linux": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 1f3a:efe8 / 1f3a:1010, koppla sedan ur panelen och starta den i återställningsläget igen."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln har jämfört startprogramvaran med din säkerhetskopia. Du kan koppla ur kabeln när panelen har startat klart.",
+        "next": "Om du har ändrat radions fasta programvara i Glassworks kan radion fortfarande använda den. För att återställa Aqaras ursprungliga radioprogramvara väntar du tills Android har startat, installerar Glassworks igen och kör sedan Ångra en gång till. Slutför steget ”Ta bort Glassworks” den här gången."
+      },
       "factory": {
         "title": "Återställ till Aqaras fabriksinställningar",
         "detail": "Återställer Aqaras ursprungliga programvara och rensar panelen så att den startar som ny. Wifi, inställningar och Aqara-parkoppling tas bort.",

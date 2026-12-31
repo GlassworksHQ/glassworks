@@ -40,6 +40,10 @@
         "name": "Kamera",
         "without": "kameramodulen får ingen bild"
       },
+      "notifications": {
+        "name": "Aviseringar",
+        "without": "på en Samsung kan skärmen inte slå på sig själv"
+      },
       "secure-settings": {
         "name": "Automatisk plats",
         "without": "Bluetooth-proxyn kan inte slå på plats automatiskt"

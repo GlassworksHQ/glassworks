@@ -6,13 +6,99 @@
       "a": "al panel"
     },
     "app": "Glassworks",
+    "photoAlt": "Interior del SONOFF NSPanel Pro (Gen 2) sin la placa trasera: el botón UBOOT es el inferior de los dos pulsadores de arriba a la derecha, junto al chip Zigbee, y el puerto USB-C interno está abajo, en el borde derecho.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic rápido para seguir",
+        "body": "Tu panel está listo para el siguiente paso en el instalador temporal de Kiln."
+      },
+      "adb": {
+        "title": "Un último clic y ya estamos dentro",
+        "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
+      },
+      "connect": {
+        "title": "Conéctate a tu panel",
+        "body": "Conéctalo a este ordenador y déjalo encendido."
+      }
+    },
+    "time": {
+      "total": "unos 10 minutos"
+    },
+    "recoveryNote": {
+      "title": "Mantén la corriente de red desconectada",
+      "body": "Separa la pantalla de la base de relés conectada a la corriente antes de abrir la tapa. Alimenta el panel solo con el cable USB-C interno desde este ordenador."
+    },
+    "recoveryHelp": {
+      "title": "¿La pantalla mostró el logotipo de SONOFF o un robot de Android («No command»)?",
+      "body": "El panel no detectó el botón UBOOT o no recibió una conexión de datos USB desde este ordenador. Con la base de relés trasera separada, desconecta el USB-C, prueba otro cable de datos USB-C u otro puerto del ordenador y mantén pulsado UBOOT al volver a conectarlo."
+    },
     "undo": {
+      "factory": {
+        "title": "Restaurar el software original (solo en modo de recuperación)",
+        "detail": "Restaura la imagen de arranque y el U-Boot originales de SONOFF directamente en el Loader. Úsalo si Android no arranca. Tus datos y ajustes no cambian.",
+        "restored": "Tu panel se está reiniciando con el software original de SONOFF. Tus datos y ajustes no han cambiado."
+      },
+      "keep": {
+        "title": "Conservar tus ajustes",
+        "detail": "Restaura el firmware de radio Zigbee NCP, devuelve la pantalla de inicio a eWeLink por ADB, quita Glassworks y después restaura la imagen de arranque y el U-Boot originales de SONOFF desde tu copia de seguridad.",
+        "restored": "Tu panel se está reiniciando con el software original de SONOFF y eWeLink como pantalla de inicio. Se han conservado tu red Wi-Fi y tus ajustes."
+      },
       "giveBack": {
         "lede": "Mantén el panel encendido y conectado para que Kiln pueda restaurar la radio Zigbee y devolver a eWeLink la pantalla de inicio. Si omites este paso, Kiln solo restaura el software de arranque. Kiln no hace más cambios en Glassworks ni en la radio. Puede que en un intento anterior ya se haya eliminado la app o restaurado la radio.",
+        "giving": "Quitando Glassworks",
         "back": "Glassworks se ha desinstalado o desactivado",
         "stillOn": "Glassworks sigue activo"
       }
     },
-    "usbConnectStep": "**Conecta un cable de datos USB-C** desde este ordenador al puerto interno inferior derecho (mantén desconectada la base trasera de relés) y **espera a que el panel arranque**."
+    "usbConnectStep": "**Conecta un cable de datos USB-C** desde este ordenador al puerto interno inferior derecho (mantén desconectada la base trasera de relés) y **espera a que el panel arranque**.",
+    "recoverySteps": [
+      "**Desconecta toda la alimentación** y separa la pantalla de la base de relés trasera.",
+      "**Quita los 4 tornillos de las esquinas** y retira la placa trasera.",
+      "**Afloja los 4 tornillos superiores de la placa electrónica** y suelta los dos clips laterales (junto al altavoz y al contacto de resorte inferior) para poder inclinarla un poco y sacarla de la carcasa.",
+      "**Mantén pulsado el botón UBOOT** (el inferior de los dos pulsadores junto al chip Zigbee, debajo de RST) mientras conectas un cable de datos USB-C al puerto de abajo a la derecha.",
+      "**Suelta el botón al cabo de unos 2 segundos.** La pantalla sigue apagada en RockUSB Loader."
+    ],
+    "drivers": {
+      "win": "Si Rockchip Loader (2207:330d) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego, con la base de relés trasera separada, desconecta el USB-C y mantén pulsado UBOOT mientras vuelves a conectarlo.",
+      "winHelp": "Cuando la pantalla permanezca apagada en modo de recuperación, abre Zadig (zadig.akeo.ie), activa Options → List All Devices, selecciona el dispositivo con USB ID 2207 330D, elige WinUSB y pulsa Install Driver (o Replace Driver). Después, con la base de relés trasera separada, desconecta el USB-C y mantén pulsado UBOOT mientras vuelves a conectarlo.",
+      "linux": "Si Rockchip Loader (2207:330d) no aparece o no se deja abrir, añade una regla udev una sola vez para 2207:330d, luego, con la base de relés trasera separada, desconecta el USB-C y mantén pulsado UBOOT mientras vuelves a conectarlo."
+    },
+    "silent": {
+      "on": {
+        "word": "Activado",
+        "line": "Las actualizaciones de Home Assistant se instalan automáticamente en segundo plano."
+      },
+      "missing": {
+        "word": "Un toque por actualización",
+        "line": "Cada actualización te pedirá un toque en el panel. Abre Kiln cuando quieras para activar las actualizaciones automáticas."
+      },
+      "unknown": {
+        "word": "No confirmado",
+        "line": "Kiln no pudo comprobarlo automáticamente — míralo en Ajustes → Dispositivo en tu panel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cable de datos USB-C (se conecta al puerto interno con la placa un poco inclinada)",
+      "Un destornillador Phillips pequeño para quitar los 4 tornillos de la placa trasera y aflojar los 4 tornillos superiores de la placa electrónica",
+      "Corriente desconectada: separa la pantalla de la base de relés y aliméntala solo por USB"
+    ],
+    "wayBack": "Kiln guarda una copia de seguridad del software de arranque de tu panel antes de escribir nada, y Deshacer lo devuelve."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

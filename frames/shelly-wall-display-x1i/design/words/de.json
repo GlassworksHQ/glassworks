@@ -6,6 +6,97 @@
       "dat": "dem Panel",
       "gen": "des Panels"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Rückseite des Shelly Wall Display X1i mit dem USB-C-Kabel unten und der kleinen Taste im Loch direkt über dem Symbol mit der durchgestrichenen Mülltonne.",
+    "asks": {
+      "fastboot": {
+        "title": "Ein kurzer Klick zum Weitermachen",
+        "body": "Dein Panel ist bereit für den nächsten Schritt im temporären Installationsprogramm von Kiln."
+      },
+      "adb": {
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
+      },
+      "connect": {
+        "title": "Mit dem Panel verbinden",
+        "body": "Schließe das Panel an diesen Computer an und lass es eingeschaltet."
+      }
+    },
+    "time": {
+      "total": "etwa 10 Minuten"
+    },
+    "recoveryNote": {
+      "title": "Verwende ein USB-C-auf-USB-A-Datenkabel",
+      "body": "USB-C-auf-USB-C-Kabel versorgen dieses Panel nicht mit Strom und stellen keine Verbindung her. Verwende stattdessen ein USB-C-auf-USB-A-Datenkabel."
+    },
+    "recoveryHelp": {
+      "title": "Zeigt der Bildschirm das Shelly-Logo oder einen Android-Roboter („No command“)?",
+      "body": "Die Taste im Loch hat funktioniert, aber das Panel erkennt keine USB-Datenverbindung zu diesem Computer. Zieh es ab, nimm es vom Stromsockel ab und probiere ein anderes USB-C-auf-USB-A-Datenkabel oder einen anderen Anschluss am Computer."
+    },
+    "recoverySteps": [
+      "**Nimm das Display vom Stromsockel ab** und zieh das USB-C-Kabel ab.",
+      "**Halte die kleine Taste im Loch** auf der Rückseite gedrückt (direkt über dem Symbol mit der durchgestrichenen Mülltonne, unter dem Text „when base-powered“).",
+      "**Steck das USB-C-auf-USB-A-Datenkabel** von diesem Computer ein, während du die Taste hältst.",
+      "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz. Das ist normal."
+    ],
+    "drivers": {
+      "win": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und steck es wieder ein.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann USB-C ab und halte die kleine Taste im Loch auf der Rückseite gedrückt, während du es wieder einsteckst.",
+      "linux": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 2207:330d hinzu, zieh dann dein Panel ab und steck es wieder ein."
+    },
+    "undo": {
+      "factory": {
+        "title": "Originalsoftware wiederherstellen (nur Wiederherstellungsmodus)",
+        "detail": "Stellt die Originalsoftware von Shelly direkt im Wiederherstellungsmodus wieder her. Nutze das, wenn Android nicht startet. Deine Daten bleiben erhalten, damit der Cloud-Bereitstellungsschlüssel von Shelly nicht verloren geht. Um danach neu anzufangen, setze das Panel in den Einstellungen von Shelly auf die Werkseinstellungen zurück.",
+        "restored": "Dein Panel startet mit der Originalsoftware von Shelly neu. Um es zurückzusetzen und die Bereitstellung für die Shelly Cloud zu behalten, nutze die Werkseinstellungen in den Einstellungen von Shelly."
+      },
+      "keep": {
+        "title": "Deine Einstellungen behalten",
+        "detail": "Stellt die Originalsoftware und den Launcher von Shelly wieder her. WLAN und Einstellungen des Panels bleiben erhalten.",
+        "restored": "Dein Panel startet mit der Originalsoftware und dem Launcher von Shelly neu. WLAN und Einstellungen bleiben erhalten. Um später neu anzufangen, setze es in den Einstellungen von Shelly auf die Werkseinstellungen zurück."
+      },
+      "giveBack": {
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und schaltet den Shelly-Launcher wieder ein, bevor dein Backup wiederhergestellt wird.",
+        "giving": "Glassworks wird entfernt",
+        "back": "Glassworks ist entfernt und der Launcher von Shelly ist wieder aktiv",
+        "stillOn": "Glassworks ist noch aktiv"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "An",
+        "line": "Updates aus Home Assistant werden automatisch im Hintergrund installiert."
+      },
+      "missing": {
+        "word": "Jedes Mal tippen",
+        "line": "Jedes Update fragt nach einem Tippen auf deinem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+      },
+      "unknown": {
+        "word": "Nicht bestätigt",
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Ein USB-C-auf-USB-A-Datenkabel (USB-C-auf-USB-C-Kabel stellen keine Verbindung her)",
+      "Nichts zu öffnen: Nimm das Display vom Stromsockel ab und halte die Taste im Loch auf der Rückseite gedrückt"
+    ],
+    "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird, und mit „Rückgängig machen“ stellst du die Originalsoftware wieder her."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installieren"
+        },
+        {
+          "title": "Installieren"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

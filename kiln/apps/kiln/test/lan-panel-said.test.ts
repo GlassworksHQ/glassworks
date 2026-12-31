@@ -1,0 +1,51 @@
+// What the panel answers while a browser pairs with it, in the browser's language (src/lan/panelSaid.ts). The panel
+// answers in English, so each answer here is checked against the app's own source: reword it there, and this fails.
+import { translator } from '@glassworks/i18n';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import en from '../src/i18n/catalogs/setup/en.json';
+import { madeFrom } from '../src/i18n/made';
+import { panelSaid } from '../src/lan/panelSaid';
+
+const kotlin = readFileSync(join(process.cwd(), '../../../core/src/main/java/dev/glassworks/setup/LanSetup.kt'), 'utf8');
+const german = JSON.parse(readFileSync(join(process.cwd(), 'src/i18n/catalogs/setup/de.json'), 'utf8')) as Record<string, string>;
+const { t } = translator('de', german, en);
+const inGerman = (answer: string) => {
+  const made = madeFrom(panelSaid(answer));
+  return made && t(made.key, made.args);
+};
+
+describe('what the panel answers while pairing', () => {
+  it.each([
+    ["That's not the code. 4 tries left.", "That's not the code. $", 'Falscher Code. Du hast noch 4 Versuche.'],
+    ["That's not the code. 1 try left.", 'if (c.triesLeft == 1) "try" else "tries"} left.', 'Falscher Code. Du hast noch einen Versuch.'],
+    ["That's not the code, and that was the last try. Show a new one.", undefined, 'Das war der falsche Code und dein letzter Versuch. Lass dir einen neuen Code anzeigen.'],
+    ['That code has run out. Show a new one.', undefined, 'Dieser Code ist abgelaufen. Lass dir einen neuen anzeigen.'],
+    ['Too many wrong codes. Try again in 15 minutes.', 'Too many wrong codes. Try again in $', 'Zu viele falsche Codes. Versuch es in 15 Minuten noch mal.'],
+    ['The panel is showing another code. Try again in 40 seconds.', 'The panel is showing another code. Try again in $', 'Auf dem Panel steht schon ein anderer Code. Versuch es in 40 Sekunden noch mal.'],
+    ['The panel has shown too many codes lately. Try again in 9 minutes.', 'The panel has shown too many codes lately. Try again in $', 'Das Panel hat zuletzt zu viele Codes angezeigt. Versuch es in 9 Minuten noch mal.'],
+    ["The panel can't show a code right now.", undefined, 'Das Panel kann gerade keinen Code anzeigen.'],
+    ['Setup over the network was closed on the panel just now. Show a new code to pair again.', undefined, german['lan.said.closed']],
+    ["Pairing is off: Home Assistant has added this panel. Turn it on with Allow setup over the network: in Home Assistant, in the panel's settings, or over USB with Kiln.",
+      'Pairing is off: Home Assistant has added this panel. Turn it on with Allow setup over the network: ', german['lan.said.off']],
+  ])('%s', (answer, inSource, translated) => {
+    expect(kotlin).toContain(inSource ?? answer);
+    expect(panelSaid(answer)).toBe(answer);
+    expect(inGerman(answer)).toBe(translated);
+  });
+
+  it('says one minute, not one minutes', () => {
+    expect(panelSaid('Too many wrong codes. Try again in 1 minutes.')).toBe('Too many wrong codes. Try again in 1 minute.');
+  });
+
+  it('knows every answer the panel gives while pairing', () => {
+    const pair = kotlin.slice(kotlin.indexOf('private fun pair('), kotlin.indexOf('/** [CHANNEL]'));
+    expect(pair.match(/problem\(/g)).toHaveLength(9);
+  });
+
+  it('leaves an answer it does not know as the panel gave it', () => {
+    expect(panelSaid('Something new.')).toBe('Something new.');
+    expect(madeFrom(panelSaid('Something new.'))).toBeUndefined();
+  });
+});

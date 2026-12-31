@@ -1,0 +1,68 @@
+{
+  "device": {
+    "short": "tableta Fire",
+    "the": "la tableta Fire",
+    "theForms": {
+      "de": "de la tableta Fire",
+      "a": "a la tableta Fire"
+    },
+    "app": "Glassworks for Android",
+    "off": {
+      "title": "La instalación de Kiln en tabletas Amazon Fire aún no está abierta a todo el mundo"
+    },
+    "connect": {
+      "title": "Conéctate a tu tableta Fire",
+      "body": "Conecta un cable de datos USB-C a tu tableta Fire con la depuración USB activada. En Windows, WebUSB en Chrome o Edge necesita el controlador WinUSB asignado al VID USB de Amazon 0x1949 (por ejemplo, con Zadig). También puedes instalar directamente desde el navegador Silk."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Micrófono",
+        "without": "Assist no podrá escucharte"
+      },
+      "camera": {
+        "name": "Cámara",
+        "without": "el módulo de cámara no mostrará imágenes"
+      },
+      "notifications": {
+        "name": "Notificaciones",
+        "without": "el acceso a las notificaciones sigue desactivado"
+      },
+      "secure-settings": {
+        "name": "Ubicación automática",
+        "without": "el proxy de Bluetooth no puede activar la ubicación automáticamente"
+      },
+      "overlay": {
+        "name": "Mostrar sobre otras aplicaciones",
+        "without": "los códigos de emparejamiento no pueden aparecer sobre otras aplicaciones"
+      },
+      "device-admin": {
+        "name": "Apagar la pantalla",
+        "without": "Glassworks no puede apagar la pantalla automáticamente"
+      }
+    },
+    "noHome": "Fire OS ha mantenido el lanzador de Amazon como pantalla de inicio (protegido a partir de Fire OS 7.3.2.2 y en 8.3.x). Glassworks está instalado y en marcha. Si pulsas Inicio, ábrelo desde la cuadrícula de aplicaciones."
+  },
+  "picker": {
+    "needs": [
+      "Un cable de datos USB-C (o instala directamente desde el navegador Silk)",
+      "Depuración USB activada en Opciones del dispositivo → Opciones para desarrolladores"
+    ],
+    "wayBack": "Sin desbloquear el arranque. Deshacer elimina Glassworks con un clic y restaura los paquetes y los ajustes originales de Fire OS."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Conectar"
+        },
+        {
+          "title": "Instalar"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Desde la tableta Fire"
+  }
+}

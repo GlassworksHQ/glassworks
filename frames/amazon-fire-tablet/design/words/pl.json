@@ -1,0 +1,71 @@
+{
+  "device": {
+    "short": "tablet Fire",
+    "the": "tablet Fire",
+    "theForms": {
+      "acc": "tablet Fire",
+      "dat": "tabletowi Fire",
+      "gen": "tabletu Fire",
+      "ins": "tabletem Fire",
+      "loc": "tablecie Fire"
+    },
+    "app": "Glassworks dla Androida",
+    "off": {
+      "title": "Instalacja Kiln na tabletach Amazon Fire nie jest jeszcze dostępna dla wszystkich"
+    },
+    "connect": {
+      "title": "Połącz z tabletem Fire",
+      "body": "Podłącz do tabletu Fire kabel USB-C z przesyłem danych, z włączonym debugowaniem USB. W systemie Windows WebUSB w Chrome lub Edge potrzebuje sterownika WinUSB przypisanego do Amazon USB VID 0x1949 (na przykład przez Zadig). Możesz też zainstalować bezpośrednio w przeglądarce Silk."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist nie będzie cię słyszeć"
+      },
+      "camera": {
+        "name": "Aparat",
+        "without": "moduł kamery nie będzie miał obrazu"
+      },
+      "notifications": {
+        "name": "Powiadomienia",
+        "without": "dostęp do powiadomień pozostaje wyłączony"
+      },
+      "secure-settings": {
+        "name": "Automatyczna lokalizacja",
+        "without": "proxy Bluetooth nie włączy automatycznie lokalizacji"
+      },
+      "overlay": {
+        "name": "Wyświetlanie nad innymi aplikacjami",
+        "without": "kody parowania nie pojawią się nad innymi aplikacjami"
+      },
+      "device-admin": {
+        "name": "Wyłączanie ekranu",
+        "without": "Glassworks nie wyłączy automatycznie ekranu"
+      }
+    },
+    "noHome": "Fire OS zachował launcher Amazona jako ekran główny (chroniony od Fire OS 7.3.2.2 oraz w 8.3.x). Glassworks jest zainstalowany i działa. Jeśli naciśniesz przycisk ekranu głównego, otwórz go z listy aplikacji."
+  },
+  "picker": {
+    "needs": [
+      "Kabel USB-C z przesyłem danych (albo instalacja bezpośrednio w przeglądarce Silk)",
+      "Debugowanie USB włączone w Opcje urządzenia → Opcje programisty"
+    ],
+    "wayBack": "Bez odblokowywania rozruchu. Cofnij jednym kliknięciem usuwa Glassworks i przywraca oryginalne pakiety i ustawienia Fire OS."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Połącz"
+        },
+        {
+          "title": "Instalacja"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Z tabletu Fire"
+  }
+}

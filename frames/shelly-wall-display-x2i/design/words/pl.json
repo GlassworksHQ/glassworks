@@ -8,6 +8,119 @@
       "ins": "panelem",
       "loc": "panelu"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Tył Shelly Wall Display X2i z zagłębionym 12-pinowym złączem podstawy zasilającej i portem USB-C na prawej krawędzi.",
+    "asks": {
+      "fastboot": {
+        "title": "Jeszcze jedno kliknięcie",
+        "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
+      },
+      "adb": {
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
+      },
+      "connect": {
+        "title": "Połącz z panelem",
+        "body": "Podłącz go do tego komputera i zostaw włączony."
+      }
+    },
+    "time": {
+      "total": "około 10 minut"
+    },
+    "recoveryNote": {
+      "title": "Użyj kabla USB-C do USB-A z przesyłem danych (i nie używaj otworu G)",
+      "body": "Kable USB-C do USB-C nie nawiązują połączenia z tym panelem, a w dolnym otworze jest tylko przycisk resetowania. Podczas cofania Kiln automatycznie uruchamia panel w trybie odzyskiwania."
+    },
+    "recoveryHelp": {
+      "title": "Ekran pokazał logo Shelly lub robota Android („No command”)?",
+      "body": "Panel nie wykrył połączenia danych USB z tym komputerem. Odłącz go, zdejmij z podstawy zasilającej i spróbuj innego kabla USB-C do USB-A z przesyłem danych lub innego portu w komputerze."
+    },
+    "recoveryMethods": [
+      {
+        "title": "Oprogramowanie Shelly starsze niż 2.8.6 (tylko USB)",
+        "detail": "Nie potrzeba narzędzi. Włącz debugowanie USB na panelu, a Kiln uruchomi go w trybie odzyskiwania.",
+        "steps": [
+          "**Zdejmij ekran z podstawy zasilającej** i podłącz **kabel USB-C do USB-A z przesyłem danych** z tego komputera do portu na prawej krawędzi (kable USB-C do USB-C nie zadziałają).",
+          "**Odblokuj opcje programisty** (pomiń w oryginalnej wersji 2.7.4, jeśli debugowanie USB jest już włączone): w ustawieniach Shelly otwórz **General → About device**, a potem dotykaj **Firmware version (F)** i **Hardware revision (H)** w odstępach krótszych niż 2 s — **przed 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Włącz debugowanie USB:** otwórz odblokowane przed chwilą menu Androida **Opcje programisty** i włącz **Debugowanie USB** (zaakceptuj pytania na panelu).",
+          "**Kliknij „Restart w trybie Loader”** i wybierz `Jenna (2207:0006)`. Poczekaj około 2 sekund, aż ekran zgaśnie w Rockchip Loader (`2207:330d`), a potem kliknij **„Połącz”**."
+        ]
+      },
+      {
+        "title": "Dowolna wersja oprogramowania (wymaga rezystora 220 kΩ)",
+        "detail": "Działa od wersji 2.8.6 albo gdy Android się nie uruchamia. Zwiera DOWN i GND na tylnym złączu 12-pinowym.",
+        "steps": [
+          "**Zdejmij ekran z podstawy zasilającej**, aby panel był zasilany tylko przez USB (nie używaj dolnego otworu G, służy tylko do resetu sprzętowego).",
+          "**Przytrzymaj rezystor 220 kΩ** (220–270 kΩ) między pinami **DOWN** i **GND** tylnego 12-pinowego złącza podstawy zasilającej.",
+          "**Podłącz kabel USB-C do USB-A z przesyłem danych** z tego komputera do portu USB-C na prawej krawędzi, cały czas trzymając rezystor na miejscu.",
+          "**Poczekaj około 2 sekund, a potem zabierz rezystor.** Ekran pozostanie czarny w Rockchip Loader (`2207:330d`), co jest normalne."
+        ]
+      }
+    ],
+    "recoverySteps": [
+      "**Zdejmij ekran z podstawy zasilającej**, aby panel był zasilany tylko przez USB.",
+      "**Podłącz kabel USB-C do USB-A z przesyłem danych** z tego komputera do portu USB-C na prawej krawędzi.",
+      "**Wejdź w RockUSB Loader:** przy oprogramowaniu Shelly starszym niż 2.8.6 włącz debugowanie USB (dotknij **F H F F H F H H** przed 2.8.4 albo **H F H H F F F F** w 2.8.4–2.8.5) i kliknij **„Restart w trybie Loader”** albo zewrzyj **DOWN** z **GND** przez **rezystor 220 kΩ** (220–270 kΩ).",
+      "**Poczekaj około 2 sekund.** Ekran pozostanie czarny w Rockchip Loader (`2207:330d`), co jest normalne."
+    ],
+    "drivers": {
+      "win": "Jeśli Rockchip Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i ponownie wprowadź go w tryb odzyskiwania.",
+      "winHelp": "Gdy ekran pozostaje czarny w trybie odzyskiwania, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 330D, wybierz WinUSB i kliknij Install Driver (lub Replace Driver). Potem odłącz panel i ponownie wprowadź go w tryb odzyskiwania.",
+      "linux": "Jeśli Rockchip Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 2207:330d, a potem odłącz panel i ponownie wprowadź go w tryb odzyskiwania."
+    },
+    "undo": {
+      "factory": {
+        "title": "Przywróć oryginalne oprogramowanie (tylko tryb odzyskiwania)",
+        "detail": "Przywraca oryginalne oprogramowanie Shelly bezpośrednio w trybie odzyskiwania. Użyj tej opcji, jeśli Android się nie uruchamia. Dane pozostają nienaruszone, więc klucz rejestracji w chmurze Shelly zostaje zachowany. Aby potem zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem Shelly. Aby przywrócić ustawienia fabryczne i zachować rejestrację w Shelly Cloud, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
+      },
+      "keep": {
+        "title": "Zachowaj swoje ustawienia",
+        "detail": "Przywraca oryginalne oprogramowanie i launcher Shelly, zachowując Wi-Fi i ustawienia panelu.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i launcherem Shelly. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
+      },
+      "giveBack": {
+        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks, ponownie włączy launcher Shelly i uruchomi panel od razu w trybie odzyskiwania.",
+        "giving": "Usuwanie Glassworks",
+        "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
+        "stillOn": "Glassworks jest nadal aktywny"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Włączone",
+        "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
+      },
+      "missing": {
+        "word": "Za każdym razem",
+        "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
+      },
+      "unknown": {
+        "word": "Niepotwierdzone",
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Kabel USB-C do USB-A z przesyłem danych (kable USB-C do USB-C nie nawiązują połączenia)",
+      "Oprogramowanie Shelly starsze niż 2.8.6 (tylko USB) albo rezystor 220 kΩ (220–270 kΩ) od wersji 2.8.6 lub gdy Android się nie uruchamia"
+    ],
+    "wayBack": "Kiln tworzy kopię zapasową panelu, zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie Shelly bez usuwania powiązania z Shelly Cloud."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalacja"
+        },
+        {
+          "title": "Instalacja"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

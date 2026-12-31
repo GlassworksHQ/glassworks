@@ -7,6 +7,97 @@
       "a": "ao painel",
       "por": "pelo painel"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Parte de trás do Shelly Wall Display X1i, com o cabo USB-C embaixo e o pequeno botão do orifício logo acima do ícone de lixeira riscada.",
+    "asks": {
+      "fastboot": {
+        "title": "Um clique rápido para seguir",
+        "body": "Seu painel está pronto para a próxima etapa no instalador temporário do Kiln."
+      },
+      "adb": {
+        "title": "Um último clique e entramos",
+        "body": "Seu painel está iniciando o software novo. Deixe a tela quieta enquanto ele termina de ligar."
+      },
+      "connect": {
+        "title": "Conecte-se ao seu painel",
+        "body": "Conecte-o a este computador e deixe-o ligado."
+      }
+    },
+    "time": {
+      "total": "cerca de 10 minutos"
+    },
+    "recoveryNote": {
+      "title": "Use um cabo de dados USB-C para USB-A",
+      "body": "Cabos USB-C para USB-C não alimentam este painel nem fazem conexão. Use um cabo de dados USB-C para USB-A."
+    },
+    "recoveryHelp": {
+      "title": "A tela mostrou o logotipo da Shelly ou um robô do Android (\"No command\")?",
+      "body": "O botão do orifício funcionou, mas o painel não detectou uma conexão de dados USB deste computador. Desconecte-o, retire-o da base de alimentação e tente outro cabo de dados USB-C para USB-A ou outra porta do computador."
+    },
+    "recoverySteps": [
+      "**Retire a tela da base de alimentação** e desconecte o cabo USB-C.",
+      "**Mantenha pressionado o pequeno botão do orifício** na parte de trás (logo acima do ícone de lixeira riscada, abaixo do texto “when base-powered”).",
+      "Sem soltar o botão, **conecte o cabo de dados USB-C para USB-A** deste computador.",
+      "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar apagada."
+    ],
+    "drivers": {
+      "win": "Se Rockchip Loader (2207:330d) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e conecte de novo.",
+      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 330D, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, desconecte o USB-C e mantenha pressionado o pequeno botão do orifício traseiro ao reconectá-lo.",
+      "linux": "Se Rockchip Loader (2207:330d) não aparecer ou não abrir, adicione uma regra udev uma vez para 2207:330d, depois desconecte o painel e conecte de novo."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurar software original (apenas recuperação)",
+        "detail": "Restaura o software original da Shelly diretamente no modo de recuperação. Use esta opção se o Android não iniciar. Os dados são mantidos para preservar a chave de provisionamento da nuvem da Shelly. Para começar do zero, use Restaurar configurações de fábrica nas configurações da Shelly depois.",
+        "restored": "Seu painel está reiniciando com o software original da Shelly. Para voltar às configurações de fábrica sem perder o provisionamento da Shelly Cloud, use Restaurar configurações de fábrica nas configurações da Shelly."
+      },
+      "keep": {
+        "title": "Manter suas configurações",
+        "detail": "Restaura o software e o iniciador originais da Shelly e mantém as configurações de Wi-Fi e do painel.",
+        "restored": "Seu painel está reiniciando com o software e o iniciador originais da Shelly. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, use Restaurar configurações de fábrica nas configurações da Shelly."
+      },
+      "giveBack": {
+        "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e reativa a tela inicial da Shelly antes de restaurar seu backup.",
+        "giving": "Removendo o Glassworks",
+        "back": "O Glassworks foi removido e o iniciador da Shelly foi reativado",
+        "stillOn": "O Glassworks continua ativo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Ativado",
+        "line": "As atualizações do Home Assistant são instaladas automaticamente em segundo plano."
+      },
+      "missing": {
+        "word": "Um toque por atualização",
+        "line": "Cada atualização vai pedir um toque no painel. Rode o Kiln de novo quando quiser para ativar as atualizações automáticas."
+      },
+      "unknown": {
+        "word": "Não confirmado",
+        "line": "O Kiln não conseguiu checar isso sozinho — veja em Configurações → Dispositivo no seu painel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C não fazem conexão)",
+      "Não é preciso abrir nada. Retire a tela da base de alimentação e mantenha pressionado o botão do orifício traseiro"
+    ],
+    "wayBack": "O Kiln salva um backup do seu painel antes de gravar qualquer coisa, e Desfazer restaura o software original."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

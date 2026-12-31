@@ -7,13 +7,99 @@
       "gen": "des Panels"
     },
     "app": "Glassworks",
+    "photoAlt": "Das Innere des SONOFF NSPanel Pro (Gen 2) ohne Rückplatte: Die Taste UBOOT ist die untere der beiden Tasten oben rechts neben dem Zigbee-Chip, der interne USB-C-Anschluss sitzt unten rechts am Rand.",
+    "asks": {
+      "fastboot": {
+        "title": "Ein kurzer Klick zum Weitermachen",
+        "body": "Dein Panel ist bereit für den nächsten Schritt im temporären Installationsprogramm von Kiln."
+      },
+      "adb": {
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
+      },
+      "connect": {
+        "title": "Mit dem Panel verbinden",
+        "body": "Schließe das Panel an diesen Computer an und lass es eingeschaltet."
+      }
+    },
+    "time": {
+      "total": "etwa 10 Minuten"
+    },
+    "recoveryNote": {
+      "title": "Netzstrom getrennt lassen",
+      "body": "Nimm das Display vom Relaissockel mit Netzstrom ab, bevor du die Abdeckung öffnest. Versorge das Panel nur über das interne USB-C-Kabel von diesem Computer."
+    },
+    "recoveryHelp": {
+      "title": "Zeigt der Bildschirm das SONOFF-Logo oder einen Android-Roboter („No command“)?",
+      "body": "Das Panel hat entweder die Taste UBOOT nicht bemerkt oder keine USB-Datenverbindung zu diesem Computer erkannt. Lass den hinteren Relaissockel getrennt, zieh USB-C ab, probiere ein anderes USB-C-Datenkabel oder einen anderen Anschluss am Computer und halte beim Wiedereinstecken UBOOT gedrückt."
+    },
     "undo": {
+      "factory": {
+        "title": "Originalsoftware wiederherstellen (nur Wiederherstellungsmodus)",
+        "detail": "Stellt das originale Boot-Image und U-Boot von SONOFF direkt im Loader wieder her. Nutze das, wenn Android nicht startet. Deine Daten und Einstellungen bleiben, wie sie sind.",
+        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind unverändert."
+      },
+      "keep": {
+        "title": "Meine Einstellungen behalten",
+        "detail": "Stellt die Zigbee-NCP-Firmware des Funkmoduls wieder her, macht eWeLink über ADB wieder zum Startbildschirm und entfernt Glassworks. Danach werden das originale Boot-Image und U-Boot von SONOFF aus deinem Backup wiederhergestellt.",
+        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. WLAN und Einstellungen bleiben erhalten."
+      },
       "giveBack": {
         "lede": "Lass dein Panel eingeschaltet und angeschlossen, damit Kiln den Zigbee-Funk wiederherstellen und eWeLink den Startbildschirm zurückgeben kann. Überspringst du diesen Schritt, stellt Kiln nur die Startsoftware wieder her. Kiln ändert nichts mehr an Glassworks oder am Funkmodul. Ein früherer Versuch hat die App möglicherweise schon entfernt oder das Funkmodul wiederhergestellt.",
+        "giving": "Glassworks wird entfernt",
         "back": "Glassworks wurde entfernt oder deaktiviert",
         "stillOn": "Glassworks ist noch aktiv"
       }
     },
-    "usbConnectStep": "**Steck ein USB-C-Datenkabel** von diesem Computer in den unteren rechten internen Anschluss (lass die hintere Relaisbasis getrennt) und **warte, bis das Panel gestartet ist**."
+    "usbConnectStep": "**Steck ein USB-C-Datenkabel** von diesem Computer in den unteren rechten internen Anschluss (lass die hintere Relaisbasis getrennt) und **warte, bis das Panel gestartet ist**.",
+    "recoverySteps": [
+      "**Trenne alle Stromquellen** und nimm das Display vom hinteren Relaissockel ab.",
+      "**Entferne die 4 Eckschrauben** und nimm die Rückplatte ab.",
+      "**Löse die 4 oberen Platinenschrauben** und klinke die beiden seitlichen Klammern aus (neben dem Lautsprecher und dem unteren Federkontakt), damit du die Platine leicht aus dem Gehäuse kippen kannst.",
+      "**Halte die Taste UBOOT gedrückt** (die untere der beiden Tasten neben dem Zigbee-Chip, unter RST), während du ein USB-C-Datenkabel in den Anschluss unten rechts steckst.",
+      "**Lass nach etwa 2 Sekunden los.** Im RockUSB Loader bleibt der Bildschirm schwarz."
+    ],
+    "drivers": {
+      "win": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann bei abgenommenem hinteren Relaissockel USB-C ab und halte UBOOT gedrückt, während du es wieder einsteckst.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann bei abgenommenem hinteren Relaissockel USB-C ab und halte UBOOT gedrückt, während du es wieder einsteckst.",
+      "linux": "Wenn Rockchip Loader (2207:330d) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 2207:330d hinzu, zieh dann bei abgenommenem hinteren Relaissockel USB-C ab und halte UBOOT gedrückt, während du es wieder einsteckst."
+    },
+    "silent": {
+      "on": {
+        "word": "An",
+        "line": "Updates aus Home Assistant werden automatisch im Hintergrund installiert."
+      },
+      "missing": {
+        "word": "Jedes Mal tippen",
+        "line": "Jedes Update fragt nach einem Tippen auf deinem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+      },
+      "unknown": {
+        "word": "Nicht bestätigt",
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Ein USB-C-Datenkabel (kommt in den internen Anschluss, sobald die Platine leicht gekippt ist)",
+      "Ein kleiner Kreuzschlitzschraubendreher, um die 4 Schrauben der Rückplatte zu entfernen und die 4 oberen Platinenschrauben zu lösen",
+      "Netzstrom getrennt: Nimm das Display vom Relaissockel ab und versorge es nur über USB"
+    ],
+    "wayBack": "Kiln sichert die Startsoftware deines Panels, bevor etwas geschrieben wird, und mit „Rückgängig machen“ spielst du sie wieder ein."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installieren"
+        },
+        {
+          "title": "Installieren"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

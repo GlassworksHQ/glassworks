@@ -50,6 +50,10 @@
       "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en zet het weer in herstelmodus."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln heeft de opstartsoftware met je back-up vergeleken. Je kunt de kabel loskoppelen zodra je paneel klaar is met opstarten.",
+        "next": "Als je de radiofirmware in Glassworks hebt gewijzigd, gebruikt de radio die misschien nog. Wil je de originele radiofirmware van Aqara terugzetten, wacht dan tot Android is gestart, installeer Glassworks opnieuw en voer Ongedaan maken nog eens uit. Rond deze keer de stap Glassworks verwijderen af."
+      },
       "factory": {
         "title": "Terug naar de fabrieksinstellingen van Aqara",
         "detail": "Zet de originele software van Aqara terug en wist het paneel, zodat het als nieuw start. Wifi, instellingen en de Aqara-koppeling gaan verloren.",

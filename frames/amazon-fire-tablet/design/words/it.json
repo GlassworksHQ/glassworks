@@ -1,0 +1,71 @@
+{
+  "device": {
+    "short": "tablet Fire",
+    "the": "il tablet Fire",
+    "theForms": {
+      "di": "del tablet Fire",
+      "a": "al tablet Fire",
+      "da": "dal tablet Fire",
+      "in": "nel tablet Fire",
+      "su": "sul tablet Fire"
+    },
+    "app": "Glassworks for Android",
+    "off": {
+      "title": "L’installazione di Kiln sui tablet Amazon Fire non è ancora aperta a tutti"
+    },
+    "connect": {
+      "title": "Collegati al tablet Fire",
+      "body": "Collega un cavo dati USB-C al tablet Fire con il debug USB attivo. Su Windows, WebUSB in Chrome o Edge richiede il driver WinUSB associato al VID USB Amazon 0x1949 (per esempio con Zadig). In alternativa, installa direttamente dal browser Silk."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfono",
+        "without": "Assist non sarà in grado di sentirti"
+      },
+      "camera": {
+        "name": "Fotocamera",
+        "without": "il modulo della fotocamera non riceverà immagini"
+      },
+      "notifications": {
+        "name": "Notifiche",
+        "without": "l’accesso alle notifiche resta disattivato"
+      },
+      "secure-settings": {
+        "name": "Posizione automatica",
+        "without": "il proxy Bluetooth non può attivare automaticamente la posizione"
+      },
+      "overlay": {
+        "name": "Mostra sopra altre app",
+        "without": "i codici di associazione non potranno apparire sopra le altre app"
+      },
+      "device-admin": {
+        "name": "Spegni lo schermo",
+        "without": "Glassworks non può spegnere lo schermo automaticamente"
+      }
+    },
+    "noHome": "Fire OS ha mantenuto il launcher di Amazon come schermata Home (protetto da Fire OS 7.3.2.2 in poi e in 8.3.x). Glassworks è installato e in esecuzione. Se premi Home, aprilo dalla griglia delle app."
+  },
+  "picker": {
+    "needs": [
+      "Un cavo dati USB-C (oppure installa direttamente dal browser Silk)",
+      "Debug USB attivo in Opzioni dispositivo → Opzioni sviluppatore"
+    ],
+    "wayBack": "Nessuno sblocco dell’avvio. Annulla rimuove Glassworks con un clic e ripristina i pacchetti e le impostazioni originali di Fire OS."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Connetti"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Dal tablet Fire"
+  }
+}

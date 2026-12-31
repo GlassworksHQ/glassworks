@@ -5,6 +5,89 @@
       "de": "du panneau",
       "a": "au panneau"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Carte mère du Dahua VTH5341G-W avec le SoC Rockchip PX30, l’eMMC Toshiba, les pastilles MaskROM TP1/TP2, le port micro-USB OTG J2 et la prise Ethernet PoE.",
+    "asks": {
+      "fastboot": {
+        "title": "Un petit clic pour continuer",
+        "body": "Ton panneau a redémarré dans son Rockchip Loader d’origine."
+      },
+      "adb": {
+        "title": "Un dernier clic et on y est",
+        "body": "Ton panneau démarre son nouveau logiciel. Ne touche pas à l’écran pendant qu’il finit de démarrer."
+      },
+      "connect": {
+        "title": "Connecte-toi à ton panneau",
+        "body": "Branche-le sur cet ordinateur et laisse-le allumé."
+      }
+    },
+    "time": {
+      "total": "environ 8 minutes"
+    },
+    "recoveryNote": {
+      "title": "Retire le pont TP1–TP2 avant de te connecter",
+      "body": "TP1–TP2 force le bus de l’eMMC à la masse pour entrer dans MaskROM. Environ 2 secondes après la mise sous tension par PoE, retire complètement le pont avant de te connecter dans Kiln, pour que l’eMMC puisse s’initialiser."
+    },
+    "recoverySteps": [
+      "**Retire le capot arrière** (4 vis) pour accéder à la carte mère et relie cet ordinateur au port **J2** (bord supérieur droit de la carte) avec un **câble de données micro-USB**.",
+      "**Débranche l’Ethernet PoE** (et toute alimentation 12 V CC) pour que le panneau soit éteint.",
+      "**Relie TP1 et TP2** (à côté de la puce eMMC, au centre de la carte) avec une pince à épiler, puis **rebranche l’Ethernet PoE**.",
+      "**Attends environ 2 secondes, puis retire complètement le pont.** L’écran reste éteint en Rockchip MaskROM (`2207:330d`), c’est normal."
+    ],
+    "drivers": {
+      "win": "Si Rockchip MaskROM / Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et remets-le en mode de récupération.",
+      "linux": "Si Rockchip MaskROM / Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 2207:330d, puis débranche ton panneau et remets-le en mode de récupération."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurer le logiciel d’origine (récupération uniquement)",
+        "detail": "Restaure l’image de démarrage d’origine de Dahua directement en mode de récupération. Choisis cette option si Android ne démarre pas.",
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de Dahua."
+      },
+      "keep": {
+        "title": "Conserver tes paramètres",
+        "detail": "Supprime Glassworks et le module en mémoire vive qui désactive les applications superflues, réactive les applications de Dahua et restaure l’image de démarrage d’origine.",
+        "restored": "Ton panneau redémarre avec le logiciel et les applications d’origine de Dahua."
+      },
+      "giveBack": {
+        "lede": "Laisse ton panneau allumé et branché en micro-USB. Kiln supprime Glassworks, réactive les applications de Dahua et redémarre directement en mode de récupération, sans passer par TP1–TP2.",
+        "giving": "Suppression de Glassworks",
+        "back": "Glassworks a été supprimé et les applications de Dahua ont été réactivées",
+        "stillOn": "Glassworks est toujours actif"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activées",
+        "line": "Les mises à jour depuis Home Assistant s’installent automatiquement en arrière-plan."
+      },
+      "missing": {
+        "word": "Un appui par mise à jour",
+        "line": "Chaque mise à jour demandera une touche sur ton panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
+      },
+      "unknown": {
+        "word": "Non confirmées",
+        "line": "Kiln n’a pas pu vérifier cela tout seul — regarde dans Paramètres → Appareil sur ton panneau."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un câble de données micro-USB et un petit tournevis pour retirer le capot arrière",
+      "Une pince à épiler (ou un fil) pour relier brièvement TP1–TP2 pendant le démarrage à froid par PoE lors de la première installation"
+    ],
+    "wayBack": "Kiln enregistre une sauvegarde avant de rien écrire et ne touche ni au chargeur de démarrage ni au système. Annuler redémarre automatiquement en mode de récupération pour restaurer le logiciel d’origine de Dahua."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installer"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

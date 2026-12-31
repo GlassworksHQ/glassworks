@@ -5,6 +5,119 @@
       "de": "du panneau",
       "a": "au panneau"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Arrière du Shelly Wall Display X2i, avec le connecteur encastré à 12 broches de la base d’alimentation et le port USB-C sur le bord droit.",
+    "asks": {
+      "fastboot": {
+        "title": "Un petit clic pour continuer",
+        "body": "Ton panneau est prêt pour l’étape suivante dans l’installeur temporaire de Kiln."
+      },
+      "adb": {
+        "title": "Un dernier clic et on y est",
+        "body": "Ton panneau démarre son nouveau logiciel. Ne touche pas à l’écran pendant qu’il finit de démarrer."
+      },
+      "connect": {
+        "title": "Connecte-toi à ton panneau",
+        "body": "Branche-le sur cet ordinateur et laisse-le allumé."
+      }
+    },
+    "time": {
+      "total": "environ 10 minutes"
+    },
+    "recoveryNote": {
+      "title": "Utilise un câble de données USB-C vers USB-A (et pas le trou d’épingle G)",
+      "body": "Les câbles USB-C vers USB-C n’établissent aucune connexion avec ce panneau, et le trou d’épingle du bas ne sert qu’à réinitialiser. Avec Annuler, Kiln redémarre automatiquement en mode de récupération."
+    },
+    "recoveryHelp": {
+      "title": "L’écran a affiché le logo Shelly ou un robot Android (« No command ») ?",
+      "body": "Le panneau n’a pas détecté de connexion de données USB depuis cet ordinateur. Débranche-le, détache-le de sa base d’alimentation et essaie un autre câble de données USB-C vers USB-A ou un autre port de l’ordinateur."
+    },
+    "recoveryMethods": [
+      {
+        "title": "Micrologiciel Shelly antérieur à 2.8.6 (USB uniquement)",
+        "detail": "Aucun outil nécessaire. Active le débogage USB sur le panneau, puis laisse Kiln le redémarrer en mode de récupération.",
+        "steps": [
+          "**Détache l’écran de sa base d’alimentation** et relie cet ordinateur au port du bord droit avec un **câble de données USB-C vers USB-A** (les câbles USB-C vers USB-C ne fonctionnent pas).",
+          "**Déverrouille les options pour les développeurs** (passe cette étape avec la version 2.7.4 d’origine si le débogage USB est déjà activé) : dans les paramètres Shelly, ouvre **General → About device**, puis appuie sur **Firmware version (F)** et **Hardware revision (H)** à moins de 2 s d’intervalle — **avant 2.8.4 :** `F H F F H F H H` · **2.8.4–2.8.5 :** `H F H H F F F F`.",
+          "**Active le débogage USB :** ouvre le menu Android **Options pour les développeurs** que tu viens de déverrouiller et active **Débogage USB** (accepte les demandes affichées sur le panneau).",
+          "**Clique sur « Redémarrer en mode Loader »** et choisis `Jenna (2207:0006)`. Attends environ 2 secondes que l’écran s’éteigne en Rockchip Loader (`2207:330d`), puis clique sur **« Se connecter »**."
+        ]
+      },
+      {
+        "title": "Toute version du micrologiciel (avec une résistance de 220 kΩ)",
+        "detail": "Fonctionne à partir de 2.8.6 ou si Android ne démarre pas. Relie DOWN et GND sur le connecteur arrière à 12 broches.",
+        "steps": [
+          "**Détache l’écran de sa base d’alimentation** pour que seul l’USB alimente le panneau (n’utilise pas le trou d’épingle G du bas, il ne sert qu’à la réinitialisation matérielle).",
+          "**Maintiens une résistance de 220 kΩ** (220–270 kΩ) entre les broches **DOWN** et **GND** du connecteur arrière à 12 broches de la base d’alimentation.",
+          "**Branche un câble de données USB-C vers USB-A** depuis cet ordinateur sur le port USB-C du bord droit en maintenant la résistance en place.",
+          "**Attends environ 2 secondes, puis retire la résistance.** L’écran reste éteint en Rockchip Loader (`2207:330d`), c’est normal."
+        ]
+      }
+    ],
+    "recoverySteps": [
+      "**Détache l’écran de sa base d’alimentation** pour que seul l’USB alimente le panneau.",
+      "**Branche un câble de données USB-C vers USB-A** depuis cet ordinateur sur le port USB-C du bord droit.",
+      "**Passe en RockUSB Loader :** avec un micrologiciel Shelly antérieur à 2.8.6, active le débogage USB (appuie sur **F H F F H F H H** avant 2.8.4, ou **H F H H F F F F** avec 2.8.4–2.8.5) et clique sur **« Redémarrer en mode Loader »**, ou relie **DOWN** à **GND** avec une **résistance de 220 kΩ** (220–270 kΩ).",
+      "**Attends environ 2 secondes.** L’écran reste éteint en Rockchip Loader (`2207:330d`), c’est normal."
+    ],
+    "drivers": {
+      "win": "Si Rockchip Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et remets-le en mode de récupération.",
+      "winHelp": "Une fois que l’écran reste éteint en mode de récupération, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 330D, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver). Débranche ensuite ton panneau et remets-le en mode de récupération.",
+      "linux": "Si Rockchip Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 2207:330d, puis débranche ton panneau et remets-le en mode de récupération."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurer le logiciel d’origine (récupération uniquement)",
+        "detail": "Restaure le logiciel d’origine de Shelly directement en mode de récupération. Choisis cette option si Android ne démarre pas. Tes données restent intactes pour préserver la clé de provisionnement de Shelly Cloud. Pour repartir de zéro, choisis ensuite « Rétablir les paramètres d’usine » dans les paramètres de Shelly.",
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de Shelly. Pour le réinitialiser tout en conservant la configuration de Shelly Cloud, choisis « Rétablir les paramètres d’usine » dans les paramètres de Shelly."
+      },
+      "keep": {
+        "title": "Conserver tes paramètres",
+        "detail": "Restaure le logiciel et le lanceur d’origine de Shelly tout en conservant ton Wi-Fi et les paramètres du panneau.",
+        "restored": "Ton panneau redémarre avec le logiciel et le lanceur d’origine de Shelly. Ton Wi-Fi et tes paramètres ont été conservés. Pour repartir de zéro plus tard, choisis « Rétablir les paramètres d’usine » dans les paramètres de Shelly."
+      },
+      "giveBack": {
+        "lede": "Laisse ton panneau allumé et branché. Kiln supprime Glassworks, réactive le lanceur Shelly et redémarre directement en mode de récupération.",
+        "giving": "Suppression de Glassworks",
+        "back": "Glassworks a été supprimé et le lanceur de Shelly a été réactivé",
+        "stillOn": "Glassworks est toujours actif"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activées",
+        "line": "Les mises à jour depuis Home Assistant s’installent automatiquement en arrière-plan."
+      },
+      "missing": {
+        "word": "Un appui par mise à jour",
+        "line": "Chaque mise à jour demandera une touche sur ton panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
+      },
+      "unknown": {
+        "word": "Non confirmées",
+        "line": "Kiln n’a pas pu vérifier cela tout seul — regarde dans Paramètres → Appareil sur ton panneau."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un câble de données USB-C vers USB-A (les câbles USB-C vers USB-C n’établissent aucune connexion)",
+      "Un micrologiciel Shelly antérieur à 2.8.6 (USB uniquement), ou une résistance de 220 kΩ (220–270 kΩ) à partir de 2.8.6 ou si Android ne démarre pas"
+    ],
+    "wayBack": "Kiln enregistre une sauvegarde de ton panneau avant de rien écrire, et Annuler restaure le logiciel d’origine de Shelly sans effacer ton association à Shelly Cloud."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installer"
+        },
+        {
+          "title": "Installer"
+        },
+        {},
+        {}
+      ]
+    }
   }
 }

@@ -55,6 +55,10 @@
       "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und starte es wieder im Wiederherstellungsmodus."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln hat die Startsoftware mit deinem Backup verglichen. Du kannst das Kabel abziehen, sobald dein Panel fertig gestartet ist.",
+        "next": "Wenn du die Firmware des Funkmoduls in Glassworks geändert hast, nutzt das Funkmodul sie vielleicht noch. Um die originale Funk-Firmware von Aqara wiederherzustellen, warte, bis Android gestartet ist, installiere Glassworks erneut und führe dann noch einmal „Rückgängig machen“ aus. Schließe diesmal den Schritt „Glassworks entfernen“ ab."
+      },
       "factory": {
         "title": "Auf Aqara-Werkseinstellungen zurücksetzen",
         "detail": "Die Originalsoftware von Aqara wird wiederhergestellt und das Panel zurückgesetzt. WLAN, Einstellungen und Aqara-Kopplung gehen verloren.",

@@ -40,6 +40,10 @@
         "name": "Cámara",
         "without": "el módulo de cámara no mostrará imágenes"
       },
+      "notifications": {
+        "name": "Notificaciones",
+        "without": "en un Samsung, la pantalla no puede encenderse sola"
+      },
       "secure-settings": {
         "name": "Ubicación automática",
         "without": "el proxy de Bluetooth no puede activar la ubicación automáticamente"

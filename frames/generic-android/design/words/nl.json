@@ -40,6 +40,10 @@
         "name": "Camera",
         "without": "de cameramodule heeft geen beeld"
       },
+      "notifications": {
+        "name": "Meldingen",
+        "without": "op een Samsung kan het scherm niet zelf aangaan"
+      },
       "secure-settings": {
         "name": "Automatische locatie",
         "without": "de Bluetooth-proxy kan Locatie niet automatisch aanzetten"

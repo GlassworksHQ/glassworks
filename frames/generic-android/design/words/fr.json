@@ -40,6 +40,10 @@
         "name": "Caméra",
         "without": "le volet Caméra ne pourra pas afficher d’image"
       },
+      "notifications": {
+        "name": "Notifications",
+        "without": "sur un Samsung, l’écran ne peut pas s’allumer tout seul"
+      },
       "secure-settings": {
         "name": "Activation automatique de la localisation",
         "without": "le proxy Bluetooth ne peut pas activer automatiquement la localisation"

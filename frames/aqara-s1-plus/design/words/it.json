@@ -50,6 +50,10 @@
       "linux": "Se USB Device (1f3a:efe8) non compare o non si apre, aggiungi una regola udev una volta sola per 1f3a:efe8 / 1f3a:1010, poi scollega il pannello e rimettilo in modalità di ripristino."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln ha confrontato il software di avvio con il tuo backup. Puoi scollegare il cavo quando il pannello ha finito di avviarsi.",
+        "next": "Se hai cambiato il firmware della radio in Glassworks, la radio potrebbe usarlo ancora. Per ripristinare il firmware radio originale di Aqara, attendi l’avvio di Android, reinstalla Glassworks ed esegui di nuovo Annulla. Questa volta completa il passaggio «Rimuovi Glassworks»."
+      },
       "factory": {
         "title": "Ripristina le impostazioni di fabbrica Aqara",
         "detail": "Ripristina il software originale di Aqara e cancella tutti i dati del pannello per farlo ripartire come nuovo. Verranno rimossi i dati del Wi-Fi, le impostazioni e l’associazione con Aqara.",

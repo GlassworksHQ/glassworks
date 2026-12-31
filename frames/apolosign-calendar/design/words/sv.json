@@ -1,6 +1,59 @@
 {
   "device": {
     "short": "kalender",
-    "the": "kalendern"
+    "the": "kalendern",
+    "app": "Glassworks för Android",
+    "off": {
+      "title": "Kiln installerar inte på Apolosigns digitala kalendrar än"
+    },
+    "connect": {
+      "title": "Anslut till din kalender",
+      "body": "Anslut en USB-A-till-USB-C-datakabel till kalenderns USB-C-port med USB-felsökning på. Om kalendern inte frågar om den får tillåta den här datorn installerar du direkt från kalenderns webbläsare i stället."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist kan inte höra dig"
+      },
+      "notifications": {
+        "name": "Aviseringar",
+        "without": "åtkomsten till aviseringar förblir av"
+      },
+      "secure-settings": {
+        "name": "Automatisk plats",
+        "without": "Bluetooth-proxyn kan inte slå på plats automatiskt"
+      },
+      "overlay": {
+        "name": "Visa över andra appar",
+        "without": "parkopplingskoder kan inte visas ovanpå andra appar"
+      },
+      "device-admin": {
+        "name": "Stäng av skärmen",
+        "without": "Glassworks kan inte stänga av skärmen automatiskt"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "En USB-A-till-USB-C-datakabel (eller installera direkt från kalenderns webbläsare)",
+      "USB-felsökning på i Inställningar"
+    ],
+    "wayBack": "Inget på kalendern ersätts. Ångra tar bort appen."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Anslut"
+        },
+        {
+          "title": "Installera"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Från kalendern"
   }
 }
