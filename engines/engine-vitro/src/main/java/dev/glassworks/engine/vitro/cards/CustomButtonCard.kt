@@ -237,7 +237,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val v = CardModUnset.computed(n, d.value, page, knowsAll = true, ButtonCardVars.mayBeSet)?.trim() ?: continue
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
-            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0").append(if (d.important) " !important;" else ";"); continue }
+            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0${if (d.important) " !important" else ""};"); continue }
             val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.inheritedFontPx) == null) {
                 fontSize(v, ctx.theme.inheritedFontPx, page)?.let { it.toString() + "px" } ?: v
             } else v
@@ -315,13 +315,13 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val cols = gridDecls["grid-template-columns"]?.let { css.tracks(it.value) } ?: sheet.columns
         val rows = gridDecls["grid-template-rows"]?.let { css.tracks(it.value) } ?: sheet.rows
         // `gap` sets both, and a longhand its own: the one that counts of them.
-        fun gap(axis: String, side: Int) = ButtonCardVars.winner(gridDecls, "$axis-gap", "grid-$axis-gap", "gap", "grid-gap")?.let {
-            if (it.name.endsWith("$axis-gap")) css.length(it.value) else css.box(it.value)?.get(side)
+        fun gap(longhand: String, side: Int) = ButtonCardVars.winner(gridDecls, longhand, "grid-" + longhand, "gap", "grid-gap")?.let {
+            if (it.name.endsWith(longhand)) css.length(it.value) else css.box(it.value)?.get(side)
         }
         grid.spec(
             areas, cols, rows,
-            rowGap = gap("row", 0),
-            colGap = gap("column", 1),
+            rowGap = gap("row-gap", 0),
+            colGap = gap("column-gap", 1),
             alignItems = gridDecls["align-items"]?.value?.trim() ?: "center",
             justifyItems = gridDecls["justify-items"]?.value?.trim(),
             alignContent = ButtonCardCss.rowAlignment(gridDecls["align-content"]?.value)
