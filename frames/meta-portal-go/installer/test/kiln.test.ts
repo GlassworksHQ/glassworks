@@ -150,6 +150,29 @@ describe('Meta Portal Go install safeguards and undo', () => {
     expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
+  it('does not save Android’s temporary FallbackHome as the Portal Go launcher', async () => {
+    const dev = new SimMetaPortalGo({ stockHome: 'com.android.settings/.FallbackHome' });
+    const res = await installMetaPortalGo(dev, { apk: portalApk(), sleep: noSleep, handoff: false });
+    expect(res.home.state).toBe('unconfirmed');
+    expect(dev.secure.has(PREV_HOME_KEY)).toBe(false);
+    expect(dev.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(false);
+  });
+
+  it('keeps Glassworks when the saved launcher is Android’s temporary FallbackHome', async () => {
+    const dev = new SimMetaPortalGo({ installed: 700, secure: [[PREV_HOME_KEY, 'com.android.settings/.FallbackHome']] });
+    await expect(undoMetaPortalGo(dev, { sleep: noSleep })).rejects.toThrow(/not a valid stock Home/);
+    expect(dev.installed).toBe(700);
+    expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+  });
+
+  it('keeps Glassworks when the launcher query fails and Android only resolves FallbackHome', async () => {
+    const dev = new SimMetaPortalGo({ installed: 700, failQueryHomes: true, otherHomes: [] });
+    dev.home = 'com.android.settings/com.android.settings.FallbackHome';
+    await expect(undoMetaPortalGo(dev, { sleep: noSleep })).rejects.toThrow(Refused);
+    expect(dev.installed).toBe(700);
+    expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+  });
+
   it('leaves Meta Home untouched when Android Settings does not resolve', async () => {
     const dev = new SimMetaPortalGo({ settingsComponent: null });
     const res = await installMetaPortalGo(dev, { apk: portalApk(), sleep: noSleep, handoff: false });

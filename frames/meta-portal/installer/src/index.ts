@@ -68,7 +68,9 @@ function isGlassworksComponent(c: string): boolean {
 }
 
 function isValidHomeComponent(c: string | undefined): c is string {
-  return !!c && COMPONENT_RE.test(c) && c !== RESOLVER_ACTIVITY && !isGlassworksComponent(c);
+  // Android can resolve HOME to this temporary Settings screen while the user's launcher is unavailable.
+  return !!c && COMPONENT_RE.test(c) && c !== RESOLVER_ACTIVITY &&
+    !sameComponent(c, 'com.android.settings/.FallbackHome') && !isGlassworksComponent(c);
 }
 
 async function readProp(shell: PanelShell, name: string): Promise<string> {
