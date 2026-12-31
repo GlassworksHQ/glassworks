@@ -328,7 +328,7 @@ function sharedKey(id: string, token: string): string | undefined {
       if (!name?.startsWith(opened)) continue;
       const saved = readSaved(name);
       if (!saved || !digest(saved.key) || !(Number(saved.until) > Date.now())) localStorage.removeItem(name);
-      // A newer mail has a new link, and ends the key the older one gave.
+      // A newer mail has a new link. Opening it ends the key the older one gave.
       else if (name === opened + id && saved.mark === mark(token)) found = saved.key;
     }
   } catch {

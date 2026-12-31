@@ -142,7 +142,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
-  const [status, error] = useState<number | 'contact'>();
+  const [status, error] = useState<number | 'contact' | 'meanwhile'>();
   const [badContact, setBadContact] = useState(false);
   const running = useRef<AbortController | null>(null);
   /** What runs is the background refresh: a click takes its place. */
@@ -164,8 +164,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }, [ticket.id]);
 
   const perform = useCallback(
-    // `changed`: whether a receipt has the change to the contact that this was about.
-    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false, changed?: (latest: Receipt) => boolean) => {
+    // `contact`: for a change of the contact, what is wrong with it once it failed and this is what Gather has.
+    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false, contact?: (latest: Receipt, code: number) => 'contact' | 'meanwhile' | undefined) => {
       if (running.current && (quiet || !polling.current)) return;
       running.current?.abort();
       if (lastDay(ticket) <= Date.now()) {
@@ -202,9 +202,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             const latest = await readReceipt(ticket, op.signal).catch(() => undefined);
             if (running.current !== op) return;
             if (latest) setReceipt(latest);
-            if (changed) {
-              if (!latest || !changed(latest)) error('contact');
-            } else if (!latest || latest.request) error(code);
+            if (contact) error(latest ? contact(latest, code) : 'contact');
+            else if (!latest || latest.request) error(code);
           }
         }
       } finally {
@@ -262,9 +261,12 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
 
   async function saveContact(contact: string | undefined, mail?: string) {
     let done = false;
-    const changed = (latest: Receipt) => {
+    const wrong = (latest: Receipt, code: number) => {
       const mails = !!latest.mail && latest.mail !== 'stopped';
-      return (done = latest.contact === (contact && normalizeContact(contact)) && mails === !!mail);
+      const saved = latest.contact === (contact && normalizeContact(contact)) && mails === !!mail;
+      // 409: a newer change from another tab, or from an email. That is what counts now, so it is what they see.
+      done = saved || code === 409;
+      return saved ? undefined : code === 409 ? 'meanwhile' : 'contact';
     };
     setBadContact(false);
     await perform(async (signal) => {
@@ -277,7 +279,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
         setBadContact(true);
         return receipt ?? null;
       }
-    }, false, changed);
+    }, false, wrong);
     return done;
   }
   function answer(result?: Result) {
@@ -386,7 +388,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
       )}
       {status !== undefined && (
         <p role="alert" className="status err">
-          {status === 'contact' ? t('handoff.contactFailed') : status === 422 ? t('handoff.changed') : t('handoff.error')}
+          {status === 'contact' ? t('handoff.contactFailed') : status === 'meanwhile' ? t('handoff.contactMeanwhile') : status === 422 ? t('handoff.changed') : t('handoff.error')}
         </p>
       )}
       <div className={x.actions}>

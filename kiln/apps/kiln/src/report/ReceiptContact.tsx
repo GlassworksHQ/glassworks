@@ -8,14 +8,15 @@ import { ContactField } from './ReportDialog';
 import x from './handoff.module.css';
 
 /** What the receipt says about emails, for a contact that is an address. */
-function MailState({ mail, address }: { mail: NonNullable<Receipt['mail']>; address: string }) {
+function MailState({ mail, address }: { mail: Receipt['mail']; address: string }) {
   const t = useKilnT();
   if (mail === 'on') return t('handoff.mail.on', { address });
   if (mail === 'sent') return t('handoff.mail.sent', { address });
   if (mail === 'refused') return t('handoff.mail.refused', { address });
   if (mail === 'stopped') return t('handoff.mail.stopped', { address });
   if (mail === 'failed') return t('handoff.mail.failed', { address });
-  return t('handoff.mail.off');
+  if (mail === 'off') return t('handoff.mail.off');
+  return t('handoff.mail.none', { address });
 }
 
 /** Who to write to about this report: what was left with it, and the same field again to add or change it. */
@@ -24,16 +25,15 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
   busy: boolean;
   /** Gather refused what was entered. */
   problem: boolean;
-  /** `language`: also mail to it, in that language. Resolves to whether it was saved. */
+  /** `language`: also mail to it, in that language. Resolves to whether the receipt shows what is saved now. */
   save: (contact: string | undefined, language?: string) => Promise<boolean>;
 }) {
   const t = useKilnT();
   const { lang } = useLanguage();
   const [value, setValue] = useState<string>();
   const { contact, mail } = receipt;
-  const editing = value !== undefined || !contact;
-  const mailed = !!mail && mail !== 'off';
-  const mails = useOffers(editing && !mailed).mail || mailed;
+  // Emails that go out can always be stopped, even if the question about offers got no answer.
+  const mails = useOffers().mail || mail === 'on' || mail === 'sent';
   // The control that was used is gone afterwards. What took its place gets the focus, and is read out.
   const form = useRef<HTMLFormElement>(null);
   const told = useRef<HTMLElement>(null);
@@ -49,7 +49,7 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
     if (await save(entered || undefined, mails && mailAddress(entered) ? lang : undefined)) setValue(undefined);
     next();
   };
-  if (editing)
+  if (mails && (value !== undefined || !contact))
     return (
       <form
         ref={form}
@@ -89,33 +89,36 @@ export function ReceiptContact({ receipt, busy, problem, save }: {
         </div>
       </form>
     );
+  if (!contact) return null;
   return (
     <div className={x.status}>
-      <strong ref={told} tabIndex={-1} role="status">{mail ? <MailState mail={mail} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
+      <strong ref={told} tabIndex={-1} role="status">{mail || mailAddress(contact) ? <MailState mail={mail} address={contact} /> : `${t('handoff.contact')} · ${contact}`}</strong>
       <span>{t('handoff.mail.seen')}</span>
-      <div className={x.actions}>
-        <button
-          className="link"
-          disabled={busy}
-          onClick={() => {
-            setValue(contact);
-            next();
-          }}
-        >
-          {t('handoff.mail.change')}
-        </button>
-        {(mail === 'on' || mail === 'sent') && (
+      {mails && (
+        <div className={x.actions}>
           <button
             className="link"
             disabled={busy}
             onClick={() => {
-              void save(contact).then(next);
+              setValue(contact);
+              next();
             }}
           >
-            {t('handoff.mail.stop')}
+            {t('handoff.mail.change')}
           </button>
-        )}
-      </div>
+          {(mail === 'on' || mail === 'sent') && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                void save(contact).then(next);
+              }}
+            >
+              {t('handoff.mail.stop')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
