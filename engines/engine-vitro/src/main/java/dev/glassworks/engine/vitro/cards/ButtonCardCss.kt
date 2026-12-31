@@ -27,7 +27,7 @@ import dev.glassworks.engine.vitro.ui.HostViewport
  * native card read styles through here, so they agree on what's drawn.
  */
 object ButtonCardCss {
-    /** One declaration: its property (as written; CSS custom properties keep their case) and its value. */
+    /** A declaration's normalized property name (custom properties keep their case) and value. */
     data class Decl(val name: String, val value: String, val important: Boolean)
 
     internal enum class RowAlignment { START, CENTER, END, STRETCH }

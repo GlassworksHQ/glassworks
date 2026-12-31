@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -85,7 +86,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val nameView = text()
     private val stateView = text()
     private val labelView = text()
-    private val fields = LinkedHashMap<String, TextView>()
+    private val fields = LinkedHashMap<String, GeckoCutText>()
     private var lockOverlay: ButtonCardLock? = null
 
     /** The card's own CSS height in px, from `styles.card` (`height: 24px`); null when it sizes to its content. */
@@ -154,7 +155,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     /** CSS px to device px, rounded (the browser lays out in fractions; truncating loses a pixel per box). */
     private fun px(css: Float): Int = (css * ctx.dp).roundToInt()
 
-    private fun text(): TextView = TextView(ctx.context).apply {
+    private fun text() = GeckoCutText(ctx.context).apply {
+        pageParagraph = true
         includeFontPadding = false
         gravity = Gravity.CENTER_HORIZONTAL
     }
@@ -386,7 +388,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** One text part: hidden when empty, else styled from the sheet's rules and its own declarations. */
     private fun setText(
-        tv: TextView,
+        tv: GeckoCutText,
         value: String?,
         sheetDecls: Map<String, String>,
         decls: Map<String, ButtonCardCss.Decl>,
@@ -416,6 +418,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Neither is inherited: `unset` and the like are `clip` and `visible`, over `.ellipsis`.
         val clip = decls["text-overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in setOf("clip", "unset", "initial", "inherit", "revert") ||
             decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in SPILLS
+        if (wraps || clip) tv.clearCut()
         tv.ellipsize = if (wraps || clip) null else TextUtils.TruncateAt.END
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)

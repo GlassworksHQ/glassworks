@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
+import dev.glassworks.engine.vitro.ui.GeckoCutTransforms
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
@@ -286,7 +287,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             (v as? NaturalHeight)?.areaWidth = 0
             if (p.c1 - p.c0 != 1) continue
             val t = cTracks[p.c0]
-            if (t.content != null) cs[p.c0] = max(cs[p.c0], maxContentWidth(v, p, wCss).toFloat())
+            if (t.content != null) cs[p.c0] = max(cs[p.c0], contentWidth(v, p, wCss, t.content == "min-content").toFloat())
             if (t.fr > 0f || t.content == "auto") leastCols[p.c0] = max(leastCols[p.c0], leastWidth(v, p, wCss).toFloat())
         }
         val colRoom = w - cg * (nCols - 1).toFloat()
@@ -534,7 +535,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
      */
     private fun alignText(v: View, p: Params, width: Int) {
         if (v !is TextView || p.textGravity == 0) return
-        val cut = v.ellipsize != null && android.text.Layout.getDesiredWidth(v.text, v.paint) > width - v.compoundPaddingLeft - v.compoundPaddingRight
+        val ellipsis = v.ellipsize != null || GeckoCutTransforms.isCut(v.transformationMethod)
+        val cut = ellipsis && android.text.Layout.getDesiredWidth(v.text, v.paint) > width - v.compoundPaddingLeft - v.compoundPaddingRight
         val gravity = if (cut) (if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT) or (p.textGravity and Gravity.VERTICAL_GRAVITY_MASK) else p.textGravity
         if (v.gravity != gravity) v.gravity = gravity
     }
@@ -571,12 +573,13 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private fun fixedSidePadding(v: View, p: Params) =
         p.percentPadding?.let { (_, r, _, l) -> listOf(r, l).sumOf { if (it.unit == "%") 0 else px(it.px(0f, p.fontPx)) } } ?: outsideWidth(v)
 
-    private fun maxContentWidth(v: View, p: Params, wCss: Float): Int {
+    private fun contentWidth(v: View, p: Params, wCss: Float, minimum: Boolean): Int {
         val m = marginsPx(p, wCss)
         // The part of its padding in % adds nothing to a column that's as wide as its content.
         val padding = fixedSidePadding(v, p)
         ownPx(p.cssWidth, p)?.let { return limited(it, p) + padding + m[1] + m[3] }
         if (v is TextView) {
+            if (minimum && v.maxLines != 1) return limited(v.buttonMinContentWidth(), p) + padding + m[1] + m[3]
             v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             return limited(v.measuredWidth - outsideWidth(v), p) + padding + m[1] + m[3]
         }
