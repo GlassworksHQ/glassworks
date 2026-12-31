@@ -101,7 +101,9 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     }
 
     // A new heading starts at the top after ScrollView restores focus at its new height.
-    fun toTop() { reveal(rows) }
+    fun toTop() { anew = true; requestLayout() }
+
+    private var anew = false
 
     /** What the next layout brings into view. */
     private var reveals: View? = null
@@ -110,9 +112,10 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     fun reveal(v: View) { reveals = v; requestLayout() }
 
     private fun reveal() {
+        if (anew) scroll.scrollTo(0, 0)
+        anew = false
         val v = reveals ?: return
         reveals = null
-        if (v === rows) { scroll.scrollTo(0, 0); return }
         if (!v.isShown || !scrolls) return
         val at = android.graphics.Rect(0, 0, v.width, v.height).also { scroll.offsetDescendantRectToMyCoords(v, it) }
         // Above what the edge fades. At the very end nothing does.

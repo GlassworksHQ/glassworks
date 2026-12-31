@@ -136,7 +136,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
     private fun reasons() {
         SetupEyes.views(s).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("homeassistant.local")
         SetupEyes.tap(s, words("onboarding.find.connect"))
-        save("03d-find-connecting")
+        save("03g-find-connecting")
         s.manualResult(words("onboarding.address.none"))
         save("03e-find-none")
         for (why in NoHome.values()) {
@@ -207,6 +207,6 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     companion object {
         /** How many scenes [all] has. */
-        const val COUNT = 48
+        const val COUNT = 49
     }
 }
