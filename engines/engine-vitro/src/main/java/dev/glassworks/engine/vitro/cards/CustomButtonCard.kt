@@ -237,7 +237,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val v = CardModUnset.computed(n, d.value, page, knowsAll = true, ButtonCardVars.mayBeSet)?.trim() ?: continue
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
-            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0${if (d.important) " !important" else ""};"); continue }
+            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0").append(if (d.important) " !important;" else ";"); continue }
             val emitted = if (n == "font-size" && parseCardFontSizeDp(v, ctx.theme.inheritedFontPx) == null) {
                 fontSize(v, ctx.theme.inheritedFontPx, page)?.let { it.toString() + "px" } ?: v
             } else v
