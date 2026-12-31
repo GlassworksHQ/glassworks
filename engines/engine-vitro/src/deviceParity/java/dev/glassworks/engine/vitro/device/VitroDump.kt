@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -42,6 +43,7 @@ import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.HomeWelcomeBanner
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
@@ -64,6 +66,8 @@ import kotlin.math.roundToInt
  * tests, which an androidTest APK can't import), repeated here; keep the two in step.
  */
 object VitroDump {
+    val generatedPanels = StrategyPanels.ALL + HomeDashboardStrategy.PANEL
+
     /** The action dialog has a separate window. Freeze and await the frame on the same live decor. */
     internal fun actionDialogRoot(kind: String?): View? = when (kind) {
         "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown
@@ -766,7 +770,7 @@ object VitroDump {
                 ?: addRegion(regions, "footer", Rect(at[0], at[1] + view.panel.getChildAt(view.panel.childCount - 1).bottom, at[0] + view.panel.width, at[1] + view.panel.height))
             emitSurfaceContent(view.panel, density, texts, charts, described)
         }
-        if (panel && !chrome && vv != null && vv.drawnDashboard() in StrategyPanels.ALL) {
+        if (panel && !chrome && vv != null && vv.drawnDashboard() in generatedPanels) {
             val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
                 .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
             if ((!vv.header.isShown && subviewBar == null) || (slots(vv).isEmpty() && !emptyStrategyPanel(vv))) panelPending = 1
@@ -839,7 +843,7 @@ object VitroDump {
                     listOfNotNull(bar.backButton, bar.sidebarToggle)
                         .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
                 }
-            val actionsView = vv.header.actionsView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val actionsView = (subviewBar?.actionsView ?: vv.header.actionsView)?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             val menuView = vv.header.menu.takeIf { it.open }?.surfaceView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             val sidebarView: View? = when {
                 !vv.sidebar.isShown -> null
@@ -848,7 +852,7 @@ object VitroDump {
                 else -> null
             }
             if (headerView == null) chromePending++
-            if (panel && vv.drawnDashboard() !in StrategyPanels.ALL) chromePending++
+            if (panel && vv.drawnDashboard() !in generatedPanels) chromePending++
             // Wait for the underlying dashboard view and cards to lay out so chrome captures never race them (#2211).
             if (slots(vv).isEmpty() && !(panel && emptyStrategyPanel(vv))) chromePending++
             if (wantOverflow && menuView == null) chromePending++
@@ -859,6 +863,12 @@ object VitroDump {
             addViewRegion(regions, "header", headerView, true)
             addViewRegion(regions, "header-toggle", toggleView, false)
             addViewRegion(regions, "header-actions", actionsView, false)
+            if (panel && vv.drawnDashboard() == HomeDashboardStrategy.PANEL) {
+                all(vv).filterIsInstance<HomeWelcomeBanner>().firstOrNull { it.isShown }?.let { banner ->
+                    addViewRegion(regions, "welcome", banner, true)
+                    addViewRegion(regions, "welcome-button", banner.button)
+                }
+            }
             addViewRegion(regions, "overflow-menu", menuView, true)
             addViewRegion(regions, "sidebar", sidebarView, true)
             val overlayHost: View? = when {

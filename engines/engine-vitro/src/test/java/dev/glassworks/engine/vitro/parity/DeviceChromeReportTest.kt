@@ -309,6 +309,21 @@ class DeviceChromeReportTest {
     }
 
     @Test
+    fun aRequestedWelcomeMustBeOnBothPagesWithItsButton() {
+        val batch = JSONObject("""{"chrome":{"welcome":true}}""")
+        fun dump(vararg names: String) = JSONObject().put("regions", JSONArray().apply {
+            for (name in names) put(JSONObject().put("name", name).put("box", JSONObject("""{"w":96,"h":32}""")))
+        })
+        val plain = dump("header")
+        val bar = dump("header", "welcome")
+        val full = dump("header", "welcome", "welcome-button")
+        fun problem(web: JSONObject, vitro: JSONObject) = DeviceParityReportTest.chromeSurfaceError(batch, web, vitro, 1f)
+        assertTrue(problem(plain, plain).orEmpty().contains("welcome missing in web and Vitro"))
+        assertTrue(problem(full, bar).orEmpty().contains("welcome-button missing in Vitro"))
+        assertEquals(null, problem(full, full))
+    }
+
+    @Test
     fun closedOverflowMenuInBothRenderersFailsReport() {
         try {
             runReport(

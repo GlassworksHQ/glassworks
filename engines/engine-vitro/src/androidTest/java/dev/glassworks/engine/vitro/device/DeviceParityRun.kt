@@ -665,7 +665,7 @@ class DeviceParityRun {
                 }
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
                 val panelRoot = panel.substringBefore('?').trimStart('/').substringBefore('/')
-                val isStrategyPanel = panelRoot in dev.glassworks.engine.vitro.model.StrategyPanels.ALL
+                val isStrategyPanel = panelRoot in VitroDump.generatedPanels
                 // The page opens for a player the dashboard's own card already follows. Here no card does.
                 val media = dev.glassworks.engine.vitro.panels.MediaRoute.parse(panel)
                 val follows = media?.let { route -> onMain { VitroDump.vitroView(page.view)?.session?.followWhile(setOf(route.player)) } }
@@ -680,7 +680,7 @@ class DeviceParityRun {
                     }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
                     if (isStrategyPanel) {
-                        // Strategy panels (Energy, Lights, Climate, Maintenance, Security) are generated dashboards.
+                        // Load the actual generated dashboard, including Home's room path.
                         vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", chrome == null))
                         page.load(batch.getString("url"))
                         return@onMain true

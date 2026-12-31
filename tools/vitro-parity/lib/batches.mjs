@@ -58,6 +58,7 @@ export function densityOf(v) {
  * Panel-agnostic viewport profiles for native panels, pickers and bottom sheets (#2122). They all share [CANVAS]'s
  * density and fit inside the emulator's 1620x8100 skin so switching viewports needs only `wm size`:
  *   - handset (360x780): <= 450 wide, a real phone (Glassworks Pocket), where HA's dialogs change their header and fill the screen;
+ *   - small (320x640): Home's welcome moves its button below the message (#5447);
  *   - phone (480x1280): <= 500 wide, a small panel such as a 480 px NSPanel, for views whose styles change there (#3567);
  *   - narrow (720x1280): <= 870 wide, narrow panel layout and tall bottom sheets;
  *   - compact (960x480): > 870 wide and <= 500 tall, wide panel with bottom-sheet pickers and compact bottom sheets;
@@ -67,6 +68,7 @@ export function densityOf(v) {
 export const VIEWPORTS = {
   phone: { id: 'phone', width: 480, height: 1280, density: CANVAS.density },
   handset: { id: 'handset', width: 360, height: 780, density: CANVAS.density },
+  small: { id: 'small', width: 320, height: 640, density: CANVAS.density },
   square: { id: 'square', width: 720, height: 720, density: CANVAS.density },
   narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
   compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
@@ -100,7 +102,7 @@ export function canvasFor(viewport, zoom = 0) {
   return { ...base, width: base.width * scale, height: base.height * scale, density: zoom };
 }
 
-const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone', 'handset', 'wide-tall', 'phone-tall'];
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone', 'handset', 'small', 'wide-tall', 'phone-tall'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
