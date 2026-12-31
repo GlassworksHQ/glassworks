@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -73,9 +74,16 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         private val inputs = HashMap<Int, ViewConfig>()
         fun idleView(index: Int) = inputs.getOrPut(index) { owner.idleInputs(dashboard.views[index], routes[index]?.web.orEmpty()) }
 
+        fun hasInputs(index: Int) = index in inputs
+
         val icons = IconSets.routingSnapshot
-        /** An absent index has not been checked yet. A null route rules it out for this plan. */
+        /** An absent index has not been checked yet. A null route rules it out for this plan: the next navigation makes another. */
         val routes = HashMap<Int, Route?>()
+
+        fun forget(index: Int) {
+            routes -= index
+            inputs -= index
+        }
     }
 
     /** Device memory source; tests replace it to exercise headroom and low-memory paths deterministically. */
@@ -116,8 +124,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private var preparedUserId: String? = null
     private var warmedDashboard: DashboardConfig? = null
 
-    /** Views whose first screen, at this page size, has none of the cards built ahead: they'd take a place for little. */
-    private val lateFirstScreens = IdentityHashMap<ViewConfig, Pair<Int, Int>>()
+    /** Cards that asked for a browser page as they were prepared, against their route, and views whose frame did. */
+    private val askedForPage: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
 
     /** Whether an idle check or frame-paced prepare step is currently queued (tests). */
     internal val isScheduled: Boolean get() = scheduled || stepCancel != null
@@ -195,6 +203,16 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         owner.trackOffscreenFontAsks(index) { preLayoutPrepared(index, cull = false) }
         checkCardMemory(index)
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
+    }
+
+    /** [card] of prepared view [index] is a web card after all: the view is prepared again with the card left for its opening. */
+    fun onPageRefused(index: Int, card: CardConfig?) {
+        val view = owner.dashboard?.views?.getOrNull(index)
+        val again = card != null && askedForPage.add(card)
+        if (!again && view != null) askedForPage += view
+        planCache?.forget(index)
+        owner.keptViews.drop(index)
+        scheduleLater(NEXT_VIEW_DELAY_MS)
     }
 
     fun checkCardMemory(index: Int) {
@@ -280,7 +298,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     /** Pages come out another size now, so one that was too large may fit. */
     fun forgetSizes() {
         memory.clear()
-        lateFirstScreens.clear()
+        askedForPage.clear()
     }
 
     /** Drop partial trees too, before a tap can promote one built for another user or window. */
@@ -518,10 +536,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             i++
             if (c in owner.viewCache || withWeb && c in plan.routes && !plan.hasWeb(c)) continue
             if (roomFor(c, plan, budget) == null) continue
-            val wasCached = c in plan.routes
+            val wasRouted = c in plan.routes
             val ok = isStaticallyEligible(plan, cfg, c)
-            if (!wasCached) evaluated = true
             val later = ok && !withWeb && plan.hasWeb(c)
+            // Both the route and what the ready cards read take a walk over the page.
+            if (!wasRouted || ok && !later && !plan.hasInputs(c)) evaluated = true
             val viewCfg = if (ok && !later) plan.idleView(c) else null
             val held = ok && viewCfg != null && owner.scheduler.wouldHoldForStates(c, viewCfg)
             if (held) (waited ?: ArrayList<Int>().also { waited = it }).add(c)
@@ -597,7 +616,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
         val leave = roomFor(target, plan, budget) ?: return
-        leave.forEach(owner.keptViews::drop)
+        val route = plan.routes[target] ?: return
+        // One with web cards may turn out not worth a place: nobody leaves for it until that's known.
+        if (route.web.isEmpty()) leave.forEach(owner.keptViews::drop)
         if (waitForDrops()) return
 
         val viewCfg = cfg.views.getOrNull(target) ?: return
@@ -606,16 +627,20 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val timing = onTiming
         val buildT0 = if (timing != null) System.nanoTime() else 0L
         preparedUserId = plan.userId
-        val route = plan.routes[target] ?: return
         memory.starts(target, budget)
         val built = owner.buildView(target, viewCfg, theme, iconWeb = route.icons.islands, sliceAll = true, nativeOnly = true, web = route.web) ?: return
         if (timing != null) timing("buildView", target, System.nanoTime() - buildT0)
+        if (owner.viewCache.preparedNative[target]?.pageRefused == true) return onPageRefused(target, card = null)
         val unfinished = owner.viewCache.unfinished[target]
-        if (route.web.isNotEmpty() && opensWithoutReadyCard(viewCfg, route, unfinished)) {
-            lateFirstScreens[viewCfg] = owner.viewport.widthPx to owner.viewport.heightPx
-            plan.routes[target] = null
-            owner.keptViews.drop(target)
-            return scheduleLater(NEXT_VIEW_DELAY_MS)
+        if (route.web.isNotEmpty()) {
+            if (opensWithoutReadyCard(viewCfg, route, unfinished)) {
+                plan.routes[target] = null
+                owner.keptViews.drop(target)
+                return scheduleLater(NEXT_VIEW_DELAY_MS)
+            }
+            leave.forEach(owner.keptViews::drop)
+            // The next look goes on with this one.
+            if (leave.isNotEmpty() && waitForDrops()) return
         }
         if (!memory.measure(target, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
         if (unfinished != null) {
@@ -702,16 +727,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun eligibleRoute(cfg: DashboardConfig, index: Int): Route? {
         if (index == owner.currentViewIndex) return null
         val view = cfg.views.getOrNull(index) ?: return null
-        if (!view.visibleTo(owner.currentUserId()) || !owner.canPrepare(view)) return null
+        if (!view.visibleTo(owner.currentUserId()) || view in askedForPage || !owner.canPrepare(view)) return null
         val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
         // The app always sets onWebView. Only native-only test hosts skip this check for sections.
         val checkFallback = owner.onWebView != null || view.type == "masonry"
         if (checkFallback && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
-        val web = owner.webCards(view, route)
-        if (web.isNotEmpty()) {
-            if (!owner.canPrepare(view, web)) return null
-            if (lateFirstScreens[view] == owner.viewport.widthPx to owner.viewport.heightPx) return null
-        }
+        val web = owner.webCards(view, route, askedForPage)
+        if (web.isNotEmpty() && !owner.canPrepare(view, web)) return null
         return Route(route, web)
     }
 

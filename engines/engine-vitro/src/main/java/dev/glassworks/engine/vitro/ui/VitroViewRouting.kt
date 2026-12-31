@@ -345,7 +345,10 @@ internal fun VitroView.showView(
         val child = overlayLayer.getChildAt(i)
         child.visibility = if (child === activeOverlay) VISIBLE else GONE
     }
-    val partial = viewCache.preparedNative.remove(index)?.partial
+    val inputs = viewCache.preparedNative.remove(index)
+    // It's open: its web cards get their pages.
+    inputs?.tag?.onPageRefused = null
+    val partial = inputs?.partial
     // Every card may be in that was to be built ahead: the page has steps left again.
     partial?.resume(viewCache, index)
     val firstShow = !cached || wasPrepared

@@ -26,6 +26,8 @@ import java.util.IdentityHashMap
 private val madeOnOpening = setOf(
     // They pick their cards or rows from states that may not be known yet, or belong to another page.
     "custom:auto-entities", "entity-filter", "iframe",
+    // A web card without the home's place, or with colors from the theme or a card around it: known only as it's built.
+    "custom:horizon-card",
 )
 
 /** What one step may build. A tap that comes meanwhile waits for it, so it's about one long list. */
@@ -68,17 +70,18 @@ private fun cardSet(): MutableSet<CardConfig> = Collections.newSetFromMap(Identi
 
 /**
  * The cards of [view] that are web cards or hold one, now that [icons] and the theme say which are. They open a browser
- * page as they're made, so they wait for their page to open, however simple their type is.
+ * page as they're made, so they wait for their page to open, however simple their type is. [asked]: the ones that turned
+ * out to be web cards as they were built.
  */
-internal fun VitroView.webCards(view: ViewConfig, icons: IconSetRoute): Set<CardConfig> {
+internal fun VitroView.webCards(view: ViewConfig, icons: IconSetRoute, asked: Set<Any>): Set<CardConfig> {
     val verdict = islands.scriptVerdict(view, resourcesList)
     val routed = cardSet()
     icons.islands.mapTo(routed) { it.card }
-    bubbleWebCards(view, verdict.bubbles).mapTo(routed) { it.card }
-    if (verdict.islands == 0 && routed.isEmpty()) return emptySet()
+    bubbleWebCards(view, verdict.bubbles).mapTo(routed) { it.root }
+    if (verdict.islands == 0 && routed.isEmpty() && asked.isEmpty()) return emptySet()
     val scripts = IslandScripts.of(resourcesList)
     fun holds(card: CardConfig): Boolean = !card.drawsNothing && (
-        card in routed || CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND || IslandBudget.hasIframePage(card) ||
+        card in routed || card in asked || CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND || IslandBudget.hasIframePage(card) ||
             CardRouter.producedCards(card, perEntity = false).any { holds(it.value) }
         )
     return CardRouter.viewRoots(view).map { it.card }.filterTo(cardSet(), ::holds)
@@ -131,6 +134,14 @@ internal fun VitroView.idleInputs(view: ViewConfig, web: Set<CardConfig>): ViewC
 
 /** Controls are chosen when a card is built. Rebuild on first open if that choice could have changed. */
 internal class PreparedViewInputs(val admin: Boolean, val tag: ViewBuildTag, val web: Set<CardConfig>) {
+    /** A card asked for a browser page, against its route: this tree has a hole where the page would be. */
+    var pageRefused = false
+        private set
+
+    init {
+        tag.onPageRefused = { pageRefused = true }
+    }
+
     /** Null when idle time builds every card. */
     var partial: PreparedPartial? = null
 
@@ -149,7 +160,7 @@ internal class PreparedViewInputs(val admin: Boolean, val tag: ViewBuildTag, val
     }
 
     fun matches(store: EntityStore, isAdmin: Boolean): Boolean =
-        !changed && admin == isAdmin && controls.all { (id, before) -> before == capabilities(store, id) }
+        !changed && !pageRefused && admin == isAdmin && controls.all { (id, before) -> before == capabilities(store, id) }
 
     private fun capabilities(store: EntityStore, id: String): Pair<Any?, Any?>? {
         val state = store[id] ?: return null
