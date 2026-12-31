@@ -108,6 +108,31 @@ class DeviceChromeReportTest {
         assertTrue("recovery runs at most once", events.isEmpty())
     }
 
+    /** #5681: the button came back pressed once the menu was open and the screen ready, while it was captured. */
+    @Test
+    fun aPressThatComesBackWhileCapturingIsEndedOnceAndNeverCaptured() {
+        val events = mutableListOf<String>()
+        val reasons = mutableListOf<String>()
+        val tap = HeaderOverflowTap(send = { events += MotionEvent.actionToString(it.action) }, sleep = {}, onRecover = { reasons += it })
+        tap.web(JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":692,"y":28},"overflowReason":"menu closed"}"""))
+        events.clear()
+        val open = JSONObject("{}")
+        val active = JSONObject("""{"overflowReason":"still :active"}""")
+        val fading = JSONObject("""{"overflowReason":"fill not clear (rgb(32, 32, 32))"}""")
+        assertFalse("an open menu with its button let go", tap.pressedAgain(open, open))
+        assertFalse(tap.pressedAgain(null, null))
+        assertTrue("a fade is no capture either", tap.pressedAgain(open, fading))
+        assertTrue("and ends by itself", events.isEmpty())
+
+        assertTrue("pressed after the screenshot", tap.pressedAgain(open, active))
+        assertEquals(listOf("ACTION_DOWN", "ACTION_CANCEL"), events)
+        assertFalse("let go: this one counts", tap.pressedAgain(open, open))
+
+        assertTrue("a press that comes back again is still none", tap.pressedAgain(active, active))
+        assertEquals("and gets no second cancel", 2, events.size)
+        assertEquals(listOf("still :active"), reasons)
+    }
+
     @Test
     fun nonPressReasonsResetStuckTimerAndTransientFadeDoesNotRecover() {
         val events = mutableListOf<String>()
