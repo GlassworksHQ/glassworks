@@ -1,6 +1,7 @@
 'use client';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import type { StandardSession } from '../standard/session';
 import type { Failure } from '../wizard/state';
@@ -62,6 +63,7 @@ const stoppedAgain = (frame: string, flow?: 'install' | 'undo') => flow !== 'und
 
 function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log, stopped }: ReviewProps) {
   const t = useKilnT();
+  const { lang } = useLanguage();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
   );
@@ -115,7 +117,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
       if (controller.signal.aborted) return;
       deliveries.set(failure, { ticket });
       setDelivery({ ticket });
-      const receipt = await submit(ticket, controller.signal, preview.facts);
+      const receipt = await submit(ticket, controller.signal, preview.facts, lang);
       const saved = { ticket: follow(ticket, receipt), confirmed: true };
       remember(saved.ticket);
       deliveries.set(failure, saved);

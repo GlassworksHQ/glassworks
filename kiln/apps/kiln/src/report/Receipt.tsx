@@ -19,6 +19,7 @@ import {
   type Ticket,
 } from './handoff';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { ReceiptContact } from './ReceiptContact';
 import x from './handoff.module.css';
 
 type Result = NonNullable<Awaited<ReturnType<typeof inspectEvidence>>>;
@@ -141,11 +142,14 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
   const [status, error] = useState<number>();
+  const [badContact, setBadContact] = useState(false);
   const running = useRef<AbortController | null>(null);
   /** What runs is the background refresh: a click takes its place. */
   const polling = useRef(false);
   const [saved] = useState(() => tickets().some((item) => item.id === ticket.id));
   const end = useRef(ticket.expires);
+  /** Someone asked for this receipt just now, so they see what it says. */
+  const here = useRef(false);
   const [source] = useState(
     () => local ?? (ticket.original?.frame === ticket.frame ? reopenOriginal(ticket.original) : undefined),
   );
@@ -177,6 +181,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
         const updated = await task(op.signal);
         if (op.signal.aborted) return;
         if (updated) {
+          here.current = !quiet;
           setReceipt(updated);
           // A reply can move the end. Keep the key to the report as long as that.
           if (saved && updated.expires !== end.current) {
@@ -229,6 +234,44 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }, [ticket, initial, gone, refresh, remove]);
 
   const ask = receipt?.request;
+  // Gather mails about a reply nobody has seen. An open tab alone doesn't count: only someone who is using it.
+  const news = receipt && (receipt.reply?.at ?? ask?.at);
+  const mails = receipt?.mail === 'on' || receipt?.mail === 'sent';
+  useEffect(() => {
+    if (!news || !mails) return;
+    const op = new AbortController();
+    const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+    const seen = () => {
+      stop();
+      readReceipt(ticket, op.signal, { op: 'seen' }).catch(() => undefined);
+    };
+    const stop = () => {
+      for (const e of events) window.removeEventListener(e, seen);
+    };
+    if (here.current) seen();
+    else for (const e of events) window.addEventListener(e, seen, { passive: true });
+    return () => {
+      stop();
+      op.abort();
+    };
+  }, [news, mails, ticket]);
+
+  async function saveContact(contact: string | undefined, mail?: string) {
+    let done = false;
+    setBadContact(false);
+    await perform(async (signal) => {
+      try {
+        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail } : {}) });
+        done = true;
+        return updated;
+      } catch (e) {
+        if (!(e instanceof HandoffError && e.status === 400)) throw e;
+        setBadContact(true);
+        return receipt ?? null;
+      }
+    });
+    return done;
+  }
   function answer(result?: Result) {
     if (!ask) return;
     if (!result) {
@@ -289,6 +332,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               <span>
                 {item.declined
                   ? t('handoff.declined')
+                  : item.gone
+                    ? t('handoff.fileGone')
                   : item.kind === 'boot' && item.size
                     ? t('handoff.bytes', { bytes: item.size })
                     : item.kind === 'checksum'
@@ -297,6 +342,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               </span>
             </div>
           ))}
+          <ReceiptContact receipt={receipt} busy={busy} problem={badContact} save={saveContact} />
           <details>
             <summary>{t('handoff.show')}</summary>
             <ReportPreview title={receipt.title} body={receipt.body} />
@@ -307,10 +353,9 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               </>
             )}
             {receipt.note && <p className={x.note}>{receipt.note}</p>}
-            {receipt.contact && <p className={x.note}>{t('handoff.contact')} · {receipt.contact}</p>}
             <CopyReport title={receipt.title} body={receipt.body} />
           </details>
-          <p className="small">{extendable(receipt) ? t('handoff.until', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
+          <p className="small">{extendable(receipt) ? t('handoff.expiresWeek', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
           {saved ? (
             <div className={x.links}>
               <a className="link" href={link} rel="noreferrer" target="_blank">

@@ -12,20 +12,23 @@ import {
   evidenceFor,
   hasAllowedReportMark,
   lifetime,
+  mailAddress,
   normalizeContact,
   pieceSize,
   reportId,
   validReport,
+  week,
   type Receipt,
   type ReportFacts,
+  type SharedReply,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
 import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
-export { hasAllowedReportMark };
-export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+export { hasAllowedReportMark, mailAddress };
+export type { SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
   const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
@@ -100,7 +103,7 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
     id,
     key,
     frame: facts.frame,
-    expires: Date.now() + lifetime,
+    expires: Date.now() + week,
     ...(facts.copy === 'verified' && source?.ref ? { original: source.ref } : {}),
   };
 }
@@ -169,22 +172,18 @@ export class HandoffError extends Error {
   }
 }
 
-async function request(
-  ticket: Ticket,
-  signal: AbortSignal,
-  data?: object,
-  chunk?: { id: string; offset: number; bytes: Uint8Array },
-) {
+type Chunk = { id: string; offset: number; bytes: Uint8Array };
+async function ask(path: string, key: string | undefined, signal: AbortSignal, data?: object, chunk?: Chunk) {
   const service = gatherService();
-  if (!service || !digest(ticket.key)) throw new HandoffError(403);
-  const headers = new Headers({ authorization: 'bearer ' + ticket.key });
+  if (!service || (key !== undefined && !digest(key))) throw new HandoffError(403);
+  const headers = new Headers(key ? { authorization: 'bearer ' + key } : {});
   if (chunk) {
     headers.set('Content-Type', 'application/octet-stream');
     headers.set('X-Upload', chunk.id);
     headers.set('X-Offset', String(chunk.offset));
   } else if (data) headers.set('Content-Type', 'application/json');
   // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed deployment origins and routes only
-  const response = await fetch(service + '/kiln-reports/mine' + (chunk ? '/boot' : ''), {
+  const response = await fetch(service + '/kiln-reports/' + path, {
     method: chunk ? 'PUT' : data ? 'POST' : 'GET',
     headers,
     credentials: 'omit',
@@ -198,6 +197,11 @@ async function request(
     const body = (await response.json().catch(() => undefined)) as { field?: unknown } | undefined;
     throw new HandoffError(response.status, typeof body?.field === 'string' ? body.field : undefined);
   }
+  return response;
+}
+
+async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk?: Chunk) {
+  const response = await ask(chunk ? 'mine/boot' : 'mine', ticket.key, signal, data, chunk);
   if (response.status === 204) return;
   const r = (await response.json()) as Receipt;
   const known = (kind: unknown) => typeof kind === 'string' && ['blocks', 'logo', 'compare', 'checksum', 'boot'].includes(kind);
@@ -220,9 +224,11 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts) {
+/** `language`: the person was told that we'd mail to the address in it, and reads that mail in this language. */
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, language?: string) {
+  const mail = mailAddress(facts.contact) && language;
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts });
+    return await readReceipt(ticket, signal, { op: 'create', facts, keep: 'week', ...(mail ? { mail } : {}) });
   } catch (error) {
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
     if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
@@ -279,4 +285,52 @@ export async function sendOriginal(
   )
     throw new HandoffError(409);
   return r;
+}
+
+/** The link in a mail: the report it is about, its one-time secret, and this browser's own key once it was used here. */
+export interface MailLink {
+  id: string;
+  token: string;
+  key?: string;
+}
+const opened = 'kiln:shared-reply:';
+
+/** The link in the address, if it is one. It leaves the address bar at once, so it isn't bookmarked or shared by accident. */
+export function takeLink(): MailLink | undefined {
+  const [, token, id] = /^#open=(([a-f0-9]{32})[a-f0-9]{48})$/.exec(location.hash) ?? [];
+  if (!token || !id) return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  try {
+    const saved = JSON.parse(localStorage.getItem(opened + id) ?? 'null') as { token?: unknown; key?: unknown } | null;
+    // A newer mail has a new link, and ends the key the older one gave.
+    if (saved?.token === token && digest(saved.key)) return { id, token, key: saved.key };
+  } catch {
+    /* browser storage blocked, or a damaged entry */
+  }
+  return { id, token };
+}
+
+export async function readShared(link: MailLink, signal: AbortSignal) {
+  const r = (await (await ask('link', link.key, signal)).json()) as SharedReply;
+  if (r.id !== link.id) throw new HandoffError(502);
+  return r;
+}
+
+/** Uses the link up: from here on only this browser's new key reads the reply. */
+export async function openLink(link: MailLink, signal: AbortSignal) {
+  link.key ??= toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+  const r = (await (await ask('link', link.key, signal, { token: link.token })).json()) as SharedReply;
+  if (r.id !== link.id) throw new HandoffError(502);
+  try {
+    localStorage.setItem(opened + link.id, JSON.stringify({ token: link.token, key: link.key }));
+  } catch {
+    /* it stays on this page */
+  }
+  return r;
+}
+
+/** Another mail with a new link. It only ever goes to the address saved with the report. */
+export async function askForLink(link: MailLink, signal: AbortSignal) {
+  await ask('link/again', undefined, signal, { id: link.id });
+  return undefined;
 }
