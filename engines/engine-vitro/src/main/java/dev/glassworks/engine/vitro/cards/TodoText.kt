@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.Layout
@@ -22,8 +23,10 @@ import android.text.style.ReplacementSpan
 import android.view.View
 import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.GeckoUnderline
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import kotlin.math.abs
@@ -98,6 +101,13 @@ internal class TodoText(context: Context) : CssWrapText(context) {
         shown = lines
         setting = true
         try { transformationMethod = lines?.let { Lines(whole.toString(), it) } ?: page } finally { setting = false }
+    }
+
+    /** Its links' lines are crisp pixels that stop short of a "p" or an "@", as every other link's ([GeckoUnderline]). */
+    override fun onDraw(canvas: Canvas) {
+        if (cast?.shapes == true) GeckoUnderline.draw(this, canvas, shadows = true)
+        super.onDraw(canvas)
+        if (!TextCast.sharpPass) GeckoUnderline.draw(this, canvas)
     }
 
     /** Changes the spans of the text, shown and whole, without breaking its lines again. */
