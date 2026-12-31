@@ -96,14 +96,14 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     var form: Int? = null
 
     /** The base: `--ha-color-form-background` with 4 px top corners, 56 px tall (or [heightPx] for a textarea). */
-    fun drawBase(canvas: Canvas, left: Int, right: Int, heightPx: Int = ctx.px(HEIGHT)) {
+    fun drawBase(canvas: Canvas, left: Int, right: Int, heightPx: Int = bottomPx) {
         fill.setColor(faded(if (disabled) disabledBackground else form ?: background))
         fill.setBounds(left, 0, right, heightPx)
         fill.draw(canvas)
     }
 
     /** `::part(base)::after`: the 1 px line along the bottom, 2 px in the primary color with focus, red when invalid. */
-    fun drawLine(canvas: Canvas, left: Int, right: Int, focused: Boolean = false, invalid: Boolean = false, heightPx: Int = ctx.px(HEIGHT)) {
+    fun drawLine(canvas: Canvas, left: Int, right: Int, focused: Boolean = false, invalid: Boolean = false, heightPx: Int = bottomPx) {
         line.color = when {
             disabled -> faded(quiet)
             invalid -> danger
@@ -111,12 +111,26 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
             else -> quiet
         }
         val bottom = heightPx.toFloat()
-        canvas.drawRect(left.toFloat(), bottom - max(1f, (if (focused) 2f else 1f) * ctx.dp), right.toFloat(), bottom, line)
+        val css = if (focused) 2f else 1f
+        val top = inRow(HEIGHT - css)?.let { minOf(it, heightPx - 1).toFloat() } ?: (bottom - max(1f, css * ctx.dp))
+        canvas.drawRect(left.toFloat(), top, right.toFloat(), bottom, line)
     }
+
+    /** Where the box starts in its row, app units from the field's top. Null: not in a row that has an exact place, or a textarea. */
+    private var fromAu: Int? = null
+
+    /**
+     * Places the box in its row. GeckoView draws the line between its own edges: 2 or 3 px of the 2.6 that 1 CSS px is at 2.625x, by where
+     * the row is. True when that's new.
+     */
+    fun place(au: Int): Boolean = (fromAu != au).also { fromAu = au }
+
+    private fun inRow(css: Float): Int? = fromAu?.let { GeckoSnap.snap(it + GeckoSnap.au(css * ctx.dp, ctx.dp), ctx.dp) }
+    private val bottomPx: Int get() = inRow(HEIGHT) ?: ctx.px(HEIGHT)
 
     /** `ha-base-time-input`'s ":" box between two fields: the base's color, with a border of its own. */
     fun drawBetween(canvas: Canvas, left: Int, right: Int) {
-        val bottom = ctx.px(HEIGHT).toFloat()
+        val bottom = bottomPx.toFloat()
         line.color = background
         canvas.drawRect(left.toFloat(), 0f, right.toFloat(), bottom, line)
         line.color = quiet
@@ -254,7 +268,7 @@ internal class HaInputField(
      */
     private val draft: Boolean = false,
     private val fieldWidth: (Int) -> Int = { it },
-) : ViewGroup(ctx.context), TypedField {
+) : ViewGroup(ctx.context), TypedField, SnapsInRow {
     override var typedName = ""
     private val look = HaInputLook(ctx)
     private val label = look.label("")
@@ -585,11 +599,23 @@ internal class HaInputField(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val boxH = if (multiline) shown.measuredHeight.coerceAtLeast(ctx.px(HaInputLook.HEIGHT)) else ctx.px(HaInputLook.HEIGHT)
         look.disabled = disabled
-        look.drawBase(canvas, 0, width, boxH)
-        look.drawLine(canvas, 0, width, typed?.isFocused == true, invalid, boxH)
+        val focused = typed?.isFocused == true
+        if (multiline) {
+            val boxH = shown.measuredHeight.coerceAtLeast(ctx.px(HaInputLook.HEIGHT))
+            look.drawBase(canvas, 0, width, boxH)
+            look.drawLine(canvas, 0, width, focused, invalid, boxH)
+        } else {
+            look.drawBase(canvas, 0, width)
+            look.drawLine(canvas, 0, width, focused, invalid)
+        }
     }
+
+    override fun snapIn(row: View, topAu: Int, boxAu: Int) =
+        startAt(topAu + (boxAu - GeckoSnap.au((HaInputLook.HEIGHT + 8f) * ctx.dp, ctx.dp)) / 2 - top * GeckoSnap.perPx(ctx.dp))
+
+    /** Its box starts [au] app units from its top, in the row it's in. */
+    fun startAt(au: Int) { if (!multiline && look.place(au)) invalidate() }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
         !(labelOnTop && child === label) && super.drawChild(canvas, child, drawingTime)
