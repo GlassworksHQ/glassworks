@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -750,6 +751,71 @@ class MediaPanelTest {
         val slider = all(menu).filterIsInstance<SeekBar>().single()
         slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
         assertEquals(listOf("""media_player.volume_set {"entity_id":"$PLAYER","volume_level":0.02}"""), services)
+    }
+
+    /** Somebody turns it up elsewhere while the slider is open: the next step goes on from there. */
+    @Test fun theOpenVolumeFollowsThePlayer() {
+        fun volume(level: Double) {
+            store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING, "volume_level" to level)))
+            idle()
+        }
+        fun louder() = all(popup()).filterIsInstance<SeekBar>().single().performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
+        fun sent() = services.map { JSONObject(it.substringAfter(' ')).getDouble("volume_level") }
+        show()
+        answer(folder(listOf(item("a"))))
+        volume(.5)
+        click("Volume")
+        popup()
+        volume(.8)
+        louder()
+        assertEquals(listOf(.82), sent())
+        shadowOf(RuntimeEnvironment.getApplication()).latestPopupWindow.dismiss()
+        volume(.3)
+        click("Volume")
+        volume(.4)
+        louder()
+        assertEquals("the one open now", listOf(.82, .42), sent())
+    }
+
+    /** A narrow page has Play on the picture and square corners, a wide one the wide button and round ones: also after a turn. */
+    @Test fun aHeaderThatWasNarrowIsWholeWhenItIsWide() {
+        show(inside)
+        asked.last().second(true, folder(listOf(item("Song", "track", play = true, expand = false)), "album", "track", play = true).put("thumbnail", "/api/cover"), null)
+        fun check(width: Int, wide: Boolean) {
+            layout(width, 800)
+            val header = all().filterIsInstance<MediaHeader>().single()
+            val plays = all(header).filter { it.isShown && it.contentDescription == "Play" }.toList()
+            assertEquals("$width", 1, plays.size)
+            assertEquals("$width", wide, plays.single().width > 300 * activity.resources.displayMetrics.density)
+            assertEquals("$width", if (wide) 2f else 0f, all(header).filterIsInstance<MediaPicture>().single().corners)
+        }
+        check(960, true)
+        check(400, false)
+        check(960, true)
+        check(400, false)
+    }
+
+    /** The page is left while the song's picture is on its way, and comes back. */
+    @Test fun theBarsPictureIsAskedForAgainWhenThePageComesBack() {
+        val hold = CountDownLatch(1)
+        val before = VitroCardContext.pendingImageLoads.get()
+        val seen = CopyOnWriteArrayList<Pair<String, String?>>()
+        val png = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        pictures(picture("image/png", png, hold, seen), hold) {
+            store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING, "media_title" to "Song one", "entity_picture" to "/api/art/${System.nanoTime()}")))
+            show()
+            answer(folder(listOf(item("a"))))
+            fun art() = all(bar()).filterIsInstance<ImageView>().any { it !is MdiIconView && it.isShown && it.drawable != null }
+            awaitMain("the request") { seen.size == 1 }
+            val root = panel.parent as ViewGroup
+            root.removeView(panel)
+            hold.countDown()
+            awaitMain("its end") { VitroCardContext.pendingImageLoads.get() <= before }
+            assertFalse(art())
+            root.addView(panel)
+            layout(960)
+            awaitMain("the picture") { layout(960); art() }
+        }
     }
 
     @Test fun theLayoutMenuRunsWithThePageAndKeepsTheChoice() {
