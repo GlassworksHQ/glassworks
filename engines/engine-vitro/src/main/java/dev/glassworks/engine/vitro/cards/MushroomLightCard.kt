@@ -159,9 +159,7 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
                 slider.setValue(if (on && pct != null) BRIGHTNESS.toFraction(pct) else 0f, active = on)
             }
         }
-        controls.visibility = if (available.isEmpty()) GONE else VISIBLE
-        collapseWhen(!on)
-        if (available.isEmpty()) controls.visibility = GONE
+        showControls(available.isNotEmpty(), on)
     }
 
     /** This light on, with [attributes] laid over its own. */

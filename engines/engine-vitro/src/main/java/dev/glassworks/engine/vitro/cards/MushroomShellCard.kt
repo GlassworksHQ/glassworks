@@ -727,9 +727,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         ctx.callOptimistic(cur?.let(shown), domain, service, JSONObject().put("entity_id", id).also(extra))
     }
 
-    /** Hides the controls while the entity is off when `collapsible_controls: true`. */
-    protected fun collapseWhen(off: Boolean) {
-        val collapse = config.raw.optBoolean("collapsible_controls", false) && off
-        controls.visibility = if (collapse) GONE else VISIBLE
+    /** Shows the controls when there are [any], but not while the entity isn't [active] with `collapsible_controls: true`. */
+    protected fun showControls(any: Boolean, active: Boolean) {
+        controls.visibility = if (any && (active || !config.raw.optBoolean("collapsible_controls", false))) VISIBLE else GONE
     }
 }

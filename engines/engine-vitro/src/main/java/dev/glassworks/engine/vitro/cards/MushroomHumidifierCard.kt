@@ -70,7 +70,7 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
         }
         sl.isEnabled = s != null && s.state != "unavailable"
         // humidifier-card.ts:117-119 displayControls: `(!collapsible_controls || isActive(stateObj))`.
-        collapseWhen(!active)
+        showControls(any = true, active)
     }
 
     /**

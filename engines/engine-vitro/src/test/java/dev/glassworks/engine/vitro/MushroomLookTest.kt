@@ -354,7 +354,7 @@ class MushroomLookTest {
         fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
         /** Lets time pass until [there], ms: how long it took. */
         fun until(what: String, there: () -> Boolean): Int {
-            for (ms in 0..6_000 step 50) if (there()) return ms else pass(50)
+            for (ms in 0..12_000 step 50) if (there()) return ms else pass(50)
             throw AssertionError(what)
         }
         fun rest() {
@@ -363,9 +363,15 @@ class MushroomLookTest {
         }
         assertEquals("it moves for 3.5 s", 3_500f, until("it rests") { v.spin?.animator == null }.toFloat(), 150f)
         assertEquals("and rests for 1.5 s", 1_500f, until("the next round") { v.spin?.animator != null }.toFloat(), 100f)
+        // Animations at double their time: the rest as well.
+        Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 2f)
+        rest()
+        assertEquals("a rest at twice the time", 3_000f, until("the next round") { v.spin?.animator != null }.toFloat(), 100f)
+        Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         for ((how, away, back) in listOf<Triple<String, () -> Unit, () -> Unit>>(
             Triple("culled", { v.setCulled(true) }, { v.setCulled(false) }),
             Triple("hidden", { v.visibility = View.INVISIBLE }, { v.visibility = View.VISIBLE }),
+            (v.parent as ViewGroup).let { home -> Triple("detached", { home.removeView(v) }, { home.addView(v); showWindow(v) }) },
         )) {
             v.setCulled(true)
             v.setCulled(false)

@@ -376,9 +376,11 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         internal fun mushroomHasControls(type: String, raw: org.json.JSONObject, state: dev.glassworks.engine.vitro.data.EntityState? = null): Boolean = when (type) {
             "custom:mushroom-light-card" -> {
                 val modes = (state?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white") })) ||
-                    (raw.optBoolean("show_color_temp_control") && (modes == null || "color_temp" in modes)) ||
-                    (raw.optBoolean("show_color_control") && (modes == null || modes.any { it in setOf("hs", "rgb", "rgbw", "rgbww", "xy") }))
+                // `supported_color_modes?.some(…) || false`: an unavailable light has no such attribute, and no control.
+                fun any(vararg of: String) = state == null || modes.orEmpty().any { it in of }
+                (raw.optBoolean("show_brightness_control") && any("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white")) ||
+                    (raw.optBoolean("show_color_temp_control") && any("color_temp")) ||
+                    (raw.optBoolean("show_color_control") && any("hs", "rgb", "rgbw", "rgbww", "xy"))
             }
             "custom:mushroom-fan-card" -> {
                 // FanEntityFeature: SET_SPEED 1, OSCILLATE 2, DIRECTION 4.
@@ -401,7 +403,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                     (state.attributes["target_temp_low"] != null && state.attributes["target_temp_high"] != null)
                 val listed = (0 until (raw.optJSONArray("hvac_modes")?.length() ?: 0)).map { raw.optJSONArray("hvac_modes")!!.textAt(it) }
                 val modes = (state?.attributes?.get("hvac_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_temperature_control") && target) || listed.any { modes == null || it in modes }
+                (raw.optBoolean("show_temperature_control") && target) || listed.any { state == null || it in modes.orEmpty() }
             }
             "custom:mushroom-humidifier-card" -> raw.optBoolean("show_target_humidity_control")
             "custom:mushroom-vacuum-card" -> (raw.optJSONArray("commands")?.length() ?: 0) > 0

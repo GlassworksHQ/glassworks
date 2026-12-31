@@ -87,6 +87,12 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
         private set
     private var watching = false
 
+    /** Ends the following of Android's animator scale ([AnimatorScale.follow]), while [watching]. */
+    private var unfollow: (() -> Unit)? = null
+
+    /** The scale changed. The system hands it to this process's animators on its own way: one started before that would end at once. */
+    private val afterScale = Runnable { sync() }
+
     /**
      * The card is drawn anew for each frame while [animator] runs: a layer on it, or on what holds it, would only add a
      * detour ([cardMoves]). [resting] counts as moving: a layer made and dropped every 5 s would cost more than it saves.
@@ -130,7 +136,18 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
     private fun watch(want: Boolean) {
         if (watching == want) return
         watching = want
-        if (want) watch.attach() else watch.detach()
+        if (want) {
+            watch.attach()
+            unfollow = AnimatorScale.follow(view.context) {
+                view.removeCallbacks(afterScale)
+                view.postDelayed(afterScale, SCALE_SETTLES_MS)
+            }
+        } else {
+            watch.detach()
+            unfollow?.invoke()
+            unfollow = null
+            view.removeCallbacks(afterScale)
+        }
     }
 
     private fun start(fromAngle: Float = 0f) {
@@ -143,24 +160,32 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
         animator = moves.apply {
             if (motion == IconMotion.CLEANING) {
                 duration = (durationMs * CleaningMotion.MOVES).toLong()
-                doOnEnd(::rest)
             } else {
                 duration = durationMs
                 repeatCount = ValueAnimator.INFINITE
             }
             interpolator = LinearInterpolator()
+            doOnEnd(::ended)
             addUpdateListener { if (!watch.onScreen) view.post(::sync) }
             start()
         }
         marked = true
     }
 
-    /** [ended] played to its end, not [stop]ped. */
-    private fun rest(ended: Animator) {
-        if (animator !== ended) return
+    /**
+     * [which] came to its end, not [stop]ped: `cleaning` rests now, as long as its moves took by the same scale. Android ends
+     * any other one, repeats and all, as its animations are turned off: the icon stands, until they're back ([afterScale]).
+     */
+    private fun ended(which: Animator) {
+        if (animator !== which) return
+        val scale = AnimatorScale.reader(view.context)
+        if (motion != IconMotion.CLEANING || scale == 0f) {
+            stop()
+            return
+        }
         animator = null
         resting = true
-        view.postDelayed(afterRest, durationMs - (durationMs * CleaningMotion.MOVES).toLong())
+        view.postDelayed(afterRest, ((durationMs - (durationMs * CleaningMotion.MOVES).toLong()) * scale).toLong())
     }
 
     private fun ObjectAnimator.doOnEnd(then: (Animator) -> Unit) = addListener(object : AnimatorListenerAdapter() {
@@ -181,6 +206,10 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
         if (view.rotation != 0f) view.rotation = 0f
         if (view.translationX != 0f) view.translationX = 0f
         if (view.translationY != 0f) view.translationY = 0f
+    }
+
+    private companion object {
+        const val SCALE_SETTLES_MS = 500L
     }
 }
 

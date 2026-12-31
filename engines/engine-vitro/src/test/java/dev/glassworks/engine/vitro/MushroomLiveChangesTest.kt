@@ -158,6 +158,9 @@ class MushroomLiveChangesTest {
             val card = one<MushroomShellCardView>(vv)
             fun slider() = all(card).filterIsInstance<HaHorizontalSliderView>().any { it.isShown }
             assertFalse("$id unavailable: no slider", slider())
+            // fan-card.ts counts a configured control whatever the fan supports.
+            val without = 6 to if (id.startsWith("fan")) 2 else 1
+            assertEquals("$id unavailable", without, slot(card))
             supported(true)
             lay(vv)
             assertTrue("$id supports it: the slider", slider())
@@ -165,13 +168,31 @@ class MushroomLiveChangesTest {
             supported(false)
             lay(vv)
             assertFalse("$id doesn't any more", slider())
-            // fan-card.ts counts a configured control whatever the fan supports.
-            assertEquals(id, 6 to if (id.startsWith("fan")) 2 else 1, slot(card))
+            assertEquals(id, without, slot(card))
+            // Home Assistant leaves the attributes out while it's unavailable.
+            put(id, "unavailable")
+            lay(vv)
+            assertFalse("$id unavailable again", slider())
+            assertEquals("$id unavailable again", without, slot(card))
             supported(true)
             lay(vv)
             assertTrue("$id again", slider())
             assertEquals(id, 6 to 2, slot(card))
         }
+    }
+
+    @Test fun aThermostatsModesTakeTheirRowOnlyWhileItHasThem() {
+        val modes = "hvac_modes" to listOf("heat", "off")
+        put("climate.den", "unavailable")
+        val vv = section("""{"type":"custom:mushroom-climate-card","entity":"climate.den","hvac_modes":["heat","off"]}""")
+        val card = one<MushroomClimateCardView>(vv)
+        assertEquals("unavailable", 6 to 1, slot(card))
+        put("climate.den", "heat", modes)
+        lay(vv)
+        assertEquals("with its modes", 6 to 2, slot(card))
+        put("climate.den", "unavailable")
+        lay(vv)
+        assertEquals("unavailable again", 6 to 1, slot(card))
     }
 
     @Test fun withoutAControlTheTileStillDrawsThem() {
