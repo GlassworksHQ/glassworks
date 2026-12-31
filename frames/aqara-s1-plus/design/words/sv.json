@@ -50,13 +50,17 @@
       "linux": "Om USB Device (1f3a:efe8) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 1f3a:efe8 / 1f3a:1010, koppla sedan ur panelen och starta den i återställningsläget igen."
     },
     "undo": {
+      "controllerSkipped": {
+        "verified": "Kiln har jämfört startprogramvaran med din säkerhetskopia. Du kan koppla ur kabeln när panelen har startat klart.",
+        "next": "Om du har ändrat radions fasta programvara i Glassworks kan radion fortfarande använda den. För att återställa Aqaras ursprungliga radioprogramvara väntar du tills Android har startat, installerar Glassworks igen och kör sedan Ångra en gång till. Slutför steget ”Ta bort Glassworks” den här gången."
+      },
       "factory": {
         "title": "Återställ till Aqaras fabriksinställningar",
         "detail": "Återställer Aqaras ursprungliga programvara och rensar panelen så att den startar som ny. Wifi, inställningar och Aqara-parkoppling tas bort.",
         "restored": "Panelen startar om för att rensa sig själv. Om några minuter visas Aqaras första konfiguration, precis som på en ny panel. Låt den sitta i tills dess."
       },
       "keep": {
-        "title": "Behåll mina inställningar",
+        "title": "Behåll dina inställningar",
         "detail": "Återställer Aqaras ursprungliga programvara och appar och behåller ditt wifi och panelens inställningar.",
         "restored": "Panelen startar om med Aqaras ursprungliga programvara och appar. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Aqaras avancerade inställningar. USB-felsökning är fortfarande på; fabriksåterställningen stänger av den också."
       },
@@ -95,5 +99,16 @@
       "En liten skruvmejsel till bakstycket"
     ],
     "wayBack": "Kiln sparar en säkerhetskopia av din panel innan något skrivs, och Ångra återställer originalprogramvaran."
+  },
+  "frame": {
+    "summary": "En 6,9-tums pekskärm med Zigbee/Thread-radio och reläer i väggbasen."
+  },
+  "recovery": {
+    "button": {
+      "what": "den lilla knappen på kretskortet, till höger om skåran i skärmplåten, under det runda sensorfönstret"
+    },
+    "ready": {
+      "says": "I återställningsläget. Släpp."
+    }
   }
 }

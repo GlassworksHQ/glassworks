@@ -909,8 +909,11 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
          * The legacy build's chip (#29). Its limits show on hover, on focus (keyboard) and on a tap, which focuses the
          * button. No script: the page's CSP allows none.
          */
-        private val LEGACY_CHIP: String get() = """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">Legacy</button>""" +
-            """<span class="tip" id="lgtip" role="tooltip">${esc(manageText("manage.overview.legacy"))}</span></span>"""
+        private val LEGACY_CHIP: String get() {
+            val name = esc(manageText("manage.overview.legacyChip"))
+            val tip = esc(manageText("manage.overview.legacy"))
+            return """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">$name</button><span class="tip" id="lgtip" role="tooltip">$tip</span></span>"""
+        }
 
         val MANAGE_CSS = """:root{--faint:#7a7a84;--track:rgba(255,255,255,.17);--knob:#0a0b0f}@media (prefers-color-scheme:light){:root{--faint:#5f626d;--track:rgba(16,20,32,.18);--knob:#fff}}
 body{display:block;background:var(--bg);overflow-x:hidden}

@@ -32,7 +32,7 @@
   "notifications.live": "Live",
   "notifications.minutes": "{minutes} min ago",
   "notifications.missingType": "no type",
-  "notifications.more": "{count} more",
+  "notifications.more": "{count, plural, one {{count} more} other {{count} more}}",
   "notifications.next": "Next",
   "notifications.nextIn": "Next in {time}",
   "notifications.viewOffline": "Waiting for Home Assistant",

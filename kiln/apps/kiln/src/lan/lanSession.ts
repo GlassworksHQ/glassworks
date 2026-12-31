@@ -6,6 +6,7 @@ import { setupText as t } from '../i18n/setup';
 import { ChannelSetup, type SetupSteps, type WifiSteps, why } from '../setup/channelSetup';
 import { THREAD_FROM_HA } from '../setup/radioPlan';
 import type { Setup } from '../wizard/state';
+import { panelSaid } from './panelSaid';
 
 /** Where the page is. `pair`: the panel isn't paired with this browser; `open` is false once HA adopted it. */
 export type LanView =
@@ -219,7 +220,7 @@ export class LanSession implements SetupSteps, WifiSteps {
     const res = await this.d.fetch(PAIR, { method: 'POST' });
     const r = await res.json();
     if (r.ok === true) this.set({ view: { ...v, shown: true, error: undefined } });
-    else this.set({ view: { ...v, open: res.status !== 403, error: String(r.error ?? t('lan.error.noCode')) } });
+    else this.set({ view: { ...v, open: res.status !== 403, error: panelSaid(String(r.error ?? t('lan.error.noCode'))) } });
   }
 
   /** Checks the code typed; the right one pairs this browser and setup goes on where it was. */
@@ -232,7 +233,7 @@ export class LanSession implements SetupSteps, WifiSteps {
     const r = await res.json();
     if (r.ok !== true) {
       // a dead code (used up, run out) needs a new one on the screen
-      this.set({ view: { ...v, shown: res.status === 401 && !/last try/.test(String(r.error)), error: String(r.error ?? t('lan.error.codeRefused')) } });
+      this.set({ view: { ...v, shown: res.status === 401 && !/last try/.test(String(r.error)), error: panelSaid(String(r.error ?? t('lan.error.codeRefused'))) } });
       return;
     }
     await this.begin().catch((e) => this.lose(e));

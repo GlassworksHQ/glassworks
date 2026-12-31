@@ -33,6 +33,8 @@ const FAKE_FINGERPRINT = 'fake/mirror/mirror:0/FAKE.000/0:user/release-keys';
 export interface FakeExtent { logical: number; physical: number; block?: number; length: number; blocks?: number; flags: number }
 
 export interface FakeGwsbOptions {
+  /** The boot animation as the agent sends it, in blocks of its own (from 200 on). None: an agent from before it was sent. */
+  bootAnimation?: Uint8Array;
   serialno?: string;
   /** the per-run secret (32 bytes): when given, the meta ends with `"hmacSha256"` */
   secret?: Uint8Array;
@@ -143,7 +145,9 @@ export async function buildFakeGwsbBundle(o: FakeGwsbOptions = {}): Promise<Fake
     hasClassesDex: o.servicesHasClassesDex ?? !odexFound,
     fiemap: { size: jarBytes.length, ino: 1234, extents },
   });
-  const metaBaseJson = JSON.stringify(o.metaPatch ? { ...base, ...o.metaPatch } : base);
+  const boot = o.bootAnimation && { bootAnimation: { path: '/system/media/bootanimation.zip', size: o.bootAnimation.length, sha256: await sha256Hex(o.bootAnimation), base64: btoa(String.fromCharCode(...o.bootAnimation)),
+    fiemap: { size: o.bootAnimation.length, extents: [{ logical: 0, physical: 4096 * 200, block: 200, length: o.bootAnimation.length, blocks: Math.ceil(o.bootAnimation.length / 4096), flags: 1 }] } } };
+  const metaBaseJson = JSON.stringify({ ...base, ...boot, ...o.metaPatch });
   let metaJson = metaBaseJson;
   let hmacSha256: string | undefined;
   if (o.secret) {

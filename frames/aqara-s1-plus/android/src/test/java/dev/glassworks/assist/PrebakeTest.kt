@@ -12,7 +12,6 @@ import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationsHub
-import dev.glassworks.timers.TimerDoneView
 import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Mockup
 import org.junit.After
@@ -25,7 +24,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/** Full-screen overlays bake their light on demand. */
+/** Full-screen overlays make their views and bake their light on demand. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class PrebakeTest {
@@ -40,11 +39,10 @@ class PrebakeTest {
     @Test fun overlaysHoldZeroLampBytesWhileIdle() {
         val voice = shown(VoiceOverlay(root.context))
         val timers = shown(TimerOverlay(root.context))
-        val done = (0 until timers.childCount).map(timers::getChildAt).filterIsInstance<TimerDoneView>().single()
         val notes = shown(NotificationOverlay(root.context, NotificationsHub(), null))
         idle(5_000)
         assertEquals("Assist holds zero lamp bytes at startup", 0, voice.lampBytes)
-        assertEquals("TimerDone holds zero lamp bytes at startup", 0, done.lampBytes)
+        assertEquals("TimerDone isn't even made at startup", 0, timers.childCount)
         assertEquals("Critical alerts hold zero lamp bytes at startup", 0, notes.criticalLampBytes)
     }
 }

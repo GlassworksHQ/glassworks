@@ -81,7 +81,6 @@ class LoadingOverlay(
     private var targetSince = 0L
     private var shownSince = 0L
 
-    private val g = Glass(context)
     /** The boot's last frame, by resource id; null when it can't load (the live screen shows at once). Public for tests. */
     var loadRest: (Int) -> android.graphics.drawable.Drawable? = { id -> runCatching { context.getDrawable(id) }.getOrNull() }
 
@@ -108,8 +107,13 @@ class LoadingOverlay(
     private var countdownDigits = 2
     private var measuredW = 0
     private var measuredH = 0
-    private val action = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onAction?.invoke() } }
-    private val secondaryAction = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onSecondaryAction?.invoke() } }
+
+    /** [State.Offline]'s buttons, the primary one first. Made when one is first shown: most starts never need them. */
+    private val buttons = lazy(LazyThreadSafetyMode.NONE) {
+        val g = Glass(context)
+        listOf(g.ghost("").apply { setOnClickListener { onAction?.invoke() } }, g.ghost("").apply { setOnClickListener { onSecondaryAction?.invoke() } })
+            .onEach { it.visibility = View.GONE; addView(it, indexOfChild(rest), LayoutParams(-2, -2)) }
+    }
 
     /** The boot's device line, in its small spaced capitals ("" without a boot frame). */
     private val deviceLine = bootRest?.line?.uppercase().orEmpty()
@@ -129,8 +133,6 @@ class LoadingOverlay(
         addView(stack)
         addView(word)
         addView(line)
-        addView(action, LayoutParams(-2, -2))
-        addView(secondaryAction, LayoutParams(-2, -2))
         addView(rest) // on top: the first frame is exactly the boot's; the live screen shows as it fades
         visibility = View.GONE
     }
@@ -202,7 +204,8 @@ class LoadingOverlay(
         val baseGap = (12f * scale).toInt().coerceAtLeast(8)
         val gap = if (isEnlarged) maxOf(baseGap, 20) else baseGap
         // Offline's action button(s): between the wordmark and the line.
-        if (action.visibility != View.VISIBLE) {
+        val shown = if (buttons.isInitialized()) buttons.value.filter { it.visibility == View.VISIBLE } else emptyList()
+        if (shown.isEmpty()) {
             if (!isBoot && state is State.Unreachable && word.bottom > lineTop - gap) {
                 makeRoom(lineTop - gap, baseGap, (GAP_CSS * scale).toInt())
             }
@@ -210,15 +213,14 @@ class LoadingOverlay(
         }
         val side = (24f * scale).toInt().coerceAtLeast(16)
         val room = (w - 2 * side).coerceAtLeast(0)
-        val buttons = listOf(action, secondaryAction).filter { it.visibility == View.VISIBLE }
-        for (v in buttons) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-        val beside = buttons.sumOf { it.measuredWidth } + gap * (buttons.size - 1) <= room
-        val tall = if (beside) buttons.maxOf { it.measuredHeight } else buttons.sumOf { it.measuredHeight } + gap * (buttons.size - 1)
+        for (v in shown) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        val beside = shown.sumOf { it.measuredWidth } + gap * (shown.size - 1) <= room
+        val tall = if (beside) shown.maxOf { it.measuredHeight } else shown.sumOf { it.measuredHeight } + gap * (shown.size - 1)
         // Lift the wordmark and stack only by what is missing for the wanted gaps above and below the button(s).
         makeRoom(lineTop - tall - 2 * gap, baseGap, (GAP_CSS * scale).toInt())
         var y = ((word.bottom + lineTop) / 2f - tall / 2f).toInt()
-        var x = (w - buttons.sumOf { it.measuredWidth } - gap * (buttons.size - 1)) / 2
-        for (v in buttons) {
+        var x = (w - shown.sumOf { it.measuredWidth } - gap * (shown.size - 1)) / 2
+        for (v in shown) {
             val left = if (beside) x else (w - v.measuredWidth) / 2
             val top = if (beside) y + (tall - v.measuredHeight) / 2 else y
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
@@ -346,8 +348,7 @@ class LoadingOverlay(
         shownSince = now
         countdownDigits = 2
         removeCallbacks(tick)
-        action.visibility = View.GONE
-        secondaryAction.visibility = View.GONE
+        if (buttons.isInitialized()) buttons.value.forEach { it.visibility = View.GONE }
         configureLineWrap(boot = false, s = s, enlarged = width > 0 && enlarged())
         styleLine(boot = false)
         line.text = formatLine(s)
@@ -356,8 +357,9 @@ class LoadingOverlay(
             is State.Offline -> {
                 stack.looks = listOf(Look.DIM, Look.DIM, Look.DIM)
                 stack.rising = false
-                s.action?.let { action.text = it; action.visibility = View.VISIBLE }
-                s.secondaryAction?.let { secondaryAction.text = it; secondaryAction.visibility = View.VISIBLE }
+                listOf(s.action, s.secondaryAction).forEachIndexed { i, label ->
+                    if (label != null) buttons.value[i].apply { text = label; visibility = View.VISIBLE }
+                }
             }
             is State.Unreachable -> {
                 stack.looks = listOf(Look.PROBLEM, Look.OUTLINE, Look.OUTLINE)

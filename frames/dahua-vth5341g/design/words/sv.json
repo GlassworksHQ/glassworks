@@ -1,6 +1,107 @@
 {
   "words": {
     "the": "panelen",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Moderkortet i Dahua VTH5341G-W med Rockchip PX30, Toshiba eMMC, MaskROM-kontakterna TP1/TP2, micro-USB OTG-porten J2 och PoE-uttaget för Ethernet.",
+    "asks": {
+      "fastboot": {
+        "title": "Ett snabbt klick för att fortsätta",
+        "body": "Din panel startade om i sin ursprungliga Rockchip Loader."
+      },
+      "adb": {
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
+      },
+      "connect": {
+        "title": "Anslut till din panel",
+        "body": "Anslut den till den här datorn och låt den vara på."
+      }
+    },
+    "time": {
+      "total": "cirka 8 minuter"
+    },
+    "recoveryNote": {
+      "title": "Ta bort bygeln TP1–TP2 innan du ansluter",
+      "body": "TP1–TP2 drar eMMC-bussen till jord så att MaskROM startar. Ta bort bygeln helt cirka 2 sekunder efter att PoE har slagit på panelen och innan du ansluter i Kiln, så att eMMC kan starta."
+    },
+    "recoverySteps": [
+      "**Ta bort bakstycket** (4 skruvar) för att komma åt moderkortet och anslut en **micro-USB-datakabel** från den här datorn till port **J2** (kortets övre högra kant).",
+      "**Koppla ur PoE-kabeln** (och eventuell 12 V likström) så att panelen är avstängd.",
+      "**Bygla TP1 och TP2** (bredvid eMMC-chippet mitt på kortet) med en pincett och **anslut sedan PoE-kabeln igen**.",
+      "**Vänta cirka 2 sekunder och ta sedan bort bygeln helt.** Skärmen förblir svart i Rockchip MaskROM (`2207:330d`), vilket är normalt."
+    ],
+    "drivers": {
+      "win": "Om Rockchip MaskROM / Loader (2207:330d) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och försätt den i återställningsläget igen.",
+      "linux": "Om Rockchip MaskROM / Loader (2207:330d) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:330d, koppla sedan ur panelen och försätt den i återställningsläget igen."
+    },
+    "undo": {
+      "factory": {
+        "title": "Återställ originalprogramvaran (endast återställningsläge)",
+        "detail": "Återställer Dahuas ursprungliga startavbild direkt i återställningsläget. Använd det här om Android inte startar.",
+        "restored": "Panelen startar om med Dahuas ursprungliga programvara."
+      },
+      "keep": {
+        "title": "Behåll dina inställningar",
+        "detail": "Tar bort Glassworks och modulen i RAM som stänger av överflödiga appar, slår på Dahuas appar igen och återställer den ursprungliga startavbilden.",
+        "restored": "Panelen startar om med Dahuas ursprungliga programvara och appar."
+      },
+      "giveBack": {
+        "lede": "Låt din panel vara på och ansluten via micro-USB. Kiln tar bort Glassworks, slår på Dahuas appar igen och startar om direkt i återställningsläget, utan TP1–TP2.",
+        "giving": "Tar bort Glassworks",
+        "back": "Glassworks är borttaget och Dahuas appar är påslagna igen",
+        "stillOn": "Glassworks är fortfarande aktivt"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "På",
+        "line": "Uppdateringar från Home Assistant installeras automatiskt i bakgrunden."
+      },
+      "missing": {
+        "word": "Ett tryck varje gång",
+        "line": "Varje uppdatering ber om ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+      },
+      "unknown": {
+        "word": "Inte bekräftat",
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "En micro-USB-datakabel och en liten skruvmejsel för att ta bort bakstycket",
+      "En pincett (eller en bit tråd) för att bygla TP1–TP2 en kort stund under kallstarten via PoE vid den första installationen"
+    ],
+    "wayBack": "Kiln sparar en säkerhetskopia innan något skrivs och rör inte startladdaren eller systemet. Ångra startar om i återställningsläget automatiskt och återställer Dahuas ursprungliga programvara."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installera"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "En 10-tums väggpanel för porttelefon (1024×600) med PoE och wifi, 2 GB RAM, 64-bitars Android 8.1, 8 trådbundna larmingångar och 2 trådbundna GPIO-utgångar. Installeras i Chrome eller Edge via USB med MaskROM utan att röra U-Boot."
+  },
+  "recovery": {
+    "button": {
+      "what": "testkontakterna TP1 och TP2 bredvid eMMC-chippet, nära mitten av kretskortet (mellan U1 och U9): bygla dem kort medan du ansluter PoE-strömmen och släpp efter cirka 2 sekunder"
+    },
+    "ready": {
+      "says": "I Rockchip PX30 MaskROM (2207:330d). Ta bort bygeln TP1–TP2 innan du ansluter."
+    },
+    "labels": {
+      "screws": "Skruva ur de 4 skruvarna i bakstycket av plast",
+      "cover": "Lyft av bakstycket för att komma åt moderkortet",
+      "hold": "Bygla TP1 och TP2 bredvid eMMC-chippet med en pincett",
+      "plug": "Anslut en micro-USB-datakabel till J2 (övre högra kanten)",
+      "cord": "Anslut PoE-kabeln (eller 12 V DC), vänta cirka 2 s och ta bort bygeln"
+    }
   }
 }

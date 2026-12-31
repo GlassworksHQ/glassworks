@@ -99,5 +99,20 @@
       "Rien à ouvrir : le bouton supérieur du cadre lance le programme d’installation"
     ],
     "wayBack": "Kiln enregistre une sauvegarde de ton panneau avant de rien écrire, et Annuler restaure son logiciel d’origine."
+  },
+  "frame": {
+    "summary": "Un panneau mural de 10,1 pouces avec relais secteur intégré, quatre boutons de façade physiques à LED et détection de présence par radar. S’installe automatiquement depuis Chrome ou Edge par USB, sans ouvrir le boîtier."
+  },
+  "recovery": {
+    "button": {
+      "what": "l’extrémité haute du bouton supérieur du cadre (bouton 1, à côté du voyant du haut)"
+    },
+    "ready": {
+      "says": "Dans l’installeur. Relâche."
+    },
+    "labels": {
+      "hold": "Maintiens l’extrémité haute du bouton supérieur du cadre",
+      "plug": "Branche le câble USB-C vers USB-A"
+    }
   }
 }

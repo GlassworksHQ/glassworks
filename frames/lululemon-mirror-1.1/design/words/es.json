@@ -88,5 +88,20 @@
       "boot0, boot_a, vbmeta_a y super originales no se tocan; userdata se formatea una vez para el Keymaster por software"
     ],
     "wayBack": "Kiln guarda una copia de seguridad del software de arranque de tu espejo antes de escribir nada, y Deshacer lo devuelve para que vuelva a arrancar su sistema original."
+  },
+  "frame": {
+    "summary": "Reutiliza la placa Android 10 integrada, sin necesidad de Raspberry Pi. Instalación reversible con Kiln."
+  },
+  "recovery": {
+    "uart": {
+      "what": "Conecta RX del adaptador con TX de la placa, TX con RX y GND con GND. Deja libre el contacto cuadrado de alimentación de 1,8 V."
+    },
+    "labels": {
+      "screws": "Desatornilla el soporte y la parte trasera",
+      "cover": "Retira la parte trasera",
+      "uart": "Conecta el adaptador USB-TTL de 1,8 V",
+      "plug": "Conecta el cable de datos micro-USB",
+      "power": "Enciende el Mirror"
+    }
   }
 }

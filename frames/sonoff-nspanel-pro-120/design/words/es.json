@@ -103,5 +103,22 @@
       "Corriente de red desconectada: alimenta la placa abierta solo por USB"
     ],
     "wayBack": "Kiln guarda una copia de seguridad del software de arranque de tu panel antes de escribir nada, y Deshacer lo devuelve."
+  },
+  "frame": {
+    "summary": "Un panel de pared vertical de 4,7 pulgadas con radio Zigbee integrada, con Android 8.1 y una cadena de arranque sin firmar."
+  },
+  "recovery": {
+    "button": {
+      "what": "los seis contactos de abajo a la izquierda, con el conector micro-USB abajo. Puentea UBOOT y GND con un trocito de metal desnudo, como un clip doblado. No toques el contacto del medio (RST)"
+    },
+    "ready": {
+      "says": "Suelta. La pantalla sigue en negro."
+    },
+    "labels": {
+      "screws": "Quita los cuatro tornillos de la tapa trasera",
+      "cover": "Suelta la tapa trasera",
+      "hold": "Puentea UBOOT y GND",
+      "plug": "Conecta el cable micro-USB a la placa"
+    }
   }
 }

@@ -8,6 +8,112 @@
       "ins": "panelem",
       "loc": "panelu"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "photoAlt": "Tył Shelly Wall Display X1i z kablem USB-C na dole i małym przyciskiem w otworze tuż nad ikoną przekreślonego kosza.",
+    "asks": {
+      "fastboot": {
+        "title": "Jeszcze jedno kliknięcie",
+        "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
+      },
+      "adb": {
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
+      },
+      "connect": {
+        "title": "Połącz z panelem",
+        "body": "Podłącz go do tego komputera i zostaw włączony."
+      }
+    },
+    "time": {
+      "total": "około 10 minut"
+    },
+    "recoveryNote": {
+      "title": "Użyj kabla USB-C do USB-A z przesyłem danych",
+      "body": "Kable USB-C do USB-C nie zasilają tego panelu ani nie nawiązują połączenia. Użyj zamiast nich kabla USB-C do USB-A z przesyłem danych."
+    },
+    "recoveryHelp": {
+      "title": "Ekran pokazał logo Shelly lub robota Android („No command”)?",
+      "body": "Przycisk w otworze zadziałał, ale panel nie wykrył połączenia danych USB z tym komputerem. Odłącz go, zdejmij z podstawy zasilającej i spróbuj innego kabla USB-C do USB-A z przesyłem danych lub innego portu w komputerze."
+    },
+    "recoverySteps": [
+      "**Zdejmij ekran z podstawy zasilającej** i odłącz kabel USB-C.",
+      "**Naciśnij i przytrzymaj mały przycisk w otworze** z tyłu (tuż nad ikoną przekreślonego kosza, pod napisem „when base-powered”).",
+      "**Podłącz kabel USB-C do USB-A z przesyłem danych** z tego komputera, cały czas trzymając przycisk.",
+      "**Puść po około 2 sekundach.** Ekran pozostanie czarny, co jest normalne."
+    ],
+    "drivers": {
+      "win": "Jeśli Rockchip Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i podłącz go z powrotem.",
+      "winHelp": "Gdy ekran pozostaje czarny w trybie odzyskiwania, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 330D, wybierz WinUSB i kliknij Install Driver (lub Replace Driver). Potem odłącz USB-C i przytrzymaj mały przycisk w otworze z tyłu, podłączając go ponownie.",
+      "linux": "Jeśli Rockchip Loader (2207:330d) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 2207:330d, a potem odłącz panel i podłącz go z powrotem."
+    },
+    "undo": {
+      "factory": {
+        "title": "Przywróć oryginalne oprogramowanie (tylko tryb odzyskiwania)",
+        "detail": "Przywraca oryginalne oprogramowanie Shelly bezpośrednio w trybie odzyskiwania. Użyj tej opcji, jeśli Android się nie uruchamia. Dane pozostają nienaruszone, więc klucz rejestracji w chmurze Shelly zostaje zachowany. Aby potem zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem Shelly. Aby przywrócić ustawienia fabryczne i zachować rejestrację w Shelly Cloud, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
+      },
+      "keep": {
+        "title": "Zachowaj swoje ustawienia",
+        "detail": "Przywraca oryginalne oprogramowanie i launcher Shelly, zachowując Wi-Fi i ustawienia panelu.",
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i launcherem Shelly. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
+      },
+      "giveBack": {
+        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy launcher Shelly przed przywróceniem Twojej kopii zapasowej.",
+        "giving": "Usuwanie Glassworks",
+        "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
+        "stillOn": "Glassworks jest nadal aktywny"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Włączone",
+        "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
+      },
+      "missing": {
+        "word": "Stuknięcie za każdym razem",
+        "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
+      },
+      "unknown": {
+        "word": "Niepotwierdzone",
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Kabel USB-C do USB-A z przesyłem danych (kable USB-C do USB-C nie nawiązują połączenia)",
+      "Nic do otwierania: zdejmij ekran z podstawy zasilającej i przytrzymaj przycisk w otworze z tyłu"
+    ],
+    "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalacja"
+        },
+        {
+          "title": "Instalacja"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "4-calowy kwadratowy panel ścienny 720×720 z wymienną podstawą zasilającą z 1 lub 2 przekaźnikami, wejściem przewodowego włącznika ściennego i Wi-Fi 6. Instalacja z przeglądarki Chrome lub Edge przez USB, bez otwierania obudowy."
+  },
+  "recovery": {
+    "button": {
+      "what": "mały przycisk w otworze z tyłu, tuż nad ikoną przekreślonego kosza"
+    },
+    "ready": {
+      "says": "W instalatorze. Puść."
+    },
+    "labels": {
+      "hold": "Przytrzymaj przycisk w otworze z tyłu",
+      "plug": "Podłącz kabel USB-C do USB-A"
+    }
   }
 }

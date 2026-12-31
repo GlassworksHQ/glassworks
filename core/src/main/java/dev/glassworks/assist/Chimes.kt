@@ -45,8 +45,8 @@ object Chimes {
     val timer: ByteArray by lazy { makeTimer() }
 
     /**
-     * Makes both chimes now, on a background thread of their own. Making one takes tens of milliseconds here and
-     * a few hundred on a slow panel, so the device does this at start while voice is on, and when it's turned on, and the
+     * Makes both chimes now, on a background thread of their own. That takes a slow panel long enough to be
+     * late for the sound, so the device does this at start while voice is on, and when it's turned on, and the
      * first wake word chimes on time.
      */
     fun prepare() {
@@ -75,6 +75,8 @@ object Chimes {
     /** How far apart the chord's notes start, at most: a hand, not a strum. */
     private const val SPREAD = 0.008
     private const val BRIGHTNESS = 3200.0
+    /** How many samples of a tone go on from one worked out exactly ([note]). */
+    private const val EXACT_EVERY = 256
     /** The room's level against the dry sound, both at full scale. */
     private const val ROOM = 0.30
 
@@ -85,9 +87,10 @@ object Chimes {
         val rng = Random(seed)
         val n = (seconds * RATE).toInt()
         val dry = DoubleArray(n)
+        val env = envelope()
         for (s in strikes) for ((f, level) in CHORD) {
             val start = ((s.at + rng.nextDouble() * SPREAD) * RATE).toInt()
-            note(dry, start, f * s.scale, s.gain * level, rng)
+            note(dry, start, f * s.scale, s.gain * level, env, rng)
         }
         lowpass(dry, BRIGHTNESS); lowpass(dry, BRIGHTNESS)
         val wet = convolve(dry, room(rng))
@@ -105,21 +108,51 @@ object Chimes {
         return out
     }
 
-    /** One mallet note into [into] from sample [start]: swell in, hold, let go; higher overtones fade sooner. */
-    private fun note(into: DoubleArray, start: Int, f: Double, gain: Double, rng: Random) {
-        val phases = DoubleArray(PARTIALS.size) { rng.nextDouble() * 2 * PI }
-        for (k in 0 until into.size - start) {
+    /**
+     * A note's loudness, sample by sample: swell in, hold, let go, up to where it can't be heard. Every note has the same.
+     */
+    private fun envelope(): DoubleArray {
+        val env = DoubleArray(RATE * 2)
+        for (k in env.indices) {
             val t = k.toDouble() / RATE
-            val swell = sin(PI / 2 * min(1.0, t / ATTACK)).let { it * it }
-            val env = swell * if (t < ATTACK + HOLD) 1.0 else exp(-(t - ATTACK - HOLD) / RELEASE)
-            if (env < 1e-6 && t > ATTACK) break
-            var v = 0.0
-            for ((p, partial) in PARTIALS.withIndex()) {
-                val (m, level) = partial
-                val fm = f * m * sqrt(1 + STRETCH * m * m)
-                v += level * exp(-t / (0.25 / m.toDouble().pow(0.7))) * sin(2 * PI * fm * t + phases[p])
+            env[k] = when {
+                t < ATTACK -> sin(PI / 2 * (t / ATTACK)).let { it * it }
+                t < ATTACK + HOLD -> 1.0
+                else -> exp(-(t - ATTACK - HOLD) / RELEASE)
             }
-            into[start + k] += gain * env * v
+            if (env[k] < 1e-6 && t > ATTACK) return env.copyOf(k)
+        }
+        return env
+    }
+
+    /**
+     * One mallet note into [into] from sample [start], as loud as [env]; higher overtones fade sooner. A fading tone turns and
+     * shrinks by the same step every sample, so only each [EXACT_EVERY]th one is worked out with sin and exp, which are
+     * most of the work on a slow panel. In between, multiplying goes on from there. The whole chime comes out
+     * within a ten-millionth of a 16-bit step of one worked out throughout, so its bytes are the same.
+     */
+    private fun note(into: DoubleArray, start: Int, f: Double, gain: Double, env: DoubleArray, rng: Random) {
+        val phases = DoubleArray(PARTIALS.size) { rng.nextDouble() * 2 * PI }
+        val length = min(env.size, into.size - start)
+        for ((p, partial) in PARTIALS.withIndex()) {
+            val (m, level) = partial
+            val turn = 2 * PI * (f * m * sqrt(1 + STRETCH * m * m))
+            val fade = 0.25 / m.toDouble().pow(0.7)
+            val shrink = exp(-1.0 / RATE / fade)
+            val stepRe = shrink * cos(turn / RATE); val stepIm = shrink * sin(turn / RATE)
+            var from = 0
+            while (from < length) {
+                val t = from.toDouble() / RATE
+                val size = gain * level * exp(-t / fade)
+                var re = size * cos(turn * t + phases[p]); var im = size * sin(turn * t + phases[p])
+                val to = min(from + EXACT_EVERY, length)
+                for (k in from until to) {
+                    into[start + k] += env[k] * im
+                    val next = re * stepRe - im * stepIm
+                    im = re * stepIm + im * stepRe; re = next
+                }
+                from = to
+            }
         }
     }
 
@@ -150,23 +183,30 @@ object Chimes {
 
     private fun maxAbs(x: DoubleArray): Double = x.maxOf { abs(it) }.coerceAtLeast(1e-12)
 
-    /** The first `x.size` samples of x convolved with [h], by FFT (direct would be ~10⁹ steps). */
+    /**
+     * The first `x.size` samples of x convolved with [h], by FFT (direct would be ~10⁹ steps). Both are real, so one
+     * transform takes both, h as the imaginary part, and their product comes from each frequency and its mirror.
+     */
     private fun convolve(x: DoubleArray, h: DoubleArray): DoubleArray {
         var size = 1
         while (size < x.size + h.size) size = size shl 1
-        val ar = x.copyOf(size); val ai = DoubleArray(size)
-        val br = h.copyOf(size); val bi = DoubleArray(size)
-        fft(ar, ai, false); fft(br, bi, false)
-        for (i in 0 until size) {
-            val r = ar[i] * br[i] - ai[i] * bi[i]
-            ai[i] = ar[i] * bi[i] + ai[i] * br[i]; ar[i] = r
+        val re = x.copyOf(size); val im = h.copyOf(size)
+        val cos = DoubleArray(size / 2); val sin = DoubleArray(size / 2)
+        fft(re, im, false, cos, sin)
+        for (i in 0..size / 2) {
+            val j = (size - i) and (size - 1)
+            val a = re[i]; val b = im[i]; val c = re[j]; val d = im[j]
+            // (Z[i]² - conj(Z[j])²) / 4i, and its conjugate at j: the result is real too.
+            val r = (a * b + c * d) / 2; val q = (c * c - d * d - a * a + b * b) / 4
+            re[i] = r; im[i] = q
+            re[j] = r; im[j] = -q
         }
-        fft(ar, ai, true)
-        return DoubleArray(x.size) { ar[it] / size }
+        fft(re, im, true, cos, sin)
+        return DoubleArray(x.size) { re[it] / size }
     }
 
-    /** In-place radix-2 FFT; [inverse] leaves the 1/n scaling to the caller. */
-    private fun fft(re: DoubleArray, im: DoubleArray, inverse: Boolean) {
+    /** In-place radix-2 FFT; [inverse] leaves the 1/n scaling to the caller. [cos] and [sin]: room for half as many turns as samples. */
+    private fun fft(re: DoubleArray, im: DoubleArray, inverse: Boolean, cos: DoubleArray, sin: DoubleArray) {
         val n = re.size
         var j = 0
         for (i in 1 until n) {
@@ -182,17 +222,22 @@ object Chimes {
         while (len <= n) {
             val ang = 2 * PI / len * if (inverse) 1 else -1
             val wr = cos(ang); val wi = sin(ang)
+            val half = len / 2
+            // Every group of this length turns the same way: worked out once.
+            var cr = 1.0; var ci = 0.0
+            for (k in 0 until half) {
+                cos[k] = cr; sin[k] = ci
+                val nr = cr * wr - ci * wi
+                ci = cr * wi + ci * wr; cr = nr
+            }
             var i = 0
             while (i < n) {
-                var cr = 1.0; var ci = 0.0
-                for (k in 0 until len / 2) {
-                    val a = i + k; val b = a + len / 2
-                    val tr = re[b] * cr - im[b] * ci
-                    val ti = re[b] * ci + im[b] * cr
+                for (k in 0 until half) {
+                    val a = i + k; val b = a + half
+                    val tr = re[b] * cos[k] - im[b] * sin[k]
+                    val ti = re[b] * sin[k] + im[b] * cos[k]
                     re[b] = re[a] - tr; im[b] = im[a] - ti
                     re[a] += tr; im[a] += ti
-                    val nr = cr * wr - ci * wi
-                    ci = cr * wi + ci * wr; cr = nr
                 }
                 i += len
             }

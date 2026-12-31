@@ -19,7 +19,7 @@
     "name": "Dispositivo Android",
     "short": "tablet",
     "the": "o tablet",
-    "app": "Glassworks for Android",
+    "app": "Glassworks para Android",
     "needs": {
       "release": "Android 6",
       "local": "Android 6"
@@ -34,11 +34,15 @@
     "grants": {
       "microphone": {
         "name": "Microfone",
-        "without": "O Assist não será capaz de ouvi-lo"
+        "without": "O Assist não vai conseguir ouvir você"
       },
       "camera": {
         "name": "Câmera",
         "without": "o módulo da câmera não terá uma imagem"
+      },
+      "notifications": {
+        "name": "Notificações",
+        "without": "em um Samsung, a tela não consegue ligar sozinha"
       },
       "secure-settings": {
         "name": "Localização automática",
@@ -66,5 +70,9 @@
       "Depuração USB no tablet: o Kiln mostra como"
     ],
     "wayBack": "Nada no tablet é substituído. Desfazer remove o aplicativo."
+  },
+  "frame": {
+    "summary": "O núcleo e os módulos que não precisam de hardware especial. Sem root.",
+    "legacy": "No Android 6–7, versão legada: motor congelado, só o seu Home Assistant"
   }
 }

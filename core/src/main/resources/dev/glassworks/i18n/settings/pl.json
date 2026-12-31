@@ -33,6 +33,8 @@
   "settings.dashboard.account": "Logowanie dashboardu",
   "settings.dashboard.addressHint": "Wykrywany automatycznie (np. http://homeassistant.local:8123)",
   "settings.dashboard.auto": "Auto",
+  "settings.dashboard.custom": "Własny",
+  "settings.dashboard.default": "Domyślny",
   "settings.dashboard.found": "Wykryty automatycznie",
   "settings.dashboard.foundHost": "{host} · wykryty automatycznie",
   "settings.dashboard.full": "Pełny ekran",

@@ -2,13 +2,116 @@
   "words": {
     "the": "panelen",
     "app": "Glassworks",
+    "photoAlt": "Insidan av SONOFF NSPanel Pro (Gen 2) utan bakstycket: UBOOT-knappen är den nedre av de två knapparna uppe till höger bredvid Zigbee-chippet, och den interna USB-C-porten sitter längst ned på högerkanten.",
+    "asks": {
+      "fastboot": {
+        "title": "Ett snabbt klick för att fortsätta",
+        "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
+      },
+      "adb": {
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
+      },
+      "connect": {
+        "title": "Anslut till din panel",
+        "body": "Anslut den till den här datorn och låt den vara på."
+      }
+    },
+    "time": {
+      "total": "cirka 10 minuter"
+    },
+    "recoveryNote": {
+      "title": "Håll nätströmmen frånkopplad",
+      "body": "Ta loss skärmen från reläbasen med nätspänning innan du öppnar höljet. Driv panelen bara via den interna USB-C-kabeln från den här datorn."
+    },
+    "recoveryHelp": {
+      "title": "Visade skärmen SONOFF-logotypen eller en Android-robot (\"No command\")?",
+      "body": "Panelen missade antingen UBOOT-knappen eller kände inte av någon USB-dataanslutning från den här datorn. Med den bakre reläbasen losstagen drar du ur USB-C, provar en annan USB-C-datakabel eller datorport och håller in UBOOT när du ansluter igen."
+    },
     "undo": {
+      "factory": {
+        "title": "Återställ originalprogramvaran (endast återställningsläge)",
+        "detail": "Återställer SONOFFs ursprungliga startavbild och U-Boot direkt i Loader. Använd detta om Android inte startar. Dina data och inställningar lämnas som de är.",
+        "restored": "Panelen startar om med SONOFFs ursprungliga programvara. Dina data och inställningar är oförändrade."
+      },
+      "keep": {
+        "title": "Behåll dina inställningar",
+        "detail": "Återställer radions Zigbee NCP-programvara, gör eWeLink till startskärm igen via ADB, tar bort Glassworks och återställer sedan SONOFFs ursprungliga startavbild och U-Boot från din säkerhetskopia.",
+        "restored": "Panelen startar om med SONOFFs ursprungliga programvara och eWeLink som startskärm. Ditt wifi och dina inställningar har behållits."
+      },
       "giveBack": {
         "lede": "Låt panelen vara på och inkopplad så att Kiln kan återställa Zigbee-radion och ge tillbaka startskärmen till eWeLink. Om du hoppar över det här steget återställer Kiln bara startprogramvaran. Kiln gör inga fler ändringar i Glassworks eller radion. Ett tidigare försök kan redan ha tagit bort appen eller återställt radion.",
+        "giving": "Tar bort Glassworks",
         "back": "Glassworks har avinstallerats eller stängts av",
         "stillOn": "Glassworks är fortfarande aktivt"
       }
     },
-    "usbConnectStep": "**Anslut en USB-C-datakabel** från den här datorn till den interna porten längst ned till höger (låt den bakre reläbasen vara bortkopplad) och **vänta tills panelen har startat**."
+    "usbConnectStep": "**Anslut en USB-C-datakabel** från den här datorn till den interna porten längst ned till höger (låt den bakre reläbasen vara bortkopplad) och **vänta tills panelen har startat**.",
+    "recoverySteps": [
+      "**Koppla från all ström** och ta loss skärmen från den bakre reläbasen.",
+      "**Skruva ur de 4 hörnskruvarna** och lyft av bakstycket.",
+      "**Lossa de 4 övre skruvarna på kretskortet** och de två sidoclipsen (bredvid högtalaren och den nedre fjäderkontakten) så att du kan vinkla ut kortet lite ur höljet.",
+      "**Håll in UBOOT-knappen** (den nedre av de två knapparna bredvid Zigbee-chippet, under RST) medan du ansluter en USB-C-datakabel till porten nere till höger.",
+      "**Släpp efter cirka 2 sekunder.** Skärmen förblir svart i RockUSB Loader."
+    ],
+    "drivers": {
+      "win": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, dra sedan ur USB-C, med den bakre reläbasen losstagen, och håll in UBOOT medan du ansluter igen.",
+      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 330D, väljer WinUSB och klickar på Install Driver (eller Replace Driver). Dra sedan ur USB-C, med den bakre reläbasen losstagen, och håll in UBOOT medan du ansluter igen.",
+      "linux": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:330d, dra sedan ur USB-C, med den bakre reläbasen losstagen, och håll in UBOOT medan du ansluter igen."
+    },
+    "silent": {
+      "on": {
+        "word": "På",
+        "line": "Uppdateringar från Home Assistant installeras automatiskt i bakgrunden."
+      },
+      "missing": {
+        "word": "Ett tryck varje gång",
+        "line": "Varje uppdatering ber om ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+      },
+      "unknown": {
+        "word": "Inte bekräftat",
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "En USB-C-datakabel (ansluts till den interna porten när kortet är lite vinklat)",
+      "En liten krysskruvmejsel för att ta bort bakstyckets 4 skruvar och lossa de 4 övre skruvarna på kretskortet",
+      "Nätströmmen frånkopplad: ta loss skärmen från reläbasen och driv den bara via USB"
+    ],
+    "wayBack": "Kiln sparar en säkerhetskopia av panelens startprogramvara innan något skrivs, och Ångra lägger tillbaka den."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installera"
+        },
+        {
+          "title": "Installera"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "frame": {
+    "summary": "En kvadratisk 4-tumsväggpanel med 480×480, 2 GB RAM, 32 GB lagring, två inbyggda nätspänningsreläer och en inbyggd EFR32MG24-radio för Zigbee och Thread, på Android 11."
+  },
+  "recovery": {
+    "button": {
+      "what": "UBOOT-knappen (den nedre av de två knapparna uppe till höger, precis under RST, bredvid Zigbee-chippet)"
+    },
+    "ready": {
+      "says": "I installeraren. Släpp."
+    },
+    "labels": {
+      "screws": "Skruva ur bakstyckets 4 skruvar och lossa kretskortets 4 övre skruvar",
+      "cover": "Lossa de två sidoclipsen och vinkla kretskortet lite",
+      "hold": "Håll in UBOOT-knappen (under RST)",
+      "plug": "Anslut den interna USB-C-kabeln"
+    }
   }
 }

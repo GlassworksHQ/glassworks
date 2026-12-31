@@ -6,6 +6,62 @@
       "acc": "den Kalender",
       "dat": "dem Kalender",
       "gen": "des Kalenders"
+    },
+    "app": "Glassworks für Android",
+    "off": {
+      "title": "Kiln installiert noch nicht auf digitalen Kalendern von Apolosign"
+    },
+    "connect": {
+      "title": "Mit deinem Kalender verbinden",
+      "body": "Steck ein USB-A-auf-USB-C-Datenkabel in den USB-C-Anschluss des Kalenders. USB-Debugging muss dabei an sein. Fragt der Kalender nicht, ob er diesen Computer zulassen soll, installiere stattdessen direkt im Browser des Kalenders."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist kann dich nicht hören"
+      },
+      "notifications": {
+        "name": "Benachrichtigungen",
+        "without": "der Benachrichtigungszugriff bleibt aus"
+      },
+      "secure-settings": {
+        "name": "Standort automatisch",
+        "without": "der Bluetooth-Proxy kann den Standort nicht automatisch einschalten"
+      },
+      "overlay": {
+        "name": "Über anderen Apps einblenden",
+        "without": "Kopplungscodes können nicht über anderen Apps erscheinen"
+      },
+      "device-admin": {
+        "name": "Bildschirm ausschalten",
+        "without": "Glassworks kann den Bildschirm nicht automatisch ausschalten"
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "Ein USB-A-auf-USB-C-Datenkabel (oder du installierst direkt im Browser des Kalenders)",
+      "USB-Debugging, eingeschaltet in den Einstellungen"
+    ],
+    "wayBack": "Auf dem Kalender wird nichts ersetzt. „Rückgängig machen“ entfernt die App."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Verbinden"
+        },
+        {
+          "title": "Installieren"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Auf dem Kalender"
+  },
+  "frame": {
+    "summary": "Matte Android-Wandkalender mit 15,6, 21,5 und 27 Zoll ohne Akku, auf denen Glassworks für generisches Android läuft."
   }
 }

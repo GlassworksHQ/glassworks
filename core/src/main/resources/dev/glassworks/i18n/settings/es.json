@@ -33,6 +33,8 @@
   "settings.dashboard.account": "Inicio de sesión del panel de control",
   "settings.dashboard.addressHint": "Detección automática (p. ej., http://homeassistant.local:8123)",
   "settings.dashboard.auto": "Auto",
+  "settings.dashboard.custom": "Personalizado",
+  "settings.dashboard.default": "Predeterminado",
   "settings.dashboard.found": "Encontrado automáticamente",
   "settings.dashboard.foundHost": "{host} · encontrado automáticamente",
   "settings.dashboard.full": "Pantalla completa",

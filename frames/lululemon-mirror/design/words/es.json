@@ -166,5 +166,23 @@
       "En una primera instalación desde el software de lululemon, un destornillador para la cubierta trasera"
     ],
     "wayBack": "La instalación sobre el sistema de lululemon borra los datos de las aplicaciones y después guarda un punto de restauración del sistema. La imagen completa sustituye el sistema de lululemon de forma definitiva."
+  },
+  "frame": {
+    "summary": "Un espejo de cuerpo entero con una pantalla vertical de 40 pulgadas. Puedes conservar el sistema de lululemon o sustituirlo.",
+    "legacy": "Versión para dispositivos antiguos: motor sin actualizaciones, solo tu Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3): de los dos botones contiguos de la pequeña placa verde de la parte superior, el que está más cerca del borde superior"
+    },
+    "ready": {
+      "says": "En modo fastboot. Suelta."
+    },
+    "labels": {
+      "screws": "Desatornilla el soporte y la parte trasera",
+      "cover": "Retira la parte trasera",
+      "hold": "Mantén pulsado VOL−",
+      "plug": "Conecta el micro-USB"
+    }
   }
 }

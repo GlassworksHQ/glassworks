@@ -31,7 +31,7 @@ import type { RailMark, RailStep } from '../wizard/state';
 import { Fastboot } from '@glassworks/fastboot';
 import { APP_DEMOS, appDemo, type AppDemo } from './demo';
 import type { AdbAsk } from './adbAsk';
-import { ImageSession, sessionProgress } from './imageSession';
+import { ImageSession, sessionProgress, sessionSeen } from './imageSession';
 import { browserStageSecret, idbInPlaceStore } from './inPlace';
 import { IMAGE_DEMOS, imageDemo, type ImageDemo } from './imageDemo';
 import { KEEP_DEMOS, keepDemo, type KeepDemo } from './keepDemo';
@@ -177,6 +177,7 @@ function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', 
     // an in-place install wrote no one's image: its Done credits none
     handOver: (p) => { handOver?.(p, image.inPlace ? { credits: {} } : undefined); },
     progress: sessionProgress(`kiln:device:${base}:image`),
+    seen: sessionSeen(`kiln:device:${base}:seen`),
     // one stage secret per browser: a reload or another tab still checks the agent's signature
     secret: () => browserStageSecret(),
     // an in-place recipe (the frame's `imageFlow.inPlace`): its bundles and restore points in this browser, its stage's

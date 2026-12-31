@@ -7,7 +7,7 @@ import type { ImageFile, ImageRecipe } from './images';
 import type { AskCopy, FrameSim, KilnFrame } from './frame';
 import type { StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
-import type { RestoredFile } from './restore';
+import type { ChangedByInstall, FileOrigins, RestoredFile } from './restore';
 import type { UsbEntry } from './usb';
 
 /** A download that Kiln's route couldn't serve: Kiln's bug, never the person's. */
@@ -187,6 +187,17 @@ export interface InPlaceCode {
    * only what the restore point records of itself.
    */
   restored?(manifest: Record<string, unknown>): readonly RestoredFile[];
+  /**
+   * How to tell each file an install changes, by what's in it: the device's own, or changed by an install of ours. Kiln
+   * goes back with the original ones, and says what a restore point holds otherwise. None: Kiln takes every restore
+   * point for the original.
+   */
+  restoreOrigin?: FileOrigins;
+  /**
+   * Whether `got`, the file at `path` on the device, is `original` as an install of ours changes it, byte for byte: a
+   * later install, from another computer say, that this restore point doesn't record. Anything it can't prove is no.
+   */
+  changedByInstall?: ChangedByInstall;
   /**
    * The way back's other writes over fastboot, after the restore image: what the install changed outside the blocks
    * the restore point covers, put back as the device had it (a fresh userdata, say, so nothing `appInstall` set stays).
@@ -389,10 +400,11 @@ export interface InPlaceSim {
    * after the install. `lan`: how the network behaves; `bluetooth: false`, no Bluetooth; `refusedBuild`: a build the frame's code refuses before any write;
    * `tampered`: a bundle whose signature doesn't match. `systemNotTaken`: fastboot says the second session's system
    * write is done, but the running system still has the old file (Kiln's read back over adb catches it);
-   * `unreadable`: adb can't read the files back.
+   * `unreadable`: adb can't read the files back. `already`: another computer installed ours on it before.
+   * `animation`: whose boot animation it has, when not the maker's own: an install's, or one a stopped write cut short.
    */
   device(o: { lan?: 'ok' | 'lna-denied' | 'drop-midway' | 'offline'; bluetooth?: boolean; refusedBuild?: boolean; tampered?: boolean; tick?: Sleep;
-    systemNotTaken?: boolean; unreadable?: boolean;
+    systemNotTaken?: boolean; unreadable?: boolean; already?: boolean; animation?: 'ours' | 'torn';
     /** time between Bluetooth notifications, so a demo's transfer stays on screen */
     bleFrameDelayMs?: number }): InPlaceSimDevice;
 }

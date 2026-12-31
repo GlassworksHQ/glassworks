@@ -166,5 +166,23 @@
       "Pour une première installation depuis le logiciel de lululemon, un tournevis pour le cache arrière"
     ],
     "wayBack": "L’installation sur le système de lululemon efface les données des applis, puis enregistre un point de restauration du système. L’image complète remplace définitivement le système de lululemon."
+  },
+  "frame": {
+    "summary": "Un miroir en pied avec un écran vertical de 40 pouces. Tu peux conserver le système de lululemon ou le remplacer.",
+    "legacy": "Version héritée : moteur figé, uniquement avec ton Home Assistant"
+  },
+  "recovery": {
+    "button": {
+      "what": "VOL− (SW3) : des deux boutons côte à côte sur la petite carte verte en haut, celui qui est le plus près du bord supérieur"
+    },
+    "ready": {
+      "says": "En mode fastboot. Relâche."
+    },
+    "labels": {
+      "screws": "Dévisse le support et l’arrière",
+      "cover": "Enlève l’arrière",
+      "hold": "Maintiens VOL− enfoncé",
+      "plug": "Branche le micro-USB"
+    }
   }
 }

@@ -403,6 +403,10 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         }
     }
 
+    override fun onPausedChanged(paused: Boolean) {
+        if (paused) dial.releaseCachedLayers()
+    }
+
     // The older ha-outlined-icon-button declares --md-sys-color-outline on its host from secondary text.
     private fun stepOutline() = if (HaRelease.has(HaChange.OUTLINED_ICON_BUTTON_COLOR, ctx.haConfig())) {
         ctx.componentInk("ha-outlined-icon-button-outline-color") ?: ctx.secondaryInk

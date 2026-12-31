@@ -1,0 +1,73 @@
+{
+  "device": {
+    "short": "tablet Fire",
+    "the": "o tablet Fire",
+    "theForms": {
+      "de": "do tablet Fire",
+      "em": "no tablet Fire",
+      "a": "ao tablet Fire",
+      "por": "pelo tablet Fire"
+    },
+    "app": "Glassworks para Android",
+    "off": {
+      "title": "A instalação do Kiln em tablets Amazon Fire ainda não está aberta a todos"
+    },
+    "connect": {
+      "title": "Conecte-se ao seu tablet Fire",
+      "body": "Conecte um cabo de dados USB-C ao tablet Fire, com a depuração USB ativada. No Windows, o WebUSB do Chrome ou Edge precisa do driver WinUSB associado ao VID USB 0x1949 da Amazon (com o Zadig, por exemplo). Você também pode instalar direto pelo navegador Silk."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfone",
+        "without": "O Assist não vai conseguir ouvir você"
+      },
+      "camera": {
+        "name": "Câmera",
+        "without": "o módulo da câmera não terá uma imagem"
+      },
+      "notifications": {
+        "name": "Notificações",
+        "without": "o acesso às notificações continua desativado"
+      },
+      "secure-settings": {
+        "name": "Localização automática",
+        "without": "o proxy Bluetooth não pode ligar a Localização automaticamente"
+      },
+      "overlay": {
+        "name": "Exibir sobre outros apps",
+        "without": "códigos de pareamento não podem aparecer sobre outros aplicativos"
+      },
+      "device-admin": {
+        "name": "Desligar a tela",
+        "without": "o Glassworks não pode desligar a tela automaticamente"
+      }
+    },
+    "noHome": "O Fire OS manteve o iniciador da Amazon como tela inicial (protegido a partir do Fire OS 7.3.2.2 e no 8.3.x). O Glassworks está instalado e em execução. Se você tocar em Início, abra-o pela grade de aplicativos."
+  },
+  "picker": {
+    "needs": [
+      "Um cabo de dados USB-C (ou instale direto pelo navegador Silk)",
+      "Depuração USB ativada em “Device Options” → “Developer Options” (no seu tablet, esses menus podem ter outro nome)"
+    ],
+    "wayBack": "Sem desbloqueio de boot. Desfazer remove o Glassworks com um clique e restaura os pacotes e as configurações originais do Fire OS."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Conectar"
+        },
+        {
+          "title": "Instalar"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "No tablet Fire"
+  },
+  "frame": {
+    "summary": "Tablets Fire HD acessíveis de 8 e 10,1 polegadas rodando o Glassworks para Android genérico via WebUSB ADB com ajustes reversíveis no Fire OS."
+  }
+}

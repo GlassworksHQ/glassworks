@@ -5,8 +5,13 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import dev.glassworks.engine.vitro.R
+import dev.glassworks.engine.vitro.camera.CameraFitFrame
 
 /**
  * The hardware layers of a [VitroView]'s cards ([cacheCardAsLayer]): which cards get one on this device ([cardLayers]),
@@ -40,6 +45,12 @@ internal class LayerPool(context: Context) {
     /** Only panel views need enumeration ([follow]). Never hold a check here: its budget reaches the whole tree. */
     private val panelCards = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
 
+    /** Watched ancestors whose covering hardware layer was lifted while a descendant moved. */
+    private val liftedAncestors = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+
+    /** Views whose moving/lifted state was cleared on page hide and should re-evaluate when that page shows again. */
+    private val restorableOnShow = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+
     private class LayerCheck(val pool: LayerPool, val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
 
     /** Keep the rule with the card so a spill or animation can find it directly. */
@@ -52,7 +63,13 @@ internal class LayerPool(context: Context) {
 
     /** [card] takes its layer again by its rule; false when it has none ([cacheCardAsLayer]). */
     fun again(card: View): Boolean {
-        val want = (checkFor(card) ?: return false).want(card, card.width, card.height)
+        val check = checkFor(card) ?: return false
+        if (hasActiveMover(card)) {
+            if (card.layerType == View.LAYER_TYPE_HARDWARE) card.setLayerType(View.LAYER_TYPE_NONE, null)
+            if (!movers.containsKey(card)) liftedAncestors.add(card)
+            return true
+        }
+        val want = check.want(card, card.width, card.height)
         if (card.layerType != want) card.setLayerType(want, null)
         return true
     }
@@ -61,20 +78,136 @@ internal class LayerPool(context: Context) {
     private val movers = java.util.WeakHashMap<View, MutableSet<View>>()
 
     /**
-     * [card] is drawn anew in every frame for now, as [mover] in it [moves], or not any more: a layer would only add a detour, as
-     * all of it is drawn into it each time (#4221). It keeps its share of the budget meanwhile, and has its layer again once
-     * nothing in it moves. False when it's no card of this view's.
+     * [card] is drawn anew in every frame for now, as [mover] in it [moves], or not any more: a layer on [card] or any
+     * watched ancestor covering it would only add a detour, as all of it is drawn into it each time (#4221). [card]
+     * keeps its share of the budget meanwhile, while covering ancestors release theirs until the last moving control
+     * under them stops. False when [card] is no watched view of this pool's.
      */
     fun moves(card: View, mover: View, moves: Boolean): Boolean {
         checkFor(card) ?: return false
-        val now = movers.getOrPut(card) { java.util.Collections.newSetFromMap(java.util.WeakHashMap()) }
-        if (moves) now += mover else now -= mover
-        if (now.isEmpty()) {
-            movers -= card
-            return again(card)
+        if (!moves) {
+            movers[card]?.let { now ->
+                now -= mover
+                if (now.isEmpty()) movers -= card
+            }
+            val it = liftedAncestors.iterator()
+            val restore = ArrayList<View>()
+            while (it.hasNext()) {
+                val ancestor = it.next()
+                if (!hasActiveMover(ancestor)) {
+                    it.remove()
+                    if (ancestor.parent != null) restore += ancestor
+                }
+            }
+            for (ancestor in restore) again(ancestor)
+            return if (hasActiveMover(card)) true else again(card)
         }
+        val now = movers.getOrPut(card) { java.util.Collections.newSetFromMap(java.util.WeakHashMap()) }
+        now += mover
+        restorableOnShow.remove(card)
         if (card.layerType == View.LAYER_TYPE_HARDWARE) card.setLayerType(View.LAYER_TYPE_NONE, null)
+        releaseLayersCovering(card)
         return true
+    }
+
+    private fun releaseLayersCovering(card: View) {
+        var v: View? = card.parent as? View
+        while (v != null && v !is VitroView) {
+            if (v.layerType == View.LAYER_TYPE_HARDWARE) {
+                checkFor(v)?.let { check ->
+                    v.setLayerType(View.LAYER_TYPE_NONE, null)
+                    check.budget.release(v)
+                    liftedAncestors.add(v)
+                    restorableOnShow.remove(v)
+                }
+            }
+            v = v.parent as? View
+        }
+    }
+
+    internal fun hasActiveMover(v: View): Boolean {
+        for ((card, owners) in movers) {
+            if (owners.isNotEmpty() && isUnder(card, v)) return true
+        }
+        return false
+    }
+
+    /** True when an ancestor up to [VitroView] already holds a hardware layer managed by this pool. */
+    internal fun hasLayeredAncestor(v: View): Boolean {
+        var p = v.parent as? View
+        while (p != null && p !is VitroView) {
+            if (p.layerType == View.LAYER_TYPE_HARDWARE && checkFor(p) != null) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    /**
+     * Caches a static sibling column or section on [CardLayers.BIG] panels when another card in the view keeps
+     * animating ([keepsMoving]): without partial updates, animated icons otherwise re-rasterize every unlayered tile
+     * on screen on every tick. Shares the view's [CardLayerBudget], lifts any inner card layers to avoid nested FBOs,
+     * and restores them if the container ever drops its layer.
+     */
+    internal fun cacheStaticColumn(host: VitroView, container: View) {
+        if (cardLayers != CardLayers.BIG) return
+        val budget = buildingLayers ?: return
+        val want: (View, Int, Int) -> Int = { v, w, h ->
+            val eligible = w in 1..MAX_STATIC_COLUMN_SIDE && h in 1..MAX_STATIC_COLUMN_SIDE &&
+                v.visibility == View.VISIBLE &&
+                host.islandsIn(v).isEmpty() && !hasLiveSurface(v) &&
+                !spillsPastCard(v) && !movesInside(v) && !hasActiveMover(v)
+            if (!eligible) {
+                val wasHardware = v.layerType == View.LAYER_TYPE_HARDWARE
+                budget.release(v)
+                if (wasHardware) {
+                    v.setLayerType(View.LAYER_TYPE_NONE, null)
+                    restoreChildCardLayers(v)
+                }
+                View.LAYER_TYPE_NONE
+            } else {
+                liftChildCardLayers(v, budget)
+                if (budget.claim(v, w, h)) {
+                    View.LAYER_TYPE_HARDWARE
+                } else {
+                    budget.release(v)
+                    v.setLayerType(View.LAYER_TYPE_NONE, null)
+                    restoreChildCardLayers(v)
+                    View.LAYER_TYPE_NONE
+                }
+            }
+        }
+        watch(container, budget, want)
+        container.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
+            // A deferred card can replace a placeholder without changing the section's size.
+            if (r - l != or - ol || b - t != ob - ot ||
+                (v.layerType == View.LAYER_TYPE_HARDWARE && spillsPastCard(v))) again(v)
+        }
+    }
+
+    private fun liftChildCardLayers(container: View, budget: CardLayerBudget) {
+        val g = container as? ViewGroup ?: return
+        for (i in 0 until g.childCount) {
+            val child = g.getChildAt(i)
+            if (child.layerType == View.LAYER_TYPE_HARDWARE && checkFor(child) != null) {
+                child.setLayerType(View.LAYER_TYPE_NONE, null)
+                budget.release(child)
+            }
+        }
+    }
+
+    private fun restoreChildCardLayers(container: View) {
+        val g = container as? ViewGroup ?: return
+        for (i in 0 until g.childCount) again(g.getChildAt(i))
+    }
+
+    internal fun liftCoveringLayers(above: List<View>) {
+        for (v in above) {
+            if (v.layerType == View.LAYER_TYPE_HARDWARE) {
+                v.setLayerType(View.LAYER_TYPE_NONE, null)
+                checkFor(v)?.budget?.release(v)
+                restoreChildCardLayers(v)
+            }
+        }
     }
 
     /**
@@ -85,9 +218,42 @@ internal class LayerPool(context: Context) {
      */
     fun follow(root: View, hidden: Boolean) {
         VitroThreads.assertMain("LayerPool.follow")
+        if (hidden) {
+            val moverIt = movers.entries.iterator()
+            while (moverIt.hasNext()) {
+                val card = moverIt.next().key
+                if (isUnder(card, root)) {
+                    moverIt.remove()
+                    restorableOnShow.add(card)
+                }
+            }
+            val liftedIt = liftedAncestors.iterator()
+            while (liftedIt.hasNext()) {
+                val ancestor = liftedIt.next()
+                if (isUnder(ancestor, root) && !hasActiveMover(ancestor)) {
+                    liftedIt.remove()
+                    restorableOnShow.add(ancestor)
+                }
+            }
+        }
         val cards = panelCards.mapNotNull { card -> budgetOf(card)?.takeIf { root in it.roots }?.let { card to it } }
-        val budget = cards.firstOrNull()?.second?.takeIf { it.parks } ?: return
-        if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
+        val budget = cards.firstOrNull()?.second?.takeIf { it.parks }
+        if (budget != null) {
+            if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
+        }
+        if (!hidden && restorableOnShow.isNotEmpty()) {
+            val toRestore = ArrayList<View>()
+            val it = restorableOnShow.iterator()
+            while (it.hasNext()) {
+                val v = it.next()
+                if (isUnder(v, root)) {
+                    it.remove()
+                    if (v.parent != null && !hasActiveMover(v)) toRestore += v
+                }
+            }
+            toRestore.sortBy { depthUnder(it, root) }
+            for (v in toRestore) again(v)
+        }
     }
 
     /** The layer budget [card] counts against, if [cacheCardAsLayer] looks after it (tests). */
@@ -278,23 +444,51 @@ internal class LayerPool(context: Context) {
     companion object {
         /** Batch replacements on small views so a handful of cards can lay out without scanning one another. */
         private const val MIN_PRUNE_SIZE = 16
+        private const val MAX_STATIC_COLUMN_SIDE = 1536
 
         /**
-         * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):
-         * an island attached into a card that already has a layer (an auto-entities or conditional child made later,
-         * in a card whose size doesn't change) would otherwise stay blank under it. Main thread; nothing outside a
-         * VitroView (a More Info sheet's island) is touched.
+         * Takes every hardware layer off the views between [child] and the VitroView holding it ([cacheCardAsLayer]):
+         * an island or live camera surface attached into a card or column that already has a layer (an auto-entities,
+         * conditional, or late-starting camera in a container whose size doesn't change) would otherwise stay blank or
+         * re-rasterize the covering layer on every video frame. Main thread; nothing outside a VitroView (a More Info
+         * sheet) is touched.
          */
-        fun liftLayersAbove(island: View) {
+        fun liftLayersAbove(child: View) {
             VitroThreads.assertMain("LayerPool.liftLayersAbove")
             val above = ArrayList<View>()
-            var p = island.parent
+            var p = child.parent
             while (p is View && p !is VitroView) {
                 above += p
                 p = p.parent
             }
-            if (p !is VitroView) return
-            for (v in above) if (v.layerType == View.LAYER_TYPE_HARDWARE) v.setLayerType(View.LAYER_TYPE_NONE, null)
+            val host = p as? VitroView ?: return
+            host.layerPool.liftCoveringLayers(above)
+        }
+
+        /** True when [v] or any descendant hosts a live camera frame, video surface, or web surface. */
+        fun hasLiveSurface(v: View): Boolean = when (v) {
+            is SurfaceView, is TextureView, is WebView, is CameraFitFrame -> true
+            is ViewGroup -> (0 until v.childCount).any { hasLiveSurface(v.getChildAt(it)) }
+            else -> false
+        }
+
+        private fun isUnder(view: View, ancestor: View): Boolean {
+            var p: Any? = view
+            while (p is View) {
+                if (p === ancestor) return true
+                p = p.parent
+            }
+            return false
+        }
+
+        private fun depthUnder(view: View, ancestor: View): Int {
+            var depth = 0
+            var p: Any? = view
+            while (p is View && p !== ancestor) {
+                depth++
+                p = p.parent
+            }
+            return depth
         }
 
         /** Whether a card is drawn through a hardware layer: never when it casts a shadow, which the layer's bounds would clip. */

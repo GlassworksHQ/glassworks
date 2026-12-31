@@ -284,6 +284,8 @@ class SettingsLanguageTest {
         val translated = requests.items("dashboard").getValue("Dashboard")
         assertEquals(ids(dashboard), ids(translated))
         assertEquals("House", translated.getString("value"))
+        assertEquals("the row names it in German; Home Assistant's select keeps its English", "Standard",
+            translated.getJSONArray("options").getJSONArray(0).getString(1))
         assertEquals(english.mapValues { it.value.getString("value") }, german.mapValues { it.value.getString("value") })
         assertEquals(ids(english.getValue("Rotation")), ids(german.getValue("Rotation")))
         assertEquals("Querformat", german.getValue("Rotation").getString("shown"))
