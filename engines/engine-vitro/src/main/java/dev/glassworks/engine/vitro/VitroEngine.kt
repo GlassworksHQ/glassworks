@@ -938,8 +938,8 @@ class VitroEngine(
                 toolbarVisit = HeaderHandoff(url, action)
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
             }
-            vitroView.onThemeResolved = { theme ->
-                val message = vitroView.themeCatalog.hostThemeMessage(theme)
+            vitroView.onThemeResolved = {
+                val message = vitroView.themeCatalog.hostThemeMessage(vitroView.headerTheme())
                 main.post { host.onPortMessage(port, message) }
             }
             vitroView.currentUserId = { currentUserId() }

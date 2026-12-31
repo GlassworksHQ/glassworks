@@ -371,6 +371,7 @@ class OverlayHomeColorsTest {
     @Test fun untouchedHaDerivesNeighborWhilePickedHaNamedAndCustomKeepBothLightsVerbatim() {
         // 1. Untouched HA dark & light (stock blue + stock orange, accentChosen = false): second light becomes +35° OKLCH neighbor;
         // stored haColors stays raw, ownTheme stays Glassworks, and Appearance swatch & lamp match the overlay.
+        val expectedDerivedB = 0xff8194ff.toInt()
         for (raw in listOf(haDark, haLight)) {
             sp.edit().clear().commit()
             prefs.setHaColors(raw, accentChosen = false)
@@ -379,7 +380,7 @@ class OverlayHomeColorsTest {
 
             val p = prefs.overlayPick.palette
             assertEquals(raw.a, p.a)
-            assertEquals(Themes.haLights(raw.a, raw.b, accentChosen = false).second, p.b)
+            assertEquals(expectedDerivedB, p.b)
             assertNotEquals("untouched stock orange replaced", raw.b, p.b)
 
             val look = OverlayLook(p)
@@ -394,11 +395,11 @@ class OverlayHomeColorsTest {
             ).sections().getValue(SettingsPlace.APPEARANCE)
             val picker = SettingsChange.find(section, "${CoreSettings.THEME_TITLE}/${CoreSettings.THEME_TITLE}") as SettingsItem.Choice
             val sw = picker.swatch!!(Themes.HA_PICK)
-            assertEquals("Appearance swatch a matches overlay a", p.a, sw.a)
-            assertEquals("Appearance swatch b matches overlay b", p.b, sw.b)
+            assertEquals("Appearance swatch a matches overlay a", 0xff03a9f4.toInt(), sw.a)
+            assertEquals("Appearance swatch b matches overlay b", expectedDerivedB, sw.b)
             val lamp = LampLight.forOverlay(Themes.Palette(sw.a, sw.b, Themes.GLASSWORKS.dark.ground))
-            val expectedLamp = LampLight.forOverlay(Themes.Palette(p.a, p.b, Themes.GLASSWORKS.dark.ground))
-            assertEquals("Appearance lamp matches overlay lamp", expectedLamp, lamp)
+            assertEquals("Appearance lamp a is stock primary blue", 0xff03a9f4.toInt(), lamp.a)
+            assertEquals("Appearance lamp b is +35° OKLCH periwinkle lifted to glow", 0xff7b8fff.toInt(), lamp.b)
 
             prefs.overlayTheme = Themes.HA_PICK
             assertEquals("ownTheme stays Glassworks on an explicit HA pick", Themes.GLASSWORKS, prefs.ownTheme)

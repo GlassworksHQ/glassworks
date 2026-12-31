@@ -129,4 +129,48 @@ class HomeAccountTest {
         assertEquals(0xFF7C3AED.toInt(), partialWithProfile.accent)
         assertEquals(true, partialWithProfile.accentChosen)
     }
+
+    @Test fun parseAcceptsCssNamedAndFunctionalColorsAndRejectsTransparent() {
+        assertEquals(0xFFFF0000.toInt(), HomeLook.parse("red"))
+        assertEquals(0xFF663399.toInt(), HomeLook.parse("rebeccapurple"))
+        assertEquals(0xFFFF9800.toInt(), HomeLook.parse("rgb(255 152 0)"))
+        assertEquals(0xFF4095BF.toInt(), HomeLook.parse("hsl(200 50% 50%)"))
+        assertEquals(0xFFFF0000.toInt(), HomeLook.parse("#f00f"))
+        assertNull(HomeLook.parse("transparent"))
+        assertNull(HomeLook.parse("rgba(0, 0, 0, 0)"))
+        assertNull(HomeLook.parse("linear-gradient(red, blue)"))
+
+        val named = HomeLook.of(
+            JSONObject("""{"default_theme":"Red","themes":{"Red":{"accent-color":"red"}}}"""),
+            null,
+            night = true,
+        )
+        assertEquals(0xFFFF0000.toInt(), named.accent)
+        assertEquals(true, named.accentChosen)
+    }
+
+    @Test fun primaryVarResolvesProfilePrimaryAndHaColorPrimary40Palette() {
+        // Light stock header defaults to var(--primary-color), so profile primaryColor colors both primary and header.
+        val profileLight = HomeLook.of(null, JSONObject().put("primaryColor", "#2e9e5b"), night = false)
+        assertEquals(0xFF2E9E5B.toInt(), profileLight.primary)
+        assertEquals(0xFF2E9E5B.toInt(), profileLight.header)
+
+        // Theme referencing var(--primary-color) in header and card resolves to profile primary when profile applies.
+        val refs = JSONObject("""{"default_theme":"Refs","themes":{"Refs":{"app-header-background-color":"var(--primary-color)","card-background-color":"var(--primary-color)"}}}""")
+        val withProfile = HomeLook.of(refs, JSONObject().put("primaryColor", "#2e9e5b"), night = true)
+        assertEquals(0xFF2E9E5B.toInt(), withProfile.primary)
+        assertEquals(0xFF2E9E5B.toInt(), withProfile.header)
+        assertEquals(0xFF2E9E5B.toInt(), withProfile.card)
+
+        // Theme setting only ha-color-primary-40 gives that color as primary (upstream: primary-color = var(--ha-color-primary-40)) and in header/card refs.
+        val paletteOnly = JSONObject("""{"default_theme":"Pal","themes":{"Pal":{"ha-color-primary-40":"#2e9e5b","ha-card-background":"var(--primary-color)","modes":{"light":{},"dark":{"app-header-background-color":"var(--primary-color)"}}}}}""")
+        val palLight = HomeLook.of(paletteOnly, null, night = false)
+        assertEquals(0xFF2E9E5B.toInt(), palLight.primary)
+        assertEquals(0xFF2E9E5B.toInt(), palLight.header)
+        assertEquals(0xFF2E9E5B.toInt(), palLight.card)
+        val palDark = HomeLook.of(paletteOnly, null, night = true)
+        assertEquals(0xFF2E9E5B.toInt(), palDark.primary)
+        assertEquals(0xFF2E9E5B.toInt(), palDark.header)
+        assertEquals(0xFF2E9E5B.toInt(), palDark.card)
+    }
 }

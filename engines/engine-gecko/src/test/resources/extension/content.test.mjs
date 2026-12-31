@@ -69,6 +69,29 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
   window.top = frame ? {} : window;
+  const created = [];
+  const CSS_PROBE_COLORS = {
+    red: "rgb(255, 0, 0)",
+    rebeccapurple: "rgb(102, 51, 153)",
+    "rgb(255 152 0)": "rgb(255, 152, 0)",
+    "hsl(200 50% 50%)": "rgb(64, 149, 191)",
+    transparent: "rgba(0, 0, 0, 0)",
+  };
+  const makeElement = (tag) => {
+    let colorVal = "";
+    const style = {
+      display: "",
+      get color() { return colorVal; },
+      set color(v) {
+        const s = String(v ?? "").trim().toLowerCase();
+        if (s === "") { colorVal = ""; return; }
+        if (s in CSS_PROBE_COLORS) colorVal = s;
+      },
+    };
+    const el = { tag, style, isConnected: false, removed: false, remove() { this.removed = true; this.isConnected = false; } };
+    created.push(el);
+    return el;
+  };
   const document = {
     activeElement,
     readyState: "loading",
@@ -77,9 +100,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     getElementById: (id) => (id === "ha-launch-screen" ? launch : null),
     // <home-assistant> with the frontend's hass object, when the test gives one.
     querySelector: (sel) => (sel !== "home-assistant" ? null : hui || haPanel ? haElement : hass ? { wrappedJSObject: { hass }, dispatchEvent: (e) => events.push(e) } : null),
-    createElement: (tag) => ({ tag, removed: false, remove() { this.removed = true; } }),
+    createElement: makeElement,
     head: null, // document_start: no <head> yet
-    documentElement: { appendChild: (el) => appended.push(el) },
+    documentElement: { appendChild: (el) => { el.isConnected = true; appended.push(el); } },
   };
   const ctx = {
     window, document, console,
@@ -123,7 +146,11 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       }
     },
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
-    getComputedStyle: (el) => ({ getPropertyValue: (name) => vars[name] ?? "", overflowY: el?.overflowY ?? "visible" }),
+    getComputedStyle: (el) => ({
+      getPropertyValue: (name) => vars[name] ?? "",
+      overflowY: el?.overflowY ?? "visible",
+      color: el?.style?.color ? (CSS_PROBE_COLORS[el.style.color] ?? "") : "",
+    }),
   };
   // The page's history, by path, and where it is now.
   const steps = [ctx.location.pathname + ctx.location.search];
@@ -135,7 +162,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
+    steps, launchHolds, posted, toPage, window, appended, created, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
     resize(height) {
       window.innerHeight = height;
@@ -604,12 +631,34 @@ test("accentChosen distinguishes picked profile accents, custom themes, and reco
   assert.equal(last().accentChosen, true, "recovery_mode counts as chosen");
 });
 
+test("named and functional CSS colors resolve through one reused probe element and keep accentChosen", () => {
+  const vars = { "--primary-color": "#009ac7", "--accent-color": "red", "--primary-background-color": "#111111" };
+  const hass = { themes: { darkMode: true, theme: "Crimson", themes: { Crimson: { "accent-color": "red" } } } };
+  const p = page({ launchScreen: false, hass, vars });
+  const last = () => p.posted.filter((m) => m.type === "haTheme").at(-1);
+
+  p.advance(2000);
+  assert.deepEqual(last(), { type: "haTheme", dark: true, primary: "#009ac7", accent: "#ff0000", background: "#111111", accentChosen: true });
+
+  vars["--accent-color"] = "hsl(200 50% 50%)";
+  p.advance(2000);
+  assert.equal(last().accent, "#4095bf");
+  assert.equal(last().accentChosen, true);
+
+  vars["--accent-color"] = "rgb(255 152 0)";
+  p.advance(2000);
+  assert.equal(last().accent, "#ff9800");
+  assert.equal(last().accentChosen, true);
+
+  assert.equal(p.created.filter((el) => el.tag === "span").length, 1, "one probe element reused across checks");
+});
+
 test("colors that aren't plain are left out, and a missing accent takes the primary", () => {
   const hass = { themes: { darkMode: false } };
   const p = page({ launchScreen: false, hass, vars: { "--primary-color": "#fafafa", "--primary-background-color": "#ffffff" } });
   p.advance(2000);
   assert.deepEqual(p.posted.filter((m) => m.type === "haTheme").at(-1), { type: "haTheme", dark: false, primary: "#fafafa", accent: "#fafafa", background: "#ffffff", accentChosen: false });
-  const q = page({ launchScreen: false, hass, vars: { "--primary-color": "hsl(200 50% 50%)", "--primary-background-color": "#fff" } });
+  const q = page({ launchScreen: false, hass, vars: { "--primary-color": "linear-gradient(red, blue)", "--primary-background-color": "#fff" } });
   q.advance(2000);
   assert.deepEqual(q.posted.filter((m) => m.type === "haTheme"), [{ type: "haTheme", dark: false }]);
 });
