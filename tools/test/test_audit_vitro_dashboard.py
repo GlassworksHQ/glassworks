@@ -462,7 +462,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
         shared = json.loads(path.read_text(encoding="utf-8"))
         for case in shared["margins"]:
             with self.subTest(css=case["css"]):
-                rc, out, err = run_audit({"views": [{"cards": [{"type": "clock", "card_mod": {"style": case["css"]}}]}]})
+                card = {**case.get("card", {"type": "clock"}), "card_mod": {"style": case["css"]}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                if case.get("island"):
+                    self.assertEqual((rc, err), (1, ""), out)
+                    self.assertIn("BROWSER VIEW", out)
+                    continue
                 self.assertEqual((rc, err), (0, ""), out)
                 self.assertEqual("WARN" not in out, case["drawn"], out)
         for case in shared["cases"]:
@@ -497,7 +502,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(auditor.clock_date_part(text), part, text[:20])
             auditor.needs_interaction(text)
         for value in ("1" * n, "a-" * (n // 2), "1.1." * (n // 4), "-" * n, "10px " * (n // 5)):
-            auditor.clock_margin_undrawn(value)
+            auditor.card_margin_undrawn(value)
             auditor.clock_date_leaves_out(".date-container", "margin-top", value)
         sheet = ".date," * 8_000 + ".date { " + "padding: 4px; " * 4_000 + "}"
         self.assertEqual(auditor.clock_date_undrawn(sheet), [".date { padding }"])

@@ -2556,6 +2556,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
     depth = 0
     in_keyframes = False
     mod = card_type == "custom:mod-card"
+    stack = card_type in COMPAT["stackTypes"]
+    surface = False
     applies = True
     class_rule = False
     placement = {}
@@ -2594,6 +2596,12 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                 selectors = (sel.strip() for sel in part.split(","))
                 if any(sel and not OWN_CARD_SELECTOR.match(sel) for sel in selectors):
                     return True
+            # A stack has only its host. Clock and Markdown also have selectors inside the card.
+            surface = own
+            if stack:
+                surface = own and any(sel.lower() == ":host" or sel.endswith(")") for sel, _ in css_parts(part, ","))
+            elif own and card_type in ("markdown", "clock"):
+                surface = any(OWN_CARD_SELECTOR.match(sel) for sel, _ in css_parts(part, ","))
         elif was_in_rule and targets and part:
             name, _, raw = part.partition(":")
             prop, value = name.strip().lower(), IMPORTANT.sub("", raw).strip().lower()
@@ -2622,7 +2630,7 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
                   or prop == "text-shadow" and not draws_text_shadow(card_type, value, own)
-                  or (own and card_type == "clock" and prop.startswith("margin") and clock_margin_undrawn(value))
+                  or (surface and prop.startswith("margin") and prop in COMPAT["cardProperties"] and card_margin_undrawn(value))
                   or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
                   or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
@@ -2709,8 +2717,8 @@ def is_some_length(length) -> bool:
     return any(c in "123456789" for c in length[2])
 
 
-def clock_margin_undrawn(value: str) -> bool:
-    """Whether the clock leaves out its card's own margin: below zero, a share of the page or the width, or a function."""
+def card_margin_undrawn(value: str) -> bool:
+    """Whether a card drops its margin because of a negative length, a relative unit or a function."""
     if not is_checkable(value):
         return False
     if CLOCK_CSS_FUNCTION.search(value):

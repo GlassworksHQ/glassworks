@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.SlotHeightFrame
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -51,6 +52,13 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
      */
     private var empty = false
 
+    /** The margin belongs to the ha-card, which exists only while the entity has a state. */
+    internal var showMargin: ((Boolean) -> Unit)? = null
+        set(value) {
+            field = value
+            value?.invoke(!empty)
+        }
+
     /** Whether the card has an action (`ha-tile-container .interactive`): a control TalkBack and keys reach. */
     private var tappable = false
 
@@ -82,6 +90,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private fun render(s: EntityState?) {
         if (empty != (s == null)) {
             empty = s == null
+            showMargin?.invoke(!empty)
             // No ha-card, so no control: nothing for TalkBack or keys to reach (and nothing to name) until it's back.
             importantForAccessibility = if (empty) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
             isFocusable = !empty && tappable
@@ -162,8 +171,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        if (empty || fixedInfoHeight) {
-            // An empty host keeps its cell. Since 2027.1 the alert itself fills a fixed grid cell too.
+        if (empty || fixedInfoHeight || warnAndFill && parent is SlotHeightFrame) {
+            // A stretched auto row fills the surface too, while its info keeps its natural height.
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
