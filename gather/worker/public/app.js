@@ -96,6 +96,8 @@ async function create(body = { frame: selected }) {
     el('error').textContent = 'Could not confirm this action. Check the session before trying again.';
   }
 }
+// A title comes first, then the name somebody typed for the device. Both stay when the session moves to a frame.
+const called = (r) => r.title || r.typed || r.frame.name;
 function render() {
   const owner = room.role === 'owner';
   const watching = room.role === 'observer';
@@ -106,9 +108,9 @@ function render() {
       : room.local
         ? 'Local demo'
         : '@' + (room.you || room.login);
-  el('roomName').textContent = room.title || room.frame.name;
+  el('roomName').textContent = called(room);
   el('rename').hidden = el('move').hidden = room.role !== 'maintainer';
-  el('crumb').textContent = owner ? 'Live support' : room.title ? room.frame.name : 'Session';
+  el('crumb').textContent = owner ? 'Live support' : called(room) !== room.frame.name ? room.frame.name : 'Session';
   el('home').hidden = true;
   el('back').hidden = room.role !== 'maintainer';
   if (!room.joined && room.role !== 'maintainer') {
@@ -1443,7 +1445,10 @@ function archiveCard(li, file) {
       (release ? 'Publish this verified release privately.' : 'Create a private GitHub draft with SHA256SUMS.'),
   );
   const submit = piece('button', release ? 'Publish privately' : 'Create private draft');
-  form.append(piece('small', 'GlassworksHQ / glassworks-private-bins · ' + room.frame.name), version, label, submit);
+  // What the maintainer confirms: a draft keeps its own name, a new one gets this frame's.
+  const frame = room.frame.id;
+  const target = release ? release.tag : room.frame.name;
+  form.append(piece('small', 'GlassworksHQ / glassworks-private-bins · ' + target), version, label, submit);
   form.onsubmit = async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -1452,6 +1457,7 @@ function archiveCard(li, file) {
       id: file.id,
       version: version.value,
       confirm: confirm.checked,
+      frame,
     });
     submit.disabled = false;
   };
@@ -1533,7 +1539,7 @@ let missed = 0;
 function unread(count) {
   missed = count;
   document.title =
-    (count ? '(' + count + ') ' : '') + (room && count ? room.title || room.frame.name : 'Gather · Glassworks');
+    (count ? '(' + count + ') ' : '') + (room && count ? called(room) : 'Gather · Glassworks');
 }
 const alerting = () => recall('gather.notify') === 'on' && window.Notification?.permission === 'granted';
 // Say that something arrived, never what it says. Lock screens are public.
@@ -1559,7 +1565,7 @@ function announce(fresh) {
             : e.type === 'result'
               ? 'A step finished'
               : 'Gather AI joined';
-  const note = new Notification(room.title || room.frame.name, { body, icon: '/mark.svg', tag: 'gather' });
+  const note = new Notification(called(room), { body, icon: '/mark.svg', tag: 'gather' });
   note.onclick = () => {
     window.focus();
     note.close();
@@ -1653,7 +1659,7 @@ function listen() {
     if (update.resume) {
       setKey(update.resume);
       fallback = undefined;
-      seats.keep(key, { name: update.title || update.frame.name });
+      seats.keep(key, { name: called(update) });
     }
     if (update.reauthorize && !update.local) {
       clearTimeout(renew);
@@ -1664,7 +1670,7 @@ function listen() {
     }
     if (update.role === 'observer') {
       const seat = seats.list().find((s) => s.key === key);
-      if (update.joined) seats.keep(key, { name: update.title || update.frame.name, you: update.you });
+      if (update.joined) seats.keep(key, { name: called(update), you: update.you });
       else if (seat?.you) {
         room ??= update;
         ws.send(JSON.stringify({ op: 'join', name: seat.you }));
@@ -2037,7 +2043,7 @@ function drawDetail() {
     const tags = piece('div', '', 'row');
     if (item.agent) tags.append(piece('span', 'Gather AI', 'badge live'));
     for (const l of item.links || []) tags.append(piece('span', '#' + l.number, 'badge'));
-    const move = button('Move', () => moveSession(item.key, item.frame, name), 'quiet');
+    const move = button('Move', () => moveSession(item.key, item.frame, item.title || item.device), 'quiet');
     move.setAttribute('aria-label', 'Move ' + name + ' to a frame');
     // The link covers the whole card. The button sits above it.
     const enter = piece('a', 'Open session', 'enter');
@@ -2420,6 +2426,7 @@ el('rename').onclick = () => {
   title.select();
 };
 // Lists the catalog's frames. The server looks the choice up again and takes nothing else from here.
+// `name` is what somebody called the session or its device, if anybody did. Only that stays its heading.
 async function moveSession(session, current, name) {
   const body = piece('div', '', 'frames'),
     status = piece('small', '');
@@ -2450,11 +2457,19 @@ async function moveSession(session, current, name) {
     selected = picked;
     view = 'overview';
     await load();
+    // The list is new, so the button that opened this is gone. Go to the same one on the moved card.
+    el('sheet').close?.();
+    const card = [...el('directory').children].find((c) => c.querySelector('.enter')?.hash === '#' + session);
+    card?.querySelector('button').focus();
   };
   sheet(
     'Move to a frame',
     [
-      piece('p', '“' + name + '” keeps its name, people, messages and files. Everyone in it sees the new frame.'),
+      piece(
+        'p',
+        (name ? '“' + name + '” keeps its name,' : 'The session keeps its') +
+          ' people, messages and files. Everyone in it sees the new frame.',
+      ),
       body,
       status,
     ],
@@ -2493,15 +2508,18 @@ async function moveSession(session, current, name) {
   none.hidden = true;
   find.oninput = () => {
     const text = find.value.trim().toLowerCase();
-    let shown = 0;
+    none.hidden = false;
     for (const row of list.children) {
+      const match = row.children[1].textContent.toLowerCase().includes(text);
+      if (match) none.hidden = true;
       // The chosen one stays in sight, and in reach of the arrow keys.
-      row.hidden = !row.children[1].textContent.toLowerCase().includes(text) && !row.firstChild.checked;
-      if (!row.hidden) shown++;
+      row.hidden = !match && !row.firstChild.checked;
     }
-    none.hidden = !!shown;
   };
-  list.onchange = () => (status.textContent = '');
+  list.onchange = () => {
+    status.textContent = '';
+    find.oninput();
+  };
   // Browsers don't submit a form from a radio button here.
   list.onkeydown = (e) => {
     if (e.key !== 'Enter') return;
@@ -2512,7 +2530,7 @@ async function moveSession(session, current, name) {
   // Not the search field: on a phone that would open the keyboard over the list.
   list.querySelector('input:checked')?.focus();
 }
-el('move').onclick = () => moveSession(key, room.frame.id, room.title || room.frame.name);
+el('move').onclick = () => moveSession(key, room.frame.id, room.title || room.typed);
 el('end').onclick = () => {
   const count = room.files?.length || 0;
   sheet(
@@ -2567,7 +2585,7 @@ function saveReport() {
   };
   const name =
     'gather-' +
-    (room.title || room.frame.name)
+    called(room)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .slice(0, 50) +

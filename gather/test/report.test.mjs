@@ -55,6 +55,14 @@ test('a report pairs each step with what ran and what came back, and never overs
   assert.match(text, /\n {3}````\n/);
   assert.match(text, /\| a\\\|b\.bin \| boot_a \| 2\.0 KiB \| `f{64}` \|/);
 });
+test('a report says when the session was filed under something else', () => {
+  assert.doesNotMatch(markdown(room, events), /Refiled/);
+  const move = { seq: 11, at: at + 60000, type: 'moved', title: 'Moved to Smatek S8E', from: 'Hallway panel' };
+  assert.match(
+    markdown(room, [...events, move]),
+    /\nRefiled during the session \(UTC\): 2026-12-24 10:06 Moved to Smatek S8E \(before: Hallway panel\)\.\n/,
+  );
+});
 test('private text and team notes never reach a report, and the conversation only when asked', () => {
   for (const chat of [false, true]) {
     const text = markdown(room, events, { chat });

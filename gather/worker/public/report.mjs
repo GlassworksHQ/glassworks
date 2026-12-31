@@ -45,6 +45,7 @@ const evidence = (row) =>
 export function markdown(room, events, { chat = false } = {}) {
   const rows = attempts(events);
   const latest = events.at(-1)?.at ?? Date.now();
+  const moves = events.filter((e) => e.type === 'moved');
   // eslint-disable-next-line xss/no-mixed-html -- a Markdown draft with a <version> placeholder, never parsed as HTML
   const out = [
     '---',
@@ -61,6 +62,15 @@ export function markdown(room, events, { chat = false } = {}) {
     // eslint-disable-next-line xss/no-mixed-html -- a Markdown draft with a <version> placeholder, never parsed as HTML
     'Device: ' + room.frame.name + ', firmware <version>. Tools: Gather.',
     '',
+    // Steps from before a move were run while the session was filed under something else.
+    ...(moves.length
+      ? [
+          'Refiled during the session (UTC): ' +
+            moves.map((e) => day(e.at) + ' ' + time(e.at) + ' ' + e.title + ' (before: ' + e.from + ')').join('; ') +
+            '.',
+          '',
+        ]
+      : []),
     '## Question',
     '',
     room.title || 'What we wanted to know or make work.',
