@@ -20,6 +20,8 @@ internal class ShownStrategyPanel {
     private var shown: String? = null
     private var awaiting = false
 
+    fun showing(panel: String) = shown == panel
+
     fun clear() {
         shown = null
     }
