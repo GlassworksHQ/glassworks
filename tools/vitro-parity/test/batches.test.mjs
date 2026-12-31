@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { aliasTransitions, batchManifest, batchSlots, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, islandLoad, MAX_ISLAND_AREA, MAX_ISLAND_LOAD, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
-import { devicePlan, heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
+import { devicePlan, drawnHeights, heightOf as planHeightOf, hostRow, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -909,6 +909,25 @@ test('both count and cost limit a shard, with a separate charge for each sheet',
   assert.ok(Math.max(...sizes) <= SCREENS_PER_SHARD);
   assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
   assert.ok(Math.max(...seconds) - Math.min(...seconds) <= screenCost(packed));
+});
+
+test('a card is planned as tall as the device run drew it, or as its reference says if that is more', () => {
+  const c = { id: 'a', card: { type: 'tile' } };
+  const ref = { slots: [{ h: 100 }] };
+  const row = (h) => Math.ceil(rowsOf(c) * (h + 24));
+  assert.equal(hostRow(ref), 120);
+  assert.equal(planHeightOf(c, ref, {}), row(120));
+  assert.equal(planHeightOf(c, ref, { a: 119 }), row(120));
+  assert.equal(planHeightOf(c, ref, { a: 500 }), row(500));
+  assert.equal(planHeightOf(c, null, { a: 1161 }), row(1161), 'no reference');
+  assert.equal(planHeightOf(c, null, {}), 300);
+});
+
+test('a drawn card is as tall as its tallest section, from its first slot to its last', () => {
+  const batch = { sections: [{ case: 'a', width: 150 }, { case: 'b', width: 150 }, { case: 'a', width: 324 }, { case: 'gone', width: 324 }] };
+  const dump = { slots: [{ section: 0, y: 10, h: 40 }, { section: 0, y: 60, h: 40.2 }, { section: 1, y: 10, h: 30 }, { section: 2, y: 200, h: 50 }] };
+  assert.deepEqual([...drawnHeights(batch, dump)], [['a', 91], ['b', 30]]);
+  assert.deepEqual([...drawnHeights({}, dump)], [], 'a view, a dialog or a panel has no sections');
 });
 
 test('a matrix case cannot read a reference outside its frame', () => {

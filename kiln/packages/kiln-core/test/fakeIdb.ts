@@ -25,7 +25,8 @@ export interface FakeIdbFaults {
 }
 
 function clone<T>(v: T): T {
-  if (v instanceof Uint8Array) return new Uint8Array(v) as unknown as T;
+  // jsdom's TextEncoder makes a Uint8Array of another realm, which a browser stores as bytes too
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v as unknown as Uint8Array) as unknown as T;
   if (Array.isArray(v)) return v.map((x) => clone(x)) as unknown as T;
   if (v && typeof v === 'object') {
     const out: Record<string, unknown> = {};

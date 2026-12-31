@@ -396,7 +396,7 @@ export class BackupStore {
    * By default uses `add()`, so an existing id is never overwritten (rejects with `ConstraintError`).
    * In-place records can replace the record or merge just the supplied parts into its current index.
    */
-  async save(meta: BackupMeta, files: BackupFile[], o?: { replace?: boolean | 'parts' }): Promise<void> {
+  async save(meta: BackupMeta, files: BackupFile[], o?: { replace?: boolean | 'parts' | 'new-parts' }): Promise<void> {
     try { await navigator.storage?.persist?.(); } catch { /* best effort */ }
     const db = await this.open();
     try {
@@ -413,7 +413,9 @@ export class BackupStore {
         try {
           const metaStore = tx.objectStore('meta');
           const fileStore = tx.objectStore('files');
-          if (o?.replace === 'parts') {
+          if (o?.replace === 'parts' || o?.replace === 'new-parts') {
+            // 'new-parts' never writes over a part the record has: the add fails, and with it the whole transaction
+            const over = o.replace === 'parts';
             // IndexedDB serializes overlapping writers. Read the latest index under that lock and
             // leave the other files (and their original checksums) alone, even across tabs.
             const get = metaStore.get(meta.id);
@@ -423,7 +425,10 @@ export class BackupStore {
               const index = new Map(current?.files.map((f) => [f.part, f]));
               for (const f of meta.files) index.set(f.part, f);
               watch(metaStore.put({ ...current, ...meta, files: [...index.values()] }));
-              for (const f of files) watch(fileStore.put(f, `${meta.id}/${f.part}`));
+              for (const f of files) {
+                const key = `${meta.id}/${f.part}`;
+                watch(over ? fileStore.put(f, key) : fileStore.add(f, key));
+              }
             };
           } else if (o?.replace) {
             watch(metaStore.put(meta));

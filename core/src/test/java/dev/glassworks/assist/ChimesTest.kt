@@ -57,6 +57,12 @@ class ChimesTest {
     }
 
     @Test
+    fun lessWorkMakesTheSameSound() {
+        assertArrayEquals("the wake chime", ChimesWorkedOut.makeWake(), Chimes.makeWake())
+        assertArrayEquals("the timer's chime", ChimesWorkedOut.makeTimer(), Chimes.makeTimer())
+    }
+
+    @Test
     fun writesWavsToListen() {
         val dir = System.getenv("GLASSWORKS_CHIME_DIR") ?: return
         File(dir).mkdirs()

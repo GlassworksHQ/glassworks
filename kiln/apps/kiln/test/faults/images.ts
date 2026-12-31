@@ -3,6 +3,7 @@ import type { DeviceEntry, FastbootLike, ImageRecipe, InPlaceSimDevice } from '@
 import { fakeJarBytes, SERVICES_PATH } from '@glassworks/lululemon-mirror-installer/fakes';
 import { ImageSession, type ProgressMark } from '../../src/device/imageSession';
 import { idbInPlaceStore } from '../../src/device/inPlace';
+import { latestRestore } from '../latest-restore';
 import { installFakeIdb } from '../../../../packages/kiln-core/test/fakeIdb';
 import { check, cuts, equal, Recorder, type Cut } from './recorder';
 
@@ -27,7 +28,7 @@ class Device {
   get inPlace() { return this.recipe.mode === 'in-place'; }
 
   async assertBackup() {
-    const kept = await idbInPlaceStore(this.storeName).latestRestore();
+    const kept = await latestRestore(idbInPlaceStore(this.storeName));
     check(kept && kept.files.some(f => equal(f.data, original)), 'missing or changed original system file');
     check(kept.files.some(f => f.filename.endsWith('.sparse')) && kept.files.some(f => f.filename === 'manifest.json'),
       'incomplete restore point');

@@ -47,7 +47,8 @@ import kotlin.math.sin
  *
  * Cheap on slow panels (API 23 / A133): zero per-frame allocations, no orbs or edge strips, Choreographer runs only
  * while fading or animating live voice/thinking states (and never continuously under reduced motion), and lamp
- * bitmaps are released when hidden so idle memory is zero. Main thread only.
+ * bitmaps are released when hidden so idle memory is zero. Its views are made when it first shows ([build]).
+ * Main thread only.
  */
 class VoiceOverlay(context: Context) : FrameLayout(context) {
 
@@ -81,74 +82,94 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     // ---------------------------------------------------------------- views
 
     /** The shared full-screen stage (veil + bottom lamp + content container). */
-    val stage = OverlayStage(context, OverlayStage.Veil.ASSIST)
-    private val column = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        clipChildren = false
-        clipToPadding = false
+    val stage by lazy(LazyThreadSafetyMode.NONE) { OverlayStage(context, OverlayStage.Veil.ASSIST) }
+    private val column by lazy(LazyThreadSafetyMode.NONE) {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+        }
     }
-    private val eyebrow = TextView(context).apply {
-        includeFontPadding = false
-        gravity = Gravity.CENTER_HORIZONTAL
-        setSingleLine(true)
-        ellipsize = TextUtils.TruncateAt.END
-        typeface = Inter.typeface(context, Inter.MEDIUM, 11.5f)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-        letterSpacing = 0.18f
-        isAllCaps = true
-        visibility = View.GONE
+    private val eyebrow by lazy(LazyThreadSafetyMode.NONE) {
+        TextView(context).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            typeface = Inter.typeface(context, Inter.MEDIUM, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            letterSpacing = 0.18f
+            isAllCaps = true
+            visibility = View.GONE
+        }
     }
-    private val echo = TextView(context).apply {
-        includeFontPadding = false
-        gravity = Gravity.CENTER_HORIZONTAL
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-        visibility = View.GONE
+    private val echo by lazy(LazyThreadSafetyMode.NONE) {
+        TextView(context).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+            visibility = View.GONE
+        }
     }
-    private val mainRow = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        clipChildren = false
-        clipToPadding = false
+    private val mainRow by lazy(LazyThreadSafetyMode.NONE) {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+        }
     }
     private val errorDotBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-    private val errorDot = View(context).apply {
-        background = errorDotBg
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        visibility = View.GONE
+    private val errorDot by lazy(LazyThreadSafetyMode.NONE) {
+        View(context).apply {
+            background = errorDotBg
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+        }
     }
-    private val mainSlot = FrameLayout(context).apply {
-        clipChildren = false
-        clipToPadding = false
+    private val mainSlot by lazy(LazyThreadSafetyMode.NONE) {
+        FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
     }
-    private val mainOut = TextView(context).apply {
-        includeFontPadding = false
-        gravity = Gravity.CENTER_HORIZONTAL
-        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        visibility = View.GONE
+    private val mainOut by lazy(LazyThreadSafetyMode.NONE) {
+        TextView(context).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL
+            hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+        }
     }
-    private val main = TextView(context).apply {
-        includeFontPadding = false
-        gravity = Gravity.CENTER_HORIZONTAL
-        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+    private val main by lazy(LazyThreadSafetyMode.NONE) {
+        TextView(context).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL
+            hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        }
     }
-    private val errorSub = TextView(context).apply {
-        includeFontPadding = false
-        gravity = Gravity.CENTER_HORIZONTAL
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-        visibility = View.GONE
+    private val errorSub by lazy(LazyThreadSafetyMode.NONE) {
+        TextView(context).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
     }
-    private val hint = TextView(context).apply {
-        includeFontPadding = false
-        gravity = Gravity.CENTER_HORIZONTAL
-        setSingleLine(true)
-        ellipsize = TextUtils.TruncateAt.END
-        visibility = View.GONE
+    private val hint by lazy(LazyThreadSafetyMode.NONE) {
+        TextView(context).apply {
+            includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
     }
 
     // ---------------------------------------------------------------- state
@@ -196,7 +217,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** Bytes currently held by the stage's lamp bitmaps (for memory tests/measurements). */
-    val lampBytes: Int get() = stage.lampBytes
+    val lampBytes: Int get() = if (built) stage.lampBytes else 0
 
     /** Current on-screen lamp height, glow alpha, and animation state (for tests). */
     val lampScaleYNow: Float get() = curScaleY
@@ -213,7 +234,13 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         isFocusable = false
         isClickable = false
         setOnClickListener { onTap() }
+    }
 
+    private var built = false
+
+    private fun build() {
+        if (built) return
+        built = true
         addView(stage, LayoutParams(-1, -1))
         mainSlot.addView(mainOut, LayoutParams(-2, -2, Gravity.CENTER))
         mainSlot.addView(main, LayoutParams(-2, -2, Gravity.CENTER))
@@ -227,13 +254,13 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         column.addView(hint, LinearLayout.LayoutParams(-1, -2))
         stage.content.addView(column, LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
-        applyStageLook(stage.look)
+        applyStageLook(stage.applyTheme(palette))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        if (w > 0 && h > 0 && (w != lastW || h != lastH)) {
+        if (built && w > 0 && h > 0 && (w != lastW || h != lastH)) {
             lastW = w
             lastH = h
             layoutMetrics(w, h)
@@ -282,7 +309,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
         removeCallbacks(holdEnd)
-        stage.releaseLamp()
+        if (built) stage.releaseLamp()
         super.onDetachedFromWindow()
     }
 
@@ -291,8 +318,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         if (pick?.id == p.id && palette == p.palette) return
         pick = p
         palette = p.palette
-        val look = stage.applyTheme(palette)
-        applyStageLook(look)
+        if (built) applyStageLook(stage.applyTheme(palette)) // else when they're made
     }
 
     private fun applyStageLook(look: OverlayStage.StageLook) {
@@ -387,6 +413,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     private fun show(now: Long) {
         if (active) return
+        build()
         active = true
         onShowingChanged?.invoke(true)
         isClickable = isTouch()

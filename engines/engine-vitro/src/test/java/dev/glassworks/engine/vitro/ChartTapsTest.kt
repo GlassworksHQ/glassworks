@@ -896,7 +896,6 @@ class ChartTapsTest {
         assertNotEquals(null, charts(p).single().over)
     }
 
-
     @Test fun sortedNearestTimeMatchesLinearTieBreakingAndSkipsIdenticalMarks() {
         val sorted = listOf(doubleArrayOf(0.0, 4.0, 10.0), doubleArrayOf(2.0, 7.0, 12.0))
         val flags = booleanArrayOf(true, true)
@@ -931,5 +930,72 @@ class ChartTapsTest {
         assertEquals("zoom change rebuilds cached ChartTapWords", 2, created)
     }
 
+    @Test fun scrubbingReusesTooltipBoxInPlace() {
+        val card = statisticsGraph("bar")
+        val chart = charts(card).single()
+        val scene = chart.builtScene!!
+        val xs = listOf(5.0, 4.0, 3.0, 2.0).map { scene.xOf(now - it * hour + 5 * 60_000) }
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) {
+            val ev = MotionEvent.obtain(at, at, action, x, 100f, 0)
+            chart.dispatchTouchEvent(ev)
+            ev.recycle()
+            idle()
+        }
+        send(MotionEvent.ACTION_DOWN, xs[0])
+        send(MotionEvent.ACTION_MOVE, xs[1])
+        val firstView = ChartTips.placed!!.first
+        val firstPopup = shadowOf(activity.application).latestPopupWindow
+        val firstWords = showing()
+        assertTrue("PopupWindow is showing during scrub", firstPopup.isShowing)
+        send(MotionEvent.ACTION_MOVE, xs[2])
+        assertTrue("reuses same tooltip view while scrubbing", ChartTips.placed!!.first === firstView)
+        assertTrue("reuses same PopupWindow while scrubbing", shadowOf(activity.application).latestPopupWindow === firstPopup)
+        assertNotEquals("updates tooltip contents in place", firstWords, showing())
+        send(MotionEvent.ACTION_UP, xs[2])
+        assertTrue("keeps same tooltip view on finger lift", ChartTips.placed!!.first === firstView)
+        ChartTips.close()
+    }
 
+    @Test fun reusedTooltipBoxRepaintsWhenCardModColorsChange() {
+        val card = statisticsGraph("bar")
+        val chart = charts(card).single()
+        val firstCtx = VitroCardContext(ctx.session, ctx.scope.copy(cardVars = mapOf("card-background-color" to "#112233", "divider-color" to "#223344")))
+        val secondCtx = VitroCardContext(ctx.session, ctx.scope.copy(cardVars = mapOf("card-background-color" to "#445566", "divider-color" to "#778899")))
+        val tip = dev.glassworks.engine.vitro.cards.ChartTip(listOf(dev.glassworks.engine.vitro.cards.ChartTip.Part(null, listOf(dev.glassworks.engine.vitro.cards.ChartTip.Row(null, "Inside", "21 °C")))))
+
+        ChartTips.show(firstCtx, chart, tip, 100f, 100f)
+        val firstWrapper = ChartTips.placed!!.first as ViewGroup
+        val firstBox = firstWrapper.getChildAt(0)
+        val firstBg = firstBox.background
+
+        ChartTips.show(secondCtx, chart, tip, 100f, 100f, again = true)
+        val secondWrapper = ChartTips.placed!!.first as ViewGroup
+        val secondBox = secondWrapper.getChildAt(0)
+        assertTrue("same Box view reused in place", firstBox === secondBox)
+        assertNotEquals("background GradientDrawable repainted when card-mod colors changed", firstBg, secondBox.background)
+        ChartTips.close()
+    }
+
+    @Test fun reusedTooltipBoxUpdatesWhenRowLtrChangesInRtl() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        val card = statisticsGraph("bar")
+        val chart = charts(card).single()
+        val plainTip = dev.glassworks.engine.vitro.cards.ChartTip(
+            listOf(dev.glassworks.engine.vitro.cards.ChartTip.Part(null, listOf(dev.glassworks.engine.vitro.cards.ChartTip.Row(null, "Inside", "21 °C", ltr = false)))),
+        )
+        val ltrTip = dev.glassworks.engine.vitro.cards.ChartTip(
+            listOf(dev.glassworks.engine.vitro.cards.ChartTip.Part(null, listOf(dev.glassworks.engine.vitro.cards.ChartTip.Row(null, "Inside", "21 °C", ltr = true)))),
+        )
+
+        ChartTips.show(ctx, chart, plainTip, 100f, 100f)
+        val box = (ChartTips.placed!!.first as ViewGroup).getChildAt(0) as ChartTips.Box
+        val beforeDrawn = box.drawnRows.single()
+
+        ChartTips.show(ctx, chart, ltrTip, 100f, 100f, again = true)
+        val afterDrawn = box.drawnRows.single()
+        assertNotEquals("sameTip must distinguish rows whose ltr flag changed", beforeDrawn, afterDrawn)
+        assertTrue("rebound box includes LTR embedding mark in RTL", '\u202A' in afterDrawn)
+        ChartTips.close()
+    }
 }
