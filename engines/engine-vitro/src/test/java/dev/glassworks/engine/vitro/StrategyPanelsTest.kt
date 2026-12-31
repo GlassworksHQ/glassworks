@@ -31,6 +31,17 @@ class StrategyPanelsTest {
         }
     }
 
+    /** Another user, or a page handed to Home Assistant's: what the old page waited for brings nothing. */
+    @Test fun aPageThatIsGoneWaitsForNothing() {
+        for ((what, gone) in listOf<Pair<String, ShownStrategyPanel.() -> Unit>>("another user" to { clear() }, "failed" to { failed("light") })) {
+            val panel = ShownStrategyPanel()
+            panel.delivered("light")
+            assertNull(panel.unlistedError("light", JSONObject().put("state", "NOT_RUNNING"), true))
+            panel.gone()
+            assertFalse(what, panel.takeWait("light", panelsKnown = true, coreKnown = true))
+        }
+    }
+
     @Test fun onlyAPanelsOwnConfigAtItsPathIsThePanel() {
         assertEquals("light", StrategyPanels.of(StrategyPanels.config("light"), "light"))
         assertEquals("climate", StrategyPanels.of(StrategyPanels.config("climate"), "climate"))

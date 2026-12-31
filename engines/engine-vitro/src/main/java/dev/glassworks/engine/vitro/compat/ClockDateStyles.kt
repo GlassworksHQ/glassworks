@@ -68,7 +68,7 @@ internal object ClockDateStyles {
     private fun isName(c: Char) = c.isLetterOrDigit() || c == '-' || c == '_'
 
     /**
-     * Whether the clock leaves out its card's own margin [value]: `CssLength.parseEdgeInsets` takes no length below zero, no
+     * Whether the card leaves out its own margin [value]: `CssLength.parseEdgeInsets` takes no length below zero, no
      * share of the page or the width, and no function, and drops the whole value for one.
      */
     fun marginUndrawn(value: String): Boolean {

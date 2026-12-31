@@ -59,6 +59,9 @@ object HaText {
         }.getOrNull().orEmpty()
     }
 
+    /** Unit tests may turn this off to match an APK with no bundled English on the classpath. */
+    @Volatile internal var useClasspathEnglish: Boolean = true
+
     @Volatile private var strings: Map<String, String> = emptyMap()
 
     /** The language [strings] are in; null before any are installed. */
@@ -95,7 +98,7 @@ object HaText {
 
     /** [ui] with its placeholders' values as a map. */
     fun ui(key: String, args: Map<String, Any?>, language: String = HaLocale.current.language): String {
-        val raw = strings[key] ?: classpathEnglish[key] ?: BUILT_IN[key] ?: return ""
+        val raw = strings[key] ?: (if (useClasspathEnglish) classpathEnglish[key] else null) ?: BUILT_IN[key] ?: return ""
         return if (args.isEmpty() && '{' !in raw) raw else format(raw, args, language)
     }
 

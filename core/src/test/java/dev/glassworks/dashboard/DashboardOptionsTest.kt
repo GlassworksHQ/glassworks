@@ -58,7 +58,7 @@ class DashboardOptionsTest {
         assertEquals(DEFAULT, cur("auto"))
         assertEquals(DEFAULT, cur("$ha/"))
         assertEquals(DEFAULT, cur(ha))
-        assertEquals(DEFAULT, cur("$ha/lovelace/0"))
+        assertEquals("not the default, which can be another one", CUSTOM, cur("$ha/lovelace/0"))
         assertEquals("Tablet", cur("$ha/tablet-home"))
         assertEquals("Tablet", cur("$ha/tablet-home/0?kiosk=0"))
         assertEquals("map-x", cur("$ha/map-x/"))
@@ -68,6 +68,20 @@ class DashboardOptionsTest {
         assertEquals(CUSTOM, cur("not a url"))
         // Before the list arrives, a dashboard URL is shown truthfully as Custom.
         assertEquals(CUSTOM, DashboardOptions.currentOption("$ha/tablet-home", ha, emptyList()))
+    }
+
+    /** An Overview somebody made theirs is listed like any dashboard, by its title: [DEFAULT] is only HA's root (#5594). */
+    @Test
+    fun overviewIsAChoiceOfItsOwnBesideDefault() {
+        val list = DashboardOptions.parse("""[{"url_path":"lovelace","title":"Übersicht"},{"url_path":"tablet-home","title":"Tablet"}]""")!!
+        assertEquals(listOf(DEFAULT, "Übersicht", "Tablet"), DashboardOptions.pickerOptions(list, DEFAULT))
+        assertEquals("$ha/lovelace", DashboardOptions.urlFor("Übersicht", "auto", ha, ha, list))
+        for (saved in listOf("$ha/lovelace", "$ha/lovelace/0", "$ha/lovelace/kitchen?kiosk=0")) {
+            assertEquals("Übersicht", DashboardOptions.currentOption(saved, ha, list))
+            assertNull("it stays where it is", DashboardOptions.urlFor("Übersicht", saved, ha, ha, list))
+            assertEquals("and can go to the default", "auto", DashboardOptions.urlFor(DEFAULT, saved, ha, ha, list))
+        }
+        assertEquals("an Overview nobody made theirs too", "auto", DashboardOptions.urlFor(DEFAULT, "$ha/lovelace", ha, ha, this.list))
     }
 
     @Test

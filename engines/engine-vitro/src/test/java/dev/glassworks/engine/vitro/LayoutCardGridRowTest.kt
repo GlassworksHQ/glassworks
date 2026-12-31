@@ -98,7 +98,7 @@ class LayoutCardGridRowTest {
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
         val at = cards.withIndex().filter { it.value.visibility != View.GONE }.map { (i, v) ->
             val row = v.parent as View
-            Triple(row.top, (row.left + v.left - 4) * cols / 952, ('A' + i).toString().repeat(Math.round(v.width * cols / 952f + 0.05f)))
+            Triple(row.top + v.top, (row.left + v.left - 4) * cols / 952, ('A' + i).toString().repeat(Math.round(v.width * cols / 952f + 0.05f)))
         }
         return at.groupBy { it.first }.toSortedMap().values.map { row ->
             StringBuilder(".".repeat(cols)).apply { for ((_, c, name) in row) replace(c, c + name.length, name) }.toString()

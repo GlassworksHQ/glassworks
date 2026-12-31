@@ -887,6 +887,96 @@ class VitroFallbackReturnTest {
         assertNull(owner.overlayPanel)
     }
 
+    /** #5512: a browsed player stays native while Back can still reach a folder (even after opening a dashboard from the sidebar), and is forgotten once none remain. */
+    @Test fun aBrowsedMediaPlayerStaysForSidebarBackAndIsForgottenOnceNoFolderRemainsInHistory() {
+        val player = "media_player.lounge"
+        fun folder(id: String, title: String, child: String) = JSONObject("""{"title":"$title","media_class":"directory","media_content_type":"dir",
+            "media_content_id":"$id","can_play":false,"can_expand":true,"children_media_class":"album","children":[
+            {"title":"$child","media_class":"album","media_content_type":"dir","media_content_id":"$child","can_play":false,"can_expand":true}]}""")
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.dashboards = org.json.JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "other-dash").put("title", "Other"))
+        server.panelTitles = mapOf("wall-test" to "Wall", "other-dash" to "Other")
+        server.dashboardConfigs = server.dashboardConfigs + ("other-dash" to JSONObject(FakeHaServer.DASHBOARD_JSON))
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to folder("", "Lounge", "inside"), "inside" to folder("inside", "Inside", "deeper"))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        val sub = "$root/dir%2Cinside"
+
+        // Browse from the media card into a subfolder.
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
+        ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == "inside" }.performClick()
+        awaitMain("the subfolder") { owner.overlayPanel?.isLoading == false && server.commands("media_player/browse_media").size == 2 }
+        assertEquals(sub, host.locations.last())
+
+        // Open another dashboard from the sidebar: media panel closes, but folders remain in Back history.
+        owner.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        owner.layout(0, 0, 1280, 800)
+        awaitMain("sidebar dashboard row") { all(owner.sidebar).any { it.tag == "other-dash" } }
+        all(owner.sidebar).first { it.tag == "other-dash" }.performClick()
+        awaitMain("other dashboard shown") { owner.overlayPanel == null && host.locations.lastOrNull()?.startsWith("$base/other-dash") == true }
+        assertTrue("sidebar dashboard stayed native", fb.pages.isEmpty())
+
+        // Back from that dashboard returns to the subfolder natively in Vitro (not Home Assistant's page).
+        page.goBack()
+        awaitMain("back to subfolder natively") { owner.overlayPanel?.isLoading == false }
+        assertEquals("media-browser", owner.overlayPanel?.sidebarPath)
+        assertEquals(sub, host.locations.last())
+        assertTrue("Back to folder stayed native", fb.pages.isEmpty())
+
+        // Back through the root folder and off to the starting dashboard: no folders remain in history.
+        page.goBack()
+        idle()
+        assertEquals(root, host.locations.last())
+        assertEquals("media-browser", owner.overlayPanel?.sidebarPath)
+        page.goBack()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertEquals(living, host.locations.last())
+
+        // A later plain link to the same player now opens in Home Assistant's page, not Vitro.
+        page.load(root)
+        idle()
+        assertNull("plain link after leaving all folders must not reopen Vitro's media page", owner.overlayPanel)
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(root, fb.fallbackPage().loads.last())
+    }
+
+    /** NativePanels.closeUnlessItMoves compares origin too: `/media-browser/<same player>` on another host closes the native panel. */
+    @Test fun openingTheSameMediaPlayerOnAnotherOriginClosesTheNativeMediaPanel() {
+        val player = "media_player.lounge"
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to JSONObject("""{"title":"Lounge","media_class":"directory","media_content_type":"dir","media_content_id":"",
+            "can_play":false,"can_expand":true,"children_media_class":"album","children":[]}"""))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        val foreign = "http://192.0.2.99:8123/media-browser/$player"
+
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("native media panel open") { owner.overlayPanel?.isLoading == false }
+        assertEquals("media-browser", owner.overlayPanel?.sidebarPath)
+
+        page.load(foreign)
+        idle()
+        assertNull("native media panel must close when navigating to another origin", owner.overlayPanel)
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(foreign, fb.fallbackPage().loads.last())
+
+        // Back from the foreign page still returns to our panel's own media folder natively.
+        page.goBack()
+        awaitMain("back returns to our origin's native media panel") { owner.overlayPanel?.isLoading == false }
+        assertEquals(root, host.locations.last())
+    }
+
     /** One `play_media` for a tap, on the connection of that moment: a refusal isn't tried again, and a tap without one isn't kept. */
     @Test fun aSongIsSentOnceAndNeverKeptForTheNextConnection() {
         val player = "media_player.lounge"
@@ -3162,7 +3252,7 @@ class VitroFallbackReturnTest {
         assertEquals("never resolved against /energy to reach /home", 0, overviewRequests())
     }
 
-    @Test fun energyArrowLeavesTheDefaultPanelToHAForAnExternalBackPath() {
+    @Test fun energyArrowOpensTheDefaultPanelForAnExternalBackPath() {
         gridMeter()
         server.otherPanels = summaryPanels + ("home" to "home")
         val fb = RecordingEngine()
@@ -3170,15 +3260,9 @@ class VitroFallbackReturnTest {
         val view = vitroView(page)
         assertEquals("$base/energy/electricity?historyBack=1&backPath=%2F%2Fexample.org", host.locations.last())
         view.header.navigationView!!.performClick()
-        awaitMain("the HA root") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
-        assertEquals("$base/", fb.fallbackPage().loads.single())
-        fb.fallbackOpen().host.onLocationChange("$base/")
-        after(1_000)
-        assertFallback(page, fb.fallbackPage())
-        fb.fallbackOpen().host.onLocationChange("$base/home/overview")
-        // HA replaced its root with Home. Taking that redirect back would put the root into Vitro's history.
-        awaitMain("the default dashboard") { host.locations.last() == "$base/home/overview" }
-        assertFallback(page, fb.fallbackPage())
+        // HA's root, which leads to the user's default panel: Home here, drawn by Vitro.
+        awaitMain("the default panel") { host.locations.last() == "$base/home/overview" }
+        assertTrue("no page of HA's frontend", fb.opens.isEmpty())
         assertEquals(0, overviewRequests())
     }
 
@@ -3249,6 +3333,31 @@ class VitroFallbackReturnTest {
         assertFallback(page, fp)
         assertEquals(listOf(url), fp.loads.toList())
         assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
+    }
+
+    /** Handed over because Home Assistant ran without it: Reload asks again, and only while it's listed. */
+    @Test fun reloadBringsEnergyBackOnceItIsSetUp() {
+        gridMeter()
+        server.haConfig.put("components", org.json.JSONArray())
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val url = "$base/energy"
+        val page = page(engine(fb, settings.copy(dashboard = url)))
+        page.load(url)
+        awaitMain("Home Assistant's page without Energy") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        page.reload()
+        awaitMain("still without Energy") { fp.loads.size + fp.reloads > 1 }
+        assertFallback(page, fp)
+
+        server.haConfig.put("components", org.json.JSONArray().put("energy"))
+        val read = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitMain("the config with Energy") { server.commands("get_config").size > read }
+        after(500)
+        page.reload()
+        awaitMain("Vitro's Energy page") { vitroView(page).dashboard?.views?.firstOrNull()?.path == "electricity" && host.messages("ready").isNotEmpty() }
+        assertNative(page, fp)
     }
 
     @Test fun januaryEnergyOpensAHomeWithHeatAndItsHeatTabFromALink() {
@@ -4033,6 +4142,32 @@ class VitroFallbackReturnTest {
         repeat(10) { Thread.sleep(20); after(50) }
         assertTrue("never handed off to HA", fb.opens.isEmpty())
         assertEquals("$base/light", host.locations.last())
+    }
+
+    /** What's on the page meanwhile says what Home Assistant says of it, as its own page does. */
+    @Test fun aLampUnavailableWhileHomeAssistantStartsSaysSoOnTheOpenLightsPage() {
+        fun lamp(state: String) = JSONObject().put("light.lounge_lamp", JSONObject().put("s", state).put("a", JSONObject().put("friendly_name", "Lounge lamp")))
+        server.otherPanels = summaryPanels
+        server.initialEntities = lamp("on")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        fun tiles() = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().filter { it.isShown }
+        fun words() = all(view).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+        awaitMain("the lamp") { tiles().size == 1 }
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.initialEntities = lamp("unavailable")
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("back while it starts", tick = { after(50) }) { server.connectUrls.size > before }
+        awaitMain("unavailable: ${words()}") { after(50); words().any { "navailable" in it } }
+        val tile = tiles().single()
+        server.initialEntities = lamp("off")
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("the same page, not a new one", tiles().single() === tile)
+        assertTrue(fb.opens.isEmpty())
     }
 
     @Test fun emptyLightsIsReadyForThePanelAndHeaderReaders() {

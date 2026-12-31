@@ -262,6 +262,7 @@ class SetupFlowTest {
     @After fun tearDown() {
         exchange.countDown()
         animated = false
+        animatorScale(1f)
         HomeNetwork.read = realNetwork
         runCatching { controller.pause().stop().destroy() }
         closeDashboard()
@@ -1059,6 +1060,81 @@ class SetupFlowTest {
             assertEquals("still on its way", emptyList<String?>(), started())
         }
     }
+
+    // ---- the dashboard's way onto the stack and open, whatever becomes of the animations
+
+    private val stack get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
+    private val leaf get() = views(activity.window.decorView).filterIsInstance<DashboardLeaf>().singleOrNull()
+
+    /** Android ends the stack's frames, once. */
+    private fun framesEnd() = (dev.glassworks.setup.SetupStage::class.java.getDeclaredField("frames").apply { isAccessible = true }.get(stack) as android.animation.ValueAnimator).cancel()
+
+    /** What a battery saver may do to this process alone, whatever the setting says. */
+    private fun animatorScale(scale: Float) = android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, scale)
+
+    /** Up to where someone picks a dashboard. */
+    private fun toThePick() {
+        animated = true
+        open(); type(three); logIn(three)
+        until("the dashboards", ms = 100) { "Which one opens first?" in texts() }
+        idle(1_000)
+    }
+
+    /** Someone picks it, and it's halfway down to the stack, or halfway open. */
+    private fun halfway(opening: Boolean) {
+        toThePick()
+        tap("Open main")
+        until("the dashboard on its way", ms = 1) { leaf?.let { it.isShown && if (opening) it.arrive in .3f.. .6f else it.place != null } == true }
+        if (!opening) idle(300)
+        assertEquals("opening", opening, leaf!!.arrive < 1f)
+        assertEquals("still on its way", emptyList<String?>(), started())
+    }
+
+    /** Setup is over, and the dashboard was opened once. */
+    private fun opensOnce(within: Long = 6_000) {
+        idle(within)
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        assertFalse(FirstRun.open(app))
+        assertTrue(PocketMode.on(app))
+        assertEquals("$three/main", KioskPrefs(app).url)
+        idle(6_000)
+        assertEquals("once", emptyList<String?>(), started())
+    }
+
+    @Test fun itOpensAlsoWhenItsLandingLosesItsFrames() { halfway(opening = false); framesEnd(); opensOnce() }
+    @Test fun itOpensAlsoWhenItsOpeningLosesItsFrames() { halfway(opening = true); framesEnd(); opensOnce() }
+
+    @Test fun itOpensWithAnimationsOff() { toThePick(); animated = false; animatorScale(0f); tap("Open main"); opensOnce() }
+    @Test fun itOpensWithoutAnimatorsWhateverTheSettingSays() { toThePick(); animatorScale(0f); tap("Open main"); opensOnce() }
+    @Test fun itOpensWhenAnimationsGoOffAsItLands() { halfway(opening = false); animated = false; animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenAnimationsGoOffAsItOpens() { halfway(opening = true); animated = false; animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenABatterySaverComesAsItLands() { halfway(opening = false); animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenABatterySaverComesAsItOpens() { halfway(opening = true); animatorScale(0f); opensOnce() }
+
+    private fun screenOffAndOn(opening: Boolean) {
+        halfway(opening)
+        controller.pause().stop()
+        idle(20_000)
+        assertEquals("nobody looks", emptyList<String?>(), started())
+        assertTrue(FirstRun.open(app))
+        controller.restart().start().resume()
+        opensOnce()
+    }
+    @Test fun itWaitsForTheScreenAsItLands() = screenOffAndOn(opening = false)
+    @Test fun itWaitsForTheScreenAsItOpens() = screenOffAndOn(opening = true)
+
+    private fun destroyed(opening: Boolean, dark: Long) {
+        halfway(opening)
+        controller.pause().stop()
+        idle(dark)
+        controller.destroy()
+        idle(20_000)
+        assertEquals("it's gone", emptyList<String?>(), started())
+        assertTrue("nothing says it's done", FirstRun.open(app))
+    }
+    @Test fun endedAsItLandsItOpensNothing() = destroyed(opening = false, dark = 0)
+    @Test fun endedAsItOpensItOpensNothing() = destroyed(opening = true, dark = 0)
+    @Test fun endedInTheDarkItOpensNothing() = destroyed(opening = false, dark = 5_000)
 
     private fun leaveAnd(at: String, upTo: () -> Unit) {
         open(); type(at); logIn(at)

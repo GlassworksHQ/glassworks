@@ -38,6 +38,12 @@ class SetupRadioMockups {
     private fun save(on: RadioPages.Screen, language: String, page: RadioPages.Page, first: Boolean = false) =
         Mockup.save("radio-${on.w}x${on.h}-${on.dpi}-$language-${page.name.lowercase()}${if (first) "-first" else ""}", RadioPages.show(on, language, page, first = first), on.w, on.h)
 
+    @Test fun radioErrors() {
+        for (language in listOf("en", "de", "fr")) for (on in listOf(RadioPages.Screen(480, 480, 160), RadioPages.Screen(1440, 720, 240))) {
+            save(on, language, RadioPages.Page.ERROR)
+        }
+    }
+
     @Test fun english() { for (on in RadioPages.SCREENS) for (page in RadioPages.Page.entries) save(on, "en", page) }
     @Test fun german() { for (on in RadioPages.SCREENS) for (page in RadioPages.Page.entries) save(on, "de", page) }
     @Test fun withLargeLetters() {

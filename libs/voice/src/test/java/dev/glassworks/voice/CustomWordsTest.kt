@@ -907,6 +907,35 @@ class CustomFetchTest {
         assertTrue("the connect ends at once, not at its timeout", ended.await(2, TimeUnit.SECONDS))
     }
 
+    /** An HTTP client lets go of nothing while it has no connection yet, so that stop has to count once it has one. */
+    @Test fun aStopBeforeThereIsAConnectionHoldsForTheOneThatIsOpenedThen() {
+        val connecting = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val conn = object : HttpURLConnection(URL("https://example.org/w.json")) {
+            override fun connect() {
+                if (connected) return
+                connecting.countDown()
+                assertTrue(stopped.await(10, TimeUnit.SECONDS))
+                connected = true
+            }
+            override fun usingProxy() = false
+            override fun disconnect() { if (connected) released.countDown() }
+            override fun getResponseCode(): Int {
+                connect()
+                throw IOException(if (released.await(10, TimeUnit.SECONDS)) "Socket closed" else "Read timed out")
+            }
+        }
+        val attempt = Attempt()
+        val ended = java.util.concurrent.CompletableFuture<Throwable?>()
+        Thread { ended.complete(runCatching { CustomWords.httpFetch(URL("https://example.org/w.json"), attempt) { conn } }.exceptionOrNull()) }
+            .apply { isDaemon = true; start() }
+        assertTrue(connecting.await(2, TimeUnit.SECONDS))
+        attempt.stop()
+        stopped.countDown()
+        assertTrue("it ends once connected, not at the read's timeout", ended.get(2, TimeUnit.SECONDS) is java.util.concurrent.CancellationException)
+    }
+
     @Test fun aStoppedTryOpensNothingMore() {
         val attempt = Attempt().apply { stop() }
         answers["https://example.org/w.json"] = Triple(200, emptyMap(), "abc".toByteArray())

@@ -199,7 +199,7 @@ export const UNSWEPT = {
  */
 export const UNTYPED_FIELDS = {
   "card:custom:bubble-card": [
-    "attribute", "button_action", "button_type", "card_layout", "card_type", "double_tap_action",
+    "attribute", "button_action", "button_type", "card_layout", "card_type", "columns", "double_tap_action",
     "entity", "force_icon", "hold_action", "icon", "modules", "name", "rows", "scrolling_effect",
     "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name",
     "show_state", "state_color", "tap_action", "use_accent_color",

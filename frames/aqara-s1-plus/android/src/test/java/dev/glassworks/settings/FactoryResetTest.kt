@@ -11,7 +11,9 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.setup.SetupPrefs
+import dev.glassworks.web.HaPageStorage
 import dev.glassworks.welcome.WelcomeSeen
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +34,10 @@ class FactoryResetTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = KioskPrefs(app)
     private val kiosk = SecretFiles.open(app, "kiosk", SecretStore.keystore())
+
+    @After fun reopen() {
+        HaPageStorage.closed = false // a reset's clear() closes it until the process ends: the next test starts open
+    }
 
     @Test fun theSettingsGoAndTheIdentityTheRadioAndTheOnceChecksStay() {
         prefs.urlSetting = "http://192.0.2.10:8123/lovelace/0"
@@ -117,7 +123,6 @@ class FactoryResetTest {
         assertFalse("the fonts fetched from that Home Assistant go", fonts.exists())
         assertFalse("the sizes its island cards gave go", sizes.exists())
         assertTrue("the rest of the settings step still ran", prefs.isAutoUrl)
-        dev.glassworks.web.HaPageStorage.closed = false // closed until the process ends: the next test starts open
     }
 
     @Test fun theSealedSecretsTheResetKeepsAreTheIdentityOnly() {

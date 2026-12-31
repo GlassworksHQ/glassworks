@@ -10,7 +10,7 @@ import { LogReview } from './LogReview';
 import { ContactField } from './ReportDialog';
 import { ReceiptPanel } from './Receipt';
 import { Note } from '../components/Kit';
-import { gatherService } from './gatherService';
+import { gatherService, reportsEnabled } from './gatherService';
 import {
   HandoffError,
   hasAllowedReportMark,
@@ -241,11 +241,15 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   );
 }
 
+export function reportAvailability(session: StandardSession, flow?: Props['flow'], localOnly = false) {
+  const enabled = !localOnly && reportsEnabled(session);
+  return { enabled, card: enabled && stoppedAgain(session.standard.id, flow) };
+}
+
 /** `again`: the card after a second stop; without it, nothing where the card already is. */
 export function CheckDetails({ again = false, ...props }: Props & { again?: boolean }) {
   const { failure, session, localOnly, flow } = props;
-  const service = gatherService();
-  const enabled = !!service && !localOnly && (!session.simulated || service.startsWith('http://127.0.0.1:'));
+  const { enabled, card } = reportAvailability(session, flow, localOnly);
   const check =
     flow === 'undo'
       ? 'undoStopped'
@@ -256,7 +260,7 @@ export function CheckDetails({ again = false, ...props }: Props & { again?: bool
           : 'setupStopped';
   const diagnosis: Diagnosis = failure.diagnosis ?? { check };
   if (!enabled && !failure.diagnosis) return null;
-  if (!props.primary && again !== (enabled && stoppedAgain(session.standard.id, flow))) return null;
+  if (!props.primary && again !== card) return null;
   return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} card={again} stopped={flow === 'undo' ? undefined : stopFor(failure)} />;
 }
 
@@ -276,7 +280,7 @@ function ReportButton({ primary, card, ...props }: ReviewProps & { primary?: boo
         <Note
           tone="info"
           title={t('handoff.again.title')}
-          action={<Dialog.Trigger className="btn ghost">{t('handoff.again.open')}</Dialog.Trigger>}
+          action={<Dialog.Trigger className={primary ? 'btn ember' : 'btn ghost'}>{t('handoff.again.open')}</Dialog.Trigger>}
         >
           {t('handoff.again.body')}
         </Note>

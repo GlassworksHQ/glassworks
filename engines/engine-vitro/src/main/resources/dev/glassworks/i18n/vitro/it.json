@@ -24,6 +24,7 @@
   "vitro.fallback.attributeValue": "un attributo che contiene un oggetto",
   "vitro.fallback.autoEntitiesDynamicOptions": "opzioni di auto-entities con this.entity_id o eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "un’espressione regolare di auto-entities con quantificatori annidati",
+  "vitro.fallback.buttonCardElement": "una `custom:button-card` su una scheda picture-elements (modifica questo perché Vitro la disegni: {why})",
   "vitro.fallback.buttonCardTemplatesUrl": "un modello di button-card non presente in `button_card_templates` (Vitro non legge `button_card_templates_url`, quindi copialo lì)",
   "vitro.fallback.iconColor": "un colore del tema non supportato per un’icona",
   "vitro.fallback.iconSet": "icone del set `{set}`, che Vitro non riesce a trovare o a leggere",
@@ -60,6 +61,8 @@
   "vitro.styles.too_long": "testo troppo lungo",
   "vitro.styles.too_many": "troppe dichiarazioni",
   "vitro.styles.value": "un valore della proprietà `{name}`",
+  "vitro.mini_graph.states": "Aggiungi una `state_map` per gli stati non numerici. Altrimenti nemmeno la mini-graph-card originale mostra un grafico.",
+  "vitro.mini_graph.paint": "Usa un colore CSS o una variabile del tema. Per questo colore di mini-graph-card, Vitro richiede la vista web.",
   "vitro.time.hour": "Ora",
   "vitro.time.minute": "Minuto",
   "vitro.time.period": "AM o PM"

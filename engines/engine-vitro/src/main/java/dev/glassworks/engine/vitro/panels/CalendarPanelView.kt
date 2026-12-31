@@ -55,8 +55,12 @@ import org.json.JSONObject
 /** ha-panel-calendar. Its picker follows the available entities, even those the user has unchecked. */
 internal class CalendarPanelView(
     private val ctx: VitroCardContext,
+    private val restored: Restored? = null,
     private val frontend: (String) -> Unit,
 ) : NativePanelView(ctx) {
+    constructor(ctx: VitroCardContext, frontend: (String) -> Unit) : this(ctx, null, frontend)
+    internal class Restored(val anchor: Long?, val initialView: String?, val excluded: Set<String>, val listScrollY: Int)
+
     override val sidebarPath = "calendar"
     override val pageName get() = HaText.ui("panel.calendar")
     private val theme = ctx.theme
@@ -64,7 +68,7 @@ internal class CalendarPanelView(
     private val title = HaText.ui("ui.components.calendar.my_calendars")
     private val createLabel = HaText.ui("ui.components.calendar.create_calendar")
     private val admin get() = ctx.haUser().optBoolean("is_admin")
-    private val excluded = calendarExclusions(ctx.pageStorage()?.optString(EXCLUDED))
+    private val excluded = restored?.excluded?.toMutableSet() ?: calendarExclusions(ctx.pageStorage()?.optString(EXCLUDED))
     private var choices = emptyList<CalendarChoice>()
     private var options: CalendarPanelOptions? = null
     private var card: CalendarCardView? = null
@@ -81,6 +85,10 @@ internal class CalendarPanelView(
     /** The store's calendars that weren't in Home Assistant's answer, until it sends them again. */
     private var gone = emptyMap<String, EntityState>()
     private var generation = 0
+
+    /** Home Assistant has started, as this connection's config says. Until then its states leave out what isn't loaded. */
+    private var running = false
+    private var asking = false
     private val timeout = Runnable { if (card == null && isAttachedToWindow) handOff() }
     private val refresh = Runnable { if (isAttachedToWindow && !leaving) update() }
     override val isLoading get() = card?.panelReady != true || followed.any { !ctx.store.isAnswered(it) }
@@ -95,6 +103,7 @@ internal class CalendarPanelView(
     private val pane = LinearLayout(context).apply { orientation = VERTICAL }
     private val lists = LinearLayout(context).apply { orientation = VERTICAL }
     private val listScroll = RoomyScrollView(context)
+    private val listScrollRestore = PanelScrollRestore()
     private val column = FrameLayout(context)
     private val add = plusButton(HaText.ui("ui.components.calendar.event.add"), large = true) { if (choices.any { it.create }) handOff() }
     private var safe = SafeArea.NONE
@@ -134,6 +143,7 @@ internal class CalendarPanelView(
         }, LayoutParams(0, MATCH_PARENT, 1f))
         add.visibility = GONE
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
+        restored?.let { listScrollRestore.restore(listScroll, it.listScrollY) }
         rebuildPicker()
     }
 
@@ -193,13 +203,18 @@ internal class CalendarPanelView(
             ctx.main.post(refresh)
         }
         val snapshot = store.subscribeSnapshot { ctx.main.post(refresh) }
-        val connection = ctx.watchConnection { up -> if (up) ctx.main.post(::discover) }
+        // Until this connection's config says it runs, Home Assistant may be starting.
+        val connection = ctx.watchConnection { up -> ctx.main.post { running = false; if (up) discover() } }
         // hass.states grows while Home Assistant starts. A calendar without a registry entry is only there.
-        var running = ctx.haConfig().optString("state") == "RUNNING"
+        running = runs(ctx.haConfig())
         val config = ctx.watchConfig { next ->
-            val now = next.optString("state") == "RUNNING"
-            if (now && !running) ctx.main.post(::discover)
-            running = now
+            ctx.main.post {
+                val started = !running && runs(next)
+                running = runs(next)
+                // A question still out reached Home Assistant after the one this config answers, so it ran by then.
+                if (started && !asking) discover()
+                if (started) refresh.run()
+            }
         }
         stopWatching = { states(); display(); snapshot(); connection(); config() }
         if (card == null) ctx.main.postDelayed(timeout, 5000L)
@@ -209,21 +224,27 @@ internal class CalendarPanelView(
 
     private fun registeredCalendars() = HaDisplay.registry.keys.filterTo(mutableSetOf()) { it.startsWith("calendar.") }
 
+    private fun runs(config: JSONObject) = config.optString("state", "RUNNING") == "RUNNING"
+
     /** Asks which calendars there are, when the store follows only some entities. The newest answer counts. */
     private fun discover() {
         val store = ctx.store
         if (!isAttachedToWindow || leaving || store.answeredAll) return
         val gen = ++generation
+        asking = true
         // As it was when asked: what another subscription brings before the answer is newer than the answer.
         val had = store.orderedIds().filter { it.startsWith("calendar.") }.mapNotNull { store[it] }
         ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, error ->
             val ids = if (ok && result is JSONArray) calendarStateIds(result) else null
             val lost = !ok && (subscriptionDisconnected(error) || !ctx.haConnected())
             ctx.main.post {
-                if (gen != generation || leaving || store.answeredAll) return@post
+                if (gen != generation) return@post
+                asking = false
+                if (leaving || store.answeredAll) return@post
                 if (ids != null) {
-                    discovered = ids
-                    gone = had.filter { it.entityId !in ids }.associateBy { it.entityId }
+                    val before = discovered?.takeUnless { running }
+                    discovered = before.orEmpty() + ids
+                    gone = if (before != null) gone - ids else had.filter { it.entityId !in ids }.associateBy { it.entityId }
                     update()
                 } else if (discovered == null && !lost) handOff() // One lost with the connection is asked again, until [timeout].
             }
@@ -232,6 +253,7 @@ internal class CalendarPanelView(
 
     override fun stop() {
         generation++
+        asking = false
         discovered = null
         ctx.main.removeCallbacks(timeout)
         stopWatching?.invoke()
@@ -240,6 +262,7 @@ internal class CalendarPanelView(
         release = null
         followed = emptySet()
         popup.dismiss()
+        listScrollRestore.cancel()
         ctx.main.removeCallbacks(refresh)
     }
 
@@ -251,6 +274,18 @@ internal class CalendarPanelView(
     override fun accessChanged(allowed: Boolean) {
         if (!allowed) handOff() else rebuildPicker()
     }
+
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? =
+        if (leaving) null else CalendarPanelView(
+            ctx,
+            Restored(
+                options?.anchor ?: restored?.anchor,
+                options?.initialView ?: restored?.initialView,
+                excluded.toSet(),
+                listScrollRestore.target(listScroll),
+            ),
+            frontend,
+        )
 
     private fun handOff() {
         if (leaving) return
@@ -273,7 +308,10 @@ internal class CalendarPanelView(
             before?.invoke()
         }
         if (width == 0 || card == null && ids.any { !ctx.store.isAnswered(it) }) return
-        val next = ctx.calendarChoices(if (ctx.store.answeredAll) emptyMap() else gone)
+        val listed = ctx.calendarChoices(if (ctx.store.answeredAll) emptyMap() else gone)
+        // As HA's page, which doesn't list them again for a state: those on it stay until Home Assistant runs.
+        val next = if (running || card == null) listed
+            else (listed + choices.filter { old -> listed.none { it.id == old.id } }).sortedBy { it.id }
         if (card != null && choices.size == next.size && choices.indices.all { choices[it].sameCalendar(next[it]) }) {
             if (choices != next) {
                 choices = next
@@ -295,8 +333,8 @@ internal class CalendarPanelView(
                 val colors = ids.associateWith(color)
                 if (palette != colors) { palette = colors; rows.forEach { it.render() } }
             }, ::handOff)
-        next.anchor = old?.anchor ?: ctx.now()
-        if (old != null) next.initialView = old.initialView
+        next.anchor = old?.anchor ?: restored?.anchor ?: ctx.now()
+        (old?.initialView ?: restored?.initialView)?.let { next.initialView = it }
         options = next
         column.removeAllViews()
         val config = LovelaceParser.parseCard(JSONObject().put("type", "calendar").put("entities", JSONArray(ids)))

@@ -476,6 +476,37 @@ class SetupStage(context: Context) : View(context) {
         run()
     }
 
+    /** What somebody else moves along with the stack, and how far that is. */
+    private var rides: ((Float) -> Unit)? = null
+    private val ride = Num(0f)
+
+    /**
+     * Something outside of this view moves with the stack for [ms]: [each] gets how far it is, 0 to 1, with every frame. It has the
+     * stack's own clock, so on a slow device, where a long frame counts for a short one, the two stay together.
+     */
+    fun along(ms: Float, each: (Float) -> Unit, end: () -> Unit) {
+        rides = each
+        move {
+            clock.set(ride, 0f)
+            clock.to(ride, 1f, ms, LINEAR) { rides = null; end() }
+        }
+        run()
+        awaitRide()
+    }
+
+    /**
+     * Whoever comes [along] waits for the end, and that never hangs on frames alone, as with [ends]: once the clock has stood still for a
+     * while with somebody looking, everything is there. Slow frames are frames: they aren't cut short.
+     */
+    private val rideEnds = Runnable { if (rides != null && seen) { if (clock.time == rideAt) clock.finish() else awaitRide() } }
+    private var rideAt = 0f
+
+    private fun awaitRide() {
+        removeCallbacks(rideEnds)
+        rideAt = clock.time
+        if (rides != null && seen) postDelayed(rideEnds, SPARE_MS)
+    }
+
     /** The stack gives way to what opens over it. */
     fun leave() { move { clock.to(camA, 0f, 600f, LINEAR) }; run() }
 
@@ -811,6 +842,7 @@ class SetupStage(context: Context) : View(context) {
         // Plates and scene effects
         plates.forEach { p -> clock.set(p.lit, 0f); clock.set(p.drop, 0f); clock.set(p.flash, 0f); clock.set(p.sweep, -1f); clock.set(p.label, 0f); p.name = "" }
         clock.set(last, 1f)
+        removeCallbacks(rideEnds); rides = null; clock.set(ride, 0f)
         clock.set(glow, 0f); clock.set(seeking, 0f); clock.set(labels, 1f); clock.set(floats, 0f); clock.set(sparks, 0f)
         // Lamp
         clock.set(level, 0f); clock.set(lampOn, 1f); clock.set(lampX, 0f); clock.set(lampY, 0f); clock.set(lampLong, 0f); clock.set(lampShows, 1f); clock.set(lampFlat, 1f)
@@ -875,6 +907,7 @@ class SetupStage(context: Context) : View(context) {
         stepping = true
         clock.advance(ms)
         stepping = false
+        rides?.invoke(ride.now)
         rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
         lamp?.let { light(it); it.turn(lampOn.now) }
         night?.invoke(1f - smooth((full.now - .45f) / .45f))
@@ -895,6 +928,7 @@ class SetupStage(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         frames.cancel()
         removeCallbacks(ends)
+        removeCallbacks(rideEnds)
         clock.clear(OPEN) // whoever waited for its end is gone too
         opening = false
         clock.clear(SEEK)
@@ -930,6 +964,7 @@ class SetupStage(context: Context) : View(context) {
         if (!seen) { frames.cancel(); return }
         run()
         awaitEnd()
+        awaitRide()
     }
 
     // ---- drawing
@@ -1235,7 +1270,7 @@ class SetupStage(context: Context) : View(context) {
 
         private const val EDGE = 5f
 
-        /** So much longer than it takes may the last move take before it's ended. */
+        /** So much longer than it takes may the last move take before it's ended, and so long may no frame come while something comes [along]. */
         private const val SPARE_MS = 1_500L
         private const val SPACE = 4f
         internal const val MOST_TILES = 16

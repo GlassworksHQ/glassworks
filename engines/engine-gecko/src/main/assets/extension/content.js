@@ -350,8 +350,9 @@
   // keeps its text once it's sent), until that view is gone or the page moves on.
   if (port && window === window.top) {
     const IDLE_CHECK_MS = 500;
-    // HA's dashboards, all the ones Vitro draws. Only the first three have a hui-root, the others a view alone.
-    const PANELS = ["lovelace", "home", "energy", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
+    // HA's dashboards, all the ones Vitro draws. Only the first three have a hui-root, the others a view alone. And Map,
+    // which can be the user's default panel: a map alone, with nothing in it to edit.
+    const PANELS = ["lovelace", "home", "energy", "light", "climate", "security", "maintenance", "map"].map((p) => "ha-panel-" + p).join(", ");
     const dialogs = new Set();
     const seen = new Set();
     const typed = new Set();
@@ -435,7 +436,8 @@
       if (!root && panel.localName === "ha-panel-energy") {
         return !shown.querySelector('ha-alert[alert-type="error"]') || typing() || unsent();
       }
-      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      const drawn = panel.localName === "ha-panel-map" ? "ha-map" : "hui-view, hass-error-screen";
+      if (root ? root.querySelector(".edit-mode") : !shown.querySelector(drawn)) return true;
       if (panel.localName === "ha-panel-energy" && energyBusy(panel, root)) return true;
       return typing() || unsent();
     };

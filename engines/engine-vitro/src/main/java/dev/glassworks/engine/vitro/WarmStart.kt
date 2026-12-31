@@ -193,6 +193,9 @@ internal class WarmStart(
     /** What Home's welcome needs to know before Home Assistant answers ([dev.glassworks.engine.vitro.ui.HomeWelcome]). */
     fun homeWelcome(known: JSONObject) = keep { putHomeWelcome(it, known) }
 
+    /** Home Assistant's root opens the panel at [path] ([RootPanel]). */
+    fun rootPanel(path: String) = keep { putRoot(it, RootPanel.name(origin), path) }
+
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
     fun liveConfig(urlPath: String?) {
         if (urlPath == firstPath) liveConfigIn = true

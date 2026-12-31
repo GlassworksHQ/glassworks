@@ -37,6 +37,7 @@ internal class MiniGraphChart(
     context: Context,
     /** `--primary-background-color`, the points' fill (`style.js:278`). */
     private val pointFill: Int,
+    private var svgHeight: Double = 100.0,
 ) : View(context) {
     /** One entity's drawing, in viewBox units. Null parts aren't drawn. */
     class Series(
@@ -90,7 +91,6 @@ internal class MiniGraphChart(
 
     /** Whether it has a graph yet: until its history is in, its place is there but nothing to touch. */
     val drawn: Boolean get() = series.isNotEmpty()
-    private var svgHeight = 100.0
     private var lineWidth = 5.0
     private var filled = true
     private var fade = false

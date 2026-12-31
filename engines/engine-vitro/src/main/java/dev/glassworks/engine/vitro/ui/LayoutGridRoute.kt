@@ -4,8 +4,8 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import dev.glassworks.engine.vitro.cards.gapText
-import dev.glassworks.engine.vitro.cards.readsGap
+import dev.glassworks.engine.vitro.cards.gridGapKeys
+import dev.glassworks.engine.vitro.cards.gridGaps
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.LayoutGrid
@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import org.json.JSONObject
 
 /**
  * Why a grid of [view] goes to HA's frontend in this window and theme: the `mediaquery` that matches leaves a card in a
@@ -28,10 +29,12 @@ internal fun ViewChecks.layoutGridDecision(view: ViewConfig): WebFallback.Decisi
         if (grid.card?.inIsland(scripts) == true) continue
         val now = LayoutGrids.now(grid.layout, ::windowMatches)
         NativeOptions.gridReason(grid.type, now, grid.cards)?.let { return WebFallback.Decision(it, grid.type) }
-        val gap = now.text("grid-gap")?.takeIf { '(' in it } ?: continue
-        val vars = varsAt(grid, theme, gap)
-        if (vars == null || gapText(now, vars)?.let(::readsGap) == false) {
-            return WebFallback.Decision(NativeOptions.optionReason(grid.type, "layout.grid-gap", "layoutCardGapValue"), grid.type)
+        for (key in gridGapKeys(now)) {
+            val gap = now.text(key)?.takeIf { '(' in it } ?: continue
+            val gaps = varsAt(grid, theme, gap)?.let { gridGaps(JSONObject().put(key, gap), it) }
+            if (gaps?.read != true) {
+                return WebFallback.Decision(NativeOptions.optionReason(grid.type, "layout.$key", "layoutCardGapValue"), grid.type)
+            }
         }
     }
     return null
