@@ -10,6 +10,8 @@ import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONArray
@@ -65,13 +67,13 @@ private const val FAVORITE_OPTION_MIN_WIDTH_CSS = 30f
  * `cover-tilt-favorite`, `valve-position-favorite`).
  *
  * Uses [dev.glassworks.engine.vitro.ui.EntityRegistryEntries] on the session so multiple features
- * targeting the same entity share one `config/entity_registry/get` read and one
- * `entity_registry_updated` subscription.
+ * targeting the same entity share its registry subscription.
  */
 internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: NumericFavoriteSpec): View {
     val ctx = cardContext
     val select = HaControlSelect(ctx, guardTap = true)
     var latestState: EntityState? = null
+    var waiting = HaRelease.hasReported(HaChange.REGISTRY_STREAMS, ctx.haConfig())
     var registryEntry: JSONObject? = null
     var optimisticPosition: Double? = null
     var hasOptimistic = false
@@ -82,7 +84,11 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
     lateinit var holder: FrameLayout
 
     fun setShown(visible: Boolean, fromMeasure: Boolean) {
-        val vis = if (visible) VISIBLE else GONE
+        val vis = when {
+            !visible -> GONE
+            waiting -> View.INVISIBLE
+            else -> VISIBLE
+        }
         select.visibility = vis
         val changed = holder.visibility != vis
         holder.visibility = vis
@@ -94,6 +100,11 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
         val supported = s != null && s.domain == spec.domain && spec.supportsPosition(s)
         if (!supported) {
             setShown(false, fromMeasure)
+            return
+        }
+        // HA's skeleton makes the default positions inert until it knows the user's own.
+        if (waiting) {
+            setShown(true, fromMeasure)
             return
         }
         val state = s
@@ -184,6 +195,7 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
         val unsub = ctx.whileShown.hold {
             ctx.session.entityRegistryEntries.watch(entityId) { entry ->
                 if (!detached) {
+                    waiting = false
                     registryEntry = entry
                     renderNow()
                 }

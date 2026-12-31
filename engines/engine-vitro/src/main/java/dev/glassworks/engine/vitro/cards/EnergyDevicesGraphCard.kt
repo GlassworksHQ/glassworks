@@ -140,7 +140,7 @@ class EnergyDevicesGraphCardView internal constructor(
         seenPaletteVersion = v
         val nextColors = listedColors.map(hostPalette::colorOf)
         val nextPieText = if (mode == PIE) hostPalette.secondaryText() else drawnPieText
-        val nextAxis = Triple(ctx.primaryInk, ctx.secondaryInk, ctx.liveColor("divider-color"))
+        val nextAxis = Triple(ctx.primaryInk, ctx.secondaryInk, ctx.livePaint("divider-color"))
         if (data != null && (nextColors != drawnSliceColors || nextPieText != drawnPieText)) {
             draw(keepTip = true)
         } else if (data != null && nextAxis != drawnAxisInks) {
@@ -266,7 +266,7 @@ class EnergyDevicesGraphCardView internal constructor(
         }
         drawnSliceColors = slices.map { it.color }
         drawnPieText = hostPalette.secondaryText()
-        drawnAxisInks = Triple(ctx.primaryInk, ctx.secondaryInk, ctx.liveColor("divider-color"))
+        drawnAxisInks = Triple(ctx.primaryInk, ctx.secondaryInk, ctx.livePaint("divider-color"))
         entries = listed.size
         legendIds = listed.map { it.id }
         legend.hidden = hidden

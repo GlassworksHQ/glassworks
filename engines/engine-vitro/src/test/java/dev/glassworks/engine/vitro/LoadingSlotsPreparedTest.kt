@@ -49,8 +49,9 @@ class LoadingSlotsPreparedTest {
 
     private fun tile(id: String) = """{"type":"tile","entity":"$id"}"""
 
-    /** Nine cards in one step: too many for idle time, so they're made as the page opens. */
-    private val stack = """{"type":"vertical-stack","cards":[${List(9) { tile(level) }.joinToString()}]}"""
+    /** The graph keeps the stack deferred even when its tiles alone could be built in parts. */
+    private val stack = """{"type":"vertical-stack","cards":[${List(9) { tile(level) }.joinToString()},
+        {"type":"history-graph","entities":["$level"]}]}"""
 
     private fun january() = testSession(store = store, haConfig = { JSONObject().put("version", "2027.1.0") })
     private fun put(id: String, state: String) = store.putLocal(EntityState(id, state, emptyMap()))

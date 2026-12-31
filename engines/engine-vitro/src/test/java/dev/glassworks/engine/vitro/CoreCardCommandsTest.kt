@@ -41,6 +41,9 @@ class CoreCardCommandsTest {
     private val notices = mutableListOf<String>()
     private val opened = mutableListOf<String>()
     private val lookups = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+    private var version: String? = null
+    private var scoped: ((JSONObject) -> Unit)? = null
+    private var refuseScope: ((JSONObject?) -> Unit)? = null
     private var registryChanged: ((JSONObject) -> Unit)? = null
 
     private var socket: Any? = Any()
@@ -54,7 +57,7 @@ class CoreCardCommandsTest {
     }
 
     private fun ctx() = testContext(activity, store, session = testSession(
-        store, connection = { socket }, haConnected = { socket != null },
+        store, haConfig = { JSONObject().put("version", version) }, connection = { socket }, haConnected = { socket != null },
         watchConnection = { onChange -> listeners.add(onChange); { listeners.remove(onChange) } },
         callService = { d, s, data, _ -> record(d, s, data) },
         callServiceWithOutcome = { d, s, data, _, connection, done ->
@@ -65,7 +68,15 @@ class CoreCardCommandsTest {
         showToast = { notices.add(it.message) },
         openMoreInfo = { opened += it },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") lookups += done else done(false, null, null) },
-        subscribeWs = { msg, onEvent, _ -> if (msg.optString("event_type") == "entity_registry_updated") registryChanged = onEvent; ({ }) },
+        subscribeWs = { msg, onEvent, onError ->
+            if (msg.optString("event_type") == "entity_registry_updated") registryChanged = onEvent
+            if (msg.optString("type") == "config/entity_registry/subscribe_entries") {
+                assertEquals("""["alarm_control_panel.home"]""", msg.getJSONArray("entity_ids").toString())
+                scoped = onEvent
+                refuseScope = onError
+            }
+            ({ })
+        },
     ))
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -354,6 +365,73 @@ class CoreCardCommandsTest {
         all(card).filterIsInstance<EditText>().single().text.append("abc\n")
         disarm(card)
         assertTrue(submitted == "abc")
+    }
+
+    @Test fun januaryFollowsThePresenceAndRemovalOfAnAlarmsDefault() {
+        version = "2027.1.0b0"
+        val card = alarm()
+        assertTrue(lookups.isEmpty())
+        assertTrue(key(card, "1") != null)
+        scoped!!(JSONObject().put("alarm_control_panel.home", entry("fixture")))
+        idleMainLooper()
+        assertEquals(null, key(card, "1"))
+        listeners.toList().forEach { it(false) }
+        idleMainLooper(1600, TimeUnit.MILLISECONDS)
+        assertTrue("a stalled stream cannot keep the keypad hidden", key(card, "1") != null)
+        listeners.toList().forEach { it(true) }
+        scoped!!(JSONObject().put("alarm_control_panel.home", entry("fixture")))
+        idleMainLooper()
+        assertEquals(null, key(card, "1"))
+        scoped!!(JSONObject().put("alarm_control_panel.home", JSONObject.NULL))
+        idleMainLooper()
+        assertTrue(key(card, "1") != null)
+    }
+
+    @Test fun aDisconnectedFallbackCannotLeaveTheKeypadHidden() {
+        version = "2027.1.0b0"
+        val card = alarm()
+        scoped!!(JSONObject().put("alarm_control_panel.home", entry("fixture")))
+        idleMainLooper()
+        assertEquals(null, key(card, "1"))
+        refuseScope!!(JSONObject().put("code", "unknown_command"))
+        idleMainLooper()
+        socket = null
+        listeners.toList().forEach { it(false) }
+        lookups.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertTrue(key(card, "1") != null)
+        socket = Any()
+        listeners.toList().forEach { it(true) }
+        idleMainLooper()
+        answer("fixture")
+        assertEquals(null, key(card, "1"))
+    }
+
+    @Test fun anOfflineAnswerDoesNotCancelTheDeadlineOrExtendItOnReconnect() {
+        version = "2027.1.0b0"
+        val card = alarm()
+        scoped!!(JSONObject().put("alarm_control_panel.home", entry("fixture")))
+        idleMainLooper()
+        refuseScope!!(JSONObject().put("code", "unknown_command"))
+        idleMainLooper()
+        lookups.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idleMainLooper(1000, TimeUnit.MILLISECONDS)
+        assertEquals(null, key(card, "1"))
+        listeners.toList().forEach { it(true) }
+        idleMainLooper(500, TimeUnit.MILLISECONDS)
+        assertTrue(key(card, "1") != null)
+        answer("fixture")
+        assertEquals(null, key(card, "1"))
+    }
+
+    @Test fun aRefusedAlarmStreamFallsBackToTheKeypadLookup() {
+        version = "2027.1.0b0"
+        val card = alarm()
+        refuseScope!!(JSONObject().put("code", "unknown_command"))
+        idleMainLooper()
+        assertTrue(key(card, "1") != null)
+        answer("fixture")
+        assertEquals(null, key(card, "1"))
     }
 
     @Test

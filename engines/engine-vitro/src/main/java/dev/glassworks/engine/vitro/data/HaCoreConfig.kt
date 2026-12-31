@@ -35,6 +35,9 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
      */
     val starting: Boolean get() = answer.let { it == null || it.optString("state", "RUNNING") != "RUNNING" }
 
+    /** Recovery mode skips registration indefinitely. Keep an open dashboard, but let a cold start show HA's recovery card. */
+    fun dashboardsPending(drawn: Boolean) = starting || drawn && current.optBoolean("recovery_mode")
+
     /** How often Home Assistant has started on a connection that knew it was starting: what was read before may lack what came last. */
     @Volatile var starts = 0
         private set

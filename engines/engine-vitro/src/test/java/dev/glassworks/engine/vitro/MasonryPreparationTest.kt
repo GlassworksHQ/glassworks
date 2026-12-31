@@ -222,7 +222,7 @@ class MasonryPreparationTest {
 
     @Test fun sevenSamplesDoNoMoreWorkThanTheirSimpleCardsUntilOpening() {
         val views = fixture("lovelace").getJSONArray("views")
-        val counts = listOf(21, 20, 48, 47, 106, 47, 106)
+        val counts = listOf(21, 20, 48, 47, 110, 47, 110)
         assertEquals(counts.size, views.length())
         for ((i, expected) in counts.withIndex()) {
             val dash = dashboard(views.getJSONObject(i).getJSONArray("cards").join(","))

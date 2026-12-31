@@ -741,7 +741,7 @@ internal object SpecialRows {
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =
-        ctx.colorOverride("ha-color-fill-primary-normal-resting") ?: ctx.theme.color("ha-color-fill-primary-normal-resting")
+        ctx.livePaint("ha-color-fill-primary-normal-resting")
 
     /** `--ha-color-on-primary-normal`: a filled button's label. */
     private fun onPrimary(ctx: VitroCardContext): Int =

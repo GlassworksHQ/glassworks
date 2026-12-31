@@ -185,7 +185,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 if (e.hidesState) state.visibility = View.GONE
                 grid.cells += glanceCell
                 val cellRipple = cell.background
-                fun warning() = ctx.colorOverride("warning-color") ?: haWarningColor(ctx)
+                fun warning() = ctx.paintOverride("warning-color") ?: haWarningColor(ctx)
                 fun updateColors() {
                     // The positioned .warning::before also covers the text (#4408).
                     val ink = if (glanceCell.warned) {

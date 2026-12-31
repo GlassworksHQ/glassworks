@@ -38,6 +38,9 @@ data class ViewBuildTag(
     /** The view's own resolved theme (`hui-view-container`), which `hui-grid-section`'s `haStyle` inherits. */
     val viewTheme: ResolvedTheme? = null,
 ) {
+    /** Set only during a single idle slice of a stack or list. */
+    internal var parts: CardParts? = null
+
     /** Shared by sibling tiles only for the life of this build. Never holds a card or its context. */
     internal var tileLines: dev.glassworks.engine.vitro.cards.TileInfoStyle.Lines? = null
 }
@@ -159,6 +162,8 @@ data class CardScope(
 
     internal var colors: LiveColors? = null
     internal var ownColors = false
+    /** Surrounding custom properties before this card's own `card_mod` declarations (null when equal to [cardVars], #5642). */
+    internal var surroundingVars: Map<String, String>? = null
 
     /** A wrapper supplies its computed text color to descendants, including after a template answer. */
     internal var hostInk: (() -> Int)? = null
@@ -188,10 +193,10 @@ data class CardScope(
     }
 
     /** This scope for a card with a height given to it. */
-    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.fixedSlot = true }
+    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.surroundingVars = surroundingVars; it.fixedSlot = true }
 
     /** This scope for a card inside `hui-grid-section` (`hui-grid-section.ts:223`). */
-    fun inGridSection(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors; it.inGridSection = true }
+    fun inGridSection(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors; it.surroundingVars = surroundingVars; it.inGridSection = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -200,7 +205,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors }
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.surroundingVars = surroundingVars }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -213,10 +218,10 @@ data class CardScope(
     }
 
     /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
-    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors }
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.surroundingVars = surroundingVars }
 
     /** This scope under a card's own [theme] (its `theme:`). */
-    fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike()
+    fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike().also { it.surroundingVars = surroundingVars }
 
     /** Same card's surface with element-local custom properties (e.g. a picture-elements child). */
     internal fun withLocalVars(vars: Map<String, String>): CardScope =

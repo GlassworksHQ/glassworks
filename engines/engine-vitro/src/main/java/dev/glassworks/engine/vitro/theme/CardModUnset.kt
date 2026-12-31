@@ -88,6 +88,35 @@ internal object CardModUnset {
     )
     private val BG_IMAGE_FN = Regex("""^(?:url|image|image-set|-webkit-image-set|cross-fade|element|paint|(?:repeating-)?(?:linear|radial|conic)-gradient)\(""")
     private val BG_LENGTH = Regex("""[+-]?(?:0*\.?0+|\d*\.?\d+(?:%|px|r?em|pt|pc|cm|mm|in|q|[sld]?v[whib]|vmin|vmax|ch|ex|cap|ic|r?lh|cq[whib]|cqmin|cqmax))""")
+    private val KNOWN_COLOR_FNS = setOf(
+        "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch",
+        "color", "color-mix", "light-dark", "device-cmyk",
+    )
+
+    /**
+     * True when [raw] is a CSS system color or a known CSS color function with balanced parentheses that a browser
+     * may evaluate even when [CssColors.parse] cannot (e.g. `rgb(calc(0) 128 0)`, CSS Color 4/5 spaces, relative color
+     * syntax, `color-mix()`, `light-dark()`). Arguments are not validated, so malformed calls like `oklch(banana)` stay
+     * as on main rather than dropping valid expressions; only browser-invalid values turn transparent (#5642).
+     */
+    fun isBrowserReadableColor(raw: String): Boolean {
+        val lower = raw.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return false
+        if (lower in SYSTEM_COLORS) return true
+        val open = lower.indexOf('(')
+        if (open <= 0 || !lower.endsWith(')')) return false
+        var depth = 0
+        for (i in open until lower.length) {
+            when (lower[i]) {
+                '(' -> depth++
+                ')' -> if (--depth == 0 && i != lower.length - 1) return false
+            }
+        }
+        if (depth != 0) return false
+        val fn = lower.substring(0, open)
+        val inner = lower.substring(open + 1, lower.length - 1).trim()
+        return fn in KNOWN_COLOR_FNS && inner.isNotEmpty()
+    }
 
     /**
      * True only when [result] after `var()` substitution on `background` or `background-color` is certainly

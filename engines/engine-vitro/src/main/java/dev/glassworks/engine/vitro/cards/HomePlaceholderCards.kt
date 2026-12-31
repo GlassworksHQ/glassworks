@@ -62,7 +62,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 cornerRadius = ctx.theme.cardBorderRadiusDp * ctx.dp
             }
             fun stroke() {
-                val color = ctx.colorOverride("divider-color") ?: ctx.theme.dividerColor
+                val color = ctx.shortBorderColor("divider-color")
                 outline.setStroke(width, color, 3f * width, 3f * width)
             }
             stroke()

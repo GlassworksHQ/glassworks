@@ -245,6 +245,9 @@ open class PlatformApi(
      */
     val hasFocusableAuto: Boolean get() = apiLevel >= 26
 
+    /** Turns off Android's own fill on a focused [view], which draws its focus itself (Android 8). Older Android has no such fill. */
+    fun noFocusHighlight(view: View) { if (hasFocusableAuto) Api26.noFocusHighlight(view) }
+
     /**
      * Hardware drawing tells each parent which view below it changed (`ViewParent.onDescendantInvalidated`,
      * Android 8). Below it, the change climbs through `invalidateChildInParent` instead.
@@ -769,6 +772,7 @@ open class PlatformApi(
             }
         }
         fun hintText(info: AccessibilityNodeInfo, text: String) { if (Build.VERSION.SDK_INT >= 26) info.hintText = text }
+        fun noFocusHighlight(view: View) { if (Build.VERSION.SDK_INT >= 26) view.defaultFocusHighlightEnabled = false }
     }
 
     private object Api28 {

@@ -27,8 +27,8 @@ internal class DialColors(ctx: VitroCardContext) {
     val ink = ctx.cardInk
     val primary = ctx.primaryInk
     val secondary = ctx.secondaryInk
-    val track = ctx.colorOverride("disabled-color") ?: ctx.theme.color("disabled-color")
-    val clear = ctx.colorOverride("clear-background-color") ?: ctx.theme.color("clear-background-color")
+    val track = ctx.livePaint("disabled-color")
+    val clear = ctx.livePaint("clear-background-color")
 }
 
 /** What the dial shows now, as [DialInfo] reads it: a finger or a key moves the targets before HA hears about it. */

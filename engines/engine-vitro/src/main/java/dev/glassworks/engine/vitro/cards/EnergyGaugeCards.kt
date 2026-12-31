@@ -67,16 +67,16 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     private fun resolvePalette(): GaugePalette {
         paletteResolves++
         return GaugePalette(
-            track = ctx.liveColor("primary-background-color"),
+            track = ctx.livePaint("primary-background-color"),
             ink = ctx.primaryInk,
             needleStroke = ctx.localFill("card-background-color", ctx.theme.plainCardColor),
             infoInk = ctx.secondaryInk,
-            gridReturn = ctx.liveColor("energy-grid-return-color"),
-            gridConsumption = ctx.liveColor("energy-grid-consumption-color"),
-            error = ctx.liveColor("error-color"),
-            warning = ctx.liveColor("warning-color"),
-            success = ctx.liveColor("success-color"),
-            info = ctx.liveColor("info-color"),
+            gridReturn = ctx.livePaint("energy-grid-return-color"),
+            gridConsumption = ctx.livePaint("energy-grid-consumption-color"),
+            error = ctx.livePaint("error-color"),
+            warning = ctx.livePaint("warning-color"),
+            success = ctx.livePaint("success-color"),
+            info = ctx.livePaint("info-color"),
         )
     }
 

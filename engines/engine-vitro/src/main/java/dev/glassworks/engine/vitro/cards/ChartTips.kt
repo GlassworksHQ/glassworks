@@ -312,7 +312,7 @@ internal object ChartTips {
         fun repaint() {
             background = GradientDrawable().apply {
                 val fill = ctx.localFill("card-background-color", ctx.theme.plainCardColor)
-                val divider = ctx.liveColor("divider-color")
+                val divider = ctx.livePaint("divider-color")
                 setColor(fill)
                 cornerRadius = RADIUS * ctx.dp
                 // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.

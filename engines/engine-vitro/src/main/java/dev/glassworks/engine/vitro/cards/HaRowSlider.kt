@@ -156,13 +156,12 @@ internal class HaRowSlider(
     private var thumb = 0
     private var indicator = 0
 
-    // ha-slider sets three independent colors. Keep CSS resolution out of drag frames.
+    // ha-slider sets three independent `background-color:` fills. Keep CSS resolution out of drag frames.
     private fun updateColors() {
-        val primary = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
-        thumb = ctx.componentInk("ha-slider-thumb-color") ?: primary
-        indicator = ctx.componentInk("ha-slider-indicator-color") ?: primary
-        trackPaint.color = ctx.componentInk("ha-slider-track-color")
-            ?: ctx.colorOverride("disabled-color") ?: ctx.theme.color("disabled-color")
+        val primary = ctx.livePaint("primary-color")
+        thumb = ctx.componentPaint("ha-slider-thumb-color") ?: primary
+        indicator = ctx.componentPaint("ha-slider-indicator-color") ?: primary
+        trackPaint.color = ctx.componentPaint("ha-slider-track-color") ?: ctx.livePaint("disabled-color")
     }
 
     init {

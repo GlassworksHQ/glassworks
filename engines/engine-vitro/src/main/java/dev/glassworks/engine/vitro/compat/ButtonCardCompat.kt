@@ -60,11 +60,12 @@ internal object ButtonCardCompat {
         checkActions(raw, reasons)
         checkLock(raw, reasons)
         checkCustomFields(raw, "custom_fields", reasons)
-        checkStyles(raw.opt("styles"), "styles", reasons, notes)
         checkWrappedTexts(raw, reasons)
         checkRotatingRoundedCell(raw, reasons)
         val states = raw.opt("state")
         val cardStyles = listOf(raw) + ((states as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }).orEmpty()
+        val fields = cardStyles.mapNotNull { it.optJSONObject("custom_fields") }
+        checkStyles(raw.opt("styles"), "styles", fields, reasons, notes)
         if (ButtonCardCss.placesGradient(cardStyles.flatMap { ButtonCardCss.declarations(it.optJSONObject("styles")?.opt("card")).orEmpty() })) {
             reasons += sets("styles.card", ButtonCardCss.notDrawn("background-size"))
         }
@@ -92,7 +93,7 @@ internal object ButtonCardCompat {
                     if (op.isNotEmpty() && op !in STATE_OPERATORS) reasons += "button-card `state[$i].operator` isn't one it knows"
                     checkTexts(s, "state[$i].", reasons)
                     checkCustomFields(s, "state[$i].custom_fields", reasons)
-                    checkStyles(s.opt("styles"), "state[$i].styles", reasons, notes)
+                    checkStyles(s.opt("styles"), "state[$i].styles", fields, reasons, notes)
                     if (s.has("entity_picture")) checkPicture(s.opt("entity_picture"), "state[$i].entity_picture", reasons)
                 }
             }
@@ -254,19 +255,18 @@ internal object ButtonCardCompat {
     }
 
     /** Every style part and declaration: one Vitro doesn't draw is a reason, with where it is. */
-    private fun checkStyles(styles: Any?, where: String, reasons: MutableSet<String>, notes: MutableSet<String>) {
-        if (styles == null || styles == JSONObject.NULL) return
-        if (styles !is JSONObject) {
-            reasons += "button-card `$where` isn't a map of style lists"
-            return
-        }
+    private fun checkStyles(styles: Any?, where: String, rendered: List<JSONObject>, reasons: MutableSet<String>, notes: MutableSet<String>) {
+        // A list or string has no named parts. Only a displayed field's own style list is spread.
+        if (styles !is JSONObject) return
         for (part in styles.keys()) {
             if (part !in VitroSupport.BUTTON_CARD_STYLE_PARTS) continue // button-card never reads it
             if (part == "tooltip" || part == "spinner") continue // only with a tooltip or a spinner, which are handled above
             if (part == "custom_fields") {
                 val fields = styles.optJSONObject(part) ?: continue
                 // A field's name is the dashboard's own text: never in a reason.
-                for (f in fields.keys()) checkList(fields.opt(f), "custom_field", "$where.custom_fields", reasons, notes)
+                for (f in fields.keys()) if (rendered.any { !it.isNull(f) }) {
+                    checkList(fields.opt(f), "custom_field", "$where.custom_fields", reasons, notes)
+                }
                 continue
             }
             checkList(styles.opt(part), part, "$where.$part", reasons, notes)
@@ -338,9 +338,11 @@ internal object ButtonCardCompat {
     private val CELL_BOX_KEYS = setOf("padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height")
 
     private fun checkList(list: Any?, part: String, where: String, reasons: MutableSet<String>, notes: MutableSet<String>) {
+        // _buildStyleGeneric spreads a string into character indices, none of which is a CSS property.
+        if (!truthy(list) || list is String) return
         val decls = ButtonCardCss.declarations(list)
         if (decls == null) {
-            reasons += "button-card `$where` isn't a list of styles"
+            reasons += "`$where` isn't a list of styles. button-card itself shows an error for this"
             return
         }
         if (ButtonCardCss.spills(list)) reasons += "button-card `$where` has a value that sets more after its `;`"

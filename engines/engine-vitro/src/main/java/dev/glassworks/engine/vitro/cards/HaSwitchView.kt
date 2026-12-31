@@ -326,15 +326,16 @@ internal class HaSwitchView(
     private fun colors(): Colors {
         val theme = ctx.theme
         colorsCache?.takeIf { colorsFor === theme }?.let { return it }
-        fun pick(switchVar: String, token: String): Int =
-            ctx.componentInk(switchVar) ?: ctx.colorOverride(token) ?: theme.color(token)
+        fun pick(switchVar: String, token: String, paint: Boolean = false): Int =
+            (if (paint) ctx.componentPaint(switchVar) ?: ctx.paintOverride(token) else ctx.componentInk(switchVar) ?: ctx.colorOverride(token))
+                ?: theme.color(token)
         return Colors(
-            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting"),
+            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting", paint = true),
             offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal"),
-            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal"),
-            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting"),
+            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal", paint = true),
+            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting", paint = true),
             onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud"),
-            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal"),
+            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal", paint = true),
             offThumbBorder = pick("ha-switch-thumb-border-color", "ha-color-on-neutral-normal"),
             onThumbBorder = pick("ha-switch-checked-thumb-border-color", "ha-color-on-primary-normal"),
         ).also { colorsCache = it; colorsFor = theme }
