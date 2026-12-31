@@ -25,4 +25,8 @@ const english = (key: string) => (en as Record<string, string>)[key] ?? key;
 export const STANDARD_ROUTES: Readonly<Record<string, string>> = standardTitles(english);
 
 /** A frame's step routes under its own and their titles (wizard/routeTitles.ts). */
-export const routesOf = (id: string): Record<string, string> => routeTitles(INSTALLERS[id]!, english);
+export function routesOf(id: string): Record<string, string> {
+  const installer = INSTALLERS[id];
+  if (!installer) notFound();
+  return routeTitles(installer, english);
+}

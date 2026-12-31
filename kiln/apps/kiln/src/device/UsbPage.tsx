@@ -309,7 +309,8 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
       </Foot>
     </section>
   );
-  const st = own(s.identified!.steps);
+  if (!s.identified) return null;
+  const st = own(s.identified.steps);
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   return (

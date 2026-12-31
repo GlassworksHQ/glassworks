@@ -33,8 +33,8 @@ export type Demo = (typeof DEMOS)[number];
 
 /** A simulated backup's "5 files · 146 MiB", said as a real one's is (standard/session.ts describeBackup). */
 const demoBackupInfo = (s: string) => {
-  const m = /^(\d+) files? · (.+)$/.exec(s);
-  return m ? t('done.backup.info', { count: Number(m[1]), size: m[2]! }) : s;
+  const [, count, size] = /^(\d+) files? · (.+)$/.exec(s) ?? [];
+  return count && size ? t('done.backup.info', { count: Number(count), size }) : s;
 };
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
