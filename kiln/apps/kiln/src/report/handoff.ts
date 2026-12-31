@@ -79,11 +79,16 @@ export function previewFacts(
   return { facts, ...report };
 }
 
+/** No report lives longer, however late a reply moves its end. */
+const longest = 14 * lifetime;
+
 export interface Ticket {
   key: string;
   id: string;
   frame: string;
   expires: number;
+  /** When this browser forgets the report: a reply can move the end of one that lives longer than a day. */
+  last?: number;
   original?: BootRef;
 }
 
@@ -99,6 +104,16 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
     ...(facts.copy === 'verified' && source?.ref ? { original: source.ref } : {}),
   };
 }
+/** The ticket with the end its receipt has now. */
+export const follow = (ticket: Ticket, r: Pick<Receipt, 'created' | 'expires'>): Ticket => ({
+  ...ticket,
+  expires: r.expires,
+  ...(extendable(r) ? { last: r.created + longest } : {}),
+});
+/** Whether a reply can move this report's end. One that lives a day keeps it. */
+export const extendable = (r: Pick<Receipt, 'created' | 'expires'>) => r.expires - r.created > lifetime;
+/** Until when the report can still be there. */
+export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires;
 export function remember(ticket: Ticket) {
   try {
     localStorage.setItem(prefix + ticket.id, JSON.stringify(ticket));
@@ -130,7 +145,8 @@ export function tickets(): Ticket[] {
           !digest(t.key) ||
           !Object.hasOwn(INSTALLERS, t.frame) ||
           !Number.isSafeInteger(t.expires) ||
-          t.expires <= Date.now()
+          (t.last !== undefined && !Number.isSafeInteger(t.last)) ||
+          lastDay(t) <= Date.now()
         ) {
           localStorage.removeItem(storageKey);
         } else out.push(t);
@@ -191,7 +207,8 @@ async function request(
     !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
     (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
-    r.expires - r.created !== lifetime
+    r.expires - r.created < lifetime ||
+    r.expires - r.created > longest
   )
     throw new HandoffError(502);
   return r;

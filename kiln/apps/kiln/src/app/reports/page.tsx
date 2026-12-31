@@ -46,7 +46,7 @@ export default function Reports() {
             {history.map((item) => (
               <a className={x.item} key={item.id} href={'#' + item.id}>
                 <b>{item.frame}</b>
-                <span>{t('handoff.until', { when: new Date(item.expires).toLocaleString() })}</span>
+                <span>{item.expires > Date.now() ? t('handoff.until', { when: new Date(item.expires).toLocaleString() }) : t('handoff.refresh')}</span>
               </a>
             ))}
           </>

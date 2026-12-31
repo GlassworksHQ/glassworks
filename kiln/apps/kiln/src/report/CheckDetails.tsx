@@ -12,6 +12,7 @@ import { ReceiptPanel } from './Receipt';
 import { Note } from '../components/Kit';
 import { gatherService, reportsEnabled } from './gatherService';
 import {
+  follow,
   HandoffError,
   hasAllowedReportMark,
   newTicket,
@@ -115,7 +116,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
       deliveries.set(failure, { ticket });
       setDelivery({ ticket });
       const receipt = await submit(ticket, controller.signal, preview.facts);
-      const saved = { ticket: { ...ticket, expires: receipt.expires }, confirmed: true };
+      const saved = { ticket: follow(ticket, receipt), confirmed: true };
       remember(saved.ticket);
       deliveries.set(failure, saved);
       setDelivery({ ...saved, receipt });
