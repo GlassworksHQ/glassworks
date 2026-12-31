@@ -641,6 +641,37 @@ class DefaultDashboardTest {
         awaitMain("Home after dismissal") { after(100); host.locations.lastOrNull() == "$base/home/overview" }
     }
 
+    @Test fun losingAdminAccessDropsTheDashboardBeforeItsConfigArrives() {
+        loseAdminAccess(configFirst = false)
+    }
+
+    @Test fun losingAdminAccessDropsTheDashboardEvenWhenConfigComesFirst() {
+        loseAdminAccess(configFirst = true)
+    }
+
+    private fun loseAdminAccess(configFirst: Boolean) {
+        start = "$base/wall-test"
+        server.panelRequireAdmin["wall-test"] = true
+        val page = standing("other-dash")
+        val view = vitroView(page)
+        view.openMoreInfo("light.lounge_lamp")
+        awaitMain("More Info") { view.openSheet != null }
+        val held = listOf("auth/current_user", "get_panels", "lovelace/config")
+        server.holdTypes.addAll(held)
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        server.dropConnection()
+        server.awaitReconnect("access and config requests", tick = { after(100) }) {
+            held.all { server.commands(it).size >= 2 }
+        }
+        if (configFirst) server.release("lovelace/config")
+        server.release("get_panels")
+        server.release("auth/current_user")
+        // No grace period for lost privileges, even with a dialog open.
+        awaitMain("the admin's controls are gone") { view.openSheet == null && view.dashboard?.title != "Wall" }
+        if (!configFirst) server.release("lovelace/config")
+        page.at("other-dash/first")
+    }
+
     @Test fun makingTheOpenDashboardAdminOnlyOpensTheUsersDefault() {
         server.currentUser!!.put("is_admin", false)
         start = "$base/wall-test"
