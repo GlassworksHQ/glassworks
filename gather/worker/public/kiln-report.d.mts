@@ -68,9 +68,16 @@ export interface Receipt {
   request?: FollowUp;
   items: Outcome[];
   reply?: { text: string; at: number };
-  /** Whether Gather mails about replies: `off` has no mail service, `stopped` was stopped by the person. */
-  mail?: 'on' | 'sent' | 'failed' | 'bounced' | 'stopped' | 'off';
+  /** Whether Gather mails about replies: `off` has no mail service, `stopped` was stopped, `refused` can't be mailed. */
+  mail?: 'on' | 'sent' | 'failed' | 'refused' | 'stopped' | 'off';
   upload?: { id: string; offset: number; size: number };
+}
+/** What this Gather can do for a report, asked before Kiln promises any of it. */
+export interface Offers {
+  /** A report lives a week when Kiln asks for it. */
+  week: boolean;
+  /** Emails about a reply go out. */
+  mail: boolean;
 }
 /** What the link in a mail shows, on any device. */
 export interface SharedReply {

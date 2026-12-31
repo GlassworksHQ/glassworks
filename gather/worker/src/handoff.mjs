@@ -3,7 +3,7 @@
 import { digest, knownKeys, pieceSize, reportId } from '../public/kiln-report.mjs';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
-import { mailLanguage, signedEvent } from './mail.mjs';
+import { mailLanguage, mailReady, signedEvent } from './mail.mjs';
 import { languages, mailWords } from './mail-words.mjs';
 import { assemble } from './transfer.mjs';
 
@@ -19,13 +19,8 @@ const idOf = async (key) => {
   return Array.from(new Uint8Array(sha, 0, 16), (n) => n.toString(16).padStart(2, '0')).join('');
 };
 
-export async function readJson(req, limit = 8192) {
-  if (
-    !req.body ||
-    req.headers.get('Content-Type') !== 'application/json' ||
-    Number(req.headers.get('Content-Length')) > limit
-  )
-    return;
+async function readBytes(req, limit) {
+  if (!req.body || Number(req.headers.get('Content-Length')) > limit) return;
   const reader = req.body.getReader();
   const bytes = new Uint8Array(limit);
   let length = 0;
@@ -39,8 +34,14 @@ export async function readJson(req, limit = 8192) {
     bytes.set(value, length);
     length += value.length;
   }
+  return bytes.subarray(0, length);
+}
+
+export async function readJson(req, limit = 8192) {
+  const bytes = req.headers.get('Content-Type') === 'application/json' && (await readBytes(req, limit));
+  if (!bytes) return;
   try {
-    return JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     /* malformed input */
   }
@@ -170,6 +171,15 @@ const html = (status, language, title, inside) =>
     },
   );
 
+// Which button was pressed: ours, or a mail app's own (RFC 8058, in either kind of form).
+async function stopChoice(req) {
+  const bytes = await readBytes(req, 2048);
+  const headers = { 'Content-Type': req.headers.get('Content-Type') ?? '' };
+  const form = bytes && (await new Response(bytes, { headers }).formData().catch(() => undefined));
+  if (form?.get('never') === '1') return 'never';
+  if (form?.get('stop') === '1' || form?.get('List-Unsubscribe') === 'One-Click') return 'stop';
+}
+
 /** "Stop these emails". A page with a button, because mail filters open links. Mail apps' own button posts at once. */
 export async function mailRoutes(req, env, url) {
   if (!env.KILN_INBOX) return json(404);
@@ -179,7 +189,7 @@ export async function mailRoutes(req, env, url) {
     if (req.method !== 'POST' || !(length > 0 && length <= 65536)) return json(400);
     const event = await signedEvent(env, req.headers, await req.text());
     if (!event) return json(401);
-    const state = { 'email.bounced': 'bounced', 'email.suppressed': 'bounced', 'email.failed': 'failed', 'email.complained': 'stopped' };
+    const state = { 'email.bounced': 'refused', 'email.suppressed': 'refused', 'email.complained': 'refused', 'email.failed': 'failed' };
     if (Object.hasOwn(state, event.type) && typeof event.mail === 'string') await box.mailEvent(event.mail, state[event.type]);
     return json(200, {});
   }
@@ -190,14 +200,14 @@ export async function mailRoutes(req, env, url) {
   const w = mailWords(language ?? guess);
   const shown = language ?? guess ?? 'en';
   if (!language) return html(410, shown, w.stop, '<p>' + w.ended + '</p>');
-  if (req.method === 'GET') {
+  const choice = req.method === 'POST' && (await stopChoice(req));
+  if (!choice) {
     // An empty action posts to this same address, with the link's own token.
     const form = (name, text, label) =>
       '<form method="post"><button name="' + name + '" value="1">' + label + '</button><p>' + text + '</p></form>';
-    return html(200, shown, w.stopTitle, form('stop', w.stopBody, w.stop) + form('never', w.neverBody, w.never));
+    return html(req.method === 'GET' ? 200 : 400, shown, w.stopTitle, form('stop', w.stopBody, w.stop) + form('never', w.neverBody, w.never));
   }
-  const length = Number(req.headers.get('Content-Length'));
-  const never = length <= 1024 && /(?:^|&)never=1(?:&|$)/.test(await req.text());
+  const never = choice === 'never';
   await box.stopMail(token, never);
   return html(200, shown, w.stop, '<p>' + (never ? w.neverDone : w.stopped) + '</p>');
 }
@@ -235,6 +245,9 @@ export async function handoff(req, env, url, isLocal) {
   const fromKiln = origin === kilnOrigin(isLocal);
   const cors = fromKiln ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
   try {
+    // What Kiln may promise before anything is sent. A Gather from before this doesn't answer it.
+    if (url.pathname === '/kiln-reports/offers' && req.method === 'GET')
+      return fromKiln ? json(200, { week: true, mail: mailReady(env) }, cors) : json(403);
     if (url.pathname.startsWith('/kiln-reports/link')) {
       if (!fromKiln) return json(403);
       return await linked(req, env, url.pathname, cors, isLocal);

@@ -25,15 +25,15 @@ import { kilnOrigin } from './kiln.mjs';
 import {
   limits,
   linkLife,
-  linkToken,
+  linkPause,
   mailReady,
-  nextDay,
+  mailTokens,
   nextTry,
   noMail,
-  same,
   sendMail,
-  stopToken,
-  tokenId,
+  today,
+  tokenHash,
+  tomorrow,
   tryFor,
   wait,
   who,
@@ -47,7 +47,7 @@ const clean = (s, length, multiline = true) => cleanReportText(s, length, multil
 
 function snapshot(r, owner) {
   // Object keys, incomplete bytes and credentials never reach the inbox, receipt or any other participant.
-  const { file, upload, keep, ...view } = r;
+  const { file, upload, keep, mail, ...view } = r;
   if (owner && upload) view.upload = { id: upload.id, offset: upload.offset, size: upload.size };
   return { status: 200, data: view };
 }
@@ -78,16 +78,17 @@ export class KilnInbox extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS discard (object TEXT PRIMARY KEY)');
-    // Who gets a mail about which report. `count`: mails sent, which also numbers the link in the last one. `away`: one
-    // was sent, and they haven't been back. `due`, `since`, `tries`, `key`: the mail to send now. `reader`: who used
-    // the link. A row goes with its report. No link or key to a report is in here.
+    // One row per mail, sent or waiting. `at`: when to try it next. `first`, `tried`, `tries`: the attempts so far, written
+    // before each one. `link`, `stop`: hashes of its two links. `sent`: its id at Resend. `reader`: who used the link.
+    // No address, only its keyed hash. The report has the address and how many mails it ever had (`mail` in its data).
     this.sql.exec(
-      'CREATE TABLE IF NOT EXISTS mail (id TEXT PRIMARY KEY, address TEXT NOT NULL, language TEXT NOT NULL, state TEXT NOT NULL, ' +
-        'count INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, due INTEGER, since INTEGER, tries INTEGER NOT NULL DEFAULT 0, ' +
-        'key TEXT, sent TEXT, until INTEGER, reader TEXT)',
+      'CREATE TABLE IF NOT EXISTS mails (id TEXT PRIMARY KEY, report TEXT NOT NULL, who TEXT NOT NULL, language TEXT NOT NULL, ' +
+        "state TEXT NOT NULL DEFAULT 'waiting', at INTEGER NOT NULL, first INTEGER, tried INTEGER, tries INTEGER NOT NULL DEFAULT 0, " +
+        'link TEXT, stop TEXT, sent TEXT, reader TEXT)',
     );
-    // Addresses only as a keyed hash: today's counts, and those who never want another mail.
-    this.sql.exec('CREATE TABLE IF NOT EXISTS mailed (who TEXT NOT NULL, at INTEGER NOT NULL)');
+    // What Resend's webhook said about a mail before its answer to us was stored.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS early (sent TEXT PRIMARY KEY, state TEXT NOT NULL, at INTEGER NOT NULL)');
+    // Who never wants another mail, as the same keyed hash.
     this.sql.exec('CREATE TABLE IF NOT EXISTS never (who TEXT PRIMARY KEY, until INTEGER NOT NULL)');
   }
 
@@ -105,12 +106,8 @@ export class KilnInbox extends DurableObject {
 
   #shown(r, owner) {
     const result = snapshot(r, owner);
-    result.data.mail = this.#mail(r.id)?.state;
+    result.data.mail = this.#mailState(r);
     return result;
-  }
-
-  #mail(id) {
-    return this.sql.exec('SELECT * FROM mail WHERE id = ?', id).toArray()[0];
   }
 
   #discard(keys) {
@@ -129,7 +126,7 @@ export class KilnInbox extends DurableObject {
     // An early deletion retains only the id until the original deadline, so retrying a lost
     // creation response cannot bring the deleted delivery back.
     this.sql.exec('UPDATE reports SET data = NULL WHERE id = ?', r.id);
-    this.sql.exec('DELETE FROM mail WHERE id = ?', r.id);
+    this.#cancelMail(r.id);
   }
 
   // A boot image is the most private part, so it never lives longer than a day, whatever the report does.
@@ -182,169 +179,247 @@ export class KilnInbox extends DurableObject {
       }
     }
     if (Number.isFinite(next)) await this.#schedule(next);
-    await this.#sendDue();
+    await this.#mailAlarm();
     await this.#cleanup();
   }
 
-  // Emails. Every step ends in the row, so an interrupted one is tried again with the same key and the same link, and
-  // Resend sends it once. A report never waits for any of this.
-  async #sendDue() {
+  // Emails. A mail is a row that only waits, and whatever makes it pointless cancels it in the same step: they looked,
+  // answered, changed the address or stopped it. A report never waits for any of this.
+  #row(id) {
+    return id && this.sql.exec('SELECT * FROM mails WHERE id = ?', id).toArray()[0];
+  }
+
+  #setRow(id, state) {
+    this.sql.exec('UPDATE mails SET state = ? WHERE id = ?', state, id);
+  }
+
+  /** One that is on its way to Resend right now can't be called back, but its row stays to hear what became of it. */
+  #cancelMail(report) {
+    this.sql.exec("DELETE FROM mails WHERE report = ? AND state = 'waiting' AND tries = 0", report);
+    this.sql.exec("UPDATE mails SET state = 'cancelled' WHERE report = ? AND state = 'waiting'", report);
+  }
+
+  /** They are looking at the report: no mail now, and the next message may send one again. The caller saves it. */
+  #here(r) {
+    if (r.mail) delete r.mail.away;
+    this.#cancelMail(r.id);
+  }
+
+  #mailState({ mail }) {
+    if (!mail?.language) return;
+    if (!mail.who || !mailReady(this.env)) return 'off';
+    const last = this.#row(mail.last)?.state;
+    return mail.no ?? (['sent', 'failed'].includes(last) ? last : 'on');
+  }
+
+  #never(who) {
+    return !!this.sql.exec('SELECT 1 FROM never WHERE who = ? AND until > ?', who, Date.now()).toArray().length;
+  }
+
+  // An email address that was entered with the promise of a mail. Any other contact, or none, gets no mail. Whoever
+  // entered it learns only that we can't email it, not that its owner once said "never again".
+  async #wanted(contact, language) {
+    const address = language && mailAddress(contact);
+    if (!address) return;
+    if (!mailReady(this.env)) return { language };
+    try {
+      const person = await who(this.env, address);
+      const dead = await noMail(address);
+      return { language, who: person, no: dead || this.#never(person) ? 'refused' : undefined };
+    } catch (error) {
+      console.warn('Mail step failed', error?.name);
+      return { language };
+    }
+  }
+
+  #setContact(r, contact, mail) {
+    const had = r.mail;
+    const kept = mail?.who && !mail.no && !had?.no && had?.who === mail.who && mailAddress(r.contact) === mailAddress(contact);
+    r.contact = contact;
+    if (kept) had.language = mail.language;
+    else {
+      // The count goes on: it is this report's limit. Without `last`, no link sent before opens anything again.
+      this.#cancelMail(r.id);
+      r.mail = { ...mail, count: had?.count ?? 0 };
+    }
+    return this.#save(r, true);
+  }
+
+  /** Puts a mail in line, unless this report gets none, has had its five or already has one waiting. */
+  async #plan(r, at) {
+    const { who, no, language, count } = r.mail ?? {};
+    const waiting = () => this.sql.exec("SELECT 1 FROM mails WHERE report = ? AND state = 'waiting'", r.id).toArray().length;
+    if (!who || no || count >= limits.report || waiting()) return;
+    this.sql.exec(
+      'INSERT INTO mails (id, report, who, language, at) VALUES (?, ?, ?, ?, ?)',
+      crypto.randomUUID(),
+      r.id,
+      who,
+      language,
+      at,
+    );
+    await this.#schedule(at);
+  }
+
+  async #mailAlarm() {
     const now = Date.now();
-    this.sql.exec('DELETE FROM mailed WHERE at <= ?', now - 24 * 60 * 60_000);
     this.sql.exec('DELETE FROM never WHERE until <= ?', now);
-    const rows = this.sql.exec('SELECT * FROM mail WHERE due <= ? ORDER BY due LIMIT 10', now).toArray();
+    this.sql.exec('DELETE FROM early WHERE at <= ?', now - tryFor);
+    // A mail's row goes with its report, but not before the day whose limits it counts for is over.
+    this.sql.exec(
+      'DELETE FROM mails WHERE COALESCE(tried, 0) < ? AND report NOT IN (SELECT id FROM reports WHERE data IS NOT NULL)',
+      today(now),
+    );
+    const due = this.sql.exec("SELECT id FROM mails WHERE state = 'waiting' AND at <= ? ORDER BY at LIMIT 10", now).toArray();
     // If this is interrupted, by a deployment for one, it goes on in a minute.
-    if (rows.length) await this.#schedule(now + retryCleanup);
-    for (const row of rows) {
-      await this.#sendOne(row).catch((error) => {
+    if (due.length) await this.#schedule(now + retryCleanup);
+    for (const { id } of due) {
+      await this.#send(id).catch((error) => {
         console.warn('Mail step failed', error?.name);
-        this.#later(row, nextTry(Date.now(), row.tries + 1));
+        this.sql.exec('UPDATE mails SET at = ? WHERE id = ? AND at <= ?', nextTry(Date.now(), 1), id, now);
       });
     }
-    const { due } = this.sql.exec('SELECT MIN(due) AS due FROM mail').one();
-    if (due) await this.#schedule(Math.max(due, Date.now() + 1));
+    const { at } = this.sql.exec("SELECT MIN(at) AS at FROM mails WHERE state = 'waiting'").one();
+    const { until } = this.sql.exec('SELECT MIN(until) AS until FROM never').one();
+    const { left } = this.sql.exec('SELECT (SELECT COUNT(*) FROM mails) + (SELECT COUNT(*) FROM early) AS "left"').one();
+    const next = Math.min(at ?? Infinity, until ?? Infinity, left ? tomorrow(now) : Infinity);
+    if (Number.isFinite(next)) await this.#schedule(Math.max(next, Date.now() + 1));
   }
 
-  // Only the mail that was tried: the person may have come back, stopped it or changed the address meanwhile.
-  #later(row, at) {
-    const over = at > row.since + tryFor;
-    this.sql.exec(
-      'UPDATE mail SET due = ?, tries = tries + 1, state = ? WHERE id = ? AND key = ?',
-      over ? null : at,
-      over ? 'failed' : 'on',
-      row.id,
-      row.key,
-    );
-  }
-
-  async #sendOne(row) {
+  async #send(id) {
     const { env } = this;
-    if (!mailReady(env)) return this.#endMail(row, 'off');
-    const person = await who(env, row.address);
-    if (this.sql.exec('SELECT 1 FROM never WHERE who = ?', person).toArray().length) return this.#endMail(row, 'stopped');
-    const day = Date.now() - 24 * 60 * 60_000;
+    const { report } = this.#row(id) ?? {};
+    if (!report) return;
+    const later = (until) => this.sql.exec("UPDATE mails SET at = ? WHERE id = ? AND state = 'waiting'", until, id);
+    if (!mailReady(env)) return later(tomorrow(Date.now()));
+    const tokens = await mailTokens(env, id, report);
+    const link = await tokenHash(tokens.open),
+      stop = await tokenHash(tokens.stop);
+
+    // From here to the request there is no await. So what is checked is still true when it leaves, and what is written
+    // is there if we never hear back.
+    const now = Date.now(),
+      row = this.#row(id),
+      r = this.#read(report);
+    if (row?.state !== 'waiting') return;
+    if (r?.mail?.who !== row.who || r.mail.no || !(r.reply || r.request)) return this.#cancelMail(report);
+    if (this.#never(row.who)) return this.#refuse(row, 'refused');
+    if (row.first && now >= row.first + tryFor) return this.#setRow(id, 'failed');
     const { all, own } = this.sql
-      .exec('SELECT COUNT(*) AS "all", COALESCE(SUM(who = ?), 0) AS own FROM mailed WHERE at > ?', person, day)
+      .exec('SELECT COUNT(*) AS "all", COALESCE(SUM(who = ?), 0) AS own FROM mails WHERE tried >= ? AND id <> ?', row.who, today(now), id)
       .one();
-    if (all >= limits.day || own >= limits.address) return this.#later(row, nextDay(Date.now()));
+    if (all >= limits.day || own >= limits.address) return later(tomorrow(now));
+    this.sql.exec(
+      'UPDATE mails SET first = ?, tried = ?, tries = ?, at = ?, link = ?, stop = ? WHERE id = ?',
+      row.first ?? now,
+      now,
+      row.tries + 1,
+      nextTry(now, row.tries + 1),
+      link,
+      stop,
+      id,
+    );
+    if (!row.tries) {
+      // Its link takes the place of the one before, and of whoever had opened that.
+      Object.assign(r.mail, { count: r.mail.count + 1, last: id, away: true });
+      this.#save(r, true);
+    }
     const local = env.LOCAL_DEMO === '1';
     const gather = local ? 'http://127.0.0.1:8792' : 'https://gather.glassworks.dev';
     const { sent, again } = await sendMail(env, {
-      address: row.address,
+      address: mailAddress(r.contact),
       language: row.language,
-      key: row.key,
+      key: id,
       // After the #, so it is in no request and no log. The page only uses it when its button is pressed.
-      open: kilnOrigin(local) + '/reports#open=' + (await linkToken(env, row.id, row.count + 1)),
-      stop: gather + '/mail/stop?t=' + (await stopToken(env, row.id)),
+      open: kilnOrigin(local) + '/reports#open=' + tokens.open,
+      stop: gather + '/mail/stop?t=' + tokens.stop,
       privacy: 'https://www.glassworks.dev/privacy',
     });
-    if (again) return this.#later(row, again === 'tomorrow' ? nextDay(Date.now()) : nextTry(Date.now(), row.tries + 1));
-    if (!sent) return this.#endMail(row, 'failed');
-    this.sql.exec('INSERT INTO mailed VALUES (?, ?)', person, Date.now());
-    // A new link ends the one before, and whoever had opened it.
-    this.sql.exec(
-      "UPDATE mail SET state = 'sent', count = count + 1, away = 1, due = NULL, tries = 0, key = NULL, sent = ?, until = ?, reader = NULL WHERE id = ? AND key = ?",
-      sent,
-      Date.now() + linkLife,
-      row.id,
-      row.key,
-    );
+
+    // Whatever happened to the report meanwhile, the answer is only about this mail.
+    if (sent) {
+      this.sql.exec("UPDATE mails SET state = 'sent', sent = ? WHERE id = ?", sent, id);
+      const early = this.sql.exec('DELETE FROM early WHERE sent = ? RETURNING state', sent).toArray()[0];
+      if (early) this.mailEvent(sent, early.state);
+    } else if (again === 'tomorrow') later(tomorrow(Date.now()));
+    else if (!again) this.sql.exec("UPDATE mails SET state = 'failed' WHERE id = ? AND state = 'waiting'", id);
   }
 
-  #endMail(row, state) {
-    this.sql.exec('UPDATE mail SET state = ?, due = NULL, key = NULL WHERE id = ?', state, row.id);
-  }
-
-  #plan(id, at) {
-    this.sql.exec(
-      'UPDATE mail SET due = ?, since = ?, tries = 0, key = ? WHERE id = ?',
-      at,
-      at,
-      crypto.randomUUID(),
-      id,
-    );
-    return this.#schedule(at);
-  }
-
-  // An email address that was entered with the promise of a mail. Any other contact, or none, gets no mail.
-  async #setMail(r, language) {
-    const address = language && mailAddress(r.contact);
-    if (!address) return void this.sql.exec('DELETE FROM mail WHERE id = ?', r.id);
-    const had = this.#mail(r.id);
-    if (had?.address === address && ['on', 'sent'].includes(had.state)) return;
-    const state = mailReady(this.env) ? 'on' : 'off';
-    // The count stays: it is this report's limit, and no link may come back.
-    this.sql.exec(
-      'INSERT OR REPLACE INTO mail (id, address, language, state, count) VALUES (?, ?, ?, ?, ?)',
-      r.id,
-      address,
-      language,
-      state,
-      had?.count ?? 0,
-    );
-    if (state !== 'on') return;
-    const never = this.sql.exec('SELECT 1 FROM never WHERE who = ?', await who(this.env, address)).toArray().length;
-    const next = never ? 'stopped' : (await noMail(address)) ? 'bounced' : undefined;
-    if (next) this.sql.exec('UPDATE mail SET state = ? WHERE id = ? AND address = ?', next, r.id, address);
-  }
-
-  /** They are looking at the report: no mail now, and the next message may send one again. */
-  #back(id) {
-    this.sql.exec('UPDATE mail SET away = 0, due = NULL, key = NULL WHERE id = ?', id);
+  /** No more mails about this report, if it still has the address that mail went to. */
+  #refuse({ report, who }, no) {
+    const r = this.#read(report);
+    if (r?.mail?.who !== who) return;
+    r.mail.no = no;
+    this.#cancelMail(report);
+    this.#save(r, true);
   }
 
   /** The one-time link: `reader` is the id of a key the browser just made. The same browser may ask again. */
   async open(token, reader) {
-    const id = tokenId(token);
-    const row = id && this.#mail(id);
-    if (!row?.count || !same(token, await linkToken(this.env, id, row.count))) return problem(410);
-    const now = this.#mail(id);
-    if (!this.#read(id) || now?.count !== row.count || now.until <= Date.now()) return problem(410);
-    if (now.reader && now.reader !== reader) return problem(410);
-    this.sql.exec('UPDATE mail SET reader = ? WHERE id = ?', reader, id);
+    const link = await tokenHash(token);
+    const row = link && this.sql.exec('SELECT * FROM mails WHERE link = ?', link).toArray()[0];
+    if (!row || this.#read(row.report)?.mail?.last !== row.id || row.tried + linkLife <= Date.now()) return problem(410);
+    if (row.reader && row.reader !== reader) return problem(410);
+    this.sql.exec('UPDATE mails SET reader = ? WHERE id = ?', reader, row.id);
     return this.shared(reader);
   }
 
   // What the link shows on another device. Never the note, contact, log lines, answers or a file: a mistyped address or
   // a forwarded mail must not give those away. It can't answer, change or delete anything either.
   shared(reader) {
-    const id = this.sql.exec('SELECT id FROM mail WHERE reader = ?', reader).toArray()[0]?.id;
-    const r = id && this.#read(id);
-    if (!r) return problem(410);
-    this.#back(id);
-    const { frame, title, body, created, expires, reply, request } = r;
+    const row = this.sql.exec('SELECT id, report FROM mails WHERE reader = ? ORDER BY tried DESC', reader).toArray()[0];
+    const r = row && this.#read(row.report);
+    if (r?.mail?.last !== row?.id || !r) return problem(410);
+    this.#here(r);
+    this.#save(r, false);
+    const { id, frame, title, body, created, expires, reply, request } = r;
     const asked = request && { kind: request.kind, at: request.at };
     return { status: 200, data: { id, frame, title, stopped: body.split('\n')[0], created, expires, reply, asked } };
   }
 
-  /** A new link, only ever to the address that is saved, and only once there was one. */
+  /** A new link, only ever to the address that is saved, only after a mail went there, and an hour after the last one. */
   async again(id) {
-    const row = this.#mail(id);
-    if (!this.#read(id) || row?.state !== 'sent' || row.due) return;
-    if (row.count < limits.report) await this.#plan(id, Date.now());
+    const r = this.#read(id);
+    if (!r?.mail?.who || !(r.reply || r.request)) return;
+    const { before, last } = this.sql
+      .exec("SELECT MAX(state = 'sent' AND who = ?) AS before, MAX(tried) AS last FROM mails WHERE report = ?", r.mail.who, id)
+      .one();
+    if (before) await this.#plan(r, Math.max(Date.now(), last + linkPause));
+  }
+
+  async #stopRow(token) {
+    const stop = await tokenHash(token);
+    return stop && this.sql.exec('SELECT * FROM mails WHERE stop = ?', stop).toArray()[0];
   }
 
   async stopMail(token, never) {
-    const id = tokenId(token);
-    const row = id && this.#mail(id);
-    if (!row || !same(token, await stopToken(this.env, id))) return;
-    if (never) {
-      const person = await who(this.env, row.address);
-      this.sql.exec('INSERT OR REPLACE INTO never VALUES (?, ?)', person, Date.now() + 365 * 24 * 60 * 60_000);
-    }
-    this.#endMail(row, 'stopped');
+    const row = await this.#stopRow(token);
+    if (!row) return;
+    this.#refuse(row, 'stopped');
+    if (!never) return;
+    const until = Date.now() + 365 * 24 * 60 * 60_000;
+    this.sql.exec('INSERT OR REPLACE INTO never VALUES (?, ?)', row.who, until);
+    await this.#schedule(until);
   }
 
   /** The page behind the stop link: its language, if that link still means something. */
   async stopPage(token) {
-    const id = tokenId(token);
-    const row = id && this.#mail(id);
-    if (row && same(token, await stopToken(this.env, id))) return row.language;
+    return (await this.#stopRow(token))?.language;
   }
 
-  /** What became of a mail, from Resend's signed webhook. An event that comes twice changes nothing. */
+  /** What became of a mail, from Resend's signed webhook: `failed` or `refused`. The same again changes nothing. */
   mailEvent(sent, state) {
-    this.sql.exec('UPDATE mail SET state = ?, due = NULL, key = NULL WHERE sent = ?', state, sent);
+    const row = this.sql.exec('SELECT * FROM mails WHERE sent = ?', sent).toArray()[0];
+    if (!row) {
+      // Not one of ours, or faster than the answer to us. That can only be while one is on its way.
+      const open = "SELECT 1 FROM mails WHERE tries > 0 AND state IN ('waiting', 'cancelled') AND sent IS NULL";
+      if (this.sql.exec(open).toArray().length)
+        this.sql.exec("INSERT INTO early VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET state = 'refused' WHERE excluded.state = 'refused'", sent, state, Date.now());
+      return;
+    }
+    if (row.state === state || row.state === 'refused') return;
+    this.#setRow(row.id, state);
+    if (state === 'refused') this.#refuse(row, state);
   }
 
   list() {
@@ -362,6 +437,7 @@ export class KilnInbox extends DurableObject {
   async submit(id, data, keep, language) {
     const { report, error } = prepare(data);
     if (error) return error;
+    const mail = await this.#wanted(report.contact, language);
     const prior = this.sql.exec('SELECT id FROM reports WHERE id = ?', id).toArray();
     if (prior.length) {
       const r = this.#read(id);
@@ -372,11 +448,10 @@ export class KilnInbox extends DurableObject {
     if (this.sql.exec('SELECT COUNT(*) AS n FROM reports').one().n >= maxReports) return problem(429);
     const now = Date.now();
     const expires = now + (keep === 'week' ? week : lifetime);
-    const r = { id, ...report, keep, created: now, expires, items: [] };
-    this.#save(r, true);
+    const r = { id, ...report, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
+    const result = this.#save(r, true);
     await this.#schedule(expires);
-    await this.#setMail(r, language).catch((error) => console.warn('Mail step failed', error?.name));
-    return { ...this.#shown(r, true), status: 201 };
+    return { ...result, status: 201 };
   }
 
   view(id, owner) {
@@ -403,8 +478,9 @@ export class KilnInbox extends DurableObject {
     r.opened ||= Date.now();
     if (r.keep === 'week') r.expires = Math.min(r.created + longest, Math.max(r.expires, Date.now() + readable));
     const result = this.#save(r, false);
-    const mail = this.#mail(id);
-    if (['on', 'sent'].includes(mail?.state) && !mail.away && mail.count < limits.report) await this.#plan(id, Date.now() + wait);
+    // One mail until they're back. One that failed doesn't count.
+    const { away, last } = r.mail ?? {};
+    if (!away || this.#row(last)?.state === 'failed') await this.#plan(r, Date.now() + wait);
     return result;
   }
 
@@ -417,19 +493,22 @@ export class KilnInbox extends DurableObject {
       return problem(204);
     }
     if (action.op === 'seen' && knownKeys(action, ['op'])) {
-      this.#back(id);
-      return this.#shown(r, true);
+      this.#here(r);
+      return this.#save(r, true);
     }
     if (action.op === 'contact' && knownKeys(action, ['op', 'contact', 'mail'])) {
       if (action.contact !== undefined && !clean(action.contact, 120, false)) return problem(400, { field: 'contact' });
-      r.contact = action.contact === undefined ? undefined : normalizeContact(action.contact);
-      this.#save(r, true);
-      await this.#setMail(r, action.mail);
+      const contact = action.contact === undefined ? undefined : normalizeContact(action.contact);
+      const mail = await this.#wanted(contact, action.mail);
       const now = this.#read(id);
-      return now ? this.#shown(now, true) : problem(410);
+      return now ? this.#setContact(now, contact, mail) : problem(410);
     }
     const ask = r.request;
     if (!ask || action.request !== ask.id) return problem(409);
+    const answered = () => {
+      this.#here(r);
+      delete r.request;
+    };
     if (action.op === 'begin' && knownKeys(action, ['op', 'request', 'size', 'sha', 'consent'])) {
       if (
         ask.kind !== 'boot' ||
@@ -453,6 +532,7 @@ export class KilnInbox extends DurableObject {
         parts: [],
         updated: Date.now(),
       };
+      this.#here(r);
       const result = this.#save(r, true);
       await this.#schedule(r.upload.updated + staleUpload);
       return result;
@@ -463,14 +543,14 @@ export class KilnInbox extends DurableObject {
     } else if (action.op === 'decline' && knownKeys(action, ['op', 'request'])) {
       this.#stopUpload(r);
       r.items.push({ id: ask.id, kind: ask.kind, declined: true, at: Date.now() });
-      delete r.request;
+      answered();
     } else if (
       action.op === 'answer' &&
       knownKeys(action, ['op', 'request', 'value']) &&
       validAnswer(ask.kind, action.value)
     ) {
       r.items.push({ id: ask.id, kind: ask.kind, value: action.value, at: Date.now() });
-      delete r.request;
+      answered();
     } else return problem(400);
     const result = this.#save(r, true);
     await this.#cleanup();
@@ -497,6 +577,7 @@ export class KilnInbox extends DurableObject {
     if (u.offset === u.size) {
       r.file = { object, size: u.size, sha: u.sha, until: Date.now() + lifetime };
       r.items.push({ id: r.request.id, kind: 'boot', size: u.size, at: Date.now() });
+      this.#here(r);
       this.#stopUpload(r);
       delete r.request;
     } else {

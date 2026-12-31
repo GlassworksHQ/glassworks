@@ -243,7 +243,7 @@ const mails = {
   on: 'Gather emails them about a reply they haven’t seen.',
   sent: 'Emailed about a reply.',
   failed: 'The last email didn’t go out.',
-  bounced: 'This address doesn’t take email.',
+  refused: 'We can’t email this address.',
   stopped: 'They stopped the emails.',
   off: 'Email isn’t set up here, so they get none.',
 };

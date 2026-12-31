@@ -1,6 +1,6 @@
 // Emails about a reply to a private report: who gets one, its links, and the one call to Resend.
 // Nothing here logs an address, a link or a mail. The text is fixed (mail-look.mjs, mail-words.mjs): it never holds
-// anything from a report. Without both secrets there is no email, and everything else works as before.
+// anything from a report. Without all three secrets there is no email, and everything else works as before.
 import { languages } from './mail-words.mjs';
 import { look } from './mail-look.mjs';
 
@@ -13,9 +13,12 @@ export const linkLife = 3 * 24 * 60 * minute;
 export const limits = { report: 5, address: 5, day: 50 };
 /** Resend forgets an idempotency key after a day, so no mail is tried for longer. */
 export const tryFor = 23 * 60 * minute;
+/** A new link can be asked for with a report's id alone, so it comes at most this often. */
+export const linkPause = 60 * minute;
 const pauses = [1, 5, 30, 120, 360].map((n) => n * minute);
 
-export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY;
+/** Without the webhook we'd never hear of a bounce or a complaint, so then nothing is sent either. */
+export const mailReady = (env) => !!env.RESEND_API_KEY && !!env.MAIL_KEY && !!env.RESEND_WEBHOOK_SECRET;
 export const mailLanguage = (value) => typeof value === 'string' && languages.includes(value);
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');
@@ -31,11 +34,17 @@ async function keyed(env, text) {
 }
 /** An address in the counts of a day and on the "never again" list. Only our key could tell whose it is. */
 export const who = (env, address) => keyed(env, 'who:' + address.toLowerCase());
-// Links are worked out from the key and never stored. A new mail has a new one, a retry of the same mail the same.
-export const linkToken = async (env, id, count) => id + (await keyed(env, 'open:' + id + ':' + count)).slice(0, 48);
-export const stopToken = async (env, id) => id + (await keyed(env, 'stop:' + id)).slice(0, 48);
-export const tokenId = (token) => (typeof token === 'string' && /^[a-f0-9]{80}$/.test(token) ? token.slice(0, 32) : undefined);
-export function same(a, b) {
+// Both links of a mail are worked out from the key and the mail's own random id, so a retry has the same ones, and no
+// other mail ever does. Only their hashes are stored. The report's id in front lets Kiln find a receipt it has.
+export async function mailTokens(env, id, report) {
+  const [open, stop] = await Promise.all([keyed(env, 'open:' + id), keyed(env, 'stop:' + id)]);
+  return { open: report + open.slice(0, 48), stop: report + stop.slice(0, 48) };
+}
+export async function tokenHash(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{80}$/.test(token)) return;
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+}
+function same(a, b) {
   const left = new TextEncoder().encode(a),
     right = new TextEncoder().encode(b);
   return left.length === right.length && crypto.subtle.timingSafeEqual(left, right);
@@ -56,12 +65,11 @@ export async function noMail(address, ask = fetch) {
   }
 }
 
-/** The next try after `tries` failed ones, and the next UTC day for a limit that a day resets. */
 export const nextTry = (now, tries) => now + pauses[Math.min(tries, pauses.length) - 1];
-export function nextDay(now) {
-  const day = new Date(now);
-  return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1, 0, 5);
-}
+// Resend counts by UTC days, so our own limits do too, and a mail that has to wait goes out after the next one began.
+const days = (now, n) => new Date(now).setUTCHours(24 * n, 0, 0, 0);
+export const today = (now) => days(now, 0);
+export const tomorrow = (now) => days(now, 1) + 5 * minute;
 
 /** Sends one mail: { sent: its id at Resend }, or { again: 'soon' | 'tomorrow' }, or {} when trying again can't help. */
 export async function sendMail(env, { address, language, key, ...links }) {
