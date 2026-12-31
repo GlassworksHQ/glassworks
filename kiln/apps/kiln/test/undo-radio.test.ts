@@ -32,7 +32,7 @@ describe.each([{ frame: pro120, sim: sim120 }, { frame: gen2, sim: simGen2 }])('
     expect(giveBack).toHaveBeenCalledTimes(skip ? 0 : 1);
     s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
     s.store.dispatch({ type: 'done', done: undoDone(s.store.state.undo, frame) });
-    expect(!!s.store.state.done?.radioSkipped).toBe(skip);
+    expect(!!s.store.state.done?.radioWarning).toBe(skip);
     expect(s.store.state.done?.body).toBe(frame.undo[skip ? 'factory' : 'keep'].restored);
     s.close();
   });

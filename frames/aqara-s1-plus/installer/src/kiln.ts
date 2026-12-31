@@ -33,7 +33,8 @@ const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: root update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
-  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
+  restoresControllerFirmwareOnRemoval: true,
+  giveBack: unprovision,
 };
 
 export const kilnFrame: KilnFrame = {

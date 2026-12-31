@@ -61,6 +61,8 @@
   "vitro.styles.too_long": "zu lang",
   "vitro.styles.too_many": "zu viele Deklarationen",
   "vitro.styles.value": "ein Wert der Eigenschaft `{name}`",
+  "vitro.mini_graph.states": "Füge für Zustände ohne Zahlen eine `state_map` hinzu. Auch die Originalkarte mini-graph-card zeigt sonst keinen Graphen.",
+  "vitro.mini_graph.paint": "Verwende eine CSS-Farbe oder eine Designvariable. Für diese Farbe in mini-graph-card braucht Vitro die Webansicht.",
   "vitro.time.hour": "Stunde",
   "vitro.time.minute": "Minute",
   "vitro.time.period": "AM oder PM"

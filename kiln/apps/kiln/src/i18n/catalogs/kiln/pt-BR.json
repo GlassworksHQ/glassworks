@@ -1692,6 +1692,7 @@
   "undo.done.bootOnly": "Software de inicialização restaurado e verificado",
   "undo.done.bootVerified": "Boot e a cópia A do U-Boot correspondem ao seu backup. Você pode soltar o cabo quando o painel terminar de ligar.",
   "undo.done.radioSkipped": "O Kiln pulou a recuperação do rádio",
+  "undo.done.radioUnconfirmed": "O Kiln não conseguiu confirmar a recuperação do rádio",
   "undo.done.radioNext": "O rádio ainda pode estar usando o firmware Thread ou do roteador Zigbee. Quando o Android iniciar, reinstale o Glassworks e desfaça a instalação de novo sem pular a remoção do app para restaurar o firmware Zigbee original.",
   "undo.done.launcherOff": "Não está vendo a tela inicial da {maker}?",
   "undo.done.launcherOffBody": "Instale o {app} novamente e depois use Desfazer sem pular nenhuma etapa. Isso ativa de novo a tela inicial da {maker}.",

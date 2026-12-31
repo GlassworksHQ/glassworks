@@ -61,6 +61,8 @@
   "vitro.styles.too_long": "te lang",
   "vitro.styles.too_many": "te veel declaraties",
   "vitro.styles.value": "een waarde van de eigenschap `{name}`",
+  "vitro.mini_graph.states": "Voeg een `state_map` toe voor toestanden die geen getallen zijn. Anders toont de oorspronkelijke mini-graph-card ook geen grafiek.",
+  "vitro.mini_graph.paint": "Gebruik een CSS-kleur of een themavariabele. Voor deze kleur van mini-graph-card heeft Vitro de webweergave nodig.",
   "vitro.time.hour": "Uur",
   "vitro.time.minute": "Minuut",
   "vitro.time.period": "AM of PM"

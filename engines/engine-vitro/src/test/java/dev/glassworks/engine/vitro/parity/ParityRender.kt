@@ -679,18 +679,21 @@ object ParityViews {
     }
 
     /**
-     * Where each char of [text] is in [shown], the text a layout holds, when that's [text] with nothing but line breaks put
-     * in: a row's address ([dev.glassworks.engine.vitro.cards.AttributeLink]) and a state after a hyphen
-     * ([dev.glassworks.engine.vitro.cards.RowTextWidth.Breakable]) break there, and the view's own text stays whole. Read by
-     * the view's offsets, "living-room-" over "lamp" had its second line start at "amp" (#4110). Null for any other text.
+     * Where each char of [text] is in [shown] when the layout inserts breaks or replaces a space with a newline.
+     * A narrow to-do alert does both (#5032). For a hyphenated state, using the view's offsets for "living-room-"
+     * over "lamp" made the second line start at "amp" (#4110). Return null for any other change to the text.
      */
     fun withBreaks(text: CharSequence, shown: CharSequence): IntArray? {
         if (shown.length <= text.length) return null
         var k = 0
         val at = IntArray(text.length) { i ->
+            val before = k
             while (k < shown.length && shown[k] != text[i] && shown[k].isPutInBreak()) k++
-            if (k >= shown.length || shown[k] != text[i]) return null
-            k++
+            when {
+                k < shown.length && shown[k] == text[i] -> k++
+                text[i] == ' ' && k > before && shown[k - 1] == '\n' -> k - 1
+                else -> return null
+            }
         }
         return at.takeIf { (k until shown.length).all { shown[it].isPutInBreak() } }
     }

@@ -348,15 +348,10 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     expect(requestAdb).not.toHaveBeenCalled();
     expect(u.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(u.rebooted).toBe(true);
-    // Done uses factory-reset body on S1 Plus (no restoresControllerFirmwareOnRemoval),
-    // and reports radioSkipped with the real depth's body on frames that restore radio firmware on removal.
-    expect(session.store.state.done?.body).toBe(frame.undo.factory.restored);
-    const radioFrame = { ...frame, restoresControllerFirmwareOnRemoval: true };
-    const factoryRadioDone = undoDone({ ready: true, appsBack: false, resetWaiting: true, depth: 'factory' }, radioFrame);
-    expect(factoryRadioDone.radioSkipped).toBe(true);
-    expect(factoryRadioDone.body).toBe(frame.undo.factory.restored);
-    const keepRadioDone = undoDone({ ready: true, appsBack: false, resetWaiting: true, depth: 'keep' }, radioFrame);
-    expect(keepRadioDone.radioSkipped).toBe(true);
+    expect(session.store.state.done).toMatchObject({ radioWarning: 'skipped', body: frame.undo.factory.restored });
+    expect(document.body.textContent).toContain('Aqara’s original radio firmware');
+    const keepRadioDone = undoDone({ ready: true, appsBack: false, resetWaiting: true, depth: 'keep' }, frame);
+    expect(keepRadioDone.radioWarning).toBe('skipped');
     expect(keepRadioDone.body).toBe(frame.undo.keep.restored);
     session.close();
   });
@@ -396,7 +391,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     expect(u.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(u.rebooted).toBe(true);
     expect(session.store.state.done?.body).toBe(frame.undo.factory.restored);
-    expect(session.store.state.done?.radioSkipped).toBeUndefined();
+    expect(session.store.state.done?.radioWarning).toBeUndefined();
     expect(screens).toContain('done');
     session.close();
   });

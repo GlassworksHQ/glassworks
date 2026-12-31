@@ -148,7 +148,7 @@ internal object CssColor4 {
         return (frac.coerceIn(0.0, 1.0) * 255.0).roundToInt()
     }
 
-    private val CSS_NUMBER = Regex("""^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$""")
+    private val CSS_NUMBER = Regex("""^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$""")
 
     private fun parseCssNumber(s: String): Double? {
         if (!CSS_NUMBER.matches(s)) return null

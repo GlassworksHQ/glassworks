@@ -1692,6 +1692,7 @@
   "undo.done.bootOnly": "Logiciel de démarrage restauré et vérifié",
   "undo.done.bootVerified": "Boot et la copie A de U-Boot correspondent à ta sauvegarde. Tu peux débrancher le câble dès que ton panneau a fini de démarrer.",
   "undo.done.radioSkipped": "Kiln a ignoré la restauration de la radio",
+  "undo.done.radioUnconfirmed": "Kiln n’a pas pu confirmer la restauration de la radio",
   "undo.done.radioNext": "La radio utilise peut-être encore le micrologiciel Thread ou du routeur Zigbee. Dès qu’Android démarre, réinstalle Glassworks et annule à nouveau l’installation sans sauter la suppression de l’appli pour restaurer le micrologiciel Zigbee d’origine.",
   "undo.done.launcherOff": "Tu ne vois pas l’écran d’accueil de {maker} ?",
   "undo.done.launcherOffBody": "Réinstalle {app}, puis annule l’installation sans ignorer d’étape. L’écran d’accueil de {maker} est alors réactivé.",

@@ -14,7 +14,7 @@ import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn,
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, Walk, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -1349,10 +1349,11 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
         const numeric = (e: unknown) => {
+          if (isObj(e) && e.show_graph === false) return true;
           const id = isObj(e) ? e.entity : e;
           return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
         };
-        if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
+        if (map.length === 0 && !entities.every(numeric)) reasons.add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.");
       }
       if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
         const th = card.color_thresholds;
@@ -1394,7 +1395,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         const fallback = v.slice(comma + 1, v.length - 1);
         return kotlinTrim(fallback) === "" || drawable(fallback);
       };
-      if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
+      // A syntactically invalid literal leaves the stylesheet in force. Invalid var() fallbacks behave differently.
+      if (colors.some((c) => !drawable(c) && !invalidGraphPaint(c))) {
+        reasons.add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.");
+      }
       const ownCss: string[] = [];
       const collectStrings = (v: unknown) => {
         if (typeof v === "string") ownCss.push(v);
@@ -1410,6 +1414,14 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       break;
     }
   }
+}
+
+/** Check bounded dashboard text against the same named rule as the other two checkers. */
+function invalidGraphPaint(color: string): boolean {
+  if (color.length > 200) return false;
+  const walk = new Walk(NATIVE_OPTIONS, "mini-graph-card");
+  walk.check(kotlinTrim(color).toLowerCase(), "@miniGraphInvalidPaint", "line_color", null);
+  return walk.reasons.size === 0;
 }
 
 /** MiniGraphCompat's pattern of the same name. */
@@ -1449,7 +1461,7 @@ const CSS_NAMED_COLORS = new Set(
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
+const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/;
 
 function isCssAsciiSpace(c: number): boolean {
   return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c;

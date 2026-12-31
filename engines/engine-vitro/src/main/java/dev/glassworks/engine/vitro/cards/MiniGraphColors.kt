@@ -38,10 +38,12 @@ internal class MiniGraphColors(
 
     /** `entities[i].color || line_color[i] || line_color[0]`, resolved once, on whichever thread asks first: a graph asks for one a point. */
     private val fixed: List<Int?> by lazy {
-        config.entities.mapIndexed { i, e ->
-            (e.color ?: config.lineColors.getOrNull(i)?.ifEmpty { null } ?: config.lineColors.firstOrNull())?.let(resolve)
-        }
+        config.entities.indices.map { paint(it)?.let(resolve) }
     }
+
+    private fun paint(i: Int) = config.entities.getOrNull(i)?.color ?: config.lineColors.getOrNull(i)?.ifEmpty { null } ?: config.lineColors.firstOrNull()
+
+    fun invalidPaint(i: Int) = paint(i)?.let { !MiniGraphCompat.drawableColor(it) } ?: true
     private val stops: List<Int?> by lazy { config.thresholds.map { resolve(it.color) } }
     private val stopRgba: List<DoubleArray> by lazy { stops.map(::rgba) }
 
