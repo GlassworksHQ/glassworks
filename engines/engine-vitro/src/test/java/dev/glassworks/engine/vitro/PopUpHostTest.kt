@@ -841,6 +841,63 @@ class PopUpHostTest {
         }
     }
 
+    private fun openingShell(card: String, height: Int = 600): View {
+        show(dashboard(new(card)))
+        url += "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views.first(), url)
+        vv.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 960, height)
+        return sheet().shell
+    }
+
+    @Test fun slideLayerHasASixMiBLimitEvenWhenTheViewHasRoom() {
+        val shell = openingShell(tile("Inside"), 1700)
+        val bytes = LayerPool.layerBytes(shell.width, shell.height)
+        assertTrue(bytes > 6L * 1024 * 1024 && bytes < vv.viewCache.layerBudgets.getValue(0).limit)
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+    }
+
+    @Test fun slideSkipsLiveCameraGeneratedAfterOpening() {
+        val shell = openingShell("""{"type":"custom:auto-entities","card":{"type":"grid"},"card_param":"cards",
+            "filter":{"include":[{"domain":"camera","options":{"type":"picture-entity","camera_view":"live"}}]}}""")
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+    }
+
+    @Test fun slideSkipsAreaCameraBeforeItsRegistryArrives() {
+        val shell = openingShell("""{"type":"area","area":"kitchen","display_type":"camera"}""")
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+    }
+
+    @Test fun slideSkipsBubbleWhoseNextStyleCanSwitchItToTheWebCard() {
+        val shell = openingShell("""{"type":"custom:bubble-card","card_type":"button","entity":"light.kitchen",
+            "styles":".bubble-name { {% if is_state(entity, 'on') %} color: #ff0000; {% endif %} }"}""")
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+    }
+
+    @Test fun slideSkipsHorizonThatCanFallBackToWebAtBuildTime() {
+        val shell = openingShell("""{"type":"custom:horizon-card"}""")
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+    }
+
+    @Test fun memoryPressureReleasesTheSlideAndItsClaim() {
+        val shell = openingShell(tile("Inside"))
+        val budget = vv.viewCache.layerBudgets.getValue(0)
+        assertTrue(budget.holds(shell))
+        vv.keptViews.lowMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+        assertFalse(budget.holds(shell))
+        assertFalse(shell in budget.roots)
+    }
+
+    @Test fun hidingThePageReleasesTheSlideBeforeTheAnimationEnds() {
+        val shell = openingShell(tile("Inside"))
+        val budget = vv.viewCache.layerBudgets.getValue(0)
+        assertTrue(budget.holds(shell))
+        vv.activityShown = false
+        assertEquals(View.LAYER_TYPE_NONE, shell.layerType)
+        assertFalse(budget.holds(shell))
+    }
+
     @Test fun slideLayerCountsAgainstViewBudgetAndSkipsCameraOrWebPopUps() {
         // 1. Plain pop-up claims its slide layer in the active view's budget and releases it once open.
         show(dashboard(new(tile("Inside"))))

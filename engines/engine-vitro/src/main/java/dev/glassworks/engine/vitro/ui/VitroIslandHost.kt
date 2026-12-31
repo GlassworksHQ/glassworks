@@ -294,6 +294,7 @@ internal fun VitroView.updateIslandsShown() {
  */
 internal fun VitroView.updateCardsHidden() {
     val onScreen = nativeShown || dashboardShown && drawingCurrent
+    if (!onScreen) popUps.sheet?.releaseSlideLayer()
     fun follow(root: View) {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return

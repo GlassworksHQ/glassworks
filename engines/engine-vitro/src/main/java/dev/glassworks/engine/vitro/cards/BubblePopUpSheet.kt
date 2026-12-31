@@ -293,7 +293,7 @@ internal class BubblePopUpSheet(
         val budget = slideLayerBudget ?: return
         val w = shell.width
         val h = shell.height
-        if (w <= 0 || h <= 0 || canHostCameraOrWeb || hasLayerUnsafeChild(shell)) {
+        if (w <= 0 || h <= 0 || LayerPool.layerBytes(w, h) > MAX_SLIDE_BYTES || canHostCameraOrWeb || hasLayerUnsafeChild(shell)) {
             releaseSlideLayer()
             return
         }
@@ -308,7 +308,7 @@ internal class BubblePopUpSheet(
         if (shell.layerType != LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_HARDWARE, null)
     }
 
-    private fun releaseSlideLayer() {
+    internal fun releaseSlideLayer() {
         pendingSlideLayer = false
         if (slideLayerClaimed) {
             slideLayerClaimed = false
@@ -474,6 +474,7 @@ internal class BubblePopUpSheet(
     }
 
     internal companion object {
+        private const val MAX_SLIDE_BYTES = 6L * 1024 * 1024
         const val SLIDE_MS = 300L
         private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
     }
