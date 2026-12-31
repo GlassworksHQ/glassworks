@@ -759,7 +759,7 @@ object ThemeResolver {
             ThemeCardSheet.parse(css, scope, resolved) { it in scope && CssVariables.declared(it, themeDeclared) }
         } ?: CardModStyle()
         val fontScale = parseFontScale(resolved)
-        val surface = SheetSurface(cardMod, resolved, dark, fontScale)
+        val surface = SheetSurface(cardMod, resolved, dark, fontScale, primaryText)
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
         val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
@@ -799,11 +799,14 @@ object ThemeResolver {
             hostText = inheritedText ?: primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
-            dividerColor = parseColor(resolved["divider-color"]) ?: surface.borderColor,
+            dividerColor = parseColor(resolved["divider-color"]) ?: ThemeDefaults.color("divider-color", dark)!!,
             cardBorderColor = surface.borderColor,
             cardBorderWidthDp = surface.width,
             cardBorderRadiusDp = surface.radius,
             cardBorderRadiusCss = surface.radiusCss,
+            cardBorderDrawnDp = surface.borderDrawnDp,
+            cardBorderInitial = surface.borderInitial,
+            cardBorderUsesInk = surface.borderUsesInk,
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,

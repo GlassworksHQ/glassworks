@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.borderSpecUsesInk
 import java.util.Locale
 
 /**
@@ -155,7 +156,11 @@ internal object CardShape {
         value(COLOR, DIVIDER) { v ->
             if (mod.borderColor != null) return@value
             if (v == null) {
-                out = out.copy(cardBorderColor = theme.dividerColor, cardBorderUsesInk = false)
+                val fallbackInk = borderSpecUsesInk(theme.vars[DIVIDER])
+                out = out.copy(
+                    cardBorderColor = if (fallbackInk) theme.primaryTextColor else theme.dividerColor,
+                    cardBorderUsesInk = fallbackInk,
+                )
             } else {
                 val parsed = if (quoted(v) || v.equals("currentcolor", true)) null else CssColors.parse(v)
                 if (parsed == null && !quoted(v) && !v.equals("currentcolor", true) && '(' in v) return@value

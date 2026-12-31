@@ -865,6 +865,56 @@ class StackChartPalettesTest {
             listOf(0xFF0000FF.toInt(), 0xFF00CC99.toInt()), legendColors(stack))
     }
 
+    @Test
+    fun historyGraphEntityColorDuplicateLastWinsAndStringEntryClears() {
+        // Matches HA's hui-history-graph-card.ts setConfig / _computeColors: later duplicate wins; string entry clears.
+        val stack = buildStack(":host { --graph-color-1: #00cc99; }", JSONObject()
+            .put("type", "history-graph")
+            .put("entities", JSONArray()
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "#ff0000"))
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "#0000ff"))
+                .put(JSONObject().put("entity", "sensor.temp2").put("color", "#ff0000"))
+                .put("sensor.temp2")))
+        val strokes = all(stack).filterIsInstance<ChartView>().single().builtScene!!.strokes
+            .filter { it.width == 1.5f && Color.alpha(it.color) == 255 }.map { it.color }
+        assertEquals("history-graph last color wins (#0000ff); string entry clears sensor.temp2 to index 0 (#00cc99)",
+            listOf(0xFF0000FF.toInt(), 0xFF00CC99.toInt()), strokes)
+    }
+
+    @Test
+    fun entityConfigColorReadsPageThemeNotCardOrViewThemeForBothGraphs() {
+        // HA's theme2hex() resolves theme color names against document.body (the page theme),
+        // while uncolored series read --graph-color-1 from the card/view theme.
+        val catalog = ThemeCatalog(themes = mapOf(
+            "PageTheme" to ThemeCatalog.ThemeDefinition(base = mapOf("amber-color" to "#123456", "graph-color-1" to "#11aaee")),
+            "CardTheme" to ThemeCatalog.ThemeDefinition(base = mapOf("amber-color" to "#ff00ff", "graph-color-1" to "#00cc99")),
+        ))
+        val pageTheme = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "PageTheme")
+        val cardTheme = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "CardTheme")
+        val base = makeCtx(cardTheme)
+        seedStore(base.store)
+        activeCtx = VitroCardContext(base.session, base.scope.copy(build = base.scope.build.copy(pageTheme = { pageTheme })))
+
+        val statView = buildView(JSONObject()
+            .put("type", "statistics-graph")
+            .put("stat_types", JSONArray().put("mean"))
+            .put("entities", JSONArray()
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "amber"))
+                .put("sensor.temp2")))
+        assertEquals("statistics-graph explicit amber asks page theme (#123456), uncolored uses card theme #00cc99",
+            listOf(0xFF123456.toInt(), 0xFF00CC99.toInt()), legendColors(statView))
+
+        val histView = buildView(JSONObject()
+            .put("type", "history-graph")
+            .put("entities", JSONArray()
+                .put(JSONObject().put("entity", "sensor.temp").put("color", "amber"))
+                .put("sensor.temp2")))
+        val histStrokes = all(histView).filterIsInstance<ChartView>().single().builtScene!!.strokes
+            .filter { it.width == 1.5f && Color.alpha(it.color) == 255 }.map { it.color }
+        assertEquals("history-graph explicit amber asks page theme (#123456), uncolored uses card theme #00cc99",
+            listOf(0xFF123456.toInt(), 0xFF00CC99.toInt()), histStrokes)
+    }
+
     private fun checkStackLayoutAtCurrentDensity(expectedDp: Float) {
         assertEquals(expectedDp, ctx.dp, 0.02f)
         val stack = buildView(JSONObject()

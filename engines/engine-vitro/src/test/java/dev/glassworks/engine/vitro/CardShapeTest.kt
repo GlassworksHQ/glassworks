@@ -513,6 +513,127 @@ class CardShapeTest {
         }
     }
 
+    @Test fun themeBorderCurrentcolorInvalidAndBlankFollowCardTextColorAndTemplates() {
+        val catalog = ThemeCatalog.parse(JSONObject("""{"themes": {
+            "Normal": {"divider-color": "#445566", "primary-text-color": "#00eeff"},
+            "BorderCurrent": {"ha-card-border-color": "currentcolor", "divider-color": "#445566", "primary-text-color": "#00eeff"},
+            "BorderInvalid": {"ha-card-border-color": "nope", "divider-color": "#445566", "primary-text-color": "#00eeff"},
+            "BorderEmpty": {"ha-card-border-color": "", "divider-color": "#445566", "primary-text-color": "#00eeff"},
+            "BorderSpace": {"ha-card-border-color": " ", "divider-color": "#445566", "primary-text-color": "#00eeff"},
+            "DividerSpace": {"divider-color": " ", "primary-text-color": "#00eeff"},
+            "DividerEmpty": {"divider-color": "", "primary-text-color": "#00eeff"},
+            "WidthSpace": {"ha-card-border-width": " ", "ha-card-border-radius": " "},
+            "WidthInvalid": {"ha-card-border-width": "nope", "ha-card-border-radius": "nope"},
+            "WidthEmpty": {"ha-card-border-width": "", "ha-card-border-radius": ""}
+        }}"""))
+
+        val normal = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "Normal")
+        assertFalse("normal theme keeps cardBorderUsesInk=false", normal.cardBorderUsesInk)
+        assertEquals(0xFF445566.toInt(), normal.cardBorderColor)
+
+        val current = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "BorderCurrent")
+        assertTrue("currentcolor theme marks cardBorderUsesInk", current.cardBorderUsesInk)
+        assertEquals("currentcolor theme uses primary text color", 0xFF00EEFF.toInt(), current.cardBorderColor)
+        assertEquals("dividerColor stays #445566", 0xFF445566.toInt(), current.dividerColor)
+
+        val empty = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "BorderEmpty")
+        assertFalse("empty string theme var is dropped like CSSOM setProperty", empty.cardBorderUsesInk)
+        assertEquals("empty string ha-card-border-color falls back to divider", 0xFF445566.toInt(), empty.cardBorderColor)
+
+        val divEmpty = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "DividerEmpty")
+        assertFalse("empty string divider-color is dropped", divEmpty.cardBorderUsesInk)
+        assertEquals(ThemeResolver.resolve(ThemeCatalog(), dark = true).dividerColor, divEmpty.cardBorderColor)
+
+        val wEmpty = ThemeResolver.resolve(catalog, dark = true, overrideTheme = "WidthEmpty")
+        assertEquals(1f, wEmpty.cardBorderWidthDp)
+        assertFalse(wEmpty.cardBorderInitial)
+        assertEquals(12f, wEmpty.cardBorderRadiusDp)
+
+        val answers = ArrayList<(String) -> Unit>()
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            setThemes(catalog)
+            useTestSession(accessToken = { FakeHaServer.TOKEN }, subscribeTemplate = { _, answer -> answers += answer; {} })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderCurrent"},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderCurrent", "card_mod": {"style": "ha-card { color: red; }"}},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderCurrent", "card_mod": {"style": "ha-card { {{ c }} }"}},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderInvalid"},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderInvalid", "card_mod": {"style": "ha-card { color: red; }"}},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderSpace"},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "BorderSpace", "card_mod": {"style": "ha-card { color: red; }"}},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "DividerSpace"},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "WidthSpace"},
+                {"type": "entities", "entities": ["sensor.a"], "theme": "WidthInvalid"}
+            ]}]}""")), null)
+        }
+        val frame = FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 1200)) }
+        activity.setContentView(frame)
+        idle()
+        frame.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, 480, 1200)
+        idle()
+        val cards = all(vv).filterIsInstance<CardSurface>()
+        assertEquals(10, cards.size)
+        assertEquals("plain card with currentcolor theme gets #00eeff", 0xFF00EEFF.toInt(), cards[0].cardTheme.cardBorderColor)
+        assertEquals("ha-card { color: red } with currentcolor theme gets red", Color.RED, cards[1].cardTheme.cardBorderColor)
+        assertEquals("plain card with invalid theme border gets #00eeff", 0xFF00EEFF.toInt(), cards[3].cardTheme.cardBorderColor)
+        assertEquals("ha-card { color: red } with invalid theme border gets red", Color.RED, cards[4].cardTheme.cardBorderColor)
+        assertEquals("plain card with space border gets #00eeff", 0xFF00EEFF.toInt(), cards[5].cardTheme.cardBorderColor)
+        assertEquals("ha-card { color: red } with space border gets red", Color.RED, cards[6].cardTheme.cardBorderColor)
+        assertEquals("plain card with space divider gets #00eeff", 0xFF00EEFF.toInt(), cards[7].cardTheme.cardBorderColor)
+        for (i in listOf(8, 9)) {
+            assertEquals("space/invalid theme width draws 3 px medium", listOf(3, 3, 3, 3), cards[i].drawnBorderSides.toList())
+            assertEquals("space/invalid theme width lays out 3 px", listOf(3, 3, 3, 3), cards[i].contentInsets.toList())
+            assertEquals("space/invalid theme radius is 0 px square", 0f, cards[i].corner)
+        }
+
+        // Card's own template changes and withdraws its text color on the currentcolor theme.
+        val tmplCard = cards[2]
+        assertEquals(0xFF00EEFF.toInt(), tmplCard.cardTheme.cardBorderColor)
+        answers.single()("ha-card { color: red; }")
+        idle()
+        assertEquals("own template color: red updates border", Color.RED, tmplCard.cardTheme.cardBorderColor)
+        answers.single()("ha-card { color: lime; }")
+        idle()
+        assertEquals("own template color: lime updates border", Color.GREEN, tmplCard.cardTheme.cardBorderColor)
+        answers.single()("ha-card { }")
+        idle()
+        assertEquals("withdrawing own template color restores theme text border", 0xFF00EEFF.toInt(), tmplCard.cardTheme.cardBorderColor)
+    }
+
+    @Test fun directEmptyBorderColorAndOwnCardTemplateTextColor() {
+        val direct = show("""{"type": "entities", "entities": ["sensor.a"], "card_mod": {"style": "ha-card { --ha-card-border-color: ; color: #ff00aa; }"}}""").single()
+        assertTrue("direct empty --ha-card-border-color sets cardBorderUsesInk", direct.cardTheme.cardBorderUsesInk)
+        assertEquals("direct empty --ha-card-border-color takes card's own color", 0xFFFF00AA.toInt(), direct.cardTheme.cardBorderColor)
+
+        val answers = ArrayList<(String) -> Unit>()
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN }, subscribeTemplate = { _, answer -> answers += answer; {} })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [
+                {"type": "entities", "entities": ["sensor.a"], "card_mod": {"style": "ha-card { --ha-card-border-color: ; {{ c }} }"}}
+            ]}]}""")), null)
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 600)) })
+        idle()
+        val card = all(vv).filterIsInstance<CardSurface>().single()
+        val baseBorder = card.cardTheme.cardBorderColor
+        val baseInk = card.cardTheme.primaryTextColor
+        answers.single()("ha-card { --ha-card-border-color: ; color: #ff00aa; }")
+        idle()
+        assertEquals("own template color updates direct empty border", 0xFFFF00AA.toInt(), card.cardTheme.cardBorderColor)
+        answers.single()("ha-card { --ha-card-border-color: ; color: lime; }")
+        idle()
+        assertEquals("changing own template color updates direct empty border", Color.GREEN, card.cardTheme.cardBorderColor)
+        answers.single()("ha-card { --ha-card-border-color: ; }")
+        idle()
+        assertEquals("withdrawing own template color restores base text color", baseInk, card.cardTheme.cardBorderColor)
+        answers.single()("ha-card { }")
+        idle()
+        assertEquals("withdrawing empty border restores theme divider border", baseBorder, card.cardTheme.cardBorderColor)
+    }
+
     private fun checkBordersAtDensity(expectedDp: Float) {
         val dp = activity.resources.displayMetrics.density
         assertEquals(expectedDp, dp, 0.02f)
