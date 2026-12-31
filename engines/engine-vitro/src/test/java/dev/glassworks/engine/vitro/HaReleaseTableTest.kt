@@ -160,6 +160,12 @@ class HaReleaseTableTest {
             "MORE_INFO_UPDATE_ICON" to "2027.1",
             "MORE_INFO_UNAVAILABLE" to "2027.1",
             "TODO_ADD_FINDS_LIST" to "2027.1",
+            "DATETIME_PROFILE_ZONE" to "2027.1",
+            "MEDIA_WRAP_CONTROLS" to "2027.1",
+            "SOLAR_FORECAST_TIMES" to "2027.1",
+            "NUMBER_ROW_VALUE" to "2027.1",
+            "HISTORY_STATISTICS_ERROR" to "2027.1",
+            "LIGHT_PENDING_COLOR" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)

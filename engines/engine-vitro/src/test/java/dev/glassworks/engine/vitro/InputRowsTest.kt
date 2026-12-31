@@ -58,6 +58,7 @@ class InputRowsTest {
     private val pendingReplies = ArrayList<(Boolean) -> Unit>()
     private var deferReplies = false
     private var serviceAccepted = true
+    private var version = "2026.12.4"
     private val zone = TimeZone.getDefault()
 
     @Before fun chicago() {
@@ -88,7 +89,7 @@ class InputRowsTest {
                 if (deferReplies) pendingReplies += done else done(serviceAccepted)
             },
             navigate = {}, openMoreInfo = { calls += "more-info($it)" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            haConfig = { JSONObject() }, now = { NOW },
+            haConfig = { JSONObject().put("version", version) }, now = { NOW },
         )
     }
 
@@ -99,7 +100,7 @@ class InputRowsTest {
     private fun card(id: String, width: Int = 480, row: String = "\"$id\""): View {
         val config = LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": [$row]}"""))!!
         val card = EntitiesCardView(ctx, config)
-        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams((width * 1.5f).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(ctx.px(width.toFloat()), FrameLayout.LayoutParams.WRAP_CONTENT)) })
         idle()
         return card
     }
@@ -276,6 +277,118 @@ class InputRowsTest {
         dialog.buttons.getValue("ui.common.ok").performClick()
         idle()
         assertNull(fields.dialog)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-160dpi")
+    fun profileDateTimeAt160dpi() = profileDateTime()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-213dpi")
+    fun profileDateTimeAt213dpi() = profileDateTime()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-240dpi")
+    fun profileDateTimeAt240dpi() = profileDateTime()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-320dpi")
+    fun profileDateTimeAt320dpi() = profileDateTime()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h900dp-420dpi")
+    fun profileDateTimeAt420dpi() = profileDateTime()
+
+    private fun profileDateTime() {
+        previewIcons(activity)
+        val previous = HaLocale.current
+        val server = HaLocale.serverTimeZone
+        try {
+            at(TimeZone.getTimeZone("UTC"))
+            HaLocale.applyConfig(JSONObject().put("time_zone", "America/New_York"))
+            HaLocale.set(FrontendLocale(language = "en", timeFormat = "24", timeZone = "server"), notify = false)
+            put("datetime.party", "2026-12-24T03:10:05.123+00:00")
+            val before = card("datetime.party")
+            previewShot(before, "date-before")
+            assertEquals("12/24/2026", one<DateTimeFields>(before).date.text)
+            version = "2027.1.0b1"
+            val after = card("datetime.party")
+            previewShot(after, "date-after")
+            val fields = one<DateTimeFields>(after)
+            assertEquals("12/23/2026", fields.date.text)
+            assertEquals(listOf("22", "10"), fields.time.texts)
+            fields.time.type(0, "18")
+            pick(fields, 20)
+            assertEquals(listOf("datetime.set_value(datetime=2026-12-23T23:10:05.123Z)",
+                "datetime.set_value(datetime=2026-12-20T23:10:05.123Z)"), calls)
+            put("datetime.gap", "2027-03-14T06:30:44.678Z")
+            one<DateTimeFields>(card("datetime.gap")).time.type(0, "2")
+            assertEquals("datetime.set_value(datetime=2027-03-14T07:30:44.678Z)", calls.last())
+        } finally {
+            HaLocale.reset()
+            if (server != null) HaLocale.applyConfig(JSONObject().put("time_zone", server))
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test fun aRealDatetimeSupersedesEitherUnsentHalf() {
+        version = "2027.1.0"
+        for (dateFirst in listOf(true, false)) {
+            calls.clear()
+            put("datetime.party", "unknown")
+            val fields = one<DateTimeFields>(card("datetime.party"))
+            if (dateFirst) pick(fields, 10) else fields.time.type(0, "7")
+            put("datetime.party", "2026-11-12T14:00:00Z")
+            assertEquals("11/12/2026", fields.date.text)
+            assertEquals(listOf("8", "00", "AM"), fields.time.texts)
+            if (dateFirst) fields.time.type(0, "9") else pick(fields, 13)
+            val utc = if (dateFirst) "12T15" else "13T14"
+            assertEquals(listOf("datetime.set_value(datetime=2026-11-${utc}:00:00.000Z)"), calls)
+        }
+    }
+
+    @Test fun bothInitialFieldsSettleOnRefusalOrMissingEcho() {
+        version = "2027.1.0"
+        for (accept in listOf(false, true)) for (dateFirst in listOf(true, false)) {
+            calls.clear()
+            serviceAccepted = accept
+            put("datetime.party", "unknown")
+            val fields = one<DateTimeFields>(card("datetime.party"))
+            if (dateFirst) pick(fields, 10)
+            fields.time.type(0, "9")
+            if (!dateFirst) pick(fields, 10)
+            assertEquals(listOf("datetime.set_value(datetime=2026-11-10T15:00:00.000Z)"), calls)
+            idle()
+            if (accept) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroCardContext.OPTIMISTIC_SETTLE_MS))
+            assertEquals("" to listOf("", "", "AM"), fields.date.text to fields.time.texts)
+            if (dateFirst) fields.time.type(0, "7") else pick(fields, 13)
+            assertEquals(1, calls.size)
+        }
+    }
+
+    @Test fun anOlderRefusalCannotClearANewerDatetimePair() {
+        version = "2027.1.0"
+        deferReplies = true
+        put("datetime.party", "unknown")
+        val fields = one<DateTimeFields>(card("datetime.party"))
+        fields.time.type(0, "9")
+        pick(fields, 10)
+        fields.time.type(0, "8")
+        pendingReplies.removeAt(0)(false)
+        idle()
+        assertEquals("11/10/2026" to listOf("8", "00", "AM"), fields.date.text to fields.time.texts)
+        pendingReplies.removeAt(0)(false)
+        idle()
+        assertEquals("" to listOf("", "", "AM"), fields.date.text to fields.time.texts)
+    }
+
+    @Test fun januaryWaitsForBothPartsOfAnUnknownDatetimeInEitherOrder() {
+        version = "2027.1.0b1"
+        for (dateFirst in listOf(true, false)) {
+            calls.clear()
+            put("datetime.party", "unknown")
+            val fields = one<DateTimeFields>(card("datetime.party"))
+            if (dateFirst) pick(fields, 20) else fields.time.type(0, "9")
+            assertTrue(calls.isEmpty())
+            put("datetime.party", "unknown", "friendly_name" to "Party")
+            if (dateFirst) fields.time.type(0, "9") else pick(fields, 20)
+            assertEquals(listOf("datetime.set_value(datetime=2026-11-20T15:00:00.000Z)"), calls)
+        }
     }
 
     @Test fun aDatetimeIsThePanelsOwnTime() {

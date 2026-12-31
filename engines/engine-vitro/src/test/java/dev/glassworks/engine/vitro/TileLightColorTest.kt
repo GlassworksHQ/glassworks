@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.TileLightColor
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -51,6 +52,7 @@ class TileLightColorTest {
 
     /** The calls' answers, oldest first. */
     private val answers = ArrayList<(Boolean) -> Unit>()
+    private var version = "2027.1.0"
     private val id = "light.desk"
 
     @After fun forget() {
@@ -69,7 +71,7 @@ class TileLightColorTest {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN },
+            accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) },
             callService = { _, _, _, _ -> },
             callServiceThen = { d, s, data, _, done -> calls += "$d.$s " + data!!.getString("entity_id") + " " + data.getJSONArray("hs_color"); answers += done },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -177,6 +179,40 @@ class TileLightColorTest {
         assertEquals("the saturation it had", 63.5, first[1], 0.0)
         assertEquals("the hue just picked", first[0], second[0], 0.0)
         assertEquals("the saturation just picked", second[1], third[1], 0.0)
+    }
+
+    @Test fun decemberShowsTheReportedPair() {
+        version = "2026.12.4"
+        olderEcho(showsPending = false)
+    }
+
+    @Test fun refusingTheSecondWriteRestoresTheReportedColor() = olderEcho(accepted = false)
+
+    @Test @Config(qualifiers = "160dpi") fun pendingColorAt160dpi() = olderEcho()
+    @Test @Config(qualifiers = "213dpi") fun pendingColorAt213dpi() = olderEcho()
+    @Test @Config(qualifiers = "240dpi") fun pendingColorAt240dpi() = olderEcho()
+    @Test @Config(qualifiers = "320dpi") fun pendingColorAt320dpi() = olderEcho()
+    @Test @Config(qualifiers = "420dpi") fun pendingColorAt420dpi() = olderEcho()
+
+    private fun olderEcho(showsPending: Boolean = true, accepted: Boolean = true) {
+        val row = tile("") as TileLightColor
+        val saturation = row.getChildAt(1)
+        store.applyCompressedEvent(JSONObject("""{"a":{"$id":{"s":"on","a":{"supported_color_modes":["hs"],"color_mode":"hs","hs_color":[330,64]}}}}"""))
+        row.getChildAt(0).tap(200)
+        saturation.performClick()
+        row.size()
+        saturation.tap(60)
+        val chosen = saturation.value()
+        assertTrue(chosen != 64)
+        answer()
+        val first = calls.first().substringAfter('[').substringBefore(',').toDouble()
+        report(listOf(first, 64))
+        idle()
+        row.bind(store[id])
+        assertEquals(if (showsPending) chosen else 64, saturation.value())
+        answer(accepted)
+        if (accepted) idle(VitroCardContext.OPTIMISTIC_SETTLE_MS)
+        assertEquals(64, saturation.value())
     }
 
     @Test fun aReportOfTheFirstEditDoesntBringItsSaturationBack() {
