@@ -15,6 +15,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FRAMES } from '../src/frames/catalog';
 import { LANG_KEY } from '../src/i18n/available';
 import en from '../src/i18n/catalogs/kiln/en.json';
+import { I18nProvider, useText } from '../src/i18n/I18n';
+import { loadFrameNames } from '../src/i18n/frameNames';
+import { kilnText } from '../src/i18n/kiln';
 import { KilnI18n } from '../src/i18n/KilnI18n';
 import { brandWhy, knows, usbSteps } from '../src/device/usbMenu';
 import { mount } from '../src/recovery/player';
@@ -95,6 +98,29 @@ describe('the recovery drawing', () => {
       }
       expect(svg.querySelector('#kr-hold text')!.textContent).toBe(inLang(lang)('recovery.hold'));
     }
+  });
+});
+
+describe("a frame's own words, handed on by a session in English", () => {
+  const Says = ({ s }: { s: string }) => <p>{useText()(s)}</p>;
+  const say = async (s: string) => {
+    const names = await loadFrameNames('de');
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { kiln: catalog('de'), names } }}><Says s={s} /></I18nProvider>);
+  };
+
+  it('says what Undo did', async () => {
+    await say("Glassworks is removed and Shelly's launcher is back on");
+    expect(screen.getByText('Glassworks ist entfernt und der Launcher von Shelly ist wieder aktiv')).toBeTruthy();
+  });
+
+  it('names the model with the noun of its frame', async () => {
+    await say(kilnText('done.manage', { the: 'the Wall Display X1i' }));
+    expect(screen.getByText(/mit einem 6-stelligen Code, den das Panel anzeigt/)).toBeTruthy();
+  });
+
+  it("leaves one word, and anybody else's text, alone", async () => {
+    await say('On');
+    expect(screen.getByText('On')).toBeTruthy();
   });
 });
 

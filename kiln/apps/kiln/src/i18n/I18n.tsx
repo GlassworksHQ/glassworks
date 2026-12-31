@@ -18,6 +18,8 @@ export interface FrameNames {
   the: ReadonlyMap<string, Noun>;
   short?: ReadonlyMap<string, Noun>;
   frames?: ReadonlyMap<string, FrameWordsIn>;
+  /** a frame's own sentences that a session hands on in English (what Undo did), by that English */
+  said?: ReadonlyMap<string, string>;
 }
 type Loaders = Partial<Record<Namespace, Loader>> & { names?: (lang: string) => Promise<FrameNames> };
 type Catalogs = Partial<Record<Namespace, Catalog>> & { names?: FrameNames };
@@ -131,7 +133,7 @@ export function hookFor(ns: Namespace, english: Catalog): () => (key: string, ar
 
 /**
  * Shows a text a session made (made.ts) in the current language: one `textFor` made is translated, and so are the
- * arguments it named as made (`nested`) and frame names. Other text (the panel's own words, a network's name) stays as is.
+ * arguments it named as made (`nested`) and frame names. So is a frame's own sentence about Undo (`said`). Other text (the panel's own words, a network's name) stays as is.
  */
 export function useText(): <T extends string | undefined>(s: T) => T {
   const { lang, catalogs } = useContext(I18nContext);
@@ -140,7 +142,7 @@ export function useText(): <T extends string | undefined>(s: T) => T {
     const show = (s: string): string => {
       const m = madeFrom(s);
       const english = m && ENGLISH[m.ns];
-      if (!m || !english) return s;
+      if (!m || !english) return catalogs.names?.said?.get(s) ?? s;
       const args = m.args && Object.fromEntries(Object.entries(m.args).map(([k, v]) => [k, typeof v === 'string' && m.nested?.includes(k) ? show(v) : v]));
       const out = translator(lang, catalogs[m.ns], english).t(m.key, frameArgs(args, catalogs.names));
       return m.cap ? upperFirst(out) : out;

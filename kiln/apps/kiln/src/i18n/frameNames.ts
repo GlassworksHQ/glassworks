@@ -7,10 +7,20 @@ import { FRAME_WORDS, frameWordsIn, nounOf, overlay, type FrameWordsIn } from '@
 import type { Noun } from '@glassworks/i18n';
 import type { FrameNames } from './I18n';
 
+/** Each sentence of [english] with [own]'s at the same place. One word ("On") could be anybody's, so it isn't one. */
+function sentences(english: unknown, own: unknown, into: Map<string, string>) {
+  if (typeof english === 'string') {
+    if (typeof own === 'string' && own.trim() && english.includes(' ') && !into.has(english)) into.set(english, own);
+  } else if (english && own && typeof english === 'object' && typeof own === 'object') {
+    for (const [k, v] of Object.entries(english)) sentences(v, (own as Record<string, unknown>)[k], into);
+  }
+}
+
 export async function loadFrameNames(lang: string): Promise<FrameNames> {
   const frames = new Map<string, FrameWordsIn>();
   const the = new Map<string, Noun>();
   const short = new Map<string, Noun>();
+  const said = new Map<string, string>();
   // a tested device has no installer of its own, only its picker text
   await Promise.all([...new Set([...Object.keys(INSTALLERS), ...Object.keys(FRAME_WORDS)])].map(async (id) => {
     const installer = Object.hasOwn(INSTALLERS, id) ? INSTALLERS[id] : undefined;
@@ -20,10 +30,15 @@ export async function loadFrameNames(lang: string): Promise<FrameNames> {
     const section = patch?.words ?? patch?.device;
     if (!en || !section) return;
     // Frames sharing a noun agree on its forms (packages/frames/test/words.test.ts).
-    the.set(en.the, nounOf(en.the, section));
+    const noun = nounOf(en.the, section);
+    the.set(en.the, noun);
+    // some sentences name the model instead, "the Wall Display X1i": the same noun says it elsewhere
+    const model = `the ${en.short}`;
+    if (!the.has(model)) the.set(model, { ...noun, en: model });
+    sentences((en as { undo?: unknown }).undo, section.undo, said);
     if (typeof section.short === 'string' && section.short.trim()) short.set(en.short, { text: section.short, en: en.short });
   }));
-  return { the, short, frames };
+  return { the, short, frames, said };
 }
 
 /** A display copy for the flow. Keep the session, recipe and hardware identifiers untouched. The English
