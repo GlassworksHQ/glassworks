@@ -110,8 +110,8 @@ function useGuideClient(frameId: string, routePath?: string, given?: InstallSupp
   // Tabs and closed disclosures omit their content from the DOM. Mount it before the browser takes its print snapshot.
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
-    const before = () => flushSync(() => setPrinting(true));
-    const after = () => setPrinting(false);
+    const before = () => { flushSync(() => { setPrinting(true); }); };
+    const after = () => { setPrinting(false); };
     window.addEventListener('beforeprint', before);
     window.addEventListener('afterprint', after);
     return () => {

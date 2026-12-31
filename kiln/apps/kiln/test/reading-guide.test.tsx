@@ -459,20 +459,42 @@ describe('printing a reading guide', () => {
     const entry = await KILN['shelly-wall-display-x2i']!();
     if (entry.kind !== 'wizard') throw new Error('expected wizard');
     const { container } = render(<WizardReadingGuide frame={entry.frame} base="/shelly-wall-display-x2i" />);
-    fireEvent.click(screen.getAllByRole('tab')[1]!);
-    print('beforeprint');
+    expect(container.querySelector('#method-panel-bridge')).toBeNull();
+    // Check before React's test wrapper has a chance to flush any deferred effects.
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      expect(container.querySelector('#method-panel-bridge .recview #kr-bridge')?.getAttribute('opacity')).toBe('1');
+    });
     for (const m of entry.frame.recoveryMethods!) {
       const panel = container.querySelector(`#method-panel-${m.id}`)!;
       expect(panel.querySelectorAll('.isteps li')).toHaveLength(m.steps.length);
       expect(panel.textContent).toContain(m.action === 'adb-loader' ? entry.frame.asks.connect.pick : entry.frame.felPick);
     }
     print('afterprint');
+    expect(container.querySelector('#method-panel-bridge')).toBeNull();
+    fireEvent.click(screen.getAllByRole('tab')[1]!);
+    print('beforeprint');
+    print('afterprint');
     expect(screen.getByRole('tabpanel').id).toBe('method-panel-bridge');
+  });
+
+  it('prints the Mirror 1.1 UART wiring in its static pose immediately', async () => {
+    const entry = await KILN['lululemon-mirror-1.1']!();
+    if (entry.kind !== 'wizard') throw new Error('expected wizard');
+    const { container } = render(<WizardReadingGuide frame={entry.frame} base="/lululemon-mirror-1.1" undo />);
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      expect(container.querySelector('article .recview #kr-lead0')?.getAttribute('opacity')).toBe('1');
+    });
+    print('afterprint');
   });
 
   it('includes manual recovery, both Mirror install paths and all tablet brands', async () => {
     const view = render(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} undo />);
-    print('beforeprint');
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      expect(view.container.querySelector('article .recview #kr-all')?.getAttribute('opacity')).toBe('1');
+    });
     expect(view.container.querySelectorAll('.isteps li').length).toBeGreaterThan(3);
     view.rerender(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} />);
     expect(view.container.querySelector('#device-panel-inPlace')).toBeTruthy();
