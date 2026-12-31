@@ -2275,14 +2275,18 @@ function shownValue(value: string): string {
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
+  const browserOnly = /\b(?:round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i;
   if (name === "--ha-card-border-radius") {
-    // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
-    return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
+    // CssRadiusReader evaluates min()/max()/clamp() on known non-percent lengths, and accepts percentages outside mixed calc()/math.
+    return browserOnly.test(value)
+      || /\b(?:min|max|clamp)\([^)]*%/i.test(value)
       || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
   }
   if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
   if (name !== "--ha-card-border-width") return false;
-  return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
+  return /^(?:calc|min|max|clamp)\(/i.test(value)
+    ? value.includes("%") || browserOnly.test(value)
+    : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
 
 /** A templated or var() value can't be checked here: the property alone decides. */

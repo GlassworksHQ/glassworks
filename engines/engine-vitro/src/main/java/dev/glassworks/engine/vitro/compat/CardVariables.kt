@@ -11,6 +11,8 @@ import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.isBorderMathFunction
+import java.util.Locale
 
 /** Which of a `card_mod` sheet's variables do nothing on the card they're set on ([VitroSupport.CARD_VARIABLE_READERS]). */
 internal object CardVariables {
@@ -36,7 +38,9 @@ internal object CardVariables {
     /** Whether Vitro can't draw [value] of one of `ha-card`'s own (a viewport length, a shadow only a browser works out): the theme's stays. */
     fun undrawnShape(name: String, value: String): Boolean = when (name) {
         "--ha-card-border-radius" -> CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).let { it.read() != null && it.unread }
-        "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
+        "--ha-card-border-width" -> if (isBorderMathFunction(value.lowercase(Locale.ROOT))) {
+            '%' in value || CssRadiusReader.length(value, CssLength.HA_ROOT_FONT_PX)?.isNaN() == true
+        } else ODD_LENGTH.containsMatchIn(value)
         "--ha-card-box-shadow" -> CssShadow.kind(value) == CssShadow.Kind.BROWSER
         else -> false
     }

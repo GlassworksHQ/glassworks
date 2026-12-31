@@ -1120,4 +1120,18 @@ class CardShadowsTest {
         assertRing(cards.single(), picture())
         assertOnGround(1)
     }
+
+    /** A `min()` box-shadow evaluates and paints its shadow natively. */
+    @Test fun minShadowDrawsAtEvaluatedSize() {
+        show("""{"type":"masonry","cards":[$tile]}""", fill = "rgb(255,255,255)", shadow = "0 0 min(4px, 1em) rgb(255,0,0)")
+        val c = cards.single()
+        val b = at(c)
+        val bmp = picture()
+        val outsidePx = bmp.getPixel(b.centerX(), b.bottom + 1)
+        assertTrue("min(4px, 1em) shadow tints outside card: ${Integer.toHexString(outsidePx)}", Color.red(outsidePx) > 0)
+        // Spread with min(6px, 1em) at 14px em draws a solid 6px red ring.
+        c.applyStyleCss("ha-card { box-shadow: 0 0 0 min(6px, 1em) rgb(255,0,0); }")
+        repeat(2) { frame() }
+        assertRing(c, picture())
+    }
 }

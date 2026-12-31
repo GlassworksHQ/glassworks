@@ -22,7 +22,7 @@ internal fun importantBorderSides(css: String?): BooleanArray {
     val kept = BooleanArray(4)
     if (css.isNullOrBlank() || !css.contains("important", ignoreCase = true)) return kept
     for ((selector, decls) in ThemeResolver.cssRulesImportant(css)) {
-        if (selector.split(',').none { it.trim().replace(WHITESPACE, " ") in CARD_SELECTORS }) continue
+        if (!ThemeResolver.isHostSelector(selector)) continue
         for ((name, value, important) in decls) {
             if (!important) continue
             val m = STYLE_SETTERS.matchEntire(name.trim().lowercase()) ?: continue
@@ -48,7 +48,6 @@ internal fun keepBorderSides(d: Drawable?, widths: IntArray, colors: IntArray?) 
     }
 }
 
-private val CARD_SELECTORS = setOf("ha-card", ":host", ":host ha-card", ":host > ha-card")
 private val STYLE_SETTERS = Regex("^border(-(top|right|bottom|left))?(-style)?$")
 private val WHITESPACE = Regex("\\s+")
 

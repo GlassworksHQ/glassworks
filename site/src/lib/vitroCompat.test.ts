@@ -1286,7 +1286,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
     native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
     native(mushroom("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"));
-    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)"])
+    native(mushroom("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"));
+    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 4px oklch(0.5 0.1 200)"])
       island(mushroom(`ha-card { box-shadow: ${css} }`), "only a browser reads");
     // One no browser takes is dropped: it costs nobody a native card.
     for (const css of ["0 2 4px red", "0 0 4px nocolor", "0 0 -4px red"]) native(mushroom(`ha-card { box-shadow: ${css} }`));

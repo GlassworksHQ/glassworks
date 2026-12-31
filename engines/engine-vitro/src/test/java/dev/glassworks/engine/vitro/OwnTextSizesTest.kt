@@ -10,6 +10,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomSizes
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -63,6 +64,15 @@ class OwnTextSizesTest {
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+
+    private fun surfaceCard(config: String, t: dev.glassworks.engine.vitro.theme.ResolvedTheme): CardSurface {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+        val view = vv.buildCard(LovelaceParser.parseCard(JSONObject(config)), testContext(activity, store, theme = t, session = session), false)
+        activity.setContentView(view)
+        ShadowLooper.idleMainLooper()
+        return all(view).filterIsInstance<CardSurface>().first()
+    }
 
     /** Each text of the card and its size, as the dashboard builds it. */
     private fun sizes(config: String, vararg vars: Pair<String, String>): List<Pair<String, Float>> {
@@ -555,5 +565,155 @@ class OwnTextSizesTest {
                 assertEquals("number $name $css", want, valueSize(number, "42", resolved), 0.05f)
             }
         }
+    }
+
+    /** `styles.card: [{ border: "4px solid red !important" }]` (`ha-card[style]`) keeps its border inside `vertical-stack-in-card`. */
+    @Test fun buttonCardImportantBorderSurvivesVerticalStackInCard() {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+        fun innerCard(border: String): CardSurface {
+            val json = """{"type":"custom:vertical-stack-in-card","cards":[{"type":"custom:button-card","entity":"light.hall","styles":{"card":[{"border":"$border"}]}}]}"""
+            val view = vv.buildCard(LovelaceParser.parseCard(JSONObject(json)), testContext(activity, store, theme = theme(), session = session), false)
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            return all(view).filterIsInstance<CardSurface>().first { it.cardType == "custom:button-card" }
+        }
+        val kept = innerCard("4px solid red !important")
+        assertEquals("important border kept in vertical-stack-in-card", 4, kept.drawnBorderSides[0])
+        val dropped = innerCard("4px solid red")
+        assertEquals("normal border stripped in vertical-stack-in-card", 0, dropped.drawnBorderSides[0])
+    }
+
+    /**
+     * `cardFontSize` preserves `calc()`/`min()`/`max()`/`clamp()` and `0`/`0px` (reaching `ExactOrigin.strutPx` via
+     * `fontSizeCss` and driving `em`), and clears an earlier direct `font-size` when overridden by `inherit`/`unset`
+     * or a missing `var()`.
+     */
+    @Test fun cardModFontSizeHandlesMathZeroAndInheritedOverrides() {
+        val calcMod = ThemeResolver.parseCardMod("ha-card { font-size: calc(14px + 6px); border-radius: 1em; }")
+        assertEquals("calc(14px + 6px)", calcMod.fontSizeCss)
+        assertEquals(20f, calcMod.fontSizeSp!!, 0.05f)
+        assertEquals(20f, calcMod.borderRadiusDp!!, 0.05f)
+        assertEquals(20f, dev.glassworks.engine.vitro.ui.ExactOrigin.strutPx(calcMod.fontSizeCss)!!, 0.05f)
+
+        assertEquals(20f, ThemeResolver.parseCardMod("ha-card { font-size: min(20px, 30px); border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+        assertEquals(21f, ThemeResolver.parseCardMod("ha-card { font-size: max(12px, 1.5em); border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+        assertEquals(20f, ThemeResolver.parseCardMod("ha-card { font-size: clamp(12px, 2em, 20px); border-radius: 1em; }").borderRadiusDp!!, 0.05f)
+
+        for (zero in listOf("0", "0px")) {
+            val zMod = ThemeResolver.parseCardMod("ha-card { font-size: $zero; border-radius: 1em; }")
+            assertNull("fontSizeSp stays null for $zero", zMod.fontSizeSp)
+            assertEquals("em radius is 0 for font-size: $zero", 0f, zMod.borderRadiusDp!!, 0.001f)
+            val card = surfaceCard("""{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { font-size: $zero; }"}}""", theme("ha-card-border-radius" to "1em"))
+            assertEquals("theme 1em corner is 0 for font-size: $zero", 0f, card.borderSurface!!.cornerRadius, 0.001f)
+        }
+
+        val resolved = theme()
+        for (override in listOf("inherit", "unset", "var(--missing)")) {
+            val cleared = ThemeResolver.parseCardMod("ha-card { font-size: 28px; font-size: $override; border-radius: 1em; }", resolved.vars, resolved)
+            assertNull("$override clears earlier font-size", cleared.fontSizeSp)
+            assertEquals("$override restores 14px em", 14f, cleared.borderRadiusDp!!, 0.05f)
+            val fallsToHost = ThemeResolver.parseCardMod(":host { font-size: 20px; } ha-card { font-size: 28px; font-size: $override; border-radius: 1em; }", resolved.vars, resolved)
+            assertEquals("$override falls back to :host 20px", 20f, fallsToHost.borderRadiusDp!!, 0.05f)
+        }
+        val impWins = ThemeResolver.parseCardMod("ha-card { font-size: 28px !important; } ha-card { font-size: inherit; border-radius: 1em; }", resolved.vars, resolved)
+        assertEquals("!important beats later inherit", 28f, impWins.borderRadiusDp!!, 0.05f)
+    }
+
+    /** Theme `card-mod-card` `em` corners and borders recompute against the card's winning `font-size`. */
+    @Test fun themeCardModEmLengthsRecomputeWithWinningCardFontSize() {
+        val t = theme("card-mod-theme" to "T", "card-mod-card" to "ha-card { font-size: 28px; border-radius: 1em; border-width: 0.25em; }")
+
+        val plainTile = surfaceCard("""{"type":"tile","entity":"light.hall"}""", t)
+        assertEquals("plain tile keeps theme 28px corner", 28f, plainTile.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("plain tile keeps theme 7px border", 7, plainTile.drawnBorderSides[0])
+
+        val btn = surfaceCard("""{"type":"custom:button-card","entity":"light.hall"}""", t)
+        assertEquals("button-card wins with 16.8px corner", 16.8f, btn.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("button-card wins with 4.2px -> 4px border", CardSurface.borderPx(4.2f, 1f), btn.drawnBorderSides[0])
+
+        val tileOwn = surfaceCard("""{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { font-size: 20px; }"}}""", t)
+        assertEquals("tile own 20px font-size gives 20px corner", 20f, tileOwn.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("tile own 20px font-size gives 5px border", 5, tileOwn.drawnBorderSides[0])
+
+        val btnOwn = surfaceCard("""{"type":"custom:button-card","entity":"light.hall","styles":{"card":[{"font-size":"24px"}]}}""", t)
+        assertEquals("button-card styles.card 24px gives 24px corner", 24f, btnOwn.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("button-card styles.card 24px gives 6px border", 6, btnOwn.drawnBorderSides[0])
+    }
+
+    /** `button-card` `styles.card` `em` radius, border-width, and padding all resolve from the same winning `font-size`. */
+    @Test fun buttonCardStylesCardEmRadiusBorderAndPaddingShareWinningFontSize() {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val session = vv.useTestSession()
+        fun buildButton(extraCardStyle: String = "", cardMod: String? = null): Pair<CustomButtonCardView, CardSurface> {
+            val styles = """[{"border-radius":"1em"},{"border-width":"0.25em"},{"border-style":"solid"},{"padding":"1em"}$extraCardStyle]"""
+            val modJson = cardMod?.let { ""","card_mod":{"style":"$it"}""" } ?: ""
+            val json = """{"type":"custom:button-card","entity":"light.hall","name":"Hall","styles":{"card":$styles}$modJson}"""
+            val view = vv.buildCard(LovelaceParser.parseCard(JSONObject(json)), testContext(activity, store, theme = theme(), session = session), false)
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            view.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            return all(view).filterIsInstance<CustomButtonCardView>().first() to
+                all(view).filterIsInstance<CardSurface>().first { it.cardType == "custom:button-card" }
+        }
+
+        // Default button-card (1.2rem = 16.8px): all three use 16.8px.
+        val (_, defCard) = buildButton()
+        assertEquals("default radius 16.8px", 16.8f, defCard.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("default border 4px", CardSurface.borderPx(4.2f, 1f), defCard.drawnBorderSides[0])
+        assertEquals("default padding 17px (+4px border)", 17 + 4, defCard.paddingTop)
+
+        // Winning card_mod !important (28px): all three use 28px.
+        val (_, impCard) = buildButton(cardMod = "ha-card { font-size: 28px !important; }")
+        assertEquals("important radius 28px", 28f, impCard.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("important border 7px", 7, impCard.drawnBorderSides[0])
+        assertEquals("important padding 28px (+7px border)", 28 + 7, impCard.paddingTop)
+
+        // Inline styles.card font-size (24px): all three use 24px.
+        val (_, ownCard) = buildButton(extraCardStyle = """,{"font-size":"24px"}""")
+        assertEquals("inline radius 24px", 24f, ownCard.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("inline border 6px", 6, ownCard.drawnBorderSides[0])
+        assertEquals("inline padding 24px (+6px border)", 24 + 6, ownCard.paddingTop)
+
+        // Plain card_mod ha-card (loses to button-card-main): all three stay 16.8px.
+        val (_, plainCard) = buildButton(cardMod = "ha-card { font-size: 28px; }")
+        assertEquals("plain card_mod loses: radius 16.8px", 16.8f, plainCard.borderSurface!!.cornerRadius, 0.05f)
+        assertEquals("plain card_mod loses: border 4px", CardSurface.borderPx(4.2f, 1f), plainCard.drawnBorderSides[0])
+        assertEquals("plain card_mod loses: padding 17px (+4px border)", 17 + 4, plainCard.paddingTop)
+    }
+
+    /** Multi-side `border-width` math functions, `--ha-card-border-width: max(...)`, and negative `calc()` clamping to 0. */
+    @Test fun borderMathFunctionsMultiSideVarAndNegativeClamp() {
+        val multi = ThemeResolver.parseCardMod("ha-card { border-width: min(4px, 6px) 2px; }")
+        assertEquals("top min(4px, 6px)", 4f, multi.borderSides!!.top.widthDp!!, 0.01f)
+        assertEquals("right 2px", 2f, multi.borderSides!!.right.widthDp!!, 0.01f)
+        assertEquals("bottom min(4px, 6px)", 4f, multi.borderSides!!.bottom.widthDp!!, 0.01f)
+        assertEquals("left 2px", 2f, multi.borderSides!!.left.widthDp!!, 0.01f)
+
+        val maxVar = surfaceCard(
+            """{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { font-size: 20px; --ha-card-border-width: max(2px, .5em); }"}}""",
+            theme(),
+        )
+        assertEquals("--ha-card-border-width: max(2px, .5em) at 20px", 10, maxVar.drawnBorderSides[0])
+        assertEquals(false, dev.glassworks.engine.vitro.compat.CardVariables.undrawnShape("--ha-card-border-width", "max(2px, .5em)"))
+        assertEquals(true, dev.glassworks.engine.vitro.compat.CardVariables.undrawnShape("--ha-card-border-width", "max(2px, 1vw)"))
+
+        val thickTheme = theme("ha-card-border-width" to "4px")
+        val clamped = surfaceCard(
+            """{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { border-width: calc(1px - 3px); }"}}""",
+            thickTheme,
+        )
+        assertEquals("border-width: calc(1px - 3px) clamps to 0", 0, clamped.drawnBorderSides[0])
+        val clampedShorthand = surfaceCard(
+            """{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { border: calc(1px - 3px) solid red; }"}}""",
+            thickTheme,
+        )
+        assertEquals("border: calc(1px - 3px) solid red clamps to 0", 0, clampedShorthand.drawnBorderSides[0])
+        val literalNeg = surfaceCard(
+            """{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { border-width: -1px; }"}}""",
+            thickTheme,
+        )
+        assertEquals("literal -1px stays invalid and keeps theme 4px border", 4, literalNeg.drawnBorderSides[0])
     }
 }

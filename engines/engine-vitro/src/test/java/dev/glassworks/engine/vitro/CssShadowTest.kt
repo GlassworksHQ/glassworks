@@ -41,4 +41,11 @@ class CssShadowTest {
         assertEquals(null, CssShadow.read("0 0 1em red", em = Float.NaN))
         assertEquals(14f, CssShadow.read("0 0 1rem red", em = Float.NaN)!!.single().lengths[2])
     }
+
+    @Test fun minMaxClampEvaluateWithEm() {
+        assertEquals(4f, CssShadow.read("0 0 min(4px, 1em) red", em = 14f)!!.single().lengths[2])
+        assertEquals(2f, CssShadow.read("0 0 min(4px, 1em) red", em = 2f)!!.single().lengths[2])
+        assertEquals(14f, CssShadow.read("0 0 max(4px, 1em) red", em = 14f)!!.single().lengths[2])
+        assertEquals(8f, CssShadow.read("0 0 clamp(2px, 1em, 8px) red", em = 14f)!!.single().lengths[2])
+    }
 }

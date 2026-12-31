@@ -25,10 +25,10 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
-import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.cardEm
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -216,9 +216,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
             if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
-            // Its ems are of the card's own font size, which the surface doesn't have.
-            val shown = if (n != "box-shadow" && n != "border-radius") v else CssShadow.withoutEms(v, cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX)
-            cardCss.append("$n: $shown${if (d.important) " !important" else ""};")
+            cardCss.append("$n: $v${if (d.important) " !important" else ""};")
         }
         surface.picture.wanted = ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) }
         surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card[style] { $cardCss }")
@@ -718,18 +716,19 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val exactW = ExactOrigin.exactWidthOf(this, w)
         val wCss = (exactW ?: w.toFloat()) / ctx.dp
         val hostH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
+        val cardEm = surface.activeCardMod.surfaceFontSize(surface.cardTheme) ?: surface.cardTheme.cardEm
         // The card's height: its aspect ratio, its own `height`, or (section mode, `height: 100%`) the slot's.
         val definite: Int? = when {
             aspectRatio != null -> (w / aspectRatio).roundToInt()
             cardHeight?.unit == "%" -> hostH?.let { (it * cardHeight!!.value / 100f).roundToInt() }
-            cardHeight != null -> px(cardHeight!!.px(0f, BASE_FONT_PX))
+            cardHeight != null -> px(cardHeight!!.px(0f, cardEm))
             sectionMode -> hostH
             else -> null
         }
         // GeckoView resolves the padding in app units, a percentage of the width floored to one (4% of 672 px is 26.867,
         // not 26.88), and snaps the card's edges to device px once: the content starts at the top padding rounded, and
         // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
-        val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
+        val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp, cardEm) }
         val (top, bottom) = snapSides(pad[0], pad[2])
         val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         settingPadding = true
@@ -740,7 +739,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
         // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).
-        val minH = max(cardMinHeight?.let { px(it.px(0f)) } ?: 0, surface.paddingTop + surface.paddingBottom)
+        val minH = max(cardMinHeight?.let { px(it.px(0f, cardEm)) } ?: 0, surface.paddingTop + surface.paddingBottom)
         surface.measure(
             MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
             if (definite != null) MeasureSpec.makeMeasureSpec(max(definite, minH), MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
@@ -753,9 +752,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         setMeasuredDimension(w, hostH ?: cardH)
         // Whatever height a stretch gives it: View's measure cache answers the next measure at its own.
         slotPx = hostH?.takeIf { aspectRatio == null && (cardHeight?.let { it.unit == "%" } ?: sectionMode) } ?: -1
-        val fixed = cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, BASE_FONT_PX) * ctx.dp }
+        val fixed = cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, cardEm) * ctx.dp }
         ownExactPx = if (surface.failure != null || surface.visibility == GONE) Float.NaN else
-            grid.exactCardHeight(wCss, exactW != null && ExactOrigin.knowsWidth(this), cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f) * ctx.dp })
+            grid.exactCardHeight(wCss, exactW != null && ExactOrigin.knowsWidth(this), cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f, cardEm) * ctx.dp }, cardEm)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -903,6 +902,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             picture.putOn()
             // Padding is the card's own (percentages of its width), set on every measure.
             super.setPadding(pad[0], pad[1], pad[2], pad[3])
+            if (cardPadding.any { it.unit == "em" } || cardHeight?.unit == "em" || cardMinHeight?.unit == "em") requestLayout()
         }
 
         override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {

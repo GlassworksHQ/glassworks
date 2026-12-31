@@ -542,8 +542,9 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { width: 50% }"), "only applies to pinned")
         assertNative(tileWith("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"))
         assertNative(tileWith("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"))
+        assertNative(tileWith("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"))
         // One layer it can't read, and a browser draws the others too.
-        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)")) {
+        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 4px oklch(0.5 0.1 200)")) {
             assertIsland(tileWith("ha-card { box-shadow: $css }"), "only a browser reads")
         }
         // One no browser takes is dropped: it costs nobody a native card.

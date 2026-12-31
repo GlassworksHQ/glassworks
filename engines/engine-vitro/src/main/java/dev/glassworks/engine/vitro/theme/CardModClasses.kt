@@ -254,14 +254,25 @@ internal object CardModClasses {
         return body.toString() to other
     }
 
+    private val INHERITED_WORDS = setOf("inherit", "unset", "revert", "revert-layer")
+
+    internal data class FontSizeDecl(val direct: String?, val directBeatsCard: Boolean, val host: String?) {
+        /** Resolves `var()` on the winning direct `ha-card` declaration, falling back to `:host` if it inherits or is IACVT. */
+        fun resolve(computed: (String) -> String? = { it }): Pair<String, Boolean>? {
+            direct?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
+                ?.let { return it to directBeatsCard }
+            return host?.let(computed)?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(java.util.Locale.ROOT) !in INHERITED_WORDS }
+                ?.let { it to false }
+        }
+    }
+
     /**
-     * Reads the winning `font-size` declaration from [css] in CSS cascade order: direct `ha-card` rules override
-     * inherited `:host` rules even when `:host` is `!important`. Returns `(rawValue, beatsCardRule)` where
-     * `beatsCardRule` is true only when the winning declaration targets `ha-card` directly (never `:host`) and either
-     * carries `!important` or comes from inline `styles.card` (`ha-card[style]`), matching real HA where
-     * `ha-card.button-card-main { font-size: 1.2rem }` beats plain `ha-card` and any `:host` rule.
+     * Reads the winning `font-size` declarations from [css] in CSS cascade order: direct `ha-card` rules override
+     * inherited `:host` rules even when `:host` is `!important`; `inherit`/`unset`/`revert` on `ha-card` clears an
+     * earlier direct declaration of equal or lower rank so `:host` (or the page) wins. `directBeatsCard` is true only
+     * when the winning direct declaration carries `!important` or comes from inline `styles.card` (`ha-card[style]`).
      */
-    fun cardFontSize(css: String, allowBare: Boolean = false): Pair<String, Boolean>? {
+    fun cardFontSize(css: String, allowBare: Boolean = false): FontSizeDecl? {
         if (!css.contains("font-size", ignoreCase = true)) return null
         var directVal: String? = null
         var directRank = -1 // 0: plain ha-card, 1: inline styles.card, 2: ha-card !important
@@ -274,22 +285,21 @@ internal object CardModClasses {
                 val rawVal = decl.substring(colon + 1)
                 val imp = importantFlag.containsMatchIn(rawVal)
                 val value = rawVal.replace(importantFlag, "").trim()
-                if (value.isEmpty()) continue
-                if (!CssVarCalls.contains(value) && !value.equals("inherit", true) && !value.equals("unset", true) &&
-                    CssLength.parseFontSizeDp(value) == null) continue
+                if (value.isEmpty() || !isValidFontSizeDecl(value)) continue
+                val inherits = value.lowercase(java.util.Locale.ROOT) in INHERITED_WORDS
                 if (hostOnly) {
                     if (imp || !hostImp) {
-                        hostVal = value
+                        hostVal = if (inherits) null else value
                         hostImp = imp
                     }
-                } else if (!value.equals("inherit", true) && !value.equals("unset", true)) {
+                } else {
                     val rank = when {
                         imp -> 2
                         inline -> 1
                         else -> 0
                     }
                     if (rank >= directRank) {
-                        directVal = value
+                        directVal = if (inherits) null else value
                         directRank = rank
                     }
                 }
@@ -306,13 +316,8 @@ internal object CardModClasses {
                 scan(sheet.substring(start, end), hostOnly, inline)
             }
         }
-        val dv = directVal
-        val hv = hostVal
-        return when {
-            dv != null -> dv to (directRank >= 1)
-            hv != null -> hv to false
-            else -> null
-        }
+        if (directVal == null && hostVal == null) return null
+        return FontSizeDecl(directVal, directRank >= 1, hostVal)
     }
 
     private fun match(part: String, host: Set<String>, surface: Set<String>): Pair<Int, String>? {

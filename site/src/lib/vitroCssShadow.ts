@@ -10,7 +10,7 @@ const NUMBER = "(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?";
 const TOKEN = new RegExp(`(?<![\\w.)])[+-]?(${NUMBER})([a-z]*)(?![\\w.])|[a-z-]+`, "g");
 const UNITS = new Set(["px", "em", "rem", "in", "cm", "mm", "q", "pt", "pc"]);
 const BROWSER_UNITS = /^(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))$/;
-const MATH = /\b(?:min|max|clamp|round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(/;
+const BROWSER_MATH = /\b(?:round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(/;
 const NAMES: ReadonlySet<string> = new Set(manifest.nativeOptions.defs.cssNamedOpaque.values);
 const NONE = new Set(["", "none", "initial", "inherit", "unset", "revert", "revert-layer"]);
 const SYSTEM = new Set(
@@ -20,30 +20,37 @@ const SYSTEM = new Set(
 /** What `word` is as a length: null when it's none. */
 function lengthKind(word: string): "read" | "browser" | null {
   if (word.includes("%")) return null;
-  if (/^[a-z-]+\(/.test(word) && MATH.test(word)) return /^(?:calc|min|max|clamp|round|mod|rem|abs|hypot|env)\(/.test(word) ? "browser" : null;
-  const isCalc = word.startsWith("calc(");
+  if (/^[a-z-]+\(/.test(word) && BROWSER_MATH.test(word)) return /^(?:calc|min|max|clamp|round|mod|rem|abs|hypot|env)\(/.test(word) ? "browser" : null;
+  const inFunc = /^[a-z-]+\(/.test(word);
   let kind: "read" | "browser" = "read";
   let bad = false;
-  // Each number a N, each length an L.
+  // Each number a N, each length an L; M marks min/max and C marks clamp.
   let s = word.replace(TOKEN, (all: string, n: string | undefined, unit: string) => {
     if (n === undefined) {
       if (all === "calc") return "";
+      if (all === "min" || all === "max") return "M";
+      if (all === "clamp") return "C";
       if (["pi", "e"].includes(all)) return "N";
       if (["infinity", "nan"].includes(all)) kind = "browser";
       else if (/[a-z]/.test(all)) bad = true;
       return /[a-z]/.test(all) ? "N" : all;
     }
-    if (!unit) return Number(n) === 0 && !isCalc ? "L" : "N";
+    if (!unit) return Number(n) === 0 && !inFunc ? "L" : "N";
     if (BROWSER_UNITS.test(unit)) {
       if (Number(n) !== 0) kind = "browser";
     } else if (!UNITS.has(unit)) bad = true;
     return "L";
   });
-  // `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign.
+  // `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign; min/max/clamp take same-kind args.
   for (let before = ""; before !== s; ) {
     before = s;
-    s = s.replace(/\(\s*([LN])\s*\)/g, "$1").replace(/N\s*[*/]\s*N/, "N").replace(/N\s*\*\s*L|L\s*[*/]\s*N/, "L");
-    if (s === before) s = s.replace(/(\(\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])/, "$1$2");
+    s = s
+      .replace(/(?<![MC])\(\s*([LN])\s*\)/g, "$1")
+      .replace(/M\(\s*([LN])(?:\s*,\s*\1)*\s*\)/g, "$1")
+      .replace(/C\(\s*([LN])\s*,\s*\1\s*,\s*\1\s*\)/g, "$1")
+      .replace(/N\s*[*/]\s*N/, "N")
+      .replace(/N\s*\*\s*L|L\s*[*/]\s*N/, "L");
+    if (s === before) s = s.replace(/([,(]\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])/, "$1$2");
   }
   return !bad && s === "L" ? kind : null;
 }
