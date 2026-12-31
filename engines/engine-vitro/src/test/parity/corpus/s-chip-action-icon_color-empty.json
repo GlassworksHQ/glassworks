@@ -10,8 +10,6 @@
    "arm": "empty"
   }
  ],
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mushroom-chips-card",
   "chips": [

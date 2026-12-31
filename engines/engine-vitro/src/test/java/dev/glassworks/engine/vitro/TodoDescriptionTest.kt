@@ -11,7 +11,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
 import android.text.Spanned
-import android.text.style.UnderlineSpan
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +30,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -341,7 +341,24 @@ class TodoDescriptionTest {
             }
         }
         val blocks = TodoMarkdown(ctx("2026.12.0")).blocks("the [sheet](https://example.com)").first
-        assertEquals(1, (blocks.single().text as Spanned).getSpans(0, 9, UnderlineSpan::class.java).size)
+        assertEquals(1, (blocks.single().text as Spanned).getSpans(0, 9, GeckoUnderlineSpan::class.java).size)
+    }
+
+    /** One crisp pixel in the link's color, which stops short of the "p": Android's own is spread over two, through the letter (#5032). */
+    @Test @Config(qualifiers = "mdpi")
+    fun aLinksLineIsTheBrowsers() {
+        val card = TodoListCardView(ctx("2026.12.0"), LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores"}""")))
+        activity.setContentView(card)
+        card.setItemsForTest(listOf(TodoItem("1", "Oven", false, description = "[manual page](https://example.com)")))
+        card.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        card.layout(0, 0, 400, card.measuredHeight)
+        val link = all(card).filterIsInstance<TodoText>().first { it.text.toString() == "manual page" }
+        val span = (link.text as Spanned).getSpans(0, 1, GeckoUnderlineSpan::class.java).single()
+        val bmp = Bitmap.createBitmap(link.width, link.height, Bitmap.Config.ARGB_8888).also { link.draw(Canvas(it)) }
+        val wide = link.layout.getLineWidth(0).toInt()
+        val rows = (link.baseline + 1 until link.height).map { y -> (0 until wide).count { x -> bmp.getPixel(x, y) == span.color } }
+        assertEquals("one row of whole pixels: $rows of $wide", 1, rows.count { it > wide * 0.6 })
+        assertTrue("a gap at the p and the g: $rows of $wide", rows.max() < wide - 6)
     }
 
     @Test
@@ -412,7 +429,7 @@ class TodoDescriptionTest {
 
         val spanned = text.text as Spanned
         val emailStart = text.text.toString().indexOf("me@example.com")
-        assertTrue("bare email is underlined as a link", spanned.getSpans(emailStart, emailStart + 14, UnderlineSpan::class.java).isNotEmpty())
+        assertTrue("bare email is underlined as a link", spanned.getSpans(emailStart, emailStart + 14, GeckoUnderlineSpan::class.java).isNotEmpty())
         tap(card, text, "me@example.com")
         assertEquals("mailto tap never navigates", emptyList<String>(), navigated)
         assertNotNull("tap on email opens the item", card.editDialog)

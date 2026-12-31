@@ -3945,7 +3945,10 @@ export function cardZoomSettle(moreInfo) {
  *
  * `at`: the point, CSS px. `aimed`: a bar or a point of the graph is there (or within `REACH`, less than a finger's).
  * `on`: what is there. `touched`: the card shows a bar's or a point's times, not its state and not a legend name's "Current".
- * `dialog`: a More Info dialog is open, which no tap of a case may do. Runs inside HA's page: self-contained, as [pageProbe].
+ * `dialog`: a More Info dialog is open, which no tap of a case may do.
+ * `bars`: for a history graph's timeline that shows its box, which bar the box is for and which are under the tap as the chart
+ * stands now (`same`: it's one of them), and the plot's left edge and width when it was tapped and now, CSS px (#5675).
+ * Runs inside HA's page: self-contained, as [pageProbe].
  */
 export function cardTapState(tap) {
   const REACH = 8;
@@ -3964,18 +3967,56 @@ export function cardTapState(tap) {
     return { at: null, aimed: false, on: `a section ${Math.round(drawn)} px wide, not ${tap.width}`, touched: false, dialog };
   }
   // Home Assistant's own charts: ECharts' canvas under the tap, and its tooltip once it's taken (#3790), told by a
-  // dot in it: the element round its words has no box (`display: contents`). A second tap zooms the chart, so there's only `once`.
+  // dot in it: the element round its words has no box (`display: contents`). A second tap zooms the chart, so there's only
+  // `once`, but for a box that's for another bar (`bars`).
   const own = find(document, 'hui-history-graph-card') || find(document, 'hui-statistics-graph-card');
   if (own) {
     const box = own.getBoundingClientRect();
     const at = { x: box.x + box.width * tap.x, y: tap.up == null ? box.y + box.height * tap.y : box.y + box.height - box.width * tap.up };
     let aimed = false;
     let touched = false;
+    let bars = null;
+    const barsAt = (base, x, y) => {
+      const chart = base.chart;
+      const model = chart?.getModel?.();
+      if (!model) return null;
+      const plot = () => { const r = model.getComponent('grid')?.coordinateSystem?.getRect(); return r ? [Math.round(r.x), Math.round(r.width)] : null; };
+      if (base.__gwTipOf !== chart) {
+        base.__gwTipOf = chart;
+        base.__gwTip = null;
+        chart.on('showTip', (t) => { if (t.dataIndex != null) base.__gwTip = { series: t.seriesIndex, data: t.dataIndexInside ?? t.dataIndex, plot: plot() }; });
+      }
+      const tip = base.__gwTip;
+      if (!tip) return null;
+      const under = [];
+      let box = null;
+      let same = false;
+      for (let s = 0; s < model.getSeriesCount(); s++) {
+        const series = model.getSeriesByIndex(s);
+        if (series?.subType !== 'custom') continue;
+        for (let i = 0, data = series.getData(); i < data.count(); i++) {
+          const v = data.getRawDataItem(i).value; // [entity, start, end, words, …] (state-history-chart-timeline-data.ts)
+          const [from, to] = [v[1], v[2]].map((t) => chart.convertToPixel({ seriesIndex: s }, [t, v[0]]));
+          const name = `${v[3]} ${[v[1], v[2]].map((t) => new Date(t).toISOString().slice(0, 16)).join(' to ')}`;
+          // A bar is 20 px high. One px of play: the tap can be on the line between two.
+          const here = Math.abs(from[1] - y) <= 11 && x >= from[0] - 1 && x <= to[0] + 1;
+          if (here) under.push(name);
+          if (s === tip.series && i === tip.data) { box = name; same = here; }
+        }
+      }
+      if (!box) return null;
+      // The page's Date stands still (holdClock), so to Home Assistant any second tap is a double tap, which zooms.
+      if (!same) base._lastTapTime = undefined;
+      return { same, box, under, plotAtTap: tip.plot, plot: plot() };
+    };
     const walk = (root) => {
       for (const e of root.querySelectorAll('*')) {
         if (e.localName === 'ha-chart-base') {
           const c = e.shadowRoot?.querySelector('canvas')?.getBoundingClientRect();
-          if (c && c.width > 0 && at.x >= c.x && at.x <= c.right && at.y >= c.y && at.y <= c.bottom) aimed = true;
+          if (c && c.width > 0 && at.x >= c.x && at.x <= c.right && at.y >= c.y && at.y <= c.bottom) {
+            aimed = true;
+            bars = barsAt(e, at.x - c.x, at.y - c.y);
+          }
           for (const m of e.shadowRoot?.querySelectorAll('ha-chart-tooltip-marker') || []) {
             let shown = m.getBoundingClientRect().width > 0 && getComputedStyle(m).visibility !== 'hidden';
             for (let p = m; p && shown; p = p.parentElement) shown = getComputedStyle(p).opacity === '1';
@@ -3986,7 +4027,7 @@ export function cardTapState(tap) {
       }
     };
     walk(own.shadowRoot || own);
-    return { at, aimed, dialog, on: aimed ? 'canvas' : null, touched, once: true };
+    return { at, aimed, dialog, on: aimed ? 'canvas' : null, touched, once: true, bars: touched ? bars : null };
   }
   const card = find(document, 'mini-graph-card');
   const root = card?.shadowRoot;

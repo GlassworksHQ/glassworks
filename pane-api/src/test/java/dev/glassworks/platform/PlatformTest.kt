@@ -35,6 +35,7 @@ class PlatformTest {
         Triple("hasLogcatEpoch", 24) { it.hasLogcatEpoch },
         Triple("hasIcuBreakIterator", 24) { it.hasIcuBreakIterator },
         Triple("hasIsrgRootX1", 25) { it.hasIsrgRootX1 },
+        Triple("hasTls13", 29) { it.hasTls13 },
         Triple("hasActivityManagerGetService", 26) { it.hasActivityManagerGetService },
         Triple("hasNotificationChannels", 26) { it.hasNotificationChannels },
         Triple("hasForegroundServiceStart", 26) { it.hasForegroundServiceStart },

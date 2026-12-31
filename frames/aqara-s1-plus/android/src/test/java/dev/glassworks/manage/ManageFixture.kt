@@ -145,6 +145,7 @@ class ManageFixture(
 
     /** What the update service knows; null while it isn't running. */
     var update: PanelUpdate? = null
+    var optimization: dev.glassworks.update.Optimization? = null
 
     /** What the update service knows about a self-installing frame update; null when none applies. */
     var frameUpdate: PanelUpdate? = null
@@ -238,6 +239,7 @@ class ManageFixture(
         override val actions = this@ManageFixture.actions
         override val screen get() = this@ManageFixture.screen
         override fun update() = this@ManageFixture.update
+        override fun optimization() = this@ManageFixture.optimization
         override fun frameUpdate() = this@ManageFixture.frameUpdate
         override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
         override fun diagnostics(): String {

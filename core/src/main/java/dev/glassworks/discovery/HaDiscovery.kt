@@ -116,9 +116,6 @@ class HaDiscovery(
         try { exec.schedule(work, delayMs, TimeUnit.MILLISECONDS) } catch (_: RejectedExecutionException) { }
     }
 
-    /** What the log says of a home's name or address: nothing on someone's phone ([found]), only that there was one. */
-    private fun said(what: Any?) = if (found == null && heard == null) "$what" else "one"
-
     /** From the ESPHome API server (any thread). */
     fun onApiHello(clientInfo: String, remote: InetAddress?) {
         if (!ApiServer.isHomeAssistant(clientInfo) || remote == null || esphomeTried) return
@@ -129,8 +126,7 @@ class HaDiscovery(
             // Signed in, the panel follows only the Home Assistant that has its key, and only once its own address is silent.
             val known = prefs.haUrl
             if (known.isNotEmpty() && known != url && prefs.signedInAt != null && (!prefs.apiEncryption || answers(known))) return@execute
-            if (probe(url)) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url })
-            else Log.i(TAG, "ESPHome client $remote is Home Assistant but $url/manifest.json didn't answer")
+            if (ask(url, SOURCE_ESPHOME) == null) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url })
         }
     }
 
@@ -139,7 +135,7 @@ class HaDiscovery(
         val url = if (TypedAddress.serverPart(raw) == null) HaUrls.normalize(raw) else null
         if (url == null) { done(false, null); return }
         exec.execute {
-            val ok = probe(url)
+            val ok = ask(url, SOURCE_MANUAL) == null
             if (ok) store(url, SOURCE_MANUAL)
             done(ok, url)
         }
@@ -170,7 +166,7 @@ class HaDiscovery(
             exec.execute {
                 var why: NoHome? = null
                 for (url in urls) {
-                    val no = ask(url) ?: return@execute done(url, null)
+                    val no = ask(url, SOURCE_MANUAL) ?: return@execute done(url, null)
                     why = maxOf(no, why ?: no)
                 }
                 done(null, why)
@@ -178,27 +174,30 @@ class HaDiscovery(
         }
     }
 
-    private fun probe(url: String): Boolean = ask(url) == null
+    private fun probe(url: String): Boolean = ask(url, SOURCE_MDNS) == null
 
     /** Null when Home Assistant answers at [url], else why it doesn't. */
-    private fun ask(url: String): NoHome? {
+    private fun ask(url: String, source: String): NoHome? {
+        val start = System.nanoTime()
         var status = -1
         val why = try {
             val (code, body) = http.getOrThrow("$url/manifest.json", 32 * 1024)
             status = code
-            if (HaUrls.looksLikeHaManifest(code, body)) null else NoHome.OTHER
+            NoHome.of(code, body)
         } catch (e: IOException) {
             NoHome.of(e)
         }
-        Log.i(TAG, "probe ${if (found == null) "$url/manifest.json " else ""}-> $status ${why ?: "(Home Assistant)"}")
+        val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+        val protocol = if (url.startsWith("https://", ignoreCase = true)) "HTTPS" else "HTTP"
+        Log.i(TAG, "probe $source $protocol -> $status ${why ?: "OK"} in $ms ms")
         return why
     }
 
     /** As [probe], asked again after a moment: one miss doesn't move the panel. */
     private fun answers(url: String): Boolean {
-        if (probe(url)) return true
+        if (ask(url, "known") == null) return true
         runCatching { Thread.sleep(againMs) }
-        return probe(url)
+        return ask(url, "known") == null
     }
 
     /** False when nothing changed but, at most, the id. */
@@ -206,7 +205,7 @@ class HaDiscovery(
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
         if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
         if (other?.service?.id == id || other?.url == url) other = null
-        if (changed) Log.i(TAG, "Home Assistant at $url (via $source)")
+        if (changed) Log.i(TAG, "Home Assistant found via $source")
         return changed
     }
 
@@ -286,7 +285,7 @@ class HaDiscovery(
     private fun startBrowse() {
         if (browse != null) return
         val l = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) { Log.i(TAG, "browsing $serviceType") }
+            override fun onDiscoveryStarted(serviceType: String) { Log.i(TAG, "browsing for Home Assistant") }
             override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
@@ -295,7 +294,7 @@ class HaDiscovery(
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
             override fun onServiceFound(info: NsdServiceInfo) {
-                Log.i(TAG, "found ${said(info.serviceName)}")
+                Log.i(TAG, "found a service")
                 later { resolve(info, 0) }
             }
         }
@@ -309,7 +308,7 @@ class HaDiscovery(
             browse = l
             ends = exec.schedule({ stopBrowse() }, BROWSE_MS, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
-            Log.w(TAG, "discoverServices threw", e)
+            Log.w(TAG, "discoverServices threw ${e.javaClass.simpleName}")
         }
     }
 
@@ -332,7 +331,7 @@ class HaDiscovery(
                 override fun onResolveFailed(si: NsdServiceInfo, errorCode: Int) {
                     // Only one resolve may run at a time on Android 10 (FAILURE_ALREADY_ACTIVE = 3).
                     if (attempt < 5) later(1_000) { resolve(info, attempt + 1) }
-                    else Log.w(TAG, "resolve ${said(si.serviceName)} failed ($errorCode)")
+                    else Log.w(TAG, "resolve failed ($errorCode)")
                 }
 
                 override fun onServiceResolved(si: NsdServiceInfo) {
@@ -340,22 +339,21 @@ class HaDiscovery(
                 }
             })
         } catch (e: Exception) {
-            Log.w(TAG, "resolveService threw", e)
+            Log.w(TAG, "resolveService threw ${e.javaClass.simpleName}")
         }
     }
 
     private fun onResolved(si: NsdServiceInfo) {
         val s = HaUrls.service(si.attributes ?: emptyMap(), si.host, si.port)
         if (heard != null) { if (!exec.isShutdown) heard.invoke(s); return }
+        Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")
         if (found != null) {
             if (exec.isShutdown) return // nobody is choosing any more
-            Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")
             // Home Assistant may announce its address on the internet. Over plain http that takes someone typing it.
             s.urls.filter { !it.startsWith("http://") || TypedAddress.atHome(URI(it).host.orEmpty()) }.firstOrNull(::probe)?.let { found.invoke(Found(s.name.ifEmpty { si.serviceName.orEmpty().trim() }, it)) }
             return
         }
         if (prefs.haUrlSource == SOURCE_MANUAL) return
-        Log.i(TAG, "resolved ${si.serviceName}: candidates $s")
         onService(s)
     }
 
@@ -390,6 +388,6 @@ class HaDiscovery(
         val url = s.urls.firstOrNull { it != prefs.haUrl && probe(it) } ?: return
         // The first one found stays the one offered, unless it is that one with another address.
         if (other == null || other?.service?.id == s.id) other = Other(s, url)
-        Log.i(TAG, "another Home Assistant at $url: not used unless somebody chooses it")
+        Log.i(TAG, "another Home Assistant found: not used unless somebody chooses it")
     }
 }

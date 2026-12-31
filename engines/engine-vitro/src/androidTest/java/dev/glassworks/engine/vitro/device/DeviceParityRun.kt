@@ -1004,6 +1004,7 @@ class DeviceParityRun {
                         tap = { CardTapStep.send(PointF(it.x * s + page.optInt("viewX"), it.y * s + page.optInt("viewY")), instrumentation::sendPointerSync) },
                     )
                     Log.i(TAG, "$id web: ${done.taps} tap(s)${done.problem?.let { ", $it" }.orEmpty()}")
+                    if (done.bars.size > 1) Log.w(TAG, "$id web: its box was for another bar, tapped again: ${done.bars}")
                     tapped = done
                     dialogError = done.problem
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
@@ -1282,7 +1283,7 @@ class DeviceParityRun {
                     islandWait?.let { put("islands", it.json()) }
                     frameMark?.let { put("frameMark", JSONObject().put("ms", it.ms).put("shots", it.shots)) }
                     dialogError?.let { put("dialogError", it) }
-                    tapped?.let { put("cardTaps", it.taps) }
+                    tapped?.let { put("cardTaps", it.taps); if (it.bars.isNotEmpty()) put("cardTapBars", org.json.JSONArray(it.bars)) }
                     stringsError?.let { put("stringsError", it) }
                 }
                 .put("framed", !ready || framed || engine != "vitro")

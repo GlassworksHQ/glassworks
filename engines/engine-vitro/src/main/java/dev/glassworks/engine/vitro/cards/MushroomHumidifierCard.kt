@@ -51,9 +51,6 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
         // base-card.ts:263-273 renderIcon (`.disabled=${!isActive}`) with humidifier-card.ts:191-194's purple shape.
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:air-humidifier"
         setShape(icon, color, active)
-        if (appearance.iconType == "entity-picture") {
-            setShapePicture(s?.let { (it.attributes["entity_picture_local"] as? String)?.ifEmpty { null } ?: it.entityPicture })
-        }
         setSecondary(s?.let { stateLine(it) } ?: "…")
         // humidifier-card.ts:156-181 renderBadge: while available, the action's badge (`idle` a clock on
         // `--rgb-disabled`, any other action but `off` a water drop on `--rgb-state-humidifier`); the shell draws
@@ -73,7 +70,7 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
         }
         sl.isEnabled = s != null && s.state != "unavailable"
         // humidifier-card.ts:117-119 displayControls: `(!collapsible_controls || isActive(stateObj))`.
-        collapseWhen(!active)
+        showControls(any = true, active)
     }
 
     /**

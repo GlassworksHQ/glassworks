@@ -437,8 +437,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(ink, if (current || !usable) 0.2f else 0.05f))
             }
         }
-        controls.visibility = if (available.isEmpty()) GONE else VISIBLE
-        if (available.isNotEmpty()) collapseWhen(s != null && !mushroomActive(s))
+        showControls(available.isNotEmpty(), s == null || mushroomActive(s))
     }
 
     // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s.

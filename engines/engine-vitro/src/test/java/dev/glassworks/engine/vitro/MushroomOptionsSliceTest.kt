@@ -385,19 +385,32 @@ class MushroomOptionsSliceTest {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val id = "fan.ceiling"
+        // Robolectric ends an animator that repeats for good as soon as frames run by themselves: they come with time here,
+        // but the window takes a new card first.
+        fun frame() = shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+        fun shown(v: View) {
+            val state = store[id]
+            store.putLocal(EntityState(id, "off", emptyMap()))
+            org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+            show(host, v)
+            org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+            state?.let(store::putLocal)
+            frame()
+        }
         store.putLocal(EntityState(id, "on", mapOf("percentage" to 67, "supported_features" to 1, "friendly_name" to "Ceiling Fan")))
 
         // 1. Control-less fan (TileCardView path)
         val tileCard = card("""{"type":"custom:mushroom-fan-card","entity":"$id","icon_animation":true}""")
         assertFalse(HaGridSize.mushroomHasControls(tileCard.type, tileCard.raw, store[id]))
         val tile = TileCardView(ctx(host), tileCard)
-        show(host, tile)
+        shown(tile)
         assertNotNull("control-less fan spins when active", tile.fanSpin?.animator)
         assertEquals(814L, tile.fanSpin?.durationMs)
 
         // Speed updates when percentage changes; stops on off / pause / missing.
         store.putLocal(EntityState(id, "on", mapOf("percentage" to 100, "supported_features" to 1)))
-        shadowOf(Looper.getMainLooper()).idle()
+        frame()
         assertEquals(667L, tile.fanSpin?.durationMs)
 
         tile.setCulled(true)
@@ -408,22 +421,22 @@ class MushroomOptionsSliceTest {
         // Reduced motion (ANIMATOR_DURATION_SCALE = 0) stops spinning, and a speed change must not restart it.
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         store.putLocal(EntityState(id, "on", mapOf("percentage" to 50, "supported_features" to 1)))
-        shadowOf(Looper.getMainLooper()).idle()
+        frame()
         assertNull("speed change under reduced motion stops spin instead of restarting", tile.fanSpin?.animator)
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         tile.fanSpin?.sync()
         assertNotNull("animations back on restarts fan spin", tile.fanSpin?.animator)
 
         store.putLocal(EntityState(id, "off", mapOf("percentage" to 0, "supported_features" to 1)))
-        shadowOf(Looper.getMainLooper()).idle()
+        frame()
         assertNull("off stops fan spin", tile.fanSpin?.animator)
 
         // Spin created while card is already paused (e.g. hidden swipe slide) does not start until resumed.
         val pausedTile = TileCardView(ctx(host), tileCard)
-        show(host, pausedTile)
+        shown(pausedTile)
         pausedTile.setCulled(true)
         store.putLocal(EntityState(id, "on", mapOf("percentage" to 50, "supported_features" to 1)))
-        shadowOf(Looper.getMainLooper()).idle()
+        frame()
         assertNull("spin created while paused stays stopped", pausedTile.fanSpin?.animator)
         pausedTile.setCulled(false)
         assertNotNull("resuming starts deferred spin", pausedTile.fanSpin?.animator)
@@ -434,10 +447,10 @@ class MushroomOptionsSliceTest {
             ctx(host),
             card("""{"type":"custom:mushroom-fan-card","entity":"$id","icon_animation":true,"show_percentage_control":true}"""),
         )
-        show(host, controlled)
+        shown(controlled)
         controlled.setCulled(true)
         store.putLocal(EntityState(id, "on", mapOf("percentage" to 50, "supported_features" to 1)))
-        shadowOf(Looper.getMainLooper()).idle()
+        frame()
         assertNull("controlled spin created while paused stays stopped", controlled.spin?.animator)
         controlled.setCulled(false)
         assertNotNull("controlled fan spins when resumed", controlled.spin?.animator)
@@ -449,7 +462,7 @@ class MushroomOptionsSliceTest {
         // Missing entity stops spin.
         store.clear()
         store.markSnapshot(emptySet())
-        shadowOf(Looper.getMainLooper()).idle()
+        frame()
         assertNull("missing fan stops spin", controlled.spin?.animator)
         assertEquals(0f, innerIcon.rotation, 0.001f)
 
@@ -459,7 +472,7 @@ class MushroomOptionsSliceTest {
             ctx(host),
             card("""{"type":"custom:mushroom-fan-card","entity":"$id","icon_animation":false,"show_percentage_control":true}"""),
         )
-        show(host, staticFan)
+        shown(staticFan)
         assertNull(staticFan.spin)
     }
 

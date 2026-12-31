@@ -20,7 +20,7 @@
    {
     "type": "custom:mushroom-vacuum-card",
     "entity": "vacuum.vacuum_docked",
-    "icon_animation": true,
+    "collapsible_controls": true,
     "card_mod": {
      "style": "ha-card { background: none; border: none; }"
     }

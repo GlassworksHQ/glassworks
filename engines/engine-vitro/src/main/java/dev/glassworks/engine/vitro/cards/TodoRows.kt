@@ -185,7 +185,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val color = if (modern) ctx.primaryInk else ctx.secondaryInk
         clipToPadding = false
         // Before 2026.12 it stands in mwc's 24 px `meta` slot, 8 px after the text.
-        addView(reorder.handle(item, this, !host.unavailable && item.named, color, gapCss = if (modern) 16f else 8f, slotCss = if (modern) 32f else 24f))
+        addView(reorder.handle(item, this, !host.unavailable && item.named, color, gapCss = if (modern) 16f else 8f, slotCss = if (modern) TodoReorder.SLOT else 24f))
     }
 
     fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView {
@@ -303,7 +303,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
             // items: the clock stays in the middle of a time that wraps.
             val color = dueColor(item, overdue)
-            val time = todoLabel(secondarySize, color).apply {
+            val time = (if (wraps) wrapLabel(secondarySize, color) else todoLabel(secondarySize, color)).apply {
                 todoSpacing(modern, secondarySize)
                 this.text = label
                 if (wraps) lineBox(ctx, this, secondarySize, 1.6f, cumulative = true) else {
@@ -334,7 +334,8 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             row.description = description
             row.due = dueView
         }
-        built[row] = Built(text, description, dueView)
+        val end = if (host.reorder != null && !item.completed) TodoReorder.SLOT else if (deletes) TODO_DELETE else 0f
+        built[row] = Built(text, description, dueView, 20f + 44f + 20f + if (end > 0f) 16f + end else 0f)
         return row
     }
 
@@ -382,8 +383,27 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     /** A multiline row's texts, whose lines are its height. */
-    private class Built(val summary: TextView, val description: TodoDescription?, val due: TextView?)
+    private class Built(val summary: TextView, val description: TodoDescription?, val due: TextView?, val aroundCss: Float)
     private val built = HashMap<View, Built>()
+
+    /**
+     * The texts of the rows' columns, given their width as GeckoView has it in a row [rowPx] wide: less its paddings, checkbox and what
+     * it ends in, none of them cut to whole px first. From 2026.12, where they wrap.
+     */
+    fun fitColumns(rowPx: Float) {
+        if (!modern) return
+        for (b in built.values) {
+            val column = rowPx - b.aroundCss * ctx.dp
+            (b.summary as? TodoText)?.let { if (it.exactBox != column) { it.exactBox = column; measureAgain(it) } }
+            (b.due?.parent as? DueRow)?.let { if (it.exactWidth != column) { it.exactWidth = column; measureAgain(it) } }
+        }
+    }
+
+    /** For a change in the middle of the card's measure: what holds [view] measures it again too, and nobody asks for another pass. */
+    private fun measureAgain(view: View) {
+        var v: View? = view
+        while (v != null && v !is TodoListCardView) { v.forceLayout(); v = v.parent as? View }
+    }
 
     /** Before the rows are measured at another width: the descriptions whole again. */
     fun unclamp() = built.values.forEach { it.description?.reset() }

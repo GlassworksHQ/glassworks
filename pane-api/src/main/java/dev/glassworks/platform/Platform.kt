@@ -93,6 +93,9 @@ open class PlatformApi(
      */
     val hasIsrgRootX1: Boolean get() = apiLevel >= 25
 
+    /** Android's TLS provider supports TLS 1.3 from Android 10. */
+    val hasTls13: Boolean get() = apiLevel >= 29
+
     /**
      * The hidden `ActivityManager.getService()` exists (Android 8). Below it, the same service is
      * `ActivityManagerNative.getDefault()`. Only reflection reaches either.

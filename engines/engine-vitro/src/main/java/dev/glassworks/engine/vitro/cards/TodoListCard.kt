@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.Draft
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.WaitingRoom
 import dev.glassworks.engine.vitro.ui.alignPageStart
@@ -724,6 +726,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         if (width != wrappedAt) { wrappedAt = width; rows.unclamp() }
+        val exact = ExactOrigin.exactWidthOf(this, width) ?: GridCardLayout.exactWidth(this)?.takeIf { abs(it - width) < 1f } ?: width.toFloat()
+        rows.fitColumns(exact - paddingLeft - paddingRight)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         // A description's cut can change its lines, and they its cut: twice settles it.
         var passes = 0

@@ -1,0 +1,7 @@
+# The Kiln inbox and agent access are tabs of the main page. Their addresses stay.
+/inbox / 200
+/access / 200
+/inbox/ /inbox 302
+/access/ /access 302
+/inbox.html /inbox 302
+/access.html /access 302

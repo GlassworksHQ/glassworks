@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../../components/Mark';
 import { useKilnT } from '../../i18n/kiln';
-import { tickets, type Ticket } from '../../report/handoff';
+import { takeLink, tickets, type MailLink, type Ticket } from '../../report/handoff';
 import { ReceiptPanel } from '../../report/Receipt';
+import { SharedReply } from '../../report/SharedReply';
 import x from '../../report/handoff.module.css';
 import '../../report/report.css';
 
@@ -11,9 +12,16 @@ export default function Reports() {
   const t = useKilnT();
   const [history, setHistory] = useState<Ticket[]>();
   const [id, setId] = useState('');
+  const [link, setLink] = useState<MailLink>();
   useEffect(() => {
     const load = () => {
-      setHistory(tickets());
+      const known = tickets();
+      const mailed = takeLink();
+      // The browser that sent the report has its full receipt, and leaves the link unused.
+      const own = known.some((item) => item.id === mailed?.id);
+      if (mailed && own) window.history.replaceState(window.history.state, '', '#' + mailed.id);
+      setHistory(known);
+      setLink(own ? undefined : mailed);
       setId(location.hash.slice(1));
     };
     load();
@@ -29,9 +37,15 @@ export default function Reports() {
         <Mark />
         {t('diagnosis.product')}
       </a>
-      <h1>{t('handoff.reports')}</h1>
-      <p>{t('handoff.audience')}</p>
+      {!link && (
+        <>
+          <h1>{t('handoff.reports')}</h1>
+          <p>{t('handoff.audience')}</p>
+        </>
+      )}
+      {link && <SharedReply key={link.token} link={link} />}
       {history &&
+        !link &&
         (ticket ? (
           <>
             <ReceiptPanel key={ticket.id} ticket={ticket} />
@@ -46,7 +60,7 @@ export default function Reports() {
             {history.map((item) => (
               <a className={x.item} key={item.id} href={'#' + item.id}>
                 <b>{item.frame}</b>
-                <span>{t('handoff.until', { when: new Date(item.expires).toLocaleString() })}</span>
+                <span>{item.expires > Date.now() ? t('handoff.until', { when: new Date(item.expires).toLocaleString() }) : t('handoff.refresh')}</span>
               </a>
             ))}
           </>

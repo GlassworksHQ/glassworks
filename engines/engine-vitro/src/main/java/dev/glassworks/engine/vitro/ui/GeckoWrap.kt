@@ -88,6 +88,32 @@ internal object GeckoWrap {
         return lines
     }
 
+    /**
+     * The lines of [text], one paragraph, in a [box] app units wide, broken wherever Unicode's rules let a line end ([lineBreaks]):
+     * as [breakLines], for a caller that asks how a fraction of a px changes the lines Android makes.
+     */
+    fun breakAnywhereAllowed(text: CharSequence, adv: IntArray, box: Long): List<Line> {
+        val sums = LongArray(adv.size + 1)
+        for (i in adv.indices) sums[i + 1] = sums[i] + adv[i]
+        val out = ArrayList<Line>()
+        var start = 0
+        var end = 0
+        var from = 0
+        for (to in lineBreaks(text.toString())) {
+            // The spaces a line ends in take no room.
+            var last = to
+            while (last > from && isSpace(text[last - 1])) last--
+            if (end > start && sums[last] - sums[start] > box) {
+                out += Line(start, end)
+                start = from
+            }
+            end = last
+            from = to
+        }
+        if (end > start) out += Line(start, end)
+        return out
+    }
+
     private fun isSpace(c: Char) = c == ' ' || c == '\t' || c == '\n' || c == '\r'
 
     /** Whether a line may end after the hyphen at [at], in the word that starts at [from]: between two letters only. */
