@@ -1,3 +1,4 @@
+/* global HTMLRewriter */
 // An owner has a random browser credential, a maintainer has a Gather login. These routes never
 // accept a room seat, ask for a device action or expose an R2 key to either browser.
 import { digest, knownKeys, pieceSize, reportId } from '../public/kiln-report.mjs';
