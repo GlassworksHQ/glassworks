@@ -1197,13 +1197,15 @@ class CardModAndOverlayTest {
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.switch_only", "on", mapOf("supported_color_modes" to listOf("onoff"))))
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.dimmer", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 128)))
         ShadowLooper.idleMainLooper()
-        // On/off only: the tile (one row). The dimmer keeps Mushroom's controls row (two rows).
-        assertEquals(1, mushrooms())
-        val dimmer = all(vv).single { it is dev.glassworks.engine.vitro.cards.MushroomLightCardView && it.isShown }
-        val lp = (generateSequence(dimmer) { it.parent as? View }.first { it.layoutParams is dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams }.layoutParams
-            as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)
-        val oneRow = lp.fixedHeight!!
-        assertTrue("two rows: $oneRow", oneRow > (100 * activity.resources.displayMetrics.density).toInt())
+        // On/off only: no slider, one row. The dimmer keeps Mushroom's controls row (two rows).
+        assertEquals(2, mushrooms())
+        val cards = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomLightCardView>().filter { it.isShown }
+        val (dimmer, plain) = cards.partition { c -> all(c).any { it is dev.glassworks.engine.vitro.cards.HaHorizontalSliderView && it.isShown } }
+        fun height(card: View) = (generateSequence(card) { it.parent as? View }.first { it.layoutParams is dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams }.layoutParams
+            as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams).fixedHeight!!
+        val row = (100 * activity.resources.displayMetrics.density).toInt()
+        assertTrue("two rows: ${height(dimmer.single())}", height(dimmer.single()) > row)
+        assertTrue("one row: ${height(plain.single())}", height(plain.single()) < row)
     }
 
     @Test
@@ -1227,6 +1229,14 @@ class CardModAndOverlayTest {
         before.zip(after).forEach { (b, a) -> assertSame("the same card, updated in place", b, a) }
     }
 
+    /** The rows of the Mushroom light cards shown in [root]'s section, in their order. */
+    private fun mushroomRows(root: View): List<Int> {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        return all(root).filter { it is dev.glassworks.engine.vitro.cards.MushroomLightCardView && it.isShown }.map { c ->
+            generateSequence(c) { it.parent as? View }.firstNotNullOf { it.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams }.rowSpan
+        }
+    }
+
     @Test
     fun aViewWaitsForItsFirstStatesAndIsBuiltOnce() {
         // With the engine's wait: nothing is built until the view's states land, then once, from them.
@@ -1248,7 +1258,7 @@ class CardModAndOverlayTest {
         ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("built once, not built again", listOf(false), builds)
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-        assertEquals(1, all(vv).count { it is dev.glassworks.engine.vitro.cards.MushroomLightCardView && it.isShown })
+        assertEquals("a row for the on/off light, two for the dimmer", listOf(1, 2), mushroomRows(vv))
     }
 
     @Test
@@ -1264,7 +1274,7 @@ class CardModAndOverlayTest {
         // The states land late: the guessed cards are built again from them.
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.switch_only", "on", mapOf("supported_color_modes" to listOf("onoff"))))
         ShadowLooper.idleMainLooper()
-        assertEquals(1, all(vv).count { it is dev.glassworks.engine.vitro.cards.MushroomLightCardView && it.isShown })
+        assertEquals("a row for the on/off light, two for the dimmer", listOf(1, 2), mushroomRows(vv))
     }
 
     @Test
@@ -1296,20 +1306,19 @@ class CardModAndOverlayTest {
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         fun shown() = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomLightCardView>().filter { it.isShown }
         ShadowLooper.idleMainLooper()
-        // (The switch-only light is built as another card: one light card with brightness.)
-        assertEquals("the first view has its states: built at once", 1, shown().size)
-        val first = shown().single()
+        assertEquals("the first view has its states: built at once", 2, shown().size)
+        val first = shown()
         // The second view's entity has no state yet: it waits, and the first view's cards aren't left tappable under it.
         vv.navigateToView("other")
         ShadowLooper.idleMainLooper()
         assertEquals(0, shown().size)
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState("light.other", "on", mapOf("supported_color_modes" to listOf("brightness"))))
         ShadowLooper.idleMainLooper()
-        assertTrue("the second view's card", shown().single() !== first)
+        assertTrue("the second view's card", shown().single() !in first)
         // Back to the first view: cached, shown at once.
         vv.navigateToView("home")
         ShadowLooper.idleMainLooper()
-        assertTrue("the first view's own card", shown().single() === first)
+        assertEquals("the first view's own cards", first, shown())
     }
 
     private companion object {

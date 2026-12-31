@@ -127,6 +127,8 @@ internal fun VitroCardContext.subscribeMushroomField(
         if (chip) vars.put("entity", raw.opt("entity"))
         val request = JSONObject().put("type", "render_template").put("template", template)
             .put("variables", vars).put("strict", true)
+        // `entity_ids: this._config.entity_id`: more entities whose changes render it again. Left out, as undefined is.
+        if (!raw.isNull("entity_id")) request.put("entity_ids", raw.opt("entity_id"))
         fun deliver(value: String) {
             main.post { if (generation == version) render(value) }
         }

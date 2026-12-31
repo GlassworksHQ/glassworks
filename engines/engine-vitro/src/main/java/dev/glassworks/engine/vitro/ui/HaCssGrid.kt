@@ -363,15 +363,24 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             raw.defaultOn("show_icon") && (raw.defaultOn("show_name") || raw.optBoolean("show_state", false))
 
         /**
+         * Whether [card]'s `getGridOptions` can change with its entity: it asks for a control, which it has only while
+         * the entity supports it (light, cover, climate, vacuum) or is active (`collapsible_controls`).
+         */
+        internal fun mushroomFollowsState(card: CardConfig): Boolean = card.type in MUSHROOM_BASE_CARDS && mushroomHasControls(card.type, card.raw) &&
+            (card.raw.optBoolean("collapsible_controls") || card.type in setOf("custom:mushroom-light-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card", "custom:mushroom-vacuum-card"))
+
+        /**
          * Whether a Mushroom card draws its row of controls (Mushroom's `hasControls`): an option that is on and that
          * [state]'s entity supports (a brightness control for a light that dims; with no state yet, any option on).
          */
         internal fun mushroomHasControls(type: String, raw: org.json.JSONObject, state: dev.glassworks.engine.vitro.data.EntityState? = null): Boolean = when (type) {
             "custom:mushroom-light-card" -> {
                 val modes = (state?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white") })) ||
-                    (raw.optBoolean("show_color_temp_control") && (modes == null || "color_temp" in modes)) ||
-                    (raw.optBoolean("show_color_control") && (modes == null || modes.any { it in setOf("hs", "rgb", "rgbw", "rgbww", "xy") }))
+                // `supported_color_modes?.some(…) || false`: an unavailable light has no such attribute, and no control.
+                fun any(vararg of: String) = state == null || modes.orEmpty().any { it in of }
+                (raw.optBoolean("show_brightness_control") && any("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white")) ||
+                    (raw.optBoolean("show_color_temp_control") && any("color_temp")) ||
+                    (raw.optBoolean("show_color_control") && any("hs", "rgb", "rgbw", "rgbww", "xy"))
             }
             "custom:mushroom-fan-card" -> {
                 // FanEntityFeature: SET_SPEED 1, OSCILLATE 2, DIRECTION 4.
@@ -394,7 +403,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                     (state.attributes["target_temp_low"] != null && state.attributes["target_temp_high"] != null)
                 val listed = (0 until (raw.optJSONArray("hvac_modes")?.length() ?: 0)).map { raw.optJSONArray("hvac_modes")!!.textAt(it) }
                 val modes = (state?.attributes?.get("hvac_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_temperature_control") && target) || listed.any { modes == null || it in modes }
+                (raw.optBoolean("show_temperature_control") && target) || listed.any { state == null || it in modes.orEmpty() }
             }
             "custom:mushroom-humidifier-card" -> raw.optBoolean("show_target_humidity_control")
             "custom:mushroom-vacuum-card" -> (raw.optJSONArray("commands")?.length() ?: 0) > 0

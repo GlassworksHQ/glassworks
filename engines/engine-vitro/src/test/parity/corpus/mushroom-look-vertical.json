@@ -1,0 +1,77 @@
+{
+ "title": "Mushroom cards with layout vertical and their controls (#5510)",
+ "expect": {
+  "fan.attic": "on",
+  "climate.den": "heat",
+  "alarm_control_panel.shed": "disarmed"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.den",
+    "layout": "vertical",
+    "show_temperature_control": true
+   },
+   {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.shed",
+    "vertical": true,
+    "states": [
+     "armed_home",
+     "armed_away"
+    ]
+   },
+   {
+    "type": "custom:mushroom-fan-card",
+    "entity": "fan.attic",
+    "layout": "vertical",
+    "show_percentage_control": true,
+    "show_oscillate_control": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.attic": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 50,
+     "percentage_step": 25,
+     "oscillating": true,
+     "supported_features": 3,
+     "friendly_name": "Attic fan"
+    }
+   },
+   "climate.den": {
+    "state": "heat",
+    "last_changed": "-25m",
+    "attributes": {
+     "temperature": 21,
+     "current_temperature": 19.5,
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "heat",
+      "off"
+     ],
+     "hvac_action": "heating",
+     "supported_features": 1,
+     "friendly_name": "Den"
+    }
+   },
+   "alarm_control_panel.shed": {
+    "state": "disarmed",
+    "last_changed": "-25m",
+    "attributes": {
+     "code_arm_required": false,
+     "supported_features": 3,
+     "friendly_name": "Shed alarm"
+    }
+   }
+  }
+ }
+}

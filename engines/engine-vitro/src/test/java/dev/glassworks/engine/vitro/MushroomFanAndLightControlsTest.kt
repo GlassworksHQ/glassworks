@@ -101,11 +101,9 @@ class MushroomFanAndLightControlsTest {
     // ---- Routing (#4027) ----
 
     @Test fun fanAndLightControlsRouteNatively() {
-        for (layout in listOf("default", "horizontal")) {
+        for (layout in listOf("default", "horizontal", "vertical")) {
             assertEquals("fan $layout", CardRoute.NATIVE, routeOf("""{"type":"custom:mushroom-fan-card","entity":"fan.bedroom","layout":"$layout","show_percentage_control":true,"show_oscillate_control":true,"show_direction_control":true}"""))
         }
-        // Vertical fan controls remain unclaimed in native-options.json.
-        assertEquals(CardRoute.ISLAND, routeOf("""{"type":"custom:mushroom-fan-card","entity":"fan.bedroom","layout":"vertical","show_oscillate_control":true}"""))
         // Non-boolean option still goes to web.
         assertEquals(CardRoute.ISLAND, routeOf("""{"type":"custom:mushroom-fan-card","entity":"fan.bedroom","show_oscillate_control":"yes"}"""))
 

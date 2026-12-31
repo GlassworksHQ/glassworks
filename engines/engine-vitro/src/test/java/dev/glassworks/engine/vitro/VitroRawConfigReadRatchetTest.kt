@@ -355,7 +355,7 @@ class VitroRawConfigReadRatchetTest {
             "model/HaConfigErrors.kt" to 1,
             "model/HomeDashboardStrategy.kt" to 3,
             "model/HomeEntityFilters.kt" to 1,
-            "model/LovelaceModel.kt" to 16,
+            "model/LovelaceModel.kt" to 15,
             "model/OriginalStatesStrategy.kt" to 7,
             "model/ViewChrome.kt" to 3,
             "ui/VitroCardContext.kt" to 1,

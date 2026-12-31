@@ -6622,7 +6622,7 @@
                   "*"
                 ]
               },
-              "name": "text",
+              "name": "@name",
               "content_info": {
                 "values": [
                   "state",
@@ -6646,6 +6646,7 @@
               },
               "use_entity_picture": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -6665,11 +6666,30 @@
               },
               "content": "@configString",
               "icon": "@configString",
-              "icon_color": "@mushroomTemplateRgbColor",
+              "icon_color": {
+                "anyOf": [
+                  "@mushroomTemplateRgbColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
               "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@action"
+              "double_tap_action": "@action",
+              "picture": "@configString",
+              "entity_id": {
+                "anyOf": [
+                  "text",
+                  {
+                    "list": "text"
+                  }
+                ],
+                "note": "extra entities for render_template's listeners; HA's own render already follows what a template reads"
+              }
             }
           },
           "weather": {
@@ -6702,7 +6722,16 @@
             "keys": {
               "type": "any",
               "icon": "text",
-              "icon_color": "@mushroomRgbColor",
+              "icon_color": {
+                "anyOf": [
+                  "@mushroomRgbColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
               "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
               "hold_action": "@action",
@@ -6722,7 +6751,7 @@
                   "light"
                 ]
               },
-              "name": "text",
+              "name": "@name",
               "content_info": {
                 "values": [
                   "state",
@@ -6754,7 +6783,7 @@
                   "alarm_control_panel"
                 ]
               },
-              "name": "text",
+              "name": "@name",
               "content_info": {
                 "values": [
                   "state",
@@ -6827,7 +6856,7 @@
               "light"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
           "layout": "any",
           "hide_state": {
@@ -6850,17 +6879,27 @@
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -6901,7 +6940,29 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
+          "double_tap_action": "@action",
+          "icon_color": {
+            "anyOf": [
+              "@mushroomRgbColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ]
+          },
+          "vertical": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_entity_picture": {
+            "values": [
+              true,
+              false
+            ]
+          }
         }
       },
       "mushroomFanCard": {
@@ -6911,9 +6972,15 @@
               "fan"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
-          "layout": "any",
+          "layout": {
+            "values": [
+              "default",
+              "horizontal",
+              "vertical"
+            ]
+          },
           "hide_state": {
             "values": [
               true,
@@ -6922,27 +6989,39 @@
           },
           "hide_name": {
             "values": [
+              true,
               false
             ]
           },
           "hide_icon": {
             "values": [
+              true,
               false
             ]
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -6983,86 +7062,19 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
-        }
-      },
-      "mushroomFanCardVertical": {
-        "keys": {
-          "entity": {
-            "entity": [
-              "fan"
-            ]
-          },
-          "name": "text",
-          "icon": "text",
-          "layout": "any",
-          "hide_state": {
+          "double_tap_action": "@action",
+          "vertical": {
             "values": [
               true,
               false
             ]
           },
-          "hide_name": {
-            "values": [
-              false
-            ]
-          },
-          "hide_icon": {
-            "values": [
-              false
-            ]
-          },
-          "primary_info": {
-            "values": [
-              "name"
-            ]
-          },
-          "secondary_info": {
-            "values": [
-              "state"
-            ]
-          },
-          "icon_type": {
-            "values": [
-              "icon"
-            ]
-          },
-          "fill_container": {
+          "use_entity_picture": {
             "values": [
               true,
               false
             ]
-          },
-          "icon_animation": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "show_percentage_control": {
-            "values": [
-              false
-            ]
-          },
-          "show_oscillate_control": {
-            "values": [
-              false
-            ]
-          },
-          "show_direction_control": {
-            "values": [
-              false
-            ]
-          },
-          "collapsible_controls": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          }
         }
       },
       "mushroomCoverCard": {
@@ -7072,9 +7084,15 @@
               "cover"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
-          "layout": "any",
+          "layout": {
+            "values": [
+              "default",
+              "horizontal",
+              "vertical"
+            ]
+          },
           "hide_state": {
             "values": [
               true,
@@ -7083,27 +7101,39 @@
           },
           "hide_name": {
             "values": [
+              true,
               false
             ]
           },
           "hide_icon": {
             "values": [
+              true,
               false
             ]
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -7138,80 +7168,19 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
-        }
-      },
-      "mushroomCoverCardVertical": {
-        "keys": {
-          "entity": {
-            "entity": [
-              "cover"
-            ]
-          },
-          "name": "text",
-          "icon": "text",
-          "layout": "any",
-          "hide_state": {
+          "double_tap_action": "@action",
+          "vertical": {
             "values": [
               true,
               false
             ]
           },
-          "hide_name": {
-            "values": [
-              false
-            ]
-          },
-          "hide_icon": {
-            "values": [
-              false
-            ]
-          },
-          "primary_info": {
-            "values": [
-              "name"
-            ]
-          },
-          "secondary_info": {
-            "values": [
-              "state"
-            ]
-          },
-          "icon_type": {
-            "values": [
-              "icon"
-            ]
-          },
-          "fill_container": {
+          "use_entity_picture": {
             "values": [
               true,
               false
             ]
-          },
-          "show_buttons_control": {
-            "values": [
-              false
-            ]
-          },
-          "show_position_control": {
-            "values": [
-              false
-            ]
-          },
-          "show_tilt_position_control": {
-            "values": [
-              false
-            ]
-          },
-          "collapsible_controls": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          }
         }
       },
       "autoEntitiesValue": {
@@ -12271,7 +12240,7 @@
               "*"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
           "layout": {
             "values": [
@@ -12294,17 +12263,23 @@
           },
           "hide_name": {
             "values": [
+              true,
               false
             ]
           },
           "hide_icon": {
             "values": [
+              true,
               false
             ]
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
@@ -12318,11 +12293,14 @@
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "use_entity_picture": {
             "values": [
+              true,
               false
             ]
           },
@@ -12334,7 +12312,17 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
+          "double_tap_action": "@action",
+          "icon_color": {
+            "anyOf": [
+              "@mushroomRgbColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ]
+          }
         }
       },
       "custom:mushroom-person-card": {
@@ -12422,24 +12410,8 @@
         }
       },
       "custom:mushroom-light-card": "@mushroomLightCard",
-      "custom:mushroom-fan-card": {
-        "by": "layout",
-        "default": "default",
-        "cases": {
-          "default": "@mushroomFanCard",
-          "horizontal": "@mushroomFanCard",
-          "vertical": "@mushroomFanCardVertical"
-        }
-      },
-      "custom:mushroom-cover-card": {
-        "by": "layout",
-        "default": "default",
-        "cases": {
-          "default": "@mushroomCoverCard",
-          "horizontal": "@mushroomCoverCard",
-          "vertical": "@mushroomCoverCardVertical"
-        }
-      },
+      "custom:mushroom-fan-card": "@mushroomFanCard",
+      "custom:mushroom-cover-card": "@mushroomCoverCard",
       "custom:mushroom-template-card": {
         "note": "Mushroom 5.3.0's template-card.ts. Every template gets Mushroom's variables (config, user, entity, area) as {% set %} lines (withTemplateCardVariables); a color is HA's computeCssColor (a theme color name or any CSS color); an icon with no prefix outside Mushroom's weather pictures draws nothing, as ha-icon does; `layout` only sets `vertical` (migrateTemplateCardConfig), so any value is drawn; `features` are the tile's, in the card's color",
         "keys": {
@@ -12526,7 +12498,16 @@
             ]
           },
           "title_tap_action": "@action",
-          "subtitle_tap_action": "@action"
+          "subtitle_tap_action": "@action",
+          "entity_id": {
+            "anyOf": [
+              "text",
+              {
+                "list": "text"
+              }
+            ],
+            "note": "extra entities for render_template's listeners; HA's own render already follows what a template reads"
+          }
         }
       },
       "custom:mushroom-chips-card": {
@@ -12544,12 +12525,13 @@
               "climate"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
           "layout": {
             "values": [
               "default",
-              "horizontal"
+              "horizontal",
+              "vertical"
             ]
           },
           "hide_name": {
@@ -12572,17 +12554,27 @@
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -12618,7 +12610,19 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
+          "double_tap_action": "@action",
+          "vertical": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_entity_picture": {
+            "values": [
+              true,
+              false
+            ]
+          }
         }
       },
       "custom:mushroom-media-player-card": {
@@ -12833,12 +12837,13 @@
               "alarm_control_panel"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
           "layout": {
             "values": [
               "default",
-              "horizontal"
+              "horizontal",
+              "vertical"
             ]
           },
           "hide_name": {
@@ -12861,17 +12866,27 @@
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -12893,7 +12908,19 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
+          "double_tap_action": "@action",
+          "vertical": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_entity_picture": {
+            "values": [
+              true,
+              false
+            ]
+          }
         }
       },
       "custom:mushroom-vacuum-card": {
@@ -12903,12 +12930,13 @@
               "vacuum"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
           "layout": {
             "values": [
               "default",
-              "horizontal"
+              "horizontal",
+              "vertical"
             ]
           },
           "hide_name": {
@@ -12931,17 +12959,27 @@
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -12952,6 +12990,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -12970,7 +13009,19 @@
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
+          "double_tap_action": "@action",
+          "vertical": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_entity_picture": {
+            "values": [
+              true,
+              false
+            ]
+          }
         }
       },
       "custom:mushroom-humidifier-card": {
@@ -13076,12 +13127,13 @@
               "input_number"
             ]
           },
-          "name": "text",
+          "name": "@name",
           "icon": "text",
           "layout": {
             "values": [
               "default",
-              "horizontal"
+              "horizontal",
+              "vertical"
             ]
           },
           "hide_name": {
@@ -13104,17 +13156,27 @@
           },
           "primary_info": {
             "values": [
-              "name"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
             "values": [
-              "icon"
+              "icon",
+              "entity-picture",
+              "none"
             ]
           },
           "fill_container": {
@@ -13123,16 +13185,38 @@
               false
             ]
           },
-          "icon_color": "@mushroomRgbColor",
+          "icon_color": {
+            "anyOf": [
+              "@mushroomRgbColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ]
+          },
           "display_mode": {
             "values": [
               "slider",
-              "buttons"
+              "buttons",
+              ""
             ]
           },
           "tap_action": "@action",
           "hold_action": "@action",
-          "double_tap_action": "@action"
+          "double_tap_action": "@action",
+          "vertical": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "use_entity_picture": {
+            "values": [
+              true,
+              false
+            ]
+          }
         }
       },
       "custom:mushroom-select-card": {

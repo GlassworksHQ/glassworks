@@ -128,6 +128,18 @@ class MushroomContextTest {
         assertEquals(View.GONE, icon.visibility)
     }
 
+    /** `entity_ids: this._config.entity_id` (title-card.ts, template-chip.ts): as it's written, and not at all without one. */
+    @Test fun entityIdGoesAlongAsMoreEntitiesToListenTo() {
+        fun sent() = calls.also { idleMainLooper() }.map { it.request.opt("entity_ids")?.toString() }.also { calls.clear() }
+        title(""""title":"{{ states('sensor.x') }}","subtitle":"{{ 1 }}","entity_id":["light.a","light.b"]""")
+        assertEquals(listOf("""["light.a","light.b"]""", """["light.a","light.b"]"""), sent())
+        chip(""""content":"{{ 1 }}","picture":"{{ 2 }}","entity_id":"light.a"""")
+        assertEquals(listOf("light.a", "light.a"), sent())
+        chip(""""content":"{{ 1 }}","entity_id":null""")
+        chip(""""content":"{{ 1 }}"""")
+        assertEquals(listOf(null, null), sent())
+    }
+
     private fun title(fields: String): MushroomTitleCardView {
         val raw = JSONObject("""{"type":"custom:mushroom-title-card",$fields}""")
         return MushroomTitleCardView(ctx, LovelaceParser.parseCard(raw))

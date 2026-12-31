@@ -13,8 +13,6 @@
  "expect": {
   "climate.climate_heat": "heat"
  },
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mushroom-climate-card",
   "entity": "climate.climate_heat",

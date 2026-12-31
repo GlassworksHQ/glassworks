@@ -1462,7 +1462,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
     island({ type: "custom:bubble-card", card_type: "climate" }, "`card_type: climate`");
-    island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");
+    island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "rgb(1, 2, 3)" }, "`icon_color");
+    native({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber", icon_type: "entity-picture", primary_info: "state", vertical: true });
+    native({ type: "custom:mushroom-chips-card", chips: [{ type: "template", picture: "/local/a.png", entity_id: ["light.a"] }] });
     island({ type: "custom:layout-card", layout_type: "custom:foo-layout", cards: [] }, "`layout_type: custom:foo-layout`");
     native({ type: "custom:layout-card", layout_type: "custom:vertical-layout", cards: [{ type: "tile" }, { type: "custom:layout-break" }, { type: "tile" }] });
   });

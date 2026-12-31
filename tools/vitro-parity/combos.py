@@ -48,10 +48,10 @@ CARD_MOD = {"style": "ha-card { background: none; border: none; }"}
 
 CHILDREN = {
     "tile": lambda: ({"type": "tile", "entity": E(*LIGHT)}, [LIGHT]),
-    # Mushroom's vacuum card with `icon_animation: true`, which native-options.json leaves off its whitelist: Vitro
-    # hands it to an island. Docked, the icon stands still, so the reference is the same each time. (Until Vitro drew
-    # them natively, this was Mushroom's lock card, then its media player card.)
-    "island": lambda: ({"type": "custom:mushroom-vacuum-card", "entity": E(*DOCKED), "icon_animation": True}, [DOCKED]),
+    # Mushroom's vacuum card with `collapsible_controls: true`, an option that card doesn't have, so native-options.json
+    # doesn't list it: Vitro hands it to an island, and Mushroom draws the card as without it. (Until Vitro drew them
+    # natively, this was Mushroom's lock card, then its media player card, then this card's `icon_animation`.)
+    "island": lambda: ({"type": "custom:mushroom-vacuum-card", "entity": E(*DOCKED), "collapsible_controls": True}, [DOCKED]),
 }
 SIBLING = ({"type": "tile", "entity": E("switch", "on")}, [("switch", "on")])
 

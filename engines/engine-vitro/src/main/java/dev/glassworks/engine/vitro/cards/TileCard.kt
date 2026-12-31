@@ -104,7 +104,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // ha-tile-info's spans (`text-overflow: ellipsis; overflow: hidden; white-space: nowrap`, ha-tile-info.ts:130-138, the
     // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
-    internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+    internal val verticalInfo = if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomAppearance.of(config.raw).layout == "vertical"
+        else config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
     /** Mushroom 5.3.0 `--mush-*` theme sizes for non-template Mushroom cards drawn here (#3802). */
     internal val mushroomSizes: MushroomSizes? =
         if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomSizes(ctx) else null
@@ -183,8 +184,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private val secondary = if (januaryContent) {
         EntityContent.tileSecondary(config.source, config.entity.orEmpty().substringBefore('.'))?.let { ContentLine(ctx, it) }
     } else null
-    private val mushroomEntitySecondary = if (config.type == "custom:mushroom-entity-card") MushroomAppearance.of(config.raw).secondaryInfo else null
-    private val hideState = if (januaryContent) secondary == null else if (mushroomEntitySecondary != null) mushroomEntitySecondary == "none" else config.raw.optBoolean("hide_state", false)
+    private val mushroomSecondary = if (mushroomSizes != null) MushroomAppearance.of(config.raw).secondaryInfo else null
+    private val hideState = if (januaryContent) secondary == null else if (mushroomSecondary != null) mushroomSecondary == "none" else config.raw.optBoolean("hide_state", false)
     internal var fanSpin: MushroomSpin? = null
 
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
@@ -813,11 +814,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), ctx.now(), ctx.haConfig(), timeFormat = timeFormat).text,
                 tileStateTicking,
             )
-            mushroomEntitySecondary != null -> bindMushroomEntitySecondary(ctx, stateView, mushroomEntitySecondary, s, titleView.text.toString())
-            // Mushroom's cards write HA's formatEntityState ("On") with their own percentages, and a timestamp
-            // sensor's, a scene's or a button's state relative.
-            config.type.startsWith("custom:mushroom-") ->
-                ctx.showRelativeOr(stateView, s, s?.let { mushroomStateLine(config.type, it) } ?: "…", TimestampText.MUSHROOM)
+            mushroomSecondary != null -> bindMushroomSecondary(ctx, config.type, stateView, mushroomSecondary, s, titleView.text.toString())
             else -> stateView.setTextIfChanged(s?.formattedState() ?: "…")
         }
         if (isTile) renderPicture(s)

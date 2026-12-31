@@ -101,10 +101,10 @@ class MushroomClimateAndChipsNativeTest {
             reasons("""{"type":"custom:mushroom-chips-card","chips":[{"type":"conditional","conditions":[{"condition":"state","entity":"light.desk","state":"on"}],"chip":{"type":"template","icon":"mdi:alert","content":"Hi","badge":"3"}}]}""").isEmpty(),
         )
         assertTrue(
-            reasons("""{"type":"custom:mushroom-chips-card","chips":[{"type":"template","icon":"mdi:alert","content":"Hi","picture":"/local/a.png"}]}""").isNotEmpty(),
+            reasons("""{"type":"custom:mushroom-chips-card","chips":[{"type":"template","icon":"mdi:alert","content":"Hi","label":"x"}]}""").isNotEmpty(),
         )
         assertTrue(
-            reasons("""{"type":"custom:mushroom-chips-card","chips":[{"type":"conditional","conditions":[],"chip":{"type":"template","icon":"mdi:alert","content":"Hi","picture":"/local/a.png"}}]}""").isNotEmpty(),
+            reasons("""{"type":"custom:mushroom-chips-card","chips":[{"type":"conditional","conditions":[],"chip":{"type":"template","icon":"mdi:alert","content":"Hi","label":"x"}}]}""").isNotEmpty(),
         )
         assertTrue(
             reasons("""{"type":"custom:mushroom-chips-card","chips":[{"type":"entity","entity":"light.desk","icon_color":"var(--my-rgb)"}]}""").isNotEmpty(),
