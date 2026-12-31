@@ -403,6 +403,32 @@ test('no more than the day’s limits, for one address and for all', async () =>
   assert.deepEqual(mails.map((m) => m.to[0]), ['a@example.com', 'A@example.com', 'b@example.com']);
 });
 
+test('a maintainer’s agent uses the inbox like its maintainer, and neither of them gets what is in a mail', async () => {
+  const { origin, mails, browser, team, got } = await setup();
+  const key = random();
+  const access = (headers, body) => fetch(origin + '/maintainer-access', { method: 'POST', headers, body: body && JSON.stringify(body) });
+  const { id: request } = await ok(access({ 'X-Gather-Agent': key }));
+  await ok(access({ Origin: origin, 'Content-Type': 'application/json', 'X-Gather': 'access' }, { op: 'authorize', id: request }));
+  const agent = (path, body) => fetch(origin + '/kiln-reports' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'X-Gather-Agent': key, ...(body && { 'Content-Type': 'application/json' }) },
+    body: body && JSON.stringify(body),
+  });
+  const me = browser();
+  const { id } = await me.create({ contact: 'robin@example.com' });
+  await ok(agent('/' + id, { op: 'reply', text: 'Try the cable of your phone.' }));
+  await got(1);
+  const views = [await ok(agent('/' + id)), await ok(agent('')), await ok(team(id)), await ok(team())];
+  assert.deepEqual(views.slice(0, 2), views.slice(2));
+  assert.deepEqual([views[0].contact, views[0].mail], ['robin@example.com', 'sent']);
+  // Whoever has the button's link reads the receipt, and whoever has the other one stops the mails.
+  const secrets = [tokenOf(mails[0]), stopOf(mails[0]).searchParams.get('t'), mails[0].tags[0].value];
+  for (const one of secrets) assert.ok(one && !JSON.stringify(views).includes(one));
+  assert.equal(views[0].turn, undefined);
+  // The links are for the owner's browser. An agent's key opens none of them.
+  assert.equal((await agent('/link', { token: secrets[0] })).status, 401);
+  await ok(me.open(secrets[0]));
+});
 test('without the secrets reports work as before, and the receipt says there is no email', async () => {
   for (const missing of ['RESEND_API_KEY', 'MAIL_KEY', 'RESEND_WEBHOOK_SECRET']) {
     const { browser, team, reply, mails, origin } = await setup({ bindings: { [missing]: '' } });
