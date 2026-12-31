@@ -5,6 +5,7 @@
 package dev.glassworks.assist
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.voice.CustomWords
@@ -20,6 +21,7 @@ import dev.glassworks.esphome.ApiServer
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.NumberEntity
+import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.esphome.TextEntity
 import dev.glassworks.esphome.TextSensorEntity
@@ -62,7 +64,7 @@ interface SpeakerMedia {
  * [createInput] makes the microphone and wake word engine from the config, the stored wake word ids (the first and the
  * second, "" for none) and a callback that stores the ones the user picks. [maxWakeWords] is the frame's. [onVoiceEvent] is how the voice overlay hears about
  * every event. [homeAssistant] is the way to a speaker of Home Assistant's that says the replies ([ReplySpeaker]), and [ownPlayers] what the panel's own
- * players are called there, next to its MAC.
+ * players are called there, next to its MAC. [inFront]: the app is on the screen, so that it shows when the panel listens.
  */
 class AssistPane(
     private val ctx: PaneContext,
@@ -75,6 +77,7 @@ class AssistPane(
     val maxWakeWords: Int = 2,
     homeAssistant: HomeAssistantLink = HomeAssistantLink.None,
     ownPlayers: () -> Set<String> = { emptySet() },
+    inFront: () -> Boolean = ::appInFront,
 ) : Pane, dev.glassworks.pane.VoiceMicrophone, AssistLauncher {
     // A claim can span the owner switching Assist off and on. Keep it across engine instances.
     private var microphoneLent = false
@@ -152,6 +155,7 @@ class AssistPane(
     /** Where the assistant's replies are said: on the panel, or on a speaker of Home Assistant's. */
     internal val replies = ReplySpeaker(
         homeAssistant, player, prefs, own = { ownPlayers() + ctx.device.macAddress }, load = { ReplyDownload(it, replyFiles) }, changed = { ctx.publishStates() },
+        listen = { ownWords -> controller?.answerByItself(ownWords) == true }, calledOff = { if (asking) release() }, inFront = inFront,
     )
 
     @Volatile private var input: VoiceInput? = null
@@ -208,7 +212,24 @@ class AssistPane(
             disabledByDefault = true, maxLength = 255,
             get = { prefs.replySpeaker }, set = { playRepliesOn(it) },
         ),
+        // Only for a speaker nobody has tested. For any other, setting them changes nothing.
+        SelectEntity(
+            "reply_after_question", name = "After a question", icon = "mdi:comment-question-outline", category = EntityCategory.CONFIG,
+            disabledByDefault = true, options = AFTER.map { it.name },
+            get = { AFTER.single { it.does == replies.after }.name }, set = { o -> AFTER.firstOrNull { it.name == o }?.let { afterQuestion(it.does) } },
+        ),
+        NumberEntity(
+            "reply_extra_wait", name = "Extra wait after a reply", icon = "mdi:timer-sand", disabledByDefault = true,
+            min = 0f, max = AfterQuestion.MAX_WAIT_S, step = 0.1f, unit = "s",
+            get = { prefs.replyWait }, set = { if (prefs.replyAfter != AfterQuestion.TAP) prefs.replyWait = it },
+        ),
     )
+
+    /** What the panel does after a question on the picked speaker. Changes nothing where that can't be picked. */
+    internal fun afterQuestion(what: AfterQuestion) {
+        if (what != AfterQuestion.TAP && (prefs.replySpeaker.isEmpty() || replies.listens || what == AfterQuestion.DONE && !replies.showsEnd)) return
+        if (what != prefs.replyAfter) prefs.replyAfter = what
+    }
 
     /** Has the media player [entityId] say the replies, or this panel for an empty one. Anything else changes nothing. */
     fun playRepliesOn(entityId: String) {
@@ -496,8 +517,10 @@ class AssistPane(
 
     override fun onEvent(event: PanelEvent) {
         if (event is PanelEvent.TimersChanged) timers = event.timers
+        if (event is PanelEvent.TimerFinished) replies.timerRang()
         if (event !is PanelEvent.SettingChanged) return
         if (event.key == VoicePrefs.KEY_REPLY_SPEAKER) return replies.picked()
+        if (event.key == VoicePrefs.KEY_REPLY_AFTER || event.key == VoicePrefs.KEY_REPLY_WAIT) return replies.ruleChanged()
         val engine = input ?: return
         when (event.key) {
             VoicePrefs.KEY_MIC_MUTED -> synchronized(cameraTalk) {
@@ -528,6 +551,9 @@ class AssistPane(
     fun dispatch(e: VoiceEvent) {
         if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime(wakeSound.sound)
         if (e !is VoiceEvent.Heard && e !is VoiceEvent.Reply) asking = e is VoiceEvent.Question
+        replies.event(e)
+        // The panel listens by itself in a moment: its music stays quiet until then.
+        val soon = e is VoiceEvent.Question && replies.asked()
         satellite = when (e) {
             is VoiceEvent.WakeDetected, is VoiceEvent.Listening -> "Listening"
             is VoiceEvent.Thinking -> "Processing"
@@ -541,17 +567,34 @@ class AssistPane(
                 if (speaker.playing && !speaker.announcing) { mediaPausedForVoice = true; speaker.pause() }
                 ctx.emit(PanelEvent.SpeakerClaimed(true))
             }
-            is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> {
-                if (mediaPausedForVoice) { mediaPausedForVoice = false; speaker.resume() }
-                if (!speaker.announcing) ctx.emit(PanelEvent.SpeakerClaimed(false))
-            }
+            is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> if (!soon) release()
             else -> Unit
         }
         try { onVoiceEvent(e) } catch (t: Throwable) { EspHomeLog.w("voice listener failed", t) }
     }
 
+    /** Nothing of the assistant's sounds here now: the music goes on. */
+    private fun release() {
+        if (mediaPausedForVoice) { mediaPausedForVoice = false; speaker.resume() }
+        if (!speaker.announcing) ctx.emit(PanelEvent.SpeakerClaimed(false))
+    }
+
     companion object {
         const val IDLE = "Idle"
+
+        /** The app's own window is in front. Its service alone, with another app or Android's home screen there, doesn't count. */
+        private fun appInFront(): Boolean {
+            val me = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
+            return me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+
+        /** An option of the select **After a question** as Home Assistant shows it, in English as all it gets (docs/i18n.md). */
+        private class Option(val name: String, val does: AfterQuestion)
+        private val AFTER = listOf(
+            Option(name = "Tap to answer", AfterQuestion.TAP),
+            Option(name = "Listen when the speaker is done", AfterQuestion.DONE),
+            Option(name = "Listen after the reply's length", AfterQuestion.LENGTH),
+        )
 
         private val MEDIA_PLAYER = Regex("media_player\\.[a-z0-9_]+")
 

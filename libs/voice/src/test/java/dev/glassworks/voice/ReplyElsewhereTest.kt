@@ -178,6 +178,82 @@ class ReplyElsewhereTest {
         assertFalse(controller.answerQuestion())
     }
 
+    /** An app that knows some other way that the speaker is quiet (#5544). */
+    @Test fun anAppCanListenForTheAnswerWithoutATap() {
+        reply()
+        assertFalse("nothing waits yet", controller.answerByItself { false })
+        done!!(ReplyEnd.UNSURE)
+        assertTrue(controller.answerByItself { false })
+        assertEquals("c1", requests().last().string(2))
+        assertEquals("the assistant that asked", "Hey Jarvis", requests().last().string(5))
+        assertEquals(VoiceEvent.Listening, events.last())
+        assertFalse("only once", controller.answerByItself { false })
+        controller.cancel()
+        assertFalse(controller.answerByItself { false })
+    }
+
+    @Test fun byItselfNeverWinsOverMuteALostConnectionOrTheEnd() {
+        var muted = false
+        controller.microphoneMuted = { muted }
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        val before = requests().size
+        muted = true
+        assertFalse("muted", controller.answerByItself { false })
+        muted = false
+        controller.onSubscribe(false)
+        assertFalse("nobody there to hear it", controller.answerByItself { false })
+        assertFalse(events.last() is VoiceEvent.Error)
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        controller.close()
+        assertFalse("voice is off", controller.answerByItself { false })
+        assertEquals("only the second question's own run", before + 1, requests().size)
+    }
+
+    /** What the microphone hears after [answerByItself]: speech from [after] ms on, and [text]. */
+    private fun hears(text: String, after: Long) {
+        controller.onStartResponse(0, false)
+        controller.onEvent(VoiceEventType.RUN_START, emptyMap())
+        now += after
+        controller.onEvent(VoiceEventType.STT_VAD_START, emptyMap())
+        controller.onEvent(VoiceEventType.STT_VAD_END, emptyMap())
+        controller.onEvent(VoiceEventType.STT_END, mapOf("text" to text))
+    }
+
+    @Test fun theReplysOwnWordsRightAwayEndTheRunAndTheQuestionWaitsAgain() {
+        val own = { text: String -> text == "the bedroom light" }
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        assertTrue(controller.answerByItself(own))
+        hears("the bedroom light", after = 699)
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals(VoiceEvent.Question, events.last())
+        assertFalse("they aren't the person's", VoiceEvent.Heard("the bedroom light") in events)
+        assertFalse("Home Assistant is told to stop", requests().last().bool(1))
+        val played = replies.size
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/late.mp3"))
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        assertEquals("nothing more of it", played, replies.size)
+        assertTrue("a tap answers", controller.answerQuestion())
+        hears("the bedroom light", after = 100)
+        assertEquals("after a tap they are the person's", State.AWAITING, controller.currentState)
+        assertEquals(VoiceEvent.Heard("the bedroom light"), events.last { it is VoiceEvent.Heard })
+    }
+
+    @Test fun theSameWordsLaterOrOthersRightAwayAreAnAnswer() {
+        for ((text, after) in listOf("the bedroom light" to 700L, "the kitchen" to 100L)) {
+            reply()
+            done!!(ReplyEnd.UNSURE)
+            assertTrue(controller.answerByItself { it == "the bedroom light" })
+            hears(text, after)
+            assertEquals(text, State.AWAITING, controller.currentState)
+            assertEquals(VoiceEvent.Heard(text), events.last { it is VoiceEvent.Heard })
+            controller.cancel()
+            controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        }
+    }
+
     @Test fun aLateEndOfACancelledReplyAsksNothing() {
         reply()
         val late = done!!

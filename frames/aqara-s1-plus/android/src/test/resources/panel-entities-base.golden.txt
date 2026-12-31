@@ -60,6 +60,8 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_after_question|1558128771|SelectEntity|After a question|mdi:comment-question-outline||CONFIG|authOnly=false|options=Tap to answer,Listen when the speaker is done,Listen after the reply's length|eventTypes=|disabledByDefault
+reply_extra_wait|1112339482|NumberEntity|Extra wait after a reply|mdi:timer-sand||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
@@ -167,6 +169,8 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_after_question|1558128771|SelectEntity|After a question|mdi:comment-question-outline||CONFIG|authOnly=false|options=Tap to answer,Listen when the speaker is done,Listen after the reply's length|eventTypes=|disabledByDefault
+reply_extra_wait|1112339482|NumberEntity|Extra wait after a reply|mdi:timer-sand||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
@@ -277,6 +281,8 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_after_question|1558128771|SelectEntity|After a question|mdi:comment-question-outline||CONFIG|authOnly=false|options=Tap to answer,Listen when the speaker is done,Listen after the reply's length|eventTypes=|disabledByDefault
+reply_extra_wait|1112339482|NumberEntity|Extra wait after a reply|mdi:timer-sand||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
@@ -375,6 +381,8 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_after_question|1558128771|SelectEntity|After a question|mdi:comment-question-outline||CONFIG|authOnly=false|options=Tap to answer,Listen when the speaker is done,Listen after the reply's length|eventTypes=|disabledByDefault
+reply_extra_wait|1112339482|NumberEntity|Extra wait after a reply|mdi:timer-sand||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
@@ -473,6 +481,8 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_after_question|1558128771|SelectEntity|After a question|mdi:comment-question-outline||CONFIG|authOnly=false|options=Tap to answer,Listen when the speaker is done,Listen after the reply's length|eventTypes=|disabledByDefault
+reply_extra_wait|1112339482|NumberEntity|Extra wait after a reply|mdi:timer-sand||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=

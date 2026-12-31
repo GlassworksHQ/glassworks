@@ -10,6 +10,7 @@ import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.voice.WakeWord
 import dev.glassworks.voice.WakeWords
 import dev.glassworks.frame.Capability
+import dev.glassworks.i18n.Language
 import android.content.SharedPreferences
 import dev.glassworks.pane.IntentExtra
 import dev.glassworks.pane.Pane
@@ -49,7 +50,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         val p = running as? AssistPane ?: return emptyList()
         // Its controls cover the pane's entities; a new one would be listed after them.
         val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url",
-            "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker")
+            "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker", "reply_after_question", "reply_extra_wait")
         // Built with the page: a failure the engine retries offers Try again (#458).
         val tryAgain = if (VoiceStatus.retries(p.readiness)) {
             SettingsItem.Action(assistText("assist.model"), { VoiceStatus.retryLine(p.readiness, p.clock()) }, assistText("assist.retry")) { d -> p.retryNow(); d(null) }.keyed("Wake word model")
@@ -137,7 +138,8 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         ) { v, d -> p.playRepliesOn(v); done(d) }.keyed("reply-speaker")
         return SettingsItem.Group(assistText("assist.replies.title"), listOfNotNull(
             choice,
-            SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = { repliesLine(r.status, r.name(prefs.replySpeaker), prefs.replySpeaker, r.listens) }, fixable = { r.status in TO_FIX }).keyed("replies-status"),
+            SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = { repliesLine(r.status, r.name(prefs.replySpeaker), prefs.replySpeaker, r.listens, r.after != AfterQuestion.TAP) }, fixable = { r.status in TO_FIX }).keyed("replies-status"),
+        ) + afterQuestion(p) + listOf(
             SettingsItem.Action(assistText("assist.replies.find"), { assistText("assist.replies.findDetail") }, assistText("assist.replies.search")) { d ->
                 r.find { how ->
                     d(when {
@@ -148,6 +150,41 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 }
             }.keyed("find-speakers"),
         )).keyed("replies")
+    }
+
+    /** What happens after a question on a speaker nobody has tested, and the wait for whoever has the panel listen by itself. */
+    private fun afterQuestion(p: AssistPane): List<SettingsItem> {
+        val r = p.replies
+        if (!r.asksAfter) return emptyList()
+        val choice = SettingsItem.Choice(
+            assistText("assist.after.title"), { r.after.id },
+            {
+                AfterQuestion.entries.filter { it != AfterQuestion.DONE || r.showsEnd }.map {
+                    it.id to when (it) {
+                        AfterQuestion.TAP -> assistText("assist.after.tap")
+                        AfterQuestion.DONE -> assistText("assist.after.done")
+                        AfterQuestion.LENGTH -> assistText("assist.after.length")
+                    }
+                }
+            },
+            cards = {
+                when (AfterQuestion.of(it)) {
+                    AfterQuestion.TAP -> if (r.showsEnd) assistText("assist.after.tapLine") else assistText("assist.after.tapLineLength")
+                    AfterQuestion.DONE -> assistText("assist.after.doneLine")
+                    AfterQuestion.LENGTH -> assistText("assist.after.lengthLine")
+                }
+            },
+            perPanel = true, // it fits this panel's speaker
+        ) { v, d -> p.afterQuestion(AfterQuestion.of(v)); done(d) }.keyed("after-question")
+        if (r.after == AfterQuestion.TAP) return listOf(choice)
+        return listOf(
+            choice,
+            SettingsItem.Slider(
+                assistText("assist.after.wait"), { prefs.replyWait }, 0f, AfterQuestion.MAX_WAIT_S, 0.1f, { assistText("assist.after.seconds", "seconds" to tenths(it)) },
+                detail = assistText("assist.after.waitDetail"),
+            ) { v, d -> prefs.replyWait = v; done(d) }.keyed("extra-wait"),
+            SettingsItem.Info(title = { assistText("assist.after.last") }, detail = { lastLine(r.last, r.heardItself) }).keyed("last-reply"),
+        )
     }
 
     /** A sound file's address and what plays now (#3590). Saving waits for the download, so the page that comes back says how it went. */
@@ -200,7 +237,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
 
     companion object {
         /** Where replies go now, and why not to the speaker that is picked. */
-        internal fun repliesLine(status: ReplySpeaker.Status, name: String, id: String, listens: Boolean = false): String = when (status) {
+        internal fun repliesLine(status: ReplySpeaker.Status, name: String, id: String, listens: Boolean = false, chosen: Boolean = false): String = when (status) {
             ReplySpeaker.Status.PANEL -> assistText("assist.replies.onPanel")
             ReplySpeaker.Status.NOT_CONNECTED -> assistText("assist.replies.notConnected")
             ReplySpeaker.Status.ASKING -> assistText("assist.replies.asking")
@@ -211,8 +248,23 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
             ReplySpeaker.Status.OWN -> assistText("assist.replies.own")
             ReplySpeaker.Status.UNAVAILABLE -> assistText("assist.replies.unavailable", "name" to name)
             ReplySpeaker.Status.FAILING -> assistText("assist.replies.failing", "name" to name)
-            ReplySpeaker.Status.READY -> if (listens) assistText("assist.replies.ready", "name" to name) else assistText("assist.replies.readyTap", "name" to name)
+            ReplySpeaker.Status.READY -> when {
+                listens -> assistText("assist.replies.ready", "name" to name)
+                chosen -> assistText("assist.replies.readyListens", "name" to name)
+                else -> assistText("assist.replies.readyTap", "name" to name)
+            }
         }
+
+        /** How the last reply went, for whoever sets the extra wait. */
+        internal fun lastLine(last: LastReply?, heardItself: Boolean): String = when {
+            heardItself -> assistText("assist.after.lastHeard")
+            last == null -> assistText("assist.after.lastNone")
+            last.noEnd -> assistText("assist.after.lastNoEnd")
+            last.listenedMs == null -> assistText("assist.after.lastTap", "length" to tenths(last.millis / 1000f))
+            else -> assistText("assist.after.lastListened", "length" to tenths(last.millis / 1000f), "after" to tenths(last.listenedMs / 1000f))
+        }
+
+        private fun tenths(seconds: Float): String = String.format(Language.locale, "%.1f", seconds)
 
         /** What somebody can put right, here or in Home Assistant. */
         private val TO_FIX = setOf(ReplySpeaker.Status.NOT_ALLOWED, ReplySpeaker.Status.NOT_LISTED, ReplySpeaker.Status.CANNOT_PLAY)

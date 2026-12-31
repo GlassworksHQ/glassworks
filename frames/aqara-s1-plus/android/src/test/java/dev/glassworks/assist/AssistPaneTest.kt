@@ -282,6 +282,31 @@ class AssistPaneTest {
         p.close()
     }
 
+    /** #5544: Home Assistant's select and number. They only count for a speaker that is picked, and go with it. */
+    @Test
+    fun whatHappensAfterAQuestionIsThePickedSpeakers() {
+        val p = pane()
+        val select = p.entities().single { it.objectId == "reply_after_question" }
+        val wait = p.entities().single { it.objectId == "reply_extra_wait" }
+        fun pick(option: String) = select.command(ProtoMessage(ProtoWriter().string(2, option).toByteArray()))
+        prefs.replySpeaker = ""
+        assertEquals("Tap to answer", select.shownState())
+        pick("Listen after the reply's length")
+        wait.command(ProtoMessage(ProtoWriter().float(2, 3f).toByteArray()))
+        assertEquals("nothing to pick on this panel", "Tap to answer", select.shownState())
+        assertEquals("1.0 s", wait.shownState())
+        prefs.replySpeaker = "media_player.kitchen"
+        pick("Listen after the reply's length")
+        assertEquals("Listen after the reply's length", select.shownState())
+        assertEquals("its own wait to start with", "2.0 s", wait.shownState())
+        wait.command(ProtoMessage(ProtoWriter().float(2, 9f).toByteArray()))
+        assertEquals("the longest", "5.0 s", wait.shownState())
+        pick("Listen when the speaker is done")
+        assertEquals("1.0 s", wait.shownState())
+        p.playRepliesOn("media_player.den")
+        assertEquals("another speaker starts with a tap", "Tap to answer", select.shownState())
+    }
+
     @Test
     fun anErrorLetsTheMusicGoOnToo() {
         speaker.playing = true
@@ -761,7 +786,7 @@ class AssistPaneTest {
         val p = pane().also { panes += it }
         assertNull(created)
         assertEquals(
-            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker"),
+            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker", "reply_after_question", "reply_extra_wait"),
             p.entities().map { it.objectId },
         )
         prefs.micMuted = true
