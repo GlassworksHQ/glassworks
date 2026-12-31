@@ -46,6 +46,28 @@ class ScanScheduleTest {
         assertEquals(listOf(0L to Action.START), actions)
     }
 
+    @Test fun android6KeepsOneScanButStillRetriesAndStops() {
+        val schedule = ScanSchedule(CompatApi(23).scanLimits)
+        schedule.setSubscribed(true, 0)
+        assertEquals(ScanSchedule.Step(Action.START, null), schedule.step(0))
+        val hour = 60 * 60_000L
+        assertEquals(ScanSchedule.Step(Action.NONE, null), schedule.step(hour))
+
+        schedule.onFailed(hour)
+        assertEquals(ScanSchedule.Step(Action.NONE, hour + 30_000), schedule.step(hour))
+        assertEquals(ScanSchedule.Step(Action.START, null), schedule.step(hour + 30_000))
+        schedule.setSubscribed(false, hour + 31_000)
+        assertEquals(ScanSchedule.Step(Action.NONE, hour + 46_000), schedule.step(hour + 31_000))
+        assertEquals(Action.STOP, schedule.step(hour + 46_000).action)
+    }
+
+    @Test fun android7StillSchedulesARestart() {
+        val schedule = ScanSchedule(CompatApi(24).scanLimits)
+        schedule.setSubscribed(true, 0)
+        assertEquals(ScanSchedule.Step(Action.START, 25 * 60_000L), schedule.step(0))
+        assertEquals(Action.RESTART, schedule.step(25 * 60_000L).action)
+    }
+
     @Test fun theScanRestartsBeforeAndroidMakesItOpportunistic() {
         val actions = run(0, 60 * 60_000L, mapOf(0L to { s.setSubscribed(true, 0) }))
         assertEquals(listOf(0L to Action.START, 25 * 60_000L to Action.RESTART, 50 * 60_000L to Action.RESTART), actions)

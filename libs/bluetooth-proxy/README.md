@@ -97,7 +97,7 @@ Read from Android 10's Bluetooth service (`packages/apps/Bluetooth`, `android10-
 | A 6th scan start within 30 s fails (`SCAN_FAILED_SCANNING_TOO_FREQUENTLY`) | `GattService.registerScanner`, `AppScanStats` | One long-running scan. At most 4 starts per 30 s; more wait. Home Assistant leaving and coming back within 15 s keeps the same scan. |
 | A scan without filters is suspended while the screen is off, and while location is off | `ScanManager.handleStartScan` | Passes one empty `ScanFilter`: it matches everything, but counts as filtered. |
 | Results need location on and the location permission (FINE from Android 10) | `GattService.hasScanResultPermission` | `unavailable()` reports `LOCATION_OFF` or `NO_PERMISSION`. |
-| A scan becomes opportunistic after 30 min unless its filters fit in the controller | `ScanManager.regularScanTimeout` | Restarts the scan every 25 min. |
+| A scan becomes opportunistic after 30 min unless its filters fit in the controller | `ScanManager.regularScanTimeout` | Restarts the scan every 25 min except on [Android 6](../../frames/lululemon-mirror/research/ble-scan-restarts.md). |
 | A background app's scan drops to `BLE_SCAN_BACKGROUND_MODE` (low power) | `ScanManager.handleImportanceChange` | Nothing: a kiosk app is in the foreground. |
 
 `AndroidBleScanner` also watches the adapter while the engine uses it. Bluetooth turning off ends
@@ -154,7 +154,7 @@ Status words:
 | Forward advertisements to HA | `PASSIVE_SCAN` flag, subscription (66, 87) | Supported | Unreleased | Scans only while a client is subscribed; ESPHome's tracker scans all the time |
 | Raw, batched advertisements | `RAW_ADVERTISEMENTS`, `BluetoothLERawAdvertisementsResponse` (93) | Supported | Unreleased | 16 per message or every 200 ms, as ESPHome on Wi-Fi. Data up to 62 bytes, as in ESPHome |
 | Scan responses | `esp32_ble_tracker` `active: true` | Supported | Unreleased | Android always scans actively and hands over the scan response with the advertisement |
-| Scan timing | `esp32_ble_tracker` `scan_parameters` (interval, window, duration) | Partial: three Android scan modes | Unreleased | `ScanPower`; Android takes no exact interval or window. The engine also restarts the scan every 25 min (Android's 30-minute rule) |
+| Scan timing | `esp32_ble_tracker` `scan_parameters` (interval, window, duration) | Partial: three Android scan modes | Unreleased | `ScanPower`; Android takes no exact interval or window. The engine also restarts the scan every 25 min except on Android 6, which has no 30-minute rule |
 | Passive scan and mode switching | `STATE_AND_MODE`, `BluetoothScannerStateResponse`, `BluetoothScannerSetModeRequest` (126, 127) | Not planned: Android apps can't stop scan requests | | One ESPHome flag covers both the state report and the switch |
 | Old-style advertisements | `BluetoothLEAdvertisementResponse` (67) | Not planned: raw advertisements replaced them, and HA asks for raw | | |
 | Active connections | `ACTIVE_CONNECTIONS`, `BluetoothDeviceRequest` connect and disconnect (68, 69) | Supported | Unreleased | `BluetoothConnectionEngine`. One real device and one link verified on the S1 (2026-11-17, [#246](https://github.com/GlassworksHQ/glassworks/issues/246)); more links at once untested |

@@ -18,7 +18,8 @@ internal class ScanSchedule(private val limits: Limits = Limits()) {
         val windowMs: Long = 30_000,
         /** Scanning goes on this long after the subscriber leaves: Home Assistant usually comes straight back. */
         val lingerMs: Long = 15_000,
-        val restartAfterMs: Long = 25 * 60_000,
+        /** Null keeps a running scan until it fails or the subscriber leaves. */
+        val restartAfterMs: Long? = 25 * 60_000L,
         /** The first retry after a failure; each further failure doubles it, up to [maxRetryMs]. */
         val retryMs: Long = 30_000,
         val maxRetryMs: Long = 5 * 60_000,
@@ -72,13 +73,17 @@ internal class ScanSchedule(private val limits: Limits = Limits()) {
             runningSince = null
             return Step(if (since != null) Action.STOP else Action.NONE, null)
         }
-        if (since != null && now - since < limits.restartAfterMs) return Step(Action.NONE, since + limits.restartAfterMs)
+        val interval = limits.restartAfterMs
+        if (since != null) {
+            if (interval == null) return Step(Action.NONE, null)
+            if (now - since < interval) return Step(Action.NONE, since + interval)
+        }
 
         val startAt = maxOf(retryAt, if (starts.size >= limits.startsPerWindow) starts.first() + limits.windowMs else now)
         // A restart that has to wait keeps the old scan going until then.
         if (now < startAt) return Step(Action.NONE, startAt)
         starts.addLast(now)
         runningSince = now
-        return Step(if (since != null) Action.RESTART else Action.START, now + limits.restartAfterMs)
+        return Step(if (since != null) Action.RESTART else Action.START, interval?.let { now + it })
     }
 }
