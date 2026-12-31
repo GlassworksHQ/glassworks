@@ -756,4 +756,34 @@ class VitroPerfLeversTest {
         assertFalse(playsLiveVideo(card("""{"type": "picture-entity", "entity": "camera.porch"}""")))
         assertFalse(playsLiveVideo(card("""{"type": "markdown", "content": "camera_view: live"}""")))
     }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun moreInfoClimateAndLightDeferUnusedOptionalControls() {
+        val store = EntityStore()
+        put(
+            store, "climate.hall", "heat",
+            "friendly_name" to "Hall thermostat",
+            "hvac_modes" to listOf("off", "heat", "cool", "auto"),
+            "min_temp" to 7, "max_temp" to 35, "target_temp_step" to 0.5,
+            "current_temperature" to 20.5, "temperature" to 21,
+            "hvac_action" to "heating", "supported_features" to 385,
+        )
+        put(
+            store, "light.dim", "on",
+            "friendly_name" to "Dimmer",
+            "supported_color_modes" to listOf("brightness"),
+            "color_mode" to "brightness", "brightness" to 180, "supported_features" to 0,
+        )
+        val climateSheet = MoreInfoSheet(ctx(store)) {}
+        climateSheet.show("climate.hall")
+        assertEquals(1, all(climateSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().size)
+        assertEquals(1, all(climateSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSelectMenu>().size)
+
+        val lightSheet = MoreInfoSheet(ctx(store)) {}
+        lightSheet.show("light.dim")
+        assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.RgbColorWheelView>().size)
+        assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSelectMenu>().size)
+        assertEquals(0, all(lightSheet).filterIsInstance<dev.glassworks.engine.vitro.cards.FavoriteColorsView>().size)
+    }
 }

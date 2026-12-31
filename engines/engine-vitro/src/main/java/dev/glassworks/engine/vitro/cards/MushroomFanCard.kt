@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
@@ -26,6 +27,10 @@ import kotlin.math.roundToInt
  */
 class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     private val color = mushroomFanColor(ctx)
+    private val iconAnimation = config.raw.optBoolean("icon_animation", false)
+    /** `icon_animation: true` spins [shapeIcon] while active; created on first active state. */
+    internal var spin: MushroomSpin? = null
+        private set
     private val row = controlRow().apply {
         // card-styles.ts `.actions`: `justify-content: flex-start` in both default and horizontal layouts.
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -80,6 +85,12 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val on = s?.isActive == true
         val icon = MdiIcons.resolveIconName(null, s)
         if (on) setShape(icon, color, true) else setShapeDisabled(icon)
+        val spins = iconAnimation && s != null && mushroomActive(s)
+        if (spins && spin == null) spin = MushroomSpin(shapeIcon, paused)
+        spin?.let {
+            if (spins) it.durationMs = fanSpinDurationMs(s)
+            it.on = spins
+        }
         // `getPercentage`: whole.
         val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()?.roundToInt()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
@@ -115,6 +126,25 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val anyShown = showPct || showOsc || showDir
         val collapse = config.raw.optBoolean("collapsible_controls", false) && !on
         controls.visibility = if (anyShown && !collapse) VISIBLE else GONE
+    }
+
+    override fun onNotFound() {
+        spin?.on = false
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        spin?.paused = paused
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        spin?.sync()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        spin?.sync()
     }
 
     /** `fan-oscillate-control.ts`: active tint when oscillating, overridden by disabled when `!isActive`. */

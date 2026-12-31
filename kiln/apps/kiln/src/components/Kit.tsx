@@ -242,17 +242,15 @@ export function Note({ tone = 'info', title, children, action, icon, role }: {
 
 /**
  * One-time USB setup for Windows or Linux (a WinUSB driver or udev rule), shown near the top of a recovery or fastboot
- * screen when the browser runs on one of those systems. Nothing on macOS or when the frame gives none.
+ * screen when the browser runs on one of those systems. Nothing on macOS or when the frame gives none. `folded`: only its
+ * title until it is opened.
  */
-export function DriverNote({ os, line, guide }: { os: 'win' | 'linux' | 'other'; line?: string; guide?: string }) {
+export function DriverNote({ os, line, guide, folded }: { os: 'win' | 'linux' | 'other'; line?: string; guide?: string; folded?: boolean }) {
   const t = useSetupT();
   if (os === 'other' || !line) return null;
-  return (
-    <Note tone="info" title={os === 'win' ? t('kit.driver.windows') : t('kit.driver.linux')}>
-      {line}
-      {guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">{t('kit.driver.guide')}</a></>}
-    </Note>
-  );
+  const title = os === 'win' ? t('kit.driver.windows') : t('kit.driver.linux');
+  const body = <>{line}{guide && <>{' '}<a className="link" href={guide} target="_blank" rel="noopener">{t('kit.driver.guide')}</a></>}</>;
+  return folded ? <Details label={title} hide={title}><Note tone="info">{body}</Note></Details> : <Note tone="info" title={title}>{body}</Note>;
 }
 
 /* ------------------------------------------------------------------ instructions */

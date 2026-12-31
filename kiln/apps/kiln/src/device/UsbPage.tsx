@@ -621,7 +621,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   );
 }
 
-function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; popupOpen?: boolean }) {
+function Failed({ s, session, popupOpen, base }: { s: UsbState; session: UsbSession; popupOpen?: boolean; base?: string }) {
   const t = useKilnT();
   if (s.own) {
     // English's article, by the name's first letter: a language that needs none ignores it
@@ -637,27 +637,31 @@ function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; p
       </section>
     );
   }
-  return <Stopped s={s} session={session} />;
+  return <Stopped s={s} session={session} base={base} />;
 }
 
 /** The run stopped. Try again reconnects if the device went away; a refused APK can be swapped here, keeping the device. */
-function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
+function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?: string }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
   const [repick, setRepick] = useState(false);
   const blocked = s.flow === 'install' ? session.blocked() : undefined;
   const untouched = /Nothing was changed\.$/.test(s.error ?? '');
+  // the build for this Android couldn't be had here: the device's own browser may still get it
+  const itself = s.older && !s.phases.length && s.release?.state !== 'ready' ? onDeviceHref(dev, base) : undefined;
   return (
     <Problem title={s.flow === 'undo' ? t('app.failed.undo') : untouched ? t('usb.stopped.cant', { short: dev.short }) : t('image.error.title')}
       fix={untouched ? undefined : t('usb.stopped.fix')}
       details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
       {untouched && <p className="lede">{tx(s.error)}</p>}
+      {itself && <Note tone="info" title={t('usb.older.title')} action={<Link className="btn ghost" href={itself}>{t('usb.older.go')}</Link>}>{t('usb.older.body')}</Note>}
       {repick && <ApkField s={s} session={session} />}
       {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
+      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
+          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
           {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
           {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>
@@ -714,7 +718,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
           : s.screen === 'allow' ? <Allow {...p} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />
-          : <Failed {...p} popupOpen={!!ownDetected} />}
+          : <Failed {...p} popupOpen={!!ownDetected} base={base} />}
         <WrongFrameDialog
           detected={ownDetected}
           expectedName={dev.name}

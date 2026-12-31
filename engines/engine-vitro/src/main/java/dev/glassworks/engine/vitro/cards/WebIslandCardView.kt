@@ -1000,7 +1000,7 @@ class WebIslandCardView(
     internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
     internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
     internal val viewportPage get() = fillViewport
-    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility() }
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility(); if (isShown) dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this) }
     override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); loading?.visibility() }
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) { if (isAttachedToWindow) loading?.surface() }
 

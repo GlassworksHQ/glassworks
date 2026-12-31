@@ -6,7 +6,7 @@ import { FakeRockUsbDevice, buildGpt, buildUbootFit } from '@glassworks/rockusb/
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InstallFlow, restoreFromBackup, type FlowUi } from '../src/flow';
 import type { Recipe } from '../src/recipe';
-import { LoaderStopped, RockUsbInstaller, RockUsbLoader, copyAState, webRockUsb, webRockUsbMaskrom, type LoaderStopWhy, type RockUsbLayout } from '../src/rockusb';
+import { LoaderNotStarted, LoaderStopped, RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, copyAState, webRockUsb, webRockUsbMaskrom, type LoaderStopWhy, type RockUsbLayout } from '../src/rockusb';
 
 const COPY = 64 * 1024;
 const LAYOUT: RockUsbLayout = {
@@ -79,6 +79,21 @@ describe('the loader and the link', () => {
     const link = await RockUsbInstaller.open(d.t, LAYOUT, make);
     return { d, link };
   }
+
+  it('says that its loader didn\'t start, by kind, when the device came back with its own', async () => {
+    const d = await device();
+    await expect(RockUsbInstaller.open(d.t, LAYOUT, make)).rejects.toBeInstanceOf(LoaderNotStarted); // Copy A still stock
+    await new RockUsbDevice(d.fake).writeLba(0x4000, d.temporary);
+    await expect(RockUsbInstaller.open(d.t, LAYOUT, make)).rejects.toBeInstanceOf(LoaderNotStarted); // written, but it isn't what runs
+    // the loader that lives in RAM: still in MaskROM, or a stock one with its read wall
+    await expect(RockUsbDirectInstaller.open({ ...d.t, isMaskrom: true }, LAYOUT)).rejects.toBeInstanceOf(LoaderNotStarted);
+    await expect(RockUsbDirectInstaller.open(d.t, LAYOUT)).rejects.toBeInstanceOf(LoaderNotStarted);
+    // a device that isn't the one Kiln expects is another matter
+    const other = { ...LAYOUT, chips: ['1234'] };
+    for (const open of [RockUsbInstaller.open(d.t, other, make), RockUsbDirectInstaller.open(d.t, other)]) {
+      await expect(open.catch((e: unknown) => e)).resolves.not.toBeInstanceOf(LoaderNotStarted);
+    }
+  });
 
   it('enters verification when the first read-back fails before reporting any bytes', async () => {
     const { d, link } = await installer();

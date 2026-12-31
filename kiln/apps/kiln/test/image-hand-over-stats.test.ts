@@ -16,7 +16,8 @@ type Run = FirstBootMirror['run'];
 /** A whole install up to the first start, on a Mirror whose version read (`getprop ro.build.…`) goes through `read`. */
 async function firstStart(read: (run: Run, cmd: string) => ReturnType<Run>) {
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/lululemon-mirror' });
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
   const images = {
     async fetch(_: unknown, p: (x: number) => void) { p(1); }, async download() {}, async file(n: string) { return new Blob([n]); }, async check() {},
     async wifi() { throw new Error('unused'); }, async adbKey() { throw new Error('unused'); }, async systemKey() { throw new Error('unused'); },
@@ -43,7 +44,8 @@ async function firstStart(read: (run: Run, cmd: string) => ReturnType<Run>) {
   f.toFastboot(); await f.connectFastboot(); f.understand(true); await f.flash();
   expect(f.state.screen).toBe('adb');
 
-  return { f, mirror, handed };
+  const counted = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/kiln-stats')).map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>);
+  return { f, mirror, handed, counted };
 }
 
 it('hands the device over before the install screens go back to the start, however slow the version read is', async () => {
@@ -74,3 +76,17 @@ it.each<[string, () => ReturnType<Run>]>([
   expect(f.state.screen).toBe('choose');
   expect(handed).toEqual([mirror]);
 }, 10_000);
+
+it('a first start that stops and goes on is counted as finished, as the next try', async () => {
+  const { f, mirror, handed, counted } = await firstStart(async (run, cmd) => run(cmd));
+  const { run } = mirror;
+  mirror.run = async () => { throw new Error('something Kiln has no words for'); };
+  const stopping = f.connectAdb();
+  await stopping;
+  expect(f.state.screen).toBe('error');
+  mirror.run = run;
+  f.tryAgain();
+  await f.connectAdb();
+  expect(handed).toEqual([mirror]);
+  expect(counted().map((x) => [x.result, x.try])).toEqual([['failure', 1], ['success', 2]]);
+}, 20_000);
