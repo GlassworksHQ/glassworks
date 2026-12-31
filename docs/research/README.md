@@ -358,6 +358,12 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [hardware.md](../../frames/apolosign-calendar/research/hardware.md) | Phase 0 hardware research for the Apolosign 15.6", 21.5", and 27" Digital Calendar family (`FA1569T`/`FA158AT`/`WF1589T`, `FA2169T`/`WF2189T`, `FA2769T`/`FA2769T4K`): RK3576, 4 GB RAM, 64 GB storage, Google EDLA-certified Android 15–16, zero-collision Play Console device codenames, live 21.5" owner logs (no camera, no battery, ambient light sensor, RK3576 mic HAL noise gate, `com.elclcd.screensaver` overlay), and Day-1 verification checklist (read, untested) |
 
+### Skylight Calendar & Frame 15 ([`frames/skylight-calendar/`](../../frames/skylight-calendar/README.md#research-notes))
+
+| Note | What it covers |
+|---|---|
+| [hardware.md](../../frames/skylight-calendar/research/hardware.md) | D156 (`150-CAL` Calendar 15 and `150-FRM` 15.6-inch photo frame) stock Android 12 builds, RK3562 / AY7222A exclusions, the Home app fallback, the RK3566 loader's incomplete reads, and the restore tests a full frame still needs (read, untested on hardware) |
+
 ### Dahua VTH5341G-W ([`frames/dahua-vth5341g/`](../../frames/dahua-vth5341g/README.md))
 
 | File | What's in it |

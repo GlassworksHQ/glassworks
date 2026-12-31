@@ -111,6 +111,8 @@ export type GenericPhase =
 
 export interface GenericOptions {
   apk: Uint8Array;
+  /** A device frame can require a specific stock build and a working way back before the first write. */
+  checkPlan?: (plan: Plan) => Promise<void>;
   haUrl?: string;
   /** e.g. en-US; the app applies it */
   locale?: string;
@@ -138,7 +140,10 @@ export interface GenericOptions {
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const prop = async (p: PanelShell, k: string) => answer((await p.run(`getprop ${k}`)).out);
+async function prop(p: PanelShell, k: string): Promise<string> {
+  const r = await p.run(`getprop ${k}`);
+  return r.code === 0 ? answer(r.out) : '';
+}
 const HOME_INTENT = '-a android.intent.action.MAIN -c android.intent.category.HOME';
 /** The app's web port: its Manage and setup pages (#34). */
 const WEB_PORT = 8099;
@@ -152,7 +157,7 @@ export async function readDevice(p: PanelShell): Promise<DeviceFacts> {
     manufacturer: await prop(p, 'ro.product.manufacturer'),
     model: await prop(p, 'ro.product.model'),
     fingerprint: await prop(p, 'ro.build.fingerprint'),
-    hardware: await (async () => { const r = await p.run('getprop ro.hardware'); return r.code === 0 ? answer(r.out) : ''; })(),
+    hardware: await prop(p, 'ro.hardware'),
   };
 }
 
@@ -506,6 +511,7 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
   phase({ step: 'read' });
   r.step('Reading the device');
   const plan = await planInstall(p, o.apk);
+  await o.checkPlan?.(plan);
   const { device, app } = plan;
   r.detail(`${device.manufacturer} ${device.model}, Android ${device.release} (API ${device.sdk}), ${device.abis.join(', ')}`);
   r.detail(`${plan.identified.model?.name ?? plan.identified.brand?.name ?? 'untested device'}; APK ${plan.apk.package}${plan.abi ? ` for ${plan.abi}` : ''}`);
@@ -600,7 +606,7 @@ async function keepLastHome(p: PanelShell): Promise<void> {
  *
  * A read that times out before an app is removed stops Undo: nothing that follows may rest on it.
  */
-export async function undoGeneric(shell: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean; moreToRestore?: boolean } = {}): Promise<UsbUndoResult> {
+export async function undoGeneric(shell: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; apps?: readonly GenericApp[]; allowDisabledVendorLauncher?: boolean; moreToRestore?: boolean } = {}): Promise<UsbUndoResult> {
   const found: Found = { removed: [] };
   try { return await undoWith(limitReads(shell), o, found); } catch (e) { throw whereUndoStopped(e, found.removed.length ? 'removed' : found.there ? 'there' : 'unknown'); }
 }
@@ -644,7 +650,7 @@ async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGene
     }
   }
   const left: UsbUndoLeft[] = [];
-  for (const app of APPS) {
+  for (const app of o.apps ?? APPS) {
     // no version read: gone only when Android says so, not when the connection was
     try {
       if (!(await kioskVersion(p, undefined, app)) && !(await isInstalled(p, app.package))) continue;

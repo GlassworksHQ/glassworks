@@ -1,0 +1,51 @@
+{
+  "route": "/skylight-calendar",
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
+        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" }, "taps": ["allow-usb-debugging"] },
+        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["android-version", "abi", "own-frame", "d156", "stock-home"], "taps": ["choose-home-if-asked"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": { "how": "remove-app" },
+  "device": {
+    "name": "Skylight Calendar & Frame 15",
+    "short": "Skylight",
+    "the": "the Skylight",
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 12",
+      "local": "Android 12",
+      "note": "For D156 units (original 150-CAL Calendar 15 and 150-FRM 15.6-inch photo frame) on stock Android 12 only; retail SKU alone does not confirm the board (RK3562 / AY7222A units are excluded). This install still needs testing on real stock hardware. Use the wall adapter and a USB data cable (Micro-USB on reported Calendars). Keep Skylight and its watchdog enabled so the Skylight can start."
+    },
+    "off": {
+      "title": "Kiln doesn't install on Skylight D156 displays yet",
+      "follow": "https://github.com/GlassworksHQ/glassworks"
+    },
+    "connect": {
+      "title": "Connect to your Skylight",
+      "body": "Keep the Skylight on wall power and connect its USB port (Micro-USB on reported D156 Calendars) to this computer with USB debugging on.",
+      "pick": "D156"
+    },
+    "homeHelp": {
+      "waiting": "If Android doesn't ask, open Settings → Apps → Glassworks → Home app and select Glassworks. The main Default apps list may hide this option.",
+      "unconfirmed": "Kiln couldn't confirm the home screen. On the Skylight, open Settings → Apps → Glassworks → Home app and select Glassworks."
+    },
+    "screenLock": {
+      "line": "This Skylight has a screen lock. Someone will need to unlock it when the screen wakes. Glassworks keeps the screen awake until you set an idle timeout.",
+      "help": "https://support.google.com/android/answer/9079129"
+    },
+    "apk": { "line": "generic-android", "abi": "arm64-v8a" }
+  },
+  "picker": {
+    "needs": [
+      "A D156 Calendar 15 (150-CAL) or 15.6-inch photo frame (150-FRM) on stock Android 12 with USB debugging (not RK3562 / AY7222A)",
+      "The power adapter and a USB data cable (Micro-USB on reported Calendars)"
+    ],
+    "wayBack": "Keep Skylight and its watchdog enabled. Undo removes Glassworks. Choose Skylight if Android asks which Home app to open."
+  }
+}

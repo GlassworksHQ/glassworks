@@ -159,6 +159,53 @@ class DeviceFrameTest {
         }
     }
 
+    @Test fun stockSkylightD156UnitsKeepTheirExistingNodeAndHaveNoFrameAgent() {
+        val generic = device("rockchip", "D156")
+        for (build in listOf(
+            "D156.V0.10:userdebug",
+            "D156.V1.3:userdebug",
+            "skylightOS-D156-user-release-keys-20250311.212629:user",
+        )) {
+            val props = mapOf(
+                "ro.hardware" to "rk30board",
+                "ro.board.platform" to "rk356x",
+                "ro.build.fingerprint" to "rockchip/D156/D156:12/AndroidS/$build/release-keys",
+            )
+            val frame = device("rockchip", "D156", props)
+            assertEquals("skylight-calendar", frame.board)
+            assertEquals("Skylight", frame.hardware.manufacturer)
+            assertEquals("Calendar & Frame 15", frame.hardware.model)
+            assertEquals(generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals(generic.friendlyName(), frame.friendlyName())
+            assertEquals(false, frame.mayHaveBattery)
+            assertEquals(Orientation.ANY, frame.orientation)
+            assertNull(frame.frameRelease)
+            assertTrue(frame.agent.declared.isEmpty())
+        }
+    }
+
+    @Test fun neitherTheD156ModelNorTheRockchipBoardAloneIdentifiesASkylightD156() {
+        val fingerprint = "rockchip/D156/D156:12/AndroidS/D156.V1.3:userdebug/release-keys"
+        for ((hardware, platform, build) in listOf(
+            Triple("rk30board", "rk356x", ""),
+            Triple("rk30board", "rk356x", fingerprint.replace("D156:", "D156Max:")),
+            Triple("rk30board", "rk356x", fingerprint.replace("D156/D156", "rk3562_15_inch/rk3562_15_inch")),
+            Triple("rk30board", "rk356x", fingerprint.replace("D156/D156", "AY7222A/AY7222A")),
+            Triple("rk30board", "rk356x", fingerprint.replace(":12/", ":14/")),
+            Triple("rk30board", "rk3562", fingerprint),
+            Triple("rk30board", "", fingerprint),
+            Triple("other", "rk356x", fingerprint),
+        )) {
+            val props = mapOf(
+                "ro.hardware" to hardware,
+                "ro.board.platform" to platform,
+                "ro.build.fingerprint" to build,
+                "ro.product.model" to "D156",
+            )
+            assertNull("$hardware $platform $build", DeviceFrame.of { props[it].orEmpty() })
+        }
+    }
+
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {
         val props = mirror + ("ro.board.platform" to "msm8953")
         assertNull(DeviceFrame.of { props[it].orEmpty() })

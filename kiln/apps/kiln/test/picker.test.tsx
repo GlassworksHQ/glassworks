@@ -156,7 +156,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     render(<Picker />);
     const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
     const groupOrder = [...ready.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
-    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Dahua', 'Apolosign', 'Amazon', 'Android']);
+    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Dahua', 'Apolosign', 'Amazon', 'Skylight', 'Android']);
 
     expect(radioNames('Aqara')).toEqual(['Aqara S1 Plus']);
     expect(radioNames('Shelly')).toEqual([
@@ -175,6 +175,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(radioNames('Dahua')).toEqual(['Dahua VTH5341G-W, Beta']);
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
     expect(radioNames('Amazon')).toEqual(['Amazon Fire Tablet, Beta']);
+    expect(radioNames('Skylight')).toEqual(['Skylight Calendar & Frame 15, Alpha']);
     expect(radioNames('Android')).toEqual([
       'Any tablet or phone, Generic Android',
     ]);
@@ -395,6 +396,13 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
 
     fireEvent.click(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' }));
     expect(within(stage).getByText('Clarity · not measured yet')).toBeTruthy();
+  });
+
+  it.each(['D156', '150-CAL', '150-FRM', 'photo frame'])('finds the Skylight D156 entry by %s', (value) => {
+    render(<Picker />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+    expect(screen.getByRole('radio', { name: 'Skylight Calendar & Frame 15, Alpha' })).toBeTruthy();
+    expect(screen.getByText(/Keep Skylight and its watchdog enabled/)).toBeTruthy();
   });
 
   it('matches visible short labels and localized generic labels in search, supports multi-result search selection, and restores cleanly', async () => {

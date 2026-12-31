@@ -54,8 +54,11 @@ import nspanelPro120Render from '../../../frames/sonoff-nspanel-pro-120/design/r
 import nspanelProGen2 from '../../../frames/sonoff-nspanel-pro-gen2/design/frame.json';
 import nspanelProGen2Installer from '../../../frames/sonoff-nspanel-pro-gen2/design/installer.json';
 import nspanelProGen2Render from '../../../frames/sonoff-nspanel-pro-gen2/design/render.webp';
+import skylightCalendar from '../../../frames/skylight-calendar/design/frame.json';
+import skylightCalendarInstaller from '../../../frames/skylight-calendar/design/installer.json';
+import skylightCalendarRender from '../../../frames/skylight-calendar/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar, amazonFireTablet, dahuaVth5341g] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar, amazonFireTablet, dahuaVth5341g, skylightCalendar] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -87,6 +90,7 @@ export const RENDERS: Record<string, string> = {
   [apolosignCalendar.id]: url(apolosignCalendarRender),
   [amazonFireTablet.id]: url(amazonFireTabletRender),
   [dahuaVth5341g.id]: url(dahuaVth5341gRender),
+  [skylightCalendar.id]: url(skylightCalendarRender),
 };
 
 /** Derived Clarity result for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
@@ -255,10 +259,11 @@ export const INSTALLERS: Record<string, Installer> = {
   [apolosignCalendar.id]: installer(apolosignCalendarInstaller),
   [amazonFireTablet.id]: installer(amazonFireTabletInstaller),
   [dahuaVth5341g.id]: installer(dahuaVth5341gInstaller),
+  [skylightCalendar.id]: installer(skylightCalendarInstaller),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, amazonFireTablet.id, dahuaVth5341g.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, amazonFireTablet.id, dahuaVth5341g.id, skylightCalendar.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
