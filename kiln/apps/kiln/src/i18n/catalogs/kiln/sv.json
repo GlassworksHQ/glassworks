@@ -1692,6 +1692,7 @@
   "undo.done.bootOnly": "Startprogramvaran har återställts och kontrollerats",
   "undo.done.bootVerified": "Boot och kopia A av U-Boot stämmer med din säkerhetskopia. Du kan dra ur kabeln när din panel har startat klart.",
   "undo.done.radioSkipped": "Kiln hoppade över att återställa radion",
+  "undo.done.radioUnconfirmed": "Kiln kunde inte bekräfta att radion återställts",
   "undo.done.radioNext": "Radion kan fortfarande använda fast programvara för Thread eller Zigbee-routern. När Android startar installerar du Glassworks igen och ångrar installationen på nytt utan att hoppa över att ta bort appen. Då återställs den ursprungliga fasta programvaran för Zigbee.",
   "undo.done.launcherOff": "Ser du inte {maker}s startskärm?",
   "undo.done.launcherOffBody": "Installera {app} igen och kör sedan Ångra utan att hoppa över något steg. Då slås {maker}s startskärm på igen.",

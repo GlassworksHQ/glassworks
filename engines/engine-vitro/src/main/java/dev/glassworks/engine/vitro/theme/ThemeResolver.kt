@@ -1165,13 +1165,14 @@ object ThemeResolver {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
-        // The card's declarations in source order, split as the browser splits them ([splitDeclarations]): a `;` in a
-        // string (`content: "a; opacity: 0"`) doesn't start another one. The value keeps a trailing `!important`,
-        // which wins below as it does in the browser. A property's name is ASCII case-insensitive; a custom one's isn't.
+        // Split in source order, keeping quoted semicolons and trailing `!important`. Only custom names are case-sensitive.
         val declList = splitDeclarations(decls).mapNotNull { d ->
             val colon = d.indexOf(':').takeIf { it > 0 } ?: return@mapNotNull null
             val name = d.substring(0, colon).trim()
-            (if (name.startsWith("--")) name else name.lowercase(Locale.ROOT)) to d.substring(colon + 1)
+            val key = if (name.startsWith("--")) name else name.lowercase(Locale.ROOT)
+            val raw = d.substring(colon + 1)
+            if (key.startsWith("padding") && !CssRadiusReader.validPadding(key, raw.replace(IMPORTANT, "").trim())) return@mapNotNull null
+            key to raw
         }
         // Custom properties cascade like any other: per name, the last `!important` declaration wins, else the last.
         val rawCustom = declList.filter { (name, _) -> CUSTOM_PROPERTY_NAME.matches(name) }
@@ -1197,10 +1198,7 @@ object ThemeResolver {
             ?.second?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }
         fun prop(name: String): String? = rawProp(name)?.let { computed(name, it) }
 
-        /**
-         * The cascade's winner among [names] (a shorthand and its longhand): an `!important` declaration beats a
-         * normal one, then the later one wins. The winning name and its resolved value.
-         */
+        /** Among shorthand and longhand, importance wins, then source order. Return the name and resolved value. */
         fun winner(vararg names: String): Pair<String, String>? {
             var best: Triple<String, String, Pair<Boolean, Int>>? = null
             for ((index, decl) in declList.withIndex()) {
@@ -1225,6 +1223,10 @@ object ThemeResolver {
             ) return name to "none"
             return name to result
         }
+
+        val paddingBox = prop("padding")?.takeIf { CssLength.parseBox(it, allowPercent = false) != null }
+        fun paddingSide(name: String) = if (paddingBox == null) prop(name)
+            else winner(name, "padding")?.takeIf { it.first == name }?.second
 
         // `background` resets the image and the color; `background-image` and `background-color` set one each. Which
         // one paints is the cascade's call between the shorthand and that longhand.
@@ -1273,11 +1275,11 @@ object ThemeResolver {
 
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
-            shorthand = prop("padding"),
-            top = prop("padding-top"),
-            right = prop("padding-right"),
-            bottom = prop("padding-bottom"),
-            left = prop("padding-left"),
+            shorthand = paddingBox,
+            top = paddingSide("padding-top"),
+            right = paddingSide("padding-right"),
+            bottom = paddingSide("padding-bottom"),
+            left = paddingSide("padding-left"),
             emFontDp = emFontDp,
             allowAuto = false,
         )

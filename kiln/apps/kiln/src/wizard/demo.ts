@@ -351,7 +351,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
       storageCopies: async () => (sim.recipe.backup.erasesStorage && !copyDeleted && (which === 'undo-done' || saved.some((s) => s.meta.checkpoint))
         ? [{ id: `${sim.recipe.backup.idPrefix}-before-undo-20261230-101500`, created: '2026-12-30T10:15:00.000Z', checkpoint: true, bootWasPatched: false, files: [{ part: STORAGE_COPY, size: 4 << 20, sha256: '' }] }]
         : []),
-      deleteStorageCopies: async (except) => { if (!except) copyDeleted = true; },
+      deleteStorageCopies: async () => { copyDeleted = true; },
       original: async () => [...saved].reverse().find((s) => !s.meta.checkpoint && !s.meta.bootWasPatched)?.meta ?? demoBackups[0],
       files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
@@ -675,6 +675,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       if (which === 'undo-done-skipped') dispatch({ type: 'undo', patch: { skipped: true, tried: true } });
       else if (frame.undoLauncher) dispatch({ type: 'undo', patch: { appsBack: true, tried: true, removal: removalNote(which === 'undo-done-disabled'
         ? { app: 'disabled', launcher: 'unconfirmed', note: '' } : { app: 'removed', launcher: 'enabled', note: '' }, frame) } });
+      else dispatch({ type: 'undo', patch: { appsBack: true, tried: true } });
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
       dispatch({ type: 'done', done: undoDone(session.store.state.undo, frame) });
       return;

@@ -61,6 +61,8 @@
   "vitro.styles.too_long": "för lång",
   "vitro.styles.too_many": "för många deklarationer",
   "vitro.styles.value": "ett värde för egenskapen `{name}`",
+  "vitro.mini_graph.states": "Lägg till en `state_map` för tillstånd som inte är tal. Annars visar inte heller den ursprungliga mini-graph-card någon graf.",
+  "vitro.mini_graph.paint": "Använd en CSS-färg eller en temavariabel. Vitro behöver webbvyn för den här färgen i mini-graph-card.",
   "vitro.time.hour": "Timme",
   "vitro.time.minute": "Minut",
   "vitro.time.period": "FM eller EM"

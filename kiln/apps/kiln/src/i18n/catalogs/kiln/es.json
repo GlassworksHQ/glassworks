@@ -1692,6 +1692,7 @@
   "undo.done.bootOnly": "Software de arranque restaurado y verificado",
   "undo.done.bootVerified": "Boot y la copia A de U-Boot coinciden con tu copia de seguridad. Puedes desconectar el cable cuando tu panel termine de arrancar.",
   "undo.done.radioSkipped": "Kiln omitió la recuperación de la radio",
+  "undo.done.radioUnconfirmed": "Kiln no pudo confirmar la recuperación de la radio",
   "undo.done.radioNext": "La radio podría seguir usando el firmware de Thread o de router Zigbee. Cuando se inicie Android, reinstala Glassworks y vuelve a deshacer la instalación sin omitir la eliminación de la app para restaurar el firmware Zigbee original.",
   "undo.done.launcherOff": "¿No ves la pantalla de inicio de {maker}?",
   "undo.done.launcherOffBody": "Instala {app} otra vez y luego usa Deshacer sin omitir ningún paso. Así vuelve a activarse la pantalla de inicio de {maker}.",

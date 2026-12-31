@@ -160,6 +160,8 @@ export interface UndoState {
   depth?: UndoDepth;
   /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
+  /** The controller step finished on this panel, even if app removal stopped afterward. */
+  controllerRestored?: boolean;
   /** Verified outcome of the app step when `appsBack` is true (`'removed'` or `'disabled'`); undefined if skipped or failed. */
   appOutcome?: 'removed' | 'disabled';
   /** True once an Undo restore started writing boot after removal; survives retries until restored, install starts, or LOADER_PUT_BACK proves boot is whole. */
@@ -194,8 +196,8 @@ export interface UndoState {
 }
 
 export interface DoneState {
-  /** Recovery restored the backup without running Android's radio recovery step. */
-  radioSkipped?: boolean;
+  /** Boot verification alone cannot confirm the radio firmware. */
+  radioWarning?: 'skipped' | 'unconfirmed';
   /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. Done then says how to get it back, whether it is off or not. */
   launcherOff?: string;
   /** Undo's log on Done, for a frame whose Undo has more to tell than its parts (BackupPlan.erasesStorage). */
@@ -658,10 +660,9 @@ export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<Un
 
 export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   const skipped = u.skipped && !u.appsBack;
-  const radioSkipped = (u.skipped || u.resetWaiting) && !u.appsBack;
   const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
-  if (radioSkipped && frame.restoresControllerFirmwareOnRemoval) {
-    return { title: t('undo.done.bootOnly'), body, radioSkipped: true };
+  if (frame.restoresControllerFirmwareOnRemoval && !u.appsBack && !u.controllerRestored) {
+    return { title: t('undo.done.bootOnly'), body, radioWarning: skipped || u.resetWaiting ? 'skipped' : 'unconfirmed' };
   }
   if (u.appsBack && u.removal) {
     return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };

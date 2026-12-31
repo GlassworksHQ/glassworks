@@ -118,6 +118,16 @@
         "call-service": {"keys": {"action": "any", "service": "any", "service_data": "any"}}
       }
     },
+    "miniGraphInvalidPaint": {
+      "note": "Only for a literal the CSS parser rejected. Unknown names (except CSS-wide, system and SVG paints), bad hex and malformed channels leave the CSS rule in force. Do not apply inside var() or d3 thresholds.",
+      "anyOf": [
+        {"note": "Empty or malformed hex", "pattern": "^(?:|#[a-z0-9]+)$"},
+        {"note": "An unknown word, except CSS-wide keywords, system colors, SVG paints and non-string JSON scalars", "pattern": "^(?!(?:inherit|initial|unset|revert|revert-layer|none|context-fill|context-stroke|null|true|false|accentcolor|accentcolortext|activetext|buttonborder|buttonface|buttontext|canvas|canvastext|field|fieldtext|graytext|highlight|highlighttext|linktext|mark|marktext|selecteditem|selecteditemtext|visitedtext|activeborder|activecaption|appworkspace|background|buttonhighlight|buttonshadow|captiontext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe|windowtext)$)[a-z][a-z0-9_-]*$"},
+        {"note": "Non-ASCII identifier or a var() without a custom property name", "pattern": "^(?:[\\u0080-\\uffff][a-z]+|var\\((?:[\\u0080-\\uffff]--)?[a-z][a-z0-9_-]*, *#?[a-z0-9]+\\))$"},
+        {"note": "Trailing decimal point in a comma-separated channel", "pattern": "^(?:rgb|hsl)a?\\((?:[0-9.]+%?, *){0,3}[0-9]+\\.%?(?:, *[0-9.]+%?){0,3}\\)$"},
+        {"note": "Too few channels, a bare decimal point or a non-ASCII token in a numeric channel", "pattern": "^(?:rgb|hsl)a?\\((?:[0-9]+, *[0-9]+|\\. *,[ 0-9.,%]+|[ 0-9.,%]*[\\u0080-\\uffff][ 0-9.,%\\u0080-\\uffff]*)\\)$"}
+      ]
+    },
     "miniGraphAggregate": {"values": ["avg", "median", "max", "min", "first", "last", "sum", "delta", "diff"]},
     "miniGraphBound": {"anyOf": [{"range": [null, null]}, {"pattern": "^~-?[0-9]+(\\.[0-9]+)?$"}]},
     "confirmation": {
@@ -2814,6 +2824,7 @@
       "custom:mini-graph-card": {
         "hold_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
         "double_tap_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
+        "entities[].id": "mini-graph-card v0.13.0 src/main.js:31,169,407-521 uses the card and SVG ids only. No code reads an entity id option",
         "entities[].tap_action": "mini-graph-card v0.13.0 src/main.js:300,380 passes the series to handlePopup but :642 always dispatches this.config.tap_action",
         "entities[].hold_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions",
         "entities[].double_tap_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions"
@@ -3938,7 +3949,7 @@
     "custom:mini-graph-card": {
       "note": "mini-graph-card 0.13.0 (src/buildConfig.js, src/main.js, src/graph.js), checked in HA's frontend by tools/vitro-parity/debug/mini-graph-probe.mjs; MiniGraphCompat checks the combinations and the colors",
       "keys": {
-        "group": {"values": [false]},
+        "group": {"values": [true, false]},
         "entities": {
           "list": {
             "anyOf": [
@@ -3997,9 +4008,8 @@
         "color_thresholds": {"list": {"keys": {"value": {"range": [null, null]}, "color": "text"}, "required": ["color"]}},
         "color_thresholds_transition": {"values": ["smooth", "hard"]},
         "state_map": {
-          "list": {"anyOf": [{"pattern": ""}, {"keys": {"value": {"pattern": ""}, "label": {"pattern": ""}}, "required": ["value"]}]},
-          "array": true,
-          "why": "a state and its label are text"
+          "list": {"anyOf": [{"pattern": ""}, {"keys": {"value": {"pattern": ""}, "label": "text"}, "required": ["value"]}]},
+          "array": true
         },
         "cache": "any",
         "compress": "any",
