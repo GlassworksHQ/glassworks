@@ -205,8 +205,17 @@ export default function PrivacyPage() {
             likely private details locally. Review the excerpt and remove anything personal before including it.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
-            from the receipt or it expires 24 hours after delivery, including replies and files. Incomplete uploads
+            from the receipt, or it expires a week after delivery, or three days after our last message if that&rsquo;s
+            later. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
             expire after 30 minutes without progress.
+          </li>
+          <li>
+            <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
+            when there&rsquo;s a reply. Maintainers and coding agents they authorize can see the address. The email says
+            only that there&rsquo;s a reply, with a button to open it. We don&rsquo;t track whether you open or click it.
+            We delete the address with the report. You can stop the emails from the receipt or from any
+            email. If you ask us never to email you again, we keep a fingerprint of the address for a year, from which it
+            can&rsquo;t be read.
           </li>
           <li>
             <b>Live Gather rooms.</b> A room stores messages, files and results you share. Check the audience before
@@ -232,7 +241,9 @@ export default function PrivacyPage() {
       <section className={s.section}>
         <h2>Hosting</h2>
         <p>
-          Vercel hosts this site and Kiln. Cloudflare hosts Gather. These providers handle network requests,
+          Vercel hosts this site and Kiln. Cloudflare hosts Gather. Resend sends Gather&rsquo;s emails and keeps
+          each email and its address for up to 30 days in the United States. If an address turns mail away or reports it as
+          spam, Resend keeps it on a block list. These providers handle network requests,
           including IP addresses, and may log them to operate and secure their services. We don&rsquo;t use tracking cookies.
         </p>
       </section>

@@ -486,6 +486,24 @@ Worker.
 Keep **User-to-server token expiration** on in the App's optional features. Gather then gets tokens that last eight hours
 and renews them. With it off, sign-in still works, but each token stays valid until someone revokes it.
 
+### Emails about a private report
+
+Gather emails someone who left an address with a private Kiln report when a maintainer replies or asks something. It
+needs three more secrets. Without the first two there is no email, the receipt says so, and everything else works.
+
+| Secret | What it is |
+| --- | --- |
+| `RESEND_API_KEY` | A Resend key with **Sending access** only, limited to `help.glassworks.dev`. |
+| `MAIL_KEY` | At least 32 random bytes, for example from `openssl rand -hex 32`. Links and the "never again" list are worked out from it. A new one ends every link already sent and empties that list. |
+| `RESEND_WEBHOOK_SECRET` | The signing secret of a Resend webhook to `https://gather.glassworks.dev/mail/events`, for `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`. |
+
+Keep open and click tracking off for the domain: it would rewrite the links and tell a third party who opened what. A
+mail's look is in [`mail-look.mjs`](worker/src/mail-look.mjs) and its words are in
+[`mail-words.mjs`](worker/src/mail-words.mjs). Nothing from a report goes into a mail, and no address, link or mail goes
+into a log. Tests use a pretend Resend.
+
+Deploy Gather before a Kiln that offers this. An older Gather refuses reports that ask for a week or an email.
+
 ## Not there yet
 
 - A real write, RAM boot and mode switch on hardware, for every connection.
