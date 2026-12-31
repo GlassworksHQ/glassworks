@@ -30,6 +30,17 @@ object ButtonCardCss {
     /** One declaration: its property (as written; CSS custom properties keep their case) and its value. */
     data class Decl(val name: String, val value: String, val important: Boolean)
 
+    internal enum class RowAlignment { START, CENTER, END, STRETCH }
+
+    /** Grid's normal alignment stretches auto tracks. Distributed spacing and unresolved values need the browser. */
+    internal fun rowAlignment(value: String?): RowAlignment? = when (value?.lowercase(Locale.ROOT)) {
+        "start", "flex-start" -> RowAlignment.START
+        "center" -> RowAlignment.CENTER
+        "end", "flex-end" -> RowAlignment.END
+        "normal", "stretch", "initial", "unset", "inherit", "revert" -> RowAlignment.STRETCH
+        else -> null
+    }
+
     /**
      * A style part's list (`styles.card: [{color: red}, …]`) as declarations, later entries winning, or null when
      * it isn't a list (button-card would throw spreading it, and HA would show an error).
@@ -259,6 +270,7 @@ object ButtonCardCss {
         if (lv in GLOBAL_KEYWORDS && name !in INHERITING) return null
         val allowed = VitroSupport.BUTTON_CARD_STYLE_PROPERTIES[part] ?: return "a style part Vitro doesn't draw natively"
         if (name !in allowed) return "`${propertyName(name)}`, which Vitro doesn't draw natively"
+        if (name == "align-content") return if (rowAlignment(v) != null) null else notDrawn(name)
         if (CssVarCalls.contains(v)) return null
         val ok = when (name) {
             "color", "background-color", "border-color" -> colorLike(v)
