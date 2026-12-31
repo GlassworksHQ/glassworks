@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.ClientRequests
+import dev.glassworks.engine.vitro.data.EnergyPanelRead
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.ViewSnapshotListener
@@ -3972,6 +3973,149 @@ class HaDashboardClientTest {
 
     @Test fun coldEnergyWaitsForTheFragmentMissingFromAnOlderCache() = delayedEnergyWords(true)
     @Test fun coldEnergyHandsOverAfterTheFragmentFetchFails() = delayedEnergyWords(false)
+
+    private val DECEMBER = "dec12026" // the build's hash, as HA's own are
+    private val JANUARY = "ada12027"
+    private val NONE = "none"
+
+    /** Home Assistant's frontend files: December's words, January's (which have heat's), or none while it's still starting. */
+    private inner class Words(@Volatile var release: String) : AutoCloseable {
+        private val cache = HaFrontend.cacheDir
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+
+        /** Set: the energy words wait for it. */
+        @Volatile var hold: java.util.concurrent.CountDownLatch? = null
+        val held = java.util.concurrent.CountDownLatch(1)
+
+        init {
+            HaFrontend.cacheDir = null
+            HaFrontend.fetch = { url ->
+                val now = release
+                when {
+                    url.endsWith("/") -> "/frontend_latest/app.${now}.js".takeIf { now != NONE }.also { asked.incrementAndGet() }
+                    url.endsWith(".js") -> """const r=JSON.parse('{"fragments":["energy"],"translations":{"en":{"hash":"${now.take(3)}1"}}}');"""
+                    "/energy/en-" in url -> {
+                        hold?.let { held.countDown(); it.await(15, TimeUnit.SECONDS) }
+                        when (release) {
+                            NONE -> null
+                            JANUARY -> """{"ui":{"panel":{"energy":{"title":{"heat":"Heat"},"cards":{"energy_heat_graph_title":"Heat consumption"}}}}}"""
+                            else -> "{}"
+                        }
+                    }
+                    else -> "{}"
+                }?.toByteArray()
+            }
+        }
+
+        override fun close() {
+            hold?.countDown()
+            HaFrontend.awaitIdle()
+            HaFrontend.cacheDir = cache
+            HaText.reset()
+        }
+    }
+
+    private fun januaryServer(prefs: JSONObject) {
+        gridEnergy()
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.energyPrefs = prefs
+    }
+
+    private fun energyViews() = listener.configs.filter { it.first == "energy" }.map { (_, config) -> config.views.map { it.path } }
+    private fun decided() = energyViews().isNotEmpty() || listener.failedConfigs.isNotEmpty()
+
+    /** The read at the reconnect failed, as Home Assistant was still starting: the panel asks for the words itself. */
+    @Test fun aHomeWithHeatReadsJanuarysWordsAgainWhenTheReadAtTheReconnectFailed() = Words(DECEMBER).use { words ->
+        gridEnergy()
+        val c = connected()
+        awaitCondition("December's words are in") { HaFrontend.appliedApp() == DECEMBER }
+        words.release = NONE
+        januaryServer(januaryWithHeat())
+        val before = words.asked.get()
+        server.dropConnection()
+        server.awaitReconnect("back as 2027.1") { c.haVersion == "2027.1.0" && words.asked.get() > before }
+        HaFrontend.awaitIdle()
+        words.release = JANUARY
+        c.fetchDashboard("energy")
+        awaitCondition("a decision") { decided() }
+        assertTrue(listener.failedConfigs.isEmpty())
+        assertEquals("Heat", listener.configs.last { it.first == "energy" }.second.views.single { it.path == "heat" }.title)
+    }
+
+    /** Cold, with words that never come: Home Assistant's page, not the connecting screen, and Vitro's again at the next connection. */
+    @Test fun aHomeWithHeatIsHandedOverForThisConnectionWhenJanuarysWordsCannotBeRead() = Words(NONE).use { words ->
+        januaryServer(januaryWithHeat())
+        val c = connected()
+        c.fetchDashboard("energy")
+        awaitCondition("a decision") { decided() }
+        assertEquals(listOf("energy" to EnergyPanelRead.WORDS_UNREAD), listener.failedConfigs.toList())
+        words.release = JANUARY
+        c.fetchDashboard("energy")
+        awaitCondition("the next try") { energyViews().isNotEmpty() }
+        assertTrue("heat" in energyViews().last())
+    }
+
+    /** All the words are there and heat's isn't: another frontend than Vitro knows, whose page draws it. */
+    @Test fun aWordHomeAssistantDoesNotHaveGivesItThePanelForGood() = Words(DECEMBER).use {
+        januaryServer(januaryWithHeat())
+        connected().fetchDashboard("energy")
+        awaitCondition("a decision") { decided() }
+        assertEquals(listOf("energy" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+    }
+
+    /** What the last connection said is never drawn on the next one, whose settings may be others. */
+    @Test fun aConnectionLostWhileTheWordsLoadDeliversNothingOfItsOwn() = Words(JANUARY).use { words ->
+        val hold = java.util.concurrent.CountDownLatch(1)
+        words.hold = hold
+        januaryServer(januaryWithHeat())
+        val c = connected()
+        c.fetchDashboard("energy")
+        assertTrue(words.held.await(10, TimeUnit.SECONDS))
+        awaitCondition("the settings are in") { "frontend/get_system_data" in server.answered }
+        c.roundTrip()
+        assertFalse("it waits for the words", decided())
+        server.energyPrefs = JSONObject("""{"devices":[],"fixed_costs":[],"sources":[{"resource":"heat","type":"meter","stat_energy_from":"sensor.heat"}]}""")
+        // The next connection has nothing of its own yet as the words arrive.
+        server.holdTypes += listOf("get_panels", "config/entity_registry/list_for_display", "energy/get_prefs")
+        val panels = server.commands("get_panels").size
+        server.dropConnection()
+        server.awaitReconnect("the next connection") { server.commands("get_panels").size > panels }
+        hold.countDown()
+        assertTrue(HaFrontend.awaitIdle())
+        c.roundTrip()
+        assertFalse("the last connection's panel", decided())
+        for (type in listOf("get_panels", "config/entity_registry/list_for_display", "energy/get_prefs")) server.release(type)
+        awaitCondition("the next connection's panel") { decided() }
+        assertTrue(listener.failedConfigs.isEmpty())
+        assertEquals("only what this one said", listOf(listOf("heat")), energyViews().distinct())
+    }
+
+    /** None of its titles are new, but its device charts say things December had no words for. */
+    @Test fun aHomeWithWaterDevicesWaitsForJanuarysWordsAndIsDrawnWithoutThem() {
+        val water = JSONObject("""{"fixed_costs":[],"sources":[{"resource":"water","type":"meter","stat_energy_from":"sensor.water"}],
+            "devices":[{"resource":"water","stat_consumption":"sensor.shower"}]}""")
+        for (release in listOf(JANUARY, NONE)) Words(release).use { words ->
+            listener.configs.clear()
+            val hold = java.util.concurrent.CountDownLatch(1).takeIf { release == JANUARY }
+            words.hold = hold
+            januaryServer(water)
+            val c = connected()
+            val settings = server.answered.count { it == "frontend/get_system_data" }
+            c.fetchDashboard("energy")
+            if (hold != null) {
+                assertTrue(words.held.await(10, TimeUnit.SECONDS))
+                awaitCondition("the settings are in") { server.answered.count { it == "frontend/get_system_data" } > settings }
+                c.roundTrip()
+                assertFalse(decided())
+                hold.countDown()
+            }
+            awaitCondition("drawn: $release") { decided() }
+            assertTrue(listener.failedConfigs.isEmpty())
+            assertEquals(listOf("water"), energyViews().last())
+            c.close()
+        }
+    }
 
     private fun delayedEnergyWords(succeeds: Boolean) {
         gridEnergy()
