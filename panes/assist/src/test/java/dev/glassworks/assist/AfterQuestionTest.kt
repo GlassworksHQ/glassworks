@@ -83,7 +83,7 @@ class AfterQuestionTest {
     }
 
     /** The kitchen's speaker is picked, with [after] for it. */
-    private fun ready(after: AfterQuestion, state: String = "idle", kind: String = other(KITCHEN)) {
+    private fun ready(after: AfterQuestion, state: String? = "idle", kind: String = other(KITCHEN)) {
         prefs.replySpeaker = KITCHEN
         if (after != AfterQuestion.TAP) prefs.replyAfter = after
         replies.start()
@@ -91,7 +91,7 @@ class AfterQuestionTest {
         work.pass()
         link.answer(QUESTION, players(kind, other(BEDROOM, "Bedroom")))
         state("${PLAYS or ANNOUNCES}", "supported_features")
-        state(state)
+        if (state != null) state(state)
         controller.onSubscribe(true)
     }
 
@@ -508,6 +508,20 @@ class AfterQuestionTest {
         assertEquals(1, asked)
         assertTrue(controller.answerQuestion())
     }
+
+    private fun needsKnownRest(initial: String?) {
+        ready(AfterQuestion.LENGTH, state = initial)
+        ask()
+        assertEquals(PLAY, link.calls.last().action)
+        accept()
+        work.pass(10_000)
+        assertEquals(1, asked)
+        assertFalse(soon)
+        assertTrue(controller.answerQuestion())
+    }
+
+    @Test fun unknownIsNotEvidenceOfRest() = needsKnownRest("unknown")
+    @Test fun noStateYetIsNotEvidenceOfRest() = needsKnownRest(null)
 
     @Test fun bufferingWhileCheckingTheForegroundStillWins() {
         ready(AfterQuestion.LENGTH)

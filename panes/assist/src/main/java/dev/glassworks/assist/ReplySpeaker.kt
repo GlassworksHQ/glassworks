@@ -177,7 +177,7 @@ internal class ReplySpeaker(
 
     // From here on only [work] reads and writes.
     private var connected = false
-    private var state: String? = null
+    private var state: String? = null // null until the first report, GONE if explicitly removed
     private var features = 0L
 
     /** The players the speaker stands for now, by the attribute that names them ([MEMBERS]). It can change after the list. */
@@ -310,6 +310,7 @@ internal class ReplySpeaker(
     override fun available(available: Boolean) = work.post {
         connected = available
         state = null
+        features = 0
         members.clear()
         known = null
         refused = false
@@ -332,12 +333,12 @@ internal class ReplySpeaker(
         if (id.entityId != entity) return
         when (id.attribute) {
             null -> {
-                val there = value.takeUnless { it == HomeAssistantState.GONE }
                 // One that Home Assistant got after the list: whose it is isn't known yet.
-                if (state == null && there != null && known?.none { it.entityId == entity } == true) ask()
-                if (state != null && there != state) failures = 0
+                val wasMissing = state == null || state == HomeAssistantState.GONE
+                if (wasMissing && value != HomeAssistantState.GONE && known?.none { it.entityId == entity } == true) ask()
+                if (!wasMissing && value != state) failures = 0
                 if (lateShows && reply == null && state == SpeakerReply.PLAYING && value in SpeakerReply.AT_REST) lateUntil = minOf(lateUntil, work.now + SpeakerReply.QUIET_MS)
-                state = there
+                state = value
                 if (value !in SpeakerReply.AT_REST) callOff() // it plays, or nobody knows
                 reply?.state(value)
             }
@@ -360,7 +361,8 @@ internal class ReplySpeaker(
             entity.isEmpty() -> Status.PANEL
             !connected -> Status.NOT_CONNECTED
             list == null -> if (unanswered != null) Status.ASKING else if (refused) Status.NOT_LISTED else Status.NOT_ALLOWED
-            state == null -> Status.NOT_FOUND
+            // The player can report its playback capability before its state. That suffices to send a reply.
+            state == HomeAssistantState.GONE || state == null && features == 0L -> Status.NOT_FOUND
             speaker == null -> if (unanswered != null) Status.ASKING else Status.NOT_FOUND
             comesBack(speaker, list) -> Status.OWN
             state == UNAVAILABLE -> Status.UNAVAILABLE
@@ -493,7 +495,7 @@ internal class ReplySpeaker(
             file = r
             // Asked again, as things can have changed while it loaded. The speaker wasn't asked: a normal reply on the panel.
             if (r == null || !away || entity != to) return onPanel()
-            quietBefore = !busy()
+            quietBefore = state in SpeakerReply.AT_REST
             val name = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
             after = this@ReplySpeaker.after
             sentAt = work.now
