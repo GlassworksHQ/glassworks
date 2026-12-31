@@ -141,10 +141,17 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         }
         val border = borderPx(1f, ctx.dp)
         val bar = object : FrameLayout(ctx.context) {
-            private val rule = android.graphics.Paint().apply { color = ctx.theme.dividerColor }
+            val rule = android.graphics.Paint().apply { color = ctx.liveColor("divider-color") }
             override fun dispatchDraw(canvas: android.graphics.Canvas) {
                 canvas.drawRect(0f, 0f, width.toFloat(), border.toFloat(), rule)
                 super.dispatchDraw(canvas)
+            }
+        }
+        ctx.onColors(bar) {
+            val next = ctx.liveColor("divider-color")
+            if (bar.rule.color != next) {
+                bar.rule.color = next
+                bar.invalidate()
             }
         }
         bar.setPadding(ctx.px(8f), ctx.px(8f) + border, ctx.px(8f), ctx.px(8f))
@@ -162,7 +169,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 
     private fun render(w: EnergyFlowStill.Words? = words()) {
         val e = shown ?: return
-        flow.show(e, w ?: return, ctx.theme)
+        flow.show(e, w ?: return)
         flow.onLowCarbon = {
             val country = data?.co2SignalEntity?.let { ctx.store[it]?.attributes?.get("country_code") as? String }?.takeIf { it.isNotEmpty() }
             ctx.navigate("https://app.electricitymaps.com" + if (country == null) "" else "/zone/$country")
@@ -197,12 +204,15 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 }
 
 /** The most decimals any gas meter in the shown unit is displayed with, null when none says. */
-internal fun gasPrecision(ctx: VitroCardContext, d: EnergyData): Int? = d.prefs.sources.filter { it.type == "gas" }.mapNotNull { it.stat("stat_energy_from") }
-    .filter { ctx.store[it]?.attributes?.get("unit_of_measurement") == d.gasUnit }
+internal fun gasPrecision(ctx: VitroCardContext, d: EnergyData): Int? = meterPrecision(ctx, d, "gas", d.gasUnit)
+
+/** `getStatsDisplayPrecision` of the meters of [type]: the most decimals of any that is in the shown [unit] itself. */
+internal fun meterPrecision(ctx: VitroCardContext, d: EnergyData, type: String, unit: String?): Int? = d.prefs.sources.filter { it.type == type }.mapNotNull { it.stat("stat_energy_from") }
+    .filter { ctx.store[it]?.attributes?.get("unit_of_measurement") == unit }
     .mapNotNull { dev.glassworks.engine.vitro.data.HaDisplay.registry[it]?.displayPrecision }.maxOrNull()
 
 /** Words that stand alone in an energy card: 14 px on HA's 1.6 line. */
-internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText = object : GeckoWrapText(ctx.context) {
+internal fun energyMessage(ctx: VitroCardContext, words: String, ink: (() -> Int)? = null): GeckoWrapText = object : GeckoWrapText(ctx.context) {
     // CSS's fit-content: once it wraps it's as wide as its room, not as its longest line, and starts at the room's start.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -212,13 +222,14 @@ internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText 
     breakWord = true
     breakHyphens = true
     pageParagraph = true
-    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
-    setTextColor(ctx.theme.primaryTextColor)
+    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
+    setTextColor(ink?.invoke() ?: ctx.theme.primaryTextColor)
+    if (ink != null) ctx.onColors(this) { setTextColor(ink()) }
     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
     includeFontPadding = false
     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
     text = words
-    lineBox(ctx, this, 14f, 1.6f, gecko = true)
+    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
 }
 
 internal object EnergyDistributionCardSpec : CardSpec(

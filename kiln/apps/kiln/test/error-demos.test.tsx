@@ -25,15 +25,21 @@ afterEach(() => { cleanup(); for (const s of open.splice(0)) s.close(); });
 /** Each error demo and the title explain.ts gives its failure. */
 const TITLES: [Demo, string][] = [
   ['error-no-recovery', 'Kiln can\'t see your panel'],
+  ['error-in-android', 'Put your panel in recovery mode first'],
+  ['error-no-answer', 'Unplug your panel, then start again'],
+  ['error-stopped-again', 'Unplug your panel, then start again'],
   ['error-denied', 'Your computer blocked USB access'],
   ['error-denied-written', 'Your computer blocked USB access'],
   ['error-undo-backup-refused', 'This backup can\'t undo the install'],
   ['error-undo-wipe-refused', 'Kiln can\'t factory-reset your panel right now'],
+  ['error-undo-no-room', 'This browser couldn’t save the copy'],
+  ['error-undo-other-request', 'Another request is waiting on your panel'],
   ['error-undo-denied', 'Your computer blocked USB access'],
   ['error-pending-reset', 'A factory reset is still waiting on your panel'],
   ['error-pending-recovery', 'Something is already waiting on your panel'],
   ['error-loader', 'Your panel disconnected'],
   ['error-loader-put-back', 'Kiln found extra data in the boot image'],
+  ['error-loader-copy', 'Kiln couldn’t save a copy of your panel’s startup software'],
   ['error-secure-boot', 'This panel only runs signed software'],
   ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
   ['error-usb-unreliable', 'The two boot image reads didn’t match'],
@@ -44,8 +50,11 @@ const TITLES: [Demo, string][] = [
   ['error-release', 'Kiln couldn\'t download a file'],
   ['error-no-release', 'Glassworks isn\'t available to download yet'],
   ['error-not-started', 'Kiln couldn’t confirm startup'],
+  ['error-not-started-again', 'Kiln couldn’t confirm startup'],
   ['error-adb-held', 'Another program is using your panel'],
   ['error-backup-refused', 'This backup can\'t undo the install'],
+  ['error-boot-interrupted', 'Your restore stopped partway'],
+  ['error-boot-mismatch', 'This backup doesn\'t match your panel'],
   ['error-nothing-picked', 'Nothing was picked'],
   ['error-earlier', 'Your panel disconnected'],
   ['error-unknown', 'Kiln couldn\'t finish'],
@@ -73,5 +82,13 @@ describe('the error screen, one demo per failure', () => {
       await enterDemo(s, s1Demo, which);
       expect(s.store.state.failure?.body, which).toMatch(/^The new software is already on your panel\./);
     }
+  });
+
+  it('error-boot-interrupted tells the user recovery mode stays open and the screen stays dark', async () => {
+    const s = demoSession(s1Demo, 'error-boot-interrupted');
+    open.push(s);
+    await enterDemo(s, s1Demo, 'error-boot-interrupted');
+    expect(s.store.state.failure?.loaderKept).toBe(true);
+    expect(s.store.state.failure?.happened).toContain('screen stays dark until the restore is finished');
   });
 });

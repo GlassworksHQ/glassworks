@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "eab4aefebe4556be2bbb9bb1b02ebf05b75861d17056f9004557dc14522b6226",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "First Light",
    "x": 32,
    "y": 246.22,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Crossing S2E3",
    "x": 32,
    "y": 278.48,

@@ -27,7 +27,7 @@ class ScreenTagsTest {
         val screen = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).screen
         screen.start(context)
         shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         assertEquals("glassworks:wake", shadowOf(ShadowPowerManager.getLatestWakeLock()).tag)
         assertTrue(ShadowLog.getLogsForTag("Glassworks.Screen").any { it.msg == "wake (test)" })
         screen.stop()

@@ -16,9 +16,11 @@ import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
@@ -44,6 +46,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HistoryPanelViewTest {
+    /** Its client never goes to the network for HA's frontend files. */
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val nowMs = 1_765_382_400_000L // 2025-12-10T16:00:00Z
     private val door = "binary_sensor.front_door"
 
@@ -114,12 +119,12 @@ class HistoryPanelViewTest {
     }
 
     private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false,
-        types: List<String> = emptyList(), reroute: (String) -> String? = { null }): HistoryPanelView {
+        types: List<String> = emptyList(), reroute: (String) -> String? = { null }, client: HaDashboardClient? = null): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(
             store = store,
             now = { nowMs },
-            subscribeWsFresh = { message, onEvent, onError ->
+            subscribeWsFresh = client?.let { it::subscribeWsFresh } ?: { message, onEvent, onError ->
                 val sub = Sub(message(), onEvent, onError)
                 subs += sub
                 ({ sub.closed = true })
@@ -219,6 +224,45 @@ class HistoryPanelViewTest {
         // `_subscribed.catch`: an empty history; the statistics failed too: HA's "nothing found" state.
         assertTrue(texts(view).toString(), HaText.ui("ui.panel.history.no_results_title") in texts(view))
         assertTrue(charts(view).isEmpty())
+    }
+
+    /**
+     * Home Assistant restarts under the open page, and the panel is back before `history` is loaded (`unknown_command`):
+     * the charts stay, as in HA, whose `subscribeHistoryStream` swallows a failure to subscribe again (data/history.ts).
+     */
+    @Test
+    fun aRestartThatHasntLoadedHistoryYetLeavesTheCharts() {
+        putDoor()
+        val server = FakeHaServer()
+        server.historyStream = doorStream("off" to nowMs - 7_200_000, "on" to nowMs - 3_600_000)
+        val client = HaDashboardClient(haBase = FakeHaServer.BASE, tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(), connect = server::connect, listener = object : HaDashboardClient.Listener {})
+        try {
+            client.start(null)
+            awaitThat("connected") { server.commands("get_config").isNotEmpty() }
+            val view = panel(client = client)
+            answerStats()
+            awaitThat("the chart") { charts(view).size == 1 }
+            fun starts(state: String) { server.haConfig = JSONObject(server.haConfig.toString()).put("state", state) }
+            starts("NOT_RUNNING")
+            server.notLoaded = setOf("history/stream")
+            server.dropConnection()
+            awaitThat("asked too early") { server.commands("history/stream").size == 2 }
+            repeat(100) { idle(); Thread.sleep(2) }
+            assertEquals(texts(view).toString(), 1, charts(view).size)
+            fun words() = layout(view).let { charts(view).single().builtScene!!.texts.map { it.text }.toSet() }
+            val before = words()
+            server.notLoaded = emptySet()
+            server.historyStream = doorStream("off" to nowMs - 7_200_000)
+            starts("RUNNING")
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            awaitThat("asked again once it runs") { server.commands("history/stream").size == 3 }
+            awaitThat("the new answer drawn, without the opening: $before") { charts(view).size == 1 && words() != before }
+            assertEquals("$before, ${words()}", 1 to emptySet<String>(), (before - words()).size to words() - before)
+        } finally {
+            client.close()
+            server.shutdown()
+        }
     }
 
     @Test

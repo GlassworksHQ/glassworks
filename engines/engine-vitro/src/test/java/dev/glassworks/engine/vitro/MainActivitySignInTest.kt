@@ -285,6 +285,52 @@ class MainActivitySignInTest {
         assertFalse("panel is signed out", HaAuth.signedIn)
     }
 
+    /** The test's own Home Assistant gets no token of the panel's, so the engine doesn't see the sign-in change by itself (#5393). */
+    @Test fun aSignOutUnderATestsDashboardOpensItsWebCardAgainInTheNewContext() {
+        class Opened(val page: Page, val background: Int, val context: String)
+        val opened = java.util.concurrent.CopyOnWriteArrayList<Opened>()
+        val browser = object : Engine by fallback {
+            override fun open(activity: android.app.Activity, host: dev.glassworks.engine.PageHost, background: Int): Page =
+                fallback.open(activity, host, background).also { opened += Opened(it, background, dev.glassworks.web.WebContexts.current(app, prefs.homeSpace)) }
+        }
+        fun cards() = opened.filter { it.background == android.graphics.Color.TRANSPARENT && !(it.page as RecordingPage).closed }
+        MainActivitySignInApp.engineProvider = {
+            VitroEngine(
+                fallback = browser,
+                settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living) },
+                enabled = { true },
+                tokenProvider = HaToken.panel,
+                socketFactory = server::connect,
+            ).also { engine = it }
+        }
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String) = if (url.endsWith("/auth/revoke")) 200 to "" else 200 to """{"access_token":"tok-A","expires_in":1800}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        server.acceptedTokens = setOf("tok-A", "")
+        prefs.auth = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A")
+        HaAuth.signInStored("initial")
+        val screen = app.glassworks.screen
+        val test = "http://127.0.0.1:8089/wall-test/wall"
+        screen.testHold(app, 1_800)
+        try {
+            screen.setTestDashboard(app, test)
+            controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            awaitMain("the test's web card") { cards().size == 1 }
+            val before = cards().single()
+            val done = CountDownLatch(1)
+            HaAuth.signOut("test") { done.countDown() }
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            val now = dev.glassworks.web.WebContexts.current(app, prefs.homeSpace)
+            assertTrue("the sign-out gave it another context", now != before.context)
+            awaitMain("the card again") { cards().any { it !== before } }
+            assertEquals("in the new context", listOf(now), cards().map { it.context })
+            assertEquals("the hold goes on", test, screen.testDashboard)
+        } finally {
+            screen.testHold(app, 0)
+        }
+    }
+
     @Test fun accessDeniedOnVitroShowsVisibleUiSurvivesRecreateCapsRetriesAndRecovers() {
         val clockField = HaAuth::class.java.getDeclaredField("clock").apply { isAccessible = true }
         val realClock = clockField.get(HaAuth)
@@ -605,7 +651,7 @@ class MainActivitySignInTest {
 
     @Test fun deniedLetsTheScreenSleep() = denied {
         val stays = dev.glassworks.screen.ScreenPolicy::class.java.getDeclaredField("stays").apply { isAccessible = true }.get(app.glassworks.screen) as Set<*>
-        assertFalse("on without a presence sensor: $stays", "not ready" in stays)
+        assertFalse("on without a presence sensor: $stays", dev.glassworks.screen.ScreenReason.NOT_READY in stays)
     }
 
     @Test fun deniedSwitchLeftAloneEndsAfterThreeMinutes() = denied { activity ->

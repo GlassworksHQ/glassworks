@@ -5,9 +5,10 @@
 // whose Done carries the frame card or "untested device". Off unless the address has ?apk=release (the newest release
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
+import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
-import { UsbGuide } from './UsbGuide';
+import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
@@ -28,6 +29,8 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useInstallSupport } from '../components/browserSupport';
+import { UsbReadingGuide } from '../components/ReadingGuide';
 import { DeviceStage, StackStage, UplightStageFrame } from '../components/UplightStage';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import { Foot, NavContext } from '../components/Nav';
@@ -288,9 +291,9 @@ function Path({ path }: { path: string[] }) {
   );
 }
 
-const SWITCH = 'USB debugging';
+const SWITCH = USB_DEBUGGING_SWITCH;
 /** Where the switch is: the path to the page it is on. */
-const pageOf = (p: UsbPlace) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) : p.path);
+const pageOf = usbDebugPageOf;
 
 function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();
@@ -445,6 +448,12 @@ function deviceLine(dev: UsbFrame, s: UsbState): string {
   return abi ? t('usb.deviceLine.bits', { ...args, bits: abi.includes('64') ? '64' : '32' }) : t('usb.deviceLine', args);
 }
 
+/** Kiln never cuts off a command that changes the device, so this is all it can say while one gets no answer. */
+function StillWaiting({ s }: { s: UsbState }) {
+  const t = useKilnT();
+  return s.slow ? <Note tone="turn" role="status">{t('usb.working.slow')}</Note> : null;
+}
+
 function Working({ s }: { s: UsbState }) {
   const t = useKilnT();
   const tx = useText();
@@ -457,6 +466,7 @@ function Working({ s }: { s: UsbState }) {
         <p className="lede">{t('usb.working.undoLede')}</p>
         <Hands the={dev.the} />
         <div className="bar wait"><i /></div>
+        <StillWaiting s={s} />
         <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>
         <Log s={s} />
       </section>
@@ -467,7 +477,8 @@ function Working({ s }: { s: UsbState }) {
   const grants = s.granted?.grants;
   const now = ROWS[at]!;
   const doing = last?.step === 'apk' && last.stage === 'copy' ? t('usb.row.copying', { the: dev.the }) : now.id === 'read' ? t('usb.row.reading', { the: dev.the }) : now.doing();
-  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
+  const kept = s.phases.find((p) => p.step === 'grant')?.kept;
+  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && kept && s.plan ? t('done.keptNewer.title', { app: s.plan.app.name, version: kept }) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
   return (
     <section className={`card${pick ? ' turn' : ''}`} aria-labelledby="h">
       {pick ? <>
@@ -483,6 +494,7 @@ function Working({ s }: { s: UsbState }) {
           state: i < at ? 'done' : i === at ? 'now' : 'next',
         }))} />
       </>}
+      <StillWaiting s={s} />
       {grants && <GrantList grants={grants} updates={s.granted?.silentUpdates} />}
       {grants && <Refusals grants={grants} updates={s.granted?.silentUpdates} />}
       {pick ? <span className="chip inline"><span className="pulse" />{t('usb.home.waiting')}</span> : <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>}
@@ -491,22 +503,49 @@ function Working({ s }: { s: UsbState }) {
   );
 }
 
+const isScreensaverLeft = (x: UsbUndoLeft) => x.what === 'screensaver' || x.what === 'screensaver-overlay';
+
 function UndoLeftNote({ left }: { left: readonly UsbUndoLeft[] }) {
   const t = useKilnT();
   const dev = useDevice();
   const unknown = left.filter((x) => x.why === 'unknown');
   const unconfirmed = left.filter((x) => x.why === 'unconfirmed');
   const lines: string[] = [];
-  if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
-  else if (unknown.length > 1) lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
-  if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
-  else if (unconfirmed.length > 1) lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+  if (unknown.length > 0) {
+    if (unknown.every(isScreensaverLeft)) {
+      if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
+      else lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
+    } else if (unknown.length === 1) {
+      lines.push(t('usb.undo.leftSettingUnknown', { the: dev.the }));
+    } else {
+      lines.push(t('usb.undo.leftSettingUnknownPlural', { the: dev.the }));
+    }
+  }
+  if (unconfirmed.length > 0) {
+    if (unconfirmed.every(isScreensaverLeft)) {
+      if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
+      else lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+    } else if (unconfirmed.length === 1) {
+      lines.push(t('usb.undo.leftSettingUnconfirmed', { the: dev.the }));
+    } else {
+      lines.push(t('usb.undo.leftSettingUnconfirmedPlural', { the: dev.the }));
+    }
+  }
   if (lines.length === 0) return null;
   return (
     <Note tone="info">
       {lines.map((line, i) => <span key={i}>{i > 0 && ' '}{line}</span>)}
     </Note>
   );
+}
+
+/** The settings Undo put back, as people know them: two that belong together are said once. */
+function putBack(restored: readonly string[], t: ReturnType<typeof useKilnT>): string {
+  const name = (what: string) => what === 'firelauncher' ? t('usb.undo.item.home')
+    : what === 'kso' || what === 'lockscreen-ads' ? t('usb.undo.item.ads')
+    : what === 'stay-awake' ? t('usb.undo.item.awake')
+    : t('usb.undo.item.screensaver');
+  return [...new Set(restored.map(name))].join(', ');
 }
 
 function Done({ s, session }: { s: UsbState; session: UsbSession }) {
@@ -516,18 +555,22 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const r = s.result!;
   if (r.flow === 'undo') {
     const play = r.left?.find(item => item.what === 'google-play');
-    const title = !r.removed.length ? t('usb.undo.noApk')
+    const other = r.left?.find(item => item.what === 'glassworks-apk');
+    const settings = !r.removed.length && r.restored?.length ? t('usb.undo.putBack', { what: putBack(r.restored, t) }) : undefined;
+    const title = settings ? (r.left?.some(item => item.why === 'unconfirmed') ? t('usb.undo.settingsSome') : t('usb.undo.settingsBack'))
+      : !r.removed.length ? t('usb.undo.noApk')
       : r.removed.length > 1 ? t('usb.undo.both')
-      : play ? t('usb.undo.apk') : t('app.undo.off', { the: dev.the });
-    const detail = r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing');
+      : play || other ? t('usb.undo.apk') : t('app.undo.off', { the: dev.the });
+    // a setting that couldn't be confirmed may have changed: then neither "back" nor "nothing"
+    const detail = r.removed.length ? t('usb.undo.home') : settings ?? (r.left?.some(item => item.why === 'unconfirmed') ? '' : t('usb.undo.nothing'));
     return (
       <section className="card" aria-labelledby="h">
         <Outcome>{title}</Outcome>
-        <p className="lede">{detail} {t('usb.undo.unplug')}</p>
-        {play && <Note tone="info">
-          {play.why === 'manual' ? t('usb.undo.play') : t('usb.undo.playUnknown')} {t('usb.undo.uninstall')}
+        <p className="lede">{detail && `${detail} `}{t('usb.undo.unplug')}</p>
+        {(play || other) && <Note tone="info">
+          {other && `${t('usb.undo.otherUnknown')} `}{play && `${play.why === 'manual' ? t('usb.undo.play') : t('usb.undo.playUnknown')} `}{t('usb.undo.uninstall')}
         </Note>}
-        {r.left && <UndoLeftNote left={r.left.filter(item => item !== play)} />}
+        {r.left && <UndoLeftNote left={r.left.filter(item => item !== play && item !== other)} />}
         <Foot back={null}><Link className="btn ghost" href="/">{t('done.backToKiln')}</Link></Foot>
         <Log s={s} />
       </section>
@@ -543,7 +586,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <Outcome>{t('done.title')}</Outcome>
       <p className="lede">
         {home && f ? t('usb.done.home', { name }) : t('usb.done.installed', { name })}
-        {!home && ` ${t('usb.done.noHome', { the: dev.the })}`}
+        {!home && ` ${dev.noHome ?? t('usb.done.noHome', { the: dev.the })}`}
       </p>
       {f ? (
         <div className="fc">
@@ -578,7 +621,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   );
 }
 
-function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; popupOpen?: boolean }) {
+function Failed({ s, session, popupOpen, base }: { s: UsbState; session: UsbSession; popupOpen?: boolean; base?: string }) {
   const t = useKilnT();
   if (s.own) {
     // English's article, by the name's first letter: a language that needs none ignores it
@@ -594,27 +637,31 @@ function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; p
       </section>
     );
   }
-  return <Stopped s={s} session={session} />;
+  return <Stopped s={s} session={session} base={base} />;
 }
 
 /** The run stopped. Try again reconnects if the device went away; a refused APK can be swapped here, keeping the device. */
-function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
+function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?: string }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
   const [repick, setRepick] = useState(false);
   const blocked = s.flow === 'install' ? session.blocked() : undefined;
   const untouched = /Nothing was changed\.$/.test(s.error ?? '');
+  // the build for this Android couldn't be had here: the device's own browser may still get it
+  const itself = s.older && !s.phases.length && s.release?.state !== 'ready' ? onDeviceHref(dev, base) : undefined;
   return (
     <Problem title={s.flow === 'undo' ? t('app.failed.undo') : untouched ? t('usb.stopped.cant', { short: dev.short }) : t('image.error.title')}
       fix={untouched ? undefined : t('usb.stopped.fix')}
       details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
       {untouched && <p className="lede">{tx(s.error)}</p>}
+      {itself && <Note tone="info" title={t('usb.older.title')} action={<Link className="btn ghost" href={itself}>{t('usb.older.go')}</Link>}>{t('usb.older.body')}</Note>}
       {repick && <ApkField s={s} session={session} />}
       {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
+      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
+          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
           {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
           {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>
@@ -631,7 +678,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const route = base === undefined || s.screen === 'off' ? undefined : installRoute(dev.id, s);
   useEffect(() => {
     if (route === undefined || base === undefined) return;
-    const want = `${base}${route ? `/${route}` : ''}`;
+    const want = withBase(`${base}${route ? `/${route}` : ''}`);
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
   const chip = useBrowserChip();
@@ -655,11 +702,15 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
         </UplightStageFrame>
       )
       : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
+  const usbErr = s.error ?? s.connectError ?? s.findError;
+  const support = useInstallSupport(dev.id);
+  if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
+    return <UsbReadingGuide dev={dev} base={base ?? ''} support={support} />;
+  }
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
-        {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
-          : s.screen === 'off' ? <Off />
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
+        {s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />
           : s.screen === 'named' ? <Named {...p} />
           : s.screen === 'brand' ? <Brand {...p} />
@@ -667,7 +718,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
           : s.screen === 'allow' ? <Allow {...p} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />
-          : <Failed {...p} popupOpen={!!ownDetected} />}
+          : <Failed {...p} popupOpen={!!ownDetected} base={base} />}
         <WrongFrameDialog
           detected={ownDetected}
           expectedName={dev.name}
@@ -723,7 +774,7 @@ function installRoute(id: string, s: UsbState): string | undefined {
 }
 
 /** What the install left to say on the standard flow's Done: the frame card, the screen lock, what didn't apply, the home screen. */
-function UsbOutcome({ session }: { session: UsbSession }) {
+export function UsbOutcome({ session }: { session: UsbSession }) {
   const t = useKilnT();
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   const dev = useDisplayFrame(session.frame);
@@ -733,7 +784,7 @@ function UsbOutcome({ session }: { session: UsbSession }) {
   const f = frameOf(s.identified);
   return (
     <UsbFrameContext.Provider value={dev}>
-      {installed.home.state !== 'set' && <p className="small" role="alert">{t('usb.outcome.noHome', { the: dev.the })}</p>}
+      {installed.home.state !== 'set' && <p className="small" role="alert">{dev.noHome ?? t('usb.outcome.noHome', { the: dev.the })}</p>}
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
@@ -775,6 +826,19 @@ const noState = () => undefined as never;
 /** The page for a UsbFrame at `base` (its installer.json route): its install, then the standard flow. */
 export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string }) {
   const path = usePathname() ?? '';
+  const support = useInstallSupport(dev.id, path);
+  const displayDev = useDisplayFrame(dev);
+  if (support === undefined) return null;
+  if (!support.canInstall) {
+    const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
+    const isSetup = !!step && STANDARD_STEPS.includes(step);
+    return <UsbReadingGuide dev={displayDev} base={base} pathname={path || undefined} support={support} initialSection={isSetup ? 'guide-setup' : undefined} />;
+  }
+  return <ActiveUsbPage frame={dev} demo={sim} base={base} />;
+}
+
+function ActiveUsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string }) {
+  const path = usePathname() ?? '';
   const [start] = useState(() => {
     const m = usbMode(location.search, DEMO_ON && !!sim, USB_DEMOS, usbOpen(dev));
     if (m.demo) return { m, demo: m.demo as UsbDemo, search: location.search };
@@ -797,7 +861,7 @@ export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo
     try { sessionStorage.setItem(appKey(base), installed.plan.app.package); } catch { /* storage off: a reload talks to the frame's first app */ }
     const e = registry.set(standardEntry(usbStandard(dev, installed.plan.app, installed, installed.plan.device.model), base, { demo: start.demo, device: start.demo ? p : undefined }));
     e.handed = true;
-    void e.session.handOver(p);
+    void e.session.handOver(p, { keptNewer: installed.keptNewer });
     return e.session;
   };
   const [demo, setDemo] = useState<UsbSession>();

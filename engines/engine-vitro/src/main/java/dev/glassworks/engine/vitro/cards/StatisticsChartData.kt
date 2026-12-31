@@ -115,12 +115,16 @@ object StatisticsChartData {
         val unit: String?,
         /** The graph colors by index. */
         val colors: List<Int>,
+        /** Per-statistic `entities[].color` resolved via HA's `theme2hex` (#5596). */
+        val entityColors: Map<String, Int> = emptyMap(),
         val nowMs: Long,
         val minYAxis: Double?,
         val maxYAxis: Double?,
         val fitYData: Boolean,
         /** Down-sample as HA 2026.12's frontend does ([HaGraph.downSample]'s `holdLast`). */
         val since202612: Boolean = true,
+        /** Values that differ only by rounding are one value ([LineChartSpec.noiseIsFlat]). */
+        val noiseIsFlat: Boolean = false,
         /** The card's recorder `period` (e.g. `"month"` forces a month x-axis as `statistics-chart` does). */
         val period: String? = null,
         /** The time axis over the energy date picker's period; null: from the first point to the last. */
@@ -181,7 +185,7 @@ object StatisticsChartData {
             val monthPeriod = input.period == "month"
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
                 minInterval = if (monthPeriod) 28 * ECharts.DAY else null, labelMinutes = minutes, fitYData = input.fitYData,
-                timeAxisPeriod = if (monthPeriod) "month" else null).let { if (zoom.isZoomed) it.at(zoom) else it }
+                timeAxisPeriod = if (monthPeriod) "month" else null, noiseIsFlat = input.noiseIsFlat).let { if (zoom.isZoomed) it.at(zoom) else it }
         }
     }
 
@@ -226,7 +230,7 @@ object StatisticsChartData {
             val rows = result.optJSONArray(id) ?: continue
             if (rows.length() == 0) continue
             val stats = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-            val color = input.colors.getOrElse(colorIndex++) { input.colors.lastOrNull() ?: 0 }
+            val color = input.entityColors[id] ?: input.colors.getOrElse(colorIndex++) { input.colors.lastOrNull() ?: 0 }
             val name = input.names[id] ?: id
             // recorder.isExternalStatistic: a source and key separated by a colon.
             val entity = ':' !in id

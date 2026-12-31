@@ -16,6 +16,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
+import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
@@ -177,6 +178,20 @@ class VitroDumpTest {
         val runs = markdownDump("Wait *ten* minutes", css)
         assertEquals(listOf("Wait", "ten", "minutes"), runs.map { it.getString("visible") })
         runs.forEach { assertMetrics(it, 14, 400) }
+    }
+
+    @Test
+    fun aDirectionMarkAloneDoesNotAddALineToTheTextBeforeALink() {
+        for (label in listOf("Write", "כתבו אל")) {
+            val lines = VitroDump.Lines()
+            assertTrue(lines.add(label, label, label))
+            assertFalse(lines.add(" \u200E", " \u200E", " \u200E"))
+            assertEquals(1, lines.lines)
+            assertEquals(label, VitroDump.readable(lines.visible))
+            assertTrue(lines.add("\u200E.", "\u200E.", "\u200E."))
+            assertEquals(2, lines.lines)
+            assertEquals("$label .", VitroDump.readable(lines.visible))
+        }
     }
 
     @Test
@@ -640,6 +655,79 @@ class VitroDumpTest {
             }
         } finally {
             dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dumpReadsOnlyShownViewWhenHiddenPreparedSiblingsStandInFront() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val store = EntityStore()
+            store.putLocal(EntityState("light.shown_1", "on", mapOf("friendly_name" to "Shown One")))
+            store.putLocal(EntityState("light.shown_2", "on", mapOf("friendly_name" to "Shown Two")))
+            store.putLocal(EntityState("light.hidden_sec", "on", mapOf("friendly_name" to "Hidden Section")))
+            val view = VitroView(activity.get(), store, Color.BLACK)
+            view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            view.resourcesList = emptyList()
+            view.idlePreparer.memoryInfo = {
+                dev.glassworks.engine.vitro.ui.IdleViewPreparer.MemorySnapshot(
+                    availMem = 2_048L shl 20,
+                    threshold = 256L shl 20,
+                    totalMem = 4_096L shl 20,
+                    lowMemory = false,
+                )
+            }
+            view.darkMode = true
+            view.holdFirstBuildForStatesMs = 0
+            activity.get().setContentView(view)
+            val dashboard = """{
+                "views": [
+                    {"title": "Empty Masonry", "path": "empty-masonry", "cards": []},
+                    {"title": "Hidden Sections", "path": "hidden-sec", "type": "sections", "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "light.hidden_sec"}]}]},
+                    {"title": "Shown Sections", "path": "shown-sec", "type": "sections", "sections": [{"type": "grid", "cards": [
+                        {"type": "tile", "entity": "light.shown_1",
+                         "tap_action": {"action": "navigate", "navigation_path": "/lovelace/hidden-sec"}},
+                        {"type": "tile", "entity": "light.shown_2"}
+                    ]}]}
+                ]
+            }"""
+            val cfg = LovelaceParser.parseDashboard(JSONObject(dashboard))
+            view.setDashboard(cfg, "empty-masonry")
+            view.navigateToView("shown-sec")
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1080, 800)
+
+            // The visited masonry view and one prepared link are both attached and hidden.
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.ui.IdleViewPreparer.IDLE_DELAY_MS + 1_000L))
+            val hiddenMasonry = view.viewCache[0]!!
+            val hiddenSections = view.viewCache[1]!!
+            val shownSections = view.viewCache[2]!!
+            assertEquals(View.GONE, hiddenMasonry.visibility)
+            assertEquals(View.GONE, hiddenSections.visibility)
+            assertEquals(setOf(1), view.viewCache.preparedViews)
+
+            // Put both hidden views before the shown view in contentHost to cover both sibling orders.
+            view.contentHost.removeView(hiddenMasonry)
+            view.contentHost.removeView(hiddenSections)
+            view.contentHost.addView(hiddenMasonry, 0)
+            view.contentHost.addView(hiddenSections, 1)
+            assertTrue(view.contentHost.indexOfChild(hiddenMasonry) < view.contentHost.indexOfChild(shownSections))
+            assertTrue(view.contentHost.indexOfChild(hiddenSections) < view.contentHost.indexOfChild(shownSections))
+
+            view.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1080, 800)
+            view.draw(Canvas(Bitmap.createBitmap(1080, 800, Bitmap.Config.ARGB_8888)))
+
+            val slots = VitroDump.slots(view)
+            assertEquals("VitroDump.slots must read the 2 shown cards, not hidden prepared views", 2, slots.size)
+            val dump = VitroDump.dump(view, view.resources.displayMetrics.density)
+            assertEquals(2, dump.getJSONArray("slots").length())
+            val texts = (0 until dump.getJSONArray("texts").length()).map { dump.getJSONArray("texts").getJSONObject(it).getString("visible") }
+            assertTrue("Expected Shown One in $texts", texts.any { "Shown One" in it })
+            assertTrue("Expected Shown Two in $texts", texts.any { "Shown Two" in it })
+            assertFalse("Hidden Section must not appear in $texts", texts.any { "Hidden Section" in it })
         }
     }
 

@@ -1,12 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
-import { reportFiles } from './local-catalog.mjs';
-import { validOutcome } from '../public/install-stats.mjs';
+import { frames, reportFiles } from './local-catalog.mjs';
+import { kilnBuildTime, validOutcome } from '../public/install-stats.mjs';
+import { counts, frameInstalls } from '../public/install-tries.mjs';
 import { readJson } from './handoff.mjs';
 
 const day = 86400_000;
 const week = 7 * day;
+// A tab left open for longer than the counts are kept, or a name somebody made up. It says nothing about a deploy.
+const oldest = 60 * day;
+const mostBuilds = 60;
 const startOfWeek = () => Math.floor((Date.now() - 4 * day) / week) * week + 4 * day;
 
 // This database has no private report rows, per-install objects or per-install timestamps.
@@ -18,21 +22,68 @@ export class InstallCounts extends DurableObject {
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS totals (week INTEGER, bucket TEXT, n INTEGER, PRIMARY KEY (week,bucket))',
     );
+    // Tries by Kiln's build, and by the computer's system: never together, nor with the device's version. WITHOUT ROWID
+    // keeps them sorted by what they count, so no order says which rows came with the same result.
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS tries (week INTEGER, kind TEXT, bucket TEXT, n INTEGER, ' +
+        'PRIMARY KEY (week,kind,bucket)) WITHOUT ROWID',
+    );
   }
 
   async count(input) {
     if (!validOutcome(input, reportFiles)) return false;
-    const { frame, result, phase, reason, last, firmware, android, duration } = input;
-    const version = { frame, result, firmware, android };
-    const bucket = result === 'success' ? { ...version, duration } : { ...version, phase, reason, last };
+    const made = kilnBuildTime(input.kiln);
+    if (made > Date.now() + day) return false;
+    const apart = counts(made < Date.now() - oldest ? { ...input, kiln: 'other' } : input);
+    const { frame, result, phase, reason, last, step, firmware, build, android, duration, apkLine, abi } = apart.result;
+    const version = { frame, result, firmware, build, android };
+    const bucket =
+      result === 'success'
+        ? { ...version, duration }
+        : result === 'download'
+          ? { ...version, apkLine, abi }
+          : { ...version, phase, reason, last, step };
     const now = startOfWeek();
     this.sql.exec(
       'INSERT INTO totals VALUES (?, ?, 1) ON CONFLICT(week, bucket) DO UPDATE SET n = n + 1',
       now,
       JSON.stringify(bucket),
     );
+    if (apart.build) this.add(now, 'build', this.known(now, apart.build));
+    if (apart.system) this.add(now, 'system', apart.system);
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + week);
     return true;
+  }
+
+  add(week, kind, bucket) {
+    this.sql.exec(
+      'INSERT INTO tries VALUES (?, ?, ?, 1) ON CONFLICT(week, kind, bucket) DO UPDATE SET n = n + 1',
+      week,
+      kind,
+      JSON.stringify(bucket),
+    );
+  }
+
+  // Anyone can send a build's name, so a frame keeps only so many of them a week.
+  known(week, bucket) {
+    const names = this.sql
+      .exec(
+        "SELECT DISTINCT json_extract(bucket,'$.kiln') AS kiln FROM tries " +
+          "WHERE week = ? AND kind = 'build' AND json_extract(bucket,'$.frame') = ?",
+        week,
+        bucket.frame,
+      )
+      .toArray()
+      .map((row) => row.kiln);
+    const full = names.filter((kiln) => kiln !== 'other').length >= mostBuilds;
+    return full && !names.includes(bucket.kiln) ? { ...bucket, kiln: 'other' } : bucket;
+  }
+
+  tries(kind, from) {
+    return this.sql
+      .exec('SELECT bucket, SUM(n) AS count FROM tries WHERE week >= ? AND kind = ? GROUP BY bucket', from, kind)
+      .toArray()
+      .map((row) => ({ ...JSON.parse(row.bucket), count: row.count }));
   }
 
   summary() {
@@ -44,18 +95,23 @@ export class InstallCounts extends DurableObject {
       )
       .toArray()
       .map((row) => ({ ...JSON.parse(row.bucket), count: row.count }));
+    // The version stays with each weekly count, so the trend can follow the page's filters.
     const weeks = this.sql
       .exec(
-        "SELECT week, json_extract(bucket,'$.result') AS result, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result ORDER BY week",
+        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.build') AS build, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result, frame, firmware, build, android ORDER BY week",
         from,
       )
       .toArray();
-    return { from, rows, weeks };
+    const seen = new Set(rows.map((row) => row.frame));
+    const names = Object.fromEntries(frames.filter((f) => seen.has(f.id)).map((f) => [f.id, f.name]));
+    const installs = frameInstalls(rows, this.tries('build', from), this.tries('system', from));
+    return { from, rows, weeks, names, installs };
   }
 
   async alarm() {
     const now = startOfWeek();
     this.sql.exec('DELETE FROM totals WHERE week < ?', now - 3 * week);
+    this.sql.exec('DELETE FROM tries WHERE week < ?', now - 3 * week);
     if (this.sql.exec('SELECT 1 FROM totals LIMIT 1').toArray().length) await this.ctx.storage.setAlarm(now + week);
   }
 }
@@ -82,7 +138,7 @@ export async function installStats(req, env, url, local) {
         'Access-Control-Allow-Headers': 'Content-Type',
       },
     });
-  const data = req.method === 'POST' && (await readJson(req, 192));
+  const data = req.method === 'POST' && (await readJson(req, 512));
   const ok = validOutcome(data, reportFiles) && (await db.count(data));
   return new Response(null, { status: ok ? 204 : 400, headers });
 }

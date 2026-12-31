@@ -21,6 +21,8 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
@@ -63,6 +65,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoSession
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -270,12 +274,32 @@ class PocketModeTest {
     @Test fun pickingItSwitchesTheLauncherEntriesAndBack() {
         KioskPrefs(app).urlSetting = "$base/"
         assertTrue(choose(pocket = true))
+        assertEquals(PocketActivity::class.java, PocketMode.activity(app, app.glassworksRuntime))
+        // Android would end the panel's task, in which the app may still wait before it restarts.
+        assertEquals("not before the restart", listOf(0, 0), listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map(::entry))
+        pocketStarts()
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.POCKET))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, entry(GenericParts.LAUNCHER))
-        assertEquals(PocketActivity::class.java, PocketMode.activity(app, app.glassworksRuntime))
         assertTrue(choose(pocket = false))
+        assertEquals("not before the restart", PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.POCKET))
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java)).create()
+        assertFalse(c.get().isFinishing)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, entry(GenericParts.POCKET))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.LAUNCHER))
+        c.destroy()
+    }
+
+    private fun pocketStarts() { opened = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).create() }
+
+    /** The app was ended after the mode was written and before Pocket had started: the old icon leads to Pocket, and then goes. */
+    @Test fun anIconLeftFromTheOtherModeIsPutRightAtTheNextStart() {
+        KioskPrefs(app).urlSetting = "$base/"
+        assertTrue(choose(pocket = true))
+        val old = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        old.destroy()
+        pocketStarts()
+        assertEquals(listOf(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.COMPONENT_ENABLED_STATE_ENABLED), listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map(::entry))
     }
 
     @Test fun itNeedsHomeAssistantsAddress() {
@@ -367,7 +391,7 @@ class PocketModeTest {
         val c = Robolectric.buildActivity(PocketActivity::class.java).create()
         assertTrue(c.get().isFinishing)
         assertEquals(listOf(MainActivity::class.java.name), started())
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.LAUNCHER))
+        assertEquals("the panel's icon never went", PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, entry(GenericParts.LAUNCHER))
         c.destroy()
     }
 
@@ -1077,9 +1101,10 @@ class PocketModeTest {
             pass(12_000)
             val s = c.get()
             fun said() = views(s.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }
-            await("the address") { "Where's your home?".takeIf { w -> said().any { it.text.toString() == w } } }
+            await("the way to type") { said().firstOrNull { it.text.toString() in listOf("Type the address instead", "Type its address") } }.performClick()
+            await("the address") { said().firstOrNull { it is android.widget.EditText } }
             said().filterIsInstance<android.widget.EditText>().single().setText("127.0.0.1:${server.localPort}")
-            said().last { it.text.toString() == "Continue" }.performClick()
+            said().last { it.text.toString() == "Connect" }.performClick()
             val before = loads().size
             await("the login page") { true.takeIf { loads().size > before } }
             assertTrue(loads().last(), loads().last().startsWith("http://127.0.0.1:${server.localPort}/auth/authorize?"))
@@ -1088,7 +1113,7 @@ class PocketModeTest {
             assertTrue("the dashboard went first", a.isFinishing)
             assertFalse("it isn't cleared under someone's hands", "storage.clear $place" in GeckoShadows.events)
             assertEquals(listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
-            @Suppress("DEPRECATION") repeat(2) { s.onBackPressed(); idle() }
+            @Suppress("DEPRECATION") repeat(3) { s.onBackPressed(); idle() }
             assertEquals(listOf(PocketActivity::class.java.name), started())
             assertEquals("nobody signed in to it", listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
             opened!!.destroy()
@@ -3232,6 +3257,93 @@ class PocketModeTest {
         assertFalse(shadowOf(a).isTaskMovedToBack)
     }
 
+    @Test fun repeatedPocketSignOutAfterExpiryLoadsAgainEachTime() {
+        val a = pocket()
+        endedAt { moveTo(it, second = null, shared = false) }
+        tap(a, "Sign in here again")
+        awaitLoginPage()
+        assertNull(KioskPrefs(app).auth)
+        repeat(2) {
+            val before = session
+            val count = loads().size
+            signOut()
+            assertTrue(session !== before)
+            assertEquals(dev.glassworks.web.WebContexts.current(app, ""), session.settings.contextId)
+            assertTrue(loads().size > count && "/auth/authorize?" in loads().last())
+        }
+    }
+
+    @Test fun lateCallbacksOfAClosedSessionChangeNothing() {
+        val a = pocket()
+        val gone = secondHome()
+        assertTrue(HaAuth.removeHome(gone.id))
+        fun left() = gone.id in KioskPrefs(app).homes!!.spacesGone
+        val heard = mutableListOf<String>()
+        val page = app.glassworks.engine.open(a, object : PageHost {
+            override fun onPageStart(url: String) { heard += "start" }
+            override fun onPageStop(success: Boolean) { heard += "stop" }
+            override fun onFirstPaint() { heard += "paint" }
+            override fun onLocationChange(url: String?) { heard += "location" }
+            override fun redirect(url: String): String? = null.also { heard += "redirect" }
+            override fun onContentGone(killed: Boolean) { heard += "gone" }
+            override fun trusts(url: String) = true
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+            override fun onConnect(port: PagePort) { heard += "connect" }
+            override fun onPortMessage(port: PagePort, message: org.json.JSONObject) { heard += "message" }
+        }, 0)
+        val old = session
+        val progress = old.progressDelegate!!
+        val content = old.contentDelegate!!
+        val navigation = old.navigationDelegate!!
+        signOut()
+        page.load("$base/auth/authorize?test=login")
+        val now = session
+        assertTrue(now !== old)
+        assertTrue("to clear with the next page", left())
+        val count = loads().size
+        heard.clear()
+
+        progress.onPageStart(old, "$base/old")
+        progress.onPageStop(old, true)
+        content.onCrash(old)
+        content.onKill(old)
+        navigation.onCanGoBack(old, true)
+        navigation.onLocationChange(old, "$base/old", mutableListOf(), false)
+        assertNull(navigation.onNewSession(old, "$base/window"))
+        val request = GeckoShadows.allocate(GeckoSession.NavigationDelegate.LoadRequest::class.java)
+        GeckoShadows.setField(request, request.javaClass, "uri", "$base/old")
+        GeckoShadows.setField(request, request.javaClass, "target", GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT)
+        val answers = mutableListOf<AllowOrDeny?>()
+        navigation.onLoadRequest(old, request)?.accept { answers += it }
+        idle()
+        assertEquals(emptyList<String>(), heard)
+        assertEquals(listOf<AllowOrDeny?>(AllowOrDeny.DENY), answers)
+        assertEquals("nothing loads", count, loads().size)
+        assertFalse(page.canGoBack)
+        assertTrue("the new page hasn't loaded yet", left())
+
+        progress.onPageStop(now, true)
+        assertEquals(listOf("stop"), heard)
+        assertFalse(left())
+        page.close()
+    }
+
+    @Test fun movingAnOpenHomeToAnotherAccountReopensEvenWithoutNotify() {
+        pocket()
+        val prefs = KioskPrefs(app)
+        for (notify in listOf(false, true)) {
+            val before = session
+            val count = loads().size
+            val next = if (notify) base else "http://192.0.2.20:8123"
+            val signIn = StoredAuth(next, "$next/glassworks/", "made-up-$notify")
+            assertTrue(HaAuth.moveHome(prefs.homeId!!, next, signIn, notify = notify))
+            idle()
+            assertTrue(session !== before)
+            assertEquals(dev.glassworks.web.WebContexts.current(app, prefs.homeSpace), session.settings.contextId)
+            assertTrue(loads().size > count && loads().last().startsWith("$next/"))
+        }
+    }
+
     @Test fun backFromTheLoginPageOfTheOnlyHomeLeadsOn() {
         val a = pocket()
         signOut()
@@ -3252,13 +3364,18 @@ class PocketModeTest {
         val second = secondInBrowser()
         signOut()
         assertEquals("the other one is still signed in", second.id, KioskPrefs(app).homeId)
+        assertEquals(second.id, session.settings.contextId)
         signOut()
         assertEquals(second.id, KioskPrefs(app).homeId)
+        val secondLogin = session.settings.contextId
+        assertNotNull(secondLogin)
+        assertTrue("the second home left its old storage", secondLogin != second.id)
         back(a)
         tap(a, "192.0.2.10") // the first home has no name of its own
         assertEquals(first, KioskPrefs(app).homeId)
         assertTrue(loads().last(), "/auth/authorize?" in loads().last())
-        assertNull("in its own browser storage", session.settings.contextId)
+        assertNotNull("the first home left the default context", session.settings.contextId)
+        assertTrue("each login has its own browser storage", session.settings.contextId != secondLogin)
     }
 
     @Test fun aHomeNobodySignedInToIsGoneWhicheverWaySomeoneLeavesIt() {

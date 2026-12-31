@@ -234,7 +234,7 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         heading(HaText.ui("ui.dialogs.more_info_control.attributes"), on = this, top = 24f, normal = true)
         list(frame().apply {
             if (names.isEmpty()) {
-                addView(text(14f, theme.secondaryTextColor, Inter.REGULAR, "").apply {
+                addView(text(ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.REGULAR, "").apply {
                     text = HaText.ui("ui.common.none")
                     normalLineBox(this)
                     gravity = Gravity.CENTER

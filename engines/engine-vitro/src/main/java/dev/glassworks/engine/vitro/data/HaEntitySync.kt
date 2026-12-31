@@ -53,6 +53,8 @@ internal class HaEntitySync(
     private val onSnapshotsSettled: () -> Unit = {},
     /** Only the dashboard's own subscriptions, never a guest's. Posts to the UI under the store lock. */
     private val viewSnapshots: ViewSnapshotListener? = null,
+    /** After each event of the page's or a guest's subscriptions, written to the store or not. On the reader thread, under no lock. */
+    private val onStates: () -> Unit = {},
 ) {
     /**
      * The entity subscriptions allowed to write to the store: every part of one [EntitySubs] shares it, and a
@@ -188,6 +190,7 @@ internal class HaEntitySync(
                 // Released while this was being applied: what it wrote goes with the rest.
                 if (!guest.open) store.forget(notFollowed(filter))
             }
+            onStates()
         }
         // Not sent: the connection is going, and the next one asks for everything again.
         if (id <= 0) return false
@@ -482,6 +485,7 @@ internal class HaEntitySync(
             } finally {
                 if (didFirst) settlePart()
             }
+            onStates()
         }
         if (wireId <= 0 && settled.compareAndSet(false, true)) owner?.pending?.decrementAndGet()
         return wireId

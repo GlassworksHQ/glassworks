@@ -38,7 +38,7 @@
       },
       "connect": {
         "title": "Połącz z panelem",
-        "body": "Podłącz go do tego komputera, gdy Glassworks jest uruchomiony."
+        "body": "Podłącz go do tego komputera i zostaw włączony."
       }
     },
     "time": {
@@ -60,7 +60,7 @@
     ],
     "drivers": {
       "win": "Jeśli Rockchip Loader (2207:350a) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i podłącz go z powrotem.",
-      "winHelp": "Gdy ekran pozostaje czarny w trybie odzyskiwania, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 350A, wybierz WinUSB i kliknij Install Driver (lub Replace Driver), a potem odłącz i podłącz kabel ponownie.",
+      "winHelp": "Gdy ekran pozostaje czarny w trybie odzyskiwania, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 350A, wybierz WinUSB i kliknij Install Driver (lub Replace Driver). Potem odłącz kabel i przytrzymaj górny koniec górnego przycisku na ramce, podłączając go ponownie.",
       "linux": "Jeśli Rockchip Loader (2207:350a) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 2207:350a, a potem odłącz panel i podłącz go z powrotem."
     },
     "undo": {
@@ -78,7 +78,7 @@
         "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy ekran główny Shelly przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
-        "stillOn": "Launcher Shelly znów jest włączony, ale Glassworks nadal działa"
+        "stillOn": "Glassworks jest nadal aktywny"
       }
     },
     "silent": {

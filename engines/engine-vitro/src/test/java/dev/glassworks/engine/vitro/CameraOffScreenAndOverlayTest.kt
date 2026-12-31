@@ -36,6 +36,9 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardColumn
+import dev.glassworks.engine.vitro.ui.MasonryGap
+import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -172,6 +175,109 @@ class CameraOffScreenAndOverlayTest {
         scrolled()
         ShadowLooper.idleMainLooper()
         assertEquals("stream opened once scrolled into wake band", 1, made.count { !it.closed && it.kind == WEB_RTC })
+    }
+
+    @Test
+    fun preparedCameraViewOpensOnlyItsVisibleStreamOnTheFirstFrame() = preparedCameras(planned = false)
+
+    @Test
+    fun idlePlannerLeavesCameraSlotsEmptyUntilOpening() = preparedCameras(planned = true)
+
+    @Test
+    fun liveCameraUnderADeferredCardOpensOnceWhenScrolledIntoView() = preparedCameras(planned = true, gap = true)
+
+    private fun preparedCameras(planned: Boolean, gap: Boolean = false) {
+        val store = storeWith("camera.top", "camera.bottom")
+        for (id in listOf("camera.top", "camera.bottom")) {
+            CameraKnowledge.of(store).ask(id, { cb -> cb(true, caps) }) { _, _ -> }
+        }
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            resourcesList = emptyList()
+            useTestSession(cardCtx(store).session)
+            idlePreparer.memoryInfo = {
+                IdleViewPreparer.MemorySnapshot(1024L shl 20, 128L shl 20, 2048L shl 20, false)
+            }
+        }
+        fun live(id: String) = JSONObject().put("type", "picture-entity").put("entity", id)
+            .put("camera_view", "live").put("aspect_ratio", "16:9")
+        val cards = JSONArray()
+        if (!gap) cards.put(live("camera.top"))
+        repeat(16) { cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$it")) }
+        if (gap) cards.put(JSONObject("""{"type":"history-graph","entities":["sensor.s0"]}"""))
+        cards.put(live("camera.bottom"))
+        val home = JSONObject("""{"path":"home","cards":[{"type":"tile","entity":"light.lamp"}]}""")
+        if (planned) home.getJSONArray("cards").getJSONObject(0).put(
+            "tap_action", JSONObject("""{"action":"navigate","navigation_path":"/lovelace/cameras"}"""),
+        )
+        val views = JSONArray().put(home).put(JSONObject().put("path", "cameras").put("cards", cards))
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        dev.glassworks.engine.vitro.showWindow(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), null)
+        if (!planned) vv.buildHiddenForTest(1)
+        ShadowLooper.idleMainLooper(IdleViewPreparer.IDLE_DELAY_MS + 1500, TimeUnit.MILLISECONDS)
+        if (planned) assertNotNull(vv.viewCache.preparedNative[1]?.partial)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertFalse(1 in vv.viewCache.unfinished)
+        assertTrue("Preparing the view opened a stream", made.isEmpty())
+
+        if (gap) {
+            openPastTheGap(vv)
+        } else {
+            vv.navigateToView("cameras")
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            assertEquals(listOf("camera.top"), made.map { it.entityId })
+        }
+    }
+
+    private fun openPastTheGap(vv: VitroView) {
+        val frames = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            frames.addLast(task)
+            val cancel = { frames.remove(task); Unit }
+            cancel
+        }
+        var attaches = 0
+        var detaches = 0
+        vv.viewCache.masonryListenerForTests = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { attaches++ }
+            override fun onViewDetachedFromWindow(v: View) { detaches++ }
+        }
+        vv.navigateToView("cameras")
+        val scroll = vv.viewCache.getValue(1) as ScrollView
+        fun camera(view: View): PictureCardView? {
+            if (view is PictureCardView) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) camera(view.getChildAt(i))?.let { return it }
+            return null
+        }
+        val card = checkNotNull(camera(scroll))
+        fun slot(): View {
+            var child: View = card
+            while (child.parent !is CardColumn && child.parent !is MasonryGap) child = child.parent as View
+            return child
+        }
+        assertTrue(slot().parent is MasonryGap)
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        assertEquals(0, detaches)
+        assertTrue(made.isEmpty())
+        while (frames.isNotEmpty()) frames.removeFirst().run()
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        val column = slot().parent as CardColumn
+        assertEquals(18, column.childCount)
+        assertEquals(17, column.indexOfChild(slot()))
+        assertTrue(slot().top >= column.getChildAt(16).bottom)
+        assertTrue(slot().height > 0 && slot().top > scroll.height)
+        assertTrue(made.isEmpty())
+        scroll.scrollTo(0, column.height)
+        assertTrue(scroll.scrollY in 1..column.height)
+        scrolled()
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertTrue(card.getGlobalVisibleRect(android.graphics.Rect()))
+        assertEquals("feed ${card.feedForTests?.stateForTests}", listOf("camera.bottom"), made.map { it.entityId })
+        assertEquals(1, made.single().calls.count { it == "start" })
+        assertFalse(made.single().closed)
+        assertEquals(0, detaches)
+        assertEquals(2, attaches)
     }
 
     @Test
@@ -361,6 +467,62 @@ class CameraOffScreenAndOverlayTest {
         vv.cover.setDark(false)
         assertFalse(sheet.closed)
         vv.closeMoreInfo()
+    }
+
+    @Test
+    fun aCameraBesideTheOpenSidebarKeepsPlaying() {
+        val store = storeWith("camera.top")
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(cardCtx(store).session)
+        }
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("path", "home").put("cards", JSONArray()
+            .put(JSONObject().put("type", "picture-entity").put("entity", "camera.top").put("camera_view", "live").put("aspect_ratio", "16:9")))))), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        val stream = made.single { !it.closed }
+        stream.listener!!.onFirstFrame(50)
+        ShadowLooper.idleMainLooper()
+        vv.sidebar.toggle(byCard = true)
+        ShadowLooper.idleMainLooper()
+        assertTrue("the sidebar is open", vv.sidebar.open)
+        assertFalse("people see it there: ${stream.calls}", "rendering false" in stream.calls)
+    }
+
+    @Test
+    fun cameraOfADashboardEditedBehindADialogPlaysOnceItCloses() {
+        val store = storeWith("camera.top", "camera.new")
+        val ctx = cardCtx(store)
+        fun board(camera: String) = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("path", "home").put("cards", JSONArray()
+            .put(JSONObject().put("type", "picture-entity").put("entity", camera).put("camera_view", "live").put("aspect_ratio", "16:9"))
+            .put(JSONObject().put("type", "tile").put("entity", "light.lamp"))))))
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+        }
+        OpenWindows.page(vv)
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(board("camera.top"), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        vv.openMoreInfo("light.lamp")
+        ShadowLooper.idleMainLooper()
+        // Edited on another device: its new camera pauses itself as it's built under the dialog.
+        vv.setDashboard(board("camera.new"), null)
+        ShadowLooper.idleMainLooper()
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue("the dialog stays open", vv.moreInfoOpen)
+        val stream = made.single { it.entityId == "camera.new" && !it.closed }
+        stream.listener!!.onFirstFrame(50)
+        ShadowLooper.idleMainLooper()
+        assertEquals("rendering false", stream.calls.last { it.startsWith("rendering") })
+
+        vv.closeMoreInfo()
+        ShadowLooper.idleMainLooper()
+        assertEquals("the new camera plays", "rendering true", stream.calls.last { it.startsWith("rendering") })
     }
 
     @Test

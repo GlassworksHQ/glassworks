@@ -53,6 +53,26 @@ internal class HaRipple(
 ) : android.graphics.drawable.DrawableWrapper(null) {
     private var pressed = false
 
+    /**
+     * The view gives new bounds as it draws, so asking for a redraw then would draw it twice (#4784). The ripple itself asks
+     * too, through [invalidateDrawable]. One that's running asks for its next step from its animation, after this.
+     */
+    private var resizing = false
+
+    override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
+        resizing = true
+        super.setBounds(left, top, right, bottom)
+        resizing = false
+    }
+
+    override fun invalidateSelf() {
+        if (!resizing) super.invalidateSelf()
+    }
+
+    override fun invalidateDrawable(who: android.graphics.drawable.Drawable) {
+        if (!resizing) super.invalidateDrawable(who)
+    }
+
     /** The color of the last press (tests); null before one. */
     internal var lastColor: Int? = null
         private set
@@ -68,6 +88,15 @@ internal class HaRipple(
     /** The view's corners changed: the next touch makes the ripple in the new ones. */
     internal fun renew() {
         if (corners != null) drawable = null
+    }
+
+    /** Stops an in-flight ripple behind a newly opened modal overlay so it stops invalidating the shell layer. */
+    internal fun cancelAnimation() {
+        drawable?.let {
+            it.setVisible(false, false)
+            it.jumpToCurrentState()
+        }
+        drawable = null
     }
 
     /** The ripple, made now if it isn't yet ([DrawableWrapper.setDrawable] hands it this drawable's bounds and state). */

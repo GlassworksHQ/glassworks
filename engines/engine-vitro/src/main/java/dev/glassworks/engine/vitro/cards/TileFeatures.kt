@@ -41,8 +41,8 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 internal object CoverState {
     private fun position(s: EntityState): Number? = s.attributes["current_position"] as? Number
 
-    private fun fullyOpen(s: EntityState, modern: Boolean): Boolean = when {
-        modern -> position(s)?.toDouble() == 100.0
+    private fun fullyOpen(s: EntityState, modern: Boolean, noStop: Boolean): Boolean = when {
+        modern && !(noStop && openWithoutStop(s)) -> position(s)?.toDouble() == 100.0
         s.attributes.containsKey("current_position") -> position(s)?.toDouble() == 100.0
         else -> s.state == "open"
     }
@@ -52,8 +52,12 @@ internal object CoverState {
 
     private fun assumed(s: EntityState) = s.attributes["assumed_state"] == true
 
-    fun canOpen(s: EntityState, modern: Boolean): Boolean =
-        s.state != "unavailable" && (assumed(s) || (!fullyOpen(s, modern) && s.state != "opening"))
+    /** 2027.1 ([HaChange.COVER_OPEN_NO_STOP]): a cover that can't stop partway is all the way open when it says open. */
+    fun openWithoutStop(s: EntityState): Boolean =
+        !s.attributes.containsKey("current_position") && s.state == "open" && !s.supports(CoverFeatures.STOP)
+
+    fun canOpen(s: EntityState, modern: Boolean, noStop: Boolean = false): Boolean =
+        s.state != "unavailable" && (assumed(s) || (!fullyOpen(s, modern, noStop) && s.state != "opening"))
 
     fun canClose(s: EntityState): Boolean =
         s.state != "unavailable" && (assumed(s) || (!fullyClosed(s) && s.state != "closing"))
@@ -283,8 +287,8 @@ internal class HaControlSelect(
                 }
                 tv.apply {
                     this.text = text
-                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
-                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(ctx.pageSize(PageSize.M)))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                 }.also { v ->

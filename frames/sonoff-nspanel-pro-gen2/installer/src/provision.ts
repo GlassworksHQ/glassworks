@@ -1,6 +1,6 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
+import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
 import { LauncherError, type AppPhase, type AppResult, type GiveBackResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
@@ -28,11 +28,13 @@ const brief = (activity: string) => {
 
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
   const r = new Steps(p, onStep);
-  // Hold HOME while provisioning so an interrupted install never lets the agent take HOME early.
-  await r.try(`touch ${HOME_HOLD}`);
+  // Hold HOME while provisioning so an interrupted install never lets the agent take HOME early. Not when Glassworks has
+  // it already: with a hold left behind, the agent wouldn't repair the home screen.
+  const before = await homeActivity(p);
+  await r.try(`${before === HOME || before === brief(HOME) ? 'rm -f' : 'touch'} ${HOME_HOLD}`);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, GEN2_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }) });
   o.onPhase?.({ step: 'home' });
   r.step('SONOFF\'s app');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -71,7 +73,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, GEN2_APP);
   await compileInBackground(r, GEN2_APP);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 export const LAST_MS = 15_000;
@@ -90,7 +92,8 @@ export async function unprovision(
   await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', launcher: 'not-tried', adminRetained: true, note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
-  const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`));
+  // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+  const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`)) || !(await isInstalled(p, GEN2_APP.package));
   if (!removed) {
     const disOut = await r.try(`pm disable-user --user 0 ${GEN2_APP.package}`);
     const isDisabled = /new state: disabled/i.test(disOut) ||

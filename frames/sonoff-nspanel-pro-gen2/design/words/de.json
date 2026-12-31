@@ -13,6 +13,7 @@
         "back": "Glassworks wurde entfernt oder deaktiviert",
         "stillOn": "Glassworks ist noch aktiv"
       }
-    }
+    },
+    "usbConnectStep": "**Steck ein USB-C-Datenkabel** von diesem Computer in den unteren rechten internen Anschluss (lass die hintere Relaisbasis getrennt) und **warte, bis das Panel gestartet ist**."
   }
 }

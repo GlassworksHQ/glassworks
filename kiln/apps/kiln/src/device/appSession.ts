@@ -9,6 +9,7 @@ import { cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Instal
 import { FRAMES } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { appFailure, InstallMeasurement } from '../report/installs';
+import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
 import { askAdb } from './adbAsk';
 import type { DeviceProgress } from './imageSession';
@@ -46,6 +47,8 @@ export interface AppState {
   phases: DevicePhase[];
   result?: Result;
   error?: string;
+  /** what the error was a stop of, for its private report */
+  stopped?: Stop;
   log: string[];
 }
 
@@ -278,12 +281,17 @@ export class AppSession {
   private async work(flow: 'install' | 'undo', run: (onPhase: (p: DevicePhase) => void) => Promise<Result>): Promise<void> {
     if (!this.panel || this.state.screen === 'working') return;
     const stats = new InstallMeasurement();
-    if (flow === 'install') stats.begin(this.frame.id);
+    if (flow === 'install') stats.begin(this.frame.id, false, 'app', 'connected');
     this.ops++;
     this.set({ screen: 'working', flow, phases: [], error: undefined, result: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
-      const result = await run((p) => this.set({ phases: [...this.state.phases, p] }));
+      const result = await run((p) => {
+        const next = [...this.state.phases, p];
+        const at = appFailure(next);
+        stats.progress(at.phase, at.last);
+        this.set({ phases: next });
+      });
       this.d.progress?.set(undefined);
       this.set({ changed: undefined });
       if (result.flow === 'undo') { this.set({ screen: 'done', result }); return; }
@@ -297,10 +305,10 @@ export class AppSession {
       this.d.handOver?.(panel, result);
     } catch (e) {
       if (stats.active && !stats.hasVersion && this.panel) await stats.readBuild(this.panel);
-      const { phase, code, last } = appFailure(this.state.phases);
-      stats.fail(phase, code, last);
+      const { phase, code, last } = appFailure(this.state.phases, e);
+      const stopped = stats.fail(phase, code, last);
       this.log('Stopped', (e as Error).message);
-      this.set({ screen: 'error', error: (e as Error).message });
+      this.set({ screen: 'error', stopped, error: (e as Error).message });
     }
   }
 

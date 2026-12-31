@@ -757,6 +757,8 @@
           }
         },
         "timer-actions": {"keys": {"type": "any", "actions": {"list": "text", "array": true, "why": "HA filters its actions as a list and cannot filter anything else"}}},
+        "timer-progress": {"keys": {"type": "any"}},
+        "time-set": {"keys": {"type": "any", "time_format": {"values": ["language", "system", "12", "24"]}}},
         "timer-presets": {"keys": {"type": "any", "style": {"values": ["buttons", "dropdown"]}}},
         "update-actions": {"keys": {"type": "any", "backup": "any"}},
         "vacuum-fan-speed": {
@@ -1341,10 +1343,21 @@
       "why": "HA's service button needs an action or a service"
     },
     "serviceButtonAction": {"pattern": "^[^.]+\\.[^.]", "why": "HA's service button shows an error for an action without a domain and an action name"},
+    "buttonElementStyle": {"anyOf": [
+      {"keys": {"width": {"pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)[ \\t\\n\\r\\f]*$", "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"}, "left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "height": "@elementSize", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "transform": "@elementTransform"}, "required": ["width"], "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"},
+      {"keys": {"width": {"values": ["auto"]}, "left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "height": "@elementSize", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "transform": "@elementTransform"}, "required": ["left", "right"], "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"}
+    ]},
     "pictureElement": {
       "by": "type",
       "default": "(none)",
       "cases": {
+        "custom:button-card": {
+          "note": "createHuiElement makes the card itself (`_customCreate`), with the element's `style`. What Vitro draws of it is button-card's own check (ButtonCardCompat, WebFallback.buttonElementReason)",
+          "keys": {"type": "any", "style": "@buttonElementStyle"},
+          "others": "any",
+          "required": ["style"],
+          "why": "Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there"
+        },
         "state-icon": {
           "keys": {
             "type": "any",
@@ -1492,10 +1505,18 @@
     "energyBadge": {
       "keys": {"type": "any", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"}
     },
+    "meterBadge": {
+      "keys": {"type": "any", "resource": "any", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"},
+      "note": "resource: read from HA 2027.1 on, where one without a rate is HA's error (NewerCards). Before, HA ignores it"
+    },
+    "rateBadge": {
+      "keys": {"type": "any", "resource": {"values": ["gas", "water", "heat"]}, "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"},
+      "required": ["resource"]
+    },
     "badge": {
       "anyOf": [
         {"anyOf": ["@stateEntity"], "note": "a bare entity id: HA's ensureBadgeConfig makes it an entity badge with show_name: true, as Vitro's badge parser does"},
-        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge", "entity-filter": "@filterBadge", "power-total": "@energyBadge", "gas-total": "@energyBadge", "water-total": "@energyBadge"}}
+        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge", "entity-filter": "@filterBadge", "power-total": "@energyBadge", "gas-total": "@meterBadge", "water-total": "@meterBadge", "energy-rate-total": "@rateBadge"}}
       ]
     },
     "filterBadge": {
@@ -1551,16 +1572,17 @@
         }
       }
     },
+    "bubbleJinja": {"pattern": "^(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*$"},
     "bubbleText": {
-      "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
-      "why": "Bubble renders templates (Jinja or its JavaScript) itself"
+      "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*)$",
+      "why": "Bubble handles JavaScript in the web card"
     },
     "bubbleName": {
-      "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*$",
-      "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
+      "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*)$",
+      "why": "Bubble handles JavaScript and HTML names in the web card",
       "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
     },
-    "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
+    "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}, "@bubbleJinja"], "why": "an icon is a set and a name, such as `mdi:lamp`"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
     "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
     "bubbleRows": {
@@ -1644,8 +1666,8 @@
       "why": "Bubble formats a forecast or a nested attribute its own way"
     },
     "bubbleStateContent": {
-      "pattern": "^\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*$",
-      "why": "Bubble formats templates, nested attributes and forecasts itself"
+      "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*)$",
+      "why": "Bubble formats nested attributes and forecasts in the web card"
     },
     "bubbleSubConditions": {"list": "@bubbleSubCondition"},
     "bubbleSubCondition": {
@@ -1853,7 +1875,7 @@
         "button_action": {
           "keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
-        "styles": "@bubbleStyles",
+        "styles": "@bubbleButtonStyles",
         "modules": "any"
       }
     },
@@ -1874,10 +1896,12 @@
       "cursor": "@bubbleCursor"
     }},
     "bubbleContainerStyle": {"keys": {
+      "color": "@bubblePaint",
       "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
       "border-radius": "@bubblePx", "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor"
     }},
     "bubbleSubButtonStyle": {"keys": {
+      "width": "@bubblePx", "height": "@bubblePx",
       "background": "@bubbleBackground", "background-color": "@bubblePaint", "color": "@bubblePaint",
       "opacity": "@bubbleOpacity", "border": "@bubbleBorder", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]},
       "font-size": "@bubblePx", "font-weight": {"values": ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"]},
@@ -1915,6 +1939,18 @@
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx"
     }},
+    "bubbleButtonStyles": {"anyOf": ["@bubbleStyles", "@bubbleButtonColors"]},
+    "bubbleButtonColors": {
+      "note": "For buttons only. HA can choose between fixed declarations using one control tag per line. Check the union of all branches. Substitutions and scripts still require the web card.",
+      "controlLine": "jinja",
+      "sheet": {
+        "ha-card": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint"}},
+        ".bubble-icon": {"keys": {"color": "@bubblePaint"}},
+        ".bubble-name": {"keys": {"color": "@bubblePaint", "font-weight": {"values": ["600"]}}},
+        ".bubble-state": {"keys": {"color": "@bubblePaint"}},
+        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint"}}
+      }
+    },
     "bubbleStyles": {
       "why": "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles",
       "note": "#3545. BubbleStyles applies them; docs/research/vitro-bubble-styles.md says what of Bubble's own each has to beat. Sizes and margins that move the layout stay on the web.",
@@ -1924,9 +1960,10 @@
         ".bubble-line": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "height": "@bubblePx", "border-radius": "@bubblePx", "cursor": "@bubbleCursor"}},
         ".bubble-button-card-container": "@bubbleContainerStyle",
         ".bubble-container": "@bubbleContainerStyle",
-        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
-        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-icon-container": {"keys": {"--mdc-icon-size": "@bubbleIconPx", "background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-button-background": {"keys": {"border": "@bubbleBorder", "border-radius": "@bubblePx", "color": "@bubblePaint", "background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
         ".bubble-range-fill": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "border-radius": "@bubblePx", "cursor": "@bubbleCursor"}},
+        ".bubble-sub-button-icon": {"keys": {"color": "@bubblePaint", "--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
         ".bubble-sub-button": "@bubbleSubButtonStyle",
         ".bubble-sub-button-*": "@bubbleSubButtonStyle",
         "ha-card": "@bubbleCardVars", ":host": "@bubbleCardVars"
@@ -1962,8 +1999,9 @@
         ".bubble-name": "@bubbleTextStyle", ".bubble-state": "@bubbleTextStyle",
         ".bubble-button-card-container": "@bubbleContainerStyle",
         ".bubble-container": "@bubbleContainerStyle",
-        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
-        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-icon-container": {"keys": {"--mdc-icon-size": "@bubbleIconPx", "background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-button-background": {"keys": {"border": "@bubbleBorder", "border-radius": "@bubblePx", "color": "@bubblePaint", "background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-sub-button-icon": {"keys": {"color": "@bubblePaint", "--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
         ".bubble-sub-button": "@bubbleSubButtonStyle",
         ".bubble-sub-button-*": "@bubbleSubButtonStyle"
       }
@@ -2019,7 +2057,7 @@
         "button_action": {
           "keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
-        "styles": "@bubbleStyles",
+        "styles": "@bubbleButtonStyles",
         "modules": "any"
       }
     },
@@ -2191,7 +2229,7 @@
         "secondary_info": {"values": ["state"]},
         "icon_type": {"values": ["icon"]},
         "fill_container": {"values": [true, false]},
-        "icon_animation": {"values": [false]},
+        "icon_animation": {"values": [true, false]},
         "show_percentage_control": {"values": [true, false]},
         "show_oscillate_control": {"values": [true, false]},
         "show_direction_control": {"values": [true, false]},
@@ -2214,7 +2252,7 @@
         "secondary_info": {"values": ["state"]},
         "icon_type": {"values": ["icon"]},
         "fill_container": {"values": [true, false]},
-        "icon_animation": {"values": [false]},
+        "icon_animation": {"values": [true, false]},
         "show_percentage_control": {"values": [false]},
         "show_oscillate_control": {"values": [false]},
         "show_direction_control": {"values": [false]},
@@ -2519,28 +2557,47 @@
         }
       }}]
     },
+    "gridLines": {
+      "anyOf": [
+        {"pattern": "^\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)(?:\\s*/\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*))?\\s*$", "why": "a line, a span, or one to another, without a line's name"},
+        {"range": [null, -1], "integer": true},
+        {"range": [1, null], "integer": true}
+      ]
+    },
+    "gridLine": {
+      "anyOf": [
+        {"pattern": "^\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)\\s*$", "why": "a line or a span, without a line's name"},
+        {"range": [null, -1], "integer": true},
+        {"range": [1, null], "integer": true}
+      ]
+    },
+    "gridArea": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\r\\n\\f]*(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*[ \\t\\r\\n\\f]*$", "why": "an area's name, or up to four lines or spans without a line's name"},
+        {"pattern": "^\\s*(?:(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*))(?:\\s*/\\s*(?:auto|[+-]?0*[1-9][0-9]*|span\\s+0*[1-9][0-9]*)){0,3}\\s*$", "why": "an area's name, or up to four lines or spans without a line's name"},
+        {"range": [null, -1], "integer": true},
+        {"range": [1, null], "integer": true}
+      ]
+    },
+    "gridPlaceSelf": {
+      "pattern": "^\\s*(?:auto|normal|stretch|center|start|end|flex-start|flex-end|self-start|self-end)(?:\\s+(?:auto|normal|stretch|center|start|end|flex-start|flex-end|self-start|self-end))?\\s*$",
+      "why": "stretch, start, center or end, down and across",
+      "note": "layout-card sets no `align-self` or `justify-self` (2.4.7 src/layouts/grid.ts, `_placeCards`), so those do nothing"
+    },
     "layoutCardCells": {
       "list": {
         "keys": {
           "view_layout": {
             "keys": {
               "show": "@layoutCardShow",
-              "grid-column": {
-                "anyOf": [
-                  {"range": [1, null], "integer": true, "why": "a column's number"},
-                  {"pattern": "^\\s*(?:span\\s+[1-9]\\d*|[1-9]\\d*(?:\\s*/\\s*(?:-?[1-9]\\d*|span\\s+[1-9]\\d*))?)\\s*$", "why": "a column, a span, or a column to another"}
-                ]
-              },
-              "grid-column-start": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-column-end": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-row": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-row-start": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-row-end": {"gap": "a place in the grid Vitro doesn't draw"},
-              "grid-area": {
-                "pattern": "^[ \\t\\r\\n\\f]*(?:(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*|[1-9][0-9]*[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*[1-9][0-9]*(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto)(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto))?)?)[ \\t\\r\\n\\f]*$",
-                "why": "an area name or positive grid line numbers"
-              },
-              "place-self": {"gap": "a place in the grid Vitro doesn't draw"}
+              "grid-column": "@gridLines",
+              "grid-column-start": "@gridLine",
+              "grid-column-end": "@gridLine",
+              "grid-row": "@gridLines",
+              "grid-row-start": "@gridLine",
+              "grid-row-end": "@gridLine",
+              "grid-area": "@gridArea",
+              "place-self": "@gridPlaceSelf"
             },
             "others": "any"
           }
@@ -2568,6 +2625,10 @@
       "anyOf": [{"pattern": "^[ \\t\\r\\n\\f]*(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\))(?:[ \\t\\r\\n\\f]+(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\)))?[ \\t\\r\\n\\f]*$", "why": "one px or em value, or two (the rows' gap, then the columns')"}, {"values": [0]}],
       "note": "The number 0 is \"0\". A `var()` takes the theme's value and `calc()` is worked out as the view opens (LayoutGridRoute.kt): one Vitro can't read then opens the view in Home Assistant's frontend"
     },
+    "layoutCardGapOne": {
+      "anyOf": [{"pattern": "^[ \\t\\r\\n\\f]*(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\))[ \\t\\r\\n\\f]*$", "why": "one px or em value"}, {"values": [0]}],
+      "note": "Read as `layoutCardGap` is"
+    },
     "layoutCardQuery": {
       "pattern": "^(?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*(?:, (?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*)*$",
       "why": "a width or a height in whole px and the orientation, written as the browser writes a media query",
@@ -2575,25 +2636,34 @@
     },
     "layoutCardAutoCard": {"gap": "an `auto` column with a card whose width Vitro doesn't measure"},
     "layoutCardGapValue": {"gap": "a variable whose value Vitro doesn't read as a length"},
+    "layoutCardOutsideCard": {"gap": "a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"},
+    "layoutCardPlacedCard": {"gap": "a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"},
     "layoutCardUnknownAreaCard": {"gap": "an unknown `grid-area` with a card whose width Vitro doesn't measure"},
+    "gridOptionGap": {"gap": "a grid option Vitro doesn't draw"},
     "layoutCardGrid": {
       "keys": {
-        "grid_columns": "any", "grid_rows": "any", "grid_min_columns": "any", "grid_max_columns": "any", "grid_min_rows": "any", "grid_max_rows": "any",
         "grid-template-columns": "@layoutCardTracks",
         "grid-template-rows": "@layoutCardRowTracks",
         "grid-template-areas": "@layoutCardAreas",
         "grid-gap": "@layoutCardGap",
+        "grid-row-gap": "@layoutCardGapOne",
+        "grid-column-gap": "@layoutCardGapOne",
+        "grid": "@gridOptionGap", "grid-template": "@gridOptionGap", "grid-auto-flow": "@gridOptionGap", "grid-auto-rows": "@gridOptionGap", "grid-auto-columns": "@gridOptionGap", "place-items": "@gridOptionGap", "place-content": "@gridOptionGap",
+        "height": {"gap": "a grid of a set height, which stretches its rows and scrolls"},
         "mediaquery": {
           "keys": {},
           "names": "@layoutCardQuery",
           "others": {
-            "keys": {"grid-template-columns": "@layoutCardTracks", "grid-template-rows": "@layoutCardRowTracks", "grid-template-areas": "@layoutCardAreas", "grid-gap": "@layoutCardGap", "margin": "any", "padding": "any"},
-            "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin or padding there does nothing"
+            "keys": {"grid-template-columns": "@layoutCardTracks", "grid-template-rows": "@layoutCardRowTracks", "grid-template-areas": "@layoutCardAreas", "grid-gap": "@layoutCardGap", "grid-row-gap": "@layoutCardGapOne", "grid-column-gap": "@layoutCardGapOne", "grid": "@gridOptionGap", "grid-template": "@gridOptionGap", "grid-auto-flow": "@gridOptionGap", "grid-auto-rows": "@gridOptionGap", "grid-auto-columns": "@gridOptionGap", "place-items": "@gridOptionGap", "place-content": "@gridOptionGap"},
+            "others": "any",
+            "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin, a width or a height there does nothing"
           }
         },
         "margin": "@cssMarginBox",
         "padding": "@cssBox"
-      }
+      },
+      "others": "any",
+      "note": "layout-card's grid reads its `grid…` keys, `place-items`, `place-content`, `margin`, `padding`, `height` and `mediaquery` alone (2.4.7 src/layouts/grid.ts): a `gap`, `row-gap`, `width` or `min-height` does nothing"
     },
     "columnCount": {"range": [1, 2147483647], "integer": true, "numberOnly": true, "why": "the column count must be a positive whole number"},
     "layoutCardColumns": {
@@ -2638,7 +2708,7 @@
   "ignored": {
     "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. A card_mod template that reads one still gets it: Vitro sends it the dashboard's own map (CardConfig.source). A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
     "checkedAt": {
-      "frontend": "20261125.5",
+      "frontend": "20261125.7",
       "lovelace-card-mod": "v4.2.1",
       "mini-media-player": "v1.16.12",
       "lovelace-auto-entities": "v1.16.1",
@@ -2668,6 +2738,15 @@
       "entity": "handleAction's switch reads it for `more-info` only (src/panels/lovelace/common/handle-action.ts:108-211)"
     },
     "cards": {
+      "tile": {
+        "features[].operation_list": "a water heater's attribute; no feature reads it from its config: src/panels/lovelace/card-features/ (hui-water-heater-operation-modes-card-feature.ts:47-49 reads `operation_modes`)"
+      },
+      "thermostat": {
+        "features[].operation_list": "a water heater's attribute; no feature reads it from its config: src/panels/lovelace/card-features/ (hui-water-heater-operation-modes-card-feature.ts:47-49 reads `operation_modes`)"
+      },
+      "history-graph": {
+        "entities[].attribute": "src/panels/lovelace/cards/hui-history-graph-card.ts:91-140 reads an entity's `entity`, `name` and `color` alone"
+      },
       "entities": {
         "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/",
         "entities[].confirmation": "only the button, input-button, lock, scene and script rows read it (src/panels/lovelace/entity-rows/); a button row reads its actions' own (special-rows/hui-button-row.ts)",
@@ -2754,7 +2833,7 @@
             "cover", "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
             "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
             "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text",
-            "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
+            "time", "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
           ],
           "why": "not compared with HA's tile of this domain yet",
           "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, event, image, datetime and notify (relative times) in tile-timestamp-domains, and date, input_datetime (their date and time in words) and counter in tile-date-features and tile-action-features"
@@ -2879,7 +2958,7 @@
           "list": {
             "anyOf": [
               {"pattern": "^[a-z0-9_]+[.:][^\\s]+$"},
-              {"keys": {"entity": {"pattern": "^[a-z0-9_]+[.:][^\\s]+$"}, "name": "@name"}}
+              {"keys": {"entity": {"pattern": "^[a-z0-9_]+[.:][^\\s]+$"}, "name": "@name", "color": "@hexColor"}}
             ]
           }
         },
@@ -3314,23 +3393,36 @@
     "energy-compare": {"keys": {"collection_key": "@energyKey"}},
     "energy-usage-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
     "energy-solar-graph": {"keys": {"combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "energy-gas-graph": {"keys": {"combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "energy-water-graph": {"keys": {"combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "energy-devices-detail-graph": {"keys": {"expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
-    "energy-devices-graph": {"keys": {"modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-gas-graph": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-water-graph": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-heat-graph": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-resource-graph": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}, "required": ["resource"]},
+    "energy-devices-detail-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-devices-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "gas-devices-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "gas-devices-detail-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "water-devices-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "water-devices-detail-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "heat-devices-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
+    "heat-devices-detail-graph": {"keys": {"resource": {"values": ["electricity", "gas", "water", "heat"]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "power-sources-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "energy-sources-table": {"keys": {"types": {"list": {"values": ["grid", "solar", "battery", "home", "gas", "water"]}}, "show_only_totals": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-sources-table": {"keys": {"types": {"list": {"values": ["grid", "solar", "battery", "home", "gas", "water", "heat"]}}, "show_only_totals": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
     "energy-grid-balance": {"keys": {"title": "text", "collection_key": "@energyKey"}},
-    "energy-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "power-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "water-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "gas-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "water-flow-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
-    "gas-flow-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "power-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "water-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "gas-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "water-flow-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "gas-flow-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "heat-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-resource-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}, "required": ["resource"]},
+    "energy-resource-flow-sankey": {"keys": {"resource": {"values": ["gas", "water", "heat"]}, "layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "show_untracked": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}, "required": ["resource"]},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
         "alert_entities": {"list": {"keys": {"entity": "any", "severity": {"values": ["alert", "warning"]}}}},
+        "hidden_entities": {"list": "text", "array": true, "why": "HA makes a set of it"},
+        "hide_empty": "@displayFlag",
         "vertical": "@displayFlag",
         "tap_action": "@haAction",
         "hold_action": "@haAction",
@@ -3401,7 +3493,7 @@
         "hide_name": {"values": [false]},
         "hide_icon": {"values": [false]},
         "primary_info": {"values": ["name"]},
-        "secondary_info": {"values": ["state"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
         "icon_type": {"values": ["icon"]},
         "use_entity_picture": {"values": [false]},
         "fill_container": {"values": [true, false]},
@@ -3628,7 +3720,7 @@
         "icon_type": {"values": ["icon"]},
         "fill_container": {"values": [true, false]},
         "icon_color": "@mushroomRgbColor",
-        "display_mode": {"values": ["slider"]},
+        "display_mode": {"values": ["slider", "buttons"]},
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"

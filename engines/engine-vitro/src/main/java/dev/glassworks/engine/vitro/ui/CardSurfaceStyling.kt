@@ -10,7 +10,12 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.MushroomAppearance
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -151,20 +156,77 @@ internal fun CardSurface.coverPadding(child: View) {
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
+/** Only a conditional passes its child's box straight through. A stack or another card has its own box. */
+internal fun View.outerMarginFrame(visibleOnly: Boolean = true): MarginCardFrame? {
+    var item = this
+    while (!visibleOnly || item.visibility != View.GONE) {
+        if (item !is ConditionalColumn) return item as? MarginCardFrame
+        item = item.getChildAt(0) ?: return null
+    }
+    return null
+}
+
 /**
- * [MarginCardFrame] for a stack in a section, which is as tall as its cell, margin included (`:host { height: 100% }`), with
- * its padding and border, [chrome] px, on top: the margin moves it down, and it runs past the cell.
+ * [MarginCardFrame] for a card with `height: 100%` in a slot whose height is definite: it's as tall as the slot, margin
+ * included, so the margin moves it down and it runs past the slot ([RunsPastSlot]). A stack in a section (`:host { height:
+ * 100% }`) has its padding and border, [chrome] px, on top. [anywhere]: a card that isn't only in such slots, so the frame
+ * asks as it measures ([HaStack.holdsInDefiniteHeight]).
  */
-internal class StackMarginFrame(context: android.content.Context, inner: View, private val chrome: Int) : MarginCardFrame(context, inner), SpillsPastEdges {
+internal class SlotHeightFrame(context: android.content.Context, inner: View, private val chrome: Int, private val anywhere: Boolean = false) :
+    MarginCardFrame(context, inner), SpillsPastEdges, RunsPastSlot {
+    private val overrun = SlotOverrun(this)
+
+    /** A masonry column clips what runs past its end, where Home Assistant's page shows it. */
+    private val spill by lazy(LazyThreadSafetyMode.NONE) { CardSpill(this) }
+    private var spilled = false
+
+    override var runsPastSlotPx = 0
+        private set
+
     init {
         clipChildren = false
         clipToPadding = false
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val fill = (paddingTop != 0 || paddingBottom != 0 || chrome != 0) && (!anywhere || HaStack.holdsInDefiniteHeight(this))
+        // Fixed slots already know both dimensions. Auto rows need the natural height including the margins first.
+        if (fill && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        } else {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+        runsPastSlotPx = 0
+        if (fill) fillSlot()
+        overrun.measured()
+        val spills = anywhere && runsPastSlotPx > 0
+        if (spills == spilled) return
+        spilled = spills
+        if (spills) spill.spill() else spill.unspill()
+    }
+
+    private fun fillSlot() {
         val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
-        if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        if (childCount == 0) return
+        val card = getChildAt(0)
+        card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        // A margin below the card moves nothing, and HA's page doesn't scroll on for it.
+        runsPastSlotPx = (paddingTop + card.measuredHeight - measuredHeight).coerceAtLeast(0)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        overrun.tell()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        overrun.attached()
+    }
+
+    override fun onDetachedFromWindow() {
+        overrun.detached()
+        super.onDetachedFromWindow()
     }
 }
 
@@ -172,12 +234,29 @@ internal class StackMarginFrame(context: android.content.Context, inner: View, p
 internal fun sectionStack(type: String, ctx: VitroCardContext) =
     ctx.cardLayout == "grid" && (type == "vertical-stack" || type == "horizontal-stack" || type == "grid")
 
+/** Whether the card's own surface fills a definite slot. A conditional or stack doesn't pass on HA's layout. */
+private fun CardConfig.fillsSlot(ctx: VitroCardContext): Boolean = when {
+    // Before 2027.1 the alert's block host has no height for its ha-card to resolve 100% against.
+    type == "alert" -> HaRelease.has(HaChange.ALERT_GRID_AND_WARNING, ctx.haConfig())
+    isFlowCard -> ctx.cardLayout == "grid" || ctx.cardLayout == "panel"
+    type == "shopping-list" || type == "custom:mushroom-template-card" -> true
+    type in HaGridSize.MUSHROOM_BASE_CARDS -> ctx.cardLayout == "grid" || MushroomAppearance.of(raw).fillContainer
+    type == "custom:button-card" -> raw.optBoolean("section_mode", false)
+    else -> CardSpecs[type]?.fullHeight == true
+}
+
 /** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
-internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
-    if (!sectionStack(card.type, ctx)) return MarginCardFrame(context, inner)
+internal fun marginFrame(context: android.content.Context, card: CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
+    if (!sectionStack(card.type, ctx)) {
+        // Only an `!important` height of card-mod's own replaces the card's `height: 100%`.
+        val ownHeight = mod.heightImportant && mod.fixedHeight != null && mod.fixedHeight != "100%"
+        val vertical = mod.marginInsets?.let { it.top != 0f || it.bottom != 0f } == true
+        return if (!vertical || ownHeight || mod.positionFixed || !card.fillsSlot(ctx)) MarginCardFrame(context, inner)
+        else SlotHeightFrame(context, inner, 0, anywhere = true)
+    }
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
     val border = stackBorders(mod, ctx)
-    return StackMarginFrame(context, inner, pad + border[1] + border[3])
+    return SlotHeightFrame(context, inner, pad + border[1] + border[3])
 }
 
 /**

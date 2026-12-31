@@ -17,7 +17,7 @@ import {
   unhideStockBloat, type FiemapExtent,
 } from '../src';
 import { GLASS_PANES_KEY_FINGERPRINT, adbFingerprint } from '../src/services';
-import { patchedKeyFingerprint } from '../src/stock';
+import { patchedKeyFingerprint, servicesJarOrigin } from '../src/stock';
 import { fakeAdbKey } from './fakes';
 
 import { DEXDUMP, HAS_D8, START_CONFIRMATION_LOG_STRING, buildSyntheticStockServicesJar } from './synthetic-services';
@@ -330,6 +330,25 @@ describe('patchStockServicesJar', () => {
     expect(Buffer.from(again.patched).equals(Buffer.from(fresh.patched))).toBe(true);
     expect(patchedKeyFingerprint((await zipEntry(re.patched, "classes.dex"))!)).toBe(fresh.fingerprint);
   }, 60_000);
+
+  // every version of the patch Kiln has had, by the options that make today's write that version's bytes; and tools/mirror's
+  it.skipIf(!HAS_D8).each([
+    ['#827, Device Owner only', { disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }],
+    ['#864, stock\'s hotspot off too', { appApprovesUsbDebugging: false, adbSetsClock: false }],
+    ['#919 and later', {}],
+    ['tools/mirror, USB debugging only', { enableDeviceOwner: false, disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }],
+  ])('a services.jar an install changed is told from lululemon\'s own: %s', async (_what, options) => {
+    const jar = buildSyntheticStockServicesJar();
+    expect(await servicesJarOrigin(jar)).toBe('original');
+    const changed = (await patchStockServicesJar(jar, fakeAdbKey(0x70), options)).patched;
+    expect(await servicesJarOrigin(changed)).toBe('changed');
+    expect(await servicesJarOrigin((await patchStockServicesJar(changed, fakeAdbKey(0x71))).patched)).toBe('changed');
+  }, 60_000);
+
+  it('whose services.jar it is stays unknown for something that isn\'t one', async () => {
+    expect(await servicesJarOrigin(new Uint8Array(64))).toBe('unknown');
+    expect(await servicesJarOrigin(new Uint8Array())).toBe('unknown');
+  });
 
   /** dexdump -d of `jar`'s AlarmManagerService binder, written to a scratch file and removed. */
   function alarmStub(jar: Uint8Array): string {

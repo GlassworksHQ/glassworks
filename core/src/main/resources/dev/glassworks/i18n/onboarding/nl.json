@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Zet het scherm uit als niemand het gebruikt.",
   "onboarding.device.screen.off": "Zet het scherm uit als niemand het gebruikt.",
   "onboarding.device.screen.no_settings": "Android opende die pagina niet. Zoek naar “Apparaatbeheer” in de Android-instellingen.",
-  "onboarding.device.admin_explanation": "Glassworks zet het scherm uit als het paneel inactief is of als Home Assistant het uitzet. Heb je een schermvergrendeling ingesteld, dan vergrendelt Android het apparaat ook. Zet dit uit voordat je Glassworks verwijdert.",
+  "onboarding.device.admin_explanation": "Glassworks zet het scherm uit als het paneel inactief is of als Home Assistant het uitzet. Heb je een schermvergrendeling ingesteld, dan vergrendelt Android het apparaat ook. Schakel Glassworks uit als apparaatbeheerder voordat je de app verwijdert.",
   "onboarding.done.title": "Alles is klaar",
   "onboarding.done.opening": "Je dashboard wordt geopend.",
   "onboarding.loading.connecting": "Verbinden met Home Assistant",

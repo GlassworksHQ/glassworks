@@ -13,7 +13,7 @@ Two cases need extra care.
 
 ## Tier 1 built-in cards
 
-`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gas-flow-sankey`, `gas-sankey`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `water-flow-sankey`, `water-sankey`, `weather-forecast`
+`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-heat-graph`, `energy-resource-flow-sankey`, `energy-resource-graph`, `energy-resource-sankey`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gas-devices-detail-graph`, `gas-devices-graph`, `gas-flow-sankey`, `gas-sankey`, `gauge`, `glance`, `grid`, `heading`, `heat-devices-detail-graph`, `heat-devices-graph`, `heat-sankey`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `water-devices-detail-graph`, `water-devices-graph`, `water-flow-sankey`, `water-sankey`, `weather-forecast`
 
 ## Tier 2 custom cards with native option rules
 
@@ -23,7 +23,7 @@ Two cases need extra care.
 
 ## Tile features
 
-**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
+**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `time`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
 
 **`features_position`** — `bottom`, `inline`
 
@@ -71,8 +71,10 @@ Two cases need extra care.
 | `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
 | `temperature-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `show_labels` |
+| `time-set` | — | `time_format` |
 | `timer-actions` | — | `actions` |
 | `timer-presets` | `buttons`, `dropdown` | — |
+| `timer-progress` | — | — |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `update-actions` | — | `backup` |
@@ -91,7 +93,7 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `action-button`, `conditional`, `icon`, `image`, `service-button`, `state-badge`, `state-icon`, `state-label`
+**Picture elements** — `action-button`, `conditional`, `custom:button-card`, `icon`, `image`, `service-button`, `state-badge`, `state-icon`, `state-label`
 
 ## Views and conditions
 
@@ -113,6 +115,7 @@ Two cases need extra care.
 - For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
 - For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
 - Pick a line chart for `statistics-graph` and keep `area` free of card features. Both digital and analog `clock` cards are native; `date_format` presets (`full`, `long`, `medium`, `short`) and `separator-comma` require HA 2026.12 for both `clock` and `date` cards (older HA versions ignore them).
+- These energy cards need Home Assistant 2027.1 or later: `energy-heat-graph`, `energy-resource-graph`, `heat-sankey`, `energy-resource-sankey`, `energy-resource-flow-sankey`, `gas-devices-graph`, `gas-devices-detail-graph`, `water-devices-graph`, `water-devices-detail-graph`, `heat-devices-graph`, `heat-devices-detail-graph`. On an older one their view opens in Home Assistant's frontend, which doesn't have them.
 - In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Task lists show read-only checkboxes in Vitro. Embedded audio or video and `<details>` send the view to HA's frontend.
 - For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
 
@@ -281,14 +284,14 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:mushroom-cover-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_buttons_control: true | false`, `show_position_control: true | false`, `show_tilt_position_control: true | false`, `tap_action`
 - `custom:mushroom-cover-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_buttons_control: false`, `show_position_control: false`, `show_tilt_position_control: false`, `tap_action`
 - `custom:mushroom-empty-card` — no additional keys
-- `custom:mushroom-entity-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal | vertical`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`, `use_entity_picture: false`, `vertical: true | false`
-- `custom:mushroom-fan-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: true | false`, `show_oscillate_control: true | false`, `show_percentage_control: true | false`, `tap_action`
-- `custom:mushroom-fan-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: false`, `tap_action`
+- `custom:mushroom-entity-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal | vertical`, `name`, `primary_info: name`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: false`, `vertical: true | false`
+- `custom:mushroom-fan-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: true | false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: true | false`, `show_oscillate_control: true | false`, `show_percentage_control: true | false`, `tap_action`
+- `custom:mushroom-fan-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: true | false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: false`, `tap_action`
 - `custom:mushroom-humidifier-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `show_target_humidity_control: true | false`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-light-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout`, `name`, `primary_info: name`, `secondary_info: state`, `show_brightness_control: true | false`, `show_color_control: true | false`, `show_color_temp_control: true | false`, `tap_action`, `use_light_color: true | false`
 - `custom:mushroom-lock-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-media-player-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `media_controls`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `show_volume_level: true | false`, `tap_action`, `use_entity_picture: true | false`, `use_media_info: true | false`, `vertical: true | false`, `volume_controls`
-- `custom:mushroom-number-card` — `display_mode: slider`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
+- `custom:mushroom-number-card` — `display_mode: slider | buttons`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
 - `custom:mushroom-person-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-select-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-template-card` — `area`, `badge_color`, `badge_icon`, `badge_text`, `color`, `double_tap_action`, `entity`, `entity_id`, `features`, `features_position: bottom | inline`, `fill_container: true | false`, `hold_action`, `icon`, `icon_color`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `layout`, `multiline_secondary: true | false`, `picture`, `primary`, `secondary`, `tap_action`, `vertical: true | false`
@@ -305,31 +308,40 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `energy-carbon-consumed-gauge` — `collection_key`
 - `energy-compare` — `collection_key`
 - `energy-date-selection` — `collection_key`, `disable_compare: true | false`, `opening_direction: auto | right | left | center | inline`, `show_combine_sources: true | false`, `vertical_opening_direction: auto | up | down`
-- `energy-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `title`
-- `energy-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `title`
+- `energy-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `energy-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
 - `energy-distribution` — `collection_key`, `link_dashboard: true | false`, `title`
-- `energy-gas-graph` — `collection_key`, `combine_sources: true | false`, `title`
+- `energy-gas-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
 - `energy-grid-balance` — `collection_key`, `title`
 - `energy-grid-neutrality-gauge` — `collection_key`
-- `energy-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `energy-heat-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
+- `energy-resource-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `energy-resource-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
+- `energy-resource-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `energy-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `energy-self-sufficiency-gauge` — `collection_key`
 - `energy-solar-consumed-gauge` — `collection_key`
 - `energy-solar-graph` — `collection_key`, `combine_sources: true | false`, `title`
 - `energy-sources-table` — `collection_key`, `combine_sources: true | false`, `show_only_totals: true | false`, `title`, `types`
 - `energy-usage-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
-- `energy-water-graph` — `collection_key`, `combine_sources: true | false`, `title`
+- `energy-water-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
 - `entities` — `color`, `entities`, `footer`, `header`, `icon`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `attribute`, `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true | false`, `state_filter`
-- `gas-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
-- `gas-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `gas-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `gas-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
+- `gas-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `gas-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
 - `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true | false`, `title`
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
+- `heat-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `heat-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
+- `heat-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
-- `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
+- `home-summary` — `alert_entities`, `double_tap_action`, `hidden_entities`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `horizontal-stack` — `cards`, `title`
 - `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false | "true" | "" | 0`, `title`, `url`
@@ -342,7 +354,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `picture-entity` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `state_image`, `tap_action`
 - `picture-glance` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `state_image`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
-- `power-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `power-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `power-sources-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
@@ -357,8 +369,10 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `vertical-stack` — `cards`, `title`
-- `water-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
-- `water-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `water-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `water-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
+- `water-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `water-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `weather-forecast` when `show_forecast: false` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current`, `tap_action`
 - `weather-forecast` when `show_forecast: true` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type: daily | hourly | twice_daily | legacy | ""`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current: true | false`, `tap_action`
 
@@ -507,13 +521,17 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateLabelStyle.why` | Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, plain-color background, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip) |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
+| `defs.buttonElementStyle.anyOf[0].keys.width.why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
+| `defs.buttonElementStyle.anyOf[0].why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
+| `defs.buttonElementStyle.anyOf[1].why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
+| `defs.pictureElement.cases.custom:button-card.why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
 | `defs.pictureElement.cases.icon.keys.icon.why` | Home Assistant refuses an icon element without an icon |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.badgeStateFilter.list.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn, and a regex only in the card |
-| `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
-| `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
+| `defs.bubbleText.why` | Bubble handles JavaScript in the web card |
+| `defs.bubbleName.why` | Bubble handles JavaScript and HTML names in the web card |
 | `defs.bubbleIcon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
 | `defs.bubbleRows.why` | a row size Vitro doesn't lay out |
@@ -524,7 +542,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubblePlainSubButton.keys.entity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubblePlainSubButton.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
-| `defs.bubbleStateContent.why` | Bubble formats templates, nested attributes and forecasts itself |
+| `defs.bubbleStateContent.why` | Bubble formats nested attributes and forecasts in the web card |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
 | `defs.bubbleInlineSlider.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
 | `defs.bubbleInlineSlider.keys.always_visible.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
@@ -573,23 +591,24 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssBox.anyOf[0].why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
 | `defs.cssMarginBox.anyOf[0].why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
 | `defs.layoutCardShow.anyOf[1].keys.mediaquery.why` | a screen query of min-width and max-width in px |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[0].why` | a column's number |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[1].why` | a column, a span, or a column to another |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column-start.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-start.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.why` | an area name or positive grid line numbers |
-| `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
+| `defs.gridLines.anyOf[0].why` | a line, a span, or one to another, without a line's name |
+| `defs.gridLine.anyOf[0].why` | a line or a span, without a line's name |
+| `defs.gridArea.anyOf[0].why` | an area's name, or up to four lines or spans without a line's name |
+| `defs.gridArea.anyOf[1].why` | an area's name, or up to four lines or spans without a line's name |
+| `defs.gridPlaceSelf.why` | stretch, start, center or end, down and across |
 | `defs.layoutCardAreas.why` | quoted rows of area names and `.` cells, or `none` |
 | `defs.layoutCardRowTracks.why` | row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat() |
 | `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat() |
 | `defs.layoutCardGap.anyOf[0].why` | one px or em value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardGapOne.anyOf[0].why` | one px or em value |
 | `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
 | `defs.layoutCardAutoCard.gap` | an `auto` column with a card whose width Vitro doesn't measure |
 | `defs.layoutCardGapValue.gap` | a variable whose value Vitro doesn't read as a length |
+| `defs.layoutCardOutsideCard.gap` | a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure |
+| `defs.layoutCardPlacedCard.gap` | a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure |
 | `defs.layoutCardUnknownAreaCard.gap` | an unknown `grid-area` with a card whose width Vitro doesn't measure |
+| `defs.gridOptionGap.gap` | a grid option Vitro doesn't draw |
+| `defs.layoutCardGrid.keys.height.gap` | a grid of a set height, which stretches its rows and scrolls |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |
@@ -609,6 +628,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.empty-state.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
+| `cards.home-summary.keys.hidden_entities.why` | HA makes a set of it |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |

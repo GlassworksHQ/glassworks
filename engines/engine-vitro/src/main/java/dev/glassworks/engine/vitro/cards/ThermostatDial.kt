@@ -479,12 +479,13 @@ internal class ThermostatDialView(
     /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
     private fun showTargets() {
         setTarget((steps.target ?: boundTarget)?.let { if (steps.target == null) it else it.coerceIn(min, max) })
-        // An end that waits gives way to one Home Assistant moved past it, and to the device's limits. The other one shows as it's
-        // sent with it, within the limits too: a device can report one outside them.
+        // An end that waits gives way to the device's limits, and before 2027.1 to one Home Assistant moved past it. The other one
+        // shows as it's sent with it, within the limits too: a device can report one outside them.
         fun other(end: Double?) = if (steps.waiting) end?.coerceIn(min, max) else end
-        val high = steps.high?.let { maxOf(it, steps.low ?: boundLow ?: it).coerceIn(min, max) } ?: other(boundHigh)
+        val (lo, hi) = steps.ends(boundLow, boundHigh, pushRange)
+        val high = hi?.let { maxOf(it, lo ?: boundLow ?: it).coerceIn(min, max) } ?: other(boundHigh)
         this.high = high
-        low = steps.low?.let { minOf(it.coerceIn(min, max), high ?: it) } ?: other(boundLow)
+        low = lo?.let { minOf(it.coerceIn(min, max), high ?: it) } ?: other(boundLow)
     }
 
     /**
@@ -495,7 +496,8 @@ internal class ThermostatDialView(
         if (isRange) {
             val (lo, hi) = ClimateTargets.stepped(selected, sign * step, low ?: return, high ?: return, min, max, pushRange)
             if (lo == low && hi == high) return
-            steps.press(selected, if (selected == ClimateHandle.LOW) lo else hi, both = lo != low && hi != high)
+            val isLow = selected == ClimateHandle.LOW
+            steps.press(selected, if (isLow) lo else hi, (if (isLow) boundHigh else boundLow).takeIf { lo != low && hi != high })
             low = lo
             high = hi
             stepsVersion = currentVersion()
@@ -517,8 +519,7 @@ internal class ThermostatDialView(
     private fun sendSteps() {
         if (steps.waiting) refresh()
         val single = steps.target?.coerceIn(min, max)
-        val lo = steps.low
-        val hi = steps.high
+        val (lo, hi) = steps.ends(boundLow, boundHigh, pushRange)
         steps.clear()
         if (single != null) {
             // Also what Home Assistant says already: it may not have caught up with the call before this one.
@@ -1040,6 +1041,7 @@ internal class ThermostatDialView(
         // HA pushes against the target it has now, which another panel may have moved since the gesture began. The store
         // can be ahead of the last bind.
         refresh()
+        steps.ends(boundLow, boundHigh, pushRange) // Lets go of an end only pushed along that was moved since.
         val peer = if (handle == ClimateHandle.LOW) steps.high ?: boundHigh else steps.low ?: boundLow
         if (pushRange && peer != null && handle.crosses(proposed, peer)) {
             steps.clear()
@@ -1415,8 +1417,7 @@ internal class ThermostatDialView(
 
         /** `21.5` → `("21", ".5")`, with as many decimals as the step has (HA's `digits`); whole steps drop them. */
         fun splitTemp(v: Double, step: Double): Pair<String, String> {
-            // The step's decimals, or the value's own when it has more (a 30.25 maximum on a 0.5 step), up to 3.
-            val digits = maxOf(ClimateTargets.decimalsOf(step), minOf(ClimateTargets.decimalsOf(v), 3))
+            val digits = ClimateTargets.decimalsOf(step)
             if (digits == 0) return HaDisplay.formatFixed(v, 0) to ""
             // ha-big-number splits formatNumber's parts at the language's decimal mark.
             val text = HaDisplay.formatFixed(v, digits)

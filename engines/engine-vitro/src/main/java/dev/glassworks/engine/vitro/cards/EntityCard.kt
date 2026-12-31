@@ -47,18 +47,18 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
     /** `--ha-font-size-l`, the name's and the unit's. */
     private val largeCss = ctx.pageSize(PageSize.L)
-    private val nameView = extLabel(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
+    private val nameView = cssLabel(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     private val iconView = MdiIconView(ctx.context)
     private val valueView: TextView = LinkCutText(ctx.context).apply {
-        labelStyle(ctx, 28f, ctx.cardInk, Inter.REGULAR)
+        labelStyle(ctx, ctx.pageCssPx(PageSize.XXXL), ctx.cardInk, Inter.REGULAR)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val unitView = extLabel(ctx, largeCss, ctx.secondaryInk, cut = true).apply {
+    private val unitView = cssLabel(ctx, largeCss, ctx.secondaryInk, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -213,7 +213,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         this.info = info
-        lineBox(valueView, 28f)
+        lineBox(valueView, ctx.pageSize(PageSize.XXXL))
         lineBox(unitView, largeCss)
         // `ha-card`: a column with `justify-content: space-between` over the header, `.info` and `.footer` (an empty
         // div without one), so a card taller than its content (a sections slot, `height: 100%`) splits the rest into
@@ -325,7 +325,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.cardInk) }
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
+        graph?.seriesColor = color?.takeIf { config.raw.text("color") != null }
     }
 
     companion object {

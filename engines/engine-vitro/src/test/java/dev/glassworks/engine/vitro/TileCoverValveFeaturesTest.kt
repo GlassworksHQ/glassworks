@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroSession
@@ -87,6 +88,31 @@ class TileCoverValveFeaturesTest {
     private fun tile(activity: Activity, store: EntityStore, session: VitroSession, json: String): TileCardView {
         val ctx: VitroCardContext = testContext(activity, store, session = session)
         return TileCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
+    }
+
+    @Test
+    fun anOpenGarageDoorWithoutStopHasItsOpenButtonOffFrom202701() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("cover.garage", "open", mapOf("supported_features" to 3)))
+            putLocal(EntityState("cover.shade", "open", mapOf("supported_features" to 11)))
+        }
+        for ((version, garage) in listOf("2026.11.3" to false, "2026.12.4" to true, "2027.1.0" to false)) {
+            for ((id, can) in listOf("cover.garage" to garage, "cover.shade" to (version != "2026.11.3"))) {
+                val calls = mutableListOf<ServiceCall>()
+                val session = newSession(store, calls, version)
+                val t = tile(activity, store, session, """{"type":"tile","entity":"$id","features":[{"type":"cover-open-close"}]}""")
+                val row = dev.glassworks.engine.vitro.cards.EntitiesCardView(testContext(activity, store, session = session),
+                    LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":["$id"]}""")))
+                mount(activity, t, row)
+                for (v in listOf(t, row)) {
+                    val open = all(v).single { it.isShown && it.contentDescription?.toString() == HaText.ui("ui.card.cover.open_cover") }
+                    assertEquals("$version $id ${v.javaClass.simpleName}", can, open.isEnabled)
+                    open.performClick()
+                }
+                assertEquals("$version $id", if (can) listOf("open_cover", "open_cover") else emptyList<String>(), calls.map { it.service })
+            }
+        }
     }
 
     @Test

@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "450961e8bbdeef5f4d9596fe27229caf58b9eb60fd424771fcd7aafb30bac986",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Unavailable",
    "x": 387.83,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "25 minutes ago",
    "x": 423.81,
    "y": 142.19,

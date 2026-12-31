@@ -12,6 +12,9 @@ object SetupTimes {
     /** Looking for Home Assistant for this long, it says that it's still at it. */
     const val FIND_STILL_MS = 6_000L
 
+    /** Where a look can't find anything new, as without Wi-Fi, one that somebody asks for lasts this long all the same. */
+    const val FIND_NO_USE_MS = 1_800L
+
     /** After this long it says that there's none, and offers to take an address. It goes on looking all the same. */
     const val FIND_NOTHING_MS = 12_000L
 

@@ -32,12 +32,14 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.LoadedPicture
 import dev.glassworks.engine.vitro.ui.PictureAsk
 import dev.glassworks.engine.vitro.ui.PicturesAgain
 import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -405,6 +407,42 @@ class PicturesAskedAgainTest {
         settle()
         assertEquals(listOf("/local/hidden63.png"), asked.toList())
         assertTrue(hasPicture(tab))
+    }
+
+    @Test fun anIdleRoomFetchesOnlyTheLatestTilePortraitOnFirstOpen() {
+        val main = shadowOf(Looper.getMainLooper())
+        fun portrait(name: String) {
+            store.putLocal(EntityState("person.a", "home", mapOf("entity_picture" to "/local/$name.png")))
+            main.idle()
+        }
+        portrait("initial")
+        val owner = VitroView(activity, store, Color.BLACK).apply {
+            useTestSession(ctx.session)
+            resourcesList = emptyList()
+            idlePreparer.runWarmup = { it() }
+            idlePreparer.memoryInfo = {
+                IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 2_048L shl 20, false)
+            }
+        }
+        val tile = cases.single { it.name == "tile" }.config
+        val page = JSONObject("""{"views":[
+            {"path":"home","cards":[{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/room"}}]},
+            {"path":"room","subview":true,"cards":[$tile]}
+        ]}""")
+        activity.setContentView(owner, FrameLayout.LayoutParams(640, 480))
+        owner.setDashboard(LovelaceParser.parseDashboard(page), "home")
+        main.idleFor(Duration.ofSeconds(4))
+        val room = owner.viewCache.getValue(1)
+        assertTrue(1 in owner.viewCache.preparedViews && 1 !in owner.viewCache.unfinished)
+        repeat(8) { portrait("hidden$it") }
+        settle()
+        assertTrue(asked.isEmpty())
+        owner.navigateToView("room")
+        assertTrue(room === owner.viewCache[1])
+        room.viewTreeObserver.dispatchOnPreDraw()
+        settle()
+        assertEquals(listOf("/local/hidden7.png"), asked.toList())
+        assertTrue(hasPicture(room))
     }
 
     @Test fun theLatestCachedThumbnailIsThereOnTheFirstVisibleFrame() {

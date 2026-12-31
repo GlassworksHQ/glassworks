@@ -17,6 +17,8 @@ import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.CalendarEventDialog
+import dev.glassworks.engine.vitro.cards.CalendarListView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnText
@@ -68,6 +70,7 @@ object VitroDump {
         "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
         "speakers" -> GroupSpeakersDialog.lastShown
         "logbook-detail" -> return LogbookDetailDialog.open?.window?.decorView
+        "calendar-event" -> return CalendarEventDialog.open?.window?.decorView
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
 
@@ -123,9 +126,15 @@ object VitroDump {
         return true
     }
 
+    /** The shown view's own tree, never a hidden cached or prepared sibling in [VitroView.contentHost]. */
+    private fun activeTree(viewRoot: View): View? =
+        if (viewRoot is VitroView && viewRoot.viewCache.isNotEmpty()) viewRoot.viewCache[viewRoot.currentViewIndex]
+        else viewRoot
+
     /** Each card of a masonry view and the index of its column, as the web probe gives HA's (`column`); empty elsewhere. */
     fun masonryColumns(viewRoot: View): Map<View, Int> {
-        val row = all(viewRoot).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
+        val tree = activeTree(viewRoot) ?: return emptyMap()
+        val row = all(tree).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
         val out = HashMap<View, Int>()
         for (c in 0 until row.childCount) {
             val col = row.getChildAt(c) as? ViewGroup ?: continue
@@ -136,14 +145,18 @@ object VitroDump {
 
     /** The shown Sections view header card container (`ViewHeaderLayout` / `hui-view-header` `.heading`), or null (#2259). */
     fun viewHeaderCard(viewRoot: VitroView): View? =
-        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
-            ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+        activeTree(viewRoot)?.let { tree ->
+            all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+                ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+        }
 
     /** The shown Sections view footer card (`ViewFooterLayout` / `hui-view-footer` `.container > .card`), or null (#3341). */
     fun viewFooterCard(viewRoot: VitroView): View? =
-        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
-            ?.footer?.takeIf { it.isShown && it.shown() }
-            ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+        activeTree(viewRoot)?.let { tree ->
+            all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+                ?.footer?.takeIf { it.isShown && it.shown() }
+                ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+        }
 
     /** A generated single-view panel can finish without any cards, such as Lights in a home without lights. */
     fun emptyStrategyPanel(view: VitroView): Boolean {
@@ -157,8 +170,11 @@ object VitroDump {
     fun slots(viewRoot: VitroView): List<Pair<View, Int>> = cards(viewRoot) + badges(viewRoot).map { it to -1 }
 
     /** The view's shown badges ([BadgePill]), in order (#2225): each is compared as a card is, after them all. */
-    fun badges(viewRoot: View): List<View> = all(viewRoot).filterIsInstance<BadgePill>()
-        .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+    fun badges(viewRoot: View): List<View> {
+        val tree = activeTree(viewRoot) ?: return emptyList()
+        return all(tree).filterIsInstance<BadgePill>()
+            .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+    }
 
     /**
      * The corners [v] is drawn with if it's a badge, as the page says HA's (`cornerOf`, lib/devicepage.mjs): CSS px, from the
@@ -186,12 +202,13 @@ object VitroDump {
     }
 
     private fun cards(viewRoot: VitroView): List<Pair<View, Int>> {
-        otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
-        val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
+        val tree = activeTree(viewRoot) ?: return emptyList()
+        otherViewSlots(tree)?.let { return it.map { v -> v to -1 } }
+        val sectionsGrid = all(tree).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
         // The view's header card (when shown, #2259), then its sections, then its sidebar's while it shows, then its
         // footer card (when shown, #3341), as HA's document has them (the host's ParityRender too).
-        val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+        val sections = all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
         val out = ArrayList<Pair<View, Int>>()
         viewHeaderCard(viewRoot)?.let { out += it to -1 }
@@ -477,7 +494,9 @@ object VitroDump {
         fun add(shown: CharSequence, sure: CharSequence, may: CharSequence): Boolean {
             inner += sure
             outer += may
-            if (shown.all { it.isProbeSpace() }) return false
+            // A direction mark before a wrapped link can be the preceding color run's only
+            // character on the next line. Like readable(), count only the text it shows.
+            if (shown.all { it.isProbeSpace() || it.isBidiControl() }) return false
             lines++
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(shown)
@@ -529,7 +548,7 @@ object VitroDump {
     }
 
     /** Whether [top] draws above [under]: at their nearest common parent, the child holding [top] has the higher Z, or the same Z and comes later. */
-    private fun drawsAbove(top: View, under: View): Boolean {
+    internal fun drawsAbove(top: View, under: View): Boolean {
         val chain = generateSequence(under) { it.parent as? View }.toList()
         var t = top
         while (true) {
@@ -612,7 +631,7 @@ object VitroDump {
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
-     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, or `"speakers"`, #4416), the one slot is the open dialog surface;
+     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, `"calendar-event"` or `"speakers"`, #4416), the one slot is the open dialog surface;
      * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
      * Add target picker is open over it). [handedOff]: HA's frontend has the screen ([HandoffScreen]), so none of it is
      * Vitro's, whether or not the native view still covers HA's page: `native` is false, and there are no slots.
@@ -735,6 +754,17 @@ object VitroDump {
             addViewRegion(regions, "header", view.headerChromeView, false)
             emitSurfaceContent(view.panel, density, texts, charts, described)
             if (detail.isReading) dialogPending = 1
+        }
+        CalendarEventDialog.open?.shown?.takeIf { dialog && dialogKind == "calendar-event" && it.panel.isShown && it.panel.width > 0 }?.let { view ->
+            val at = screen(view.panel)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", view.panel.width).put("h", view.panel.height)
+                .put("type", "CalendarEventDialog").put("mode", "dialog").put("section", -1)
+                .put("island", false).put("islandIds", JSONArray()))
+            addViewRegion(regions, "header", view.headerChromeView, false)
+            // HA's footer is there with no button in it too. Vitro keeps its room under the body.
+            view.footerChromeView?.let { addViewRegion(regions, "footer", it, false) }
+                ?: addRegion(regions, "footer", Rect(at[0], at[1] + view.panel.getChildAt(view.panel.childCount - 1).bottom, at[0] + view.panel.width, at[1] + view.panel.height))
+            emitSurfaceContent(view.panel, density, texts, charts, described)
         }
         if (panel && !chrome && vv != null && vv.drawnDashboard() in StrategyPanels.ALL) {
             val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
@@ -970,7 +1000,12 @@ object VitroDump {
             d.view to r
         }
         val under = covered(runs)
-        runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+        runs.forEachIndexed { k, (v, r) ->
+            if (k in under) return@forEachIndexed
+            val b = r.optJSONObject("box")
+            if (b != null && HiddenText.under(root, v, Rect(b.getInt("x"), b.getInt("y"), b.getInt("x") + b.getInt("w"), b.getInt("y") + b.getInt("h")))) r.put("covered", true)
+            texts.put(r)
+        }
         // Text a view draws on its canvas (a thermostat's dial, a gauge, a tapped chart's box, in a window of its own): read
         // as it's drawn (CanvasTexts, #4409). Only a view that draws none is described for screen readers: present, with
         // nothing to measure, as the host harness reads it (ParityViews.describedViews). One that draws text nobody could read
@@ -1032,7 +1067,7 @@ object VitroDump {
 
     /**
      * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`,
-     * `code-text`, #2212, `logbook-detail` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * `code-text`, #2212, `logbook-detail`, `calendar-event` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
      * attached and shown rather than falling back to an unrelated clickable control on the card.
      */
     fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
@@ -1052,6 +1087,8 @@ object VitroDump {
         "speakers" -> dev.glassworks.engine.vitro.data.HaText.ui("ui.card.media_player.join").let { join -> all(card).firstOrNull { it.isShown && it.hasOnClickListeners() && it.contentDescription?.toString() == join } }
         // The newest entry's row, once the logbook has answered (#3989).
         "logbook-detail" -> all(card).firstOrNull { it is LogbookRow && it.isShown && it.hasOnClickListeners() }
+        // The first event of the calendar's list, once every calendar has answered.
+        "calendar-event" -> all(card).firstOrNull { it is CalendarListView }?.let { list -> all(list).firstOrNull { it.isShown && it.hasOnClickListeners() } }
         else -> null
     }
 

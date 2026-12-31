@@ -15,6 +15,7 @@ import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.edge.EdgeLights
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.Artwork
 
 /**
@@ -34,8 +35,8 @@ object VideoWiring {
             ctx, hub, engine,
             // The controller calls these on the main thread, as the screen policy wants.
             screen = object : VideoScreen {
-                override fun wake() = screen.wake(REASON)
-                override fun keepOn(on: Boolean) = screen.stayOn(REASON, on)
+                override fun wake() = screen.wake(ScreenReason.VIDEO)
+                override fun keepOn(on: Boolean) = screen.stayOn(ScreenReason.VIDEO, on)
             },
             haBase = haBase,
             // Always posted, never run inline: the pane's start and stop then keep their order on the main thread.
@@ -137,5 +138,4 @@ object VideoWiring {
         }
     }
 
-    private const val REASON = "video"
 }

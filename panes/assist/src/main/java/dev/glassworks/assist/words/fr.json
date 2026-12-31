@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Mot d’activation et surimpression vocale."
+  "does": "Mot d’activation et surimpression vocale.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Un minuteur s’affiche sur tous les panneaux, sonne là où il y a quelqu’un et s’arrête partout en même temps."
+    }
+  ]
 }

@@ -8,6 +8,7 @@
         "back": "Glassworks har avinstallerats eller stängts av",
         "stillOn": "Glassworks är fortfarande aktivt"
       }
-    }
+    },
+    "usbConnectStep": "**Anslut en USB-C-datakabel** från den här datorn till den interna porten längst ned till höger (låt den bakre reläbasen vara bortkopplad) och **vänta tills panelen har startat**."
   }
 }

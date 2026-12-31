@@ -19,8 +19,10 @@ import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.LogbookUsersFeed
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -36,7 +38,13 @@ internal class LogbookPanelView(
     onBack: () -> Unit, wide: Boolean, reroute: (String) -> String? = { null },
     private val budget: () -> Long = { LogbookFeed.budget() },
     worker: Executor = WORKER,
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
+    restored: Restored? = null,
+    private var restoredPosition: Int = 0,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker, restored) {
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = snapshotForLocale()?.let {
+        val position = if (restoredPosition > 0) restoredPosition else timeline.list.firstVisiblePosition
+        withSavedSources(LogbookPanelView(ctx, rebuiltQuery(), onFrontend, onNavigate, onBack, wide, reroute, budget, worker, it, position))
+    }
     private var unsubscribe: (() -> Unit)? = null
     @Volatile private var generation = 0
     private var entries = emptyList<LogbookEntry>()
@@ -178,16 +186,20 @@ internal class LogbookPanelView(
             results.addView(timeline, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         timeline.show(next)
+        if (restoredPosition > 0 && next.isNotEmpty()) {
+            timeline.list.setSelection(restoredPosition.coerceAtMost(next.lastIndex))
+            restoredPosition = 0
+        }
     }
 
     private fun message(label: String) {
         results.removeAllViews()
-        results.addView(cssText(ctx, 14f, theme.secondaryTextColor).apply {
+        results.addView(cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
             text = label
             gravity = Gravity.CENTER
             val pad = ctx.px(16f)
             setPadding(pad, pad, pad, pad)
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 

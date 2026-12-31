@@ -4,8 +4,8 @@
  "source": "fakeha",
  "pngSha256": "2fb0865ed8c161cb6edc966d776cee160f7c560e5417f050235ca8f2a1eab0bb",
  "captureEnv": 4,
- "textRev": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -52,6 +52,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Снято с охраны",
    "x": 347.89,
    "y": 92,
@@ -65,6 +71,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "45 минут назад",
    "x": 420.88,
    "y": 142.19,
@@ -78,6 +90,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Дома",
    "x": 461.69,
    "y": 234.44,
@@ -91,6 +109,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Не дома",
    "x": 452.14,
    "y": 313.77,
@@ -104,6 +128,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Ночь",
    "x": 463.33,
    "y": 393.09,

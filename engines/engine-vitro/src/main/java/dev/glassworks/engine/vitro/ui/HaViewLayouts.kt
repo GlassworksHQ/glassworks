@@ -371,6 +371,39 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         else if (ExactOrigin.relayoutY(child) && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
     }
 
+    // Each gap holds the run before the next one. The cards keep their column parameters
+    // and culling state. Both parents stay in the same window throughout the move.
+    fun hidePastGaps() {
+        var gap: MasonryGap? = null
+        var index = 0
+        while (index < childCount) {
+            val child = getChildAt(index)
+            if (gap != null && child !is MasonryGap) {
+                detachViewFromParent(index)
+                gap.hold(child)
+            } else {
+                if (child is MasonryGap) gap = child
+                index++
+            }
+        }
+        if (gap != null) {
+            cull?.onLayout()
+            requestLayout()
+            invalidate()
+        }
+    }
+
+    fun restoreAfter(gap: MasonryGap, start: Int) {
+        var at = start
+        // The move itself tells a card nothing. In a gap that shows they hear that they're shown, as in any view that
+        // was GONE: a clock that found itself hidden in there has stopped, and starts only when told.
+        gap.visibility = VISIBLE
+        while (gap.childCount > 0) {
+            val child = gap.takeFirst()
+            attachViewToParent(child, at++, child.layoutParams)
+        }
+    }
+
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         cull?.onLayout()
@@ -390,13 +423,23 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         var first = true
+        var gap = 0
+        val masonry = parent is MasonryColumnsLayout
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams ?: continue
             (lp as? CardParams)?.forgetHeights()
-            val want = if (first) firstTopPx else restTopPx
+            // The ha-card shares its top margin with its host and the preceding bottom margin.
+            // The frame already includes the inner margin, and the column already left `gap` above it.
+            val inner = if (masonry) c.outerMarginFrame()?.paddingTop ?: 0 else 0
+            val want = if (inner > 0 && firstTopPx >= 0 && lp.bottomMargin >= 0) {
+                val shared = if (first) firstTopPx else lp.bottomMargin + restTopPx
+                maxOf(inner, shared) - inner - gap
+            } else if (first) firstTopPx else restTopPx
             if (lp.topMargin != want) lp.topMargin = want
+            // A visible conditional with a hidden child has no content to separate its margins.
+            gap = if (c is ConditionalColumn && c.getChildAt(0)?.visibility == GONE) gap + want + lp.bottomMargin else lp.bottomMargin
             first = false
         }
         exactExtra = 0.0
@@ -453,7 +496,7 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
         ctx.theme.vars["masonry-view-card-margin"],
         allowNegative = true,
         allowPercent = false,
-    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+    )?.toDp(emFontDp = ctx.theme.em)
         ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**

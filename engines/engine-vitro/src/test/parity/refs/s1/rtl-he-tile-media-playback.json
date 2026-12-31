@@ -4,10 +4,10 @@
  "source": "fakeha",
  "pngSha256": "58c1642cc38970b439fbf6062536a7e8891a2640500843dd4b2bc53d545086f0",
  "oraclePatch": "#4287",
- "oraclePatchSha256": "b49d78669741eb337f45833eaac21bdaf0784dbdd9881aaee59b58a8d1c29b91",
+ "oraclePatchSha256": "92c3c45d2b1c39ff2a6a3d6b8a253285c6042c2841f2cadfc94c4563972f5aa7",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

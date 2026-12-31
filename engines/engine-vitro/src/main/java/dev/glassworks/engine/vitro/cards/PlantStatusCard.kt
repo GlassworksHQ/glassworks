@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageStates
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -105,7 +106,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         (sensorHandles.keys - ids).forEach { sensorHandles.remove(it)?.invoke() }
         for (id in ids) {
             if (id in sensorHandles) continue
-            sensorHandles[id] = ctx.store.subscribe(id) { _ -> ctx.main.post { ctx.store[entityId]?.let(::fillValues) } }
+            sensorHandles[id] = pageStates(ctx).follow(id) { ctx.store[entityId]?.let(::fillValues) }
             ctx.watchEntity(id)
         }
     }
@@ -177,7 +178,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         // (1.6) box at 24 px, or 16 px lines on a picture. An empty one (`name: ""`, `" "`) leaves no line box, only the
         // header's padding.
         val name = (config.name(s) ?: s.displayName).orNoLine()
-        val headerSize = if (hasPicture) ctx.pageSize(PageSize.L) else 24f
+        val headerSize = ctx.pageSize(if (hasPicture) PageSize.L else PageSize.XXL)
         // lineBox applies the font scale. The picture's 16 CSS px stay fixed even when the name wraps.
         val headerLine = if (hasPicture) 16f / ctx.theme.fontScale else 1.6f * headerSize
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
@@ -235,7 +236,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             banner.paddingTop + text + if (hasPicture) 0.3f * inside else 0f
         }
         root.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val content = PlantReadingsRow(ctx.context, 1.6f * 14f * ctx.dp * ctx.theme.fontScale).apply {
+        val content = PlantReadingsRow(ctx.context, 1.6f * ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale, ctx.px(8f)).apply {
             setPadding(ctx.px(32f), ctx.px(16f), ctx.px(32f), ctx.px(if (hasPicture) 16f else 24f))
         }
         val shown = ATTRIBUTES.filter { it in s.attributes }
@@ -257,20 +258,20 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val problem = problems.contains(item)
             // `.attributes div { text-align: center }`: the value and the unit wrap where CSS breaks a line, each line
             // centered in the reading's column.
-            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.cardInk, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
+            val value = smallText(ctx, ctx.pageSize(PageSize.M), if (problem) errorColor() else ctx.cardInk, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
             }
             ctx.onColors(value) { value.setTextColor(if (problem) errorColor() else ctx.cardInk) }
             cell.addView(value, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            val uom = smallText(ctx, 14f, ctx.secondaryInk).apply {
+            val uom = smallText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
                 (this as? GeckoCutText)?.pageParagraph = true
                 text = ((s.attributes["unit_of_measurement_dict"] as? Map<*, *>)?.get(item) as? String).orEmpty()
                 // An empty `.uom` is a block with no line.
                 if (text.isEmpty()) visibility = View.GONE
-                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
             }
             ctx.onColors(uom) { uom.setTextColor(ctx.secondaryInk) }
             cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -305,7 +306,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             value.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             if (value.text.toString() != text) {
                 value.text = text
-                lineBox(ctx, value, 14f, 1.6f, cumulative = true)
+                lineBox(ctx, value, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
             }
         }
     }
@@ -335,7 +336,7 @@ private fun TextView.wraps() {
  * the row's padding: ha-card doesn't clip, so GeckoView draws it there, and the unit that no longer fits its column
  * wraps ("µS/" over "cm").
  */
-internal class PlantReadingsRow(context: android.content.Context, private val linePx: Float) : ViewGroup(context) {
+internal class PlantReadingsRow(context: android.content.Context, private val linePx: Float, private val iconGap: Int) : ViewGroup(context) {
     /** Each reading's wrapping texts, in order, two per reading: they set its min-content width. */
     val texts = ArrayList<TextView>()
     private var widths = FloatArray(0)
@@ -370,6 +371,7 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
         var height = 0
         for (i in 0 until n) {
             val child = getChildAt(i)
+            placeIcon(i)
             child.measure(MeasureSpec.makeMeasureSpec(Math.round(widths[i]), MeasureSpec.EXACTLY), unspecified)
             // The reading's own lines rounded once, not each: 48.25 + 33.6 + 33.6 is 115 px, where its views add up to 116.
             height = max(height, Math.round(readingPx(i)))
@@ -379,12 +381,26 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
         setMeasuredDimension(width, resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
     }
 
+    /** Reading [i]'s icon on its line, which a text larger than the icon makes taller: the texts start under the line and its 8 px. */
+    private fun placeIcon(i: Int) {
+        val icon = (getChildAt(i) as ViewGroup).getChildAt(0)
+        val unit = texts[2 * i + 1]
+        val lp = icon.layoutParams as MarginLayoutParams
+        lp.topMargin = 0
+        lp.bottomMargin = iconGap
+        if (linePx <= lp.height) return // 14 px text's line fits in the icon's
+        val fm = unit.paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, unit.textSize, linePx)
+        lp.topMargin = Math.round(max(0f, above - (lp.height + xHeightPx(unit)) / 2f))
+        lp.bottomMargin = Math.round(iconLinePx(unit, linePx, lp.height.toFloat()) + iconGap) - lp.topMargin - lp.height
+    }
+
     /** Reading [i] before rounding: its icon in a line of the card's text and 8 px, then its value's lines and its unit's. */
     private fun readingPx(i: Int): Float {
         val icon = (getChildAt(i) as ViewGroup).getChildAt(0)
         val lp = icon.layoutParams as MarginLayoutParams
         val (value, unit) = texts[2 * i] to texts[2 * i + 1]
-        return iconLinePx(unit, linePx, lp.height.toFloat()) + lp.bottomMargin + value.exactTextPx(linePx) + unit.exactTextPx(linePx)
+        return iconLinePx(unit, linePx, lp.height.toFloat()) + iconGap + value.exactTextPx(linePx) + unit.exactTextPx(linePx)
     }
 
     /** The row before rounding, as the last measure broke its lines. */

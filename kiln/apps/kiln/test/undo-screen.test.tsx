@@ -14,9 +14,17 @@ import { kilnFrame as gen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer
 import { kilnSim as simGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/sim';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
+import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
+import { kilnSim as x1iSim } from '@glassworks/shelly-wall-display-x1i-installer/sim';
+import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
+import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
+import { readFileSync } from 'node:fs';
 import { frame as s1PlusUi, demoFrame as s1Demo } from './s1-frame';
+import { I18nProvider } from '../src/i18n/I18n';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { Wizard } from '../src/wizard/Wizard';
+import { undoDone } from '../src/wizard/state';
+import type { UsbUndoLeft } from '@glassworks/kiln-core';
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
@@ -84,10 +92,120 @@ describe('Gen 2 removal results', () => {
   });
 });
 
-it('skipping removal on other frames leaves out radio recovery', async () => {
+// The first start turns Shelly's launcher off, before Glassworks is on: skipping the step that turns it back on can
+// leave no home app at all (frame-agent/glassworks_shelly_stargate_lib.sh, docs/restore-rockusb.md "After restoring").
+describe.each([{ frame: xlFrame, sim: xlSim }, { frame: x1iFrame, sim: x1iSim }, { frame: x2iFrame, sim: x2iSim }])('$frame.id without Remove Glassworks', (demo) => {
+  const show = async (which: Demo, lang?: string) => {
+    const s = demoSession(demo, which);
+    const words = (l: string, ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/${l}.json`, 'utf8')) as Record<string, string>;
+    const wizard = <Wizard session={s} frame={demo.frame} base={`/${demo.frame.id}`} />;
+    render(lang ? <I18nProvider loaders={{}} initial={{ lang, catalogs: { setup: words(lang, 'setup'), kiln: words(lang, 'kiln') } }}>{wizard}</I18nProvider> : wizard);
+    await act(() => enterDemo(s, demo, which));
+    return s;
+  };
+  const text = () => document.body.textContent ?? '';
+
+  it('the step says when to skip it, and what it does', async () => {
+    const s = await show('undo-remove');
+    expect(link(/Skip/)).toBeTruthy();
+    expect(text()).toContain('Only skip this step if your panel won’t start');
+    expect(text()).toContain('turns Shelly’s home screen back on');
+    expect(text()).not.toContain('stays off');
+    s.close();
+  });
+
+  it('Done says what brings Shelly\'s home screen back, true whether it is off or not, with the way to the install', async () => {
+    const s = await show('undo-done-skipped');
+    expect(text()).toContain('Don’t see Shelly’s home screen?');
+    expect(text()).toContain('Install Glassworks again, then run Undo without skipping a step');
+    expect(text()).not.toMatch(/still off|recovery menu/);
+    expect(screen.getAllByRole('button', { name: 'Install Glassworks again' })).toHaveLength(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install Glassworks again' })); });
+    expect(s.store.state).toMatchObject({ screen: 'connect', flow: 'install' });
+    s.close();
+  });
+
+  it('Done says nothing of it when Glassworks was removed', async () => {
+    const s = await show('undo-done');
+    expect(text()).not.toContain('Don’t see');
+    s.close();
+  });
+
+  it('a Remove Glassworks that stopped never says the launcher is back on: it comes after Glassworks', () => {
+    expect(demo.frame.undo.giveBack.stillOn).toBe('Glassworks is still active');
+  });
+
+  it.each(['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'])('both pages say it in %s', async (lang) => {
+    const say: Record<string, string> = JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/kiln/${lang}.json`, 'utf8'));
+    const fill = (key: string) => say[key]!.replaceAll('{maker}', 'Shelly').replaceAll('{app}', 'Glassworks');
+    let s = await show('undo-remove', lang);
+    expect(text()).toContain(fill('undo.remove.skipLauncher'));
+    s.close(); cleanup();
+    s = await show('undo-done-skipped', lang);
+    expect(text()).toContain(fill('undo.done.launcherOff'));
+    expect(text()).toContain(fill('undo.done.launcherOffBody'));
+    s.close();
+  });
+});
+
+it('skipping removal on other frames leaves out radio recovery and Shelly\'s launcher', async () => {
   const s = await undo('undo-done-skipped');
   expect(document.body.textContent).not.toContain('radio recovery');
+  expect(document.body.textContent).not.toContain('home screen?');
   s.close();
+});
+
+describe('what Undo could not put back on the S1', () => {
+  const LEFT = [{ what: 'network-check', why: 'unconfirmed' }, { what: 'adb-key-timeout', why: 'unconfirmed' }] as const;
+  const show = async (left: readonly UsbUndoLeft[] | undefined, lang?: string) => {
+    const s = demoSession(s1Demo, 'undo-done');
+    const words = (l: string, ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/${l}.json`, 'utf8')) as Record<string, string>;
+    const wizard = <Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />;
+    render(lang ? <I18nProvider loaders={{}} initial={{ lang, catalogs: { setup: words(lang, 'setup'), kiln: words(lang, 'kiln') } }}>{wizard}</I18nProvider> : wizard);
+    act(() => {
+      s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, ...(left ? { left } : {}) } });
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'done', done: undoDone(s.store.state.undo, s1PlusUi) });
+    });
+    return s;
+  };
+  const text = () => document.body.textContent ?? '';
+
+  it('Done names each one', async () => {
+    const s = await show(LEFT);
+    expect(text()).toContain('Android’s network check');
+    expect(text()).toContain('7-day limit for computers allowed over USB');
+    s.close(); cleanup();
+    const one = await show([LEFT[1]]);
+    expect(text()).not.toContain('Android’s network check');
+    expect(text()).toContain('7-day limit');
+    one.close();
+  });
+
+  it('and says nothing when all is back', async () => {
+    const s = await show(undefined);
+    expect(text()).not.toMatch(/couldn’t confirm/);
+    s.close();
+  });
+
+  it('keeping the settings: Done says USB debugging is still on and how to turn it off', async () => {
+    const s = await show(undefined);
+    expect(text()).toContain('USB debugging is still on');
+    expect(text()).toContain('that Factory reset turns it off too');
+    expect(text()).not.toContain('adb shell');
+    s.close();
+    expect(s1PlusUi.undo.factory.restored).not.toContain('USB debugging');
+  });
+
+  it.each(['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'])('all of it in %s', async (lang) => {
+    const say: Record<string, string> = JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/kiln/${lang}.json`, 'utf8'));
+    const s = await show(LEFT, lang);
+    for (const k of ['undo.done.leftNetworkCheck', 'undo.done.leftKeyTimeout']) expect(text()).toContain(say[k]!);
+    s.close();
+    const words = JSON.parse(readFileSync(`${process.cwd()}/../../../frames/aqara-s1-plus/design/words/${lang}.json`, 'utf8')) as { words: { undo: { keep: { restored: string } } } };
+    expect(words.words.undo.keep.restored).not.toMatch(/adb shell|adb_enabled/);
+    expect(words.words.undo.keep.restored).toMatch(/USB/);
+  });
 });
 
 describe('the Undo screens', () => {
@@ -198,14 +316,22 @@ describe('the Undo screens', () => {
     s.close();
   });
 
-  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that', async () => {
+  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that, collapsing manual steps until asked', async () => {
     const s = await undo('undo-apps-back');
     const note = /is restarting into recovery mode on its own/;
     expect(screen.queryByText(note)).toBeNull(); // the S1's give-back doesn't restart it: the steps stay the way
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Panel didn’t show up?' })).toBeNull();
     act(() => s.store.dispatch({ type: 'undo', patch: { inRecovery: true } }));
     expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode on its own');
     expect(screen.getByText(/No need to open the case this time/)).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy(); // the fallback steps stay on the screen
+    expect(screen.getByText(/open “Panel didn’t show up\?” below/)).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull(); // collapsed until expanded
+    const fallback = screen.getByRole('button', { name: 'Panel didn’t show up?' });
+    expect(fallback.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(fallback);
+    expect(fallback.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     s.close();
   });
@@ -248,16 +374,18 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): Skip explains what recovery leaves alone and what a previous attempt may have removed', async () => {
+  it('Step 2 (Remove Glassworks): Skip says when to use it, and Recovery warns the original home screen stays off and lets Back return to removal', async () => {
     const s = await undoXl('undo-remove');
-    expect(screen.getByText(/skip this step and restore the system software anyway/i)).toBeTruthy();
-    expect(screen.getByText(/The restore won’t touch app data or remove Glassworks/i)).toBeTruthy();
+    expect(screen.getByText(/Only skip this step if your panel won’t start\. It removes Glassworks/)).toBeTruthy();
     fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
-    expect(screen.getByText(/without touching app data/i)).toBeTruthy();
+    expect(screen.getByText(/without touching app data, and won’t turn the original home screen back on/i)).toBeTruthy();
     expect(screen.getByText(/An earlier attempt may already have removed Glassworks from the panel/i)).toBeTruthy();
+    expect(screen.getByText(/go back and run Remove Glassworks first/i)).toBeTruthy();
+    fireEvent.click(link(/^Back$/));
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('undo-remove'));
     s.close();
   });
 

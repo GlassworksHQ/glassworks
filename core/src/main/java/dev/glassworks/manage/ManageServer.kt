@@ -11,6 +11,7 @@ import dev.glassworks.settings.PinLock
 import dev.glassworks.settings.WifiSettings
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.PageIcon
 import dev.glassworks.web.PageShell
 import java.net.URI
 import org.json.JSONObject
@@ -62,7 +63,7 @@ class ManageServer(
     private val saveWaitMs: Long = SAVE_WAIT_MS,
     /** A monotonic clock in ms for the questions' expiry: a wall clock that jumps (NTP, a time zone) mustn't stretch or cut it. */
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
-    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]) and the pages' font, or null when this build has none (#466). */
+    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]), the pages' font and their icons ([PageIcon]), or null when this build has none (#466). */
     private val scripts: (String) -> ByteArray? = { null },
     /** How often kept Home Assistant sign-ins of ended sessions are revoked, off the request threads; 0 for never (tests call [sweep]). */
     sweepMs: Long = 60_000,
@@ -78,6 +79,8 @@ class ManageServer(
     private val clients: ClientStore = ClientStore(null),
     /** Persistent idempotency journal for Manage API retries (#4812). */
     private val idempotency: ApiIdempotency = ApiIdempotency(null),
+    /** What MCP clients' registrations are signed with ([ManageOAuth]). */
+    oauthKey: OAuthKey = OAuthKey(null),
     /** Wall clock for client/enrollment expiry and API timestamps. */
     private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
@@ -139,6 +142,17 @@ class ManageServer(
         log = log, clock = wallClock, monoMs = monoMs,
     )
 
+    /** The MCP Server shard's port, while it runs and points its clients to [oauth]. */
+    private fun mcpPort(): Int? = host.shardDiagnostics().firstOrNull { it.id == ManageApi.MCP_SERVICE && it.running }?.snapshot?.fields
+        ?.takeIf { it[ManageOAuth.SHARD_FIELD] == ManageOAuth.SHARD_VALUE && it["listening"] == "true" }?.get("port")?.toIntOrNull()
+
+    /** The sign-in MCP clients find by themselves. */
+    private val oauth = ManageOAuth(
+        clients = clients, key = oauthKey, haBase = haBase, mcpPort = ::mcpPort, ownHosts = ownHosts,
+        problem = { _, why -> html(400, PageShell.qrPage(name(), manageText("manage.oauth.problem"), PageShell.esc(why), PageShell.Look.PROBLEM)) },
+        event = event, monoMs = monoMs,
+    )
+
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
     /** A question's answer (#269 verifier): the change it asked about, for one session, until it runs out. */
@@ -175,10 +189,25 @@ class ManageServer(
     }
 
     /**
-     * Each Home Assistant sign-in kept for All panels (#466), by the Manage session it came with. In memory only: an
-     * app restart forgets them (they stay under the person's profile in HA until they expire or are removed there).
+     * Each Home Assistant sign-in kept for All panels (#466), by the Manage session it came with. An app restart forgets
+     * them. A remembered browser brings its own back with its next request ([restoreKept]); any other's stays under the
+     * person's profile in HA until it expires or is removed there.
      */
     private val kept = java.util.concurrent.ConcurrentHashMap<String, HaSignIn.Kept>()
+
+    /**
+     * The app restarted since [s]'s browser signed in: its cookie opens the sign-in the session kept on disk ([KeptSeal]),
+     * so Home Assistant can be asked about its administrator again without another login.
+     */
+    private fun restoreKept(req: HttpRequest, s: Session) {
+        if (s.sealed == null || stopping || kept.containsKey(s.id)) return
+        val cookie = req.cookies[SESSION] ?: return
+        synchronized(grants) {
+            // Read again under the lock: one that's being ended in Home Assistant has just been dropped there.
+            val k = sessions.unseal(cookie)?.takeIf { !moved(it) } ?: return
+            if (!unrevoked.containsKey(s.id)) kept.putIfAbsent(s.id, k)
+        }
+    }
 
     /**
      * A session that ended (signed out, run out): its questions go with it, and its kept sign-in is ended in HA. Off the
@@ -228,6 +257,7 @@ class ManageServer(
             val k = synchronized(grants) {
                 // The sweep's pick: only if it's still the entry it picked, not one queued again since (CodeRabbit on #534).
                 if (order != null && retryOrder[id] != order) return Ended.DONE
+                sessions.dropSealed(id)
                 kept.remove(id) ?: unrevoked.remove(id)?.also { retryOrder.remove(id) }
             } ?: return if (id in leftFor) Ended.LEFT else Ended.DONE
             if (moved(k)) { leftAtOldAddress(); leftFor += id; return Ended.LEFT }
@@ -260,8 +290,13 @@ class ManageServer(
     /** Set by [stop]: a sign-in kept or left unrevoked after it goes to the last cleanup, not to a sweep that won't come. */
     @Volatile private var stopping = false
 
-    /** Guards moving a grant between [kept] and [unrevoked]. */
+    /** Guards moving a grant between [kept] and [unrevoked], and saving it. Taken before [sessions]' own lock, never after. */
     private val grants = Any()
+
+    /** Home Assistant refused [k] (revoked there, or run out): [session] keeps it no longer, nor for after a restart. */
+    private fun dropRefused(session: String, k: HaSignIn.Kept) {
+        synchronized(grants) { if (kept.remove(session, k)) sessions.dropSealed(session) }
+    }
 
     /** When each [unrevoked] entry was queued: the sweep tries the longest-waiting first, a few per pass. */
     private val retryOrder = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -280,12 +315,16 @@ class ManageServer(
         if (stopping) drain()
     }
 
-    /** Ends, once more and off this thread, every sign-in still kept or unrevoked. */
+    /** Ends, once more and off this thread, every sign-in still kept or unrevoked, but those a remembered browser comes back for. */
     private fun drain() {
         val left = ArrayList<HaSignIn.Kept>()
-        for (id in kept.keys.toCollection(ArrayList())) kept.remove(id)?.let(left::add)
-        for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
-        retryOrder.clear()
+        // A remembered browser's is on disk for the next start: ending it here would send its administrator to sign in again.
+        // It stays in [kept] too, for a sign-out that's still being answered to end.
+        synchronized(grants) {
+            for (id in kept.keys.toCollection(ArrayList())) if (!sessions.keepsSealed(id)) kept.remove(id)?.let(left::add)
+            for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
+            retryOrder.clear()
+        }
         if (left.isEmpty()) return
         background {
             for (k in left) {
@@ -314,7 +353,8 @@ class ManageServer(
 
     /**
      * The Manage page stops (the kiosk service stops its web server): the sweep stops with it, and every Home Assistant
-     * sign-in it still keeps, usable or waiting for a retry, is ended in HA once more, off this thread. One HA doesn't
+     * sign-in it still keeps, usable or waiting for a retry, is ended in HA once more, off this thread, but a remembered
+     * browser's, which comes back with it after a restart ([restoreKept]). One HA doesn't
      * take then stays under the person's profile, as after an app restart (CodeRabbit on #534). A revoke still under way,
      * or a sign-in that finishes after, goes to the same last cleanup when it comes back.
      */
@@ -370,6 +410,7 @@ class ManageServer(
         ids.forEach { endSession(it) }
         val (_, clientsSaved) = clients.revokeAll()
         pendingEnrollments.clear()
+        oauth.clear()
         idempotency.clear()
         event("Every browser was signed out (factory reset)")
         return saved != SessionStore.Revoked.NOT_SAVED && clientsSaved != SessionStore.Revoked.NOT_SAVED
@@ -419,29 +460,59 @@ class ManageServer(
         if (req.method == "POST" && refusesShardPost(req.path) && !req.path.startsWith(ManageApi.PREFIX)) {
             return HttpResponse.text(403, manageText("manage.shards.unavailable"))
         }
+        // Before setup and signed out too: it's the same on every panel.
+        PageIcon.answer(req.method, req.path, scripts)?.let { return it }
         if (req.path in qrPaths) return qrPage(req)
         // Before setup, / is the QR sign-in, except for a browser already signed in to Manage (with the code).
         if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
         // Called from a page on another panel, with a Home Assistant token rather than this page's cookie (#466).
         if (req.path.startsWith(ManageApi.PREFIX)) return api.handle(req)
+        oauth.handle(req)?.let { return it }
         if (req.path == HANDOFF) return if (req.method == "POST") handoff(req) else HttpResponse.seeOther("/")
         if (req.path.startsWith(SCRIPTS)) return script(req.path.removePrefix(SCRIPTS))
         if (req.path == PageShell.FONT) return font()
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
-        if (req.bodyStream != null) return if (req.path == ManageBackup.UPLOAD) backupUpload(req, session) else shardUpload(req, session)
+        session?.let { restoreKept(req, it) }
+        if (req.bodyStream != null) return orSignIn(req) { if (req.path == ManageBackup.UPLOAD) backupUpload(req, session) else shardUpload(req, session) }
         // Back from the reload in signedOut() with the cookie: the same page, without the mark.
         // safeNext: a path on this panel only (`//host/` would leave it).
         if (session != null && req.method == "GET" && req.query[RELOADED] != null) return HttpResponse.seeOther(safeNext(withoutMark(req)))
         return when (req.path) {
-            "/favicon.ico" -> HttpResponse.text(404, "")
             "/manage/ha" -> post(req) { startHa(req) }
             HaSignIn.CALLBACK -> haCallback(req)
             "/manage/code" -> if (req.method == "POST") codeSignIn(req) else codeDialog(req, null)
             "/manage/signout" -> post(req) { signOut(req, session) }
-            else -> if (session == null) signedOut(req) else signedIn(req, session)
+            else -> if (session == null) signedOut(req) else orSignIn(req) { signedIn(req, session) }
         }
+    }
+
+    /** Thrown where an action needs Home Assistant's word on this session's person and there's no sign-in left to ask with. */
+    private class SignInFirst : RuntimeException()
+
+    /**
+     * [f]'s page, or Continue with Home Assistant when it needs that first ([SignInFirst]). The browser needn't sign out:
+     * it comes back to the page it was on, and the new sign-in takes the session's place.
+     */
+    private inline fun orSignIn(req: HttpRequest, f: () -> HttpResponse): HttpResponse = try {
+        f()
+    } catch (_: SignInFirst) {
+        logEvent("Asked a browser to continue with Home Assistant before ${req.path}")
+        signInPage(req, cameFrom(req), manageText("manage.auth.reverify"), 403)
+    }
+
+    /** The page whose form [req] is. */
+    private fun cameFrom(req: HttpRequest): String = when {
+        req.path.startsWith("/$SHARDS_PAGE/") -> "/$SHARDS_PAGE"
+        req.form["from"] == "mcp" -> "/$MCP_PAGE"
+        req.path.startsWith("/${ManagePages.SECURITY}/") -> "/${ManagePages.SECURITY}"
+        req.path == ManageOAuth.APPROVE -> "${ManageOAuth.APPROVE}?request=" + enc(req.form["request"] ?: req.query["request"].orEmpty())
+        req.path == "/settings" -> req.form["section"].orEmpty().let { id ->
+            val status = host.status()
+            if (status.sections.any { it.id == id }) "/" + (status.panes.firstOrNull { it.sectionId == id }?.id ?: id) else "/"
+        }
+        else -> "/"
     }
 
     // ------------------------------------------------------------------ the QR pages
@@ -488,7 +559,8 @@ class ManageServer(
         val ha = haBase() ?: return signInPage(req, next, manageText("manage.auth.useCode"), 409)
         val hostHeader = req.headers["host"]!!
         val (pre, cookie) = pre(req)
-        val (url, why) = signIn.start(ha, hostHeader.lowercase(), pre, req.form["remember"] == "1", next)
+        val (url, why) = signIn.start(ha, hostHeader.lowercase(), pre, req.form["remember"] == "1", next,
+            replaces = sessions.lookup(req.cookies[SESSION], ha)?.id)
         if (url == null) return signInPage(req, next, why, 409)
         return HttpResponse.seeOther(url, cookie)
     }
@@ -512,7 +584,10 @@ class ManageServer(
                         button = """<a class="btn" href="/">${PageShell.esc(manageText("manage.auth.back"))}</a>"""))
                 }
                 val (token, s) = sessions.create(r.user.name, SignedInWith.HOME_ASSISTANT, SessionStore.browserName(req.headers["user-agent"]), r.remember, ha)
-                r.kept?.let { kept[s.id] = it }
+                // One step under the lock: a stop in between would end it in HA, and then it would be saved.
+                r.kept?.let { synchronized(grants) { kept[s.id] = it; sessions.seal(token, it) } }
+                // Signed in again to go on ([orSignIn]): the browser's cookie is the new session's now, so the old one is over.
+                r.replaces?.let { old -> if (sessions.revoke(old) != SessionStore.Revoked.NONE) endSession(old) }
                 // The page stopped while HA answered: no sweep will end this one.
                 if (stopping) drain()
                 event("${r.user.name} signed in with Home Assistant (${s.browser})")
@@ -603,10 +678,15 @@ class ManageServer(
                 JSONObject().put("problem", if (t.refused) manageText("manage.auth.rejected") else manageText("manage.panels.haUnavailable")))
             val user = signIn.gateway.currentUser(ha, t.accessToken)
             if (user?.isAdmin != true) return json(403, JSONObject().put("problem", manageText("manage.auth.adminRequired")))
-            if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
-            // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
-            kept.putIfAbsent(s.id, HaSignIn.Kept(ha, clientId, refresh))?.let { other ->
-                return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
+            // One step under the lock: a sign-out or a stop comes before all of it, or after and ends what's kept.
+            synchronized(grants) {
+                if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
+                val k = HaSignIn.Kept(ha, clientId, refresh)
+                // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
+                kept.putIfAbsent(s.id, k)?.let { other ->
+                    return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
+                }
+                req.cookies[SESSION]?.let { cookie -> sessions.seal(cookie, k) }
             }
             if (stopping) drain()
             event("${user.name}'s Home Assistant sign-in from All panels is kept for this browser (${s.browser})")
@@ -629,7 +709,7 @@ class ManageServer(
         // From the same read as the address the page gets: a kept sign-in counts only if it's for that address (CodeRabbit on #534).
         val haSignIn = ha != null && kept[session]?.haBase == ha
         val haOrigin = ha?.let(::origin)?.let { o -> " $o " + o.replaceFirst("http", "ws") }.orEmpty()
-        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
+        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
             "connect-src 'self' http://*:$PORT$haOrigin; form-action 'self' http://*:$PORT"
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
@@ -673,7 +753,8 @@ class ManageServer(
     /**
      * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
      * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one.
-     * No sign-in kept (the app restarted since): signing in again gives one.
+     * No sign-in kept (Home Assistant ended it, or the browser isn't remembered and the app restarted): signing in again
+     * gives one, which an [CheckFor.ACTION] offers on the spot ([SignInFirst]).
      * [check]: only [CheckFor.REMOTE_CONTROL] bridges an outage ([unsure]); [CheckFor.REMOTE_WATCH] and [CheckFor.ACTION]
      * require a fresh yes within [CONFIRM_MS].
      */
@@ -681,14 +762,17 @@ class ManageServer(
         val now = monoMs()
         val strict = check != CheckFor.REMOTE_CONTROL
         if (!fresh && confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
-        val again = if (check == CheckFor.ACTION) manageText("manage.auth.reverify") else manageText("manage.remote.again")
-        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, again)
+        fun again(): String = noLonger(s, manageText("manage.remote.again")).also { if (check == CheckFor.ACTION) throw SignInFirst() }
+        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return again()
         if (!haCalls.tryAcquire()) return unsure(s, now, check)
         val before = refusals.get()
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, again) else unsure(s, now, check)
+                is HaGateway.Tokens.Failed -> {
+                    if (t.refused) dropRefused(s.id, k)
+                    return if (t.refused || t.denied) again() else unsure(s, now, check)
+                }
             }
             signIn.gateway.whoIs(k.haBase, access)
         } finally {
@@ -696,7 +780,7 @@ class ManageServer(
         }
         return when (who) {
             WhoIs.NoAnswer -> unsure(s, now, check)
-            WhoIs.Refused -> noLonger(s, again)
+            WhoIs.Refused -> again()
             is WhoIs.Known -> if (who.user.isAdmin) {
                 // A no that came while this yes was on its way is the newer answer: this one isn't kept.
                 synchronized(confirmed) { if (refusals.get() == before) confirmed[s.id] = Confirmed(now, minOf(now + CONFIRM_MS, k.untilMs)) }
@@ -777,7 +861,7 @@ class ManageServer(
             // HA refused it (revoked there, or run out): drop it, and All panels asks for a sign-in. Anything else (no
             // answer, a 5xx from HA or a proxy) is an outage: keep it, and All panels says so (CodeRabbit on #534).
             is HaGateway.Tokens.Failed -> if (t.refused) {
-                kept.remove(s.id)
+                dropRefused(s.id, k)
                 json(404, JSONObject().put("problem", manageText("manage.auth.rejected")))
             } else json(503, JSONObject().put("problem",
                 if (t.unreachable) manageText("manage.panels.haUnavailable") else manageText("manage.auth.refresh")))
@@ -882,7 +966,7 @@ class ManageServer(
     // ------------------------------------------------------------------ signed in
 
     private fun signedIn(req: HttpRequest, s: Session): HttpResponse {
-        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
+        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT, host = req.headers["host"].orEmpty())
         if (req.method == "POST") {
             if (!csrfOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
             return posted(req, s, viewer)
@@ -905,6 +989,7 @@ class ManageServer(
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
             path == ManageRemote.PATH -> remotePage(status, viewer)
+            path == ManageOAuth.APPROVE -> oauthPage(req, s, viewer)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
@@ -918,12 +1003,12 @@ class ManageServer(
     /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
     private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
                                  usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
-                                 problem: String? = null): HttpResponse {
+                                 problem: String? = null, newToken: String? = null): HttpResponse {
         val body = pages.security(
             status, viewer, sessions.list(haBase()), mine, notice,
             more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem,
             clients = clients.list(haBase()),
-            pendingClients = pendingEnrollments.pending(),
+            pendingClients = pendingEnrollments.pending(), newToken = newToken,
         )
         if (usb == null) return html(code, body)
         return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
@@ -935,7 +1020,7 @@ class ManageServer(
      */
     private fun settingsPage(status: PanelStatus, viewer: ManagePages.Viewer, id: String, dialog: ManagePages.Dialog? = null,
                              problem: String? = null, done: String? = null, code: Int = 200, problemSee: String? = null, paused: Boolean = false,
-                             mine: String = "", query: Map<String, String> = emptyMap()): HttpResponse? {
+                             mine: String = "", query: Map<String, String> = emptyMap(), newToken: String? = null): HttpResponse? {
         val pane = status.panes.firstOrNull { it.id == id }
         val section = status.sections.firstOrNull { it.id == (pane?.sectionId ?: id) }
         if (pane == null && section == null) return null
@@ -948,8 +1033,77 @@ class ManageServer(
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
         val shardsPage = id == SHARDS_PAGE && section != null
         val content = if (shardsPage) shards?.content(mine, viewer, query) else null
+        val more = if (id == MCP_PAGE) addToHomeAssistant(viewer) + (if (viewer.homeAssistant) pages.createToken(viewer, newToken, mcpOnly = true) else "") else ""
         return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
-            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty()))
+            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty() + more))
+    }
+
+    /** What Home Assistant's own MCP integration asks for, under the MCP Server shard's settings. */
+    private fun addToHomeAssistant(viewer: ManagePages.Viewer): String {
+        val port = mcpPort() ?: return ""
+        val ips = ownHosts().filter { h -> h.count { it == '.' } == 3 && h.all { it.isDigit() || it == '.' } && !ManageApi.isLoopbackAddress(h) && !h.startsWith("169.254.") }
+        // The one this browser uses is known to work, on a panel with a hotspot or a cable too.
+        val ip = viewer.host.substringBefore(':').takeIf { it in ips } ?: ips.firstOrNull() ?: return ""
+        // The secret goes to a Home Assistant administrator's page only.
+        val secret = if (viewer.homeAssistant) oauth.homeAssistantSecret() ?: return "" else null
+        return pages.addToHomeAssistant("http://" + ip + ":" + port + ManageOAuth.MCP_PATH, ManageOAuth.HOME_ASSISTANT, secret)
+    }
+
+    // ------------------------------------------------------------------ an MCP client's sign-in
+
+    /** Who asks to connect, and what for: an administrator ticks what it may do. */
+    private fun oauthPage(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, problem: String? = null, status: Int = 200): HttpResponse {
+        val ask = oauth.waiting(req.query["request"] ?: req.form["request"])
+            ?: return html(404, PageShell.qrPage(name(), manageText("manage.oauth.problem"), PageShell.esc(manageText("manage.oauth.expired")), PageShell.Look.PROBLEM))
+        // The panel's code alone can't let an app in: Home Assistant says who's an administrator.
+        if (s.with != SignedInWith.HOME_ASSISTANT) return signInPage(req, cameFrom(req), manageText("manage.security.clientAdminApprove"), 403)
+        return html(status, pages.oauth(name(), viewer, ask, problem))
+    }
+
+    /** Create a token, on the MCP Server's page or on Security: the token is on this answer's page only, never in an address or the Log. */
+    private fun createToken(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
+        fun page(status: Int, problem: String? = null, token: String? = null) =
+            (if (req.form["from"] == "mcp") settingsPage(host.status(), viewer, MCP_PAGE, problem = problem, code = status, mine = s.id, newToken = token) else null)
+                ?: securityResponse(status, host.status(), viewer, s.id, null, problem = problem, newToken = token)
+        fun refused(status: Int, why: String) = page(status, problem = why)
+        if (s.with != SignedInWith.HOME_ASSISTANT) return refused(403, manageText("manage.action.admin"))
+        val name = ClientStore.sanitizeName(req.form["name"]) ?: return refused(422, manageText("manage.token.noName"))
+        val scopes = ManageScope.entries.filter { req.form["scope." + it.wire] == "1" }.toSet()
+        if (scopes.isEmpty()) return refused(422, manageText("manage.oauth.none"))
+        val service = req.form["service"]?.takeIf { it == ManageApi.MCP_SERVICE || it == ClientStore.DEFAULT_SERVICE } ?: return refused(422, manageText("manage.api.invalidRequest"))
+        val (ha, denied) = freshAdministrator(s)
+        if (denied != null) return refused(403, denied)
+        val (token, client) = clients.createOrNull(name, scopes, who(s), ha, service = service) ?: return refused(500, manageText("manage.auth.temporary"))
+        logClients("${who(s)} created a token for ${client.name} (${client.id}, $service, scopes: ${scopes.map { it.wire }.sorted().joinToString(", ")})")
+        return page(200, token = token)
+    }
+
+    private fun oauthAnswer(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
+        val id = req.form["request"].orEmpty()
+        val ask = oauth.waiting(id) ?: return oauthPage(req, s, viewer)
+        if (req.form["answer"] != "connect") {
+            val to = oauth.deny(id)?.second ?: return oauthPage(req, s, viewer)
+            logClients("${who(s)} didn't let ${ask.app.name} connect to the MCP server")
+            return html(200, pages.oauthDone(name(), ask, to, connected = false))
+        }
+        if (s.with != SignedInWith.HOME_ASSISTANT) return oauthPage(req, s, viewer)
+        val scopes = ask.scopes.filter { req.form["scope." + it.wire] == "1" }.toSet()
+        if (scopes.isEmpty()) return oauthPage(req, s, viewer, manageText("manage.oauth.none"), 422)
+        val (ha, denied) = freshAdministrator(s)
+        if (denied != null) {
+            logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "connect an MCP client"))
+            return oauthPage(req, s, viewer, denied, 403)
+        }
+        val to = oauth.approve(id, scopes, who(s), ha) ?: return oauthPage(req, s, viewer)
+        return html(200, pages.oauthDone(name(), ask, to, connected = true))
+    }
+
+    /** The Home Assistant address that says right now that [s]'s person is an administrator, or why it doesn't. */
+    private fun freshAdministrator(s: Session): Pair<String?, String?> {
+        val checked = kept[s.id]?.haBase
+        val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
+        if (denied != null) return null to denied
+        return if (checked == null || haBase()?.trim()?.trimEnd('/') != checked) null to manageText("manage.api.changed") else checked to null
     }
 
     private fun sectionNotice(done: String?): String? = when (done) {
@@ -1075,8 +1229,9 @@ class ManageServer(
     private fun actionCodeDialog(viewer: ManagePages.Viewer, s: Session, section: String, key: String, page: String,
                                  item: SettingsItem.Action, title: String, problem: String?): String {
         val run = SettingsItem.Action.RUN
-        val behind = settingsPage(host.status(), viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
-        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
+        val status = host.status()
+        val behind = settingsPage(status, viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
+        return pages.codeDialog(pages.tab(status), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
             "/settings", item.confirm?.action ?: item.label, page,
             mapOf("csrf" to viewer.csrf, "section" to section, "key" to key, "value" to run, "answer" to ask(s.id, section, key, run)), problem,
             // An action that asks first costs something (the reset): its button has a rose dot, as Reboot's.
@@ -1266,17 +1421,16 @@ class ManageServer(
                 if (id == s.id) HttpResponse.seeOther("/", mapOf("Set-Cookie" to clearCookie(SESSION)))
                 else HttpResponse.seeOther("/security?done=signedout")
             }
+            ManageOAuth.APPROVE -> oauthAnswer(req, s, viewer)
             "/security/clients/approve" -> {
                 if (s.with != SignedInWith.HOME_ASSISTANT) {
                     logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
                     securityResponse(403, host.status(), viewer, s.id, null, problem = manageText("manage.security.clientAdminApprove"))
                 } else {
-                    val checkedHa = kept[s.id]?.haBase
-                    val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
-                    val currentHa = haBase()?.trim()?.trimEnd('/')
-                    if (denied != null || checkedHa == null || currentHa != checkedHa) {
+                    val (checkedHa, denied) = freshAdministrator(s)
+                    if (denied != null) {
                         logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
-                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied ?: manageText("manage.api.changed"))
+                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied)
                     } else {
                         val id = req.form["id"].orEmpty()
                         val approved = pendingEnrollments.approve(id, clients, who(s), checkedHa)
@@ -1289,6 +1443,7 @@ class ManageServer(
                     }
                 }
             }
+            "/security/clients/create" -> createToken(req, s, viewer)
             "/security/clients/deny" -> {
                 val id = req.form["id"].orEmpty()
                 val denied = pendingEnrollments.deny(id)
@@ -1330,7 +1485,7 @@ class ManageServer(
     private fun shardUpload(req: HttpRequest, s: Session?): HttpResponse {
         val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
-        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
+        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT, host = req.headers["host"].orEmpty())
         if (!viewer.homeAssistant) {
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
@@ -1365,13 +1520,13 @@ class ManageServer(
     }
 
     private fun rebootDialog(status: PanelStatus, viewer: ManagePages.Viewer, problem: String?): String =
-        pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.restart"),
+        pages.codeDialog(pages.tab(status), manageText("manage.code.enter"), manageText("manage.code.restart"),
             "/confirm/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog.
             behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
 
     private fun rebootConfirmDialog(status: PanelStatus, viewer: ManagePages.Viewer, answer: String): String =
-        pages.confirmDialog(name(), manageText("manage.overview.rebootAsk"), manageText("manage.overview.rebootDetail"),
+        pages.confirmDialog(pages.tab(status), manageText("manage.overview.rebootAsk"), manageText("manage.overview.rebootDetail"),
             "/action/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf, "answer" to answer), danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog (no live-screen script).
             behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
@@ -1471,6 +1626,9 @@ class ManageServer(
         }
         const val PRE = "gw_pre"
 
+        /** The MCP Server shard's settings page. */
+        private const val MCP_PAGE = "shard_${ManageApi.MCP_SERVICE}"
+
         /** How many sign-ins from another panel's page one address may start in [HANDOFF_WINDOW_MS]. */
         const val HANDOFFS_PER_WINDOW = 5
         const val HANDOFF_WINDOW_MS = 10_000L
@@ -1492,9 +1650,9 @@ class ManageServer(
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         val SECURITY_CSP = scriptCsp("data:", "'none'")
 
-        /** A page with a script of the panel's own: [img] is where its pictures come from, [connect] who it may talk to. */
+        /** A page with a script of the panel's own: [img] is where its pictures come from besides this panel, [connect] who it may talk to. */
         private fun scriptCsp(img: String, connect: String) =
-            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
         /** A page with this panel's screen (Remote, and the Overview for someone who may watch): its script talks to this panel, and draws the pictures it gets. */
         val REMOTE_CSP = scriptCsp("blob:", "'self'")

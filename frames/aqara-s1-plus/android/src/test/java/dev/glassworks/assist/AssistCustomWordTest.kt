@@ -83,30 +83,33 @@ class AssistCustomWordTest {
             }
             start()
         }
-        pane = AssistPane(
-            ctx = PaneContext(
-                app, PanePrefs(app)::paneFile,
-                DeviceIdentity(
-                    name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
-                    compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
-                ),
-                publishStates = { published++ }, emit = {}, entitiesChanged = { reconnects++ }, sendEvent = { _, _ -> },
-                build = AppBuild("1.0.0", 10000, debug = false),
-            ),
-            player = object : UrlPlayer {
-                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
-                override fun stop() {}
-            },
-            speaker = object : SpeakerMedia {
-                override val playing = false
-                override val announcing = false
-                override fun pause() {}
-                override fun resume() {}
-            },
-            resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
-            createInput = { cfg, _, _ -> created = cfg; input },
-        )
+        pane = pane()
     }
+
+    private fun pane(maxWakeWords: Int = 2) = AssistPane(
+        ctx = PaneContext(
+            app, PanePrefs(app)::paneFile,
+            DeviceIdentity(
+                name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
+                compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
+            ),
+            publishStates = { published++ }, emit = {}, entitiesChanged = { reconnects++ }, sendEvent = { _, _ -> },
+            build = AppBuild("1.0.0", 10000, debug = false),
+        ),
+        player = object : UrlPlayer {
+            override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
+            override fun stop() {}
+        },
+        speaker = object : SpeakerMedia {
+            override val playing = false
+            override val announcing = false
+            override fun pause() {}
+            override fun resume() {}
+        },
+        resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
+        createInput = { cfg, _, _ -> created = cfg; input },
+        maxWakeWords = maxWakeWords,
+    )
 
     @After fun tearDown() {
         gate.countDown()
@@ -242,7 +245,7 @@ class AssistCustomWordTest {
 
     @Test fun theEntityIsAlongsideTheVoiceOnesAndTooLongAnAddressReadsUnknown() {
         assertEquals(
-            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url"),
+            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker"),
             pane.entities().map { it.objectId },
         )
         installed()
@@ -298,6 +301,158 @@ class AssistCustomWordTest {
         prefs.wakeWord = "custom_hey_computer"
         pane.start()
         assertEquals("hey_jarvis", prefs.wakeWord)
+    }
+
+    // ---- the second word (#5422)
+
+    private fun words() = prefs.wakeWord to prefs.secondWakeWord
+
+    @Test fun aSecondWordThatWasTheCustomOneIsClearedWhenItGoesOrChanges() {
+        // Home Assistant's second select wouldn't follow the panel to another word: that one would get the first assistant.
+        for (gone in listOf(true, false)) {
+            val word = installed()
+            prefs.setWakeWords("okay_nabu", word.model.id)
+            if (gone) pane.removeCustomWord() else {
+                val other = word.copy(model = word.model.copy(id = "custom_hallo_welt", phrase = "Hallo Welt"))
+                file.edit().putString(CustomWords.KEY, other.toJson()).commit()
+                pane.customWords.onChanged!!.invoke(true)
+            }
+            assertEquals("okay_nabu" to "", words())
+            // The two may have been the other way round: once, Home Assistant's first select would take the one that stays.
+            assertEquals("it stays in its select", listOf("okay_nabu", "okay_nabu"), prefs.wakeWordPlaces)
+        }
+        // Stopped before it was cleared: the next start does it.
+        prefs.setWakeWords("okay_nabu", "custom_hey_computer")
+        val before = reconnects
+        pane.start()
+        assertEquals("okay_nabu" to "", words())
+        assertEquals("starting asks Home Assistant for nothing", before, reconnects)
+    }
+
+    @Test fun aSecondWordWithANewModelUnderTheSameNameStays() {
+        val word = installed()
+        prefs.setWakeWords("okay_nabu", word.model.id)
+        pane.start()
+        input.retries = 0
+        pane.customWords.onChanged!!.invoke(true)
+        assertEquals("okay_nabu" to word.model.id, words())
+        assertEquals("the engine loads the new model", 1, input.retries)
+    }
+
+    @Test fun aFirstWordThatWasTheCustomOneNeverBecomesTheSecondOnesDouble() {
+        installed().let { prefs.setWakeWords(it.model.id, "alexa") }
+        pane.removeCustomWord()
+        assertEquals("hey_jarvis" to "alexa", words())
+        installed().let { prefs.setWakeWords(it.model.id, "hey_jarvis") }
+        pane.removeCustomWord()
+        assertEquals("the default is taken: the other word goes on alone", "" to "hey_jarvis", words())
+    }
+
+    @Test fun theManagePageShowsTheSecondWordAndWhereToPickIt() {
+        fun page() = manage().get("/assist").text().replace("&#39;", "'")
+        val pick = "open this panel's device page in Home Assistant and pick Wake word 2 and Assistant 2"
+        page().let {
+            assertTrue(it, "Second wake word" in it && pick in it)
+            assertTrue("one word is still picked here", "Listening%2FWake+word" in it)
+        }
+        prefs.setWakeWords("okay_nabu", "hey_jarvis")
+        page().let {
+            assertTrue(it, "Listening for “Okay Nabu” and “Hey Jarvis”" in it)
+            assertTrue("why there is no choice here", "“Hey Jarvis”. With two wake words, you pick both on this panel's device page in Home Assistant" in it)
+            assertFalse("a pick here wouldn't reach Home Assistant's selects", "Listening%2FWake+word" in it)
+            assertTrue(it, "“Hey Jarvis” uses its model's own threshold." in it)
+            assertFalse("both can be checked", "second check" in it)
+            assertTrue(it, "If Home Assistant shows no wake word for this panel, pick both there again." in it)
+        }
+        val word = installed()
+        prefs.setWakeWords("okay_nabu", word.model.id)
+        page().let {
+            assertTrue(it, "“Hey Computer”. With two wake words" in it)
+            assertTrue(it, "If you use Home Assistant's second check of wake words, it's off for both of them, because it can't check “Hey Computer”." in it)
+        }
+        prefs.setWakeWords("", "hey_jarvis")
+        page().let {
+            assertTrue("alone in the second place", "Listening for “Hey Jarvis”" in it)
+            assertTrue(it, "“Hey Jarvis” is the second wake word and uses its model's own threshold, so this has no effect right now." in it)
+            assertTrue(it, "If Home Assistant shows no wake word for this panel, pick “Hey Jarvis” there again." in it)
+        }
+        prefs.setWakeWords("okay_nabu", "")
+        assertFalse("Home Assistant takes this one by itself", "for this panel, pick" in page())
+    }
+
+    /** The list was open on the panel when Home Assistant picked the second word: its selects wouldn't follow a pick here. */
+    @Test fun aChoiceOpenedBeforeTheSecondWordCameChangesNothing() {
+        fun choice() = AssistDefinition(file).settings(pane).single().items.filterIsInstance<SettingsItem.Group>().flatMap { it.items }
+            .filterIsInstance<SettingsItem.Choice>().single()
+        val open = choice()
+        val said = ArrayList<String?>()
+        open.save("okay_nabu") { said += it }
+        assertEquals("one word: picked here", "okay_nabu" to "", words())
+        prefs.setWakeWords("okay_nabu", "hey_jarvis")
+        val before = reconnects
+        open.save("alexa") { said += it }
+        assertEquals("okay_nabu" to "hey_jarvis", words())
+        assertEquals("nothing asked of Home Assistant", before, reconnects)
+        assertNull(said[0])
+        assertEquals("“Hey Jarvis”. With two wake words, you pick both on this panel's device page in Home Assistant, next to their assistants.", said[1])
+    }
+
+    @Test fun oneWordInBothPlacesIsOneWord() {
+        // The engine stores it so when Home Assistant may have the word in either of its selects.
+        prefs.setWakeWords("hey_jarvis", "hey_jarvis")
+        assertEquals("hey_jarvis" to "", words())
+        assertEquals(listOf("hey_jarvis", ""), pane.wakeWords)
+        val page = manage().get("/assist").text().replace("&#39;", "'")
+        assertTrue(page, "Listening for “Hey Jarvis”" in page)
+        assertTrue("it can be picked here", "Listening%2FWake+word" in page)
+        assertFalse("the threshold is its own", "has no effect" in page)
+        assertTrue(page, "pick “Hey Jarvis” there again" in page)
+        pane.useWakeWord("alexa")
+        assertEquals("a pick here is the first select's", listOf("alexa", ""), prefs.wakeWordPlaces)
+        prefs.setWakeWords("custom_gone", "custom_gone")
+        pane.start()
+        assertEquals("a custom word that went away", listOf("hey_jarvis", ""), prefs.wakeWordPlaces)
+    }
+
+    /**
+     * The names of Home Assistant's own selects, `wake_word_n` and `pipeline_n` in esphome/translations of the 2026.12.4
+     * wheel, not ours. Italian and Polish have none there, so Home Assistant shows English. Another version's
+     * may differ (docs/research/two-wake-words.md).
+     */
+    @Test fun theSelectsAreNamedAsHomeAssistantNamesThem() {
+        val names = mapOf(
+            "en" to ("Wake word 2" to "Assistant 2"), "de" to ("Aktivierungswort 2" to "Assistent 2"), "es" to ("Palabra de activación 2" to "Assistant 2"),
+            "fr" to ("Mot de réveil 2" to "Assistant 2"), "it" to ("Wake word 2" to "Assistant 2"), "nl" to ("Wake word 2" to "Assistent 2"),
+            "pl" to ("Wake word 2" to "Assistant 2"), "pt-BR" to ("Palavra de ativação 2" to "Assistente 2"), "sv" to ("Väckningsord 2" to "Assistent 2"),
+        )
+        for ((language, name) in names) {
+            val texts = org.json.JSONObject(AssistDefinition::class.java.getResource("/dev/glassworks/i18n/assist/$language.json")!!.readText())
+            for (key in listOf("assist.second.none", "assist.second.one")) assertTrue("$language $key", name.first in texts.getString(key))
+            assertTrue(language, name.second in texts.getString("assist.second.none"))
+            // The first select has no number, and French another word.
+            val first = if (language == "fr") "Mot d’activation" else name.first.removeSuffix(" 2")
+            assertTrue("$language, the first select", first in texts.getString("assist.second.one").replace(name.first, ""))
+        }
+    }
+
+    @Test fun aPanelThatListensForOneSaysWhyHomeAssistantsSecondPickJumpsBack() {
+        pane = pane(maxWakeWords = 1)
+        val page = manage().get("/assist").text()
+        assertTrue(page, "This panel listens for one wake word. Home Assistant shows Wake word 2 for every panel, but a pick there jumps back while Wake word is set." in page)
+        assertFalse("nothing to add here", "Assistant 2" in page)
+        assertTrue(page, "Listening%2FWake+word" in page)
+    }
+
+    @Test fun theCheckIsOnlyMentionedWhenTheOtherWordLosesIt() {
+        val custom = CustomWord(url, MicroModel("custom_hey_computer", "Hey Computer", "ab".repeat(32), 0.9f, 5))
+        fun lost(first: String, second: String) = "second check" in AssistDefinition.secondLine(first, second, custom)
+        assertTrue(lost("okay_nabu", "custom_hey_computer"))
+        assertTrue(lost("custom_hey_computer", "okay_nabu"))
+        assertTrue("Voice Support has no model for it", lost("okay_nabu", "alexa"))
+        assertFalse(lost("okay_nabu", "hey_mycroft"))
+        assertFalse("neither had it", lost("alexa", "custom_hey_computer"))
+        assertFalse(lost("", "custom_hey_computer"))
+        assertFalse(lost("custom_hey_computer", ""))
     }
 
     private class FakeInput : VoiceInput {

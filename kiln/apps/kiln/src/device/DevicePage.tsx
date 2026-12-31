@@ -4,6 +4,7 @@
 // wizard's own screens and routes). Locked to the public (Off) until its frame.json makes it installable (deviceOpen);
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
+import { stripBase, withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
 import { Outcome } from '../components/Outcome';
@@ -17,6 +18,8 @@ import { BuiltOn, stepCredits } from '../components/Credit';
 import { FilePick } from '../components/FilePick';
 import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { markInstallerOpened, useInstallerOpened, useInstallSupport } from '../components/browserSupport';
+import { DeviceReadingGuide } from '../components/ReadingGuide';
 import { DeviceStage, StackStage } from '../components/UplightStage';
 import { appStageTruth, imageStageTruth } from '../wizard/truth';
 import { standardOfDevice } from '../standard/frame';
@@ -44,6 +47,7 @@ import type { ImageState } from './imageSession';
 import { rich as frameRich } from './rich';
 import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { usbKey } from './usbKey';
 import { rich } from '../i18n/rich';
 import { pickingThenAllow } from './say';
 
@@ -56,7 +60,7 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
  */
 export function adbKeyHolder(loadKey: () => Promise<AdbKey>) {
   let key: AdbKey | undefined;
-  const ready = loadKey().then((k) => { key = k; });
+  const ready = usbKey(loadKey).then((k) => { key = k; });
   ready.catch(() => {}); // a click reports it (connectWith)
   return {
     key: () => key,
@@ -123,7 +127,7 @@ export function webUsbAdb(keys: ReturnType<typeof adbKeyHolder>, authMs: number)
  * `o.credits`: the credits the install stood on, by step (an in-place install wrote no one's image: none); without it,
  * the frame's. Other fields (an app install's result) are ignored.
  */
-export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits; readonly [k: string]: unknown }) => StandardSession | undefined;
+export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits; readonly keptNewer?: string; readonly [k: string]: unknown }) => StandardSession | undefined;
 
 /** The page's two paths on one adb key: the app over adb (AppSession), or the image over fastboot (ImageSession). */
 function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', handOver?: HandOver, base = ''): { app: AppSession; image: ImageSession } {
@@ -140,10 +144,10 @@ function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', 
     reopen: appAdb.reopen,
     picked: appAdb.picked,
     ...(from === 'release' ? { release: releaseRoute } : {}),
-    handOver: (p) => { handOver?.(p); },
+    handOver: (p, r) => { handOver?.(p, { keptNewer: r.installed.keptNewer }); },
     progress: sessionProgress(`kiln:device:${base}:app`),
   }, true);
-  const assets = new Assets<string>('/assets/');
+  const assets = new Assets<string>(withBase('/assets/'));
   /** a staged asset the frame names, checked by SHA-256, when Kiln has it */
   const staged = (name?: string) => async () => (name && (await assets.has(name)) ? assets.get(name) : undefined);
   // the first start's adb: asked again with no list while the device is still starting
@@ -275,7 +279,7 @@ const appStep = (s: AppState) => (s.screen === 'working' ? 'install' : 'connect'
 function useInstallRoute(base: string, route: string | undefined) {
   useEffect(() => {
     if (route === undefined || typeof window === 'undefined') return;
-    const want = `${base}${route ? `/${route}` : ''}`;
+    const want = withBase(`${base}${route ? `/${route}` : ''}`);
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
 }
@@ -290,7 +294,7 @@ const HANDS = new Map<string, HandOver>();
  * Installs that ended while no page of their frame was up (the person went to the picker or another frame): the device,
  * kept with its frame until its page opens again. Handing it over then would replace another frame's session.
  */
-const PENDING = new Map<string, PanelShell>();
+const PENDING = new Map<string, { panel: PanelShell; keptNewer?: string }>();
 
 /**
  * The hand-over a frame's sessions are made with: whichever page of the frame is up when their install ends, or, with
@@ -300,15 +304,22 @@ export const pageHandOver = (base: string): HandOver => (p, o) => {
   setUsedCredits(base, o?.credits);
   const page = HANDS.get(base);
   if (page) return page(p, o);
-  PENDING.set(base, p);
-  setUpPending(base, true); // a reload before the page opens still knows set-up is next (the device itself stays here)
+  PENDING.set(base, { panel: p, keptNewer: o?.keptNewer });
+  setUpPending(base, true, o?.keptNewer); // a reload before the page opens still knows set-up is next (the device itself stays here)
   return undefined;
 };
 
-/** The tab's mark that a frame's install finished with set-up still to do: no device data, only that. */
+/** The tab's mark that a frame's install finished with set-up still to do: no device data, only that, and the newer version of the app that stayed. */
 const pendingKey = (base: string) => `kiln:standard:${base}:pending`;
-function setUpPending(base: string, on: boolean): void {
-  try { if (on) sessionStorage.setItem(pendingKey(base), '1'); else sessionStorage.removeItem(pendingKey(base)); } catch { /* storage off */ }
+const pendingKeptKey = (base: string) => `${pendingKey(base)}:kept-newer`;
+function setUpPending(base: string, on: boolean, keptNewer?: string): void {
+  try {
+    if (on) sessionStorage.setItem(pendingKey(base), '1'); else sessionStorage.removeItem(pendingKey(base));
+    if (on && keptNewer) sessionStorage.setItem(pendingKeptKey(base), keptNewer); else sessionStorage.removeItem(pendingKeptKey(base));
+  } catch { /* storage off */ }
+}
+function pendingKeptNewer(base: string): string | undefined {
+  try { return sessionStorage.getItem(pendingKeptKey(base)) ?? undefined; } catch { return undefined; }
 }
 function isSetUpPending(base: string): boolean {
   try { return sessionStorage.getItem(pendingKey(base)) === '1'; } catch { return false; }
@@ -544,8 +555,9 @@ function Failed({ s, session }: { s: AppState; session: AppSession }) {
       <h2 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h2>
       <p className="lede">{t('app.failed.lede')}</p>
       <pre className="raw">{s.error}</pre>
+      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}
       <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}>
-        {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
+        {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
         <TroubleReport />
       </Foot>
       <Log s={s} />
@@ -563,7 +575,39 @@ const isImageDemo = (d: string) => d.startsWith('flash-') || d.startsWith('image
  * device, for ?demo=… only.
  */
 export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo?: DeviceEntry; base: string }) {
-  // null outside Next's router (the tests): no step route then
+  const path = usePathname() ?? '';
+  const support = useInstallSupport(frame.id, path);
+  const openedInstaller = useInstallerOpened(frame.id);
+  const displayFrame = useDisplayFrame(frame);
+  const hasActiveSession = Boolean(registry.activity(base) || registry.get()?.base === base);
+  if (support === undefined) return null;
+  if (!support.canInstall || (support.preferGuide && !openedInstaller && !hasActiveSession)) {
+    const routes = installRoutes(frame.id);
+    const sub = stripBase(path || (typeof window !== 'undefined' ? window.location.pathname : '')).slice(base.length).replace(/^\/+|\/+$/g, '');
+    const isUndo = restoresBlocks(frame.id) && /^undo(\/|$)/.test(sub);
+    const isAppOnly = !isUndo && (
+      (!!sub && Object.values(routes.app).includes(sub))
+      || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'app')
+    );
+    const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
+    const isSetup = !!step && STANDARD_ROUTES.includes(step);
+    return (
+      <DeviceReadingGuide
+        frame={displayFrame}
+        base={base}
+        undo={isUndo}
+        appOnly={isAppOnly}
+        pathname={path || undefined}
+        support={support}
+        initialSection={isSetup ? 'guide-setup' : undefined}
+        onOpenInstaller={support.canInstall && support.preferGuide ? () => { markInstallerOpened(frame.id); } : undefined}
+      />
+    );
+  }
+  return <ActiveDevicePage frame={frame} demo={sim} base={base} />;
+}
+
+function ActiveDevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo?: DeviceEntry; base: string }) {
   const path = usePathname() ?? '';
   /** The install's end: what this page hands the device to (set below). Sessions kept from an earlier visit reach it too. */
   const handRef = useRef<HandOver | undefined>(undefined);
@@ -572,7 +616,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
     const m = deviceMode(location.search, DEMO_ON && !!sim, DEMOS, deviceOpen(frame));
     // an app flow's route (a reload there, a link) opens the app alone, as &mode=app does
     const routes = installRoutes(frame.id);
-    const sub = location.pathname.slice(base.length).replace(/^\/+|\/+$/g, '');
+    const sub = stripBase(location.pathname).slice(base.length).replace(/^\/+|\/+$/g, '');
     const appRoute = !!sub && Object.values(routes.app).includes(sub);
     // undo's routes, for a frame whose way back is its restore point: the image session's way back
     const undo = restoresBlocks(frame.id) && /^undo(\/|$)/.test(sub);
@@ -624,22 +668,22 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
   }, [current, base, start]);
   // this mount's, for every session of this frame: one kept from an earlier visit hands over with today's mode and way back.
   // Gone when the page goes, so an install that ends meanwhile waits for it (PENDING) instead of replacing another session
-  const mine = useRef<HandOver>((p) => handRef.current?.(p));
+  const mine = useRef<HandOver>((p, o) => handRef.current?.(p, o));
   HANDS.set(base, mine.current);
   useEffect(() => {
     HANDS.set(base, mine.current);
     // a hand-over that came while no page of this frame was up: this page takes it now. After a reload the device is no
     // longer held, so the page opens set-up, which connects to it again over adb
     const waiting = PENDING.get(base);
-    if (waiting) { PENDING.delete(base); setUpPending(base, false); handRef.current?.(waiting); }
-    else if (isSetUpPending(base)) { setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack })); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
+    if (waiting) { PENDING.delete(base); setUpPending(base, false); handRef.current?.(waiting.panel, waiting); }
+    else if (isSetUpPending(base)) { const keptNewer = pendingKeptNewer(base); setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack }), { underWay: true, keptNewer }); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
     return () => { if (HANDS.get(base) === mine.current) HANDS.delete(base); };
   }, [base]);
-  handRef.current = (p) => {
+  handRef.current = (p, o) => {
     const demoName = start.m.demo;
     const e = registry.set(standardEntry(frame, base, { demo: demoName, device: demoName ? p : undefined, wayBack: imageMode ? undefined : wayBack }));
     e.handed = true;
-    void e.session.handOver(p);
+    void e.session.handOver(p, { keptNewer: o?.keptNewer });
     return e.session;
   };
   const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
@@ -681,7 +725,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
 }
 
 /** A step back to the install's screens: a history entry Next's router follows (usePathname), with no router needed here. */
-const go = (url: string) => window.history.pushState(null, '', url);
+const go = (url: string) => { window.history.pushState(null, '', withBase(url)); };
 
 const noSubscribe = () => () => {};
 const noState = () => undefined as never;
@@ -708,19 +752,21 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
     : routes.image[imageStep(s)]);
   const ms = useSyncExternalStore(app.subscribe, app.get, app.get);
   const chip = useBrowserChip();
+  const support = useInstallSupport(f.id);
   const t = useKilnT();
   useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
+  if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
+    return <DeviceReadingGuide frame={f} base={base ?? ''} undo={s.screen === 'undo'} support={support} />;
+  }
   const community = image.recipes.find((x) => x.community);
   const fromRecipe = s.from ? image.recipeOf(s.from) : undefined;
   const spec = imageStageTruth(s, image.recipe, fromRecipe, Boolean(f.recovery));
-  const stage = chip?.kind === 'bad'
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-    : <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
+  const stage = <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
+  const imgErr = s.undo?.refused ?? s.undo?.error ?? s.error ?? s.connectError;
   return (
-    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
-      {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
-      {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
-      {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
+    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x, failure: imgErr ? { detail: imgErr } : undefined }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={spec.kind === 'recovery'}>
+      <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />
+      {toApp && community && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
       <ImageStartOver d={f} f={image} s={s} />
     </Shell>
   );
@@ -731,26 +777,28 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   useInstallRoute(base ?? '', base === undefined || s.screen === 'off' ? undefined : installRoutes(f.id).app[appStep(s)]);
   const chip = useBrowserChip();
+  const support = useInstallSupport(f.id);
   const t = useKilnT();
   useEffect(() => {
     document.title = t('wizard.title', { name: f.name });
   }, [s, f, t]);
+  if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
+    return <DeviceReadingGuide frame={f} base={base ?? ''} appOnly support={support} />;
+  }
   const p = { s, session, f };
   const appNav = appNavOf(session);
   const appSpec = appStageTruth(s);
-  const appStage = chip?.kind === 'bad'
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-    : <DeviceStage spec={appSpec} frameId={f.id} />;
+  const appStage = <DeviceStage spec={appSpec} frameId={f.id} />;
+  const appErr = s.error ?? s.connectError;
   return (
-    <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip} stage={appStage}>
-      {chip?.kind === 'bad' ? <Browser />
-        : s.screen === 'off' ? <Off f={f} />
+    <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: appErr ? { detail: appErr } : undefined }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip} stage={appStage}>
+      {s.screen === 'off' ? <Off f={f} />
         : s.screen === 'pick' ? <Pick {...p} />
         : s.screen === 'checks' ? <Checks {...p} />
         : s.screen === 'working' ? <Working s={s} f={f} />
         : s.screen === 'done' ? <Done {...p} />
         : <Failed {...p} />}
-      {toImage && chip?.kind !== 'bad' && s.screen === 'pick' && <p className="small">{f.words['app.toImage']} <button type="button" className="link" onClick={toImage}>{t('app.toImage')}</button></p>}
+      {toImage && s.screen === 'pick' && <p className="small">{f.words['app.toImage']} <button type="button" className="link" onClick={toImage}>{t('app.toImage')}</button></p>}
     </Shell>
   );
 }

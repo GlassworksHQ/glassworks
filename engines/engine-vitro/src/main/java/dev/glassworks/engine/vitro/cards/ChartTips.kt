@@ -39,7 +39,11 @@ internal class ChartTip(val parts: List<Part>) {
      * A dot in [color] and "name: value", with the name's [area] in the secondary color; without a color or a value, without
      * them. [tight]: right after its dot. [ltr]: the value reads from the left on any page.
      */
-    class Row(val color: Int?, val name: String, val value: String?, val area: String? = null, val tight: Boolean = false, private val ltr: Boolean = false) {
+    class Row(color: Int?, val name: String, val value: String?, val area: String? = null, val tight: Boolean = false,
+        private val ltr: Boolean = false, private val liveDot: (() -> Int)? = null,
+    ) {
+        val color: Int? = color
+            get() = liveDot?.invoke() ?: field
         val end: String get() = if (value == null) "" else if (ltr && pageRtl()) ": \u202A$value\u202C" else ": $value"
     }
 
@@ -112,6 +116,11 @@ internal object ChartTips {
 
     fun isOver(chart: ChartView) = owner === chart
 
+    /** A popup is outside the card tree visited when a template answers. */
+    fun repaint(chart: ChartView) {
+        if (isOver(chart)) (placed?.first as? Shadowed)?.box?.repaint()
+    }
+
     /** The box on screen is one that was [keep]t. */
     val kept: Boolean get() = shown != null && owner == null
 
@@ -129,7 +138,9 @@ internal object ChartTips {
     /** [again]: the box on screen says this now, in the same window, and TalkBack isn't told. */
     fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null, place: Place = Place.WINDOW, again: Boolean = false) {
         val open = shown?.takeIf { again && it.isShowing }
-        if (open == null) close() else keep()
+        // The box over the same chart goes on: what's over the chart is only changed, not taken off and put back.
+        val same = open != null && owner === chart
+        if (open == null) close() else if (!same) keep()
         if (!OpenWindows.canOpen(ctx.context, chart)) return close()
         val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN, chart.rootView.height / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
@@ -141,7 +152,7 @@ internal object ChartTips {
             else onScreen(beside(x, box.widthCss, chart.width / dp, rtl), box.widthCss, at[0] / dp, root.width / dp)) + if (rtl) 8f else 3f
         val height = chart.height / dp
         val top = when (place) {
-            Place.WINDOW -> place(y, box.heightCss, chart.heightCss, at[1] / dp, root.height / dp, mobile, 0f)
+            Place.WINDOW -> place(y, box.heightCss, height, at[1] / dp, root.height / dp, mobile, 0f)
             else -> onScreen(max(0f, min(if (place == Place.TOP) FROM_TOP else y - box.heightCss / 2, height - box.heightCss)), box.heightCss, at[1] / dp, root.height / dp)
         }
         val room = ceil(SHADOW * dp).toInt()
@@ -152,12 +163,12 @@ internal object ChartTips {
         val shadowed = Shadowed(box, room, dp)
         fun over(window: PopupWindow) {
             // It goes with the chart it's on now: the entry for the one it was on is gone since [keep].
-            OpenWindows.add(OpenWindows.Window(ctx.context, chart, showing = { shown === window && owner === chart }, close = window::dismiss))
+            if (!same) OpenWindows.add(OpenWindows.Window(ctx.context, chart, showing = { shown === window && owner === chart }, close = window::dismiss))
             owner = chart
             showing = tip
             placed = shadowed to Rect(px, py, px + wide, py + high)
             chart.over = over
-            chart.addOnAttachStateChangeListener(gone)
+            if (!same) chart.addOnAttachStateChangeListener(gone)
         }
         if (open != null) {
             (open.contentView as ViewGroup).let { it.removeAllViews(); it.addView(shadowed) }
@@ -213,8 +224,8 @@ internal object ChartTips {
 
     /** The box in [room] for its shadow, ECharts' own: `1px 2px 10px rgba(0, 0, 0, .2)`. */
     @SuppressLint("ViewConstructor")
-    private class Shadowed(box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
-        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp)
+    private class Shadowed(val box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
+        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp, RADIUS * dp, keep = true)
         private val radii = FloatArray(8) { RADIUS * dp }
         private val edge = RectF()
 
@@ -294,13 +305,20 @@ internal object ChartTips {
         val heightCss = (tip.parts.sumOf { lines(it) } + tip.parts.size - 1) * LINE + 2 * (PAD + line)
 
         init {
+            contentDescription = whole.words
+            repaint()
+        }
+
+        fun repaint() {
             background = GradientDrawable().apply {
-                setColor(ctx.theme.plainCardColor)
+                val fill = ctx.localFill("card-background-color", ctx.theme.plainCardColor)
+                val divider = ctx.liveColor("divider-color")
+                setColor(fill)
                 cornerRadius = RADIUS * ctx.dp
                 // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.
-                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.run { if (Color.alpha(plainCardColor) == 255) WebIslandPage.over(dividerColor, plainCardColor) else dividerColor })
+                setStroke(CardSurface.borderPx(1f, ctx.dp), if (Color.alpha(fill) == 255) WebIslandPage.over(divider, fill) else divider)
             }
-            contentDescription = whole.words
+            invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -308,7 +326,7 @@ internal object ChartTips {
             canvas.scale(ctx.dp, ctx.dp)
             canvas.translate(PAD + line, PAD + line)
             val rtl = pageRtl(this)
-            val main = ctx.theme.primaryTextColor
+            val main = ctx.primaryInk
             var y = 0f
             fun put(text: String, x: Float, bold: Boolean, color: Int) {
                 canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint.words(text, bold, color))
@@ -322,7 +340,7 @@ internal object ChartTips {
             for ((i, p) in tip.parts.withIndex()) {
                 if (i > 0) y += LINE
                 p.title?.let { middle(it, true, main) }
-                p.under?.let { middle(it, false, ctx.theme.secondaryTextColor) }
+                p.under?.let { middle(it, false, ctx.secondaryInk) }
                 for ((n, r) in p.rows.withIndex()) {
                     val words = rows[i][n]
                     r.color?.let {
@@ -331,7 +349,7 @@ internal object ChartTips {
                     }
                     var x = start(r)
                     val area = words.area
-                    for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.theme.secondaryTextColor, words.value to main)) {
+                    for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.secondaryInk, words.value to main)) {
                         val width = ChartView.width(text)
                         put(text, from(x, width), false, color)
                         x += width

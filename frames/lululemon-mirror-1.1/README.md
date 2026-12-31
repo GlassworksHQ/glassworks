@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>NXP i.MX8M Mini Mirror on stock Android 10</b><br>
-  Experimental (alpha). Requires 1.8 V A53_UART access alongside USB.
+  Beta. Requires 1.8 V A53_UART access alongside USB.
 </p>
 
 <p align="center">
@@ -13,18 +13,18 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://www.glassworks.dev/frames/lululemon-mirror-1.1">Frame page on glassworks.dev</a> ·
-  <a href="https://kiln.glassworks.dev/lululemon-mirror-1.1">Install with Kiln (alpha)</a> ·
+  <a href="https://kiln.glassworks.dev/lululemon-mirror-1.1">Install with Kiln (beta)</a> ·
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-**Experimental (alpha): requires 1.8 V `A53_UART` access.** The
+**Status: beta (requires 1.8 V `A53_UART` access).** The
 [original Mirror installer](../lululemon-mirror/README.md) targets Qualcomm MSM8916 hardware.
 Using its images on this board could leave the Mirror unable to boot.
 
@@ -32,16 +32,24 @@ Using its images on this board could leave the Mirror unable to boot.
 (`mirror_v1_1`) and keeps its **stock Android 10**, without touching `boot0` or `super`. No Raspberry Pi is
 needed—Glassworks reuses the Mirror's built-in Android board. The display has **no touchscreen**, so you control
 dashboards through Home Assistant, voice, or automations. The full browser install is verified on a real Mirror
-1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard. Undo is built and covered by
-tests, but we haven't confirmed it on a real Mirror 1.1 yet.
+1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard.
+
+**Undo was run on a real Mirror 1.1 on 2026-12-30 and worked.** It erases the Mirror's app storage before it restores the
+original start-up software, because the Mirror's own system can't open storage that Glassworks set up. The
+Mirror's apps then start fresh, without your Wi-Fi or settings. If Undo stops partway, the Mirror may show its own launcher
+again without being finished: only Kiln's last page says that it is, so run Undo again. A power cut during Undo has been
+tried only on a simulated Mirror ([how it works, and what is still untested](research/undo.md)).
+
+If Kiln stops and says to ask for help, or anything looks unexpected, [open an issue](https://github.com/GlassworksHQ/glassworks/issues)
+with Kiln's technical log. Leave out serial numbers, Wi-Fi names and addresses.
 
 ## Which Mirror do I have?
 
 Screen size (40" vs 43"), purchase year, and "Studio" branding [cannot identify the board](../lululemon-mirror/research/revisions.md):
 
-- **Mirror 1.1 (this page, alpha):** NXP i.MX8M Mini board on stock Android 10. Look for the `A53_UART` and
+- **Mirror 1.1 (this page, beta):** NXP i.MX8M Mini board on stock Android 10 (stock firmware `5.x`, FCC ID `VPYLBEE5HY1MW`). Look for the `A53_UART` and
   `M4_UART` 4-pin headers next to the NXP chip (shown below).
-- **[Original Mirror](../lululemon-mirror/README.md) (stable):** Qualcomm MSM8916 board on Android 6.0.1.
+- **[Original Mirror](../lululemon-mirror/README.md) (stable):** Qualcomm MSM8916 board on Android 6.0.1 (stock firmware `1.x`, FCC ID `2AOSD-RLSYM1R0`).
 
 ![Close-up of the lululemon Studio Mirror 1.1 NXP board showing the 1.8 V A53_UART header next to M4_UART, with GND, RX, TX, and the unused square 1.8 V pad labeled](research/board-recovery.webp)
 
@@ -101,3 +109,5 @@ user-area backup (or an already authorized ADB session / unmounted USB disk) wit
 
 - [Hardware, UART access, and boot chain](research/hardware.md) covers the verified `A53_UART` U-Boot backup path, hardware checklist, `boot_a.img` / AVB / `fstab` analysis, hardware quirks, and candidate stock-Android + Magisk architecture.
 - [Stock Android 10: kiosk stack, ADB, and branding](research/stock-android.md) covers `super.img` slot parity, decompiled `co.mirror.elevator` / `com.mirror.services` / `com.mirror.watchdog` / `com.mirror.launcher`, `adbd` auth, and boot animation / RRO targets.
+- [Undo: does it bring back a Mirror that starts?](research/undo.md) covers what Undo reads and writes and in which order, what a
+  stop at each step leaves, how to clear a waiting request for recovery, and how to test it.

@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           Our browser installer, Kiln, shares <a href="#kiln-stats">anonymous install statistics</a> by default.
           You can turn sharing off before installing.
         </p>
-        <p className={s.small}>Last updated December 29, 2026.</p>
+        <p className={s.small}>Last updated December 30, 2026.</p>
       </header>
 
       <section className={s.section}>
@@ -135,19 +135,45 @@ export default function PrivacyPage() {
           resets it to the default.
         </p>
         <p>
-          To help maintainers spot installation problems, Kiln sends Gather at most one result per eligible attempt.
-          It includes the device model, whether the install succeeded or stopped, and a recognized firmware version
-          or OS build when available. Generic Android uses the Android major version. Kiln may read a version over
-          an existing connection. An unrecognized build stays on your computer.
+          To help maintainers spot installation problems, Kiln sends Gather at most one outcome per eligible install
+          attempt, plus an anonymous count when you click an APK download button. Each submission includes the device
+          model and, when recognized, a firmware version, OS build or Generic Android major version. Kiln may read a
+          version over an existing connection. An unrecognized build stays on your computer.
+        </p>
+        <p>
+          Each install result can also include the version of Kiln you&rsquo;re using, which is the same for everyone
+          using Kiln at that moment, and your computer&rsquo;s system as one word: Windows, macOS, Linux, ChromeOS,
+          Android or other. We don&rsquo;t send your browser&rsquo;s name or version.
+        </p>
+        <p>
+          To tell one install that stopped five times from five installs that stopped once, the open Kiln page counts
+          your tries and sends only a range: 1st, 2nd, 3rd to 5th, or later. Kiln doesn&rsquo;t save this number. It
+          starts again when an install finishes or you reload the page. We save no ID or address with a result, so we
+          can&rsquo;t tell whether two results came from the same person.
         </p>
         <ul className={s.list}>
           <li>On success, Kiln includes an elapsed time range.</li>
-          <li>On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone.</li>
+          <li>
+            On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone, never the
+            text of an error.
+          </li>
+          <li>
+            When an active install is abandoned (closing the tab, leaving the flow or canceling a device picker),
+            Kiln includes the step, a fixed abandon reason and the last confirmed milestone.
+          </li>
+          <li>
+            When you click an APK download button, Kiln includes the build line (Android 8+ or 6–7), CPU ABI
+            (64-bit or 32-bit) and, for Generic Android, the Android major version when known.
+          </li>
         </ul>
         <p>
           These results contain no raw logs, files, account, contact details, device identifiers, report links or
           exact times. The request sends no cookies or referring page. Like any network request, it exposes your IP
           address to the host. Gather keeps only weekly counts in its statistics database, separate from support.
+          It receives these details together, but counts the panel&rsquo;s firmware, your computer&rsquo;s system and the
+          version of Kiln separately. It shows computer systems only for models with at least five started installs.
+          When a model has only one result in a week, someone with access to the counts could still see which of them
+          belong together.
         </p>
         <p>
           Gather keeps the current UTC calendar week and the previous three. Opting out stops future submissions.
@@ -184,6 +210,15 @@ export default function PrivacyPage() {
             To limit spam, Kiln&rsquo;s reporting service holds a hash of your IP address in memory for up to an hour.
           </li>
         </ul>
+      </section>
+
+      <section className={s.section}>
+        <h2>Checking a dashboard for Vitro</h2>
+        <p>
+          The <Link href="/vitro#vitro-check">checker on this site</Link> runs in your browser, and your dashboard stays
+          there. We also have an online check for scripts and AI agents, at <code>/api/vitro/check</code>. A dashboard
+          sent there goes to our server. We check it in memory and don&rsquo;t store or log it.
+        </p>
       </section>
 
       <section className={s.section}>

@@ -74,6 +74,9 @@ object HaRelease {
      */
     internal fun drawnBy(haConfig: JSONObject?): List<HaChange> = HaChange.values().filter { has(it, haConfig) }
 
+    /** [drawnBy] for a release by its version. */
+    internal fun drawnBy(version: String?): List<HaChange> = HaChange.values().filter { has(it, version) }
+
     /** [has] for HA's config (`get_config`). */
     fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
 }
@@ -134,6 +137,15 @@ enum class HaChange(val year: Int, val month: Int) {
      * name alone where the entity has an area of its own. Before, the friendly name.
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
+    /** FullCalendar 7 places bars before dots in the panel's narrow month. */
+    CALENDAR_MONTH_ORDER(2026, 11),
+
+    /** A calendar's day and week headers have the day of the month: "Thursday 12", "Thu 12". */
+    CALENDAR_HEADER_DATES(2026, 11),
+
+    /** The calendar panel's wide picker uses end checkboxes and a filled create button. */
+    CALENDAR_LIST_OPTIONS(2026, 12),
 
     /** Home rooms leave tile names to the cards and label their area power buttons. */
     HOME_AREA_NAMES(2026, 11),
@@ -210,6 +222,15 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A timer's `finishes_at` in `state_content` is a date and time. */
     TIMER_FINISHES_AT(2026, 12),
 
+    /** A media folder of ten or more has a field to filter it by. */
+    MEDIA_PAGE_FILTER(2026, 11),
+
+    /** The media page's list rows are 48 px, or 64 with pictures, and its player button gives way to the controls. */
+    MEDIA_PAGE_ROWS(2026, 12),
+
+    /** The media page's first folder can be searched or filtered too, and collections have their own buttons. */
+    MEDIA_PAGE_ROOT_SEARCH(2027, 1),
+
     /** The to-do list's rows are `ha-list-item-option`s: 12 px above and below, a 1.6 line height. */
     TODO_LIST_ROWS(2026, 12),
 
@@ -271,6 +292,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An alert warns for a missing entity, fills a fixed grid cell and pins its vertical info there. */
     ALERT_GRID_AND_WARNING(2027, 1),
 
+    /** ha-alert estimates the direction of its message when there is no title. */
+    ALERT_MESSAGE_DIRECTION(2027, 1),
+
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),
 
@@ -310,9 +334,66 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Energy preferences describe sources, devices and fixed charges by resource. */
     ENERGY_RESOURCES(2027, 1),
 
+    /** An open cover that gives no position and can't be stopped is fully open: its open button is off. */
+    COVER_OPEN_NO_STOP(2027, 1),
+
+    /** A bar chart zooms to a quarter of its time at most. */
+    CHART_BAR_ZOOM(2027, 1),
+
+    /** Text on an event's color is white from a contrast of 4, also where black would contrast more. */
+    CALENDAR_WHITE_TEXT(2027, 1),
+
+    /** An activity entry without a state keeps the name it was logged with. */
+    LOGBOOK_LOGGED_NAME(2027, 1),
+
+    /** A history graph's link and statistics start exactly its hours ago, not that many hours back on the local clock. */
+    HISTORY_EXACT_HOURS(2027, 1),
+
+    /** Readings that differ only by rounding get a flat line's axis. */
+    CHART_NOISE_FLAT(2027, 1),
+
     /** A duration sensor splits whole sub-units before applying the sign. */
     DURATION_SPLIT(2027, 1),
 
     /** A failed read ends the wait for a state without saying the entity is absent. */
     ENTITY_LOADING(2027, 1),
+
+    /** The calendar's own words come in Armenian, Cyrillic Serbian, Tamil and Chinese too. */
+    CALENDAR_LANGUAGES(2027, 1),
+
+    /** A cover's More Info writes its tilt at 0 % while the cover is open. */
+    COVER_TILT_ZERO(2027, 1),
+
+    /** After a swipe, a cover's drawing waits up to a second for the new state instead of springing back. */
+    COVER_SWIPE_PREVIEW(2027, 1),
+
+    /** Build cards independently while their first states load. */
+    CARD_PLACEHOLDERS(2027, 1),
+
+    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's or calendar's days, a statistic's number. */
+    CARD_READ_SPACE(2027, 1),
+
+    /** A large date card is 12 columns by 3 rows in a section unless its config says otherwise. */
+    DATE_LARGE_SIZE(2027, 1),
+
+    /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */
+    SUMMARY_PANEL_EDITORS(2027, 1),
+
+    /** More Info offers Directions on hosts that can open them. Tapping the title no longer enlarges the dialog. */
+    MORE_INFO_DIRECTIONS(2027, 1),
+
+    /** Mobile camera controls and the header respect the safe area while the picture fills the sheet. */
+    MORE_INFO_CAMERA_EDGES(2027, 1),
+
+    /** The temperature unit takes its own width in the weather dialog. */
+    MORE_INFO_WEATHER_UNIT(2027, 1),
+
+    /** A custom registry icon takes precedence over the update picture in More Info. */
+    MORE_INFO_UPDATE_ICON(2027, 1),
+
+    /** Explain confirmed missing and restored entities in place of their controls. */
+    MORE_INFO_UNAVAILABLE(2027, 1),
+
+    /** A link that adds a to-do item finds a list that takes items, and says which one doesn't or that there's none. */
+    TODO_ADD_FINDS_LIST(2027, 1),
 }

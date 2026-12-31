@@ -46,9 +46,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MarkDefs />
         <LeaveGuard />
         <KilnI18n>
-          {process.env.NEXT_PUBLIC_KILN_BETA && <BetaReport build={process.env.NEXT_PUBLIC_KILN_BETA} />}
-          <GatherInvite />
-          {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
+          <div className="kiln-top-bars">
+            {process.env.NEXT_PUBLIC_KILN_BETA && <BetaReport build={process.env.NEXT_PUBLIC_KILN_BETA} />}
+            <GatherInvite />
+            {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
+          </div>
           {children}
         </KilnI18n>
       </body>

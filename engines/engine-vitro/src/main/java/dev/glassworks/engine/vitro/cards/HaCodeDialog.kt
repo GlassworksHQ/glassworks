@@ -31,9 +31,13 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
+import dev.glassworks.engine.vitro.ui.followPageParagraph
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -205,15 +209,15 @@ internal class EnterCodeView(
     val columns = if (screen.displayHeightDp <= 450) 6 else 3
 
     // Keep the title's extra height in CSS pixels until each edge is rounded.
-    private val headerHeight = 20f + maxOf(48f, 24f * theme.fontScale)
+    private val headerHeight = 20f + maxOf(48f, 1.2f * ctx.pageCssPx(PageSize.XL))
     private val fieldEnd = headerHeight + FIELD
     private val hintEnd = fieldEnd + 8f
     private val keypadTop = hintEnd + 12f
 
     /** The masked field, as typed or keyed. */
-    val codeInput: EditText = TypingField(ctx.context)
+    val codeInput: EditText = pageTypingField(ctx.context)
     private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
-    private val label = cssText(14f, labelColor())
+    private val label = cssText(ctx.pageSize(PageSize.M), labelColor())
     private var raisedLabel: Boolean? = null
     private val eye = MdiIconView(ctx.context)
     private var showing = false
@@ -278,12 +282,13 @@ internal class EnterCodeView(
             setOnClickListener { onCancel() }
         }
         header.addClose(closeButton)
-        val titleView = cssText(20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        val titleView = cssText(ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
+            followPageParagraph()
             text = title
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        lineBox(ctx, titleView, 20f, 1.2f, gecko = true)
+        lineBox(ctx, titleView, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
         header.addTitle(titleView, end = ctx.span(0f, 4f))
         headerChromeView = header
         panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -396,7 +401,7 @@ internal class EnterCodeView(
      * button at the end.
      */
     private fun codeField(): View {
-        val box = object : FrameLayout(ctx.context) {
+        val box = object : MirrorFrameLayout(ctx.context) {
             private val line = Paint().apply { style = Paint.Style.FILL }
 
             init { setWillNotDraw(false) }
@@ -421,10 +426,14 @@ internal class EnterCodeView(
             setSingleLine(true)
             takesOneLine()
             setTextColor(theme.primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(16f))
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.L)))
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(ctx.pageSize(PageSize.L)))
             includeFontPadding = false
-            setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
+            val start = ctx.px(16f)
+            val end = if (numeric) ctx.px(64f) else start
+            if (rtlByHand(this)) setPadding(end, ctx.px(24f), start, ctx.px(6f))
+            else setPaddingRelative(start, ctx.px(24f), end, ctx.px(6f))
+            alignPageStart()
             inputType = codeInputType()
             isSaveEnabled = false
             Platform.noAutofill(this)
@@ -504,7 +513,7 @@ internal class EnterCodeView(
         label.setTextColor(if (raised && codeInput.isFocused) theme.primaryColor else labelColor())
         if (raisedLabel == raised) return
         raisedLabel = raised
-        val size = if (raised) 10f else 14f
+        val size = ctx.pageSize(if (raised) PageSize.XS else PageSize.M)
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(size))
         label.text = codeLabel
         // wa-input-mixin sets --ha-line-height-condensed on both label states.
@@ -552,13 +561,13 @@ internal class EnterCodeView(
         val fill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp }
         b.background = fill
         if (digit != null) {
-            b.addView(cssText(24f, theme.primaryTextColor, Inter.MEDIUM).apply {
+            b.addView(cssText(ctx.pageSize(PageSize.XXL), theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = digit
                 gravity = Gravity.CENTER
                 // Center the glyph box using Gecko's outward-rounded font metrics.
                 val fm = paint.fontMetrics
                 val (up, down) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, textSize)
-                lineBox(ctx, this, 24f, (up + down) / textSize, gecko = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.XXL), (up + down) / textSize, gecko = true)
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         if (icon != null) {

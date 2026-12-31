@@ -27,7 +27,7 @@
   "s1.device.app.launcher": "Launcher",
   "s1.zone.title": "Zeitzone",
   "s1.zone.detail": "Behält die Zone, die Aqara beim Start zurücksetzt",
-  "s1.zone.off_note": "Das Panel behält die Zeitzone nicht mehr. Aqaras Einstellungen setzen beim nächsten Start ihre eigene.",
+  "s1.zone.off_note": "Das Panel übernimmt beim nächsten Start die Zeitzone aus den Aqara-Einstellungen und behält deine Auswahl nicht mehr bei.",
   "s1.zone.native": "Die Zone, aus einer Liste",
   "s1.zone.zone": "Zeitzone",
   "s1.zone.home_assistant": "Zeitzone von Home Assistant",

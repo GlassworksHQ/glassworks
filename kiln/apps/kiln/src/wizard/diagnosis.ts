@@ -7,8 +7,9 @@ import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
 
 type Check = InstallStop['check'] | BootRefusal['kind'] | AssetError['check'] | 'startup'
-  | 'connectStopped' | 'installStopped' | 'setupStopped';
-export type StartupScreen = 'home' | 'logo' | 'blank';
+  | 'connectStopped' | 'installStopped' | 'undoStopped' | 'setupStopped';
+/** What the person sees on a panel that Kiln couldn't confirm. `starting`: Android's own words, "… is starting". */
+export type StartupScreen = 'home' | 'starting' | 'logo' | 'blank';
 
 export interface Diagnosis {
   check: Check;
@@ -114,9 +115,11 @@ export function diagnosisReport(frame: string, d: Diagnosis, screen?: StartupScr
     if (d.header.region === 'beforeFooter') lines.push(t('diagnosis.beforeFooter'));
   }
   if (d.loader === 'restored') lines.push(t('diagnosis.restored'));
+  if (d.loader === 'kept') lines.push(t('diagnosis.kept'));
   if (d.loader === 'unconfirmed') lines.push(t('diagnosis.unconfirmed'));
   if (d.check === 'startup' && screen) {
     if (screen === 'home') lines.push(t('diagnosis.observed.home'));
+    if (screen === 'starting') lines.push(t('diagnosis.observed.starting'));
     if (screen === 'logo') lines.push(t('diagnosis.observed.logo'));
     if (screen === 'blank') lines.push(t('diagnosis.observed.blank'));
   }

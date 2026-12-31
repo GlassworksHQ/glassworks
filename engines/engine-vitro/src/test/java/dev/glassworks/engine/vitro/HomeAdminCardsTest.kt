@@ -967,4 +967,19 @@ class HomeAdminCardsTest {
         val bad = LovelaceParser.parseCard(raw("empty-state").put("icon", "mdi:home").put("icon_color", "oklch(60% 0.2 30)"))
         assertTrue("unsupported CSS color falls back", dev.glassworks.engine.vitro.compat.WebFallback.cardReason(bad) != null)
     }
+
+    @Test fun aRenderQueuedBeforeTheUpdatesGateClosesCannotChangeTheTile() {
+        val gate = dev.glassworks.engine.vitro.ui.CardGate(null, shown = true)
+        val base = ctx()
+        val kind = AdminCountCardView.Kind.UPDATES
+        val card = AdminCountCardView(VitroCardContext(base.session, base.scope.withGate(gate)), LovelaceParser.parseCard(raw(kind.type)), kind)
+        lay(card)
+        counts().single().second(JSONObject().put("result", 7))
+        gate.hide()
+        ShadowLooper.idleMainLooper()
+        assertTrue(counts().isEmpty())
+        assertEquals(listOf("Updates", "Up to date"), lines(card))
+        gate.show()
+        assertEquals(1, counts().size)
+    }
 }

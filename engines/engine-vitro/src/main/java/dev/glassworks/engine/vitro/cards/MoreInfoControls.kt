@@ -17,15 +17,11 @@ import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
 import android.view.View
-import android.view.Window
-import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
@@ -43,7 +39,6 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -182,6 +177,12 @@ internal class DialogSurface(
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
     var fullscreen = false
+    var safeTop = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
 
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
@@ -212,7 +213,8 @@ internal class DialogSurface(
             return
         }
         // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
-        val height = (offered - Math.round((if (wide) 8f else 48f) * dp)).coerceAtLeast(0)
+        val gap = if (wide) Math.round(8f * dp) else maxOf(safeTop, Math.round(48f * dp))
+        val height = (offered - gap).coerceAtLeast(0)
         // HA sticks a child view's footer to that view. Let the column wrap a short list, still shrinking
         // its weighted scroller for a long one. A standard adaptive sheet wraps, More Info takes the full height.
         val mode = if (wide || wrapSheet || hasChildFooter()) MeasureSpec.AT_MOST else MeasureSpec.EXACTLY
@@ -357,6 +359,12 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         set(v) { if (field != v) { field = v; invalidate() } }
     var dragging = false
         private set
+    internal var onDragChanged: ((Boolean) -> Unit)? = null
+    private fun setDragging(active: Boolean) {
+        if (dragging == active) return
+        dragging = active
+        onDragChanged?.invoke(active)
+    }
 
     /** A drag or a key edit is under way: what the slider and its caption show is the user's, not HA's. */
     val adjusting: Boolean get() = dragging || access.editing
@@ -399,7 +407,8 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
 
     /** The value beside it while it moves ([SliderBubble]), as [says] writes it. */
     var bubble: SliderBubble? = null
-    var says: (Float) -> String = { HaFormat.formatNumberWithUnit(it.roundToInt(), "%") }
+    private val defaultPctText = IntUnitText("%")
+    var says: (Float) -> String = { defaultPctText.of(it.roundToInt()) }
     private val pan = PanStart(this)
 
     private fun showBubble() {
@@ -409,7 +418,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     /** The drag is dropped: the slider goes back to HA's value, and nothing is sent. */
     fun cancelDrag() {
         if (!dragging) return
-        dragging = false
+        setDragging(false)
         bubble?.hide()
         parent?.requestDisallowInterceptTouchEvent(false)
         // The caption with it (onChange), without onRelease.
@@ -553,7 +562,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = true
+                setDragging(true)
                 pan.begin(event.x, event.y)
                 track(event.y)
             }
@@ -563,7 +572,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.y)
-                dragging = false
+                setDragging(false)
                 bubble?.hide()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 release(pct)
@@ -749,15 +758,21 @@ internal data class LightCaps(val brightness: Boolean, val color: Boolean, val c
 }
 
 /**
- * HA 2026's cover position slider: a purple 36 dp pill that fills from the top down as the cover closes (70 %
- * open fills the top 30 %), with a white 44×4 dp handle 14 dp above the bottom of the fill. Dragging up opens.
+ * HA 2026.10 and 2026.11's vertical end slider. Dragging up opens the cover. The bar moves up between
+ * the handle's endpoints while a touch maps to the full height of the slider.
  */
 internal class VerticalCoverSliderView(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private val rect = RectF()
-    private val clip = Path()
     private val handleRect = RectF()
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CardSurface.withAlpha(PURPLE, 0.18f) }
+    private val pill = Path()
+    private val bar = Path()
+    private val visibleBar = Path()
+
+    /** What HA's slider starts past this view's whole-pixel top, in px. */
+    var topRemainder = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CardSurface.withAlpha(PURPLE, 0.2f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PURPLE }
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private var pct = 0
@@ -843,7 +858,13 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         if (!gainFocus) access.cancel()
     }
 
-    /** Moves the fill to [value] % open: animated over 180 ms on screen, snapped before attach. Ignored mid-drag. */
+    fun setColor(color: Int) {
+        if (fill.color == color) return
+        fill.color = color
+        track.color = CardSurface.withAlpha(color, 0.2f)
+        invalidate()
+    }
+
     /** The position bound last, kept during a drag so a cancelled one goes back to it. */
     private var bound: Int? = null
 
@@ -875,25 +896,27 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         rect.set(0f, 0f, w.toFloat(), h.toFloat())
-        clip.reset()
-        clip.addRoundRect(rect, 36f * dp, 36f * dp, Path.Direction.CW)
+        pill.rewind()
+        pill.addRoundRect(rect, 36f * dp, 36f * dp, Path.Direction.CW)
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawRect(rect, track)
-        val bottom = (1f - shown.coerceIn(0f, 100f) / 100f) * h
-        if (bottom > 0f) {
-            canvas.drawRect(0f, 0f, w, bottom, fill)
-            val y = (bottom - 14f * dp).coerceAtLeast(10f * dp)
-            val hw = 22f * dp
-            handleRect.set(w / 2f - hw, y - 2f * dp, w / 2f + hw, y + 2f * dp)
-            canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handle)
-        }
-        canvas.restore()
+        // The shapes themselves, not a clip: a clipped edge isn't antialiased on a hardware canvas.
+        canvas.drawPath(pill, track)
+        // ha-control-slider.end moves the whole bar, leaving both handle margins even at 100% open. Gecko snaps the
+        // bar and its handle to whole pixels, each on its own.
+        val raw = topRemainder + fillBottom(shown, h, dp)
+        val bottom = Math.round(raw).toFloat()
+        handleRect.set(0f, bottom - h, w, bottom)
+        bar.rewind()
+        bar.addRoundRect(handleRect, 8f * dp, 8f * dp, Path.Direction.CW)
+        if (visibleBar.op(pill, bar, Path.Op.INTERSECT)) canvas.drawPath(visibleBar, fill)
+        val size = Math.round(HANDLE_SIZE * dp).toFloat()
+        val y = Math.round(raw - (HANDLE_MARGIN + HANDLE_SIZE) * dp).toFloat()
+        handleRect.set(Math.round(w / 4f).toFloat(), y, Math.round(3f * w / 4f).toFloat(), y + size)
+        canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handle)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -938,22 +961,14 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
 
     companion object {
         private const val MOTION_MS = 180L
-        const val PURPLE = 0xFF8E63C9.toInt()
-
-        /** The cover header for a position: "Closed", "Open · 70%", "Open". */
-        fun stateText(value: Number): String {
-            // computeCoverPositionStateDisplay checks the raw endpoints before rounding the percentage.
-            val pct = value.toDouble()
-            fun word(state: String) = HaDisplay.domainStateLabel("cover", state) ?: state.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
-            return when {
-                pct <= 0.0 -> word("closed")
-                pct >= 100.0 -> word("open")
-                else -> "${word("open")} · ${HaFormat.formatNumber(CoverLogic.jsRound(pct))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
-            }
-        }
+        private const val PURPLE = 0xFF926BC7.toInt()
+        const val THICKNESS = 130f
+        private const val HANDLE_MARGIN = THICKNESS / 8f
+        private const val HANDLE_SIZE = 4f
 
         /** The bottom edge of the purple fill for a cover [pct] open on a pill [height] tall. */
-        fun fillBottom(pct: Int, height: Float): Float = (1f - pct.coerceIn(0, 100) / 100f) * height
+        fun fillBottom(pct: Float, height: Float, dp: Float): Float =
+            height - pct.coerceIn(0f, 100f) / 100f * (height - (2 * HANDLE_MARGIN + HANDLE_SIZE) * dp)
 
         /** The position a finger at [y] asks for: the top is fully open, the bottom closed. */
         fun positionAt(y: Float, height: Float): Int =

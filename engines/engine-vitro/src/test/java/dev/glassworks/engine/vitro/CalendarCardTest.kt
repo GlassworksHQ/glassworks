@@ -53,7 +53,7 @@ class CalendarCardTest {
         dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
     }
 
-    private fun card(config: String, at: Long = now): CalendarCardView {
+    private fun card(config: String, at: Long = now, version: String = "2026.12.4", registry: JSONObject? = null): CalendarCardView {
         val store = EntityStore()
         store.putLocal(EntityState("calendar.maintenance", "off", mapOf("friendly_name" to "Maintenance")))
         val events = JSONArray("""[
@@ -66,9 +66,27 @@ class CalendarCardTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { msg, onEvent, _ -> asked += msg; onEvent(JSONObject().put("events", events)); {} },
-            now = { at },
+            now = { at }, haConfig = { JSONObject().put("version", version) },
+            callWs = { _, done -> done(registry != null, registry, null) },
         )
         return CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
+    }
+
+    /** `MIN_WHITE_TEXT_CONTRAST`: these two of HA's own colors are the ones that change. */
+    @Test
+    fun textOnMidToneEventsIsWhiteFromJanuary() {
+        val black = android.graphics.Color.BLACK
+        val white = android.graphics.Color.WHITE
+        for ((color, before, after) in listOf(
+            Triple("#9c6b4e", black, white), Triple("#d84f3e", black, white),
+            Triple("#4269d0", white, white), Triple("#f4bd4a", black, black), Triple("#ff725c", black, black),
+        )) for ((version, want) in listOf("2026.12.4" to before, "2027.1.0" to after)) {
+            val entry = JSONObject("""{"calendar.maintenance": {"options": {"calendar": {"color": "$color"}}}}""")
+            val c = card("""{"type": "calendar", "entities": ["calendar.maintenance"]}""", version = version, registry = entry)
+            show(c, w = 900, h = 700)
+            val event = all(c).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "Oil Boards" }
+            assertEquals("$color on $version", want, event.currentTextColor)
+        }
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())

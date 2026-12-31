@@ -72,6 +72,7 @@ test('frame selection uses this checkout, supports standalone profiles and rejec
     'sonoff-nspanel-pro-120',
     'dahua-vth5341g',
     'lululemon-mirror-1.1',
+    'amazon-fire-tablet',
     'apolosign-calendar',
     'generic-android',
   ]) {

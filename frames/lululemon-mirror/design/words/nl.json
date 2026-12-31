@@ -52,7 +52,7 @@
     "the": "de Mirror",
     "connect": {
       "title": "Verbind met je Mirror",
-      "body": "Sluit hem via micro-USB aan op deze computer terwijl Glassworks draait."
+      "body": "Sluit hem via micro-USB aan op deze computer en laat hem aan staan."
     },
     "drivers": {
       "win": "Als Android niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen aan USB-ID 18d1:d00d, haal de Mirror los en sluit hem weer aan.",
@@ -75,7 +75,7 @@
       "fastboot.byHandSteps": "**Zet de Mirror uit** met de tuimelschakelaar in de onderrand, haal de stekker eruit en leg hem met het scherm naar beneden.\n**Haal de standaard eraf:** draai de 4 schroeven in de onderrand los en til hem eraf.\n**Haal de achterkant eraf:** draai de 14 schroeven in de achterkant los, waaronder 2 aan weerszijden van de uitsparing bij de voetjes, en til hem eraf (of open het kleine serviceluik achterop als je Mirror dat heeft).\n**Sluit het netsnoer weer aan** op de aansluiting in die uitsparing, met de schakelaar nog uit.\n**Verbind de micro-USB-poort** bij de bovenhoek met deze computer.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje aan de bovenkant: van de twee knoppen de knop die het dichtst bij de bovenrand zit (alleen VOL−; VOL+ of beide knoppen starten andere modi).\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart, dat is normaal.",
       "fastboot.overUsb": "Draait Glassworks of Lemon Glass Panes er al op? Herstarten via USB",
       "confirm.title": "Dit vervangt de software van lululemon voorgoed",
-      "confirm.lede": "De bootloader van de Mirror kan de originele software niet teruglezen, dus Kiln kan geen back-up maken voordat die wordt vervangen. Je kunt via Kiln altijd terug naar de gewone image van Lemon Glass Panes.",
+      "confirm.lede": "Met deze image verlies je de hardwarematige videodecodering van de Mirror. Video wordt dan softwarematig gedecodeerd, wat trager is. De bootloader van de Mirror kan de originele software niet teruglezen, dus Kiln kan geen back-up maken voordat die wordt vervangen. Je kunt via Kiln altijd terug naar de gewone image van Lemon Glass Panes.",
       "confirm.understand": "Ik begrijp dat de originele software van lululemon niet kan worden teruggezet.",
       "image.wayBack": "Terug te zetten naar de community-image, niet naar de software van lululemon",
       "adb.firstStart": "De eerste start duurt een paar minuten en het scherm blijft zwart tot alles klaar is. Klik nu op Verbinden: Kiln wacht en gaat vanzelf verder.",
@@ -83,7 +83,7 @@
       "done.noHomeFix": "Installeer via USB een build van Glassworks voor Android 6.",
       "error.noFill": "Als het schrijven halverwege stopte, probeer dan de compatibiliteitsmodus hieronder — die verstuurt ongeveer 200 MB extra om oudere bootloaders te omzeilen.",
       "keep.steps": "Sluit de micro-USB-kabel van de Mirror aan op deze computer terwijl Glassworks draait.",
-      "community.ifVendor": "Draait de Mirror nog de software van lululemon, dan kan die originele software daarna niet worden teruggezet.",
+      "community.ifVendor": "Draait de Mirror nog de software van lululemon, dan kan die originele software daarna niet worden teruggezet. Met deze image verlies je de hardwarematige videodecodering van de Mirror. Video wordt dan softwarematig gedecodeerd, wat trager is.",
       "app.pick.release": "Kiln installeert de nieuwste release van Glassworks via USB en stelt die in als het enige startscherm van de Mirror.",
       "app.pick.local": "Kies de legacy-build van Glassworks voor Android. Kiln stelt die in als het enige startscherm van de Mirror.",
       "app.connectHelp": "Sluit de Mirror aan op deze computer, klik op Verbinden en kies hem in de lijst. Kies daarna **Toestaan** op de Mirror met een USB-muis.",

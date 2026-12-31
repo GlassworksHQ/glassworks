@@ -9,6 +9,8 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.FakeHaServer
+import dev.glassworks.engine.vitro.awaitGraphWork
+import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -42,6 +44,7 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class TileExactHeightTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val left = graphWorkLeft()
 
     private fun measuredTile(json: String): TileCardView {
         val store = EntityStore().apply {
@@ -62,12 +65,7 @@ class TileExactHeightTest {
         tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
         // Drain any background trend-graph build before the test exits so Robolectric's looper reset cannot orphan
         // GraphWork.pending for later render tests in the same JVM.
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            ShadowLooper.idleMainLooper()
-            if (GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
+        awaitGraphWork(left)
         ShadowLooper.idleMainLooper()
         return tile
     }

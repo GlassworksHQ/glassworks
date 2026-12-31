@@ -17,6 +17,7 @@ method HaDashboardClient$Companion.connectLongLived(java.lang.String, int): dev.
 method HaDashboardClient$Companion.getCONFIG_RETRY_MS(): long[]
 method HaDashboardClient$Companion.isTransportError(org.json.JSONObject): boolean
 method HaDashboardClient$Companion.isValidEntityId(java.lang.String): boolean
+method HaDashboardClient$Listener.homeVersionWanted(): boolean
 method HaDashboardClient$Listener.onAccessKnown(): void
 method HaDashboardClient$Listener.onAuthRequired(): void
 method HaDashboardClient$Listener.onConfig(org.json.JSONObject): void
@@ -27,15 +28,19 @@ method HaDashboardClient$Listener.onDashboardConfigFailed(java.lang.String, java
 method HaDashboardClient$Listener.onDashboardEdited(java.lang.String): void
 method HaDashboardClient$Listener.onDashboardRefused(java.lang.String): void
 method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>): void
+method HaDashboardClient$Listener.onDefaultPanel(java.lang.String, boolean, boolean): void
+method HaDashboardClient$Listener.onDevices(org.json.JSONArray): void
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
 method HaDashboardClient$Listener.onEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs): void
 method HaDashboardClient$Listener.onEveryEntityTooLarge(): void
+method HaDashboardClient$Listener.onHomeSettings(org.json.JSONObject, dev.glassworks.engine.vitro.data.HomeWelcomeRead$Answer): void
 method HaDashboardClient$Listener.onLocaleChanged(): void
 method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engine.vitro.model.LovelaceResource>): void
 method HaDashboardClient$Listener.onSentToHomePanel(java.lang.String): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
 method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog): void
 method HaDashboardClient$Listener.onUserTheme(dev.glassworks.engine.vitro.theme.ProfileTheme): void
+method HaDashboardClient$Listener.storedDefaultPanel(): java.lang.String
 method HaDashboardClient.accessKnown(): boolean
 method HaDashboardClient.allowsRoomLights(int, org.json.JSONArray): boolean
 method HaDashboardClient.callService(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>): void

@@ -7,11 +7,13 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import type { BenchDetails } from '../report/progress';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useInstallSupport } from '../components/browserSupport';
+import { WizardReadingGuide } from '../components/ReadingGuide';
 import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../components/UplightStage';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, SamePanelScreen, WrongFrameScreen, YourTurn, isFoundState } from './screens';
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
@@ -25,7 +27,31 @@ type Tx = ReturnType<typeof useText>;
 export function benchOf(s: WizardState): BenchDetails {
   const phase = s.ask ? 'Connect ' + s.ask.kind : s.screen === 'setup' ? s.setup.phase
     : s.screen === 'firing' ? s.progress.phase : s.screen;
-  return { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined };
+  let failure: BenchDetails['failure'];
+  if (s.screen === 'error' && s.failure) {
+    failure = {
+      title: s.failure.title,
+      detail: s.failure.happened ?? s.failure.body,
+      raw: s.failure.raw || undefined,
+      wrote: s.failure.wrote,
+      check: s.failure.diagnosis?.check,
+      during: s.failure.diagnosis?.during,
+      loader: s.failure.diagnosis?.loader,
+      status: s.failure.diagnosis?.status,
+      asset: s.failure.diagnosis?.asset,
+    };
+  } else if (s.screen === 'setup' && s.setup.phase === 'settings' && s.setup.error) {
+    failure = { detail: s.setup.error };
+  } else if (s.screen === 'setup' && s.setup.phase === 'wifi' && s.setup.joining?.error) {
+    let detail = s.setup.joining.error;
+    for (const ssid of [s.setup.joining.ssid, s.setup.on?.ssid]) {
+      if (ssid) detail = detail.replaceAll(ssid, '[redacted]');
+    }
+    failure = { detail };
+  } else if (s.screen === 'connect' && s.loaderRestart?.phase === 'err' && s.loaderRestart.message) {
+    failure = { detail: s.loaderRestart.message };
+  }
+  return { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined, failure };
 }
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */
@@ -66,6 +92,8 @@ export function announce(
 export function wizardNav(s: WizardState, session: Session): RailStep[] {
   const idle = status(s) === 'idle' && !s.busy;
   const written = s.wrote || (s.flow === 'install' && (s.screen === 'setup' || s.screen === 'done'));
+  // where the erase takes the app along, there is no step for removing it
+  const noRemove = s.flow === 'undo' && !session.undoRemovesFirst;
   return rail(s, session.standard.steps).map((x, i) => {
     if (x.mark !== 'done') return x;
     if (idle && s.flow === 'install' && s.screen === 'connect' && i === 0) return { ...x, go: { href: '/' } };
@@ -74,7 +102,7 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
       if (i === 1 && s.screen === 'connect' && !s.undo.appsBack && !s.undo.resetWaiting) return { ...x, go: { run: () => { session.undoBackToRemove(); } } };
     }
     return written && s.flow === 'install' && i < 3 ? { ...x, lock: true } : x;
-  });
+  }).filter((_, i) => !(noRemove && i === 1));
 }
 
 function wizardStage(
@@ -208,10 +236,24 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const sp = { s, session, frame: useDisplayFrame(session.standard) };
   const the = frame.the ?? `the ${frame.short}`;
   const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
-  const unsupported = chip?.kind === 'bad';
-  const stage = wizardStage(s, frame, unsupported, connectShowsRecovery, t, session.standard.touch);
-  const isConnectHowto = !unsupported && !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
-  const foundHandoff = !unsupported && !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
+  const currentPath = typeof window !== 'undefined' ? window.location.pathname : undefined;
+  const support = useInstallSupport(frame.id, currentPath);
+  const unsupported = chip?.kind === 'bad'
+    || (!session.simulated && support !== undefined && !support.canInstall);
+  if (unsupported) {
+    const isUndo = s.flow === 'undo' || (typeof window !== 'undefined' && window.location.pathname.startsWith(`${base}/undo`));
+    return (
+      <WizardReadingGuide
+        frame={frame}
+        base={base}
+        undo={isUndo}
+        support={support}
+      />
+    );
+  }
+  const stage = wizardStage(s, frame, false, connectShowsRecovery, t, session.standard.touch);
+  const isConnectHowto = !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
+  const foundHandoff = !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
   const rawSteps = wizardNav(s, session);
   // Display-only rail adjustment: keep Connect highlighted on the transient Found screen until Installing begins.
   const displaySteps = foundHandoff && rawSteps.length >= 3
@@ -231,8 +273,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
       howto={isConnectHowto}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] + (session.simulated && typeof location !== 'undefined' ? location.search : '') : undefined}
     >
-      {unsupported ? <Browser />
-        : s.wrongFrame ? (
+      {s.wrongFrame ? (
           <WrongFrameScreen
             detected={s.wrongFrame}
             expectedName={frame.name}
@@ -241,14 +282,17 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
             onHome={() => { session.dismissWrongFrame(); }}
           />
         )
+        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
-        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} />
+        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)}>
+          {s.flow === 'undo' && frame.recipe.backup.erasesStorage && <StorageCopy session={session} />}
+        </Done>
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
-      <YourTurn s={s} session={session} asks={frame.asks} />
+      <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} />
       <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo)}</p>
     </Shell>
   );

@@ -1,9 +1,19 @@
 // kiln-core's FlowUi, as wizard actions. The engine calls these; the reducer turns them into screens.
-import type { AskKind, FlowUi } from '@glassworks/kiln-core';
+import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
+import { LoaderStopped, type AskKind, type FlowUi } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import type { Action } from './state';
 
 const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
+
+/** What the sheet says when a pick failed. */
+function askError(e: unknown): string {
+  if (notPicked(e)) return t('ask.notPicked');
+  if (e instanceof LoaderStopped && e.why === 'android') return t('ask.inAndroid');
+  if (e instanceof AdbBusy) return t('explain.otherProgram.fix');
+  if (e instanceof AdbAuthTimeout) return t('ask.notAllowed');
+  return String((e as { message?: string } | null | undefined)?.message ?? e);
+}
 
 /**
  * The "your turn" sheet's other half. WebUSB opens a new device only from a click, so the engine
@@ -63,7 +73,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
-        this.dispatch({ type: 'ask-error', error: notPicked(e) ? t('ask.notPicked') : String((e as Error)?.message ?? e) });
+        this.dispatch({ type: 'ask-error', error: askError(e), notPicked: notPicked(e) });
       },
     );
   }

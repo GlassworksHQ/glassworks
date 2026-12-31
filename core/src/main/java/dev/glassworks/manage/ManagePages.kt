@@ -53,7 +53,8 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
      * The signed-in browser, for the nav's foot and the forms' CSRF field. [homeAssistant]: it signed in with
      * Home Assistant (a blueprints card says what the panel's code can't do).
      */
-    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true)
+    /** [host]: the panel's address this browser uses, with its port. */
+    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
     // ------------------------------------------------------------------ sign in
 
@@ -117,7 +118,7 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         val n = settingsNav(s.sections, s.panes, OWN_PAGES)
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
-        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
+        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(s.frame)}</small></div></div>
 <nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
@@ -133,6 +134,16 @@ ${foot(viewer)}"""
         return """<form class="who" method="post" action="/manage/signout">${csrf(viewer)}<span><i class="dot ok"></i><span class="nm" title="${esc(who)}">${esc(line)}</span></span><button type="submit">${esc(manageText("manage.nav.signOut"))}</button></form>"""
     }
 
+    /**
+     * The browser tab's title on a signed-in page: which panel first, since tabs show little more than their start and
+     * several panels may be open, then [page] (the Overview has none). A panel nobody named goes by its model.
+     * Signed out, a page's title is only the product's name.
+     */
+    fun tab(s: PanelStatus, page: String? = null): String {
+        val panel = if (s.name == PageShell.PRODUCT_NAME && s.frame.isNotBlank()) s.frame else s.name
+        return "$panel · ${page ?: "Glassworks"}"
+    }
+
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
     private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: String? = null, overlay: String = "", head: String = "", css: String = ""): String {
         val n = nav(s, current, viewer)
@@ -142,7 +153,7 @@ ${foot(viewer)}"""
         val body = """<aside class="side"$inert>$n</aside>
 <header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">$n</div></details></header>
 <main class="main"$inert>$note$main</main>$overlay"""
-        return PageShell.document("$title · ${s.name}", ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
+        return PageShell.document(tab(s, title.takeIf { current != "/" }), ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
     }
 
     private fun csrf(v: Viewer) = """<input type="hidden" name="csrf" value="${esc(v.csrf)}">"""
@@ -227,7 +238,7 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items, over = over)}</section>"""
+                grid + """<section class="card list pg">${rows(s, v, path, sec.id, catalog?.remaining ?: sec.items, over)}</section>"""
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
@@ -273,6 +284,13 @@ ${foot(viewer)}"""
     private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String, from: String? = null): String {
         val on = runCatching { item.value() }.getOrDefault(false)
         return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}${from(from)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
+    }
+
+    /** [section]'s rows. On the Screen page the screen's history comes after them, before the blueprints. */
+    private fun rows(s: PanelStatus, v: Viewer, path: String, section: String, items: List<SettingsItem>, over: OverLamp?): String {
+        val did = s.screenDid?.takeIf { section == CoreSettings.SCREEN } ?: return items(v, path, section, items, over = over)
+        val (blueprints, own) = items.partition { it is SettingsItem.Blueprints }
+        return items(v, path, section, own, over = over) + ScreenDid.group(did) { time(it, "HH:mm") } + items(v, path, section, blueprints, over = over)
     }
 
     /**
@@ -615,6 +633,8 @@ ${foot(viewer)}"""
         dialog: Dialog? = null, problem: String? = null,
         clients: List<ManageClient> = emptyList(),
         pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
+        /** A token just created here, shown this once. */
+        newToken: String? = null,
     ): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
@@ -653,18 +673,66 @@ ${foot(viewer)}"""
             }
             CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
         }
+        val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false) else ""
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
         val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
-<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard${ownCard(v, s, SECURITY)}$more"""
+<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
         return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
     }
 
+    /**
+     * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
+     * [made]: the one just created, shown this once. Only reading is ticked at first.
+     */
+    fun createToken(v: Viewer, made: String?, mcpOnly: Boolean): String = made?.let {
+        CLIENTS.fill("token", "title" to manageText("manage.token.made"), "text" to manageText("manage.token.once"), "token" to it)
+    }.orEmpty() + CLIENTS.fill(
+        "create", "csrf" to v.csrf, "title" to manageText("manage.token.title"), "text" to manageText("manage.token.text"),
+        "name" to manageText("manage.token.name"),
+        "service_html" to if (mcpOnly) CLIENTS.fill("mcp") else
+            CLIENTS.fill("service", "use" to manageText("manage.token.for"), "mcp" to manageText("manage.token.mcp"), "api" to manageText("manage.token.api")),
+        "may" to manageText("manage.oauth.may"), "make" to manageText("manage.token.create"),
+        "scopes_html" to ManageScope.entries.joinToString("") { scope ->
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"), "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+        },
+    )
+
     fun about(s: PanelStatus, v: Viewer): String {
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
         val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>${ownCard(v, s, "about")}<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
+    }
+
+    /** An app asks to use the MCP server ([ManageOAuth]). Only reading is ticked at first, whatever it asked for. */
+    fun oauth(name: String, v: Viewer, ask: ManageOAuth.Ask, problem: String?): String {
+        val rows = ManageScope.entries.filter { it in ask.scopes }.joinToString("") { scope ->
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"),
+                "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+        }
+        val form = OAUTH.fill("form", "csrf" to v.csrf, "request" to ask.id, "scopes_html" to rows, "may" to manageText("manage.oauth.may"),
+            "connect" to manageText("manage.oauth.connect"), "cancel" to manageText("manage.cancel"))
+        val text = problem ?: manageText("manage.oauth.goes", "name" to ask.app.name, "where" to ask.goesTo)
+        return PageShell.qrPage(name, manageText("manage.oauth.title", "name" to ask.app.name), esc(text), if (problem != null) Look.PROBLEM else Look.START,
+            button = form, extraCss = SIGN_IN_CSS + OAUTH_CSS).inPanelLanguage()
+    }
+
+    /** The answer, on its way back to the app at [to]. A link too: a browser may ask before it opens an app by itself. */
+    fun oauthDone(name: String, ask: ManageOAuth.Ask, to: String, connected: Boolean): String {
+        val title = if (connected) manageText("manage.oauth.done") else manageText("manage.oauth.refused")
+        val button = OAUTH.fill("back", "to" to to, "text" to manageText("manage.oauth.back", "name" to ask.app.name))
+        return PageShell.qrPage(name, title, esc(manageText("manage.oauth.close")), if (connected) Look.DONE else Look.START, button = button)
+            .replaceFirst("<title>", OAUTH.fill("go", "to" to to) + "<title>").inPanelLanguage()
+    }
+
+    /** What to type into Home Assistant's MCP integration. [secret]: null for a browser that isn't an administrator's. */
+    fun addToHomeAssistant(address: String, id: String, secret: String?): String {
+        fun value(title: String, value: String) = OAUTH.fill("value", "title" to title, "value" to value)
+        val rows = if (secret == null) OAUTH.fill("note", "text" to manageText("manage.oauth.ha.admin")) else
+            value(manageText("manage.oauth.ha.address"), address) + value(manageText("manage.oauth.ha.id"), id) + value(manageText("manage.oauth.ha.secret"), secret) +
+                OAUTH.fill("open", "to" to ADD_MCP, "text" to manageText("manage.oauth.ha.open"))
+        return OAUTH.fill("card", "title" to manageText("manage.oauth.ha.title"), "text" to manageText("manage.oauth.ha.text"), "rows_html" to rows)
     }
 
     /** Backup, its cards made by [ManageBackup]. */
@@ -716,10 +784,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     private fun fmt(p: String) = SimpleDateFormat(p, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }
 
     /** Today: `09:41:07`. Earlier: `11 Nov 09:41`. */
-    fun time(ms: Long): String {
-        val today = fmt("yyyyMMdd").format(Date(clock()))
-        return if (fmt("yyyyMMdd").format(Date(ms)) == today) fmt("HH:mm:ss").format(Date(ms)) else fmt("d MMM HH:mm").format(Date(ms))
-    }
+    fun time(ms: Long): String = time(ms, "HH:mm:ss")
+
+    private fun time(ms: Long, today: String): String =
+        fmt(if (fmt("yyyyMMdd").format(Date(ms)) == fmt("yyyyMMdd").format(Date(clock()))) today else "d MMM HH:mm").format(Date(ms))
 
     private fun day(ms: Long) = fmt("d MMM").format(Date(ms))
 
@@ -751,6 +819,7 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         private val LOG = Fragments("/dev/glassworks/manage/log.html")
         private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
         private val CLIENTS = Fragments("/dev/glassworks/manage/clients.html")
+        private val OAUTH = Fragments("/dev/glassworks/manage/oauth.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -826,6 +895,13 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
             }
         }
 
+        /** Home Assistant's own setup for an MCP server, in whichever Home Assistant this browser uses. */
+        const val ADD_MCP = "https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp"
+
+        private const val OAUTH_CSS = """
+.may{display:grid;gap:14px;margin:0 0 22px;padding:0;border:0}.may legend{color:var(--faint);font-size:13px;padding:0 0 12px}.may .sw{color:var(--fg)}
+.two{display:flex;gap:18px;align-items:center;flex-wrap:wrap}"""
+
         private const val SIGN_IN_CSS = """h1{font-size:30px}@media (min-width:720px){h1{font-size:52px;letter-spacing:-.03em}.copy p{font-size:18px}}
 .rem{margin-top:18px}.alt{font-size:15px}.act form{margin:0}"""
 
@@ -861,7 +937,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}
 .chip .dot{width:${Tokens.Chip.DOT}px;height:${Tokens.Chip.DOT}px}
 .lgm{position:relative}.lg{display:inline-flex;vertical-align:middle;margin-left:10px}.lg .chip{font-family:inherit;cursor:help}
-.lg .chip:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
+.lg .chip:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
 .lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal}
 .ni .nt{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere}.ni .dot{margin-left:10px}
 details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:500}
@@ -871,7 +947,7 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .tgf{margin:0;flex:none}.tg{position:relative;display:block;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;border:1px solid var(--edge);background:var(--field);cursor:pointer;padding:0}
 .tg i{position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
 .tg.on{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
-.tg:disabled{opacity:.45;cursor:not-allowed}.tg:focus-visible,.pc:focus-visible,.pill:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.tg:disabled{opacity:.45;cursor:not-allowed}.tg:focus-visible,.pc:focus-visible,.pill:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
 .row.note span{color:var(--muted);font-size:15px;line-height:1.35}.row.quiet b{color:var(--muted)}
 .row.sl{flex-direction:column;align-items:stretch;gap:8px}.slh{display:flex;align-items:baseline;gap:16px}.slh b{flex:1;min-width:0}.row.sl .slh em{flex:none;max-width:60%;text-align:right;font-style:normal;color:var(--muted);font-size:15px}
 .row.bp .act{display:flex;align-items:center;gap:10px;flex:none}.row .chip{display:inline-flex;font-size:${Tokens.Chip.TEXT}px}.pill:disabled{opacity:.45;cursor:not-allowed}
@@ -900,6 +976,8 @@ a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-
 .search input{width:100%;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}.search input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
 .logs{font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 150px minmax(0,1fr);gap:20px;padding:9px 0;border-bottom:1px solid var(--edge)}.lr:last-child{border-bottom:0}
 .lr time{color:var(--muted);white-space:nowrap}.lr b{position:relative;padding-left:18px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr .dot{position:absolute;left:0;top:.45em}.lr span{color:var(--muted);overflow-wrap:anywhere}
+.shn{color:var(--muted);font-size:14px;margin:2px 0 6px}.shr{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 16px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--edge)}
+.shr time{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}.shr span{font-size:15.5px;line-height:1.4;overflow-wrap:anywhere}.shr.no span{color:var(--muted)}
 .empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 0}
 input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font-size:15px}input[type=file]::file-selector-button{margin-right:12px;padding:7px 16px;border:1px solid var(--edge);border-radius:999px;background:var(--glass);color:var(--fg);font:inherit;font-size:14px;font-weight:500;cursor:pointer}input[type=file]:focus-visible{outline:2px solid var(--ink-sky);outline-offset:4px;border-radius:999px}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
@@ -922,7 +1000,7 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .op input{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid var(--faint);border-radius:50%;cursor:pointer}.op input:checked{border:6px solid var(--fg)}.op input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
 .pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:color-mix(in srgb,var(--fg) 14%,transparent);border-color:transparent;color:var(--fg)}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:2px solid var(--ink-sky);outline-offset:1px}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:2px solid var(--ink-sky);outline-offset:1px}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}

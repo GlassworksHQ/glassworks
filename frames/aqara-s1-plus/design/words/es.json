@@ -28,7 +28,7 @@
       },
       "connect": {
         "title": "Conéctate a tu panel",
-        "body": "Conéctalo a este ordenador con Glassworks en ejecución."
+        "body": "Conéctalo a este ordenador y déjalo encendido."
       }
     },
     "time": {
@@ -46,8 +46,8 @@
       "**Suelta el botón tras unos 2 segundos.** Una pantalla oscura es normal."
     ],
     "drivers": {
-      "win": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego desconecta tu panel y vuelve a conectarlo.",
-      "linux": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, añade una regla udev una sola vez para 1f3a:efe8 / 1f3a:1010, luego desconecta tu panel y vuelve a conectarlo."
+      "win": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego desconecta tu panel y ponlo otra vez en modo de recuperación.",
+      "linux": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, añade una regla udev una sola vez para 1f3a:efe8 / 1f3a:1010, luego desconecta tu panel y ponlo otra vez en modo de recuperación."
     },
     "undo": {
       "factory": {
@@ -58,7 +58,7 @@
       "keep": {
         "title": "Conservar tus ajustes",
         "detail": "Restaura el software y las aplicaciones originales de Aqara y conserva la configuración de la red Wi-Fi y del panel.",
-        "restored": "Tu panel se está reiniciando con el software y las aplicaciones originales de Aqara. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes avanzados de Aqara."
+        "restored": "Tu panel se está reiniciando con el software y las aplicaciones originales de Aqara. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes avanzados de Aqara. La depuración USB sigue activada; ese restablecimiento también la desactiva."
       },
       "giveBack": {
         "lede": "Mantén tu panel encendido y conectado. Kiln quita Glassworks y vuelve a activar las apps de Aqara antes de restaurar tu copia de seguridad.",

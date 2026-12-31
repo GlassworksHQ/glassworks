@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "2c341a8442321aaf9fde781e9e7f336ddf55aecb71e5403cd6a7acb33730deef",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -140,6 +141,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Entities",
    "x": 196,
    "y": 169,
@@ -153,6 +160,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Ceiling",
    "x": 244,
    "y": 207.39,
@@ -166,6 +179,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 244,
    "y": 228.78,
@@ -179,6 +198,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Light",
    "x": 737.36,
    "y": 228.78,
@@ -192,6 +217,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Coffee Maker",
    "x": 244,
    "y": 272.97,
@@ -205,6 +236,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 244,
    "y": 294.36,
@@ -218,6 +255,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Switch",
    "x": 728.14,
    "y": 294.36,
@@ -231,6 +274,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Front Door",
    "x": 244,
    "y": 338.55,
@@ -244,6 +293,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Hallway",
    "x": 244,
    "y": 359.94,
@@ -257,6 +312,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Binary sensor",
    "x": 691.39,
    "y": 359.94,
@@ -270,6 +331,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Island",
    "x": 244,
    "y": 404.13,
@@ -283,6 +350,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 244,
    "y": 425.52,
@@ -296,6 +369,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Light",
    "x": 737.36,
    "y": 425.52,
@@ -309,6 +388,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Phone Battery",
    "x": 244,
    "y": 474.5,
@@ -1718,6 +1803,7 @@
      "component.hue.entity.sensor.zigbee_connectivity.state.connected": "Connected",
      "component.hue.entity.sensor.zigbee_connectivity.state.connectivity_issue": "Connectivity issue",
      "component.hue.entity.sensor.zigbee_connectivity.state.disconnected": "Disconnected",
+     "component.hue.entity.sensor.zigbee_connectivity.state.pending_discovery": "Pending discovery",
      "component.hue.entity.sensor.zigbee_connectivity.state.unidirectional_incoming": "Unidirectional incoming",
      "component.hue.entity.switch.light_sensor_enabled.name": "Light sensor enabled",
      "component.hue.entity.switch.motion_aware.name": "MotionAware",

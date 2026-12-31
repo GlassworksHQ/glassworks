@@ -96,6 +96,19 @@ class SectionsViewChromeTest {
     private fun VitroView.grid(): HaGridLayout = all(this).filterIsInstance<HaGridLayout>().first()
     private fun near(expected: Int, actual: Int, what: String) = assertTrue("$what: $actual, not $expected", abs(expected - actual) <= 1)
 
+    @Test @Config(qualifiers = "w1215dp-h900dp-land-213dpi")
+    fun theToolbarAndBothSectionsGapsKeepTheirPixelsAtFourThirds() {
+        fun wide(id: String) = tile(id).put("grid_options", JSONObject().put("columns", "full"))
+        val view = JSONObject().put("sections", cards(section(wide("light.a"), wide("light.b"))))
+        val vv = render(view, w = 1620, h = 1200) { it.hideHeader = false }
+        val tiles = all(vv).filterIsInstance<TileCardView>()
+        val first = GeckoSnap.topIn(tiles.first(), vv)
+        val second = GeckoSnap.topIn(tiles.last(), vv)
+        // 56 CSS px for the toolbar, 24 above the section, then 8 between its cards.
+        assertEquals(107, first)
+        assertEquals(11, second - first - tiles.first().height)
+    }
+
     // #2566: the exposed dashboard behind dialog-code-text, without opening the dialog.
     private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int) {
         checkFrontDoor(width, height, columns, left, dark = true, edge = left)

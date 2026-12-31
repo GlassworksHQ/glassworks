@@ -21,7 +21,7 @@ internal class SidebarToggle(
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(theme.accentColor)
-            setStroke(owner.px(2f), owner.headerBackground(theme))
+            setStroke(owner.px(2f), headerBackground(theme))
         }
     }
     private var subscribed: VitroSession? = null

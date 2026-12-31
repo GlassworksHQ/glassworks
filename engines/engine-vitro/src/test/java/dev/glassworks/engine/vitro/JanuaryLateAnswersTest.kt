@@ -10,13 +10,16 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlertCardView
+import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -82,18 +85,25 @@ class JanuaryLateAnswersTest {
         fun columns() = cards().map { card -> card.cardType to generateSequence(card as View) { it.parent as? View }.takeWhile { it !== view }.sumOf { it.left } }
 
         /** As the engine tells it: the formats first, then the config. How many times the view was built for it. */
-        fun says(next: String): Int {
+        fun says(next: String) = builds({
+            version = next
+            HaLocale.applyConfig(config())
+            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            view.applyThemeConfig(config())
+        })
+
+        /** How many times the view was built for [answers], each on its own turn of the main thread. */
+        fun builds(vararg answers: () -> Unit): Int {
             var built = 0
             val pages = view.viewCache[0]!!.parent as ViewGroup
             pages.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
                 override fun onChildViewAdded(parent: View, child: View) { if (view.viewCache.values.any { it === child }) built++ }
                 override fun onChildViewRemoved(parent: View, child: View) = Unit
             })
-            version = next
-            HaLocale.applyConfig(config())
-            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
-            view.applyThemeConfig(config())
-            main.idle()
+            for (answer in answers) {
+                answer()
+                main.idle()
+            }
             pages.setOnHierarchyChangeListener(null)
             return built
         }
@@ -140,7 +150,7 @@ class JanuaryLateAnswersTest {
     /** Nothing is drawn again for 2027.1, yet only now is it known that the view has a card Vitro doesn't. */
     @Test fun aViewWithANewerCardLeavesOnceTheReleaseIsKnown() {
         for ((version, leaves) in listOf("2027.1.0" to 1, "2026.12.0" to 0)) {
-            val page = Drawn(null, """{"type":"heat-sankey"}""", null)
+            val page = Drawn(null, """{"type":"energy-tomorrow-graph"}""", null)
             var left = 0
             page.view.onWebView = { _, _ -> left++ }
             page.version = version
@@ -150,6 +160,19 @@ class JanuaryLateAnswersTest {
                 assertEquals(version, leaves, left)
             }
         }
+    }
+
+    /** The chart picks its resource as it's made, for the newest release while it's unknown: an older one must make the card again. */
+    @Test fun aMeterChartReadsItsResourceOnceTheReleaseIsKnown() {
+        fun kind(page: Drawn): Any? = page.cards().filterIsInstance<EnergyGraphCardView>().single().let { card ->
+            EnergyGraphCardView::class.java.getDeclaredField("kind").apply { isAccessible = true }.get(card)
+        }
+        val card = """{"type":"energy-gas-graph","resource":"water"}"""
+        val late = Drawn(null, card, null)
+        val unknown = kind(late)
+        assertEquals("2026.12 reads no resource", 1, late.says("2026.12.0"))
+        assertNotEquals(unknown, kind(late))
+        assertEquals(kind(Drawn(null, card, "2026.12.0")), kind(late))
     }
 
     /** `withStates` (the energy badges, the Logbook's details) waits three seconds for a state that's only late. */
@@ -203,6 +226,30 @@ class JanuaryLateAnswersTest {
         assertSame(third, page.cards().single())
     }
 
+    /** Home Assistant's config and its themes are two answers, and both say the release. */
+    @Test fun anUpdateOfTheServerBuildsTheViewOnceWhicheverAnswerComesFirst() {
+        fun themes(version: String) = ThemeCatalog.parse(JSONObject(), version)
+        for (configFirst in listOf(true, false)) {
+            val page = Drawn(null, """{"type":"tile","entity":"climate.hall","name":"Old","primary":"New"}""", "2026.12.4")
+            page.view.setThemes(themes("2026.12.4"))
+            page.cards()
+            fun update(next: String): Int {
+                page.version = next
+                val config = { page.view.applyThemeConfig(page.config()) }
+                val catalog = { page.view.setThemes(themes(next)) }
+                return if (configFirst) page.builds(config, catalog) else page.builds(catalog, config)
+            }
+            fun name() = all(page.view).filterIsInstance<TextView>().map { it.text.toString() }.single { it in listOf("Old", "New") }
+            assertEquals("Old", name())
+            assertEquals("a patch draws nothing new", 0, update("2026.12.5"))
+            assertEquals("config first: $configFirst", 1, update("2027.1.0"))
+            assertEquals("New", name())
+            assertEquals("2027.1.0", page.view.themeCatalog.haVersion)
+            assertEquals("back to an older release", 1, update("2026.12.4"))
+            assertEquals("Old", name())
+        }
+    }
+
     private val prefs = ArrayDeque<(JSONObject?) -> Unit>()
     private fun energySession(store: EntityStore = EntityStore()) = testSession(store,
         haConfig = { JSONObject().put("version", "2027.1.0") },
@@ -222,7 +269,7 @@ class JanuaryLateAnswersTest {
         val session = energySession()
         val collection = session.energyCollection("energy_one")
         val off = collection.subscribe {}
-        answer(januaryWithHeat())
+        answer(januaryWithAnUnknownSource())
         assertNotNull(session.energyResources)
         off()
         main.idleFor(Duration.ofMillis(EnergyCollection.UNSUB_GRACE_MS + 1_000))
@@ -233,12 +280,12 @@ class JanuaryLateAnswersTest {
         answer(januaryEnergy())
         assertNull(session.energyResources)
         session.energyCollection("energy_three").subscribe {}
-        answer(januaryWithHeat())
+        answer(januaryWithAnUnknownSource())
         assertNotNull(session.energyResources)
-        session.updateEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs.parse(januaryEnergy())) {}
+        session.updateEnergyPrefs(januaryPrefs(januaryEnergy())) {}
         assertNull("the panel's own read", session.energyResources)
         session.energyCollection("energy_four").subscribe {}
-        answer(januaryWithHeat())
+        answer(januaryWithAnUnknownSource())
         session.energyCollection("energy_five").subscribe {}
         answer(null)
         assertNull("no Energy set up", session.energyResources)
@@ -263,7 +310,7 @@ class JanuaryLateAnswersTest {
             beside.session = session
             if (closed) beside.session = null
             if (prefs.isEmpty()) session.energyCollection("energy_dashboard").subscribe {}
-            answer(januaryWithHeat())
+            answer(januaryWithAnUnknownSource())
             assertEquals("closed $closed", 1, left)
             page.session = null
         }

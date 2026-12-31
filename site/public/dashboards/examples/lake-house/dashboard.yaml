@@ -1,0 +1,454 @@
+# Lake house: a dashboard drawn as a house by a lake. Every room is a light. The entities are made up.
+# See README.md in this folder for the steps.
+button_card_templates:
+  pill:
+    show_state: false
+    styles:
+      card:
+      - height: 156px
+      - border-radius: 60px
+      - padding: 0px
+      - background: rgba(246, 234, 210, 0.05)
+      - border: 1px solid rgba(246, 234, 210, 0.2)
+      grid:
+      - grid-template-areas: '"i" "n"'
+      - grid-template-columns: 1fr
+      - grid-template-rows: 1fr 46px
+      icon:
+      - width: 32px
+      - color: '#f6ead2'
+      name:
+      - color: '#f6ead2'
+      - font-size: 15px
+      - font-weight: 500
+      - align-self: start
+views:
+- title: Lake house
+  path: lakehouse
+  type: custom:grid-layout
+  theme: Lake House
+  layout:
+    grid-template-columns: 6px 290px 1fr 326px 6px
+    grid-template-rows: auto
+    grid-gap: 14px
+    margin: 0px
+    padding: 0px
+    grid-template-areas: |-
+      "house house house house house"
+      ". warmth moods player ."
+  cards:
+  - type: picture-elements
+    image: /local/lakehouse/scene.webp
+    elements:
+    - type: image
+      entity: light.kitchen
+      image: /local/lakehouse/none.png
+      state_image:
+        'on': /local/lakehouse/kitchen.png
+        'off': /local/lakehouse/none.png
+      aspect_ratio: 212:234
+      tap_action:
+        action: none
+      hold_action:
+        action: none
+      style:
+        left: 40.741%
+        top: 53.208%
+        transform: none
+        width: 19.630%
+        pointer-events: none
+    - type: image
+      entity: light.living
+      image: /local/lakehouse/none.png
+      state_image:
+        'on': /local/lakehouse/living.png
+        'off': /local/lakehouse/none.png
+      aspect_ratio: 260:234
+      tap_action:
+        action: none
+      hold_action:
+        action: none
+      style:
+        left: 55.185%
+        top: 53.208%
+        transform: none
+        width: 24.074%
+        pointer-events: none
+    - type: image
+      entity: light.studio
+      image: /local/lakehouse/none.png
+      state_image:
+        'on': /local/lakehouse/studio.png
+        'off': /local/lakehouse/none.png
+      aspect_ratio: 188:234
+      tap_action:
+        action: none
+      hold_action:
+        action: none
+      style:
+        left: 73.889%
+        top: 53.208%
+        transform: none
+        width: 17.407%
+        pointer-events: none
+    - type: image
+      entity: light.bedroom
+      image: /local/lakehouse/none.png
+      state_image:
+        'on': /local/lakehouse/bedroom.png
+        'off': /local/lakehouse/none.png
+      aspect_ratio: 182:316
+      tap_action:
+        action: none
+      hold_action:
+        action: none
+      style:
+        left: 49.259%
+        top: 37.736%
+        transform: none
+        width: 16.852%
+        pointer-events: none
+    - type: image
+      entity: light.study
+      image: /local/lakehouse/none.png
+      state_image:
+        'on': /local/lakehouse/study.png
+        'off': /local/lakehouse/none.png
+      aspect_ratio: 170:316
+      tap_action:
+        action: none
+      hold_action:
+        action: none
+      style:
+        left: 60.741%
+        top: 37.736%
+        transform: none
+        width: 15.741%
+        pointer-events: none
+    - type: conditional
+      conditions:
+      - entity: cover.study_blind
+        state: closed
+      elements:
+      - type: image
+        image: /local/lakehouse/blind.png
+        aspect_ratio: 110:74
+        tap_action:
+          action: none
+        hold_action:
+          action: none
+        style:
+          left: 63.519%
+          top: 44.151%
+          transform: none
+          width: 10.185%
+          pointer-events: none
+    - type: conditional
+      conditions:
+      - entity: climate.stove
+        state: heat
+      elements:
+      - type: image
+        image: /local/lakehouse/smoke.png
+        aspect_ratio: 80:118
+        tap_action:
+          action: none
+        hold_action:
+          action: none
+        style:
+          left: 67.037%
+          top: 15.094%
+          transform: none
+          width: 7.407%
+          pointer-events: none
+    - type: image
+      entity: light.kitchen
+      image: /local/lakehouse/none.png
+      aspect_ratio: 148:80
+      tap_action:
+        action: toggle
+      style:
+        left: 43.889%
+        top: 60.000%
+        transform: none
+        width: 13.704%
+    - type: image
+      entity: light.living
+      image: /local/lakehouse/none.png
+      aspect_ratio: 196:80
+      tap_action:
+        action: toggle
+      style:
+        left: 58.148%
+        top: 60.000%
+        transform: none
+        width: 18.148%
+    - type: image
+      entity: light.studio
+      image: /local/lakehouse/none.png
+      aspect_ratio: 124:80
+      tap_action:
+        action: toggle
+      style:
+        left: 76.852%
+        top: 60.000%
+        transform: none
+        width: 11.481%
+    - type: image
+      entity: light.bedroom
+      image: /local/lakehouse/none.png
+      aspect_ratio: 116:70
+      tap_action:
+        action: toggle
+      style:
+        left: 52.407%
+        top: 44.528%
+        transform: none
+        width: 10.741%
+    - type: image
+      entity: light.study
+      image: /local/lakehouse/none.png
+      aspect_ratio: 106:70
+      tap_action:
+        action: toggle
+      style:
+        left: 63.704%
+        top: 44.528%
+        transform: none
+        width: 9.815%
+    - type: state-label
+      entity: sensor.time
+      style:
+        left: 3.333%
+        top: 3.396%
+        transform: none
+        font-size: 128px
+        font-weight: 200
+        color: '#f6ead2'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    - type: state-label
+      entity: sensor.date_line
+      style:
+        left: 4.074%
+        top: 36.981%
+        transform: none
+        font-size: 22px
+        font-weight: 500
+        color: '#f6ead2'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    - type: state-label
+      entity: sensor.house_line
+      style:
+        left: 4.074%
+        top: 43.396%
+        transform: none
+        font-size: 18px
+        font-weight: 400
+        color: '#d5dedb'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    - type: state-label
+      entity: sensor.bedroom_temperature
+      prefix: 'Bedroom '
+      style:
+        left: 52.037%
+        top: 34.717%
+        transform: none
+        font-size: 15px
+        font-weight: 500
+        color: '#f6ead2'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    - type: state-label
+      entity: sensor.kitchen_temperature
+      prefix: 'Kitchen '
+      style:
+        left: 39.259%
+        top: 50.566%
+        transform: none
+        font-size: 15px
+        font-weight: 500
+        color: '#f6ead2'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    - type: state-label
+      entity: sensor.studio_temperature
+      prefix: 'Studio '
+      style:
+        left: 78.333%
+        top: 50.566%
+        transform: none
+        font-size: 15px
+        font-weight: 500
+        color: '#f6ead2'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    - type: state-label
+      entity: sensor.lake_temperature
+      prefix: 'Lake '
+      style:
+        left: 16.852%
+        top: 84.151%
+        transform: none
+        font-size: 17px
+        font-weight: 500
+        color: '#f6ead2'
+        text-shadow: 0px 1px 6px rgba(4,12,18,0.7)
+    view_layout:
+      grid-area: house
+  - type: custom:mini-graph-card
+    entities:
+    - sensor.living_temperature
+    name: Living room
+    hours_to_show: 24
+    points_per_hour: 2
+    line_width: 5
+    height: 80
+    font_size: 90
+    decimals: 1
+    color_thresholds:
+    - value: 18
+      color: '#6fb0ad'
+    - value: 20.5
+      color: '#f0c39d'
+    - value: 22.5
+      color: '#f08a4b'
+    show:
+      icon: false
+      fill: fade
+      labels: false
+    view_layout:
+      grid-area: warmth
+  - type: horizontal-stack
+    cards:
+    - type: custom:button-card
+      template: pill
+      entity: input_select.mood
+      name: Dusk
+      icon: mdi:weather-sunset
+      tap_action:
+        action: perform-action
+        perform_action: input_select.select_option
+        target:
+          entity_id: input_select.mood
+        data:
+          option: Dusk
+      state:
+      - value: Dusk
+        styles:
+          card:
+          - background: 'linear-gradient(180deg, #ffd694, #cf7c34)'
+          - border: '1px solid #ffd694'
+          icon:
+          - color: '#2a1608'
+          name:
+          - color: '#2a1608'
+    - type: custom:button-card
+      template: pill
+      entity: input_select.mood
+      name: Dinner
+      icon: mdi:silverware-fork-knife
+      tap_action:
+        action: perform-action
+        perform_action: input_select.select_option
+        target:
+          entity_id: input_select.mood
+        data:
+          option: Dinner
+      state:
+      - value: Dinner
+        styles:
+          card:
+          - background: 'linear-gradient(180deg, #ffc9a0, #c96f52)'
+          - border: '1px solid #ffc9a0'
+          icon:
+          - color: '#2b120b'
+          name:
+          - color: '#2b120b'
+    - type: custom:button-card
+      template: pill
+      entity: input_select.mood
+      name: Film
+      icon: mdi:movie-open
+      tap_action:
+        action: perform-action
+        perform_action: input_select.select_option
+        target:
+          entity_id: input_select.mood
+        data:
+          option: Film
+      state:
+      - value: Film
+        styles:
+          card:
+          - background: 'linear-gradient(180deg, #a9d3cb, #4f8a88)'
+          - border: '1px solid #a9d3cb'
+          icon:
+          - color: '#07181b'
+          name:
+          - color: '#07181b'
+    - type: custom:button-card
+      template: pill
+      entity: input_select.mood
+      name: Sleep
+      icon: mdi:weather-night
+      tap_action:
+        action: perform-action
+        perform_action: input_select.select_option
+        target:
+          entity_id: input_select.mood
+        data:
+          option: Sleep
+      state:
+      - value: Sleep
+        styles:
+          card:
+          - background: 'linear-gradient(180deg, #b9cbe6, #6480ac)'
+          - border: '1px solid #b9cbe6'
+          icon:
+          - color: '#0a1424'
+          name:
+          - color: '#0a1424'
+    view_layout:
+      grid-area: moods
+  - type: vertical-stack
+    cards:
+    - type: custom:mini-media-player
+      entity: media_player.den
+      artwork: cover
+      scale: 1.25
+      hide:
+        power: true
+        icon: true
+        volume: true
+    - type: custom:button-card
+      entity: lock.front_door
+      name: Front door
+      show_state: true
+      tap_action:
+        action: more-info
+      styles:
+        card:
+        - height: 66px
+        - border-radius: 24px
+        - padding: 0px 24px 0px 12px
+        - background: rgba(246, 234, 210, 0.05)
+        - border: 1px solid rgba(246, 234, 210, 0.2)
+        grid:
+        - grid-template-areas: '"i n s"'
+        - grid-template-columns: 48px 1fr auto
+        icon:
+        - width: 24px
+        - color: '#f6ead2'
+        name:
+        - color: '#f6ead2'
+        - font-size: 17px
+        - justify-self: start
+        state:
+        - color: '#b4c4c3'
+        - font-size: 17px
+      state:
+      - value: unlocked
+        styles:
+          icon:
+          - color: '#f5ae5c'
+          state:
+          - color: '#f5ae5c'
+    view_layout:
+      grid-area: player

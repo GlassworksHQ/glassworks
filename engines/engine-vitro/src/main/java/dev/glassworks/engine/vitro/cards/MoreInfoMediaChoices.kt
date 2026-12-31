@@ -12,12 +12,14 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.search.FuseIndex
 import dev.glassworks.engine.vitro.panels.search.FuseKey
 import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import org.json.JSONObject
 
@@ -59,12 +61,13 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
         }
-        val filter = TypingField(ctx.context).apply {
+        val filter = pageTypingField(ctx.context).apply {
             pageFont(ctx, dev.glassworks.ui.Inter.REGULAR)
             hint = HaText.ui("ui.common.search")
             setTextColor(ctx.theme.primaryTextColor)
             setHintTextColor(ctx.theme.secondaryTextColor)
             setSingleLine()
+            alignPageStart()
         }
         body.addView(filter, MATCH_PARENT, WRAP_CONTENT)
         val choices = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -87,7 +90,8 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
                 choices.getChildAt(i).visibility = if (matches == null || i in matches) View.VISIBLE else View.GONE
             }
         }
-        fun newRow(value: String) = cssLine(ctx, 16f, ctx.theme.primaryTextColor).apply {
+        fun newRow(value: String) = cssLine(ctx, ctx.pageSize(PageSize.L), ctx.theme.primaryTextColor).apply {
+            followPageParagraph()
             tag = value
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             isFocusable = true

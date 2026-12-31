@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Éteint l'écran quand personne ne s'en sert.",
   "onboarding.device.screen.off": "Éteint l'écran quand personne ne s'en sert.",
   "onboarding.device.screen.no_settings": "Android n'a pas ouvert cette page. Cherche « Administrateur de l'appareil » dans les réglages d'Android.",
-  "onboarding.device.admin_explanation": "Glassworks éteint l’écran en cas d’inactivité du panneau ou sur demande de Home Assistant. Si tu as configuré un verrouillage de l’écran, Android verrouille aussi l’appareil. Désactive cette option avant de désinstaller Glassworks.",
+  "onboarding.device.admin_explanation": "Glassworks éteint l’écran en cas d’inactivité du panneau ou sur demande de Home Assistant. Si tu as configuré un verrouillage de l’écran, Android verrouille aussi l’appareil. Avant de désinstaller Glassworks, retire à l’application ses droits d’administration de l’appareil.",
   "onboarding.done.title": "Tout est prêt",
   "onboarding.done.opening": "Ton tableau de bord s'ouvre.",
   "onboarding.loading.connecting": "Connexion à Home Assistant",

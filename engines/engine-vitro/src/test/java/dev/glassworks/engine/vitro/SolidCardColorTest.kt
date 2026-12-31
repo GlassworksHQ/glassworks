@@ -135,9 +135,12 @@ class SolidCardColorTest {
         "cards/PlantStatusCard.kt" to "hui-error-card.ts is an ha-card",
         "cards/MiniMediaPlayerCard.kt" to "mini-media-player's style.ts, the card",
         "cards/MmpTheme.kt" to "mini-media-player's style.ts, the card",
-        "cards/MushroomChipsCard.kt" to "Mushroom's theme.ts `--chip-background`",
+        "cards/MushroomChipStyle.kt" to "Mushroom's theme.ts `--chip-background`",
+        "cards/UnavailableView.kt" to "ha-more-info-unavailable.ts renders the details in hac-card.ts (2027.1)",
         "cards/WebIslandCardView.kt" to "ha-card.ts, a stack's behind an island",
         "cards/WebIslandPage.kt" to "ha-card.ts, the island's own surface until first paint",
+        "panels/MediaList.kt" to "ha-media-player-browse.ts: a folder's cell is an ha-card",
+        "panels/MediaPlayerBar.kt" to "ha-bar-media-player.ts `:host`",
         "panels/ChartZoomBar.kt" to "ha-panel-history.ts: the bar is an ha-card",
     )
 

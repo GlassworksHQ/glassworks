@@ -10,6 +10,9 @@ import dev.glassworks.assist.Chimes
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.MediaCommand
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.esphome.UpdateEntity
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
@@ -19,6 +22,9 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.update.GithubRelease
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,7 +73,9 @@ class DeviceHostTest {
     private class Speaker : AudioOutput {
         var rate = 0
         var done: (() -> Unit)? = null
-        override fun begin(rate: Int, width: Int, channels: Int) { this.rate = rate }
+        var heard: (() -> Unit)? = null
+        override fun begin(rate: Int, width: Int, channels: Int) { this.rate = rate; heard = null }
+        override fun heard(onHeard: () -> Unit) { heard = onHeard }
         override fun write(pcm: ByteArray) {}
         override fun end(onDone: () -> Unit) { done = onDone }
         override fun cancel() { rate = 0; done = null }
@@ -83,6 +91,7 @@ class DeviceHostTest {
             override fun silenceChimes() = speaker.cancel()
         })
         assist = panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
+        assertEquals("the frame says how many wake words (#5422)", runtime.frame.maxWakeWords, assist.maxWakeWords)
         val timers = panes.single { it.id == "timers" }
         val notes = panes.single { it.id == "notifications" }
         val notify = notes.entities().single { it.objectId == "notify" } as ApiAction
@@ -132,6 +141,15 @@ class DeviceHostTest {
         assertEquals(Chimes.RATE, speaker.rate)
         TimerBoard.dismissFinished()
         assertEquals(0, speaker.rate)
+    }
+
+    /** #5424: the panel says it rings only when the player says the chime can be heard. */
+    @Test fun aChimeADoorbellTakesThePlaceOfIsNotReportedAsHeard() = finishedTimer { speaker, doorbell ->
+        assertNotNull("the first chime is asked about", speaker.heard)
+        doorbell()
+        exec.advance(3_000)
+        assertEquals(16_000, speaker.rate)
+        assertNull("the refused repeat asks nothing", speaker.heard)
     }
 
     @Test fun aTimerRepeatWaitsForTheCurrentNotificationToFinish() = finishedTimer { speaker, doorbell ->
@@ -249,6 +267,22 @@ class DeviceHostTest {
         assertEquals("nothing is updating", false, given!!.busy())
         own.stop()
         assertEquals(1, stopped)
+    }
+
+    /** Another panel plays its assistant's reply here and has to be able to stop it (#5423). */
+    @Test fun homeAssistantsStopEndsAnAnnouncementToo() {
+        device.initEntities(DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0))
+        val player = device.entityList().single { it.objectId == "speaker" }
+        fun send(w: ProtoWriter) = player.command(ProtoMessage(w.toByteArray()))
+        // A server that takes the connection and never answers: it stays an announcement until the stop.
+        java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { silent ->
+            send(ProtoWriter().bool(6, true).string(7, "http://127.0.0.1:${silent.localPort}/a.mp3").bool(8, true).bool(9, true))
+            assertTrue(host!!.announcing)
+            send(ProtoWriter().bool(2, true).uint32(3, MediaCommand.STOP))
+            val end = System.currentTimeMillis() + 10_000
+            while (host!!.announcing && System.currentTimeMillis() < end) Thread.sleep(10)
+            assertFalse(host!!.announcing)
+        }
     }
 
     @Test fun cancellingVoiceRunsWhatThePanesLeftOnTheDevicesThread() {

@@ -267,7 +267,22 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }
 
     /** The title and the items, each as tall as it is by itself, also in a card with less room (a section's `rows`). */
-    private class Content(context: Context) : LinearLayout(context) {
+    private inner class Content(context: Context) : LinearLayout(context) {
+        /** Whether whole px cut the card's paddings, all of them multiples of 4 px. */
+        private val cut = 4f * ctx.dp != ctx.px(4f).toFloat()
+
+        /**
+         * As high as GeckoView has it, once. Its cut paddings lose up to 1.5 px at 2.625x, too far from the card's exact height
+         * ([ExactHeight.of]) for a stack it's in to go on by that (#3493).
+         */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val exact = grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp
+            if (cut && !exact.isNaN() && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+                setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(exact.toDouble()))
+            }
+        }
+
         override fun measureChildWithMargins(child: View, parentWidthMeasureSpec: Int, widthUsed: Int, parentHeightMeasureSpec: Int, heightUsed: Int) =
             super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), heightUsed)
     }
@@ -447,8 +462,9 @@ internal class GlanceGrid(
             val row = cell.parent as? LinearLayout ?: continue
             if (row.weightSum <= 0f || c.weight <= 0f) continue
             val colW = rowExact / row.weightSum
-            val boxLeft = columnLeft(row, cell, c.weight) + c.lp.leftMargin + cell.paddingLeft
-            val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+            // `.entity { padding: 0 4px }`, not the whole px it's cut to: "Inside Door" just doesn't fit at 2.625x (#3493).
+            val boxLeft = columnLeft(row, cell, c.weight) + c.lp.leftMargin + 4f * dp
+            val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - 8f * dp
             place(c.name, card, cardOrigin + boxLeft, box)
             place(c.state, card, cardOrigin + boxLeft, box)
             // Snap each baseline from its own exact top. The name and state share a face and size.
@@ -578,12 +594,11 @@ internal class GlanceGrid(
             val exact = rowCells.any { it.warned }
             var edge = 0f
             for (c in rowCells) {
-                val line = c.name ?: c.icon ?: c.state ?: continue
-                val cell = line.parent as View
+                if (c.view == null) continue
                 val from = rowWidth * edge / row.weightSum
                 edge += c.weight
                 val to = rowWidth * edge / row.weightSum
-                val box = to - from - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+                val box = to - from - c.lp.leftMargin - c.lp.rightMargin - (if (c.warned) 16f else 8f) * ctx.dp
                 // A warning isn't placed at an exact box ([alignText] skips it): its lines go back to their own layout
                 // and get the warning's box here, the ellipsis with it (t-glance-added-to-removed, #2933).
                 if (c.warned) {
@@ -684,7 +699,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     init {
         // A name and a state take the page's paragraph: "C° 21.4" in a right-to-left page.
         pageParagraph = true
-        val scaled = ctx.scaledSp(14f)
+        val scaled = ctx.scaledSp(ctx.pageSize(PageSize.M))
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(ctx.cardInk)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)

@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -43,6 +42,9 @@ internal class ChartZoomSlider(
             if (width > 0 && !isLayoutRequested) place() else requestLayout()
         }
 
+    /** The least its ends can be dragged to, percent (`min-range`). */
+    var minRange = ChartZoom.MIN_RANGE
+
     private val range = PartView(Part.RANGE, HaText.ui("ui.components.history_charts.zoom_range"))
     private val first = PartView(Part.START, HaText.ui("ui.components.history_charts.zoom_start"))
     private val last = PartView(Part.END, HaText.ui("ui.components.history_charts.zoom_end"))
@@ -66,8 +68,12 @@ internal class ChartZoomSlider(
     private var tapped = 0L
 
     init {
-        background = pill(ctx.theme.color("ha-color-fill-neutral-quiet-resting"))
-        range.background = pill(ctx.theme.color("ha-color-on-neutral-normal"))
+        fun paint() {
+            background = pill(ctx.liveColor("ha-color-fill-neutral-quiet-resting"))
+            range.background = pill(ctx.liveColor("ha-color-on-neutral-normal"))
+        }
+        paint()
+        ctx.onColors(this) { paint() }
         for (v in listOf(range, first, last)) addView(v)
         layoutDirection = LAYOUT_DIRECTION_LTR
     }
@@ -145,7 +151,7 @@ internal class ChartZoomSlider(
                 if (i < 0) return true
                 val by = ev.getX(i) - pressX
                 if (abs(by) > slop) moved = true
-                change(from.moved(part, by * perPx()))
+                change(from.moved(part, by * perPx(), minRange))
             }
             MotionEvent.ACTION_POINTER_UP -> if (ev.getPointerId(ev.actionIndex) == finger) release(ev.eventTime)
             MotionEvent.ACTION_UP -> release(ev.eventTime)
@@ -208,9 +214,9 @@ internal class ChartZoomSlider(
     /** One of its three parts, for TalkBack and keys a slider of its own (`role="slider"`). */
     private inner class PartView(private val part: Part, name: String) : View(ctx.context) {
         private val value get() = if (part == Part.END) zoom.end else zoom.start
-        private val least get() = if (part == Part.END) minOf(zoom.start + ChartZoom.MIN_RANGE, zoom.end) else 0.0
+        private val least get() = if (part == Part.END) minOf(zoom.start + minRange, zoom.end) else 0.0
         private val most get() = when (part) {
-            Part.START -> maxOf(zoom.end - ChartZoom.MIN_RANGE, zoom.start)
+            Part.START -> maxOf(zoom.end - minRange, zoom.start)
             Part.END -> 100.0
             Part.RANGE -> 100 - zoom.end + zoom.start
         }
@@ -226,15 +232,19 @@ internal class ChartZoomSlider(
         }
 
         private fun shift(by: Double): Boolean {
-            val next = zoom.moved(part, by)
+            val next = zoom.moved(part, by, minRange)
             if (next == zoom) return false
             change(next)
             return true
         }
 
-        private val grip = if (part == Part.RANGE) null else MdiIconView(ctx.context).apply { setIcon("mdi:drag-vertical-variant", Color.WHITE) }
+        private val grip = if (part == Part.RANGE) null else MdiIconView(ctx.context).apply { setIcon("mdi:drag-vertical-variant", ctx.liveColor("ha-color-on-neutral-loud")) }
 
         init {
+            if (grip != null) ctx.onColors(this) {
+                grip.tintColor = ctx.liveColor("ha-color-on-neutral-loud")
+                invalidate()
+            }
             contentDescription = name
             isFocusable = true
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES

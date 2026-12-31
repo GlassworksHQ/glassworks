@@ -1,0 +1,183 @@
+{
+ "case": "button-card-line-heights",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f3de3c2e1f69aa331269b5eb9e0df99ec3d54aea7bad7b63edd1a808cba10986",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 299
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 282.06,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Taller lines",
+   "x": 209.98,
+   "y": 37,
+   "w": 80.03,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30px",
+   "x": 231.77,
+   "y": 6,
+   "w": 36.47,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lower lines",
+   "x": 207.55,
+   "y": 84.59,
+   "w": 84.89,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12px",
+   "x": 231.77,
+   "y": 70.59,
+   "w": 36.47,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "From the card",
+   "x": 198.16,
+   "y": 145.39,
+   "w": 103.69,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "normal",
+   "x": 223.78,
+   "y": 114.39,
+   "w": 52.42,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "A name that wraps on a narrow card and has a second line on the others as well",
+   "x": 7.2,
+   "y": 225.59,
+   "w": 485.58,
+   "h": 50.23,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none",
+   "breaks": [
+    64
+   ],
+   "lh": 30.24
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Padding",
+   "x": 219.34,
+   "y": 192.39,
+   "w": 61.31,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

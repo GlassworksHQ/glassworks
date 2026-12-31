@@ -3,20 +3,22 @@
 // (the app's settings), Wi-Fi, Home Assistant, Shards, Panes, Radio, then Done. Which of them a frame has is its data
 // (frame.ts `steps`). The wizard's install session (wizard/session.ts) is this plus its install and undo; a device frame's
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
-import type { AdbKey, PanelShell } from '@glassworks/adb';
+import { AdbAuthTimeout, AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
+import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
 import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
+import { usbKey } from '../device/usbKey';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
-import { explain } from '../wizard/explain';
+import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
-import { detectWrongFrame } from './detectFrame';
+import { identifyFrame } from './detectFrame';
 
 export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
@@ -63,6 +65,26 @@ export interface StandardDeps {
   wayBack?: () => void;
 }
 
+/** The device that came back is another frame's: refused, with nothing written to it. */
+export class OtherFrame extends Error {
+  constructor(readonly detected: DetectedFrame) { super(detected.name); }
+}
+
+/**
+ * How long a device picked from the browser's list may take to let this browser in: enough to walk to it and tap Allow.
+ * It starts with the pick; the list itself may stay open. After it the person can pick again, or another one.
+ */
+export const PICK_AUTH_MS = 60_000;
+
+/**
+ * The device's USB serial, when it reports one. For one that doesn't, the adb library makes one up from its vendor and
+ * product id (`18d1x4ee7`), and Android's product id changes with its USB mode: that says nothing about which device it is.
+ */
+export const usbSerial = (p: PanelShell) => {
+  const { serial } = p as { serial?: string };
+  return serial && !/^[0-9a-f]{4}x[0-9a-f]{4}$/i.test(serial) ? serial : undefined;
+};
+
 export class StandardSession implements SetupSteps, WifiSteps {
   readonly store: Store;
   readonly asks: AskBridge;
@@ -87,7 +109,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.ui = flowUi(this.store.dispatch, this.asks);
     this.sleep = sd.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // Loaded up front, so a later click can call requestDevice() without waiting on IndexedDB first.
-    this.keyReady = sd.loadKey().then((k) => (this.key = k));
+    this.keyReady = usbKey(() => sd.loadKey()).then((k) => (this.key = k));
     this.keyReady.catch(() => {});
     const f = sd.standard;
     this.setUp = new AdbSetUp({
@@ -98,7 +120,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
       has: (step) => f.steps.includes(step),
       here: () => !this.closed && this.s.screen === 'setup',
       done: () => this.finish(),
-      unreachable: (e) => this.fail(3, e ?? new Error(t('standard.notResponding', { app: f.app })), true),
+      // only while set-up is on screen: the first reason stands, and a try that ends later changes no other screen
+      unreachable: (e) => { if (this.s.screen === 'setup') this.fail(3, e ?? new Error(t('standard.notResponding', { app: f.app })), true); },
       // which Glassworks is on the device decides how a Thread router gets its network (read-only)
       app: async () => {
         const v = await kioskVersion(this.panel!, this.lid(), f.appId);
@@ -121,6 +144,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
   get simulated(): boolean { return !!this.sd.simulated; }
   get standard(): StandardFrame { return this.sd.standard; }
 
+  /** `closed` read anew: it can change while something is awaited, which a check of the field alone doesn't show the type checker. */
+  private ended(): boolean { return this.closed; }
+
   /**
    * Lets go of everything this session holds: the Home Assistant poll, the app's setup channel and
    * Improv client, and the device's adb connection. The registry calls it when a new session replaces
@@ -130,6 +156,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (this.closed) return;
     this.closed = true;
     this.asking?.abort();
+    this.answer?.();
     this.setUp.close();
     void (this.panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     this.panel = undefined;
@@ -159,20 +186,26 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected savedThisRun?: SavedBackup;
   // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
   protected rawDump?: { id: string; files: BackupFile[] };
+  // Most recent thrown error passed to `fail()`, used for closed-set anonymous install statistics.
+  protected lastError?: unknown;
 
   retryConnection() {
     this.rawDump = undefined;
+    this.lastError = undefined;
     this.dispatch({ type: 'go', screen: 'connect' });
   }
 
-  protected fail(at: number, e: unknown, installed = false, stop?: InstallStop) {
+  protected fail(at: number, e: unknown, installed = false, stop?: FailureStop) {
     console.error(e);
+    this.lastError = e;
+    // the screen says it in Kiln's words: the log keeps the original
+    if (e instanceof Error && e.cause) this.ui.note(e.cause instanceof Error ? `${e.cause.name}: ${e.cause.message}` : String(e.cause));
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
     // A link may fail inside flashVerified before its first progress event. Absence of progress is not proof of no write.
     const writing = stop?.check === 'flash' || stop?.check === 'verify' || stop?.loader === 'unconfirmed';
     if (writing && !this.s.touched) this.dispatch({ type: 'changed', by: 'written' });
-    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : 'none';
+    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : this.s.loaderKept ? 'kept' : 'none';
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt(), stop);
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);
@@ -216,7 +249,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
    */
   protected lid(ms = 8000): AbortSignal {
     const ac = new AbortController();
-    void this.sleep(ms).then(() => ac.abort(new Error('the panel did not answer in time')));
+    void this.sleep(ms).then(() => { ac.abort(new Error(t('standard.noAnswer', { the: this.standard.the }))); });
     return ac.signal;
   }
 
@@ -225,9 +258,11 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /**
    * A frame's own install is through and left the device connected with the app on it: the standard flow starts at its
    * first step. `changed`: the install wrote to the device, so a later failure must not say nothing was.
+   * `keptNewer`: the newer version of the app the install found and left there, for Done.
    */
-  handOver(panel: PanelShell): Promise<void> {
+  handOver(panel: PanelShell, o: { keptNewer?: string } = {}): Promise<void> {
     this.began = true;
+    this.keptNewer = o.keptNewer;
     this.panel = panel;
     this.hasApp = true;
     this.dispatch({ type: 'changed', by: 'written' });
@@ -251,14 +286,17 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /** `apply` on the App step's state only when it applies: an install session's state stays as it was. */
   private applyMark(): { apply?: true } { return this.applies() ? { apply: true } : {}; }
 
-  /** Connects to an installed, running device over adb; asks for a click if this browser hasn't been allowed. */
-  async connectPanel(): Promise<boolean> {
+  /**
+   * Connects to an installed, running device over adb; asks for a click if this browser hasn't been allowed. `refused`: the
+   * one that just turned out to be another device. `ask`: straight to the browser's list, a device allowed before didn't answer.
+   */
+  async connectPanel(refused?: PanelShell, ask = false): Promise<boolean> {
     // Try again from an error: a device that went away (unplugged, restarted) is connected again, not used dead
-    if (this.panel && this.s.screen === 'error' && !(await this.alive())) this.dropPanel();
+    if (this.panel && this.s.screen === 'error' && !(await this.alive())) await this.dropPanel();
     if (this.panel) return true;
     this.began = true;
     this.dispatch({ type: 'go', screen: 'setup', flow: 'install' });
-    this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
+    this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }), ...(this.appNext() ? { appNext: true } : {}) });
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
@@ -266,30 +304,25 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const current = () => !this.closed && this.asking === asking;
     try {
       const key = await this.keyReady;
-      if (!current()) return false;
-      const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
-        ?? (current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined);
-      if (!p) return false;
-      if (!current()) { await p.close?.(); return false; }
-      let wrong;
-      try {
-        wrong = await detectWrongFrame(p, this.standard.id);
-      } catch (error) {
-        await p.close?.();
-        throw error;
+      let skip = refused && usbSerial(refused);
+      let list = ask || (!!refused && !skip);
+      for (;;) {
+        if (!current()) return false;
+        let p = list ? undefined : await this.sd.devices.knownAdb(key).catch((e: unknown) => { this.ui.note(`adb: ${e instanceof Error ? e.message : String(e)}`); return undefined; });
+        // still the one that was just refused: only the browser's list can offer another
+        if (p && skip && usbSerial(p) === skip) { await p.close?.(); p = undefined; }
+        p ??= current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key, { authMs: PICK_AUTH_MS }), asking.signal) : undefined;
+        if (!p) return false;
+        if (!current()) { await p.close?.(); return false; }
+        if (await this.ours(p, current)) { this.panel = p; return true; }
+        skip = usbSerial(p);
+        list = !skip;
       }
-      if (wrong || !current()) {
-        await p.close?.();
-        if (wrong && current()) {
-          this.ui.log(`Detected ${wrong.name}. Stopped before changing anything.`);
-          this.dispatch({ type: 'wrong-frame', detected: wrong });
-        }
-        return false;
-      }
-      this.panel = p;
-      return true;
     } catch (e) {
-      if (current()) this.fail(3, e, true);
+      if (current()) {
+        if (e instanceof OtherFrame) this.dispatch({ type: 'wrong-frame', detected: e.detected });
+        else this.fail(3, e, true);
+      }
       return false;
     } finally {
       if (this.asking === asking) this.asking = undefined;
@@ -298,15 +331,32 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Dismisses the wrong-frame popup without switching frames. */
   dismissWrongFrame(): void {
-    if (!this.s.wrongFrame) return;
+    const { wrongFrame } = this.s;
+    if (!wrongFrame) return;
     this.dispatch({ type: 'wrong-frame', detected: undefined });
     if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
       const fix = t('standard.paused.fix', { the: this.standard.the });
+      // what this session did to the device it started on. `wrote` is off as in every stop of set-up (explain's `installed`)
+      const happened = this.s.changed === 'written' || this.s.wrote || this.s.touched ? t('explain.said.installed')
+        : this.s.changed === 'apps' ? t('explain.said.earlierApps') : this.s.changed === 'unknown' ? t('explain.said.unsure') : t('usb.undo.nothing');
+      this.lastError = new OtherFrame(wrongFrame);
       this.dispatch({ type: 'fail', failure: {
-        at: 3, wrote: false, title: t('standard.paused.title'), body: fix, happened: t('usb.undo.nothing'),
+        at: 3, wrote: false, title: t('standard.paused.title'), body: fix, happened,
         fix, raw: '', tips: [],
       } });
     }
+  }
+
+  /** The answer to `samePanel`: it is the same one, or Try again with another. */
+  answerSamePanel(a: 'same' | 'again'): void { this.answer?.(a); }
+  private answer?: (a?: 'same' | 'again') => void;
+
+  private async askSamePanel(ask: 'other' | 'unsure'): Promise<'same' | 'again' | undefined> {
+    this.dispatch({ type: 'same-panel', ask });
+    const a = await new Promise<'same' | 'again' | undefined>((resolve) => { this.answer = resolve; });
+    this.answer = undefined;
+    this.dispatch({ type: 'same-panel' });
+    return a;
   }
 
   /** The browser's list connectPanel opened, while it waits: close() calls it off. */
@@ -314,18 +364,31 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** The standard flow's routes: /set-up (and its old alias), /set-up/wifi, /home-assistant, /shards, /panes, /radio. */
   async route(r: string): Promise<void> {
+    this.atSetUp = r === 'resume';
+    if (['wifi', 'home-assistant', 'shards', 'panes', 'radio'].includes(r)) {
+      if (!(await this.connectPanel())) return;
+      // from Done or an error too: a step that can't start says so only on set-up's screen
+      if (this.s.screen !== 'setup') this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
+    }
     switch (r) {
       case 'resume': if (await this.connectPanel()) await this.resume(); return;
-      case 'wifi': if (await this.connectPanel()) await this.afterApp(); return;
-      case 'home-assistant': if (await this.connectPanel()) await this.homeAssistant(); return;
-      case 'shards': if (await this.connectPanel()) await this.steps.shards(); return;
-      case 'panes': if (await this.connectPanel()) await this.panes(); return;
-      case 'radio': if (await this.connectPanel()) await this.radio(); return;
+      case 'wifi': await this.afterApp(); return;
+      case 'home-assistant': await this.homeAssistant(); return;
+      case 'shards': await this.steps.shards(); return;
+      case 'panes': await this.panes(); return;
+      case 'radio': await this.radio(); return;
     }
   }
 
   /** The set-up step a failure stopped at (`fail`): Try again (`/set-up`) goes back to it. */
   private stopped?: Setup['phase'];
+
+  /** The route entered last was /set-up itself, not one of its later steps. */
+  private atSetUp = false;
+  /** Whether set-up goes on with installing the app, as far as is known before the device is connected. */
+  private appNext(): boolean {
+    return this.atSetUp && !this.applies() && !this.hasApp && (!this.stopped || this.stopped === 'settings' || this.stopped === 'waiting');
+  }
 
   /** `/set-up` on a connected device: the step that stopped, if one did; else its App step, or the next it has. */
   protected async resume(): Promise<void> {
@@ -366,7 +429,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // with this computer's time: a device that never reached a time server gets its clock from here (applySettings)
     await applySettings(new Steps(bounded, (step, detail) => this.ui.note(step || `  ${detail}`)), { ...opts, now: Date.now() }, this.standard.appId);
     at({ step: 'start' });
-    return {};
+    // only the settings: the app is still the one the install left there
+    return this.keptNewer ? { keptNewer: this.keptNewer } : {};
   }
 
   /** The App step's button: the settings (and, where the App step installs it, the app), then Wi-Fi. */
@@ -394,6 +458,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.hasApp = true;
       this.setUp.ip = res.ip;
       this.otherLaunchers = res.otherLaunchers;
+      this.keptNewer = res.keptNewer;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -407,9 +472,20 @@ export class StandardSession implements SetupSteps, WifiSteps {
       }
       await this.setUp.wifi();
     } catch (e) {
+      if (e instanceof OtherFrame) {
+        this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
+        this.dispatch({ type: 'wrong-frame', detected: e.detected });
+        return;
+      }
+      if (this.closed || this.s.screen !== 'setup') return; // connecting again said why, or the person left
+      if (e instanceof Error && e.cause) this.ui.note(e.cause instanceof Error ? e.cause.message : String(e.cause));
+      this.onAppInstallError(e);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, error: (e as Error).message });
     }
   }
+
+  /** Subclasses may record a failed App-step attempt (including pre-step disconnects in ensurePanel). */
+  protected onAppInstallError(_error: unknown): void {}
 
   // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Shards, Panes and the radio ----
 
@@ -424,7 +500,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // Try again after the app couldn't be reached: a device that went off USB is connected again first, so a frame with
     // no touch (nothing to do on it) always has a way on from Kiln
     const s = this.s.setup;
-    if (this.panel && s.phase === 'wifi' && s.unreachable && !(await this.alive())) this.dropPanel();
+    if (this.panel && s.phase === 'wifi' && (s.unreachable || s.joining?.step === 'err') && !(await this.alive())) await this.dropPanel();
     if (!this.panel && !(await this.connectPanel())) return;
     return this.setUp.wifi();
   }
@@ -434,26 +510,70 @@ export class StandardSession implements SetupSteps, WifiSteps {
     return this.panel!.run('true', this.lid(5000)).then(() => true, () => false);
   }
 
-  /** Reconnects over knownAdb if the held adb handle stopped answering (e.g. adbd restarted while on Settings). */
+  /**
+   * Reconnects over knownAdb if the held adb handle stopped answering (e.g. adbd restarted while on Settings). The
+   * browser gives any device it was allowed before, so nothing is written until it is known to be this one.
+   */
   protected async ensurePanel(): Promise<void> {
-    if (this.panel && await this.alive()) return;
     if (this.panel) {
-      this.setUp.close();
-      await (this.panel as { close?: () => Promise<void> }).close?.().catch(() => {});
-      this.panel = undefined;
+      if (await this.alive()) return;
+      await this.dropPanel();
     }
     const key = await this.keyReady;
+    let last: unknown;
     for (let i = 0; i < 5 && !this.closed; i++) {
-      const p = await this.sd.devices.knownAdb(key).catch(() => undefined);
-      if (p) {
-        if (this.closed) { await p.close?.().catch(() => {}); return; }
-        this.panel = p;
-        this.ui.note('adb reconnected');
-        return;
-      }
-      if (i < 4) await this.sleep(1000);
+      const p = await this.sd.devices.knownAdb(key).catch((e: unknown) => { last = e; return undefined; });
+      // it had its time and stayed silent: another try only waits again, so the person picks
+      if (last instanceof AdbAuthTimeout && !this.ended()) { if (await this.connectPanel(undefined, true)) return; break; }
+      if (!p) { if (i < 4) await this.sleep(1000); continue; }
+      if (await this.ours(p, () => !this.closed)) { this.panel = p; this.ui.note('adb reconnected'); return; }
+      // another one: from here on as Try again does it, with the browser's list when it is still the same
+      if (this.ended() || !(await this.connectPanel(p))) break;
+      return;
     }
-    throw new Error('the panel\'s USB connection stopped answering; check the cable and try again');
+    // another program holds it: the cable is fine
+    if (last instanceof AdbBusy) throw new Error(t('explain.otherProgram.fix'), { cause: last });
+    throw new Error(t('standard.usbGone'), { cause: last });
+  }
+
+  /**
+   * The device this session goes on with, once it has let go of it. `serial`: its USB serial, if it reports one. Compared
+   * here only: never logged, shown, saved or sent. `from` `set-up`: the connection that was lost, the same Android as now.
+   * `install`: the device before Kiln wrote to it, whose stock software may have reported another serial. `tab`: set-up was
+   * under way in this tab before a reload or Back, which keeps no serial. Undefined: any device can be the first.
+   */
+  protected held?: { serial?: string; from: 'set-up' | 'install' | 'tab' };
+
+  /** This session goes on with a device it may have to ask about: one just installed, or one from before. */
+  get goesOn(): boolean { return !!this.held; }
+
+  /** Set-up was under way in this tab: the first device may not be the one it was on. */
+  goOnFromEarlier(): void { this.held ??= { from: 'tab' }; }
+
+  /**
+   * Whether [p] is the device this session set up: every way back to a device comes through here before anything is
+   * written, and here it is only read. The same serial is the same device, and two serials of one Android are two devices.
+   * Everything else only the person can tell: a frame names the model, not the panel. One that isn't ours is let go.
+   * Throws when it is another frame's, or can't be read.
+   */
+  private async ours(p: PanelShell, current: () => boolean): Promise<boolean> {
+    let mine = false;
+    try {
+      const frame = await identifyFrame(p).catch((e: unknown) => { throw this.held ? new Error(t('standard.cantTell'), { cause: e }) : e; });
+      if (!current()) return false;
+      if (frame && frame.id !== this.standard.id) {
+        this.ui.log(`Detected ${frame.name}. Stopped before writing anything to it.`);
+        throw new OtherFrame(frame);
+      }
+      const { held } = this, serial = usbSerial(p);
+      if (!held || (serial && serial === held.serial)) return (mine = true);
+      const other = !!serial && !!held.serial && held.from === 'set-up';
+      this.ui.log(other ? 'Another device of this kind answered. Stopped before writing anything to it.' : 'Kiln can\'t tell whether this is the same device. Asking.');
+      const a = await this.askSamePanel(other ? 'other' : 'unsure');
+      return (mine = current() && !other && a === 'same');
+    } finally {
+      if (!mine) await p.close?.(); // one that can't be let go is an error: switching to its own page would find it taken
+    }
   }
 
   /**
@@ -461,13 +581,16 @@ export class StandardSession implements SetupSteps, WifiSteps {
    * new connect from this page: WebUSB lets a page connect again to an interface it still holds, and the held connection
    * then reads the new one's replies off the same endpoint, so the new handshake never ends.
    */
-  protected dropPanel(): void {
+  protected dropPanel(): Promise<void> {
+    const p = this.panel;
+    if (p) this.held = { serial: usbSerial(p), from: 'set-up' };
     this.setUp.close();
-    void (this.panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     this.panel = undefined;
+    return Promise.resolve(p?.close?.()).catch(() => {});
   }
   scanWifi(): Promise<void> { return this.setUp.scanWifi(); }
   joinWifi(ssid: string, psk: string): Promise<void> { return this.setUp.joinWifi(ssid, psk); }
+  get fresh(): number { return this.setUp.fresh; }
   get panesDraft(): Record<string, boolean> | undefined { return this.setUp.panesDraft; }
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
@@ -487,6 +610,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];
+  /** The newer Glassworks the install or the App step found and kept, for Done (AppResult). The registry keeps it over a reload. */
+  keptNewer?: string;
 
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
@@ -505,6 +630,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
           : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
+        ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
       },
     });
     void this.readUpdates(run);

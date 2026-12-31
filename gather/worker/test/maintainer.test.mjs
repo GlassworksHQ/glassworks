@@ -122,6 +122,23 @@ test(
     await call('inbox', { action: 'reply', id, text: 'Thanks for checking.' });
     assert.equal((await (await owner()).json()).reply.text, 'Thanks for checking.');
     assert.deepEqual((await call('inbox', { action: 'stats' })).rows, []);
+    // the same numbers as on the page, and nothing about a system for a single install
+    const stop = { result: 'failure', frame: 'aqara-s1-plus', phase: 'boot', reason: 'usbLost', last: 'connected', step: 'read', system: 'linux' };
+    for (const nth of [1, 2]) {
+      const sent = await fetch(s.origin + '/kiln-stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', origin: 'http://127.0.0.1:5174' },
+        body: JSON.stringify({ ...stop, try: nth }),
+      });
+      assert.equal(sent.status, 204);
+    }
+    const { installs } = await call('inbox', { action: 'stats' });
+    assert.deepEqual(installs, [
+      {
+        frame: 'aqara-s1-plus', started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 2, left: 0, untracked: 0,
+        builds: [{ kiln: 'unknown', started: 1, finished: 0, stopped: 2, left: 0 }], systems: 'few', jump: 'few',
+      },
+    ]);
     assert.equal((await authorize({ op: 'revoke' })).status, 200);
     await assert.rejects(call('inbox', { action: 'list' }));
     await assert.rejects(next('workspace', { action: 'list' }));
@@ -185,3 +202,42 @@ test(
     await assert.rejects(call('read'));
   },
 );
+
+test('multiple authorized agents stay active across separate environments and can be revoked individually', async (t) => {
+  const { s, call: first, authorize } = await setup(t);
+  const dirs = [];
+  const agents = [first];
+  const ids = [];
+  const initial = await (await fetch(s.origin + '/maintainer-access', { headers: { 'X-Gather': 'access' } })).json();
+  assert.equal(initial.agents.length, 1);
+  ids.push(initial.agents[0]);
+  for (let i = 0; i < 2; i++) {
+    const d = await mkdtemp(join(tmpdir(), 'gather-access-multi-'));
+    dirs.push(d);
+    const agent = tools(t, s, d);
+    const grant = await agent('access', { action: 'authorize' });
+    const id = new URL(grant.approvalUrl).hash.slice(1);
+    const res = await authorize({ op: 'authorize', id });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.agents.length, i + 2);
+    agents.push(agent);
+    ids.push(id);
+  }
+  t.after(async () => {
+    for (const d of dirs) await rm(d, { recursive: true, force: true });
+  });
+  for (const agent of agents) {
+    assert.equal((await agent('access', { action: 'status' })).authorized, true);
+  }
+  // Revoke only the second agent; first and third stay authorized
+  const revokedOne = await (await authorize({ op: 'revoke', id: ids[1] })).json();
+  assert.equal(revokedOne.agents.length, 2);
+  assert.equal((await agents[0]('access', { action: 'status' })).authorized, true);
+  assert.equal((await agents[1]('access', { action: 'status' })).authorized, false);
+  assert.equal((await agents[2]('access', { action: 'status' })).authorized, true);
+  // Revoke all remaining agents
+  await authorize({ op: 'revoke' });
+  assert.equal((await agents[0]('access', { action: 'status' })).authorized, false);
+  assert.equal((await agents[2]('access', { action: 'status' })).authorized, false);
+});

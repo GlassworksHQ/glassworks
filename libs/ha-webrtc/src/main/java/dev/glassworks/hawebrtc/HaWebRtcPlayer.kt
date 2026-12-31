@@ -327,8 +327,24 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
 
     /** Ends playback and frees everything. Idempotent. Main thread. */
     @MainThread
-    public fun close() {
-        if (closed) return
+    public fun close(): Unit = end(null)
+
+    /**
+     * [close], and [done] runs once the connection and its decoders are really free, which is a moment after this
+     * returns: for an app that is about to end its process. Once for each call, also when the player is closed already
+     * or never started, on any thread, this one included. It also runs when nothing more can be freed, because the
+     * player's own thread has ended. Main thread.
+     */
+    @MainThread
+    public fun close(done: Runnable): Unit = end(done)
+
+    private fun end(done: Runnable?) {
+        val w = worker
+        if (closed) {
+            // Behind a teardown that still runs; at once after it, when the thread takes nothing any more.
+            if (done != null && (w == null || !w.post(done))) done.run()
+            return
+        }
         closed = true
         preparation?.cancel()
         preparation = null
@@ -336,7 +352,10 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         onMicrophone = null
         onMicrophoneLevel = null
         onSound = null
-        val w = worker ?: return
+        if (w == null) {
+            done?.run()
+            return
+        }
         val t = thread
         val queued = w.post {
             // Every step runs, whatever an earlier one throws (a channel's unsubscribe, say).
@@ -355,11 +374,15 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
                         t?.quitSafely()
                         // Until teardown finishes, a stop must still queue behind it.
                         main.post { worker = null }
+                        done?.run()
                     }
                 }
             }
         }
-        if (!queued) worker = null
+        if (!queued) {
+            worker = null
+            done?.run()
+        }
     }
 
     /** What every player shares: libwebrtc's parts, made ahead of one with [prewarm]. */

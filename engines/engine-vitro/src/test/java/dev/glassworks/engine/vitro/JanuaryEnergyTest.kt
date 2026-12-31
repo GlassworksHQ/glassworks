@@ -7,14 +7,17 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.data.EnergyPanelRead
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 /** Core 3ec1cf8f, energy/websocket_api.py _with_legacy_keys. Only the sensor names and readings are made up. */
@@ -47,12 +50,23 @@ internal fun januaryEnergy() = JSONObject("""{
     }
 }
 
+/** 2027.1's words for heat, over the tests' own, which are the pinned frontend's. [HaText.reset] ends them. */
+internal fun januaryWords() = HaText.install("en", newerWords().getJSONObject("2027.1").let { o -> o.keys().asSequence().associateWith(o::getString) })
+
 internal fun januaryWithHeat() = januaryEnergy().apply {
     getJSONArray("sources").put(JSONObject("""{"resource":"heat","type":"meter","stat_energy_from":"sensor.heat"}"""))
     getJSONArray("energy_sources").put(JSONObject("""{"type":"heat","stat_energy_from":"sensor.heat"}"""))
 }
 
+/** A kind of source no release has yet: Vitro can't say what it leaves out, so every card that shows numbers is Home Assistant's. */
+internal fun januaryWithAnUnknownSource() = januaryEnergy().apply {
+    getJSONArray("sources").put(JSONObject("""{"resource":"future","type":"meter","stat_energy_from":"sensor.future"}"""))
+}
+
 class JanuaryEnergyTest {
+    @Before fun words() = januaryWords()
+    @After fun ownWords() = HaText.reset()
+
     private fun dashboard(prefs: JSONObject, version: String = "2027.1.0b0"): JSONObject? {
         val config = JSONObject().put("version", version).put("components", JSONArray().put("energy"))
         fun result(value: JSONObject) = JSONObject().put("success", true).put("result", value)
@@ -75,6 +89,17 @@ class JanuaryEnergyTest {
         assertNotNull(dashboard(december, "2026.12.4"))
     }
 
+    @Test fun januaryDoesNotNeedTheDeprecatedListsButRejectsAPartialCopy() {
+        val answer = januaryEnergy()
+        for (key in listOf("energy_sources", "device_consumption", "device_consumption_heat", "device_consumption_water", "device_consumption_gas")) {
+            answer.remove(key)
+        }
+        assertNotNull(dashboard(answer))
+        assertNull(dashboard(answer, "2026.12.4"))
+        answer.put("energy_sources", JSONArray())
+        assertNull(dashboard(answer))
+    }
+
     @Test fun theLegacyPowerConfigHasToDescribeTheSameReading() {
         val answer = januaryEnergy()
         val rate = JSONObject().put("stat_rate", "sensor.grid_rate")
@@ -85,82 +110,88 @@ class JanuaryEnergyTest {
         assertNull(dashboard(answer))
     }
 
-    @Test fun aMissingResourceOrCostGivesTheEntirePanelToHomeAssistant() {
-        assertNull(dashboard(januaryWithHeat()))
-        assertNull(dashboard(januaryEnergy().apply {
-            getJSONArray("fixed_costs").put(JSONObject("""{"id":"daily","resource":"electricity","type":"grid","name":"Daily","number_amount":1,"entity_amount":null,"period":"day"}"""))
-        }))
+    @Test fun everyResourceAndItsDevicesHaveATabAndAnUnknownOneGivesThePanelToHomeAssistant() {
+        fun tabs(prefs: JSONObject) = dashboard(prefs)?.getJSONArray("views")?.let { v -> (0 until v.length()).map { v.getJSONObject(it).getString("path") } }
+        val five = listOf("overview", "electricity", "gas", "water", "now")
+        val six = five.dropLast(1) + "heat" + "now"
+        assertEquals(six, tabs(januaryWithHeat()))
         for (resource in listOf("heat", "water", "gas", "future")) {
             val device = JSONObject().put("stat_consumption", "sensor.meter")
-            assertNull(resource, dashboard(januaryEnergy().apply {
+            val home = januaryEnergy().apply {
                 put("device_consumption_$resource", JSONArray().put(device))
                 getJSONArray("devices").put(JSONObject(device.toString()).put("resource", resource))
-            }))
+            }
+            assertEquals(resource, when (resource) { "future" -> null; "heat" -> six; else -> five }, tabs(home))
         }
+        assertNull(tabs(januaryWithAnUnknownSource()))
     }
 
     private fun reason(card: String, prefs: JSONObject = januaryEnergy(), version: String = "2027.1.0b0"): String? {
         val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[$card]}"""))
         val config = JSONObject().put("version", version)
-        return NewerCards.decision(view, config, EnergyResources.check(config, EnergyPrefs.parse(prefs)))?.reason
+        return NewerCards.decision(view, config, EnergyResources.check(config, EnergyPrefs.parse(prefs, config)))?.reason
     }
 
     @Test fun onlyViewsThatUseTheMissingNumbersGoToHomeAssistant() {
         val mixed = januaryWithHeat()
-        assertNotNull(reason("""{"type":"energy-sources-table"}""", mixed))
+        assertNull(reason("""{"type":"energy-sources-table"}""", mixed))
+        assertNull(reason("""{"type":"energy-sources-table","types":["heat"]}""", mixed))
         assertNull(reason("""{"type":"energy-sources-table","types":["grid","gas"]}""", mixed))
         assertNull(reason("""{"type":"home-summary","summary":"energy"}""", mixed))
         assertNull(reason("""{"type":"energy-distribution"}""", mixed))
         mixed.getJSONArray("fixed_costs").put(JSONObject("""{"id":"yearly","resource":"electricity","type":"grid","name":"Annual","period":"year","number_amount":9,"entity_amount":null}"""))
-        assertNotNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", mixed))
+        assertNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", mixed))
         assertNull(reason("""{"type":"energy-usage-graph"}""", mixed))
         assertNull(reason("""{"type":"energy-sources-table","types":["water"]}""", mixed))
         val priced = januaryEnergy()
         for (key in listOf("sources", "energy_sources")) priced.getJSONArray(key).getJSONObject(2).put("stat_cost", "sensor.water_cost")
-        assertNull(dashboard(priced))
-        assertNotNull(reason("""{"type":"energy-water-graph","title":"Water"}""", priced))
+        assertNotNull(dashboard(priced))
+        assertNull(reason("""{"type":"energy-sources-table"}""", priced))
+        assertNull(reason("""{"type":"energy-water-graph","title":"Water"}""", priced))
         assertNull(reason("""{"type":"energy-gas-graph","title":"Gas"}""", priced))
     }
 
-    @Test fun januaryPricesAndExportCreditsKeepMoneyOnHaWithoutTakingUsageWithThem() {
+    @Test fun gridPricesAndExportCreditsKeepThePanelTableAndGraphNative() {
         for ((field, price) in listOf("number_energy_price" to 0, "entity_energy_price_export" to "sensor.credit")) {
             val prefs = januaryEnergy()
             for (key in listOf("sources", "energy_sources")) {
                 prefs.getJSONArray(key).getJSONObject(0).put("stat_energy_to", "sensor.export").put(field, price)
             }
-            assertNull(dashboard(prefs))
-            assertNotNull(reason("""{"type":"energy-sources-table"}""", prefs))
-            assertNotNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", prefs))
+            assertNotNull(dashboard(prefs))
+            assertNull(reason("""{"type":"energy-sources-table"}""", prefs))
+            assertNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", prefs))
             assertNull(reason("""{"type":"energy-usage-graph"}""", prefs))
             assertNull(reason("""{"type":"energy-sources-table","types":["water"]}""", prefs))
             assertNull(reason("""{"type":"home-summary","summary":"energy"}""", prefs))
         }
     }
 
-    @Test fun januaryOptionsCannotChangeTheResourceOrHideUntrackedUsageSilently() {
+    @Test fun aCardsResourceAndItsUntrackedUsageStayNative() {
         for (card in listOf(
             """{"type":"energy-devices-graph","resource":"water"}""",
             """{"type":"energy-devices-detail-graph","resource":"heat"}""",
-            """{"type":"energy-water-graph","resource":"gas"}""",
-            """{"type":"gas-flow-sankey","show_untracked":false}""",
-        )) {
-            assertNotNull(card, reason(card))
-            for (version in listOf("2026.10.1", "2026.11.2", "2026.12.3")) assertNull(reason(card, version = version))
-        }
-        assertNull(reason("""{"type":"energy-devices-graph","resource":"electricity"}"""))
-        assertNull(reason("""{"type":"energy-sankey","show_untracked":true}"""))
+            """{"type":"energy-sankey","show_untracked":false}""",
+        )) assertNull(card, reason(card))
     }
 
-    @Test fun rateBadgesUseTheirOwnResourceOnlyUntilJanuary() {
-        fun badge(raw: String, version: String) = NewerCards.decision(
-            LovelaceParser.parseView(0, JSONObject("""{"badges":[$raw],"cards":[]}""")),
-            JSONObject().put("version", version),
-        )
-        val override = """{"type":"water-total","resource":"gas"}"""
-        assertNull(badge(override, "2026.12.1"))
-        assertNotNull(badge(override, "2027.1.0b0"))
-        assertNull(badge("""{"type":"gas-total","resource":"gas"}""", "2027.1.0b0"))
-        assertNotNull(badge("""{"type":"energy-rate-total","resource":"heat"}""", "2027.1.0b0"))
+    @Test fun aRateBadgeNamesItsResourceFromJanuaryOn() {
+        fun badge(raw: String, version: String) = LovelaceParser.parseView(0, JSONObject("""{"badges":[$raw],"cards":[]}""")).let {
+            it.webFallback ?: NewerCards.decision(it, JSONObject().put("version", version))
+        }
+        for (resource in listOf("gas", "water", "heat")) {
+            val named = """{"type":"energy-rate-total","resource":"$resource"}"""
+            assertNull(resource, badge(named, "2027.1.0b0"))
+            assertNotNull("HA 2026.12 has no such badge", badge(named, "2026.12.4"))
+        }
+        for (raw in listOf("""{"type":"energy-rate-total"}""", """{"type":"energy-rate-total","resource":"electricity"}""", """{"type":"energy-rate-total","resource":3}""")) {
+            assertNotNull(raw, badge(raw, "2027.1.0b0"))
+        }
+        // The older ones take another resource, and before 2027.1 don't read it.
+        assertNull(badge("""{"type":"water-total","resource":"gas"}""", "2027.1.0b0"))
+        assertNull(badge("""{"type":"water-total","resource":"gas"}""", "2026.12.1"))
+        assertNotNull(badge("""{"type":"gas-total","resource":"electricity"}""", "2027.1.0b0"))
+        assertNull(badge("""{"type":"gas-total","resource":"electricity"}""", "2026.12.1"))
+        assertNull(badge("""{"type":"gas-total","resource":null}""", "2027.1.0b0"))
     }
 
     @Test fun anUnrecognizedEntryOrAnIncompleteLegacyListCannotGiveAPartialPage() {

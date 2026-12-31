@@ -26,23 +26,19 @@ import dev.glassworks.engine.vitro.cards.retitle
 import dev.glassworks.engine.vitro.cards.takeCorners
 import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.platform.Platform
 
 /**
- * A card view that isn't a [CardSurface] but paints past its own bounds as HA's `overflow: visible` box does (layout-card's
- * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([LayerPool.spillsPastCard]).
- */
-interface SpillsPastEdges
-
-/**
  * Base rounded surface for every native Lovelace card, styled directly from [ResolvedTheme]
  * (including `ha-card-background`, border radius/width/color, and container `card-mod` properties).
  */
 open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.context) {
+    internal open val room: WaitingRoom? get() = null
+    internal var loadingSlot: LoadingSlot? = null
+    internal var loadingClosed = false
     internal var surfaceCorners: SurfaceCorners? = null
     internal val surfaceContext: VitroCardContext get() = ctx
     internal val cardScope: CardScope get() = ctx.scope
@@ -229,7 +225,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * sets others. What a card places against its border or its corners as it lays out reads them here.
      * Set, as the next, by [applyTheme] in init: declared before it.
      */
-    private val initialTheme = if (ctx.theme.sheet == null) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
+    private val initialTheme = if (ctx.theme.sheet == null && !ctx.theme.cardBorderUsesInk) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
     internal var cardTheme: ResolvedTheme = initialTheme
         private set
 
@@ -304,6 +300,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun showErrorTile() {
         errorTileShown = true
+        loadingSlot?.release()
         for (s in subscriptions) s.handle?.let { runCatching { it() } }
         subscriptions.clear()
         // What the card runs on its own (a WebSocket stream, a refresh timer) ends too.
@@ -383,7 +380,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * The card's actions are put away: HA's warning is in its place ([showEntityNotFound]), or the card's own reason
      * (a Mushroom card's `renderNotFound`). No tap, hold or double tap runs then, TalkBack's included.
      */
-    internal open val actionsBlocked: Boolean get() = notFoundWarning != null
+    internal open val actionsBlocked: Boolean get() = loadingSlot != null || notFoundWarning != null
 
     override fun performClick(): Boolean = if (actionsBlocked) false else super.performClick()
 
@@ -515,6 +512,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         val saved = canvas.saveCount
         try {
+            loadingSlot?.let { it.draw(canvas); return }
+            loadingClosed = true
             if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
             surfaceCorners?.drawReplacedShadow(canvas, this)
             drawBehindSurface(canvas)
@@ -569,14 +568,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun drawErrorCard(canvas: Canvas) {
         val saved = canvas.saveCount
         try {
-            background?.let { bg ->
-                val b = bg.bounds
-                if (b.left != 0 || b.top != 0 || b.right != width || b.bottom != height) {
-                    bg.setBounds(0, 0, width, height)
-                    invalidateOutline()
-                }
-                bg.draw(canvas)
-            }
+            drawCardBackground(canvas)
             dispatchDraw(canvas)
         } catch (e: Throwable) {
             VitroFailures.containOrThrow(e)
@@ -587,7 +579,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (failure != null && !errorTileShown) return true
+        if (loadingSlot != null || failure != null && !errorTileShown) return true
         // hui-warning has no action: no tap, hold or ripple while it's in the card's place.
         if (notFoundWarning != null) return false
         return try {
@@ -738,7 +730,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
         mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
         corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
-        em = mod.fontSizeSp ?: (CssLength.HA_ROOT_FONT_PX * theme.fontScale),
+        em = mod.fontSizeSp ?: theme.em,
     )
 
     /**
@@ -876,7 +868,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        val theme = CardShape.styled(ctx.scope, mod.declarations, live)
+        val theme = CardShape.styledForCard(ctx.scope, mod.declarations, live, cardTheme, initialTheme)
         val opacityChanged = theme.cardMod.opacity != cardTheme.cardMod.opacity
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
@@ -986,7 +978,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         fun draw() {
             val s = ctx.store[entityId]
             sub.drawn = s
-            onState(s)
+            // Its first state is no change anyone saw: it shows at once ([HaMotion.settled]).
+            if (loadingSlot != null) HaMotion.settled { onState(s) } else onState(s)
+            loadingSlot?.updated(entityId)
         }
         sub = Subscription(
             subscribe = { ctx.store.subscribe(entityId) { s -> requestRender(sub, mayWait = StateDraws.mayWait(sub.drawn, s) && numbersWait()) } },
@@ -1060,7 +1054,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /** [setViewHidden]'s own state, apart from [culled] and [hiddenByPagers]. Main thread. */
-    private var hiddenByView = false
+    internal var hiddenByView = false; private set
     private var hiddenByPagers: MutableSet<View>? = null
     private var wasPaused = false
 
@@ -1086,6 +1080,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Called when [paused] flips: cards stop timers/animations/caches while paused and catch up on resume before drawing. */
     protected open fun onPausedChanged(paused: Boolean) {}
 
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        room?.visibilityChanged()
+    }
+
     private fun applyHidden() {
         // Off-slide cards still apply live content updates so SwipeCard keeps its tallest-slide height; only timers/caches pause.
         val hold = hiddenByView || culled
@@ -1101,6 +1100,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         wasPaused = now
         if (!now) TimestampText.resume(this)
         if (now) waitedOutOfSight = !hiddenByView
+        room?.visibilityChanged()
         onPausedChanged(now)
     }
 
@@ -1125,6 +1125,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         IslandSpill.treeChanged()
+        room?.count()
         // A card that comes into a stack later, with a shadow from before it was in it: the stack's layer would cut that.
         if ((drawsShadow || elevation > 0f) && generateSequence(parent) { it.parent }.any { it is View && it.layerType == LAYER_TYPE_HARDWARE }) layerHostSpillChanged()
         if (!subscriptionsDropped) return
@@ -1139,11 +1140,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * The card is dropped without a detach (it was never attached: [releaseBuildListeners]): what it subscribed to in
-     * its setup ends, as a detach would end it.
+     * its setup ends, as a detach would end it. Set [renew] to false when a different card takes over this slot.
      */
-    internal fun endSubscriptions() {
+    internal fun endSubscriptions(renew: Boolean = true) {
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
-        subscriptions.removeAll { !it.renewable }
+        subscriptions.removeAll { !renew || !it.renewable }
         subscriptionsDropped = true
     }
 

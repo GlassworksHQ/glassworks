@@ -1,0 +1,9 @@
+{
+ "2027.1": {
+  "ui.panel.energy.cards.energy_heat_graph_title": "Heat consumption",
+  "ui.panel.energy.cards.heat_flow_sankey_title": "Current heat flow",
+  "ui.panel.energy.cards.heat_sankey_title": "Heat flow",
+  "ui.panel.energy.title.heat": "Heat",
+  "ui.panel.lovelace.cards.energy.heat_total_title": "Heat power"
+ }
+}

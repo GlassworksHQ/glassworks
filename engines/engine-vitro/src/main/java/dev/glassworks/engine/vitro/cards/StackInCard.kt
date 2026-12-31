@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaStack
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.gapBetweenShown
@@ -79,6 +80,8 @@ open class StackInCardView(
         val stack = (if (horizontal) HorizontalStackRow(ctx.context, gap) else ExactStackColumn(ctx.context)).apply {
             clipChildren = false
             clipToPadding = false
+            // One of HA's, in an `ha-card` as tall as what's in it.
+            (this as HaStack).heightIsDefinite = false
             gapBetweenShown(gap, vertical = !horizontal)
             (this as? ExactStackColumn)?.gapLostPx = gapCss * ctx.dp - gap
             if (outerPadding && mode != StackMode.ERROR) {

@@ -1,0 +1,137 @@
+{
+ "title": "Clock: a card-mod margin moves the card down its cell at its cell's whole height, rows: auto and fixed (#5378)",
+ "frames": [],
+ "device_viewports": [
+  "narrow"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "clock",
+      "clock_size": "large",
+      "time_format": "24",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": "auto"
+      },
+      "card_mod": {
+       "style": {
+        ".": "ha-card { margin-top: 14px; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "medium",
+      "time_format": "12",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": "auto"
+      },
+      "card_mod": {
+       "style": {
+        ".": "ha-card { margin-top: 24px; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "medium",
+      "time_format": "24",
+      "grid_options": {
+       "columns": 6
+      },
+      "card_mod": {
+       "style": {
+        ".": "ha-card { margin-top: 24px; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "time_format": "12",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      },
+      "card_mod": {
+       "style": {
+        ".": "ha-card { margin: 12px 8px 4px; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "large",
+      "time_format": "12",
+      "show_seconds": true,
+      "grid_options": {
+       "columns": 12,
+       "rows": 3
+      },
+      "card_mod": {
+       "style": {
+        ".": "ha-card { margin-top: 20px; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_size": "medium",
+      "time_format": "24",
+      "date_format": [
+       "weekday-long",
+       "month-long",
+       "day-numeric"
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 3
+      },
+      "card_mod": {
+       "style": {
+        ".": "ha-card { margin-bottom: 20px; }"
+       }
+      }
+     },
+     {
+      "type": "clock",
+      "clock_style": "analog",
+      "clock_size": "small",
+      "grid_options": {
+       "columns": 6,
+       "rows": 3
+      },
+      "card_mod": {
+       "style": "ha-card { margin-top: 16px; }"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

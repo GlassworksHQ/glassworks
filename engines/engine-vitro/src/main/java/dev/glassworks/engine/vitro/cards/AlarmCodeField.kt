@@ -15,9 +15,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -36,12 +37,12 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     private val quiet get() = ctx.formLine()
     private val valueColor get() = ctx.primaryInk
     private val inset = ctx.px(16f)
-    private val digits = extLabel(ctx, 14f, valueColor).apply { maxLines = 1 }
+    private val digits = extLabel(ctx, ctx.pageCssPx(PageSize.M), valueColor).apply { maxLines = 1 }
     private val dotInk = Rect()
     private var raised = false
 
     // Android draws the insertion path in the text color when the style supplies no cursor drawable.
-    val input = TypingField(ContextThemeWrapper(ctx.context, R.style.VitroAlarmInputTheme)).apply {
+    val input = pageTypingField(ContextThemeWrapper(ctx.context, R.style.VitroAlarmInputTheme)).apply {
         look.value(this) // setSingleLine after the password type would remove its dots.
         isSaveEnabled = false
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -50,6 +51,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         setTextColor(valueColor)
         setPadding(inset, ctx.px(12f), inset, 0)
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        alignPageStart()
         contentDescription = title
         visibility = GONE
         setOnFocusChangeListener { _, focused ->
@@ -110,7 +112,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val active = input.visibility == VISIBLE && input.isFocused
         raised = active || input.length() > 0
         label.setTextColor(if (active) primary else secondary)
-        label.pageTextSize(ctx, if (raised) 10f else 14f)
+        label.pageTextSize(ctx, ctx.pageSize(if (raised) PageSize.XS else PageSize.M))
     }
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {

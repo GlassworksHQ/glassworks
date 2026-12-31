@@ -35,7 +35,7 @@
       },
       "connect": {
         "title": "Połącz z panelem",
-        "body": "Podłącz go do tego komputera, gdy Glassworks jest uruchomiony."
+        "body": "Podłącz go do tego komputera i zostaw włączony."
       }
     },
     "time": {
@@ -53,8 +53,8 @@
       "**Puść po 2 sekundach.** Ciemny ekran jest normalny."
     ],
     "drivers": {
-      "win": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i podłącz go z powrotem.",
-      "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i podłącz go z powrotem."
+      "win": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania.",
+      "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania."
     },
     "undo": {
       "factory": {
@@ -65,7 +65,7 @@
       "keep": {
         "title": "Zachowaj moje ustawienia",
         "detail": "Przywraca oryginalne oprogramowanie i aplikacje Aqara, zachowując Wi-Fi i ustawienia panelu.",
-        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara."
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara. Debugowanie USB jest nadal włączone; przywrócenie ustawień fabrycznych też je wyłączy."
       },
       "giveBack": {
         "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy aplikacje Aqara przed przywróceniem Twojej kopii zapasowej.",

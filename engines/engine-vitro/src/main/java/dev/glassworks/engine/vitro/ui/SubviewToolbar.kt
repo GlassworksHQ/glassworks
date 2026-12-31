@@ -14,7 +14,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.CssVarCalls
@@ -36,7 +35,7 @@ import kotlin.math.roundToInt
  *
  * HA's native summary panels ([StrategyPanels.SINGLE]) draw their view with `ha-top-app-bar-fixed`: the same geometry,
  * keeping 12 px (`--ha-space-3`) section padding when narrow, showing the back arrow with `?historyBack` and
- * `ha-menu-button` without it (hidden next to a docked sidebar or in a sidebar-free kiosk). Security's has a pencil for
+ * `ha-menu-button` without it (hidden next to a docked sidebar or in a sidebar-free kiosk). It has a pencil for
  * administrators at its end, in the kiosk too: HA's page keeps it there ([HeaderActions.forView]). Its `.scrolled` shadow,
  * once the view scrolls, isn't drawn (#1893).
  */
@@ -55,7 +54,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         setOnClickListener { if (!subviewBack(ctx.navigateReplace)) pageBack?.invoke() }
     }
     val sidebarToggle = if (panel) SidebarToggle(this, theme, panel = true) else null
-    val size = if (panel) 20f else theme.headerSize(true)
+    val size = theme.headerSize(true)
     val title = TextView(context).apply {
         text = view.title
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
@@ -66,9 +65,9 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
     }
-    val buttons = if (panel && drawnDashboard() != SecurityPanel.PANEL) null else HeaderButtons(this, theme, panel)
+    val buttons = HeaderButtons(this, theme, panel)
     return SubviewToolbar(
-        this, panel, border, borderColor, px(height), backButton, sidebarToggle, title, buttons,
+        this, panel, border, borderColor, span(dp, 0f, height), backButton, sidebarToggle, title, buttons,
     ).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -76,7 +75,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         addView(backButton, LinearLayout.LayoutParams(px(48f), px(48f)))
         sidebarToggle?.let { addView(it, LinearLayout.LayoutParams(px(48f), px(48f))) }
         addView(title, LinearLayout.LayoutParams(0, (title.textSize * 1.6f).roundToInt(), 1f))
-        buttons?.let { addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, px(48f))) }
+        addView(buttons, LinearLayout.LayoutParams(WRAP_CONTENT, px(48f)))
         syncNavigation(width = width)
     }
 }
@@ -114,7 +113,7 @@ internal class SubviewToolbar(
     internal val backButton: View,
     internal val sidebarToggle: SidebarToggle?,
     internal val titleView: TextView,
-    private val buttons: HeaderButtons?,
+    private val buttons: HeaderButtons,
 ) : MirrorLinearLayout(owner.context) {
     private val paint = Paint().apply { color = borderColor }
 
@@ -159,7 +158,7 @@ internal class SubviewToolbar(
             if (minimumHeight != headerPx + insetTop) minimumHeight = headerPx + insetTop
         }
         syncNavigationForWidth(narrow)
-        val actions = buttons?.bind(narrow) ?: 0
+        val actions = buttons.bind(narrow)
         (titleView.layoutParams as LayoutParams).apply {
             marginStart = owner.px(if (narrow) 8f else 24f)
             // ha-top-app-bar-fixed: the title's section and the actions' each have 12 px at their sides.

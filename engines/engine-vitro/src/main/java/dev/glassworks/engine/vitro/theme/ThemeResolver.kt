@@ -107,6 +107,8 @@ data class CardModStyle(
     val fixedCenterX: Boolean = false,
     /** `color:` (the text color, not `background-color`). */
     val textColor: Int? = null,
+    /** `text-shadow`, which every text in the card inherits; null for none, or for one Vitro doesn't draw. */
+    val textShadow: CssTextShadow? = null,
     /** `text-align:` lowercased (`left`, `start`, `center`, `right`, `end`), or null. */
     val textAlign: String? = null,
     /**
@@ -215,8 +217,8 @@ data class ResolvedTheme(
      */
     val themeVarNames: Set<String>? = null,
     /**
-     * Text size multiplier: `--vitro-font-scale`, else HA's `--ha-font-size-m` over its 14 px default,
-     * clamped to 0.7..2.2. Cards apply it through [dev.glassworks.engine.vitro.ui.VitroCardContext.scaledSp].
+     * Text size multiplier: `--vitro-font-scale`, else the page's text size over its 14 px default (HA's `--ha-font-size-m`,
+     * which `--ha-font-size-scale` is in unless the theme sets it), clamped to 0.7..2.2. Cards apply it through [dev.glassworks.engine.vitro.ui.VitroCardContext.scaledSp].
      */
     val fontScale: Float = 1f,
     /**
@@ -232,7 +234,7 @@ data class ResolvedTheme(
     val hostText: Int = primaryTextColor,
     /**
      * The variables a card_mod sets on the card this is for, or on one around it, that shape its surface (`--ha-card-background`
-     * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
+     * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The fields below carry the resulting surface details.
      */
     val cardShape: Map<String, String> = emptyMap(),
     /** What stands for `--card-background-color` where Vitro itself takes the cards' surface off, over the photos; null: the variable's. */
@@ -243,16 +245,49 @@ data class ResolvedTheme(
     val cardBorderDrawnDp: Float? = null,
     /** That border is what an invalid width comes to, `border-width`'s own first value, which GeckoView doesn't floor to device px. */
     val cardBorderInitial: Boolean = false,
+    /** The card's text color is known only after the surface declarations have been applied. */
+    val cardBorderUsesInk: Boolean = false,
     /** The `box-shadow` itself. */
     val cardShadowCss: String? = null,
     val cardBorderRadiusCss: String? = null,
+    /** The text size its card gives `ha-card` itself, CSS px, where that isn't the page's ([sizedFor]). */
+    private val cardTextSize: Float? = null,
 ) {
-    // Only legacy callers use M as a multiplier. A scale supplied directly on the theme
-    // (without an M override) still applies to the whole page.
-    internal val vitroFontScale = if ("ha-font-size-m" in vars) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
-    internal val haFontScale = vars["ha-font-size-scale"]?.trim()?.let { value ->
-        CssNumber.read(value.lowercase())?.toFloat()
-    }?.takeIf { it.isFinite() && it > 0f } ?: 1f
+    private val setsPageSize = "ha-font-size-m" in vars || "ha-font-size-scale" in vars
+
+    // Only legacy callers use the page's text size as a multiplier. A scale supplied directly on the theme
+    // (without a size of Home Assistant's) still applies to the whole page.
+    internal val vitroFontScale = if (setsPageSize) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
+    internal val haFontScale = ThemeResolver.haFontScale(vars)
+
+    private val withOwnSizes by lazy { scaled(vitroFontScale) }
+    private val withPageSizes by lazy { if (cardTextSize == null) scaled(pageScale) else copy(fontScale = pageScale, cardTextSize = null, cardBorderRadiusDp = radiusWith(pageScale)) }
+    private val withButtonSizes by lazy {
+        val size = BUTTON_CARD_SIZE * vitroFontScale
+        copy(fontScale = vitroFontScale, cardTextSize = size, cardBorderRadiusDp = radiusWith(size / CssLength.HA_ROOT_FONT_PX))
+    }
+
+    /** The theme's own corners where they're in `em` and the text has [scale] times its 14 px. */
+    private fun radiusWith(scale: Float): Float =
+        vars["ha-card-border-radius"]?.takeIf { cardMod.borderRadiusDp == null && "em" in it }?.let { CssRadiusReader.fixed(it, scale) } ?: cardBorderRadiusDp
+
+    /** [fontScale] of the page, which a card with sizes of its own ([sizedFor]) doesn't follow with its texts. */
+    internal val pageScale = if (setsPageSize) ThemeResolver.parseFontScale(vars) else fontScale
+
+    /**
+     * An `em` of `ha-card`'s own text, CSS px, which the card's corners can be in. That's the page's, whatever size the
+     * texts in the card have, but for a button-card, which gives `ha-card` its own.
+     */
+    internal val em: Float get() = cardTextSize ?: (CssLength.HA_ROOT_FONT_PX * pageScale)
+
+    private fun scaled(scale: Float) = if (scale == fontScale) this else copy(fontScale = scale)
+
+    /** This theme for a card of [type]: one with text sizes of its own ([OWN_SIZES]) doesn't follow the page's, a card in it does again. */
+    internal fun sizedFor(type: String): ResolvedTheme = when (type) {
+        BUTTON_CARD -> withButtonSizes
+        in OWN_SIZES -> withOwnSizes
+        else -> withPageSizes
+    }
 
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
@@ -378,6 +413,9 @@ data class ThemeCatalog(
     val profile: ProfileTheme? = null,
 ) {
     internal fun has(change: HaChange) = HaRelease.has(change, haVersion)
+
+    /** These themes on the release [haConfig] says, before Home Assistant has sent them again. */
+    internal fun forRelease(haConfig: JSONObject): ThemeCatalog = copy(haVersion = HaRelease.knownVersion(haConfig) ?: haVersion)
 
     data class ThemeDefinition(
         val base: Map<String, String>,
@@ -723,7 +761,7 @@ object ThemeResolver {
             ThemeCardSheet.parse(css, scope, resolved) { it in scope && CssVariables.declared(it, themeDeclared) }
         } ?: CardModStyle()
         val fontScale = parseFontScale(resolved)
-        val surface = SheetSurface(cardMod, resolved, dark, fontScale)
+        val surface = SheetSurface(cardMod, resolved, dark, fontScale, primaryText)
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
         val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
@@ -763,11 +801,14 @@ object ThemeResolver {
             hostText = inheritedText ?: primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
-            dividerColor = parseColor(resolved["divider-color"]) ?: surface.borderColor,
+            dividerColor = parseColor(resolved["divider-color"]) ?: ThemeDefaults.color("divider-color", dark)!!,
             cardBorderColor = surface.borderColor,
             cardBorderWidthDp = surface.width,
             cardBorderRadiusDp = surface.radius,
             cardBorderRadiusCss = surface.radiusCss,
+            cardBorderDrawnDp = surface.borderDrawnDp,
+            cardBorderInitial = surface.borderInitial,
+            cardBorderUsesInk = surface.borderUsesInk,
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
@@ -785,18 +826,23 @@ object ThemeResolver {
 
     internal fun hasStandaloneFixed(spec: String): Boolean = CssBackground.hasStandaloneFixed(spec)
 
+    internal fun haFontScale(vars: Map<String, String>): Float =
+        vars["ha-font-size-scale"]?.trim()?.let { CssNumber.read(it.lowercase())?.toFloat() }?.takeIf { it.isFinite() && it > 0f } ?: 1f
+
     internal fun explicitFontScale(vars: Map<String, String>): Float? =
         vars["vitro-font-scale"]?.trim()?.removeSuffix("x")?.toFloatOrNull()
             ?.takeIf { it.isFinite() && it > 0f }?.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
 
     /**
      * Reads the theme's legacy text scale: `--vitro-font-scale` (a plain multiplier such as `1.25`), else HA's
-     * `--ha-font-size-m` (px or rem) divided by HA's default of 14 px. Clamped to 0.7..2.2; 1 when neither is set.
+     * `--ha-font-size-m` (px or rem) divided by HA's default of 14 px, else `--ha-font-size-scale`, which that default is
+     * multiplied by. Clamped to 0.7..2.2; 1 when none is set.
      */
     fun parseFontScale(vars: Map<String, String>): Float {
         explicitFontScale(vars)?.let { return it }
-        val px = parseDimensionDp(vars["ha-font-size-m"], -1f)
-        if (!px.isFinite() || px <= 0f) return 1f
+        // With its calc(): a view's or a card's own theme always has HA's own, `calc(14px * 1.25)`.
+        val px = vars["ha-font-size-m"]?.let { CssRadiusReader.length(it, HA_DEFAULT_FONT_SIZE_PX) } ?: Float.NaN
+        if (!px.isFinite() || px <= 0f) return haFontScale(vars).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
         return (px / HA_DEFAULT_FONT_SIZE_PX).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
     }
 
@@ -1116,7 +1162,6 @@ object ThemeResolver {
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
     private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
-        val fontScale = theme?.fontScale ?: 1f
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1199,7 +1244,9 @@ object ThemeResolver {
             else -> fill(color.second)
         }
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { CssRadiusReader.fixed(it, fontScale) }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
+        // An em is of the card's own text: the size this style gives it, else the one it has.
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, (fontSize ?: theme?.em ?: CssLength.HA_ROOT_FONT_PX) / CssLength.HA_ROOT_FONT_PX) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
@@ -1224,7 +1271,6 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
@@ -1299,6 +1345,7 @@ object ThemeResolver {
             fixedCenterY = centerY,
             fixedCenterX = centerX,
             textColor = textColor,
+            textShadow = prop("text-shadow")?.let { css -> CssTextShadow.read(css, emFontDp).also { if (it == null && "{{" !in css) UnreadCss.note("text-shadow", css, variable = false) } }?.takeIf { it != CssTextShadow.NONE },
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,
@@ -1552,7 +1599,7 @@ object ThemeResolver {
     private val HA_CARD = Regex("""(?i)(?<![\w.#-])ha-card(?![\w-])""")
 
     /** [css] without what it says of an `ha-card`: on such a card only `:host` is the card (#4281). */
-    private fun withoutHaCard(css: String): String {
+    internal fun withoutHaCard(css: String): String {
         if (!HA_CARD.containsMatchIn(css)) return css
         val kept = StringBuilder()
         forEachRule(stripCssComments(css)) { selector, sheet, start, end ->

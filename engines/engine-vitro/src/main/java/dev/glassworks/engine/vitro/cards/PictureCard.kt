@@ -105,6 +105,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
+    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. A picture card has no such option (#4503). */
+    private val configuredAspect: Float? = if (config.type == "picture") null else PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     private val feed: LiveCameraFeed? = cameraImage?.let { id ->
         LiveCameraFeed(
             ctx, id, { latestPicture },
@@ -114,6 +116,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             onVideoSize = { w, h -> takeAspect(w.toFloat() / h) },
             cardType = config.type,
             still = img,
+            initialAspect = configuredAspect,
         ) { bmp -> showBitmap(bmp) }
     }
 
@@ -165,8 +168,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (unavailable) feed?.stop() else followShown()
     }
 
-    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. A picture card has no such option (#4503). */
-    private val configuredAspect: Float? = if (config.type == "picture") null else PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
     private val aspect: Float = configuredAspect ?: PictureAspect.DEFAULT
     /** `state_filter`: a CSS filter per state. */
@@ -493,7 +494,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val stateText = if (showsEntityState) {
                 GeckoCutText(ctx.context).apply {
                     pageParagraph = true
-                    val scaled = ctx.scaledSp(12f)
+                    val scaled = ctx.scaledSp(ctx.pageSize(PageSize.S))
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                     setTextColor(captions.barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)

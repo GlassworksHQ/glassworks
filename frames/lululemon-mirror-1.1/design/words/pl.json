@@ -32,7 +32,7 @@
       },
       "connect": {
         "title": "Połącz się z Mirrorem",
-        "body": "Podłącz Mirror 1.1 do tego komputera przez USB, gdy działa Glassworks."
+        "body": "Podłącz go do tego komputera i zostaw włączony."
       }
     },
     "time": {
@@ -45,7 +45,7 @@
     "recoverySteps": [
       "**Otwórz tylną pokrywę** i podłącz **adapter USB-TTL 1,8 V** (115200 8N1) do `A53_UART` (TX, RX, GND).",
       "**Podłącz kabel danych USB** z portu USB Mirrora do tego komputera.",
-      "**Kliknij Połącz poniżej** i wybierz port szeregowy USB-TTL.",
+      "**Kliknij Połącz** i wybierz port szeregowy USB-TTL.",
       "**Włącz Mirror**: Kiln wysyła Enter, aby przerwać autoboot i złapać `u-boot=>`. (Jeśli uruchomi się dalej niż U-Boot, wyłącz i włącz go jeszcze raz albo złap `u-boot=>` w terminalu i zamknij go przed kliknięciem Połącz.)"
     ],
     "drivers": {
@@ -55,13 +55,13 @@
     "undo": {
       "factory": {
         "title": "Przywróć oryginalny rozruch Mirrora",
-        "detail": "Przywraca oprogramowanie rozruchowe z twojej kopii zapasowej, aby Mirror znów uruchamiał własny system. Dane aplikacji zostają bez zmian, chyba że ręcznie przywrócisz pełną kopię eMMC.",
-        "restored": "Twój Mirror uruchamia się ponownie z własnym systemem."
+        "detail": "Usuwa Glassworks i wszystkie jego ustawienia, czyści pamięć aplikacji Mirrora ze wszystkim, co w niej jest, i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej. Własne aplikacje Mirrora zaczynają potem od nowa, bez twojego Wi-Fi. Każde cofnięcie czyści tę pamięć ponownie.",
+        "restored": "Twój Mirror uruchamia się ponownie z własnym systemem. Pamięć aplikacji została wyczyszczona, więc jego aplikacje zaczynają od nowa. Jeśli się nie uruchomi, odłącz go i podłącz ponownie."
       },
       "keep": {
-        "title": "Włącz ponownie aplikacje Mirror i przywróć rozruch",
-        "detail": "Ponownie włącza własne aplikacje Mirror, usuwa Glassworks i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej.",
-        "restored": "Twój Mirror uruchamia się ponownie z własnym systemem i włączonymi aplikacjami."
+        "title": "Przywróć oryginalny rozruch Mirrora",
+        "detail": "Usuwa Glassworks i wszystkie jego ustawienia, czyści pamięć aplikacji Mirrora ze wszystkim, co w niej jest, i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej. Własne aplikacje Mirrora zaczynają potem od nowa, bez twojego Wi-Fi. Każde cofnięcie czyści tę pamięć ponownie.",
+        "restored": "Twój Mirror uruchamia się ponownie z własnym systemem. Pamięć aplikacji została wyczyszczona, więc jego aplikacje zaczynają od nowa. Jeśli się nie uruchomi, odłącz go i podłącz ponownie."
       },
       "giveBack": {
         "lede": "Zostaw lustro włączone i podłączone przez USB. Kiln usunie Glassworks i ponownie włączy aplikacje Mirrora przed przywróceniem Twojej kopii zapasowej.",

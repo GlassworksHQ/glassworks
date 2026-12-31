@@ -31,7 +31,7 @@
       },
       "connect": {
         "title": "Anslut till din panel",
-        "body": "Anslut den till den här datorn medan Glassworks körs."
+        "body": "Anslut den till den här datorn och låt den vara på."
       }
     },
     "time": {
@@ -53,7 +53,7 @@
     ],
     "drivers": {
       "win": "Om Rockchip Loader (2207:350a) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan ur panelen och koppla in den igen.",
-      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 350A, väljer WinUSB och klickar på Install Driver (eller Replace Driver), och kopplar sedan ur och ansluter kabeln igen.",
+      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 350A, väljer WinUSB och klickar på Install Driver (eller Replace Driver). Dra sedan ur kabeln och håll in den övre änden av den övre ramknappen medan du ansluter den igen.",
       "linux": "Om Rockchip Loader (2207:350a) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:350a, koppla sedan ur panelen och koppla in den igen."
     },
     "undo": {
@@ -71,7 +71,7 @@
         "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks och slår på Shellys startskärm igen innan din säkerhetskopia återställs.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och Shellys startskärm är påslagen igen",
-        "stillOn": "Shellys startskärm är påslagen igen, men Glassworks är fortfarande aktivt"
+        "stillOn": "Glassworks är fortfarande aktivt"
       }
     },
     "silent": {

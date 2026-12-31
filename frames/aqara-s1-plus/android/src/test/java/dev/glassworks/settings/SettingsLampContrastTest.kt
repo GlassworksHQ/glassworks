@@ -52,6 +52,7 @@ class SettingsLampContrastTest {
     private fun check(w: Int, h: Int) {
         val f = ManageFixture()
         val a = Mockup.activity()
+        KioskPrefs(a).screenMode = "presence" // its idle timeout is a row then
         val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)), volume = MenuFixture.volume(index = 15), wifi = MenuFixture.network())
         val panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }
         val pin = PinLock(a.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE)).apply { set("12345678") }
@@ -87,7 +88,7 @@ class SettingsLampContrastTest {
             }
             if (wrong) continue
             o.previewSection("screen")
-            o.previewEdit("Turn off when idle"); Mockup.idle(); Mockup.layout(o, w, h)
+            o.previewEdit("Idle timeout"); Mockup.idle(); Mockup.layout(o, w, h)
             texts += measure(o, w, h, "${t.id}, a sheet", low, o.previewSheet()!!)
             // The PIN's keys stand in the light, which is as high as it gets with the longest PIN.
             o.hide(); Mockup.idle()

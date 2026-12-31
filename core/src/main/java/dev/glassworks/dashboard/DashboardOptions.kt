@@ -21,15 +21,15 @@ data class Dashboard(val urlPath: String, val title: String)
  * (its title; duplicates get the url_path appended), then [CUSTOM] only while the saved URL matches
  * none of them, so the state is always truthful.
  *
- * HA 2026.11.0 `lovelace/dashboard.py` `DashboardsCollectionWebSocket.ws_list_item` returns
- * `dashboard.config` for every dashboard that has one (storage and YAML; the built-in default has
- * none, so it is never listed), each with `url_path`, `title`, `mode`, `require_admin`, ...
+ * HA 2026.10.4 to 2027.1 `lovelace/dashboard.py` `DashboardsCollectionWebSocket.ws_list_item` returns
+ * `dashboard.config` for every dashboard that has one (storage and YAML), each with `url_path`, `title`, `mode`,
+ * `require_admin`, ... An Overview somebody made theirs is one of them, at `lovelace` with its title in the home's
+ * language (`lovelace/__init__.py`: moved there from the old storage, or YAML). One nobody did isn't listed: HA opens
+ * its Home panel there.
  */
 object DashboardOptions {
     const val DEFAULT = "Default"
     const val CUSTOM = "Custom"
-    /** The default dashboard's own path (`/lovelace`, `/lovelace/<view>`). */
-    private const val DEFAULT_PATH = "lovelace"
     private const val MAX_LEN = 64
 
     /** `[{url_path, title}]` → dashboards; entries without a usable url_path are dropped. Null if not a JSON array. */
@@ -72,9 +72,9 @@ object DashboardOptions {
     }
 
     /**
-     * The option matching the dashboard setting ([KioskPrefs.urlSetting]): `auto` and HA's root (or
-     * `/lovelace…`) → [DEFAULT]; `<ha>/<url_path>[/view][?…]` → that dashboard; anything else
-     * (another host, another path) → [CUSTOM].
+     * The option matching the dashboard setting ([KioskPrefs.urlSetting]): `auto` and HA's root → [DEFAULT];
+     * `<ha>/<url_path>[/view][?…]` → that dashboard, Overview (`/lovelace`) too; anything else (another host, another
+     * path, an Overview that isn't listed) → [CUSTOM].
      */
     fun currentOption(urlSetting: String, haBase: String?, list: List<Dashboard>): String {
         if (urlSetting.trim().equals(KioskPrefs.AUTO, ignoreCase = true)) return DEFAULT
@@ -82,7 +82,7 @@ object DashboardOptions {
         if (haBase != null && origin != OAuth.origin(haBase)) return CUSTOM
         val first = firstSegment(urlSetting) ?: return CUSTOM
         labels(list).entries.firstOrNull { it.value.urlPath == first }?.let { return it.key }
-        return if (first.isEmpty() || first == DEFAULT_PATH) DEFAULT else CUSTOM
+        return if (first.isEmpty()) DEFAULT else CUSTOM
     }
 
     /**

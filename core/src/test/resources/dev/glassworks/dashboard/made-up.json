@@ -1,0 +1,15 @@
+{
+  "home": {"views": [{"type": "sections", "sections": [
+    {"cards": [{"type": "heading", "heading": "Living room"}, {"type": "tile", "entity": "light.ceiling"}, {"type": "tile", "entity": "light.reading_lamp"}, {"type": "tile", "entity": "cover.blinds"}, {"type": "tile", "entity": "media_player.speaker"}, {"type": "thermostat", "name": "Heating", "entity": "climate.heating"}]},
+    {"cards": [{"type": "heading", "heading": "Today"}, {"type": "weather-forecast", "entity": "weather.home"}, {"type": "history-graph", "title": "Temperature"}, {"type": "tile", "name": "Front door", "entity": "lock.front", "grid_options": {"columns": "full"}}]},
+    {"cards": [{"type": "heading", "heading": "Kitchen"}, {"type": "tile", "entity": "light.counter"}, {"type": "tile", "entity": "switch.kettle"}, {"type": "entities", "title": "Shopping", "entities": ["todo.milk", "todo.bread", "todo.apples"]}]},
+    {"cards": [{"type": "heading", "heading": "Garage"}, {"type": "tile", "name": "Only while it's open", "entity": "cover.garage", "visibility": [{"condition": "state", "entity": "cover.garage", "state": "open"}]}]}]},
+    {"title": "Upstairs"}]},
+  "energy": {"views": [{"cards": [{"type": "energy-distribution", "title": "Now"}, {"type": "statistics-graph", "title": "Solar"}, {"type": "gauge", "name": "Battery"}, {"type": "entities", "title": "Meters", "entities": ["sensor.grid", "sensor.solar"]}, {"type": "custom:mini-graph-card", "name": "Used"}, {"type": "horizontal-stack", "cards": [{"type": "button", "name": "Car", "entity": "switch.car"}, {"type": "button", "name": "Boiler", "entity": "switch.boiler"}]}]}]},
+  "music": {"views": [{"cards": [{"type": "media-control", "name": "Living room"}, {"type": "media-control", "name": "Kitchen"}, {"type": "horizontal-stack", "cards": [{"type": "button", "name": "Jazz"}, {"type": "button", "name": "Radio"}]}]}]},
+  "themes": {"default_theme": "Sunset", "themes": {"Sunset": {"primary-color": "#e07a3f", "accent-color": "#2dd4bf", "modes": {
+    "dark": {"app-header-background-color": "#3b2a22", "primary-background-color": "#17120f", "card-background-color": "#241c18"},
+    "light": {"app-header-background-color": "#e07a3f", "primary-background-color": "#fbf3ec", "card-background-color": "#ffffff", "primary-text-color": "#3a2a20", "app-header-text-color": "#ffffff"}}}}},
+  "areas": [{"area_id": "a", "name": "Kitchen", "floor_id": "down"}, {"area_id": "b", "name": "Living room", "floor_id": "down"}, {"area_id": "c", "name": "Hall", "floor_id": "down"}, {"area_id": "d", "name": "Office", "floor_id": "down"}, {"area_id": "e", "name": "Bedroom", "floor_id": "up"}, {"area_id": "f", "name": "Bathroom", "floor_id": "up"}, {"area_id": "g", "name": "Kid's room", "floor_id": "up"}, {"area_id": "h", "name": "Garden"}],
+  "floors": [{"floor_id": "down", "name": "Ground floor"}, {"floor_id": "up", "name": "Upstairs"}]
+}

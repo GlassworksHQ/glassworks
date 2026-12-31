@@ -30,6 +30,9 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
      *
      * An item that isn't what the last report had was changed since, at [at] as far as anyone can tell ([changedAt]). The
      * first report says nothing of when its items came to be, and a value written again unchanged can't be seen.
+     *
+     * The page never learns of an item [change]d on the panel, so its reports go on with the older value. The panel's
+     * stays until the page has another one than it had then.
      */
     fun put(url: String, json: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(LOCK) {
         val origin = OAuth.origin(url) ?: return false
@@ -39,11 +42,22 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
         val then = before?.optJSONObject("times")
         val reported = before?.optBoolean("reported") == true
         val times = JSONObject()
+        val ours = JSONObject()
+        val mine = before?.optJSONObject("ours")
+        for (key in mine?.keys()?.asSequence()?.toList().orEmpty()) {
+            val kept = had?.opt(key) ?: continue
+            val page = items.opt(key)
+            // What the page had at our change: absent until a report says so, null for no such item.
+            val older = mine?.optJSONObject(key) ?: continue
+            if (page == kept || older.has("page") && (page ?: JSONObject.NULL) != older.opt("page")) continue
+            ours.put(key, JSONObject().put("page", page ?: JSONObject.NULL))
+            items.put(key, kept)
+        }
         for (key in items.keys()) {
             if (had?.opt(key) == items.opt(key)) then?.opt(key)?.let { times.put(key, it) }
             else if (reported) times.put(key, at)
         }
-        keep(origin, items, times, reported = true)
+        keep(origin, items, times, ours, reported = true)
         true
     }
 
@@ -54,13 +68,16 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
         // Copies: the ones read are given out ([items]).
         val items = JSONObject(before?.optJSONObject("items")?.toString() ?: "{}").put(key, value)
         val times = JSONObject(before?.optJSONObject("times")?.toString() ?: "{}").put(key, at)
-        keep(origin, clean(items.toString()) ?: return false, times, before?.optBoolean("reported") == true)
+        val reported = before?.optBoolean("reported") == true
+        val ours = JSONObject(before?.optJSONObject("ours")?.toString() ?: "{}")
+        if (!ours.has(key)) ours.put(key, JSONObject().apply { if (reported) put("page", before?.optJSONObject("items")?.opt(key) ?: JSONObject.NULL) })
+        keep(origin, clean(items.toString()) ?: return false, times, ours, reported)
         true
     }
 
-    private fun keep(origin: String, items: JSONObject, times: JSONObject, reported: Boolean) {
+    private fun keep(origin: String, items: JSONObject, times: JSONObject, ours: JSONObject, reported: Boolean) {
         // The origin and its items in one record: a read never pairs one origin with another's items.
-        val text = JSONObject().put("origin", origin).put("items", items).put("times", times).put("reported", reported).toString()
+        val text = JSONObject().put("origin", origin).put("items", items).put("times", times).put("ours", ours).put("reported", reported).toString()
         if (prefs.getString(key, null) != text) prefs.edit().putString(key, text).apply()
     }
 
@@ -144,7 +161,7 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
         private fun keyOf(space: String) = if (space.isEmpty()) KEY_COPY else "$KEY_COPY:$space"
 
         /** The open home's ([HaPageData.space]). */
-        fun of(context: Context): HaPageStorage = of(context, HaPageData.space)
+        fun of(context: Context): HaPageStorage = of(context, WebContexts.current(context, HaPageData.space))
 
         private fun of(context: Context, space: String) =
             HaPageStorage(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE), space)
@@ -158,21 +175,26 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
          * [put] off the caller's thread (a copy is parsed and cleaned, up to a few hundred KiB), on one writer for the
          * whole app: a later report is never overtaken by an earlier one.
          */
-        fun putLater(context: Context, url: String, json: String, at: Long = System.currentTimeMillis()) =
-            later(context) { it.put(url, json, minOf(at, System.currentTimeMillis())) }
+        fun putLater(
+            context: Context, url: String, json: String, at: Long = System.currentTimeMillis(), source: String? = null,
+        ) = later(context, source) { it.put(url, json, minOf(at, System.currentTimeMillis())) }
 
-        /** [change] on the same writer, after every report sent before it. */
-        fun changeLater(context: Context, url: String, key: String, value: String) {
+        /** [change] on the same writer, after every report sent before it. [source] as in [putLater]: the page's own web context. */
+        fun changeLater(context: Context, url: String, key: String, value: String, source: String? = null) {
             val at = System.currentTimeMillis()
-            later(context) { it.change(url, key, value, at) }
+            later(context, source) { it.change(url, key, value, at) }
         }
 
-        private fun later(context: Context, write: (HaPageStorage) -> Unit) {
+        private fun later(context: Context, source: String? = null, write: (HaPageStorage) -> Unit) {
             if (closed) return
             val app = context.applicationContext
-            val space = HaPageData.space // the home it's from, which may be closed when it's written
+            val space = HaPageData.space
+            // A port can outlive sign-out by one main-thread turn. Never retag its report as the new account's.
+            val id = source ?: WebContexts.current(app, space)
             // A report queued before a reset's [clear] runs before it; one that comes after it is dropped here.
-            writes.execute { if (!closed) runCatching { write(of(app, space)) } }
+            writes.execute {
+                if (!closed && id == WebContexts.current(app, space)) runCatching { write(of(app, id)) }
+            }
         }
 
         /**

@@ -140,7 +140,7 @@ object HaCssGrid {
  */
 data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = rows?.toDouble()) {
     /** What a card spec's grid size reads: [minimums]' and [defaults]' parameters, and this class's helpers. */
-    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?) {
+    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?, val haConfig: org.json.JSONObject? = null) {
         val raw: org.json.JSONObject = card.raw
         fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> = HaGridSize.tileFeatureLayout(raw)
         fun featureRows(raw: org.json.JSONObject): Int = HaGridSize.featureRows(raw)
@@ -165,11 +165,13 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          * what the card itself answered to `getGridOptions()` in its island (hui-card's `getElementGridOptions`,
          * [dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions]): it replaces the type's defaults Vitro
          * ports, as HA asks the card. Null (a card Vitro draws, or an island that hasn't said yet): the ports.
+         * [haConfig]: whose release the defaults are of, unknown the newest. What lays a card out has to give it.
          */
         fun of(
             card: CardConfig,
             state: dev.glassworks.engine.vitro.data.EntityState? = null,
             element: org.json.JSONObject? = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw),
+            haConfig: org.json.JSONObject? = null,
         ): HaGridSize {
             val raw = card.raw
             // hui-card.getGridOptions: the card type's options ({columns, rows, min_columns, min_rows}), overridden key by
@@ -181,7 +183,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 if (merged["columns"] == null) merged["columns"] = 12
                 if (merged["rows"] == null) merged["rows"] = "auto"
             } else {
-                val default = defaults(card, state)
+                val default = defaults(card, state, haConfig)
                 val typeMin = minimums(card, state)
                 merged["columns"] = default.columns ?: "full"
                 merged["rows"] = default.rowSize ?: "auto"
@@ -404,10 +406,10 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         }
 
         /** What each card type reports from `getGridOptions()` (HA 2026.11, Mushroom 5). */
-        fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize {
+        fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null, haConfig: org.json.JSONObject? = null): HaGridSize {
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): 6 columns, 1 row.
             if (HaConfigErrors.of(card) != null) return HaGridSize(6, 1)
-            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state)) ?: HaGridSize(12, null)
+            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state, haConfig)) ?: HaGridSize(12, null)
         }
     }
 }

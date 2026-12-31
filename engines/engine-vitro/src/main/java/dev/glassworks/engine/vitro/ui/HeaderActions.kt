@@ -8,10 +8,14 @@ import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.SecurityPanel
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import org.json.JSONObject
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
 internal enum class HeaderAction(val icon: String, val key: String) {
@@ -33,12 +37,15 @@ internal enum class HeaderAction(val icon: String, val key: String) {
     EDIT_OVERVIEW("pencil", "ui.panel.lovelace.menu.edit_overview"),
     EDIT_AREA("pencil", "ui.panel.lovelace.menu.edit_area"),
     /**
-     * ha-panel-security's pencil. HA names it `editor.title` of its `security` translations, a file of its own that
-     * Vitro doesn't load: this word comes with the others, and content.js finds the button by its place.
+     * The pencil of Security, and from 2027.1 of Lights, Climate and Maintenance (ha-home-summary-panel-base.ts). HA names
+     * it `editor.title` of the panel's translations, a file of its own that Vitro doesn't load: this word comes with the
+     * others, and content.js finds the button by its place.
      */
-    EDIT_SECURITY("pencil", "ui.common.edit"),
+    EDIT_PANEL("pencil", "ui.common.edit"),
     /** A device's button on Home's Other devices: the page's own event, with the device ([HeaderHandoff]). Not a toolbar button. */
     ASSIGN_AREA("home-plus", "ui.panel.lovelace.strategy.home-other-devices.assign_area"),
+    /** "Learn more" on Home's welcome ([HomeWelcome]): content.js presses HA's own button. Not a toolbar button. */
+    WELCOME("home-assistant", "ui.panel.home.banner.learn_more"),
     /** ha-sidebar's hold on its menu: HA's own sidebar editor (showEditSidebarDialog). Not a toolbar button. */
     EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 
@@ -51,14 +58,16 @@ internal data class HeaderActions(
 ) {
     companion object {
         /** What only an administrator may open, checked again as it's tapped. */
-        val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_SECURITY, HeaderAction.ASSIGN_AREA)
+        val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_PANEL, HeaderAction.ASSIGN_AREA)
         val addItems = listOf(HeaderAction.DEVICE, HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON)
 
         fun forView(owner: VitroView, narrow: Boolean): HeaderActions {
-            // HA's Security page has a header of its own, with one action. The kiosk hides hui-root's actions, never this.
-            if (owner.drawnDashboard() == SecurityPanel.PANEL) {
+            // These panels have a header of their own, with one action at most. The kiosk hides hui-root's actions, never this.
+            val drawn = owner.drawnDashboard()
+            if (drawn in StrategyPanels.SINGLE) {
+                val edits = drawn == SecurityPanel.PANEL || HaRelease.hasReported(HaChange.SUMMARY_PANEL_EDITORS, owner.session?.haConfig?.invoke() ?: JSONObject())
                 val admin = owner.session?.haUser?.invoke()?.optBoolean("is_admin") == true
-                return if (admin) HeaderActions(listOf(HeaderAction.EDIT_SECURITY)) else HeaderActions()
+                return if (admin && edits) HeaderActions(listOf(HeaderAction.EDIT_PANEL)) else HeaderActions()
             }
             if (owner.hideHeader) return HeaderActions()
             val config = owner.session?.haConfig?.invoke()
@@ -99,13 +108,16 @@ internal data class HeaderActions(
 internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme, private val panel: Boolean = false) : MirrorLinearLayout(owner.context) {
     private var shown: HeaderActions? = null
     private var words = -1L
+    private var rtl = false
 
     fun bind(narrow: Boolean): Int {
         val actions = HeaderActions.forView(owner, narrow)
         val side = owner.px(48f)
-        if (shown != actions || words != HaText.version) {
+        val isRtl = pageRtl()
+        if (shown != actions || words != HaText.version || rtl != isRtl) {
             shown = actions
             words = HaText.version
+            rtl = isRtl
             removeAllViews()
             for (item in actions.buttons) {
                 val entries = when (item) {

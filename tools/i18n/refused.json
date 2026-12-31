@@ -1,0 +1,5 @@
+{
+  "auth/de": {
+    "auth.blueprints.unexpected": "Home Assistant hat etwas geantwortet, das Panel nicht erwartet hat."
+  }
+}

@@ -351,25 +351,49 @@ test('a Kiln beta must be a successful build of this frame and current PR head',
   const creator = { login: 'github-actions[bot]' };
   const sha = 'a'.repeat(40);
   const target = { pr: 42, frame: 'example-panel' };
-  const pull = { state: 'open', base: { ref: 'main' }, head: { sha, repo: { full_name: 'GlassworksHQ/glassworks' } } };
+  const pull = {
+    state: 'open',
+    author_association: 'MEMBER',
+    user: { login: 'maintainer' },
+    base: { ref: 'main' },
+    head: { sha, repo: { full_name: 'GlassworksHQ/glassworks' } },
+  };
+  let roleName = 'maintain';
   const deployment = { task: 'kiln-beta', environment: 'kiln-beta-42-example-panel', creator, id: 1, sha };
-  const status = { creator, state: 'success', environment_url: 'https://example-beta.vercel.app/example-panel' };
+  const status = { creator, state: 'success', environment_url: 'https://kiln.glassworks.dev/beta/42/example-panel' };
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (request) => {
     const url = String(request);
     assert.equal(new URL(url).origin, 'https://api.github.com');
     requests.push(url);
+    if (url.includes('/collaborators/')) return Response.json({ role_name: roleName });
     return Response.json(url.includes('/pulls/') ? pull : url.includes('/statuses') ? [status] : [deployment]);
   });
   assert.equal((await kilnBeta(target)).url, status.environment_url);
   assert.match(requests[1], /sha=a{40}&environment=kiln-beta-42-example-panel/);
+  // Non-maintainer PR author is refused both without and with a token
+  pull.author_association = 'CONTRIBUTOR';
+  const nonMaint = await kilnBeta(target);
+  assert.equal(nonMaint.ready, false);
+  assert.equal('workflow' in nonMaint, false);
+  pull.author_association = 'MEMBER';
+  roleName = 'write';
+  assert.equal((await kilnBeta(target, 'tok')).ready, false);
+  roleName = 'maintain';
+  assert.equal((await kilnBeta(target, 'tok')).url, status.environment_url);
+  // Wrong PR number on kiln.glassworks.dev is refused
+  status.environment_url = 'https://kiln.glassworks.dev/beta/99/example-panel';
+  assert.equal((await kilnBeta(target)).ready, false);
+  // Legacy *.vercel.app preview still works during transition
+  status.environment_url = 'https://example-beta.vercel.app/example-panel';
+  assert.equal((await kilnBeta(target)).url, status.environment_url);
   status.environment_url = 'https://other.invalid/example-panel';
   assert.equal((await kilnBeta(target)).ready, false);
-  status.environment_url = 'https://example-beta.vercel.app/other-panel';
+  status.environment_url = 'https://kiln.glassworks.dev/beta/42/other-panel';
   assert.equal((await kilnBeta(target)).ready, false);
-  status.environment_url = 'https://example-beta.vercel.app/example-panel';
+  status.environment_url = 'https://kiln.glassworks.dev/beta/42/example-panel';
   deployment.payload = { route: '/android' };
-  status.environment_url = 'https://example-beta.vercel.app/android';
+  status.environment_url = 'https://kiln.glassworks.dev/beta/42/android';
   assert.equal((await kilnBeta(target)).url, status.environment_url);
   deployment.payload = { route: '//example.test' };
   assert.equal((await kilnBeta(target)).ready, false);

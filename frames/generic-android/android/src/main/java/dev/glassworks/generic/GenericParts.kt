@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.screen.ScreenReason
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -97,6 +98,9 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
 
+    /** A tap on the assistant's question: listens for the answer. Null while no device runs. */
+    @Volatile private var answerVoice: (() -> Unit)? = null
+
     /** One thread for settings work that must keep its order off the main thread (Music's volume). */
     private val settingsWorker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "gw-settings").apply { isDaemon = true } } }
 
@@ -142,6 +146,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
         val voice = VoiceOverlay(activity).apply {
             touch = { runtime.frame.input == Input.TOUCH }
             onCancel = { runtime.voiceCancel?.invoke() }
+            onAnswer = { answerVoice?.invoke() }
             onShowingChanged = showing::showing
         }
         val notes = NotificationOverlay(activity, notifications, notificationImages(activity)).apply {
@@ -253,7 +258,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
         runtime.voiceState = voiceUi.state
         // Talking to the panel counts as activity: wake the screen and keep it on until the run ends.
         val running = e !is VoiceEvent.Idle && e !is VoiceEvent.Error
-        if (running) runtime.screen.wake("voice")
+        if (running) runtime.screen.wake(ScreenReason.VOICE)
         runtime.screen.voiceRunning(running)
         runtime.screen.onStateChanged?.invoke()
     }
@@ -268,6 +273,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
         val main = Handler(Looper.getMainLooper())
         val ui = { block: () -> Unit -> main.post(block); Unit }
         host.onVoicePlaying = { VoiceLevels.ttsPlaying = it }
+        val speakerPane = SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music)
         val assist = AssistPane(
             paneContext,
             player = host.voicePlayer,
@@ -280,26 +286,30 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             resolveUrl = host::resolveUrl,
             wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
-            createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
+            createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
+            maxWakeWords = runtime.frame.maxWakeWords,
+            homeAssistant = host.homeAssistant,
+            ownPlayers = { speakerPane.playerIds },
         )
-        host.onStop { assist.closeSounds() }
+        answerVoice = { exec.execute { assist.answer() } }
+        host.onStop { answerVoice = null; assist.close() }
         val panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
+            speakerPane,
             assist,
             TimersPane(
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assist.timerChime(chimes.timer) },
+                play = { heard -> assist.timerChime(chimes.timer, heard) },
                 silence = chimes.timer::cancel,
             ).also { assist.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(
                 paneContext, NotificationsPrefs(paneFile(ctx, "notifications")), notifications,
                 screen = object : NotificationScreen {
-                    override fun wake() = ui { screen.wake("notification") }
-                    override fun hold() = ui { screen.hold("notification") }
-                    override fun release() = ui { screen.release("notification") }
-                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable("notification", on, keepOn = false) }
+                    override fun wake() = ui { screen.wake(ScreenReason.NOTIFICATION) }
+                    override fun hold() = ui { screen.hold(ScreenReason.NOTIFICATION) }
+                    override fun release() = ui { screen.release(ScreenReason.NOTIFICATION) }
+                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable(ScreenReason.NOTIFICATION, on, keepOn = false) }
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)

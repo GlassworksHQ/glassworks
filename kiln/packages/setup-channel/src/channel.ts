@@ -67,11 +67,22 @@ export interface WifiNetwork { ssid: string; rssi: number; secure: boolean }
 export interface PaneCard { id: string; title: string; detail: string; on: boolean }
 
 export type DashboardEngine = 'browser' | 'vitro';
+
+/**
+ * What the dashboards look like, without a name in it (core's DashboardPreviews.kt). `screen` is the panel's, in CSS px. A
+ * group is its span and three letters per card: its kind, what it's about, and how many columns it takes (`f`: all).
+ */
+export interface DashboardPreviews {
+  screen: [number, number];
+  sidebar?: boolean;
+  look?: Partial<Record<'page' | 'card' | 'header' | 'text' | 'headerText' | 'primary' | 'accent' | 'climate', string>>;
+  views: Record<number, { form: string; most?: number; groups: string[] }>;
+}
 export const DEFAULT_DASHBOARD = 'Default';
 export interface ShardCard { id: string; name: string; description: string; uses: string[] }
 
 export interface SetupState {
-  /** Panel's Wi-Fi IPv4 address, if connected. */
+  /** The panel's IPv4 address on its network. Absent when it's offline, and when the network gave it IPv6 alone ([online]). */
   ip?: string;
   /** The panel is on a network (Wi-Fi or Ethernet). Absent from apps before the setup hotspot (#197). */
   online?: boolean;
@@ -96,7 +107,7 @@ export interface SetupState {
     /** Address the app uses now (empty until set). */
     url?: string;
     signedIn: boolean;
-    /** The panel's sign-in page (`http://<ip>:8099/signin`): the same link as its QR code. */
+    /** The panel's sign-in page (`http://<ip>:8099/signin`): the same link as its QR code. Absent without an `ip`. */
     signinUrl?: string;
     /** Selectable Lovelace dashboards (`Default`, then named dashboards), once signed in and custom dashboards exist. */
     dashboards?: string[];
@@ -106,8 +117,10 @@ export interface SetupState {
     engine?: DashboardEngine;
     /** By dashboard label. -1 needs the frontend, 0 is native, positive counts cards in the browser. */
     compatibility?: Record<string, number>;
-    /** Picker index to up to three columns of six card symbols. Missing entries keep the generic art. */
+    /** Picker index to up to three columns of six card symbols: all an app from before 1.3.0 sends. */
     outlines?: Record<number, string[]>;
+    /** The dashboards' first views by picker index, and the home's colors. Missing entries keep the generic art. */
+    previews?: DashboardPreviews;
   };
   /**
    * The panel's Zigbee/Thread radio. A frame without one (most Android devices) leaves it out; Kiln's phone setup
@@ -149,6 +162,11 @@ export class NotSent extends Error {
   override name = 'NotSent';
 }
 
+/** The request left, and no answer came in time. The panel may have done what it asks. */
+export class NoAnswer extends Error {
+  override name = 'NoAnswer';
+}
+
 export class SetupChannel {
   private buf = '';
   private nextId = 1;
@@ -184,7 +202,7 @@ export class SetupChannel {
   private call(op: string, args: Args, timeoutMs: number): Promise<Reply> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { this.pending.delete(id); reject(new Error(`the panel did not answer (${op})`)); }, timeoutMs);
+      const t = setTimeout(() => { this.pending.delete(id); reject(new NoAnswer(`the panel did not answer (${op})`)); }, timeoutMs);
       this.pending.set(id, (r) => {
         clearTimeout(t);
         if (r.ok && r.state) resolve(r);

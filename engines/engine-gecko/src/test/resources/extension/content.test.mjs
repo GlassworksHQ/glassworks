@@ -20,7 +20,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * mode): the styles content.js puts in it are `huiStyles`. [haPanel]: a function giving what partial-panel-resolver
  * shows now (null: nothing yet), in place of [hui].
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined, innerHeight = 800, activeElement = null } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -63,12 +63,14 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const haElement = { wrappedJSObject: { hass }, dispatchEvent: (e) => events.push(e), shadowRoot: { querySelector: (sel) => haHolds[sel] ?? null } };
 
   const window = {
+    innerHeight,
     wrappedJSObject: { externalBus: (m) => toPage.push(m), history: { state: null } },
     dispatchEvent: (e) => events.push(e),
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
   window.top = frame ? {} : window;
   const document = {
+    activeElement,
     readyState: "loading",
     hidden: false,
     addEventListener: (type, fn) => { (domListeners[type] ||= []).push(fn); },
@@ -121,7 +123,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       }
     },
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
-    getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] ?? "" }),
+    getComputedStyle: (el) => ({ getPropertyValue: (name) => vars[name] ?? "", overflowY: el?.overflowY ?? "visible" }),
   };
   // The page's history, by path, and where it is now.
   const steps = [ctx.location.pathname + ctx.location.search];
@@ -135,6 +137,10 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   return {
     steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
+    resize(height) {
+      window.innerHeight = height;
+      (winListeners.resize || []).forEach((f) => f());
+    },
     edit(on) { editing = on; },
     emit(type, detail, source) {
       const path = Array.isArray(source) ? source : [{ localName: source }];
@@ -1119,6 +1125,33 @@ test("HA's own dashboards can go too: Home, and the panels without an editor", (
   }
 });
 
+// It can be the user's default panel, and has nothing to edit: only a dialog over it (a zone's More Info) is somebody's.
+test("the Map panel can go too, once its map is there and nothing is open over it", () => {
+  const p = page({ hui: true, search: "", panel: "ha-panel-map", pathname: "/map" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  delete p.panelHolds["hui-root"];
+  p.send({ type: "whenIdle" });
+  p.advance(600);
+  assert.equal(idle(), 0, "still loading");
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  p.panelHolds["ha-map"] = {};
+  p.advance(600);
+  assert.equal(idle(), 0, "a dialog over it");
+  p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, "ha-more-info-dialog");
+  p.advance(600);
+  assert.equal(idle(), 1);
+});
+
+// What somebody has open in a panel of another integration can't be told.
+test("a custom panel keeps the page", () => {
+  const p = page({ hui: true, search: "", panel: "ha-panel-custom", pathname: "/my-panel" });
+  delete p.panelHolds["hui-root"];
+  p.panelHolds["my-panel"] = {};
+  p.send({ type: "whenIdle" });
+  p.advance(5_000);
+  assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 0);
+});
+
 test("only Energy's load error can answer whenIdle without a view", () => {
   for (const panel of ["ha-panel-light", "ha-panel-energy"]) {
     const p = page({ hui: true, search: "", panel, pathname: panel === "ha-panel-energy" ? "/energy" : "/light" });
@@ -1319,12 +1352,14 @@ test("Security's pencil is pressed once HA has read the settings, and the page g
   assert.equal(closes(), 1);
 });
 
-/** HA 2027.1's Security page (ha-home-summary-panel-base.ts): the pencil turns on an editor that "Done" ends, both in the header's slot. */
-function securityFrom2027(options = {}) {
-  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security", ...options });
+/** HA 2027.1's Security page, or another [name] of the four (ha-home-summary-panel-base.ts): the pencil turns on an editor that "Done" ends, both in the header's slot. */
+function securityFrom2027(name = "security") {
+  const p = page({ hui: true, panel: "ha-panel-" + name, pathname: "/" + name });
   delete p.panelHolds["hui-root"];
   const PENCIL = 'ha-icon-button[slot="actionItems"]', DONE = 'ha-button[slot="actionItems"]';
   const clicks = { pencil: 0, done: 0 };
+  const toasts = [];
+  p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
   const panel = p.lovelace.wrappedJSObject = { _editMode: false, _pendingSaves: 0 };
   const render = () => {
     delete p.panelHolds[PENCIL]; delete p.panelHolds[DONE];
@@ -1342,7 +1377,12 @@ function securityFrom2027(options = {}) {
       frames();
     },
     edit(on) { panel._editMode = on; render(); p.mutated(); frames(); },
-    toast(duration = 0) { p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-security"); },
+    // Home Assistant's notification-manager takes a duration of 0 for "close the last message" and shows none.
+    toast(duration = 0) {
+      p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-" + name);
+      if (duration !== 0) toasts.push({ wrappedJSObject: { labelText: "Failed" } });
+    },
+    unsaved: () => p.posted.filter((m) => m.type === "headerClosed").map((m) => m.message),
   };
 }
 
@@ -1382,12 +1422,49 @@ test("a change that fails to save after Done keeps HA's page, which says so, unt
   s.panel._pendingSaves = 1;
   s.edit(false);
   s.panel._pendingSaves = 0;
-  s.toast();
+  s.toast(-1);
   s.p.advance(5_000); s.frames();
   assert.equal(s.closes(), 0, "the message would go with the page");
   s.edit(true);
   s.edit(false);
-  assert.equal(s.closes(), 1, "a second try that works goes back");
+  assert.deepEqual(s.unsaved(), [undefined], "a second try that works goes back, and says nothing");
+});
+
+test("an error Home Assistant never shows takes the page back, and Vitro gets its words", () => {
+  for (const name of ["security", "maintenance"]) for (const early of [true, false]) {
+    const what = `${name}, ${early ? "before" : "after"} Done`;
+    const s = securityFrom2027(name);
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.panel._pendingSaves = 1;
+    if (early) s.toast();
+    s.edit(false);
+    if (!early) s.toast();
+    s.p.advance(500); s.frames();
+    assert.equal(s.closes(), 0, `${what}: it may still come`);
+    s.p.advance(2_000); s.frames();
+    assert.equal(s.closes(), 0, `${what}: another change is being saved`);
+    s.panel._pendingSaves = 0;
+    s.p.advance(100); s.frames();
+    assert.deepEqual(s.unsaved(), ["Failed"], what);
+  }
+  // Edited again and saved: there's nothing to say any more.
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false); s.edit(true);
+  s.p.advance(6_000); s.edit(false); s.frames();
+  assert.deepEqual(s.unsaved(), [undefined]);
+  // A visible one that Home Assistant takes away for one it doesn't show.
+  const taken = securityFrom2027();
+  let toasts = [{ wrappedJSObject: { labelText: "Failed" } }];
+  taken.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
+  taken.p.send({ type: "headerAction", key: "ui.common.edit" });
+  taken.toast(-1); taken.edit(false);
+  taken.p.advance(5_000); taken.frames();
+  assert.equal(taken.closes(), 0);
+  const [last] = toasts; toasts = [];
+  taken.p.emit("toast-closed", { reason: "programmatic" }, [last]);
+  taken.p.advance(1_000); taken.frames();
+  assert.deepEqual(taken.unsaved(), ["Failed"]);
 });
 
 test("a save that fails inside the editor changes nothing: its dialog stays, and Done still goes back", () => {
@@ -1398,6 +1475,7 @@ test("a save that fails inside the editor changes nothing: its dialog stays, and
   assert.equal(s.closes(), 0);
   s.dialog(false); // given up
   assert.equal(s.closes(), 0, "still editing");
+  s.p.advance(6_000);
   s.edit(false);
   assert.equal(s.closes(), 1);
 });
@@ -1406,11 +1484,131 @@ test("settings HA can't read again end its editor, and the page stays with the m
   const s = securityFrom2027();
   s.p.send({ type: "headerAction", key: "ui.common.edit" });
   s.panel._editMode = false; // the button is drawn away a moment later
-  s.toast();
+  s.toast(-1);
   s.p.mutated(); s.frames();
   s.edit(false);
   s.p.advance(1_000); s.frames();
   assert.equal(s.closes(), 0);
+});
+
+test("a save that fails while the editor is on keeps the page if its message is still there at Done", () => {
+  for (const name of ["security", "light"]) for (const duration of [0, -1]) {
+    const start = () => {
+      const s = securityFrom2027(name);
+      s.p.send({ type: "headerAction", key: "ui.common.edit" });
+      s.toast(duration);
+      return s;
+    };
+    const toast = { wrappedJSObject: { labelText: "Failed" } };
+    const showing = (s, toasts) => { s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } }; };
+    const done = (s) => { s.edit(false); s.p.advance(1_000); s.frames(); return s.closes(); };
+
+    const stays = start();
+    showing(stays, [toast]);
+    stays.p.advance(60_000);
+    assert.equal(done(stays), 0, `${name}: it stays until somebody dismisses it`);
+
+    const dismissed = start();
+    dismissed.p.emit("toast-closed", { reason: "dismiss" }, [toast]);
+    showing(dismissed, [{ wrappedJSObject: { labelText: "Saved" } }]);
+    assert.equal(done(dismissed), 1, `${name}: dismissed`);
+
+    // One Home Assistant doesn't show: Vitro says it if it's from right before Done, and nobody does later.
+    if (duration !== 0) continue;
+    const fresh = start();
+    fresh.p.advance(4_000);
+    done(fresh);
+    assert.deepEqual(fresh.unsaved(), ["Failed"], `${name}: just now`);
+    const old = start();
+    old.p.advance(6_000);
+    done(old);
+    assert.deepEqual(old.unsaved(), [undefined], `${name}: a while ago`);
+  }
+});
+
+test("an error that kept the page after Done lets it go once it's dismissed or its time is over", () => {
+  for (const name of ["security", "climate"]) for (const reason of ["dismiss", "timeout"]) for (const early of [true, false]) {
+    const what = `${name}, ${reason}, ${early ? "before" : "after"} Done`;
+    const s = securityFrom2027(name);
+    const toast = { wrappedJSObject: { labelText: "Failed" } }, another = { wrappedJSObject: { labelText: "Failed" } };
+    let toasts = [toast];
+    s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
+    const closed = (el, why, text) => { s.p.emit("toast-closed", { reason: why }, [el ?? { wrappedJSObject: { labelText: text } }]); s.frames(); };
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    if (early) s.toast();
+    else s.panel._pendingSaves = 1; // Done while the last change is still being saved
+    s.edit(false);
+    if (!early) { s.toast(); s.panel._pendingSaves = 0; }
+    s.p.advance(60_000); s.frames();
+    assert.equal(s.closes(), 0, `${what}: it's still there`);
+    closed(null, reason, "Saved");
+    assert.equal(s.closes(), 0, `${what}: another message`);
+    toasts = [toast, another];
+    closed(another, reason);
+    assert.equal(s.closes(), 0, `${what}: one of two`);
+    toasts = [toast];
+    closed(toast, "programmatic"); // HA's own doing: nobody has read it
+    assert.equal(s.closes(), 0, `${what}: not by itself`);
+    closed(toast, reason);
+    assert.equal(s.closes(), 1, what);
+  }
+  // Editing again, dismissing the old message is no way back.
+  const s = securityFrom2027();
+  const toast = { wrappedJSObject: { labelText: "Failed" } };
+  s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => [toast] } };
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false); s.edit(true);
+  s.p.emit("toast-closed", { reason: "dismiss" }, [toast]); s.frames();
+  assert.equal(s.closes(), 0);
+});
+
+test("an earlier error that's still on the page keeps it, and the later one nobody saw is told on the way back", () => {
+  for (const reason of ["dismiss", "timeout"]) {
+    const s = securityFrom2027();
+    const first = { wrappedJSObject: { labelText: "First" } };
+    let toasts = [first];
+    s.p.haHolds["notification-manager"] = { shadowRoot: { querySelectorAll: () => toasts } };
+    const fails = (message, duration) => s.p.emit("hass-notification", { message, duration, dismissable: true }, "ha-panel-security");
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    fails("First", -1); fails("Second", 0);
+    s.edit(false);
+    s.p.advance(5_000); s.frames();
+    assert.equal(s.closes(), 0, "somebody may be reading it");
+    toasts = [];
+    s.p.emit("toast-closed", { reason }, [first]); s.frames();
+    assert.deepEqual(s.unsaved(), ["Second"], reason);
+  }
+});
+
+test("a second try after a failed save has the message's whole second again", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false);
+  s.p.advance(500); s.frames();
+  s.edit(true);
+  s.p.advance(100);
+  s.toast(); s.edit(false);
+  s.p.advance(200); s.frames(); // the first try's second is over
+  assert.equal(s.closes(), 0, "this one's message may still come");
+  s.p.advance(900); s.frames();
+  assert.deepEqual(s.unsaved(), ["Failed"]);
+});
+
+test("a panel somebody moved on to while the pencil was awaited is left alone", () => {
+  for (const [from, to] of [["light", "climate"], ["security", "light"]]) {
+    const s = securityFrom2027(to); // the panel that's there in the end, its pencil ready
+    s.p.location.pathname = "/" + from;
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.p.advance(500);
+    assert.equal(s.closes(), 0, `${from}: still waiting`);
+    s.p.location.pathname = "/" + to;
+    s.p.advance(100);
+    assert.deepEqual(s.clicks, { pencil: 0, done: 0 }, `${from} to ${to}`);
+    assert.equal(s.closes(), 1, "given up at once");
+    s.p.advance(6_000);
+    assert.deepEqual(s.clicks, { pencil: 0, done: 0 });
+    assert.equal(s.closes(), 1);
+  }
 });
 
 test("an editor somebody opened on the page before the app asked is left as it is, Done unpressed", () => {
@@ -1434,6 +1632,29 @@ test("leaving Security while its editor is on is no way back", () => {
   assert.equal(s.closes(), 0);
 });
 
+test("Lights, Climate and Maintenance have the same editor from 2027.1, pressed on their own page only", () => {
+  for (const name of ["light", "climate", "maintenance"]) {
+    const s = securityFrom2027(name);
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.panel._pendingSaves = 1;
+    s.edit(false);
+    assert.equal(s.closes(), 0, `${name}: a device is being hidden`);
+    s.panel._pendingSaves = 0;
+    s.toast(-1);
+    s.p.advance(1_000); s.frames();
+    assert.equal(s.closes(), 0, `${name}: that failed, and the page says so`);
+    s.edit(true); s.edit(false);
+    assert.equal(s.closes(), 1, name);
+    assert.deepEqual(s.clicks, { pencil: 1, done: 0 }, name);
+    // Somebody moved on before the page was ready.
+    const other = securityFrom2027(name);
+    other.p.location.pathname = "/security";
+    other.p.send({ type: "headerAction", key: "ui.common.edit" });
+    other.p.advance(6_000);
+    assert.deepEqual(other.clicks, { pencil: 0, done: 0 }, name);
+  }
+});
+
 test("before 2027.1 a failed save keeps Security's dialog open, and closing that goes back", () => {
   const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security" });
   delete p.panelHolds["hui-root"];
@@ -1451,13 +1672,48 @@ test("before 2027.1 a failed save keeps Security's dialog open, and closing that
 
 test("a Security page without a pencil goes back by itself, and no other page's button is taken for it", () => {
   for (const panel of ["ha-panel-security", "ha-panel-lovelace"]) {
-    const p = page({ hui: true, panel });
+    const p = page({ hui: true, panel, pathname: "/security" });
     let clicks = 0;
     if (panel === "ha-panel-lovelace") p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => clicks++ };
     p.send({ type: "headerAction", key: "ui.common.edit" });
     for (let i = 0; i < 110; i++) p.advance(50);
     assert.equal(clicks, 0);
     assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
+});
+
+test("the welcome's Learn more is Home Assistant's own button, pressed once, and its dialog goes back when it closes", () => {
+  const key = "ui.panel.home.banner.learn_more";
+  for (const there of [true, false]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/overview" });
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    let clicks = 0;
+    p.send({ type: "headerAction", key });
+    p.advance(500);
+    assert.equal(closes(), 0, "the page is still coming");
+    if (there) p.panelHolds[".banner ha-button"] = { click: () => { clicks++; p.emit("show-dialog", { dialogTag: "dialog-new-overview" }); } };
+    for (let i = 0; i < 110; i++) p.advance(50);
+    assert.equal(clicks, there ? 1 : 0);
+    assert.equal(closes(), there ? 0 : 1, "dismissed elsewhere: nothing to open");
+    if (!there) continue;
+    p.emit("dialog-closed", { dialog: "dialog-new-overview" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("the dashboard settings link in the welcome's dialog leads there, and isn't overtaken by the way back", () => {
+  for (const href of ["/config/lovelace/dashboards", null]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/overview" });
+    p.panelHolds[".banner ha-button"] = { click: () => p.emit("show-dialog", { dialogTag: "dialog-new-overview" }) };
+    p.send({ type: "headerAction", key: "ui.panel.home.banner.learn_more" });
+    p.advance(500);
+    // Any other place in the dialog, or its button: that only closes it.
+    p.emit("click", {}, [{ localName: "span" }, { localName: "a", getAttribute: () => href }, { localName: "ha-dialog" }]);
+    p.emit("dialog-closed", { dialog: "dialog-new-overview" });
+    for (let i = 0; i < 4; i++) p.frame();
+    p.advance(2_000);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, href ? 0 : 1);
   }
 });
 
@@ -1826,4 +2082,138 @@ test("moreInfo is for the panel's own Home Assistant only", () => {
   assert.equal(opened({}, "https://homeassistant.local:8123"), 0);
   assert.equal(opened({}, undefined), 0);
   assert.equal(opened({}, "not an address"), 0);
+});
+
+test("viewport shrink scrolls a shadow-DOM focused input back into view (#5569)", () => {
+  const scrolls = [];
+  const input = {
+    localName: "input",
+    type: "text",
+    getBoundingClientRect: () => ({ top: 470, bottom: 494, height: 24, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const haInput = { shadowRoot: { activeElement: input } };
+  const chat = { shadowRoot: { activeElement: haInput } };
+  const scroller = {
+    overflowY: "auto",
+    scrollHeight: 448,
+    clientHeight: 354,
+    getBoundingClientRect: () => ({ top: 68, bottom: 422 }),
+    shadowRoot: { activeElement: chat },
+  };
+  input.getRootNode = () => ({ host: haInput });
+  haInput.getRootNode = () => ({ host: chat });
+  chat.parentElement = scroller;
+  const p = page({ launchScreen: false, innerHeight: 800, activeElement: scroller });
+
+  p.resize(422);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "center", inline: "nearest" }]);
+
+  // Growing the viewport again (keyboard dismissed) does not scroll.
+  p.resize(800);
+  p.frame();
+  assert.equal(scrolls.length, 1);
+
+  // A second shrink (keyboard suggestion bar grows taller) scrolls again if covered.
+  p.resize(422);
+  p.frame();
+  p.resize(390);
+  p.frame();
+  assert.equal(scrolls.length, 3);
+});
+
+test("viewport shrink respects an ancestor scroll container's own bottom clip (#5569)", () => {
+  const scrolls = [];
+  // Centered modal ends at y=470 inside a 510px viewport; input at y=480..504 is inside window but clipped by modal.
+  const input = {
+    localName: "input",
+    type: "text",
+    getBoundingClientRect: () => ({ top: 480, bottom: 504, height: 24, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const scroller = {
+    overflowY: "auto",
+    scrollHeight: 448,
+    clientHeight: 362,
+    getBoundingClientRect: () => ({ top: 108, bottom: 470 }),
+  };
+  input.parentElement = scroller;
+  const p = page({ launchScreen: false, innerHeight: 900, activeElement: input });
+
+  p.resize(510);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "center", inline: "nearest" }]);
+});
+
+test("viewport shrink follows assignedSlot into a host shadow-DOM scroller (#5569)", () => {
+  const scrolls = [];
+  // Light-DOM child of <ha-dialog> is projected into <slot> inside the dialog's shadow-root scroller
+  // ending at y=420 inside a 510px viewport; input at y=430..454 is inside window (510 - 24 = 486)
+  // but clipped below the shadow-DOM scroller's bottom (420).
+  const host = { overflowY: "visible", scrollHeight: 420, clientHeight: 420 };
+  const scroller = {
+    overflowY: "auto",
+    scrollHeight: 520,
+    clientHeight: 320,
+    getBoundingClientRect: () => ({ top: 100, bottom: 420 }),
+    getRootNode: () => ({ host }),
+  };
+  const slot = { parentElement: scroller };
+  const input = {
+    localName: "input",
+    type: "text",
+    parentElement: host,
+    assignedSlot: slot,
+    getBoundingClientRect: () => ({ top: 430, bottom: 454, height: 24, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const p = page({ launchScreen: false, innerHeight: 900, activeElement: input });
+
+  p.resize(510);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "center", inline: "nearest" }]);
+});
+
+test("viewport shrink leaves already-visible inputs and non-text inputs alone (#5569)", () => {
+  const scrolls = [];
+  // Assist dialog input at y=354..376 inside a 422px viewport: plenty of room above keyboard.
+  const visibleInput = {
+    localName: "input",
+    type: "text",
+    getBoundingClientRect: () => ({ top: 354, bottom: 376, height: 22, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const p = page({ launchScreen: false, innerHeight: 800, activeElement: visibleInput });
+  p.resize(422);
+  p.frame();
+  assert.deepEqual(scrolls, []);
+
+  // Button input never scrolls.
+  const button = {
+    localName: "input",
+    type: "button",
+    getBoundingClientRect: () => ({ top: 500, bottom: 540, height: 40, width: 100 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  p.document.activeElement = button;
+  p.resize(380);
+  p.frame();
+  assert.deepEqual(scrolls, []);
+
+  // Tall textarea uses block: "nearest" only when completely outside the viewport.
+  const tall = {
+    localName: "textarea",
+    getBoundingClientRect: () => ({ top: 50, bottom: 450, height: 400, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  p.document.activeElement = tall;
+  p.resize(350);
+  p.frame();
+  assert.deepEqual(scrolls, [], "partially visible tall textarea keeps caret position");
+
+  tall.getBoundingClientRect = () => ({ top: 400, bottom: 800, height: 400, width: 400 });
+  p.resize(300);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "nearest", inline: "nearest" }]);
 });

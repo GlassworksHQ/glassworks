@@ -25,7 +25,7 @@
       },
       "connect": {
         "title": "Anslut till din Mirror",
-        "body": "Anslut Mirror 1.1 till den här datorn via USB medan Glassworks körs."
+        "body": "Anslut den till den här datorn och låt den vara på."
       }
     },
     "time": {
@@ -38,7 +38,7 @@
     "recoverySteps": [
       "**Öppna bakstycket** och anslut en **1,8 V USB-TTL-adapter** (115200 8N1) till `A53_UART` (TX, RX, GND).",
       "**Anslut USB-datakabeln** från Mirrorns USB-port till den här datorn.",
-      "**Klicka på Anslut nedan** och välj din seriella USB-TTL-port.",
+      "**Klicka på Anslut** och välj din seriella USB-TTL-port.",
       "**Slå på Mirrorn**: Kiln skickar Enter för att avbryta autoboot och fånga `u-boot=>`. (Om den startar förbi U-Boot, stäng av och slå på den en gång till, eller fånga `u-boot=>` i en terminal och stäng den innan du klickar på Anslut.)"
     ],
     "drivers": {
@@ -48,13 +48,13 @@
     "undo": {
       "factory": {
         "title": "Återställ Mirrorns ursprungliga start",
-        "detail": "Lägger tillbaka startprogramvaran från din säkerhetskopia så att Mirror startar sitt eget system igen. Dina appdata finns kvar om du inte återställer en fullständig eMMC-säkerhetskopia för hand.",
-        "restored": "Din Mirror startar om i sitt eget system."
+        "detail": "Tar bort Glassworks med alla inställningar, raderar Mirrors applagring med allt som finns i den och lägger tillbaka startprogramvaran från din säkerhetskopia. Mirrors egna appar börjar sedan om från början, utan ditt wifi. Varje gång du kör Ångra raderas lagringen igen.",
+        "restored": "Din Mirror startar om i sitt eget system. Applagringen är raderad, så apparna börjar om från början. Om den inte startar om drar du ur kontakten och sätter i den igen."
       },
       "keep": {
-        "title": "Aktivera Mirror-apparna igen och återställ start",
-        "detail": "Slår på Mirrors egna appar igen, tar bort Glassworks och lägger tillbaka startprogramvaran från din säkerhetskopia.",
-        "restored": "Din Mirror startar om i sitt eget system med sina appar aktiverade."
+        "title": "Återställ Mirrorns ursprungliga start",
+        "detail": "Tar bort Glassworks med alla inställningar, raderar Mirrors applagring med allt som finns i den och lägger tillbaka startprogramvaran från din säkerhetskopia. Mirrors egna appar börjar sedan om från början, utan ditt wifi. Varje gång du kör Ångra raderas lagringen igen.",
+        "restored": "Din Mirror startar om i sitt eget system. Applagringen är raderad, så apparna börjar om från början. Om den inte startar om drar du ur kontakten och sätter i den igen."
       },
       "giveBack": {
         "lede": "Låt din spegel vara på och inkopplad via USB. Kiln tar bort Glassworks och slår på Mirrors egna appar igen innan din säkerhetskopia återställs.",

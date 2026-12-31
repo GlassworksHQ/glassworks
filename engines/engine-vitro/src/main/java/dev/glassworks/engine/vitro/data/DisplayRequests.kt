@@ -39,6 +39,8 @@ internal class DisplayRequests(
     /** `components` array from connection [gen]'s initial `get_config`, or null when unavailable. */
     private val loadedComponents: (gen: Int) -> JSONArray? = { null },
     private val onComponentsSettled: () -> Unit = {},
+    /** Each component as it loads, before its burst has settled. */
+    private val onComponentLoaded: (component: String) -> Unit = {},
 ) {
     private val lock = Any()
 
@@ -280,6 +282,7 @@ internal class DisplayRequests(
             loaded += component
             ++loadedEvents
         }
+        onComponentLoaded(component)
         // Its `entity` words asked before it loaded had none of its own: the next ask, the registry's or the burst's, is
         // a new one (#1824).
         displayCount.release(gen, "pw:$component")

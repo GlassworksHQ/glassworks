@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -575,9 +577,6 @@ internal object EntityRowSupport {
             textView(ctx, ctx.pageSize(PageSize.M), labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
                 ctx.onColors(this) { setTextColor(ctx.componentInk("section-header-text-color") ?: ctx.primaryInk) }
-                // HA's .label inherits ha-card's 1.6 line-height (22.4 px at 14 px) and does NOT nowrap/ellipsize.
-                val natural = paint.getFontMetricsInt(null)
-                if (linePx > natural) setLineSpacing(linePx - natural, 1f)
             }
         }
 
@@ -600,7 +599,7 @@ internal object EntityRowSupport {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val tv = labelView ?: return
-            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 1.6 * M.
+            // Reserve all the CSS line boxes before the column supplies the label's fractional origin.
             val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
             if (tv.measuredHeight != cssH) {
                 tv.measure(
@@ -630,8 +629,36 @@ internal object EntityRowSupport {
             val rowAu = GeckoSnap.au(exactTop, dp)
             val before = (if (divider.visibility != GONE) 9f else 0f) + (if (hideDivider) 0f else 16f)
             val lineAu = GeckoSnap.lineAu(tv.paint, dp)
-            val baseline = GeckoSnap.snap(rowAu + GeckoSnap.au(before * dp, dp) + GeckoSnap.baselineInLine(tv.paint, lineAu, dp), dp) - top
-            tv.baselineAt(baseline)
+            val start = rowAu + GeckoSnap.au(before * dp, dp)
+            val above = GeckoSnap.baselineInLine(tv.paint, lineAu, dp)
+            if (tv.lineCount == 1) {
+                tv.baselineAt(GeckoSnap.snap(start + above, dp) - top)
+                return
+            }
+
+            val y = GeckoSnap.snap(start, dp)
+            val per = GeckoSnap.perPx(dp)
+            placeLines(tv, start - y * per, above, lineAu, per)
+            tv.offsetTopAndBottom(y - top - tv.top)
+        }
+
+        private var wrappedOrigin: Int? = null
+
+        // hui-section-row inherits 1.6 line height. Android's line spacing leaves the first
+        // baseline too high (#5032). Split the leading and snap each line from the exact top.
+        private fun placeLines(tv: TextView, origin: Int, above: Int, line: Int, per: Int) {
+            if (wrappedOrigin == origin) return
+            wrappedOrigin = origin
+            val box = CssLineBoxSpan.Run(0, 0, above.toFloat() / per, (line - above).toFloat() / per)
+            val lines = CssLineBoxSpan(emptyList(), box, cumulative = true, baselineAbove = box.above)
+            lines.multilineOnly = true // The label can fit on one line again after a resize.
+            lines.origin = origin.toFloat() / per
+            tv.text = SpannableString(tv.text.toString()).apply { setSpan(lines, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+            tv.measure(
+                MeasureSpec.makeMeasureSpec(tv.width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(tv.height, MeasureSpec.EXACTLY),
+            )
+            tv.layout(tv.left, tv.top, tv.right, tv.bottom)
         }
     }
 

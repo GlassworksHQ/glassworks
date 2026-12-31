@@ -11,7 +11,8 @@ import { AdbAuthTimeout, AdbBusy, pemToPkcs8, type PanelShell } from '@glasswork
 import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '@glassworks/app-adb';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
-import { InstallMeasurement } from '../report/installs';
+import { imageFailure, InstallMeasurement } from '../report/installs';
+import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
 import { pickedNothing } from './say';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
@@ -300,6 +301,8 @@ export interface ImageState {
    */
   notTaken?: boolean;
   error?: string;
+  /** what the error was a stop of, for its private report */
+  stopped?: Stop;
   log: string[];
 }
 
@@ -475,17 +478,31 @@ export class ImageSession {
   get = () => this.state;
   private held = false;
   private readonly stats = new InstallMeasurement();
+  private lastError?: unknown;
   /** Screen changes so far: a restart asked for on one visit to the fastboot screen doesn't run on a later one. */
   private visits = 0;
   /** Connections asked for so far (a restart, a key read, fastboot, adb): a restart changes the state only while it is the latest. */
   private connects = 0;
   private set(patch: Partial<ImageState>) {
+    // Try again after a stop: another try of the same install, whose finish counts
+    if (patch.screen === 'working' && !this.state.undo) this.stats.goesOn('patch', 'connected');
     if (patch.screen === 'error' && !this.state.undo) {
       const step = patch.work?.step ?? this.state.work?.step;
-      if (step === 'first-boot') this.stats.fail('startup', 'startup', 'written');
-      else if (step === 'app-install') this.stats.fail('app', 'apkInstall', 'android');
-      else if (step?.startsWith('flash-')) this.stats.fail('flash', 'flash', 'connected');
-      else this.stats.fail('patch', 'other', 'connected');
+      const { phase, code, last } = imageFailure(
+        step,
+        {
+          notTaken: patch.notTaken,
+          bundleLost: patch.bundleLost !== undefined,
+          wifiOnFailed: patch.wifiOnFailed,
+        },
+        this.lastError,
+      );
+      patch = { ...patch, stopped: this.stats.fail(phase, code, last) };
+    } else if (this.stats.active && patch.work?.step) {
+      const { phase, last } = imageFailure(patch.work.step, {});
+      this.stats.progress(phase, last);
+    } else if (this.stats.active && patch.screen === 'adb') {
+      this.stats.progress('startup', 'written');
     }
     if (patch.screen !== undefined && patch.screen !== this.state.screen) {
       this.visits++;
@@ -551,6 +568,7 @@ export class ImageSession {
 
   /** "Install Glassworks instead", from a community image's screens: its own screen, nothing downloaded for it yet. */
   toGlassworks() {
+    this.stats.abandonCurrent('leftFlow');
     this.selected++;
     // the Glassworks install the choice starts on (the recommended one), not simply the first
     const g = defaultImage(this.recipes.filter((r) => !r.community));
@@ -569,6 +587,7 @@ export class ImageSession {
    * when it is one. A fresh install from the files on: nothing of the last one carries over.
    */
   wayBack(id: string) {
+    this.stats.abandonCurrent('leftFlow');
     const r = this.recipeOf(id);
     if (!r) return;
     const from = this.state.picked;
@@ -1127,6 +1146,7 @@ export class ImageSession {
       // the second session is written yet, and once something is, the way back opens on the restore point kept before it
       const lost = e instanceof BundleLost ? (this.wrote.size || this.began.size ? 'restore' as const : 'restart' as const) : undefined;
       const why = lost === 'restart' ? t('image.bundle.restart', { reason: (e as Error).message }, ['reason']) : (e as Error).message;
+      this.lastError = e;
       this.set({ screen: 'error', error: why, bundleLost: lost, ...(this.state.work ? {} : { work: { step: steps[i]?.do === 'in-place' ? 'in-place' : 'stage', x: 0 } }) });
     }
   }
@@ -1793,7 +1813,8 @@ export class ImageSession {
     const s = this.state;
     const fb = this.fb;
     if (!fb || !s.fastboot?.ok || !s.understood || s.screen === 'working') return;
-    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated);
+    this.lastError = undefined;
+    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated, 'patch', 'connected');
     if (this.inPlace) return this.runFrom(0);
     const r = this.recipe;
     const steps = this.writes();
@@ -1932,6 +1953,7 @@ export class ImageSession {
       this.log('Stopped', (e as Error).message);
       // a failed build dropped the fetched image (it may be patched halfway), and a stored file that is gone or
       // no longer checks out can't be written: either way, download again. A refused write keeps the downloads.
+      this.lastError = e;
       this.set({ screen: 'error', error: (e as Error).message, ...(building || reading ? { files: waiting(r) } : {}) });
     }
   }
@@ -2018,15 +2040,17 @@ export class ImageSession {
       const key: KeyStep | undefined = k?.state === 'held' && fb.apiKey !== undefined
         ? { state: fb.apiKey ? 'handed' : 'refused', fingerprint: k.fingerprint } : k;
       if (fb.apiKey !== undefined) this.apiKey = undefined; // given back or refused: the tab lets go of it
+      // before the screens change: the read takes seconds on a slow device, and the first screen must not show meanwhile
+      if (this.stats.active) await this.stats.readBuild(p);
+      this.stats.success();
       // the standard flow has the device from here. This page, if it is opened again, starts from its first screen; what
       // the first start found stays for Done (the home screen, the key, the way back)
       this.d.progress?.set(undefined); // installed: the standard flow's routes resume from here
       this.set({ screen: this.state.link ? 'download' : 'choose', firstBoot: fb, key, changed: undefined, work: { step: this.state.work?.step ?? 'first-boot', x: 1 } });
-      if (this.stats.active) await this.stats.readBuild(p);
-      this.stats.success();
       this.d.handOver?.(p);
     } catch (e) {
       this.log('Stopped', (e as Error).message);
+      this.lastError = e;
       this.set({ screen: 'error', error: (e as Error).message, ...(e instanceof NotTaken ? { notTaken: true } : {}) });
     }
   }
@@ -2176,6 +2200,7 @@ export class ImageSession {
       this.set({ screen: 'done', changed: undefined, communityWifi: on ? 'on' : 'unconfirmed', work: { step: 'wifi-on', x: 1 } });
     } catch (e) {
       this.log('Stopped', (e as Error).message);
+      this.lastError = e;
       this.set({ screen: 'error', error: (e as Error).message, wifiOnFailed: true }); // installed already: Connect again, not a reinstall
     } finally {
       // WebUSB holds the device until the connection is released: a retry opens a fresh one
@@ -2255,6 +2280,7 @@ export class ImageSession {
   startOver(): void {
     // only once asked (askStartOver): the screen has said what it resets
     if (!this.state.startingOver || !this.canStartOver()) return;
+    this.stats.abandonCurrent('leftFlow');
     this.receiving?.abort();
     this.receiving = undefined;
     this.watching?.abort();
