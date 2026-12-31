@@ -423,6 +423,7 @@ test('a maintainer’s agent looks and reads differently from the person, and no
     people: [{ role: 'maintainer', name: agent.by, agentOf: 'robin', online: true }, { role: 'maintainer', name: 'robin', online: true }, { role: 'owner', name: 'Sam (agent)', online: true }],
     files: [{ id: 'f', name: 'log.txt', size: 3, at, role: 'maintainer', ...agent }],
   };
+  const says = (text) => assert.ok(el('feed').textContent.includes(text), text + ' is missing in: ' + el('feed').textContent);
   for (const [role, you, own] of [['owner', 'Sam (agent)', 'robin’s agent'], ['maintainer', 'robin', 'Your agent']]) {
     socket.onmessage({ data: JSON.stringify({ ...view, role, you }) });
     const me = role === 'maintainer';
@@ -440,8 +441,8 @@ test('a maintainer’s agent looks and reads differently from the person, and no
     ]);
     const robots = [...el('feed').querySelectorAll('.msg')].map((li) => !!li.querySelector('.avatar.bot'));
     assert.deepEqual(robots, [false, true, true, true, false, false, false]);
-    assert.match(el('feed').textContent, new RegExp(own + ' shared log.txt'));
-    assert.match(el('feed').textContent, new RegExp('Request · ' + own));
+    says(own + ' shared log.txt');
+    says('Request · ' + own);
     const people = [...el('roster').children].map((row) => [
       row.querySelector('b').textContent, row.querySelector('small').textContent, !!row.querySelector('.bot'),
     ]);
@@ -449,7 +450,7 @@ test('a maintainer’s agent looks and reads differently from the person, and no
       [me ? 'You' : 'robin', 'Maintainer', false], [own, 'Agent', true], [me ? 'Sam (agent)' : 'You', 'Panel owner', false],
     ]);
     w.document.querySelector('[data-tab=files]').click();
-    assert.match(el('feed').textContent, new RegExp('From ' + own));
+    says('From ' + own);
     w.document.querySelector('[data-tab=all]').click();
   }
 });
