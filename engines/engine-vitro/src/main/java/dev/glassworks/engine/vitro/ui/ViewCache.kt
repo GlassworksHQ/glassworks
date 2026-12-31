@@ -166,6 +166,9 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** View-level [CardGate] holding `ctx.whileShown` subscriptions on each unshown prepared view until its first show. */
     val viewGates = HashMap<Int, CardGate>()
 
+    /** Each cached view's [CardLayerBudget], so transient overlays over that view count against its budget. */
+    val layerBudgets = HashMap<Int, CardLayerBudget>()
+
     /** Cached views whose deferred cards are not all built yet, by view index. */
     val unfinished = HashMap<Int, UnfinishedBuild>()
 

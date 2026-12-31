@@ -21,8 +21,10 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.text
 
 /**
  * The Bubble Card pop-up open over the view on screen, at most one (#3362). The page's address says which: the view's
@@ -272,14 +274,26 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, previous: Open? = null, then: (BubblePopUpSheet, PopUpCards) -> Unit) {
         val began = SystemClock.uptimeMillis()
         val popUp = asked?.second?.let { BubblePopUps.of(view)[it] } ?: return
-        val icons = route(popUp, IslandScripts.of(owner.resourcesList), previous).islands
+        val scripts = IslandScripts.of(owner.resourcesList)
+        val icons = route(popUp, scripts, previous).islands
         val ctx = context(view, popUp, icons) ?: return
+        val themedWeb = owner.bubbleWebCards(view, ThemedBubbles.of(popUp, scripts))
+        val canHostCameraOrWeb = icons.isNotEmpty() || themedWeb.isNotEmpty() ||
+            popUp.content.any { cardCanHostCameraOrWeb(it, scripts) }
         // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
         val built = owner.runGuarded("build") {
             val look = BubbleLook.of(ctx, popUp.card)
             val cards = PopUpCards.of(owner, popUp, ctx, look)
             lateinit var made: Open
-            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset }, look = look)
+            val sheet = BubblePopUpSheet(
+                ctx, popUp, cards.view,
+                onClose = { close() },
+                onClosed = { drop(made) },
+                aside = { owner.sidebar.inset },
+                look = look,
+                canHostCameraOrWeb = canHostCameraOrWeb,
+                slideLayerBudget = owner.viewCache.layerBudgets[view.index],
+            )
             made = Open(view.index, popUp.hash, sheet, cards, popUp, owner.resourcesList, icons)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
@@ -319,5 +333,14 @@ internal class PopUpHost(private val owner: VitroView) {
 
         /** A page that hasn't scrolled for this long isn't scrolling: a fling moves it every frame. */
         const val REST_MS = 250L
+
+        private val CAMERA_OR_WEB_TYPES = setOf("iframe", "webpage", "picture-entity", "picture-glance", "picture-elements")
+
+        private fun cardCanHostCameraOrWeb(card: CardConfig, scripts: IslandScripts): Boolean {
+            if (IslandBudget.islandsIn(card, scripts) > 0 || playsLiveVideo(card)) return true
+            if (card.type in CAMERA_OR_WEB_TYPES) return true
+            if (card.entity?.startsWith("camera.") == true || card.raw.text("camera_image") != null || card.raw.optBoolean("show_camera")) return true
+            return card.childCards.any { cardCanHostCameraOrWeb(it, scripts) }
+        }
     }
 }
