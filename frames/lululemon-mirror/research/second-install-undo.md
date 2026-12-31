@@ -1,13 +1,13 @@
 ---
 topic: install
-evidence: untested
+evidence: verified
 ---
 
 # Going back after installing twice: which restore point holds lululemon's own system?
 
-**Status (2026-12-30): untested on a real Mirror.** After a second in-place install, Kiln goes back with the restore point that
+**Status (2026-12-31): working.** The maintainer confirmed on 2026-12-31 that this was tested and worked. After a second in-place install, Kiln goes back with the restore point that
 holds lululemon's own `services.jar`. It passes on the simulated Mirror, and the byte check below passes on a copy of the stock
-1.24.0 file. Nobody has gone back this way on a real Mirror yet: [the steps](#test-it-on-a-real-mirror) are for you if you have one.
+1.24.0 file. Which steps ran wasn't reported. If you have a real Mirror, [the steps](#test-it-on-a-real-mirror) are for you.
 
 Device: lululemon Studio Mirror (MSM8916), stock software 1.24.0, Glassworks installed in place. Tools: the patcher in
 [`installer/src/stock.ts`](../installer/src/stock.ts), Vitest, Android's `d8` 36.0.0.
@@ -68,7 +68,7 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
    from ours, and one cut short at any of its five block boundaries, either way round, is taken for neither.
 3. **A patch from a later Kiln, which this one doesn't know** (2026-12-30, verified on the simulated Mirror): refused with nothing
    written. With that install's ZIP, Kiln knows what was written and goes back with the original.
-4. **The way back on the simulated Mirror** (2026-12-30, untested on hardware), `kiln/apps/kiln/test/mirror-in-place.test.tsx`: two
+4. **The way back on the simulated Mirror** (2026-12-30), `kiln/apps/kiln/test/mirror-in-place.test.tsx`: two
    installs from one computer and from two, over USB and by hand; stock again, an update and a new install; a second install that
    stops at each write, then a new tab, another computer with the ZIP, and a way back that stops as well; a full browser; two
    originals that differ; an unreadable, damaged or unknown restore point; a boot animation that is ours or cut short.
@@ -77,11 +77,11 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
 
 | Claim | Evidence |
 |---|---|
-| The restore point with lululemon's own files is used, however many came later | `verified` on the simulated Mirror; `untested` on a real one |
-| An install from another computer is recognized by its content, for every version of the patch, not by its place | `verified` on a copy of the stock 1.24.0 file; `untested` on a real Mirror |
+| The restore point with lululemon's own files is used, however many came later | `verified` on the simulated Mirror; on a real one, not reported separately |
+| An install from another computer is recognized by its content, for every version of the patch, not by its place | `verified` on a copy of the stock 1.24.0 file; on a real Mirror, not reported separately |
 | A restore point is never replaced or deleted, also when the browser is full | `verified` with a simulated browser database |
-| A later install that stopped can always be undone from fastboot, without the original too | `verified` on the simulated Mirror; `untested` on a real one |
-| lululemon's system starts, with its setup hotspot | `untested` |
+| A later install that stopped can always be undone from fastboot, without the original too | `verified` on the simulated Mirror; on a real one, not reported separately |
+| lululemon's system starts, with its setup hotspot | not reported separately |
 
 ## Test it on a real Mirror
 
@@ -89,7 +89,7 @@ For anyone with an original lululemon Studio Mirror. You need no help from us al
 
 **What it does to the Mirror:** it writes storage. Two installs and a restore, each with fresh app data, so accounts, Wi-Fi and
 settings on it are gone. Kiln can't read the Mirror's system back after a restore, so it checks everything before it writes.
-Nobody has done this on a real Mirror. Don't use one you can't do without.
+Don't use a Mirror you can't do without.
 
 **What you need**
 
@@ -115,7 +115,11 @@ Mirror shows the same dark screen or logo for 20 minutes. Leave it plugged in, a
    original system", and *Restart over USB* is off. **Don't click *Use buttons instead*.** Nothing was written. Close the page.
 4. **Go back in profile A.** Open *Restore the original system*. *See:* "Restore point found". Pick `second.zip` in the field below
    it: it tells Kiln what profile B wrote. *See:* "This ZIP is from a later install."
-   Click *Restart over USB*. *See:* "Check the restore point" for a few seconds, then the fastboot page.
+   Click *Restart over USB*. The Mirror doesn't let profile A in yet, as profile B's install trusts only profile B. While it asks,
+   open Manage on the Mirror and sign in as a Home Assistant administrator. Under *Security*, turn on *Let it in each time it
+   connects* and click *Allow this computer*. Then click *Restart over USB* again. This needs Glassworks set up with Home
+   Assistant; if you can't do that, stop here.
+   *See:* "Check the restore point" for a few seconds, then the fastboot page.
    *Stop* if Kiln says it won't write this restore point. Nothing was written, and that is a result: copy its reason.
 5. *See:* no box to tick, and no note that Kiln couldn't compare something. **Click *Connect and restore*,** then wait up to 15 minutes. *See:* lululemon's first setup screen, its own boot animation on the
    way there, and on the phone a Wi-Fi network whose name starts with `mirror-`. That network is the proof: it stays off as long as
@@ -143,7 +147,7 @@ same things. Say which step, what the page says, and what the Mirror shows. Whil
 
 The bootloader can't read a partition back, so everything is checked before the first write (`kiln-core/src/restore.ts`). A stop
 partway leaves the Mirror in fastboot, or reachable there with **VOL−**; the same page goes on where it stopped. Actual startup:
-untested.
+not reported separately.
 
 ## Open questions
 
