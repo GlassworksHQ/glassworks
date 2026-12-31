@@ -492,13 +492,14 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         val shown = transformationMethod?.getTransformation(text, this) ?: text
         // Android cuts in logical order. Gecko removes clusters at the paragraph's visual end (#3045, #3111).
         val visualCut = android != GeckoTextCut.WHOLE && (cutFromRight || (GeckoTextCut.hasRtl(shown) && !pageRtl(this)))
-        if (!visualCut &&
-            keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) {
+        val keep = if (visualCut) android else keepFor(shown, box, android, l.width, l.getLineWidth(0))
+        if (!visualCut && keep == android && !NativeCut.ellipsisNeedsOwnRun(shown, android, paint)) {
             remember(widthMeasureSpec, -1)
             return
         }
         gecko = true
-        remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec))
+        val reuse = !visualCut && !cutFromRight
+        remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec, if (reuse) keep else null, if (reuse) shown else null))
     }
 
     private var fallbackPaint: TextPaint? = null
@@ -516,8 +517,9 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     /**
      * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
      * kept ([android]), but cut at [exactBox] where that isn't the layout's width (a letter that only fits there stays,
-     * #4293), and [NativeCut]'s answer at the two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the
-     * box (cut or whole), and a cut that keeps one visible character before the "…" or none (the "…" or a bare clip).
+     * #4293), and [NativeCut]'s answer at the three edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of
+     * the box (cut or whole), a cut that keeps one visible character before the "…" or none (the "…" or a bare clip),
+     * and a cut right beside whitespace ("Pause …" against "Pause…", #5688).
      */
     private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
         if (exactEllipsis && android != GeckoTextCut.WHOLE) return GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
@@ -528,7 +530,10 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         if (android == GeckoTextCut.WHOLE) {
             return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, cutPaint(), box) else android
         }
-        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1) return NativeCut.keep(shown, cutPaint(), box)
+        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1 ||
+            NativeCut.atSpaceEdge(shown, android) || NativeCut.ellipsisSpaced(paint)) {
+            return NativeCut.keep(shown, cutPaint(), box)
+        }
         return android
     }
 
@@ -599,8 +604,10 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * offers): the cut is narrower, and a parent that measures again at the width its child took would otherwise
      * cut it again, a character at a time.
      */
-    private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int): Int {
-        apply(box, limit)
+    private fun measureCut(
+        box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int, preKeep: Int? = null, preShown: CharSequence? = null,
+    ): Int {
+        apply(box, limit, preKeep, preShown)
         if (centredWidth > 0) {
             measureCentred(limit!!, heightMeasureSpec)
             return -1
@@ -715,26 +722,14 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         return l.getEllipsisStart(0)
     }
 
-    /**
-     * Whether Android's own "…" would kern against the last of the [keep] chars it keeps ("P…": Roboto pulls the dots
-     * under the P's arm). Android shapes the kept text and its ellipsis as one run, where Gecko lays the marker out as a
-     * run of its own and sets it after the last kept glyph at its plain advance ([Cut] does the same).
-     */
-    private fun ellipsisKerns(shown: CharSequence, keep: Int): Boolean {
-        if (keep <= 0 || keep >= shown.length) return false
-        val from = if (keep >= 2 && Character.isLowSurrogate(shown[keep - 1]) && Character.isHighSurrogate(shown[keep - 2])) keep - 2 else keep - 1
-        val last = shown.subSequence(from, keep).toString()
-        val ellipsis = GeckoTextCut.ELLIPSIS
-        return abs(paint.measureText(last + ellipsis) - paint.measureText(last) - paint.measureText(ellipsis)) > KERN_EPSILON
-    }
-
     /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
-    private fun apply(box: Float?, limit: Int?) {
+    private fun apply(box: Float?, limit: Int?, preKeep: Int? = null, preShown: CharSequence? = null) {
         val current = transformationMethod
         val inner = GeckoCutTransforms.unwrapCut(current)
         val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
+            preKeep != null && preShown != null && TextUtils.equals(shown, preShown) -> preKeep
             exactEllipsis -> GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
             else -> NativeCut.keep(shown, cutPaint(), box)
         }
@@ -785,16 +780,11 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * leading direction mark ([Directed]) stays, as the paragraph's direction.
      */
     private fun inlineKeep(shown: CharSequence, box: Float): Int {
-        val ellipsis = paint.measureText(GeckoTextCut.ELLIPSIS)
+        val ellipsis = NativeCut.ellipsisWidth(paint)
         if (ellipsis > box + NativeCut.FIT_EDGE_PX) return GeckoTextCut.CLIP
         var keep = if (shown.isNotEmpty() && shown[0].isBidiControl()) 1 else 0
         while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
             paint.measureText(shown, 0, keep + 1) + ellipsis <= box + NativeCut.FIT_EDGE_PX) keep++
         return keep
-    }
-
-    private companion object {
-        /** Px a pair's kerning has to move the "…" to count (the paints are linear, so a pair without one measures to the float). */
-        const val KERN_EPSILON = 0.05f
     }
 }
