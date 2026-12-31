@@ -18,10 +18,11 @@ export type Outcome = {
   try?: 1 | 2 | 3 | 4;
 } & (
   | { result: 'success'; duration: number }
-  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone; step?: InstallStep }
-  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone; step?: InstallStep }
+  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone; step?: InstallStep; detail?: string }
+  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone; step?: InstallStep; detail?: string }
   | { result: 'download'; apkLine: ApkLine; abi: ApkAbi }
 );
+export declare const detailLimit: number;
 export declare function timeBucket(ms: number): number;
 export declare const examples: Record<'success' | 'failure' | 'abandoned' | 'download', Outcome>;
 export declare function androidMajor(release: unknown): number;

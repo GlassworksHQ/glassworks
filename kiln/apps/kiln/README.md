@@ -149,14 +149,15 @@ by default, expires with the report and never goes into the public issue form or
 The private form accepts an optional GitHub username, email address or Discord name. Leave it blank
 to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
 
-**Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
+**Share anonymous install stats and errors** is on by default in hosted Kiln. Uncheck it on the device
 picker, Android landing page or installer to stop sharing in this browser, including any result still pending.
 Clearing Kiln site data restores the default. Each eligible install attempt sends at most one outcome
 (completed, failed or abandoned when canceled or left mid-flow); clicking an APK download button sends an
 anonymous download count with the build line and ABI. On success Kiln records the elapsed range through
 installation of the app, before optional dashboard setup. Submissions include a recognized OS build, firmware
-version or Generic Android major version when available. Kiln never sends a raw fingerprint, filename or
-free-form build string. Private support and anonymous counting have separate controls, endpoints and storage.
+version or Generic Android major version when available. A stop can include the original error message, related errors and USB details
+(up to 600 characters). Kiln removes known serials, addresses, network and user names, passwords and tokens.
+Gather groups matching results for four calendar weeks. Private support and anonymous counting have separate controls, endpoints and storage.
 
 ## Commands
 

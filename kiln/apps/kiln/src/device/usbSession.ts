@@ -459,7 +459,7 @@ export class UsbSession {
         await stats.readUsbVersion(this.device);
       }
       const { phase, code, last } = usbFailure(stage, this.state.phases, e, this.state.release?.state === 'none');
-      const stopped = stats.fail(phase, code, last);
+      const stopped = stats.fail(phase, code, last, undefined, e, { connection: this.device });
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;

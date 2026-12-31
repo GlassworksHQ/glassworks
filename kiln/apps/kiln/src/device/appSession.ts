@@ -306,7 +306,7 @@ export class AppSession {
     } catch (e) {
       if (stats.active && !stats.hasVersion && this.panel) await stats.readBuild(this.panel);
       const { phase, code, last } = appFailure(this.state.phases, e);
-      const stopped = stats.fail(phase, code, last);
+      const stopped = stats.fail(phase, code, last, undefined, e, { connection: this.panel });
       this.log('Stopped', (e as Error).message);
       this.set({ screen: 'error', stopped, error: (e as Error).message });
     }

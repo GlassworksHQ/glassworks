@@ -40,6 +40,7 @@ import { NoRelease } from '../release/apk';
 import { usbRefusal } from '../wizard/explain';
 import type { WizardState } from '../wizard/state';
 import { IS_BETA_BUILD, KILN_BUILD } from '../basePath';
+import { errorDetail, type ErrorContext } from './errorDetail';
 import { gatherService } from './gatherService';
 import { clientSystem } from './system';
 import { firstClosedList, forgetTries, noteFinish, noteStop, timesForgotten, tryOf, type Stop, type TryRange } from './tries';
@@ -435,7 +436,9 @@ export class InstallMeasurement {
   private counted?: { nth: TryRange; forgotten: number };
   private step?: InstallStep;
   /** What stands in its way while it waits, should the person give up: known for sure, not guessed. */
-  private known?: string;
+  private known?: { code: string; error: unknown };
+  connection?: unknown;
+  private rawFirmware?: string;
   /** Known with sharing off too. A stopped one can go on, as another try; after `idle`, nothing is this install's any more. */
   private state: 'idle' | 'running' | 'stopped' = 'idle';
   private phase: InstallPhase = 'connect';
@@ -456,6 +459,7 @@ export class InstallMeasurement {
     this.detach();
     this.start = undefined;
     this.version = {};
+    this.connection = this.rawFirmware = undefined;
     this.phase = initialPhase;
     this.last = initialLast;
     this.step = this.known = this.counted = undefined;
@@ -502,8 +506,8 @@ export class InstallMeasurement {
   }
 
   /** It can't go on for this reason, which giving up now would be counted as. Without one, it can again. */
-  stuck(code?: string) {
-    if (this.active) this.known = code;
+  stuck(code?: string, error?: unknown) {
+    if (this.active) this.known = code ? { code, error } : undefined;
   }
 
   get active() {
@@ -520,6 +524,7 @@ export class InstallMeasurement {
 
   firmware(value?: string) {
     if (!this.active || !sharesInstalls()) return;
+    this.rawFirmware = value;
     const fw = firmwareVersion(this.frame, value);
     if (fw) {
       this.version = { ...this.version, firmware: fw };
@@ -652,10 +657,10 @@ export class InstallMeasurement {
   }
 
   /** Returns the stop, for the failure on screen (tries.ts `tieStop`); nothing when no measured install stopped here. */
-  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep): Stop | undefined {
+  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep, error?: unknown, context?: ErrorContext): Stop | undefined {
     if (this.state !== 'running') return undefined;
     if (code && Object.hasOwn(abandonReasons, code)) {
-      this.abandon(phase, code as AbandonReason, last, step);
+      this.abandon(phase, code as AbandonReason, last, step, error, context);
       return undefined;
     }
     const why = { reason: reason(code), ...(step && { step }) };
@@ -664,24 +669,30 @@ export class InstallMeasurement {
     if (refused) this.untried(); else noteStop(this.frame);
     const stop = { ...why, ...(this.nth && { try: this.nth }) };
     this.state = refused ? 'idle' : 'stopped';
-    this.send({ frame: this.frame, result: 'failure', ...this.version, ...this.common(), phase, last, ...why });
+    this.send({ frame: this.frame, result: 'failure', ...this.version, ...this.common(), phase, last, ...why, ...this.detail(error, context) });
     return refused ? undefined : stop;
   }
 
-  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep) {
+  private detail(error: unknown, context?: ErrorContext) {
+    if (!this.active || !sharesInstalls()) return;
+    const detail = errorDetail(error, { connection: this.connection, firmware: this.rawFirmware, ...context });
+    return detail ? { detail } : undefined;
+  }
+
+  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep, error?: unknown, context?: ErrorContext) {
     if (this.state !== 'running') return;
     this.state = 'idle';
     if (code === 'usbNotPicked') {
       this.untried(); // the browser's list was closed: nothing was tried
       if (this.active && !firstClosedList(this.frame)) { this.discard(); return; }
     }
-    this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }) });
+    this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }), ...this.detail(error, context) });
   }
 
   abandonCurrent(code: AbandonReason) {
     if (this.start === undefined) return;
     const step = this.step && stepFits(this.step, this.phase) ? this.step : undefined;
-    if (this.known) this.fail(this.phase, this.known, this.last, step);
+    if (this.known) this.fail(this.phase, this.known.code, this.last, step, this.known.error);
     else this.abandon(this.phase, code, this.last, step);
   }
 
@@ -690,9 +701,11 @@ export class InstallMeasurement {
     this.detach();
     this.start = undefined;
     this.state = 'idle';
+    this.connection = this.known = this.rawFirmware = undefined;
   }
 
   private send(outcome: Outcome) {
+    this.connection = this.known = this.rawFirmware = undefined;
     if (this.start === undefined) return;
     this.detach();
     this.start = undefined;

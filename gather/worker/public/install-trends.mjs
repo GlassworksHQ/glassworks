@@ -272,6 +272,10 @@ function stops(rows) {
           .join(' · '),
       ),
     );
+    for (const [detail, entries] of groups(same.filter((r) => r.detail), (r) => r.detail)) {
+      // part uses textContent. Detail is untrusted, even when it looks like markup.
+      item.append(part('small', number(total(entries)) + ' × ' + detail, 'error-detail'));
+    }
     list.append(item);
   }
   return list;

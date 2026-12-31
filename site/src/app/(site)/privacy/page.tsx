@@ -130,7 +130,7 @@ export default function PrivacyPage() {
         <h2>Anonymous install statistics</h2>
         <p>
           Sharing is <b>on by default</b> at <a href="https://kiln.glassworks.dev">kiln.glassworks.dev</a>.
-          Uncheck <b>Share anonymous install stats</b> on the device picker or installer to opt out.
+          Uncheck <b>Share anonymous install stats and errors</b> on the device picker or installer to opt out.
           You can still install and get help. Kiln remembers your choice in this browser. Clearing Kiln site data
           resets it to the default.
         </p>
@@ -138,7 +138,7 @@ export default function PrivacyPage() {
           To help maintainers spot installation problems, Kiln sends Gather at most one outcome per eligible install
           attempt, plus an anonymous count when you click an APK download button. Each submission includes the device
           model and, when recognized, a firmware version, OS build or Generic Android major version. Kiln may read a
-          version over an existing connection. An unrecognized build stays on your computer.
+          version over an existing connection. Only recognized builds count as versions.
         </p>
         <p>
           Each install result can also include the version of Kiln you&rsquo;re using, which is the same for everyone
@@ -154,8 +154,10 @@ export default function PrivacyPage() {
         <ul className={s.list}>
           <li>On success, Kiln includes an elapsed time range.</li>
           <li>
-            On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone, never the
-            text of an error.
+            When a step stops, Kiln includes the step, a short reason and the last confirmed milestone. If there is
+            an error, Kiln also sends up to 600 characters of its message, related errors and USB details such as
+            the vendor and product codes. Kiln removes known serial numbers, addresses, network and user names,
+            passwords and tokens before sending.
           </li>
           <li>
             When an active install is abandoned (closing the tab, leaving the flow or canceling a device picker),
@@ -167,9 +169,9 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          These results contain no raw logs, files, account, contact details, device identifiers, report links or
+          Kiln sends no logs, files, account, report links or
           exact times. The request sends no cookies or referring page. Like any network request, it exposes your IP
-          address to the host. Gather keeps only weekly counts in its statistics database, separate from support.
+          address to the host. Gather groups matching results and error messages by week, separate from support.
           It receives these details together, but counts the panel&rsquo;s firmware, your computer&rsquo;s system and the
           version of Kiln separately. It shows computer systems only for models with at least five started installs.
           When a model has only one result in a week, someone with access to the counts could still see which of them

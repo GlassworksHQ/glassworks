@@ -99,7 +99,7 @@ describe('Connect stops while it only reads the Loader', () => {
   it.each(STOPS)('%s: the page starts with what to do, and the reason is counted by name', async (_name, first, reason) => {
     const b = await bench(first);
     expect(await b.connect()).toBe('stopped');
-    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected', step: 'read', try: 1, system: 'other' }]);
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected', step: 'read', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Unplug your panel, then start again');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
@@ -118,7 +118,7 @@ describe('Connect stops while it only reads the Loader', () => {
   it('counts the missing answer separately from the MaskROM hint', async () => {
     const b = await bench({ as: 'maskrom', productId: 0x330d });
     expect(await b.connect()).toBe('stopped');
-    expect(counted).toEqual([{ frame: kilnFrame.id, result: 'failure', phase: 'boot', reason: 'maskromSilent', last: 'connected', step: 'read', try: 1, system: 'other' }]);
+    expect(counted).toEqual([{ frame: kilnFrame.id, result: 'failure', phase: 'boot', reason: 'maskromSilent', last: 'connected', step: 'read', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Disconnect all power, including USB');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
@@ -163,7 +163,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     expect(b.at.panel.opens).toBe(0);
     expect(b.at.panel.transfers).toEqual([]);
-    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected', step: 'pick', try: 1, system: 'other' }]);
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected', step: 'pick', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Put your panel in recovery mode first');
     expect(screen.getByRole('list', { name: 'Recovery mode steps' }).textContent).toContain('Hold the top end of the upper bezel button');
@@ -183,7 +183,7 @@ describe('Connect stops while it only reads the Loader', () => {
   it('a panel this computer doesn\'t let the browser open is counted too, with the step', async () => {
     const b = await bench({ denied: true });
     expect(await b.connect()).toBe('stopped');
-    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'usbDenied', last: 'connected', step: 'open', try: 1, system: 'other' }]);
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'usbDenied', last: 'connected', step: 'open', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     expect(await b.connect()).toBe('stopped');
     expect(counted[1]).toMatchObject({ reason: 'usbDenied', try: 2 });
   });

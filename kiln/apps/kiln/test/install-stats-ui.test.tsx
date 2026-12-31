@@ -18,7 +18,7 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev' });
   const network = vi.fn();
   vi.stubGlobal('fetch', network);
-  const control = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats' });
+  const control = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats and errors' });
   render(<StatsChoice />);
   expect(control().checked).toBe(true);
   fireEvent.click(screen.getByText('What’s shared?'));
@@ -39,6 +39,7 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
     const data = JSON.parse(dialog.querySelector('pre')!.textContent!);
     expect(validOutcome(data, INSTALLERS)).toBe(true);
     expect(data.result).toBe(result);
+    if (name === 'Failure') expect(data.detail).toContain('INSTALL_FAILED_INVALID_APK');
     if (name === 'Download') expect(data.android).toBeTruthy();
     // the example shows everything a result can say
     else expect(data).toMatchObject({ try: expect.any(Number), system: expect.any(String), kiln: expect.any(String) });
@@ -80,6 +81,6 @@ it('shows the opt-out control on AndroidLanding before a visitor downloads an AP
       read={async () => ({ userAgent: 'Android', platform: 'Linux', maxTouchPoints: 5, screen: { width: 412, height: 915, dpr: 2 } })}
     />,
   );
-  const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats' });
+  const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats and errors' });
   expect(box.checked).toBe(true);
 });

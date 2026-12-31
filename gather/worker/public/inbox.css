@@ -625,6 +625,11 @@ summary {
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
+.outcomes .error-detail {
+  grid-column: 1 / -1;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
 .outcomes b {
   font-weight: 520;
   color: var(--fg);

@@ -285,7 +285,7 @@ test('refuses identifiers, logs, invalid dimensions, credentials and unrelated o
   for (const extra of [
     { last: 'secret' },
     { phase: 'private' },
-    { reason: 'other text' },
+    { reason: 42 },
     { device: 'unknown' },
     { android: 11 },
   ])
@@ -765,4 +765,27 @@ test('counts without the new part, as an older Worker sends them, still show', (
   const ui = page(t, mixed);
   assert.equal(ui.main.querySelectorAll('.installs').length, 0);
   assert.equal(frameInstalls([], [], []).length, 0);
+});
+
+test('new error text is outside text, capped and counted separately without losing old results', async (t) => {
+  const row = { ...stopped, frame: 'sonoff-nspanel-pro-120', reason: 'newReason' };
+  const detail = 'NewError: <img src=x onerror=alert(1)> & “try again”';
+  for (const value of [detail, detail, 'x'.repeat(900), null, {}, undefined])
+    assert.equal((await post({ ...row, detail: value })).status, 204);
+  const rows = (await summary()).rows.filter((r) => r.frame === row.frame && r.reason === 'other');
+  assert.equal(rows.find((r) => r.detail === detail).count, 2);
+  assert.equal(rows.find((r) => !r.detail).count, 3);
+  assert.equal(rows.find((r) => r.detail?.startsWith('x')).detail, 'x'.repeat(600));
+  const ui = page(t, { rows });
+  assert.ok(ui.main.textContent.includes(detail));
+  assert.equal(ui.main.querySelector('img[onerror]'), null);
+  for (let i = 0; i < 64; i++) assert.equal((await post({ ...row, detail: 'error ' + i })).status, 204);
+  assert.equal((await post({ ...row, detail })).status, 204);
+  const more = (await summary()).rows.filter((r) => r.frame === row.frame && r.reason === 'other');
+  assert.equal(more.filter((r) => r.detail).length, 64);
+  assert.equal(more.find((r) => r.detail === detail).count, 3);
+  assert.equal(more.reduce((n, r) => n + r.count, 0), 71);
+  const left = { ...row, result: 'abandoned', reason: 'newExit', detail };
+  assert.equal((await post(left)).status, 204);
+  assert.ok((await summary()).rows.some((r) => r.result === 'abandoned' && r.reason === 'other' && r.detail === detail));
 });

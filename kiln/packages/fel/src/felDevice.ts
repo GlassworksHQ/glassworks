@@ -9,6 +9,7 @@
 import { A133, FEL_CHUNK } from './a133.ts';
 import { readSctlr, readWord, warmReset64, type ReadRoutine, type Routine } from './routines.ts';
 import { splLength, splWrites, thunkImage } from './spl.ts';
+import { openingUsb } from '../../usbContext.ts';
 import { WebUsbBulk, type BulkTransport } from './transport.ts';
 
 export const FEL_FILTER = { vendorId: 0x1f3a, productId: 0xefe8 } as const;
@@ -60,7 +61,7 @@ export class FelDevice {
   }
 
   static async fromDevice(d: USBDevice): Promise<FelDevice> {
-    return new FelDevice(await WebUsbBulk.open(d));
+    return openingUsb(d, async () => new FelDevice(await WebUsbBulk.open(d)));
   }
 
   /** FEL devices this page may already open without a prompt. */

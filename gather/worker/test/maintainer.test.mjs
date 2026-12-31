@@ -123,7 +123,7 @@ test(
     assert.equal((await (await owner()).json()).reply.text, 'Thanks for checking.');
     assert.deepEqual((await call('inbox', { action: 'stats' })).rows, []);
     // the same numbers as on the page, and nothing about a system for a single install
-    const stop = { result: 'failure', frame: 'aqara-s1-plus', phase: 'boot', reason: 'usbLost', last: 'connected', step: 'read', system: 'linux' };
+    const stop = { result: 'failure', frame: 'aqara-s1-plus', phase: 'boot', reason: 'usbLost', last: 'connected', step: 'read', system: 'linux', detail: 'Error: <usb> read failed' };
     for (const nth of [1, 2]) {
       const sent = await fetch(s.origin + '/kiln-stats', {
         method: 'POST',
@@ -132,7 +132,9 @@ test(
       });
       assert.equal(sent.status, 204);
     }
-    const { installs } = await call('inbox', { action: 'stats' });
+    const { installs, rows } = await call('inbox', { action: 'stats' });
+    assert.equal(rows[0].detail, stop.detail);
+    assert.equal(rows[0].count, 2);
     assert.deepEqual(installs, [
       {
         frame: 'aqara-s1-plus', started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 2, left: 0, untracked: 0,

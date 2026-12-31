@@ -59,11 +59,12 @@ log is selected by default. Remove anything personal, then check **Include these
 report** if you want to send the remaining lines. Removing another line clears that choice. The excerpt
 stays out of the public issue form, the clipboard summary and installation counts.
 
-**Share anonymous install stats** is on by default and separate from support. Uncheck it on the device
+**Share anonymous install stats and errors** is on by default and separate from support. Uncheck it on the device
 picker, Android landing page or installer to opt out in this browser. **What’s shared?** shows examples. Each
 submission includes the model and, when recognized, the firmware or OS build (or Android major version for
 Generic Android). Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include
-a step, a fixed reason and the last milestone. Each result can also say which try it was (1st, 2nd, 3rd to 5th, later),
+a step, a short reason and the last milestone. If there is an error, Kiln also shares its message, related errors
+and USB details after removing known serials, addresses, network and user names, passwords and tokens. Each result can also say which try it was (1st, 2nd, 3rd to 5th, later),
 the version of Kiln and the computer's system in one word, and where in the connect part it stopped. Successes include
 a time range. APK download clicks include the build line and ABI. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
 [how results are counted](../gather/README.md#shared-installs).

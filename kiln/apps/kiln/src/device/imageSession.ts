@@ -497,7 +497,9 @@ export class ImageSession {
         },
         this.lastError,
       );
-      patch = { ...patch, stopped: this.stats.fail(phase, code, last) };
+      patch = { ...patch, stopped: this.stats.fail(phase, code, last, undefined, this.lastError ?? patch.error, {
+        connection: this.panel ?? this.fb ?? this.stats.connection, serial: this.serial, ...this.state.wifi,
+      }) };
     } else if (this.stats.active && patch.work?.step) {
       const { phase, last } = imageFailure(patch.work.step, {});
       this.stats.progress(phase, last);
@@ -1814,7 +1816,10 @@ export class ImageSession {
     const fb = this.fb;
     if (!fb || !s.fastboot?.ok || !s.understood || s.screen === 'working') return;
     this.lastError = undefined;
-    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated, 'patch', 'connected');
+    if (!this.recipe.community) {
+      this.stats.begin(this.frame.id, this.d.simulated, 'patch', 'connected');
+      if (this.stats.active) this.stats.connection = fb;
+    }
     if (this.inPlace) return this.runFrom(0);
     const r = this.recipe;
     const steps = this.writes();

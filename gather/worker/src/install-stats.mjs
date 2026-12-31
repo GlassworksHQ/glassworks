@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import { frames, reportFiles } from './local-catalog.mjs';
-import { kilnBuildTime, validOutcome } from '../public/install-stats.mjs';
+import { abandonReasons, detailLimit, errors, kilnBuildTime, validOutcome } from '../public/install-stats.mjs';
 import { counts, frameInstalls } from '../public/install-tries.mjs';
 import { readJson } from './handoff.mjs';
 
@@ -11,6 +11,7 @@ const week = 7 * day;
 // A tab left open for longer than the counts are kept, or a name somebody made up. It says nothing about a deploy.
 const oldest = 60 * day;
 const mostBuilds = 60;
+const mostDetails = 64;
 const startOfWeek = () => Math.floor((Date.now() - 4 * day) / week) * week + 4 * day;
 
 // This database has no private report rows, per-install objects or per-install timestamps.
@@ -44,6 +45,7 @@ export class InstallCounts extends DurableObject {
           ? { ...version, apkLine, abi }
           : { ...version, phase, reason, last, step };
     const now = startOfWeek();
+    if (apart.result.detail && this.keepDetail(now, frame, apart.result.detail)) bucket.detail = apart.result.detail;
     this.sql.exec(
       'INSERT INTO totals VALUES (?, ?, 1) ON CONFLICT(week, bucket) DO UPDATE SET n = n + 1',
       now,
@@ -53,6 +55,16 @@ export class InstallCounts extends DurableObject {
     if (apart.system) this.add(now, 'system', apart.system);
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + week);
     return true;
+  }
+
+  // A new string beyond this week's limit still counts under its reason. Existing groups keep growing.
+  keepDetail(week, frame, detail) {
+    const seen = this.sql.exec(
+      "SELECT DISTINCT json_extract(bucket,'$.detail') AS detail FROM totals " +
+        "WHERE week = ? AND json_extract(bucket,'$.frame') = ? AND json_extract(bucket,'$.detail') IS NOT NULL",
+      week, frame,
+    ).toArray();
+    return seen.length < mostDetails || seen.some((row) => row.detail === detail);
   }
 
   add(week, kind, bucket) {
@@ -138,7 +150,14 @@ export async function installStats(req, env, url, local) {
         'Access-Control-Allow-Headers': 'Content-Type',
       },
     });
-  const data = req.method === 'POST' && (await readJson(req, 512));
+  // Leave room for escaped Unicode. A malformed optional detail never costs a count.
+  const data = req.method === 'POST' && (await readJson(req, 8192));
+  if (data?.result === 'failure' || data?.result === 'abandoned') {
+    if (typeof data.detail === 'string') data.detail = data.detail.slice(0, detailLimit);
+    else delete data.detail;
+    if (typeof data.reason === 'string' && data.reason.length > 0 && data.reason.length <= 64 &&
+        !Object.hasOwn(errors, data.reason) && !Object.hasOwn(abandonReasons, data.reason)) data.reason = 'other';
+  }
   const ok = validOutcome(data, reportFiles) && (await db.count(data));
   return new Response(null, { status: ok ? 204 : 400, headers });
 }

@@ -1,0 +1,72 @@
+import { detailLimit } from '../../../../../gather/worker/public/install-stats.mjs';
+import { usbContext } from '../../../../packages/usbContext';
+
+export interface ErrorContext {
+  connection?: unknown;
+  serial?: string;
+  ssid?: string;
+  password?: string;
+  address?: string;
+  token?: string;
+  firmware?: string;
+}
+
+const hex = (id: number) => id.toString(16).padStart(4, '0');
+
+function descriptor(d: USBDevice) {
+  const { vendorId, productId, usbVersionMajor: major, usbVersionMinor: minor, usbVersionSubminor: sub } = d;
+  const bcd = major === undefined ? '' : ' bcdUSB 0x' + hex((major << 8) | (minor << 4) | sub);
+  return 'USB ' + hex(vendorId) + ':' + hex(productId) + bcd;
+}
+
+/** Only the original exception chain and facts available at the stop. Never serialize an error, stack, log or device. */
+export function errorDetail(error: unknown, context: ErrorContext = {}): string | undefined {
+  if (error == null) return;
+  try {
+    const chain: string[] = [];
+    const facts = new Set<string>();
+    const serials = new Set([context.serial, (context.connection as { serial?: string } | undefined)?.serial]);
+    let device = usbContext(context.connection)?.device;
+    serials.add(device?.serialNumber ?? undefined);
+    const seen = new Set<unknown>();
+    for (let e: unknown = error; e != null && !seen.has(e) && seen.size < 12;) {
+      seen.add(e);
+      if (typeof e !== 'object') { chain.push(String(e)); break; }
+      const usb = usbContext(e);
+      if (usb) {
+        device = usb.device;
+        serials.add(device.serialNumber ?? undefined);
+        if (usb.operation) facts.add(usb.operation);
+      }
+      const { name, message, cause, status, operation } = e as Error & { status?: unknown; operation?: unknown };
+      if (typeof message === 'string') chain.push((typeof name === 'string' ? name + ': ' : '') + message);
+      if (typeof operation === 'string') facts.add(operation);
+      if ((typeof status === 'string' || typeof status === 'number') && !message?.includes(String(status))) facts.add('status ' + status);
+      e = cause;
+    }
+    if (!chain.length) return;
+    if (device) facts.add(descriptor(device));
+    if (context.firmware) facts.add('firmware ' + context.firmware);
+    const known: [string | undefined, string][] = [
+      ...Array.from(serials, (s): [string | undefined, string] => [s, 'serial']),
+      [context.address, 'address'], [context.ssid, 'network'], [context.password, 'password'], [context.token, 'token'],
+    ];
+    let text = [chain.join(' → '), ...facts].join(' · ');
+    for (const [value, word] of known.sort(([a], [b]) => (b?.length ?? 0) - (a?.length ?? 0))) {
+      if (value) text = text.replaceAll(value, '<' + word + '>');
+    }
+    return text
+      .replace(/\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\s<>"']+)/gi, (_, scheme: string, host: string) =>
+        scheme + (/^(?:[\w-]+\.)*(?:glassworks\.dev|github\.com|githubusercontent\.com)(?::\d+)?$/i.test(host) ? host : '<address>'))
+      .replace(/([\\/](?:Users|home)[\\/])[^\\/\r\n]+/gi, '$1<user>')
+      .replace(/\b(Bearer\s+)[\w.~+/-]+=*/gi, '$1<token>')
+      .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<token>')
+      .replace(/[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+/g, '<email>')
+      .replace(/\b(?:[a-f\d]{2}[:-]){5}[a-f\d]{2}\b|\b(?:[a-f\d]{4}\.){2}[a-f\d]{4}\b/gi, '<address>')
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (ip) => ip.split('.').every((n) => +n <= 255) ? '<address>' : ip)
+      .replace(/(?<![\w:])(?:[\da-f]{1,4}(?::[\da-f]{1,4}){7}|(?:[\da-f]{1,4}:){1,7}:(?:[\da-f]{1,4}(?::[\da-f]{1,4})*)?|::[\da-f]{1,4}(?::[\da-f]{1,4})*)(?![\w:])/gi, '<address>')
+      .slice(0, detailLimit);
+  } catch {
+    return undefined; // A broken exception getter must not affect the install or even cost a count.
+  }
+}

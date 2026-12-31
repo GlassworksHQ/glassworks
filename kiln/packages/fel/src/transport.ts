@@ -1,4 +1,6 @@
 /// <reference types="w3c-web-usb" preserve="true" />
+import { rememberUsb } from '../../usbContext.ts';
+
 // A bulk IN/OUT pair. WebUSB in the browser; simulated devices in the tests.
 
 export interface BulkTransport {
@@ -58,7 +60,9 @@ export class WebUsbBulk implements BulkTransport {
     let off = 0;
     while (off < data.length) {
       const chunk = data.subarray(off, Math.min(off + this.maxOut, data.length));
-      const r = await withTimeout(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs);
+      let r;
+      try { r = await withTimeout(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs); }
+      catch (e) { throw rememberUsb(e, this.device, 'transferOut'); }
       if (r.status !== 'ok') throw new Error(`USB write failed (${r.status})`);
       if (r.bytesWritten === 0) throw new Error('USB write sent nothing');
       off += r.bytesWritten;
@@ -66,7 +70,9 @@ export class WebUsbBulk implements BulkTransport {
   }
 
   async inPacket(maxLength: number, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Uint8Array> {
-    const r = await withTimeout(this.device.transferIn(this.epIn, maxLength), 'read', timeoutMs);
+    let r;
+    try { r = await withTimeout(this.device.transferIn(this.epIn, maxLength), 'read', timeoutMs); }
+    catch (e) { throw rememberUsb(e, this.device, 'transferIn'); }
     if (r.status !== 'ok' || !r.data) throw new Error(`USB read failed (${r.status})`);
     return new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
   }

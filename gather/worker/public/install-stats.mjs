@@ -1,4 +1,4 @@
-// An outcome has no timestamp, free text, note, key or browser/device identifier. These are all the
+// An outcome has no timestamp or browser/device identifier. Only a stop can include error text. These are all the
 // columns available on the wire. The Worker repeats the checks and increments a counter immediately.
 import { knownKeys } from './kiln-report.mjs';
 
@@ -24,6 +24,7 @@ export const examples = {
     kiln: '202612301942-c52a8e6',
     phase: 'app',
     reason: 'apkInstall',
+    detail: 'Error: Failure [INSTALL_FAILED_INVALID_APK]',
     last: 'copied',
   },
   abandoned: {
@@ -211,7 +212,7 @@ export const lastSteps = {
   installed: 'App installed',
 };
 
-// Where the connect part stopped: with a reason Kiln has no name for, this is all it says.
+// Where the connect part stopped.
 export const steps = {
   pick: 'Choosing the device',
   open: 'Opening the device',
@@ -327,6 +328,7 @@ export const apkAbis = {
 };
 
 const allowed = (list, key) => typeof key === 'string' && Object.hasOwn(list, key);
+export const detailLimit = 600;
 export function validOutcome(event, frames) {
   if (!event || !allowed(frames, event.frame)) return false;
   if (
@@ -339,6 +341,7 @@ export function validOutcome(event, frames) {
   if (event.firmware !== undefined && event.build !== undefined && event.firmware === event.build) return false;
   if (event.kiln !== undefined && kilnBuildTime(event.kiln) === undefined) return false;
   if (event.system !== undefined && !allowed(systems, event.system)) return false;
+  if (event.detail !== undefined && (typeof event.detail !== 'string' || event.detail.length > detailLimit)) return false;
   if (event.step !== undefined && !stepFits(event.step, event.phase)) return false;
   if (event.try !== undefined && (!Number.isInteger(event.try) || event.try < 1 || event.try > tryRanges.length))
     return false;
@@ -363,15 +366,15 @@ export function validOutcome(event, frames) {
   }
   if (event.result === 'abandoned') {
     return (
-      knownKeys(event, [...common, 'phase', 'reason', 'last', 'step']) &&
+      knownKeys(event, [...common, 'phase', 'reason', 'last', 'step', 'detail']) &&
       allowed(phases, event.phase) &&
-      allowed(abandonReasons, event.reason) &&
+      (allowed(abandonReasons, event.reason) || event.reason === 'other') &&
       allowed(lastSteps, event.last)
     );
   }
   return (
     event.result === 'failure' &&
-    knownKeys(event, [...common, 'phase', 'reason', 'last', 'step']) &&
+    knownKeys(event, [...common, 'phase', 'reason', 'last', 'step', 'detail']) &&
     allowed(phases, event.phase) &&
     allowed(errors, event.reason) &&
     allowed(lastSteps, event.last)

@@ -142,6 +142,7 @@ export class Session extends StandardSession {
           this.bootStage = undefined;
           this.lastError = undefined;
           this.measurement.begin(this.d.frame.id, this.simulated, 'boot', 'connected');
+          this.measurement.connection = this.loader;
         }
         if (screen === 'error') {
           if (this.s.failure?.pendingReset) {
@@ -150,7 +151,9 @@ export class Session extends StandardSession {
             // stopped in the click that picked it, before an install began to count
             if (this.s.failure?.at === 1) this.measurement.begin(this.d.frame.id, this.simulated);
             const { phase, code, last, step } = failureFacts(this.s, this.lastError, this.bootStage);
-            const stopped = this.measurement.fail(phase, code, last, step);
+            const stopped = this.measurement.fail(phase, code, last, step, this.lastError ?? this.s.failure?.raw, {
+              address: this.haAddress, ssid: this.setUp.wifiSsid, ...this.joiningNetwork,
+            });
             if (this.s.failure) tieStop(this.s.failure, stopped);
           }
         }
@@ -242,9 +245,16 @@ export class Session extends StandardSession {
       if (answers) this.measurement.stuck();
       return answers;
     }, (e: unknown) => {
-      if (e instanceof LoaderNotStarted) this.measurement.stuck('loaderStart');
+      if (e instanceof LoaderNotStarted) this.measurement.stuck('loaderStart', e);
       throw e;
     });
+  }
+
+  private joiningNetwork?: { ssid: string; password: string };
+  override async joinWifi(ssid: string, password: string) {
+    const joining = this.joiningNetwork = { ssid, password };
+    try { await super.joinWifi(ssid, password); }
+    finally { if (this.joiningNetwork === joining) this.joiningNetwork = undefined; }
   }
 
   // ---- connect, install, restore --------------------------------------------------------------
@@ -406,6 +416,7 @@ export class Session extends StandardSession {
       }
       this.bootStage = 'reconnect';
       fb = await flow.connectFastboot();
+      this.measurement.connection = fb;
       this.bootStage = undefined;
       if (this.sessionClosed()) {
         await fb.close?.().catch(() => {});
@@ -470,6 +481,7 @@ export class Session extends StandardSession {
       w.open = this.sessionClosed() ? panel : undefined; // closed meanwhile: let go of below
       if (w.open) return;
       this.panel = panel;
+      this.measurement.connection = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
         await this.recordFirmware(panel, this.result.meta);
         if (this.sessionClosed()) return;
@@ -1053,7 +1065,7 @@ export class Session extends StandardSession {
   protected override onAppInstallError(e: unknown): void {
     const steps = this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [];
     const { phase, code, last } = appFailure(steps, e);
-    this.measurement.fail(phase, code, last === 'connected' ? 'android' : last);
+    this.measurement.fail(phase, code, last === 'connected' ? 'android' : last, undefined, e);
   }
 
   override get reportEvidence(): BootEvidence | undefined {
