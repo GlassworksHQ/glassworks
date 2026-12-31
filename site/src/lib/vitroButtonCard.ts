@@ -107,6 +107,7 @@ const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).som
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
+const isNonNegLength = (s: string, auto = false) => (auto && s === "auto") || (isLength(s) && parseFloat(s) >= 0);
 const EXTRA_RADIUS = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$/i;
 const isBox = (s: string, auto = false, cardRadius = false) => {
   const p = s.trim().split(/\s+/);
@@ -223,11 +224,18 @@ function problem(part: string, name: string, value: string): string | null {
         return !isBox(v, true);
       case "width":
       case "height":
+        return !(isNonNegLength(v, true) || v === "fit-content");
       case "min-height":
       case "min-width":
+        return !isNonNegLength(v, true);
       case "max-width":
       case "max-height":
-        return !(isLength(v, true) || v === "fit-content" || (n.startsWith("max-") && v === "none"));
+        return !(isNonNegLength(v) || v === "none");
+      case "top":
+      case "right":
+      case "bottom":
+      case "left":
+        return !isLength(v, true);
       default:
         return false;
     }

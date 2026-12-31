@@ -651,6 +651,143 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun secondReviewEdgeCasesAcrossAllFiveDensities() {
+        // Checker parity for #5605 / #5592 (matches site/src/lib/vitroButtonCard.ts).
+        fun compatReasons(raw: String): Set<String> = LinkedHashSet<String>().also { r ->
+            ButtonCardCompat.check(JSONObject(raw), r, LinkedHashSet())
+        }
+        assertTrue(compatReasons("""{"type": "custom:button-card", "styles": {"icon": [{"flex-shrink": "0"}]}}""").isNotEmpty())
+        assertTrue(compatReasons("""{"type": "custom:button-card", "styles": {"name": [{"height": "fit-content"}, {"top": "-8px"}]}}""").isEmpty())
+        for (bad in listOf(
+            """{"width": "-20px"}""", """{"height": "-10px"}""", """{"min-height": "-5px"}""", """{"max-height": "-5px"}""",
+            """{"max-width": "auto"}""", """{"max-height": "auto"}""", """{"min-height": "fit-content"}""", """{"top": "fit-content"}""",
+        )) {
+            assertTrue("rejected to island: $bad", compatReasons("""{"type": "custom:button-card", "styles": {"name": [$bad]}}""").isNotEmpty())
+        }
+
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val a = controller.get()
+                val dp = a.resources.displayMetrics.density
+                val wPx = (200 * dp).roundToInt()
+                fun px(css: Float) = (css * dp).roundToInt()
+
+                // 1. Wrapping name with max-height starts at TOP and clips below (Firefox 162 p1: firstLineY=0, h=30).
+                val c1 = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "Line one word word word word word word word word word",
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                        "name": [{"white-space": "normal"}, {"max-height": "30px"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val p1 = text(c1, "Line one word word word word word word word word word")
+                assertEquals("${dpi}dpi max-height", px(30f), p1.height)
+                assertEquals("${dpi}dpi max-height gravity TOP", Gravity.TOP, p1.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+
+                // 2. Non-% min-height lifts an fr row's minimum (Firefox 162 p2a: y=0, h=100; p2_pct: y=-15, h=90).
+                val c2 = buildCard(
+                    a,
+                    """"show_icon": false, "name": "TallMinH",
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "60px"}],
+                        "name": [{"min-height": "100px"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val p2 = text(c2, "TallMinH")
+                assertEquals("${dpi}dpi min-height row grows to 100", px(100f), p2.height)
+                assertEquals("${dpi}dpi min-height y=0 (not -20)", 0, posIn(p2, c2).second)
+                val c2Pct = buildCard(
+                    a,
+                    """"show_icon": false, "name": "PctMinH",
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "60px"}],
+                        "name": [{"min-height": "150%"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val p2Pct = text(c2Pct, "PctMinH")
+                assertEquals("${dpi}dpi % min-height height", (px(60f) * 1.5f).roundToInt(), p2Pct.height)
+                assertTrue("${dpi}dpi % min-height stays centered at -15", kotlin.math.abs(posIn(p2Pct, c2Pct).second - (px(60f) - p2Pct.height) / 2) <= 1)
+
+                // 3. Abs wrapping text widened by min-width re-measures its height at the wider width (Firefox 162 p3: 200x46 -> 300x23).
+                val wrapStr = "This wraps at two hundred px"
+                val c3 = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "$wrapStr", "show_label": true, "label": "$wrapStr",
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                        "name": [{"position": "absolute"}, {"top": "0"}, {"left": "0"}, {"white-space": "normal"}],
+                        "label": [{"position": "absolute"}, {"top": "60px"}, {"left": "0"}, {"white-space": "normal"}, {"min-width": "300px"}]}""",
+                    cardWidthPx = wPx,
+                )
+                val pair3 = all(c3).filterIsInstance<TextView>().filter { it.text.toString() == wrapStr }
+                assertEquals(2, pair3.size)
+                assertEquals("${dpi}dpi min-width 300", px(300f), pair3[1].width)
+                assertTrue("${dpi}dpi widened text has fewer lines/shorter height (${pair3[1].height} < ${pair3[0].height})", pair3[1].height < pair3[0].height)
+
+                // 4. Both insets overflow clamps inside containing block, start edge wins when wider than card (Firefox 162 p4_*).
+                val longStr = "Very very very very very long nowrap text exceeding card"
+                val c4 = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "$longStr", "show_label": true, "label": "TallTB",
+                        "custom_fields": {"a180": "180", "a160": "160", "end180": "end"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                        "name": [{"position": "absolute"}, {"top": "0"}, {"left": "30px"}, {"right": "10px"}],
+                        "label": [{"position": "absolute"}, {"left": "0"}, {"top": "40px"}, {"bottom": "10px"}, {"height": "100px"}],
+                        "custom_fields": {
+                            "a180": [{"position": "absolute"}, {"top": "25px"}, {"left": "40px"}, {"right": "10px"}, {"width": "180px"}, {"justify-self": "center"}],
+                            "a160": [{"position": "absolute"}, {"top": "50px"}, {"left": "40px"}, {"right": "10px"}, {"width": "160px"}, {"justify-self": "center"}],
+                            "end180": [{"position": "absolute"}, {"top": "75px"}, {"left": "10px"}, {"right": "40px"}, {"width": "180px"}, {"justify-self": "end"}]
+                        }}""",
+                    cardWidthPx = wPx,
+                )
+                assertEquals("${dpi}dpi l30 r10 w=cardW -> x=0", 0, posIn(text(c4, longStr), c4).first)
+                assertTrue("${dpi}dpi l40 r10 w=180 -> x=20", kotlin.math.abs(posIn(text(c4, "180"), c4).first - px(20f)) <= 1)
+                assertTrue("${dpi}dpi l40 r10 w=160 -> x=35", kotlin.math.abs(posIn(text(c4, "160"), c4).first - px(35f)) <= 1)
+                assertEquals("${dpi}dpi l10 r40 end w=180 -> x=0", 0, posIn(text(c4, "end"), c4).first)
+                assertTrue("${dpi}dpi t40 b10 h=100 -> y=20", kotlin.math.abs(posIn(text(c4, "TallTB"), c4).second - px(20f)) <= 1)
+
+                // 5 & 6. width: fit-content and height: fit-content keep content size instead of stretching (Firefox 162 p5/p6).
+                val c56 = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "FitHFlow", "show_label": true, "label": "StrHFlow",
+                        "custom_fields": {"fw": "FitW", "fh": "FitHAbs"},
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                        "grid": [{"grid-template-areas": "'n' 'l'"}, {"grid-template-rows": "60px 60px"}],
+                        "name": [{"align-self": "stretch"}, {"height": "fit-content"}],
+                        "label": [{"align-self": "stretch"}],
+                        "custom_fields": {
+                            "fw": [{"position": "absolute"}, {"top": "10px"}, {"left": "10px"}, {"right": "20px"}, {"width": "fit-content"}],
+                            "fh": [{"position": "absolute"}, {"top": "10px"}, {"bottom": "20px"}, {"left": "0"}, {"height": "fit-content"}]
+                        }}""",
+                    cardWidthPx = wPx,
+                )
+                val fitFlow = text(c56, "FitHFlow")
+                val strFlow = text(c56, "StrHFlow")
+                assertTrue("${dpi}dpi flow height: fit-content < 60", fitFlow.height < px(40f))
+                assertEquals("${dpi}dpi flow height: fit-content y=0", 0, posIn(fitFlow, c56).second)
+                assertEquals("${dpi}dpi flow stretch height=60", px(60f), strFlow.height)
+                val fitW = text(c56, "FitW")
+                assertTrue("${dpi}dpi abs width: fit-content < 120", fitW.width < px(120f))
+                assertEquals("${dpi}dpi abs width: fit-content x=10", px(10f), posIn(fitW, c56).first)
+                val fitHAbs = text(c56, "FitHAbs")
+                assertTrue("${dpi}dpi abs height: fit-content < 40", fitHAbs.height < px(40f))
+                assertEquals("${dpi}dpi abs height: fit-content y=10", px(10f), posIn(fitHAbs, c56).second)
+
+                // 7 & 8. Resolved via var() (static invalid values route to island above): max-width: auto keeps sheet 100%; negative dimensions are ignored (Firefox 162 p7/p8).
+                val c78 = buildCard(
+                    a,
+                    """"icon": "mdi:home", "name": "$longStr", "show_label": true, "label": "NegAll",
+                        "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "120px"}],
+                        "name": [{"max-width": "var(--mw, auto)"}],
+                        "label": [{"width": "var(--w, -20px)"}, {"height": "var(--h, -10px)"}, {"min-width": "var(--nw, -10px)"}, {"max-width": "var(--xw, -10px)"}, {"min-height": "var(--nh, -5px)"}, {"max-height": "var(--xh, -5px)"}]}""",
+                    cardWidthPx = wPx,
+                )
+                assertEquals("${dpi}dpi max-width: auto keeps sheet 100%", wPx, text(c78, longStr).width)
+                val neg = text(c78, "NegAll")
+                assertTrue("${dpi}dpi negative dimensions ignored (w=${neg.width}, h=${neg.height})", neg.width > px(20f) && neg.height > px(10f))
+            }
+        }
+    }
+
+    @Test
     fun renderPreviewPicturesWhenRequested() {
         val dir = System.getProperty("vitro.mockupDir")?.let(::File) ?: return
         dir.mkdirs()

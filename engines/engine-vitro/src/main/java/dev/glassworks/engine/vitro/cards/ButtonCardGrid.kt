@@ -146,8 +146,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         var minWidth: ButtonCardCss.Length? = null
         var maxHeight: ButtonCardCss.Length? = null
         var minHeight: ButtonCardCss.Length? = null
-        /** `width: fit-content`: as wide as its content, where it would stretch. */
+        /** `width: fit-content` / `height: fit-content`: as big as its content, where it would stretch. */
         var fitContent = false
+        var fitContentHeight = false
         /** A text's own padding (top, right, bottom, left) with a % in it, which is of its column's width, and what its first and last line add. */
         var percentPadding: List<ButtonCardCss.Length>? = null
         var linePadding = 0 to 0
@@ -329,7 +330,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val rawH = when {
                 p.cssHeight != null -> px(p.cssHeight!!.px(areaH / dp, p.fontPx)) + padH
                 !p.isText && !p.isField && p.area == "i" -> areaH - m[0] - m[2] + padH // `height: 100%`
-                (align == "stretch" || align == "normal") && !p.auto(0) && !p.auto(2) -> areaH - m[0] - m[2]
+                (align == "stretch" || align == "normal") && !p.fitContentHeight && !p.auto(0) && !p.auto(2) -> areaH - m[0] - m[2]
                 else -> heights[v]!! - m[0] - m[2]
             }
             val maxH = p.maxHeight?.let { px(it.px(areaH / dp, p.fontPx)) + padH } ?: Int.MAX_VALUE
@@ -409,9 +410,17 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val p = v.layoutParams as Params
             if (p.r1 - p.r0 != 1) continue
             if (isContent(p.r0)) rs[p.r0] = max(rs[p.r0], height(v))
-            // GeckoView's smallest row for an item: its own `height`, and nothing at all for a text or a cell without one,
-            // whose `overflow` is hidden. Not its paddings either, which Chromium counts.
-            if (p.cssHeight?.let { it.unit != "%" } ?: p.spills) least[p.r0] = max(least[p.r0], height(v))
+            // GeckoView's smallest row for an item: its own non-% `height` or `min-height`, and nothing at all for a text or
+            // a cell without one, whose `overflow` is hidden. Not its paddings either, which Chromium counts.
+            val fixedH = p.cssHeight?.takeIf { it.unit != "%" }
+            val fixedMinH = p.minHeight?.takeIf { it.unit != "%" }
+            if (fixedH != null || p.spills) {
+                least[p.r0] = max(least[p.r0], height(v))
+            } else if (fixedMinH != null) {
+                val m = marginsPx(p, 0f)
+                val minContribution = px(fixedMinH.px(0f, p.fontPx)) + outsideHeight(v, p) + m[0] + m[2]
+                least[p.r0] = max(least[p.r0], min(height(v), minContribution))
+            }
         }
         // Spanning items over content rows only: the excess goes evenly to those rows.
         for (v in flow) {

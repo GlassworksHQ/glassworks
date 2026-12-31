@@ -57,21 +57,24 @@ internal object ButtonCardAbsolute {
         val nowrap = v is TextView && v.maxLines == 1
         val wSpec = when {
             p.cssWidth != null -> MeasureSpec.makeMeasureSpec(max(minW, min(px(p.cssWidth!!.px(cardW / dp, p.fontPx)) + padW, maxW)).coerceAtLeast(0), MeasureSpec.EXACTLY)
-            lPx != null && rPx != null && boxJustify == "stretch" -> MeasureSpec.makeMeasureSpec(max(minW, min(availW, maxW)).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            lPx != null && rPx != null && boxJustify == "stretch" && !p.fitContent -> MeasureSpec.makeMeasureSpec(max(minW, min(availW, maxW)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             nowrap -> if (maxW < Int.MAX_VALUE) MeasureSpec.makeMeasureSpec(maxW.coerceAtLeast(0), MeasureSpec.AT_MOST) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             else -> MeasureSpec.makeMeasureSpec(min(availW, maxW).coerceAtLeast(0), MeasureSpec.AT_MOST)
         }
         val hSpec = when {
             p.cssHeight != null -> MeasureSpec.makeMeasureSpec(max(minH, min(px(p.cssHeight!!.px(cardH / dp, p.fontPx)) + padH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
-            tPx != null && bPx != null && boxAlign == "stretch" -> MeasureSpec.makeMeasureSpec(max(minH, min(availH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            tPx != null && bPx != null && boxAlign == "stretch" && !p.fitContentHeight -> MeasureSpec.makeMeasureSpec(max(minH, min(availH, maxH)).coerceAtLeast(0), MeasureSpec.EXACTLY)
             maxH < Int.MAX_VALUE -> MeasureSpec.makeMeasureSpec(max(minH, maxH).coerceAtLeast(0), MeasureSpec.AT_MOST)
             else -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         }
         v.measure(wSpec, hSpec)
-        if ((minW > 0 && v.measuredWidth < minW) || (minH > 0 && v.measuredHeight < minH)) {
+        if (minW > 0 && v.measuredWidth < minW) {
+            v.measure(MeasureSpec.makeMeasureSpec(minW, MeasureSpec.EXACTLY), hSpec)
+        }
+        if (minH > 0 && v.measuredHeight < minH) {
             v.measure(
-                MeasureSpec.makeMeasureSpec(max(v.measuredWidth, minW), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(max(v.measuredHeight, minH), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(v.measuredWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(minH, MeasureSpec.EXACTLY),
             )
         }
         val autoL = p.margins.getOrNull(3)?.isAuto == true
@@ -83,7 +86,7 @@ internal object ButtonCardAbsolute {
                 val free = availW - v.measuredWidth
                 val off = if (free > 0 && (autoL || autoR)) autoMargin(free, autoL, autoR) else alignHorizontal(free, boxJustify, rtl)
                 val rawX = lPx + margins[3] + off
-                (if (free < 0 && boxJustify == "center") max(0, rawX) else rawX) - cardLeft
+                (if (free < 0) clampOverflow(rawX, margins[3], cardW - v.measuredWidth - margins[1], rtl) else rawX) - cardLeft
             }
             lPx != null -> lPx + margins[3] - cardLeft
             rPx != null -> cardW - cardLeft - rPx - margins[1] - v.measuredWidth
@@ -94,13 +97,18 @@ internal object ButtonCardAbsolute {
                 val free = availH - v.measuredHeight
                 val off = if (free > 0 && (autoT || autoB)) autoMargin(free, autoT, autoB) else alignVertical(free, boxAlign)
                 val rawY = tPx + margins[0] + off
-                (if (free < 0 && boxAlign == "center") max(0, rawY) else rawY) - cardTop
+                (if (free < 0) clampOverflow(rawY, margins[0], cardH - v.measuredHeight - margins[2]) else rawY) - cardTop
             }
             tPx != null -> tPx + margins[0] - cardTop
             bPx != null -> cardH - cardTop - bPx - margins[2] - v.measuredHeight
             else -> margins[0] + alignVertical(h - margins[0] - margins[2] - v.measuredHeight, staticAlign)
         }
     }
+
+    /** CSS Box Alignment safe-overflow shift inside the containing block: keeps the start edge when the item exceeds it. */
+    private fun clampOverflow(raw: Int, startEdge: Int, endEdge: Int, rtl: Boolean = false): Int =
+        if (rtl) raw.coerceAtLeast(startEdge).coerceAtMost(endEdge)
+        else raw.coerceAtMost(endEdge).coerceAtLeast(startEdge)
 
     private fun autoMargin(free: Int, before: Boolean, after: Boolean): Int =
         if (before && after) free / 2 else if (before) free else 0

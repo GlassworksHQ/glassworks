@@ -223,8 +223,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         surface.setOwnCss(if (cardCss.isEmpty()) "" else "ha-card { $cardCss }")
 
         // Card box: height, padding, transform, animation, display.
-        cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto }
-        cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
+        cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
+        cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }?.takeIf { it.value >= 0f }
         cardPadding = cardDecls["padding"]?.let { CardModUnset.computed("padding", it.value, page, knowsAll = true)?.let { v -> css.box(v) } } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
         cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
         surface.spills = cardDecls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) == "visible"
@@ -300,12 +300,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val iconColor = iconDecls["color"]?.let { resolveColor(it.value, cardVars, inheritedIcon) }
             ?: if (fontColor != null) inheritedIcon else colorInt
         val size = raw.optString("size", "40%").ifEmpty { "40%" }
-        imgCell.iconWidth = iconDecls["width"]?.let { css.length(it.value, auto = true) } ?: css.length(size, auto = true)
-        imgCell.iconHeight = iconDecls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto }
-        imgCell.iconMaxWidth = iconDecls["max-width"]?.let { css.length(it.value) }
+        imgCell.iconWidth = iconDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f } ?: css.length(size, auto = true)
+        imgCell.iconHeight = iconDecls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto && it.value >= 0f }
+        imgCell.iconMaxWidth = iconDecls["max-width"]?.let { css.length(it.value) }?.takeIf { it.value >= 0f }
         val maxHVal = iconDecls["max-height"]?.value?.trim()?.lowercase(Locale.ROOT)
         imgCell.iconMaxHeightNone = maxHVal == "none"
-        imgCell.iconMaxHeight = maxHVal?.takeIf { it != "none" }?.let { css.length(it) }
+        imgCell.iconMaxHeight = maxHVal?.takeIf { it != "none" }?.let { css.length(it) }?.takeIf { it.value >= 0f }
         imgCell.fixedCard = cardHeight != null || aspectRatio != null
         val iconOpacity = iconDecls["opacity"]?.let { opacity(it.value) } ?: 1f
         blinks.beside(icon) { icon.alpha = iconOpacity }
@@ -316,7 +316,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             imgCell.showingPicture = true
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
             val picDecls = ButtonCardCss.part(raw, configState, "entity_picture")
-            picDecls["width"]?.let { css.length(it.value, auto = true) }?.let { imgCell.iconWidth = it }
+            picDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f }?.let { imgCell.iconWidth = it }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
             val radius = picDecls["border-radius"]?.value?.trim()
@@ -419,7 +419,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)
         val flex = !wraps && decls["display"]?.value?.trim() in setOf("flex", "inline-flex")
         val lp = tv.layoutParams as ButtonGridLayout.Params
-        val topText = lp.cssHeight != null || lp.minHeight != null ||
+        val topText = lp.cssHeight != null || lp.minHeight != null || lp.maxHeight != null ||
             lp.alignSelf == "stretch" ||
             (lp.positionAbsolute && lp.insets[0]?.takeIf { !it.isAuto } != null && lp.insets[2]?.takeIf { !it.isAuto } != null) ||
             ((lp.alignSelf == null || lp.alignSelf == "auto" || lp.alignSelf == "normal") && grid.rowAlignItems == "stretch")
@@ -467,16 +467,22 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.alignSelf = decls["align-self"]?.value?.trim() ?: sheetDecls["align-self"]
         lp.justifySelf = decls["justify-self"]?.value?.trim() ?: sheetDecls["justify-self"]
         fun resolved(name: String) = decls[name]?.let { ThemeResolver.resolveValue(it.value, vars, 0).trim() }
-        lp.maxWidth = resolved("max-width")?.let { if (it.equals("none", ignoreCase = true)) null else css.length(it) }
-            ?: if ("max-width" in decls) null else sheetDecls["max-width"]?.let { css.length(it) }
-        lp.maxHeight = resolved("max-height")?.takeUnless { it.equals("none", ignoreCase = true) }?.let { css.length(it) }
-        lp.minHeight = resolved("min-height")?.let { css.length(it) }
+        fun nonNeg(raw: String?, auto: Boolean = false) = raw?.let { css.length(it, auto = auto) }?.takeIf { it.isAuto || it.value >= 0f }
+        val maxWVal = resolved("max-width")
+        lp.maxWidth = when {
+            maxWVal == null -> sheetDecls["max-width"]?.let { css.length(it) }
+            maxWVal.equals("none", ignoreCase = true) -> null
+            else -> nonNeg(maxWVal) ?: sheetDecls["max-width"]?.let { css.length(it) }
+        }
+        lp.maxHeight = resolved("max-height")?.takeUnless { it.equals("none", ignoreCase = true) }?.let { nonNeg(it) }
+        lp.minHeight = nonNeg(resolved("min-height"))
         lp.spills = isText && decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in SPILLS + "clip"
-        lp.fitContent = decls["width"]?.value?.trim()?.lowercase(Locale.ROOT) == "fit-content"
-        lp.minWidth = resolved("min-width")?.let { css.length(it) }
-        lp.cssWidth = resolved("width")?.let { css.length(it, auto = true) }?.takeIf { !it.isAuto }
+        lp.fitContent = resolved("width")?.equals("fit-content", ignoreCase = true) == true
+        lp.fitContentHeight = resolved("height")?.equals("fit-content", ignoreCase = true) == true
+        lp.minWidth = nonNeg(resolved("min-width"))
+        lp.cssWidth = nonNeg(resolved("width"), auto = true)?.takeIf { !it.isAuto }
             ?: sheetDecls["width"]?.let { css.length(it) }
-        lp.cssHeight = resolved("height")?.let { css.length(it, auto = true) }?.takeIf { !it.isAuto }
+        lp.cssHeight = nonNeg(resolved("height"), auto = true)?.takeIf { !it.isAuto }
             ?: sheetDecls["height"]?.let { css.length(it) }
         val fontPx = card.with(decls, vars).sizePx
         lp.fontPx = fontPx
