@@ -6,7 +6,7 @@
 // change is saved at once on all of them, a value they don't share shows as mixed, and the last change can be undone. The
 // logic is panels-fleet.js'; each change goes to each panel as its own page sends it, checked there like any other.
 
-import { WRITE_MS, fill, usable, words, writeSetting } from './panels-core.js';
+import { WRITE_MS, copyKey, fill, usable, words, writeSetting } from './panels-core.js';
 import { can, matrix, options, run, search, spread, takers } from './panels-fleet.js';
 import { countText, grouped, h, listed, note, pressing, redraw } from './panels-bits.js';
 import { scope } from './panels-scope.js';
@@ -224,7 +224,8 @@ export function settings(ctx) {
     const now = valueOn(origin, o);
     return now !== undefined && now !== x.value && now !== o.left?.get(origin);
   });
-  const valueOn = (origin, o) => ctx.panels().find((p) => p.origin === origin && usable(p))?.settings.sections.find((s) => s.id === o.section)?.items.find((i) => i.key === o.key)?.value;
+  const itemOn = (p, o) => p?.settings?.sections.find((s) => s.id === o.section)?.items.find((i) => copyKey(o.section, i.key) === o.key);
+  const valueOn = (origin, o) => itemOn(ctx.panels().find((p) => p.origin === origin && usable(p)), o)?.value;
 
   /** [value] for [on]'s panels: to the ones it changes. The ones that can't take it keep theirs, and the row says so. */
   function change(r, on, value) {
@@ -256,7 +257,7 @@ export function settings(ctx) {
       await Promise.all(writes.map(([origin, value, answer]) => inTurn(origin, async () => {
         const p = ctx.panels().find((x) => x.origin === origin);
         const x = stale() || !p ? { state: 'failed', why: words.unreachable }
-          : await writeSetting(p, access, { section: r.section, key: r.key, value, ...(answer ? { answer } : {}) }, undefined, WRITE_MS, undefined, stale);
+          : await writeSetting(p, access, { section: r.section, key: itemOn(p, r)?.key ?? r.key, value, ...(answer ? { answer } : {}) }, undefined, WRITE_MS, undefined, stale);
         o.result.set(origin, { ...x, value });
         // Read back rather than assumed: a panel may round a value, and one change can bring other settings along. In turn
         // too: a slower answer from before the next change would show that one's old value.

@@ -149,6 +149,14 @@ test('an action shows only where the panel can do it', () => {
 const dur = (value, choices, names) => ({ key: 'idle', path: 'Turn off when idle', kind: 'duration', value: String(value), shown: 'After ' + value + ' s', choices, ...(names ? { names } : {}) });
 const range = (value) => ({ key: 'range', kind: 'slider', value: String(value), shown: value + ' m', min: '0', max: '2', step: '0.5' });
 
+test('mixed versions share one Wake sound row and retain each panel’s key', () => {
+  const voice = (name, key) => panel(name, [], { settings: { sections: [{ id: 'assist', title: 'Voice', items: [sw(key, 'on')] }] } });
+  const keys = ['sounds/wake-sound', 'On screen/Wake sound'];
+  const rows = matrix(keys.map((key, i) => voice('Panel' + i, key)));
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].on.map((x) => x.item.key), keys);
+});
+
 test("what one panel says is its own isn't offered for an older one that doesn't say so", () => {
   const now = panel('A', [sw('full', 'on'), sw('relay', 'on', { copy: false })]);
   const older = panel('B', [sw('full', 'on'), sw('relay', 'off')]);

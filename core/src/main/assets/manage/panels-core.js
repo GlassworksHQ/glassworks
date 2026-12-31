@@ -183,6 +183,11 @@ function asleep(items, theirs) {
   return own != null || !option ? left : [{ ...theirs, value: mode, shown: option[1] }, ...left];
 }
 
+/** Match the stable Assist key and its 1.3 beta spelling. Writes use the receiving panel's own key. */
+export function copyKey(section, key) {
+  return section === 'assist' && key === 'sounds/wake-sound' ? 'On screen/Wake sound' : key;
+}
+
 /**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
  * settings is one of:
@@ -195,13 +200,13 @@ function asleep(items, theirs) {
  */
 export function plan(from, to) {
   const theirs = new Map();
-  for (const s of to.sections) for (const i of s.items) theirs.set(s.id + '\n' + i.key, i);
+  for (const s of to.sections) for (const i of s.items) theirs.set(s.id + '\n' + copyKey(s.id, i.key), i);
   const rows = [];
   let same = 0;
   for (const s of from.sections) {
     for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
-      const row = { section: s.id, key: i.key, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
-      const t = theirs.get(s.id + '\n' + i.key);
+      const t = theirs.get(s.id + '\n' + copyKey(s.id, i.key));
+      const row = { section: s.id, key: t?.key ?? i.key, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
       // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).
       if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own' });
       else if (!t || t.kind !== i.kind) rows.push({ ...row, state: 'missing' });
