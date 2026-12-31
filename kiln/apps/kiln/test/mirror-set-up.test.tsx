@@ -96,9 +96,8 @@ describe('the standard flow after the Mirror\'s image install', () => {
     await settle();
     expect(h.standard().store.state.screen).toBe('done');
     expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
-    expect(screen.getByText('The Mirror is on Wi-Fi at 192.0.2.50 and ready to go. Home Assistant will spot it on its own.')).toBeTruthy();
-    expect(screen.getByText('http://192.0.2.50:8099/')).toBeTruthy();
-    expect(screen.getByText('You can change any of these later on the Manage page, using a 6-digit code shown on the Mirror.')).toBeTruthy();
+    expect(screen.getByText('Added to Home Assistant')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Manage page' }).getAttribute('href')).toBe('http://192.0.2.50:8099/');
     expect(screen.getByText('The way back')).toBeTruthy();
     expect(rail().at(-1)).toBe('Done');
     // the image's way back leaves Done for the install's first screen
@@ -142,7 +141,7 @@ describe('the standard flow after the app alone', () => {
     show(h.standard(), APP);
     await settle();
     expect(h.standard().store.state.done?.managePage).toBe('http://192.0.2.50:8099/');
-    expect(screen.getByText('http://192.0.2.50:8099/')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Manage page' }).getAttribute('href')).toBe('http://192.0.2.50:8099/');
   });
 
   it('asks for no Home Assistant address before the install, and an undo has no Set up', async () => {

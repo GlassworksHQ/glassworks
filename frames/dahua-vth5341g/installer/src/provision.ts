@@ -65,8 +65,8 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await r.try('settings put global auto_time 1');
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, VTH_APP);
-  await compileInBackground(r, VTH_APP);
-  return keptNewer ? { keptNewer } : {};
+  const fastStart = await compileInBackground(r, VTH_APP, o.apk);
+  return { ...(keptNewer ? { keptNewer } : {}), ...(fastStart ? { fastStart } : {}) };
 }
 
 export const LAST_MS = 15_000;

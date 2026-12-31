@@ -27,7 +27,7 @@ export const HOME_ACTIVITY = (attrs: FakeEl['attrs'] = {}): FakeEl =>
 
 /** `shadow`: an unqualified minSdkVersion before the real one; `minSdkKind`: its value type (0x10, int, by default). */
 interface AxmlOptions {
-  minSdk?: number; stripNames?: boolean; shadow?: number; minSdkKind?: number; minSdkRaw?: '23';
+  minSdk?: number; versionCode?: number; stripNames?: boolean; shadow?: number; minSdkKind?: number; minSdkRaw?: '23';
   /**
    * The rest of the manifest: on (the default), an activity with MAIN, HOME and DEFAULT; off, the same
    * with android:enabled="false"; none, no <application>; or the elements themselves.
@@ -54,6 +54,7 @@ function axml(pkg: string, utf8: boolean, o: AxmlOptions = {}): Uint8Array {
   const tree: FakeEl[] = home === 'none' ? [] : home === 'on' ? app(HOME_ACTIVITY()) : home === 'off' ? app(HOME_ACTIVITY({ enabled: false })) : home;
   const intern = (e: FakeEl) => { idx(e.el); for (const [k, val] of Object.entries(e.attrs ?? {})) { attrIdx(k); if (typeof val === 'string') idx(val); } e.children?.forEach(intern); };
   tree.forEach(intern);
+  const version = o.versionCode === undefined ? [] : [{ ns: 5, attr: attrIdx('#0x0101021b'), kind: 0x10, data: o.versionCode }];
 
   const enc = new TextEncoder();
   const bodies = strs.map((str) => {
@@ -105,7 +106,7 @@ function axml(pkg: string, utf8: boolean, o: AxmlOptions = {}): Uint8Array {
     e.children?.forEach(write);
     end(idx(e.el));
   };
-  element(0, [{ ns: NONE, attr: 1, kind: 0x03, data: 2 }]);
+  element(0, [...version, { ns: NONE, attr: 1, kind: 0x03, data: 2 }]);
   if (minSdk !== undefined) {
     element(3, [
       ...(o.shadow !== undefined ? [{ ns: NONE, attr: 6, kind: 0x10, data: o.shadow }] : []),

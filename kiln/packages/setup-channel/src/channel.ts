@@ -107,6 +107,11 @@ export interface SetupState {
     /** Address the app uses now (empty until set). */
     url?: string;
     signedIn: boolean;
+    /**
+     * Home Assistant has added the panel (it subscribed to the panel's states at least once). False also when somebody chose
+     * to do it later. Absent from older apps, which don't say.
+     */
+    added?: boolean;
     /** The panel's sign-in page (`http://<ip>:8099/signin`): the same link as its QR code. Absent without an `ip`. */
     signinUrl?: string;
     /** Selectable Lovelace dashboards (`Default`, then named dashboards), once signed in and custom dashboards exist. */

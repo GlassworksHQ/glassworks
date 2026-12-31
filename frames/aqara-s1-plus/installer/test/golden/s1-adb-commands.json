@@ -49,7 +49,7 @@
     "settings put system time_12_24 24",
     "am start -n sh.edm.s1kiosk/.MainActivity --es url 'http://homeassistant.local:8123/it'\\''s' --es set_locale 'de-DE'",
     "getprop ro.build.version.sdk",
-    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 &",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile $$: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile $$: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 & echo \"$! $(cat /proc/uptime)\"",
     "ip -4 -o addr show wlan0 2>/dev/null"
   ],
   "provision, the app alone": [
@@ -70,7 +70,7 @@
     "cmd package set-home-activity sh.edm.s1kiosk/.MainActivity",
     "am start -n sh.edm.s1kiosk/.MainActivity",
     "getprop ro.build.version.sdk",
-    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 &",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile $$: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile $$: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 & echo \"$! $(cat /proc/uptime)\"",
     "ip -4 -o addr show wlan0 2>/dev/null"
   ],
   "provision, signing-key switch without root": [
@@ -126,7 +126,7 @@
     "pm disable-user --user 0 com.aqara.inhome.launcher",
     "am start -n sh.edm.s1kiosk/.MainActivity --es url 'http://homeassistant.local:8123'",
     "getprop ro.build.version.sdk",
-    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 &",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile $$: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile $$: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 & echo \"$! $(cat /proc/uptime)\"",
     "ip -4 -o addr show wlan0 2>/dev/null"
   ],
   "provision, 12-hour clock": [
@@ -149,7 +149,7 @@
     "settings put system time_12_24 12",
     "am start -n sh.edm.s1kiosk/.MainActivity",
     "getprop ro.build.version.sdk",
-    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 &",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile $$: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile $$: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 & echo \"$! $(cat /proc/uptime)\"",
     "ip -4 -o addr show wlan0 2>/dev/null"
   ],
   "provision, signing-key switch with root, device owner and Wi-Fi re-sent": [
@@ -248,7 +248,7 @@
     "improv 494d50524f56010321011f0d486f6d6520262047617264656e10666978747572652d6e6f742d7265616cd5",
     "close localabstract:s1kiosk_improv",
     "getprop ro.build.version.sdk",
-    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 &",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile $$: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile $$: $(cmd package compile -m speed-profile -f sh.edm.s1kiosk 2>&1)\"' </dev/null >/dev/null 2>&1 & echo \"$! $(cat /proc/uptime)\"",
     "ip -4 -o addr show wlan0 2>/dev/null"
   ],
   "provision, switch rollback: the new build won't install": [

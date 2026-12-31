@@ -278,8 +278,8 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     throw new Error(`Try again. Glassworks didn't stay the home screen, so eWeLink is back. ${undo}`);
   }
   await read(p, `rm -f ${HOME_HOLD}`);
-  await compileInBackground(steps, app);
-  return keptNewer ? { keptNewer } : {};
+  const fastStart = await compileInBackground(steps, app, o.apk);
+  return { ...(keptNewer ? { keptNewer } : {}), ...(fastStart ? { fastStart } : {}) };
 }
 
 /**

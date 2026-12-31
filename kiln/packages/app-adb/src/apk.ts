@@ -143,7 +143,7 @@ function stringPool(xml: Uint8Array, dv: DataView, at: number, hsize: number): s
 }
 
 /** Android's resource ids for the manifest attributes read here (android.R.attr). */
-const ATTR_IDS: Record<string, number> = { minSdkVersion: 0x0101020c };
+const ATTR_IDS: Record<string, number> = { minSdkVersion: 0x0101020c, versionCode: 0x0101021b };
 /** Attributes that only count without a namespace. */
 const NO_NAMESPACE = new Set(['package']);
 

@@ -1199,6 +1199,7 @@ export class Session extends StandardSession {
       const files = this.result?.meta.id === b.id ? this.result.files : await this.d.backups.files(b);
       if (this.closed || this.s.backup !== b || (stopped && this.s.failure !== stopped)) return;
       (this.d.download ?? saveBlob)(`${b.id}.zip`, backupZip(b, files));
+      this.dispatch({ type: 'downloaded', id: b.id });
     } catch (e) {
       if (stopped) {
         if (this.s.screen === 'error' && this.s.failure === stopped && !this.closed) throw e;

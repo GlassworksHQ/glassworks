@@ -1,6 +1,6 @@
-// Done's Silent updates block (issue 422, the maintainer, 2026-11-18): whether the app's updates install with nobody at
-// the device, as Kiln read it back. The name, a word in the grants list's colours (y on, n neutral, w attention),
-// and one line on what it means. One look on every frame; each frame has its own words (its installer.json `words.silent`).
+// The Silent updates block after a tablet's install (issue 422, the maintainer, 2026-11-18): whether the app's updates
+// install with nobody at the device, as Kiln read it back. The name, a word in the grants list's colours (y on, n neutral,
+// w attention), and one line on what it means, each frame in its own words. The last page has a line of its own (Installed.tsx).
 import './SilentUpdates.css';
 import { useKilnT } from '../i18n/kiln';
 

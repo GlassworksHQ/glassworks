@@ -129,15 +129,13 @@ describe('the hand-off to the panel\'s setup page', () => {
     s.close();
   });
 
-  it('shows the Manage page\'s address, named for the frame, and opens it in a new tab', async () => {
+  it('leads to the Manage page, in a new tab', async () => {
     const s = demoSession(s1Demo, 'done');
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => enterDemo(s, s1Demo, 'done'));
-    const open = screen.getByRole('link', { name: 'Open' });
+    const open = screen.getByRole('link', { name: 'Manage page' });
     expect(open.getAttribute('href')).toBe('http://192.0.2.50:8099/');
     expect(open.getAttribute('target')).toBe('_blank');
-    expect(screen.getByText('http://192.0.2.50:8099/')).toBeTruthy();
-    expect(screen.getByText('You can change any of these later on the Manage page, using a 6-digit code shown on the S1 Plus.')).toBeTruthy();
     s.close();
   });
 });
