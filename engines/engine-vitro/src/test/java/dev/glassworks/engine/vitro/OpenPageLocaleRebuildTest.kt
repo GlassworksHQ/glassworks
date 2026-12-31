@@ -317,6 +317,10 @@ class OpenPageLocaleRebuildTest {
             store = store,
             haConfig = { JSONObject().put("version", "2026.12.2") },
             now = { nowMs },
+            callWs = { msg, done ->
+                if (msg.optString("type") == "get_states") done(true, JSONArray().put(JSONObject().put("entity_id", "todo.garden")), null)
+                else done(true, null, null)
+            },
             subscribeWs = { msg, event, _ ->
                 if (msg.optString("type") == "todo/item/subscribe") event(JSONObject().put("items", JSONArray()))
                 ({})
