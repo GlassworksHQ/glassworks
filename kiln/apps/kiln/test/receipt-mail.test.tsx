@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Reports from '../src/app/reports/page';
 import { ReceiptPanel } from '../src/report/Receipt';
 import { ContactField } from '../src/report/ReportDialog';
-import { remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
+import { StoppedInstall } from '../src/report/CheckDetails';
+import { readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
 const ticket: Ticket = { id: 'a'.repeat(32), key: 'b'.repeat(64), frame: 'aqara-s1-plus', expires: created + 7 * day, last: created + 14 * day };
@@ -14,9 +15,13 @@ const base = { id: ticket.id, frame: ticket.frame, title: 'Kiln · aqara-s1-plus
 const token = ticket.id + 'c'.repeat(48);
 const reply = { text: 'Try the cable of your phone.', at: created + 1 };
 
+const realTick = setImmediate; // hashing takes real time, whatever the pretend clock says
 type Call = { path: string; method: string; body: Record<string, unknown> | undefined; key: string | null };
 let calls: Call[] = [];
 let answer: (call: Call) => Response;
+/** What Gather says it does. Undefined: one from before that question. */
+let offers: object | undefined;
+const all = { week: true, mail: true }, none = { week: false, mail: false };
 const posted = () => calls.filter((c) => c.method === 'POST').map((c) => c.body);
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name })); await settle(); };
@@ -24,9 +29,14 @@ const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRol
 beforeEach(() => {
   vi.useFakeTimers({ now: created + 1000 });
   calls = [];
+  offers = all;
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/reports', hash: '' });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const call = { path: url.replace('https://gather.glassworks.dev/kiln-reports/', ''), method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) as Call['body'] : undefined, key: new Headers(init.headers).get('authorization') };
+    if (call.path === 'offers') {
+      expect([call.method, call.body, call.key]).toEqual(['GET', undefined, null]);
+      return offers ? Response.json(offers) : new Response('{}', { status: 403 });
+    }
     calls.push(call);
     return answer(call);
   }));
@@ -36,15 +46,17 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.res
 
 describe('before sending', () => {
   it('says who sees an address, and that we mail to it, only for a whole address', () => {
-    const { rerender } = render(<ContactField audience="private" value="" onChange={() => {}} />);
+    const { rerender } = render(<ContactField audience="private" mail value="" onChange={() => {}} />);
     const says = () => document.querySelector('.small')!.textContent;
     expect(says()).toMatch(/Maintainers and their coding agents can see what you enter/);
     for (const name of ['robin', '@robin', 'robin@exam']) {
-      rerender(<ContactField audience="private" value={name} onChange={() => {}} />);
+      rerender(<ContactField audience="private" mail value={name} onChange={() => {}} />);
       expect(says()).not.toMatch(/We’ll email you/);
     }
-    rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />);
+    rerender(<ContactField audience="private" mail value="robin@example.com" onChange={() => {}} />);
     expect(says()).toMatch(/We’ll email you here.*coding agents can see your address.*30 days/);
+    rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
+    expect(says()).toBe('Maintainers and their coding agents can see what you enter here. Leave it blank to check for replies on your receipt.');
     rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // the public form promises nothing
     expect(says()).not.toMatch(/We’ll email/);
   });
@@ -52,8 +64,47 @@ describe('before sending', () => {
   it.each([['robin@example.com', 'de'], ['robin on Discord', undefined], [undefined, undefined]])('asks for a mail to %s: %s', async (contact, mail) => {
     answer = () => Response.json(base);
     const facts = { frame: ticket.frame, check: 'installStopped', copy: 'none', ...(contact ? { contact } : {}) } as ReportFacts;
-    await submit(ticket, new AbortController().signal, facts, 'de');
+    await submit(ticket, new AbortController().signal, facts, all, 'de');
     expect(posted()).toEqual([{ op: 'create', facts, keep: 'week', ...(mail ? { mail } : {}) }]);
+  });
+
+  const dialog = async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    render(<StoppedInstall frame="generic-android" log={['adb: Connected']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' }));
+    const before = screen.getByRole('dialog').textContent;
+    await settle();
+    fireEvent.change(screen.getByRole('textbox', { name: 'How can we reach you? (optional)' }), { target: { value: 'robin@example.com' } });
+    const text = screen.getByRole('dialog').textContent;
+    answer = () => new Response('{}', { status: 503 });
+    fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' }));
+    await act(async () => { for (let i = 0; i < 50 && !posted().length; i++) { await new Promise((r) => { realTick(r); }); await vi.advanceTimersByTimeAsync(0); } });
+    return { before, text, sent: posted()[0] };
+  };
+
+  it('promises a week and an email once Gather says so, and asks for what it said', async () => {
+    const { before, text, sent } = await dialog();
+    expect(before).toMatch(/expires 24 hours after/);
+    expect(before).not.toMatch(/we can tell you|We’ll email/);
+    expect(text).toMatch(/expires a week after delivery.*two weeks in total/);
+    expect(text).toMatch(/We’ll email you here/);
+    expect(sent).toMatchObject({ op: 'create', keep: 'week', mail: 'en' });
+  });
+
+  it.each([['an older Gather', undefined], ['an odd answer', { week: 'yes', mail: 1 }], ['no email service', { week: true, mail: false }]])('%s: only what holds is said and asked for', async (_name, says) => {
+    offers = says;
+    const { text, sent } = await dialog();
+    const week = _name === 'no email service';
+    expect(text).toMatch(week ? /expires a week after/ : /expires 24 hours after/);
+    expect(text).not.toMatch(/email you|we can tell you|sent emails/);
+    expect(sent).toEqual({ op: 'create', facts: expect.objectContaining({ contact: 'robin@example.com' }) as unknown, ...(week ? { keep: 'week' } : {}) });
+  });
+
+  it('no answer at all promises nothing', async () => {
+    const fetched = fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => url.endsWith('/offers') ? Promise.reject(new TypeError('offline')) : fetched(url, init)));
+    expect(await readOffers(new AbortController().signal)).toEqual(none);
+    expect((await dialog()).sent).not.toHaveProperty('keep');
   });
 });
 
@@ -71,7 +122,7 @@ describe('the receipt', () => {
 
   it.each([
     ['on', /We’ll email robin@example.com/], ['sent', /We emailed robin@example.com/], ['failed', /didn’t go out/],
-    ['bounced', /doesn’t seem to take email/], ['stopped', /No more emails/], ['off', /can’t send emails right now/],
+    ['refused', /We can’t email robin@example.com/], ['stopped', /No more emails/], ['off', /can’t send emails right now/],
   ] as const)('says what became of the emails: %s', async (mail, words) => {
     await show({ contact: 'robin@example.com', mail });
     expect(screen.getByText(words)).toBeTruthy();
@@ -87,6 +138,54 @@ describe('the receipt', () => {
     await press('Save');
     expect(screen.getByText(/We’ll email kim@example.com/)).toBeTruthy();
     expect(posted()).toEqual([{ op: 'contact', contact: 'robin@example.com' }, { op: 'contact', contact: 'kim@example.com', mail: 'en' }]);
+  });
+
+  it.each([429, 500, 0])('says so when stopping or changing the address didn’t work: %s', async (status) => {
+    await show({ contact: 'robin@example.com', mail: 'on' });
+    const good = answer;
+    const fail = () => { if (!status) throw new TypeError('offline'); return new Response('{}', { status }); };
+    answer = (call) => call.method === 'POST' ? fail() : good(call);
+    await press('Stop emails');
+    expect(screen.getByRole('alert').textContent).toBe('That change wasn’t saved. Please try again in a minute.');
+    expect(screen.getByText(/We’ll email robin@example.com/)).toBeTruthy();
+    await press('Change');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
+    await press('Save');
+    expect(screen.getByRole('alert').textContent).toMatch(/wasn’t saved/);
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('kim@example.com');
+    // Saved after all, and only the answer got lost.
+    answer = (call) => { if (call.method !== 'POST') return good(call); good(call); return fail(); };
+    await press('Save');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/We’ll email kim@example.com/)).toBeTruthy();
+  });
+
+  it('moves on to what took the place of the button that was used', async () => {
+    await show({ contact: 'robin@example.com', mail: 'on' });
+    const at = () => document.activeElement?.textContent;
+    await press('Change');
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    await press('Cancel');
+    expect(at()).toMatch(/We’ll email robin/);
+    await press('Change');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
+    await press('Save');
+    expect(at()).toMatch(/We’ll email kim/);
+    await press('Stop emails');
+    expect(at()).toBe('How to reach you · kim@example.com');
+    await press('Change');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+    await press('Save');
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+  });
+
+  it('adds an address later without a promise when no emails go out', async () => {
+    offers = undefined;
+    await show({});
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
+    expect(document.querySelector('.small')!.textContent).not.toMatch(/email you/);
+    await press('Save');
+    expect(posted()).toEqual([{ op: 'contact', contact: 'kim@example.com' }]);
   });
 
   it('adds a name later without a promise, and keeps what was typed when it is refused', async () => {
@@ -148,6 +247,7 @@ describe('the button in a mail', () => {
     await press('Open the reply');
     expect(screen.getByText(reply.text)).toBeTruthy();
     expect(screen.getByText(/on another device/)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Your Kiln report' }));
     expect(calls).toMatchObject([{ path: 'link', method: 'POST', body: { token } }]);
     expect(calls[0]!.key).toMatch(/^bearer [a-f0-9]{64}$/);
     // The same mail again, in the same browser: its own key, and the link stays out of it.
@@ -157,6 +257,33 @@ describe('the button in a mail', () => {
     await visit();
     expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
     expect(screen.getByText(reply.text)).toBeTruthy();
+  });
+
+  it('keeps no more than its own key, and only while the reply can be there', async () => {
+    const kept = () => Object.entries({ ...localStorage }).filter(([name]) => name.startsWith('kiln:shared-reply:')) as [string, string][];
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the reply');
+    expect(kept()).toHaveLength(1);
+    expect(kept()[0]![1]).not.toContain(token.slice(32));
+    // Gather says it's over.
+    cleanup();
+    answer = () => new Response('{}', { status: 410 });
+    await visit();
+    expect(kept()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Email me a new link' })).toBeTruthy();
+    // Nobody asked again before the last day.
+    cleanup();
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the reply');
+    cleanup();
+    localStorage.setItem('kiln:shared-reply:' + 'd'.repeat(32), '{damaged');
+    vi.setSystemTime(created + 14 * day);
+    location.hash = '';
+    render(<Reports />);
+    await settle();
+    expect(kept()).toEqual([]);
   });
 
   it('tries a lost answer again with the same key', async () => {
@@ -177,7 +304,7 @@ describe('the button in a mail', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     await press('Email me a new link');
     expect(calls.at(-1)).toMatchObject({ path: 'link/again', body: { id: ticket.id }, key: null });
-    expect(screen.getByText(/a new link is on its way/)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByText('If we can send a new link, it’ll arrive by email within about an hour.'));
   });
 
   it('shows a question, to be answered where the report came from', async () => {

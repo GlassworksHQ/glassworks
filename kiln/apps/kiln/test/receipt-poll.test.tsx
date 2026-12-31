@@ -13,6 +13,9 @@ const receipt = {
   request: { id: ask, kind: 'checksum' },
 } as unknown as Receipt;
 
+/** What the receipt asked about the report itself. Whether Gather sends emails is a question of its own. */
+const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).endsWith('/offers'));
+
 beforeEach(() => {
   vi.useFakeTimers({ now: created });
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', hash: '' });
@@ -30,7 +33,7 @@ it('sends the answer clicked while a background refresh is still waiting', async
   }));
   render(<ReceiptPanel ticket={ticket} initial={receipt} />);
   await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(asked()).toHaveLength(1);
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /don.t share|decline|no thanks|not now/i }));
     await vi.advanceTimersByTimeAsync(0);
@@ -42,7 +45,8 @@ it.each(['fails', 'answers late'])('a replaced refresh that %s leaves the click 
   let endPoll!: () => void;
   let endPost!: () => void;
   const calls: string[] = [];
-  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+    if (url.endsWith('/offers')) return Promise.resolve(new Response(null, { status: 404 }));
     calls.push(init.method ?? 'GET');
     return new Promise((resolve, reject) => {
       if (init.method === 'POST') endPost = () => { resolve(Response.json({ ...receipt, title: 'Answered', request: undefined })); };
@@ -76,7 +80,7 @@ it('a report that lives a week stays in this browser as long as a reply can keep
   remember(saved);
   vi.stubGlobal('fetch', answers(longer));
   render(<ReceiptPanel ticket={saved} initial={{ ...receipt, expires: week }} />);
-  expect(screen.getByText(/three days after our last message/)).toBeTruthy(); // not "follow-ups don't extend the deadline"
+  expect(screen.getByText(/A late message from us can keep them longer/)).toBeTruthy(); // not "follow-ups don't extend the deadline"
   await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
   expect(tickets()[0]?.expires).toBe(longer);
   cleanup();
