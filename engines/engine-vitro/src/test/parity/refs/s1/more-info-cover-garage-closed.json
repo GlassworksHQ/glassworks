@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "c0ba66f6346690482a9f9474023cda417a1ff5f3e63a7065149401aa135f66c7",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Closed",
    "x": 424.67,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "3 hours ago",
    "x": 437.11,
    "y": 142.19,
@@ -216,7 +229,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "garage",
     "original_icon": null
    }
   }

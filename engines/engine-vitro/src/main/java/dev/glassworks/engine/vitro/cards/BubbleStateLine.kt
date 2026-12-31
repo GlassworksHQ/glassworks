@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -15,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Bubble's state line (`resolveStateContent` and `renderStateLine` with `capitalizeTimes`): the legacy keys
+ * Bubble's state line (`resolveStateContent` and `renderStateLine` with `capitalizeTimes`): an explicit list, the legacy keys
  * (`show_state`, `show_attribute` with `attribute`, `show_last_changed`, `show_last_updated`), or a `state` button's
  * domain default, each part as HA formats it, joined by " • ".
  */
@@ -34,7 +35,6 @@ internal object BubbleStateLine {
         "valve" to setOf("current_position"), "cover" to setOf("current_position"),
         "fan" to setOf("percentage"), "light" to setOf("brightness"),
     )
-    private val TIMESTAMP_CONTENTS = setOf("last_changed", "last_updated", "last_triggered")
     /** `TIMESTAMP_DOMAIN_CONTENTS`: attributes that are a moment, and read as a time ago or ahead. */
     private val TIMESTAMP_DOMAIN_CONTENTS = mapOf(
         "calendar" to setOf("start_time", "end_time"), "input_datetime" to setOf("timestamp"),
@@ -45,13 +45,31 @@ internal object BubbleStateLine {
      * Whether a line of [content] changes by itself: a time that ages, or a running timer. By what was asked for, as
      * Bubble's own beat goes (`showsTimer`): a countdown that only stands in for content that gave nothing stands still.
      */
-    fun ages(s: EntityState, content: List<String>): Boolean = content.any { it in TIMESTAMP_CONTENTS || TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(it) == true } ||
-        s.domain == "timer" && s.state == "active" && content.any { it == "state" || it == "remaining_time" }
+    fun ages(s: EntityState, content: List<String>): Boolean = content.any { item ->
+        // stateContentTimestamps skips missing dates. The store uses zero for an absent entity timestamp.
+        when (item) {
+            "last_changed" -> s.lastChanged > 0
+            "last_updated" -> s.lastUpdated > 0
+            "last_triggered" -> !missing(s.attributes[item])
+            "state", "remaining_time" -> s.domain == "timer" && s.state == "active"
+            else -> TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(item) == true && !missing(s.attributes[item])
+        }
+    }
+
     private val LEGACY_KEYS = listOf("show_state", "show_attribute", "attribute", "show_last_changed", "show_last_updated")
     private val ALIASES = mapOf("last-changed" to "last_changed", "last-updated" to "last_updated", "last-triggered" to "last_triggered")
     const val SEPARATOR = " • "
 
+    /** normalizeStateContent: an absent or null value leaves the old keys in charge. An empty list hides the line. */
+    private fun explicit(raw: JSONObject): List<String>? {
+        if (raw.isNull("state_content")) return null
+        val given = raw.opt("state_content")
+        val items = if (given is JSONArray) (0 until given.length()).map { given.opt(it) } else listOf(given)
+        return items.filterIsInstance<String>().map { it.trim() }.filter { it.isNotEmpty() }.map { ALIASES[it] ?: it }
+    }
+
     fun content(raw: JSONObject, buttonType: String, eid: String?): List<String>? {
+        explicit(raw)?.let { return it }
         val stateButton = buttonType == "state"
         // A blank one is none (`??`), though it's there for [LEGACY_KEYS].
         fun shows(key: String) = if (raw.isNull(key)) stateButton else raw.optBoolean(key)
@@ -78,11 +96,7 @@ internal object BubbleStateLine {
      * times come before the attribute here; null shows no state.
      */
     fun subContent(raw: JSONObject): List<String>? {
-        if (raw.has("state_content") && !raw.isNull("state_content")) {
-            val given = raw.opt("state_content")
-            val items = if (given is JSONArray) (0 until given.length()).map { given.opt(it) } else listOf(given)
-            return items.filterIsInstance<String>().map { it.trim() }.filter { it.isNotEmpty() }.map { ALIASES[it] ?: it }
-        }
+        explicit(raw)?.let { return it }
         val out = ArrayList<String>()
         if (raw.optBoolean("show_state", false)) out += "state"
         if (raw.optBoolean("show_last_changed", false)) out += "last_changed"
@@ -92,13 +106,28 @@ internal object BubbleStateLine {
         return out
     }
 
-    fun render(s: EntityState, content: List<String>, now: Long, haConfig: JSONObject): String = parts(s, content, now, haConfig).joinToString(SEPARATOR)
+    fun render(
+        s: EntityState?, content: List<String>, now: Long, haConfig: JSONObject,
+        entityId: String? = s?.entityId, answers: Map<String, String> = emptyMap(),
+    ): String = parts(s, content, now, haConfig, entityId = entityId, answers = answers).joinToString(SEPARATOR)
 
-    /** The line's parts; the state alone when the [content] asked for gave nothing. [name]: what its `name` item says. */
-    fun parts(s: EntityState, content: List<String>, now: Long, haConfig: JSONObject, capitalTimes: Boolean = true, name: String = ""): List<String> {
+    /** renderStateLine: only a sub-button supplies a name. The ID is available even before its state arrives. */
+    fun parts(
+        s: EntityState?, content: List<String>, now: Long, haConfig: JSONObject,
+        capitalTimes: Boolean = true, name: String = "", entityId: String? = s?.entityId,
+        answers: Map<String, String> = emptyMap(),
+    ): List<String> {
         if (content.isEmpty()) return emptyList()
-        val parts = content.map { if (it == "name") name else item(s, it, now, haConfig, capitalTimes) }.filter { it.isNotEmpty() }
-        return parts.ifEmpty { listOf(item(s, "state", now, haConfig, capitalTimes)) }
+        val parts = content.mapNotNull {
+            when {
+                it == "name" -> name
+                it == "entity-id" -> entityId
+                it in answers -> answers[it]
+                s == null -> null
+                else -> item(s, it, now, haConfig, capitalTimes)
+            }?.takeIf(String::isNotEmpty)
+        }
+        return if (parts.isEmpty() && s != null) listOf(item(s, "state", now, haConfig, capitalTimes)) else parts
     }
 
     private fun missing(v: Any?): Boolean = v == null || v == JSONObject.NULL || v == "" || v == "unknown" || v == "unavailable"
@@ -106,6 +135,10 @@ internal object BubbleStateLine {
     private fun item(s: EntityState, item: String, now: Long, haConfig: JSONObject, capitalTimes: Boolean): String {
         fun time(ms: Long) = relativeTime(ms, now).let { if (capitalTimes) HaFormat.capitalize(it) else it }
         if (item == "state") return if (s.domain == "timer") timer(s, now) else HaStateDisplay.formatEntityState(s)
+        if (item == "device_name" || item == "area_name" || item == "floor_name") {
+            val type = item.removeSuffix("_name")
+            return HaEntityName.format(JSONObject().put("type", type), s.entityId, s.friendlyName).orEmpty()
+        }
         if (item == "remaining_time" && s.domain == "timer") return timer(s, now)
         if (item == "install_status") return HaStateDisplay.formatEntityState(s)
         if (item == "last_changed" || item == "last_updated") {

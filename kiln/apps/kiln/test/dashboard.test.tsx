@@ -2,8 +2,10 @@
 import { useSyncExternalStore } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { SetupChannel, SetupState, ShardCard } from '@glassworks/setup-channel';
+import type { DashboardPreviews, SetupChannel, SetupState, ShardCard } from '@glassworks/setup-channel';
 import { ChannelSetup } from '../src/setup/channelSetup';
+import { DashboardSketch } from '../src/setup/DashboardSketch';
+import { layOut, readPreviews } from '../src/setup/outline';
 import { SetUp } from '../src/wizard/screens';
 import { demoSession, enterDemo } from '../src/wizard/demo';
 import type { Entry } from '../src/wizard/registry';
@@ -12,6 +14,136 @@ import { useRouteSync } from '../src/wizard/useRouteSync';
 import { demoFrame } from './s1-frame';
 
 afterEach(cleanup);
+
+it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines arrive for %i dashboards', async (count) => {
+  const session = demoSession(demoFrame, 'dashboard');
+  try {
+    await enterDemo(session, demoFrame, 'dashboard');
+    const state = session.store.state;
+    if (state.setup.phase !== 'ha') throw new Error('Expected the dashboard picker');
+    const setup = state.setup;
+    const dashboards = Array.from({ length: count }, (_, i) => `Room ${i + 1}`);
+    const dashboard = dashboards[0]!;
+    const view = (outlines?: Record<number, string[]>) => (
+      <SetUp session={session} frame={session.standard} s={{ ...state, setup: { ...setup,
+        ha: { ...setup.ha, dashboard, dashboards, previews: undefined, outlines, compatibility: { [dashboard]: 0 } } } }} />
+    );
+    const { rerender } = render(view());
+    const last = screen.getByRole('radio', { name: name => name.startsWith(`Room ${count} `) });
+    const art = () => last.querySelector('svg')!;
+    const fallback = art().innerHTML;
+    fireEvent.click(last);
+    const save = vi.spyOn(session, 'saveHa').mockResolvedValue();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(setup.ha.url, `Room ${count}`, 'vitro'));
+    rerender(view({ [count - 1]: ['w2g', 'mo', 'dp'] }));
+    expect(art().innerHTML).not.toBe(fallback);
+    expect(art().getAttribute('aria-hidden')).toBe('true');
+    expect(art().querySelector('image, text, foreignObject')).toBeNull();
+    expect(last.getAttribute('aria-checked')).toBe('true');
+    expect(last.textContent).toContain(count === 1 ? 'Fully native' : 'Unchecked');
+    for (const invalid of [[], [''], ['unknown'], ['ooooooo'], ['d', 'g', 'w', 'p'], [null], 'o']) {
+      rerender(view({ [count - 1]: invalid as string[] }));
+      expect(art().querySelector('linearGradient')).toBeTruthy();
+    }
+  } finally {
+    session.close();
+  }
+});
+
+it('draws a preview without a name, in the home\'s colors, and falls back for one it can\'t read', () => {
+  const views = { 0: { form: 's', most: 3, groups: ['3hofro4ro4', '1tl6tl6lof'] }, 1: { form: 'm', groups: ['1gpf', '1dc6to6', '1mmf', '1wwf', '1pof', '1xof', '1bo6'] } };
+  const read = (raw: unknown, old?: Record<number, string[]>) => readPreviews(raw as DashboardPreviews, old, 3);
+  const good = read({ screen: [960, 480], sidebar: true, look: { page: '#17120f', card: 'url(//example.com)', primary: '#E07A3F', climate: '#f59e5b' }, views });
+  expect([...good.views.keys()]).toEqual([0, 1]);
+  expect([good.look.page, good.look.card, good.look.primary, good.width]).toEqual(['#17120f', read(undefined).look.card, '#E07A3F', 960]);
+  for (const color of Object.values(read({ views }).look)) expect(color, 'what the panel leaves out is the brand\'s').toMatch(/var\(--/);
+  for (const view of good.views.values()) {
+    const { container } = render(<DashboardSketch view={view} previews={good}/>);
+    expect(container.querySelector('image, text, foreignObject')).toBeNull();
+    expect(container.innerHTML).toContain('#17120f');
+    expect(container.innerHTML.includes('#f59e5b'), 'climate').toBe(view.form === 'm');
+    expect(container.innerHTML).not.toMatch(/NaN|undefined|example/);
+  }
+  for (const bad of [{ form: 's', groups: ['1secret'] }, { form: 's', groups: ['5tof'] }, { form: 'x', groups: ['1tof'] }, { form: 's', groups: [] }, { form: 'b', groups: ['1', '1'] }, { form: 's', groups: ['1toO'] }, { form: 's', groups: [`1${'tof'.repeat(25)}`] },
+    { form: 's', groups: ['1' + 'tof'.repeat(20), '1' + 'tof'.repeat(20)] }, 'tof', null]) expect(read({ screen: [960, 480], views: { 0: bad } }).views.size).toBe(0);
+});
+
+it('puts the cards where the panel does', () => {
+  const at = (view: string[], width: number, form = 's', sidebar = false) => {
+    const all = readPreviews({ screen: [width, 480], sidebar, views: { 0: { form, groups: view } } }, undefined, 1);
+    return layOut(all.views.get(0)!, all);
+  };
+  const lefts = (cards: { x: number }[]) => new Set(cards.map(c => Math.round(c.x))).size;
+  const sections = ['1tof', '1tof', '1tof'];
+  expect([375, 480, 960, 1280].map(w => lefts(at(sections, w)))).toEqual([1, 1, 2, 3]);
+  expect([320, 600, 960, 1280].map(w => lefts(at(Array(9).fill('1gof'), w, 'm')))).toEqual([1, 2, 3, 4]);
+  expect(Math.min(...at(sections, 1280, 's', true).map(c => c.x))).toBeGreaterThan(256);
+  const one = (letters: string) => at([`2${letters}`], 1280)[0]?.w ?? 0;
+  expect([one('toc'), one('toj'), one('toN')].map(w => Math.round((w + 9) / (one('tof') + 9) * 24)), 'of a section two wide').toEqual([12, 18, 24]);
+  expect(at(['1mmf'], 960, 'p').map(c => c.h), 'as high as the screen').toEqual([480 - 56]);
+  const beside = at(['1tof', '1gof'], 960, 'b')[1];
+  expect(at(['1', '1gof'], 960, 'b'), 'on the right also by itself').toEqual([beside]);
+  expect(at(['1', '1gof'], 480, 'b')).toEqual(at(['1gof'], 480, 'm'));
+});
+
+it('keeps a narrow card\'s drawing on it', () => {
+  const all = readPreviews({ screen: [375, 480], sidebar: false, views: { 0: { form: 's', groups: ['1go2'] }, 1: { form: 's', groups: ['1dc2'] } } }, undefined, 2);
+  for (const view of all.views.values()) {
+    const wide = layOut(view, all)[0]?.w ?? 0;
+    const { container } = render(<DashboardSketch view={view} previews={all}/>);
+    const card = container.querySelector('g[transform]')!;
+    for (const bar of card.querySelectorAll('rect')) expect(Number(bar.getAttribute('x') ?? 0) + Number(bar.getAttribute('width'))).toBeLessThanOrEqual(wide);
+    for (const arc of card.querySelectorAll('path[d*="A"]')) expect(2 * Number(/A([\d.]+)/.exec(arc.getAttribute('d')!)?.[1]) + 9).toBeLessThanOrEqual(wide);
+    cleanup();
+  }
+});
+
+it('reads the letters of an app from before 1.3.0', () => {
+  const all = readPreviews(undefined, { 1: ['w2g', 'do'] }, 3);
+  expect(all.views.get(1)!.groups.map(g => g.cards.map(c => c.kind).join(''))).toEqual(['wttg', 'dt']);
+  expect(readPreviews(undefined, { 1: ['zz'] }, 3).views.size).toBe(0);
+  const kept = (columns: string[]) => readPreviews(undefined, { 0: columns }, 1).views.get(0)?.groups.map(g => g.cards.length);
+  expect(kept(['222222', '222222', '222222']), 'all 36 cards it can say').toEqual([8, 8, 8]);
+  expect(kept(['222222', '22222o', '222g'])).toEqual([8, 8, 7]);
+  expect(kept(['222222'])).toEqual([12]);
+});
+
+it('hints at the first visible item after fast scrolling and releases the observer on exit', async () => {
+  const session = demoSession(demoFrame, 'dashboard');
+  const hint = vi.spyOn(session, 'dashboardVisible').mockImplementation(() => {});
+  const disconnect = vi.fn();
+  const observed: Element[] = [];
+  let show!: (i: number, visible: boolean) => void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+      show = (i, isIntersecting) => callback([{ target: observed[i], isIntersecting }]);
+    }
+    observe(item: Element) { observed.push(item); }
+    disconnect = disconnect;
+  });
+  try {
+    await enterDemo(session, demoFrame, 'dashboard');
+    const state = session.store.state;
+    if (state.setup.phase !== 'ha') throw new Error('Expected the dashboard picker');
+    const dashboards = Array.from({ length: 30 }, (_, i) => `Room ${i + 1}`);
+    const { unmount } = render(<SetUp session={session} frame={session.standard}
+      s={{ ...state, setup: { ...state.setup, ha: { ...state.setup.ha, dashboards } } }} />);
+    expect(observed).toHaveLength(30);
+    expect(observed[24]?.textContent).toContain('Room 25');
+    show(0, true);
+    show(0, false);
+    show(29, true);
+    show(24, true);
+    await vi.waitFor(() => expect(hint).toHaveBeenCalledWith(24));
+    expect(hint).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    session.close();
+  }
+});
 
 it('shows compatibility, keeps the dashboard choice and installs selected shards', async () => {
   const session = demoSession(demoFrame, 'dashboard');

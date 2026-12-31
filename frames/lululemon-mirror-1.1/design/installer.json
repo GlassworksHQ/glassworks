@@ -17,14 +17,14 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": ["keep"],
-    "why": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super byte-exact stock. Undo re-enables Mirror apps and removes Glassworks over ADB before restoring boot_b and clearing the 4 KiB U-Boot env at 0x400000 so U-Boot returns to stock boota mmc2; if Android won't start, the Remove Glassworks step offers a boot-only rescue skip without erasing /data."
+    "why": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, misc, and super byte-exact stock. From the RAM helper, Undo keeps and erases the start of the app storage (stock Android's hardware key store can't open storage made with Glassworks' software one), which removes Glassworks and every setting with it, restores the 4 KiB U-Boot env at 0x400000 so U-Boot returns to stock boota mmc2, and restores boot_b last. So there is no Remove Glassworks step: until every check has passed, nothing has changed. It stops if a request for recovery waits in misc."
   },
   "words": {
     "name": "lululemon Studio Mirror 1.1",
     "short": "Mirror 1.1",
     "the": "the mirror",
     "app": "Glassworks",
-    "photoAlt": "lululemon Studio Mirror 1.1 showing Glassworks running on its 1080×1920 portrait screen.",
+    "photoAlt": "Close-up of the lululemon Studio Mirror 1.1 board showing the A53_UART 1.8 V header next to M4_UART, with GND, RX, TX, and the unused square 1.8 V pad labeled.",
     "asks": {
       "fastboot": {
         "title": "Pick the Mirror's USB device",
@@ -38,7 +38,7 @@
       },
       "connect": {
         "title": "Connect to your mirror",
-        "body": "Plug the Mirror 1.1 into this computer over USB with Glassworks running.",
+        "body": "Plug it into this computer and leave it switched on.",
         "pick": "Mirror v1.1"
       }
     },
@@ -48,13 +48,15 @@
     },
     "recoveryNote": {
       "title": "Use 1.8 V UART only — never 3.3 V or 5 V",
-      "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer."
+      "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer.",
+      "scope": "power"
     },
+    "kilnFromStep": 2,
     "recoverySteps": [
       "**Open the rear cover** and connect a **1.8 V USB-TTL adapter** (115200 8N1) to `A53_UART` (TX, RX, GND).",
       "**Connect the USB data cable** from the Mirror's USB port to this computer.",
-      "**Click Connect below** and choose your USB-TTL serial port.",
-      "**Power on the Mirror** — Kiln sends Enter to interrupt autoboot and catch `u-boot=>` (if it boots past U-Boot, power-cycle once more or catch `u-boot=>` in a terminal and close it before clicking Connect)."
+      "**Click Connect** and choose your USB-TTL serial port.",
+      "**Power on the Mirror** — Kiln sends Enter to interrupt autoboot and catch `u-boot=>` (if it boots past U-Boot, power-cycle once more or catch `u-boot=>` in a terminal and close it before connecting)."
     ],
     "felPick": "1.8 V USB-TTL Serial Port (A53_UART)",
     "drivers": {
@@ -64,20 +66,20 @@
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
-      "undoCli": "At u-boot=>: mw.b 0x45000000 0 0x1000 && mmc dev 2 && mmc write 0x45000000 0x2000 8 && boot",
+      "pendingReset": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/research/undo.md#clear-a-waiting-request",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/research/hardware.md",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md"
     },
     "undo": {
       "factory": {
         "title": "Restore original Mirror boot",
-        "detail": "Puts the start-up software from your backup back so the Mirror starts its own system again. Your app data stays unless you restore a full eMMC backup by hand.",
-        "restored": "Your mirror is restarting into its own system."
+        "detail": "Removes Glassworks and all its settings, erases the Mirror's app storage with everything in it, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi. Every run of Undo erases the storage again.",
+        "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh. If it doesn't restart, unplug it and plug it in again."
       },
       "keep": {
-        "title": "Re-enable Mirror apps and restore boot",
-        "detail": "Turns the Mirror's own apps back on, removes Glassworks, and puts the start-up software from your backup back.",
-        "restored": "Your mirror is restarting into its own system with its apps enabled."
+        "title": "Restore original Mirror boot",
+        "detail": "Removes Glassworks and all its settings, erases the Mirror's app storage with everything in it, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi. Every run of Undo erases the storage again.",
+        "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh. If it doesn't restart, unplug it and plug it in again."
       },
       "giveBack": {
         "lede": "Keep your mirror powered on and plugged in over USB. Kiln removes Glassworks and turns the Mirror's own apps back on before restoring your backup.",

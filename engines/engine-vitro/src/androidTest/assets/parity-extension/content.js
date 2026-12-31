@@ -37,6 +37,8 @@
   inject(holdAtAttach());
   // HA's dashboard, given to its page once the page has the texts its cards keep (holdDashboardConfig, below).
   if (!location.pathname.includes("/__vitro/island/")) inject(holdDashboardConfig());
+  // HA's Lights, Climate, Security or Maintenance panel, when it kept the cards of an older config (below).
+  if (!location.pathname.includes("/__vitro/island/")) inject(rebuildStalePanel());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -83,15 +85,19 @@
   const dark = keep("gw_dark") !== "0";
   const control = keep("gw_control");
   // Vitro's island pages (WebIslandCardView's, on Vitro's own island server, also 127.0.0.1) report where they are
-  // with their card to the run's control server, which an island page's address doesn't name: HA's page keeps it in
-  // the extension's storage, and the web side of every screen draws before its Vitro side.
+  // with their card to the run's control server. DeviceParityRun tags each island URL with `gw_control` (#4901) so
+  // islands on a cached-web shard report before any live HA page loads; `browser.storage.local` stays as fallback.
   const island = /\/__vitro\/island\/([A-Za-z0-9]+)$/.exec(location.pathname);
   if (control && !island) browser.storage.local.set({ gw_control: control }).catch(() => {});
   if (island) {
     inject(cardErrorHook());
-    browser.storage.local.get("gw_control").then((got) => {
-      if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
-    }, () => {});
+    if (control) {
+      inject(islandReport(control, island[1]));
+    } else {
+      browser.storage.local.get("gw_control").then((got) => {
+        if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
+      }, () => {});
+    }
   }
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
@@ -295,7 +301,7 @@
         Promise.all(faces.map((f) => (f.status === 'unloaded' ? f.load() : f.loaded).catch(() => null))).then(redraw);
       }, 50);
     } catch (e) {}
-    const control = ${JSON.stringify(control)};
+    const control = ${JSON.stringify(island ? null : control)};
     const batch = ${JSON.stringify(batch)};
     if (!control) return;
     // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no
@@ -633,6 +639,55 @@
     WS.prototype.removeEventListener = function (type, fn, opts) {
       return remove.call(this, type, (type === 'message' && wrapped.get(fn)) || fn, opts);
     };
+  })();`;
+  }
+
+  /**
+   * HA's Lights, Climate, Security and Maintenance panels make their view again when their strings arrive. `hui-view` then
+   * gives the new config to its layout element, `hui-sections-view`, whose code loads on demand (frontend 20261125.5:
+   * `_lazyCreate`). While that is on its way the element has no `setConfig`: the call throws after `hui-view` stored the
+   * config and before it made the new sections, so the cards of the first config, with no headings, stay for good (#5191,
+   * about 1 draw in 7 of `/light` on the emulator).
+   *
+   * So when the sections on screen were made from another config than the view's own, the view gets HA's own `ll-rebuild`,
+   * which makes them again. Only configs are compared, never what is drawn: a heading that is blank in the view's config
+   * leaves the page alone, and the probe's `missingStrategyText` fails it as ever. Seen on two looks in a row with the
+   * layout's code in, and once per page: what one rebuild doesn't repair stays. The page keeps
+   * `window.__gwPanelRebuild` (the probe's `panelRebuild`), which the run reports (tools/vitro-parity/lib/panelrebuild.mjs).
+   */
+  function rebuildStalePanel() {
+    return `(() => {
+    const panel = location.pathname.split('/')[1];
+    if (!['light', 'climate', 'security', 'maintenance'].includes(panel)) return;
+    const blank = (c) => !!c && ((c.type === 'heading' && !c.heading) || (Array.isArray(c.badges) && c.badges.some((b) => b && b.type === 'button' && !b.text))
+      || (Array.isArray(c.cards) && c.cards.some(blank)) || blank(c.card));
+    const textless = (part) => !!part && ((part.cards || []).some(blank) || (part.sections || []).some(textless));
+    // The panel's view with its config and the sections on screen, or null while the page isn't that far.
+    const look = () => {
+      const main = document.querySelector('home-assistant')?.shadowRoot?.querySelector('home-assistant-main');
+      const resolver = main?.shadowRoot?.querySelector('partial-panel-resolver');
+      const el = resolver?.querySelector('ha-panel-' + panel);
+      const view = el?.shadowRoot?.querySelector('hui-view');
+      const config = view?.lovelace?.config?.views?.[view.index];
+      const layout = view?._layoutElement;
+      if (!config || !Array.isArray(config.sections) || !layout || !Array.isArray(layout.sections)) return null;
+      if (view.lovelace !== el._lovelace || typeof layout.setConfig !== 'function') return null;
+      const stale = layout.sections.length !== config.sections.length || layout.sections.some((s, i) => s.config !== config.sections[i]);
+      return { config, layout, stale };
+    };
+    let seen = null;
+    const timer = setInterval(() => {
+      const at = look();
+      const sent = window.__gwPanelRebuild;
+      if (sent) {
+        if (at && !at.stale) { sent.repaired = true; clearInterval(timer); }
+        return;
+      }
+      if (!at || !at.stale || textless(at.config) || textless(at.config.sidebar)) { seen = null; return; }
+      if (seen !== at.config) { seen = at.config; return; }
+      window.__gwPanelRebuild = { panel, ms: Math.round(performance.now()), repaired: false };
+      at.layout.dispatchEvent(new CustomEvent('ll-rebuild'));
+    }, 250);
   })();`;
   }
 

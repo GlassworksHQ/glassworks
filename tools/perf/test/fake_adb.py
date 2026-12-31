@@ -302,7 +302,8 @@ def shell(cmd):
         elif m and state("session_up.json", True) and "/sfcheck.html" in m.group(1):
             # The SurfaceFlinger check's page draws every frame (#643), as a real one does: for 20 s, or until the next
             # intent replaces it (above), however long a busy test machine takes to read it.
-            save("sfcheck_paint.json", [now(), now() + 20])
+            if not os.environ.get("FAKE_SF_BLANK"):
+                save("sfcheck_paint.json", [now(), now() + 20])
         elif m and state("session_up.json", True):
             nonce = re.search(r"nonce=(\w+)", m.group(1))
             if nonce:
@@ -368,6 +369,8 @@ def shell(cmd):
     if cmd == "ip -4 -o addr show":
         return ("1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever\n"
                 "3: wlan0    inet 192.0.2.10/24 brd 192.0.2.255 scope global wlan0\\       valid_lft forever preferred_lft forever\n")
+    if cmd.startswith("dumpsys SurfaceFlinger | grep"):
+        return "GLES: Vendor, GC NanoUltra, OpenGL ES 3.0\nEGL_EXT_buffer_age EGL_EXT_swap_buffers_with_damage"
     if cmd.startswith("dumpsys SurfaceFlinger --list") and ANDROID6:
         return f"DimLayer\ncom.android.systemui.ImageWallpaper\nSurfaceView\n{PKG}/{ACTIVITY}\nStatusBar\nNavigationBar\n"
     if cmd.startswith("dumpsys SurfaceFlinger --list") and os.environ.get("FAKE_SF_SLOW_LIST"):
@@ -655,8 +658,8 @@ def noise(every):
 
 
 def page(nonce):
-    def gw(obj):
-        page_log(dict(obj, run=1, nonce=nonce), split=not os.environ.get("FAKE_NO_SPLIT"), record=False)
+    def gw(obj, at=None):
+        page_log(dict(obj, run=1, nonce=nonce), split=not os.environ.get("FAKE_NO_SPLIT"), record=False, at=at)
 
     gw({"t": "hello", "ua": "Mozilla/5.0 (Android 10; Mobile; rv:159.0) Gecko/159.0 Firefox/159.0", "load": {"lcp_ms": 420}})
     gw({"t": "js", "runs": 30, "median_ms": 9.5, "p95_ms": 12.0, "checksum": 7, "expected": 7})
@@ -667,7 +670,7 @@ def page(nonce):
         gw({"t": "warmup", "stage": stage, "n": n})
         C.sleep(0.05)
         a = now()
-        gw({"t": "measure", "stage": stage, "n": n})
+        gw({"t": "measure", "stage": stage, "n": n}, at=a)
         C.sleep(0.6)
         paint(a, now())
         gw({"t": "step", "stage": stage, "n": n, "window_ms": 600, "scrolled_px": 600 if stage == "scroll" else None,
@@ -718,9 +721,9 @@ def refdash(nonce, url):
         line("GeckoSession", "handleMessage GeckoView:PageStart uri=http://192.0.2.10:8123/lovelace?external_auth=1")
     # Protocol 4: the frontend stays loaded; the view opens by navigation, so no page load is logged.
     clk, tie = page_clock()
-    origin = clk() - 5000
-    nav = clk() - origin
     a = now()
+    origin = clk(a) - 5000
+    nav = 5000.0
     paint(a + 0.15, a + 0.5)
     save("asked.json", {})
     stale = state("last_nonce.json")
@@ -740,6 +743,13 @@ def refdash(nonce, url):
     gw(dict({"t": "drawn", "tier": tier, "protocol": PROTOCOL, "clarity": CLARITY, "nav_ms": round(nav, 1),
              "usable": {"rendered_tick_ms": round(nav + drawn_after, 1), "first_screen_cards": 14, "head_cards": 10}},
             **tie(origin)))
+    if vitro():
+        for key, elapsed in (("stale", 1), (nonce, 500), (nonce, 1000)):
+            line(PAGE_TAG, "GWWAIT " + json.dumps({
+                "t": "vitro-wait", "nonce": key, "elapsed_ms": elapsed, "waits": [20, 3, 2, 4, 1],
+                "max_wait_ms": 128, "best_streak_ms": 437, "last_draw_ms": 490, "last_probe_ms": 495,
+                "open": 4, "live": 3, "sample_ms": 460}))
+        line(PAGE_TAG, "GWWAIT {")  # Even a truncated diagnostic must leave the grade intact.
     if os.environ.get("FAKE_NEVER_FREE") == tier:
         return                 # drawn, but the main thread never free: no refdash
     C.sleep(0.2)
@@ -766,7 +776,8 @@ def refdash(nonce, url):
     C.sleep(0.3)
     # The runner's window opens at the measure line's stamp, so the line carries the time the frames
     # start from: stamped when printed, a fake 100 ms late on a busy machine had no frame in the window.
-    m0, t0 = now(), clk() - origin
+    m0 = now()
+    t0 = clk(m0) - origin
     paint(m0, m0 + 0.5)      # each change on screen within a frame or two
     if os.environ.get("FAKE_DROP_UPDATES_MEASURE") not in ("1", tier):
         gw({"t": "measure", "stage": "updates", "n": 1, "moving": 12, "offscreen": 0, "targets": 10, "update_every_ms": 200,
@@ -866,7 +877,7 @@ def refdash(nonce, url):
             continue
         s0 = now()
         paint(s0, s0 + 0.5)   # the swipe and its fling
-        gw({"t": "measure", "stage": "scroll", "n": i})
+        gw({"t": "measure", "stage": "scroll", "n": i}, at=s0)
         C.sleep(0.5)
         gw({"t": "step", "stage": "scroll", "n": i, "window_ms": 500, "scrolled_px": 700, "hit_edge": False, "changes_during": 3, "first_scroll_ms": 40,
             "raf": {"n": 30, "median_ms": 16.67, "p95_ms": 16.67, "jank_pct": 0, "frozen_pct": 0, "fps": 60},
@@ -921,10 +932,17 @@ def refdash(nonce, url):
 def page_clock():
     """The page's clock and the fields that tie it to logcat's. The web harness's: performance.now() after its
     timeOrigin, tied by Date.now() on the line (origin_epoch_ms, epoch_ms). Vitro's (VitroClarity): CLOCK_MONOTONIC,
-    the fake's now(), after origin_mono_ms (`clock: monotonic`)."""
+    the fake's now(), after origin_mono_ms (`clock: monotonic`). Both derive from the monotonic clock (plus the
+    process's fixed wall_minus_mono offset for epoch_ms) so a host wall-clock step or a scheduling pause between
+    now() and clk() can't drift the page's timeline off SurfaceFlinger's (#5438)."""
     if vitro():
-        return (lambda: now() * 1000), (lambda origin: {"engine": "vitro", "clock": "monotonic", "origin_mono_ms": origin})
-    return (lambda: C.now() * 1000), (lambda origin: {"origin_epoch_ms": origin, "epoch_ms": C.now() * 1000})
+        return (lambda at=None: (now() if at is None else at) * 1000), (
+            lambda origin, at=None: {"engine": "vitro", "clock": "monotonic", "origin_mono_ms": origin}
+        )
+    offset = wall_minus_mono()
+    return (lambda at=None: ((now() if at is None else at) + offset) * 1000), (
+        lambda origin, at=None: {"origin_epoch_ms": origin, "epoch_ms": ((now() if at is None else at) + offset) * 1000}
+    )
 
 
 def child_proc():
@@ -1154,6 +1172,7 @@ def logcat(fmt):
     if os.environ.get("FAKE_SCREEN_SLEEP_S"):
         threading.Thread(target=screen_timeout, args=(float(os.environ["FAKE_SCREEN_SLEEP_S"]),), daemon=True).start()
     # A cap, so no fake logcat outlives its test for long; the runner ends it before that.
+    restart_failure = os.environ.get("FAKE_RESTART_NO_PROC")
     end = now() + 600
     while now() < end:
         if state("lockdown.json"):
@@ -1180,7 +1199,9 @@ def logcat(fmt):
                 # A late line for the process that was already running (a relaunch after a stop whose lines were
                 # lost): it is not the restart's process.
                 line("ActivityManager", f"Start proc {PIDS[PKG]}:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
-            if not os.environ.get("FAKE_RESTART_NO_PROC"):
+            if restart_failure == "once":
+                restart_failure = None
+            elif not restart_failure:
                 line("ActivityManager", f"Process {PKG} (pid 4242) has died: fore TOP", pid=1918)
                 save("session_up.json", False)
                 C.sleep(0.6)                  # the app's alarm starts the new process

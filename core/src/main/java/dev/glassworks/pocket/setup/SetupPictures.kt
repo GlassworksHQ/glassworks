@@ -13,6 +13,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
@@ -21,6 +22,8 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.dashboard.OutlineArt
 import dev.glassworks.setup.SetupLamp
 import dev.glassworks.setup.StageShape
 import dev.glassworks.theme.Themes
@@ -165,56 +168,6 @@ internal class SetupSky(context: Context) : FrameLayout(context) {
     }
 }
 
-/** Two rings that spread from under the plates while Glassworks looks for the home. */
-@SuppressLint("ViewConstructor")
-internal class SetupRings(context: Context) : View(context) {
-    private val dp = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Glass.SKY }
-    private var phase = 0f
-    private var animator: ValueAnimator? = null
-
-    var going = false
-        set(v) { if (field != v) { field = v; visibility = if (v) VISIBLE else INVISIBLE; if (v) start() else stop() } }
-
-    init { visibility = INVISIBLE }
-
-    private fun start() {
-        if (animator != null || !isAttachedToWindow || !Motion.animatorsOn(context)) return
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1_900
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
-            start()
-        }
-    }
-
-    private fun stop() { animator?.cancel(); animator = null }
-
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (going) start() }
-    override fun onDetachedFromWindow() { stop(); super.onDetachedFromWindow() }
-
-    override fun onDraw(c: Canvas) {
-        if (animator == null) return ring(c, 0.35f) // still, with animations off
-        ring(c, phase)
-        ring(c, (phase + 0.5f) % 1f)
-    }
-
-    private fun ring(c: Canvas, at: Float) {
-        val out = 1f - (1f - at) * (1f - at)
-        val k = 0.7f + 2.3f * out
-        paint.alpha = (153 * (1f - out)).toInt()
-        paint.strokeWidth = 1.5f * dp * k
-        c.drawOval(width / 2f - 60 * dp * k, height / 2f - 30 * dp * k, width / 2f + 60 * dp * k, height / 2f + 30 * dp * k, paint)
-    }
-
-    companion object {
-        /** Wide enough for a ring at its widest. */
-        const val WIDTH_DP = 370
-        const val HEIGHT_DP = 190
-    }
-}
-
 /** What a choice is, in the brand's own plate: upright for a phone, wide for a wall. 58 dp. */
 @SuppressLint("ViewConstructor")
 internal class ModePicture(context: Context, wall: Boolean) : View(context) {
@@ -254,8 +207,12 @@ internal class DashboardCard(context: Context, private val art: OutlineArt, priv
     private val clip = Path()
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
-    /** A wide one shows more, smaller: a phone's round corners would cut into it. */
-    val radius get() = (if (width > height) 13f else 24f) * dp
+    /** Where the page is: the rim goes around it, not over it. */
+    val page = RectF()
+
+    /** The page's corners, only as round as its menu and the first letters of its lines leave room for at this size. */
+    val radius get() = minOf(CORNER * page.width() / wide, 24 * dp)
+    private val rimWidth get() = (if (chosen) RIM else 1f) * dp
 
     var chosen = false
         set(v) {
@@ -267,6 +224,7 @@ internal class DashboardCard(context: Context, private val art: OutlineArt, priv
             animate().cancel()
             if (Motion.animatorsOn(context) && isLaidOut) animate().scaleX(to).scaleY(to).alpha(fade).setDuration(350).start()
             else { scaleX = to; scaleY = to; alpha = fade }
+            invalidateOutline()
             invalidate()
         }
 
@@ -274,32 +232,40 @@ internal class DashboardCard(context: Context, private val art: OutlineArt, priv
         scaleX = SMALL; scaleY = SMALL; alpha = FADED
         isFocusable = true
         outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, radius)
+            override fun getOutline(v: View, o: android.graphics.Outline) {
+                val w = rimWidth
+                o.setRoundRect((page.left - w).toInt(), (page.top - w).toInt(), (page.right + w).toInt(), (page.bottom + w).toInt(), radius + w)
+            }
         }
         elevation = 10 * dp
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        page.set(RIM * dp, RIM * dp, w - RIM * dp, h - RIM * dp)
         clip.reset()
-        clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Path.Direction.CW)
+        clip.addRoundRect(page, radius, radius, Path.Direction.CW)
     }
 
     override fun onDraw(c: Canvas) {
         c.save()
         c.clipPath(clip)
-        val k = width / wide
+        val k = page.width() / wide
+        c.translate(page.left, page.top)
         c.scale(k, k)
-        art.draw(c, wide, height / k)
+        art.draw(c, wide, page.height() / k)
         c.restore()
-        val w = (if (chosen) 2.5f else 1f) * dp
+        val w = rimWidth
         rim.strokeWidth = w
         rim.color = if (chosen) Glass.TX else OverlayLook.withAlpha(Glass.TX, 0.14f)
-        c.drawRoundRect(w / 2, w / 2, width - w / 2, height - w / 2, radius, radius, rim)
+        c.drawRoundRect(page.left - w / 2, page.top - w / 2, page.right + w / 2, page.bottom + w / 2, radius + w / 2, radius + w / 2, rim)
     }
 
     companion object {
         private const val SMALL = 0.93f
         private const val FADED = 0.6f
+        private const val RIM = 2.5f
+        /** In dp of the page: a line starts 12 from its edge. */
+        private const val CORNER = 22f
     }
 }
 

@@ -87,7 +87,7 @@ with open(os.path.join(ROOT, 'tools/vitro-parity/device-wide.json'), encoding='u
 # The capture and device probe suites run in the engine-vitro-parity shard's Chromium.
 # Select that shard even for a test-only change, since the scripts job skips browser tests.
 CHROMIUM_E2E = tuple(f'tools/vitro-parity/test/{n}.e2e.test.mjs' for n in (
-    'capture-env', 'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'late-texts', 'masonry', 'popup', 'texts')) + (
+    'capture-env', 'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'late-texts', 'masonry', 'panel-rebuild', 'popup', 'texts')) + (
     'tools/vitro-parity/test/page-script.mjs',)  # two of them read the parity extension's scripts with it
 
 # Vitro's unit tests and host parity harness (:engine-vitro:testDebugUnitTest, app-tests-vitro and
@@ -234,7 +234,7 @@ RULES = {
         'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py',
         # The official shards the Play bundle carries compiled in (#2483), and its native and size check.
         'shards/photos/src/main', 'shards/nowplaying/src/main', 'shards/intercom/src/main', 'shards/gestures/src/main', 'shards/mcp/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
-        'tools/release/check_jni_names.py')),
+        'tools/release/check_jni_names.py', 'tools/release/check_class_names.py', 'tools/release/r8-mapping.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
         'branding/dahua-vth5341g', 'frames/dahua-vth5341g/design/frame.json',

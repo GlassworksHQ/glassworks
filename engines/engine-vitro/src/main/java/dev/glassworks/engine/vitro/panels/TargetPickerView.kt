@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -28,9 +29,13 @@ import dev.glassworks.engine.vitro.cards.DialogCorners
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.ScrollableFades
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
+import dev.glassworks.engine.vitro.cards.fixedTextSize
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageCssPx
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.stateColorBrightness
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
@@ -39,6 +44,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -129,13 +135,12 @@ internal class TargetPickerView(
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
         setOnClickListener { onClose() }
-        // Focusable, so Back reaches it ([dispatchKeyEvent]) before the panel's own Back.
-        isFocusable = true
-        isFocusableInTouchMode = true
+        VitroAccess.notAControl(this)
         // The sheet's scrim: `--ha-dialog-scrim-backdrop-filter: brightness(68%)`, which over the opaque page is black at
         // 32 % on top. The popover has none.
         if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
+        VitroAccess.notAControl(surface)
         surface.background = GradientDrawable().apply {
             val fill = color("card-background-color", theme.plainCardColor)
             setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = fill) else fill)
@@ -192,7 +197,7 @@ internal class TargetPickerView(
             setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
             // `ha-input-search`'s 14 px.
-            textSize = 14f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             isSingleLine = true
             // Align the editable value and hint without inserting a bidi mark into the search or IME offsets.
             if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
@@ -259,7 +264,8 @@ internal class TargetPickerView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ensureBrands()
-        requestFocus()
+        // HA focuses the combo box. Back and Escape still pass through dispatchKeyEvent here.
+        search.requestFocus()
     }
 
     private fun ensureBrands() {
@@ -397,7 +403,7 @@ internal class TargetPickerView(
                 continue
             }
             val on = section == type
-            val chip = recorderText(ctx, 12.25f, theme.primaryTextColor, Inter.MEDIUM).apply {
+            val chip = recorderText(ctx, ctx.fixedTextSize(12.25f), theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = HaText.ui(key)
                 gravity = Gravity.CENTER
                 setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
@@ -429,9 +435,9 @@ internal class TargetPickerView(
     private fun firstItem(): Int = if (search.text.isNullOrEmpty()) -1 else rows.indexOfFirst { it is TargetPickerItems.Row.Item }
 
     /** `ha-section-title`: 4 px 16 px inside, bold, secondary, on the neutral quiet fill. */
-    private fun titleView(text: String): View = recorderText(ctx, 14f, theme.secondaryTextColor, 700).apply {
+    private fun titleView(text: String): View = recorderText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, 700).apply {
         this.text = text
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         setPadding(ctx.px(16f), ctx.px(4f), ctx.px(16f), ctx.px(4f))
         setBackgroundColor(theme.color("ha-color-fill-neutral-quiet-resting"))
         layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
@@ -450,11 +456,11 @@ internal class TargetPickerView(
             LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
         val words = if (term.isEmpty()) HaText.ui("ui.components.target-picker.no_targets") else notFound(term)
         contentDescription = words.toString()
-        addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
+        addView(recorderText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
             text = words
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
@@ -500,29 +506,28 @@ internal class TargetPickerView(
             }, LinearLayout.LayoutParams(size, size).apply { marginEnd = ctx.px(16f) })
         }
         val texts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
+        val primaryH = ctx.pageSize(PageSize.M) * 1.6f * ctx.dp * theme.fontScale
+        texts.addView(recorderText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
             text = r.primary
             maxLines = 1
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         })
         r.secondary?.takeIf { it.isNotEmpty() }?.let { s ->
-            texts.addView(recorderText(ctx, 12f, theme.secondaryTextColor).apply {
+            texts.addView(recorderText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor).apply {
                 text = s
                 maxLines = 1
-                lineBox(ctx, this, 12f, 1.6f)
-                // Snap the two lines together. Rounding both separately adds a pixel on hdpi.
-                val scale = 1.6f * ctx.dp * theme.fontScale
-                height = ((14f + 12f) * scale).roundToInt() - (14f * scale).roundToInt()
+                // Stack from primary's exact bottom (22.4 px at 1x, 33.6 at 1.5x) so both baseline and combined height match GeckoView (#4908).
+                lineBox(ctx, this, ctx.pageSize(PageSize.S), 1.6f, gecko = true, origin = primaryH - primaryH.roundToInt())
             })
         }
         row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         r.domainName?.takeIf { it.isNotEmpty() }?.let { d ->
-            row.addView(recorderText(ctx, 12f, theme.secondaryTextColor).apply {
+            row.addView(recorderText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor).apply {
                 text = d
                 maxLines = 1
                 // Center the domain's single line inside its own bottom-aligned slot.
                 gravity = Gravity.CENTER_VERTICAL
-                height = (12f * 1.6f * ctx.dp * theme.fontScale).roundToInt()
+                height = (ctx.pageSize(PageSize.S) * 1.6f * ctx.dp * theme.fontScale).roundToInt()
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.BOTTOM; marginStart = ctx.px(16f) })
         }
         return row

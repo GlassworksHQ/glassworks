@@ -16,8 +16,13 @@ class DashboardCompatibilityTest {
     private val dashboards = listOf(Dashboard("work-room", "Room"), Dashboard("other-room", "Room"))
     private val requests = mutableListOf<List<String>>()
     private lateinit var active: () -> Boolean
-    private lateinit var answer: (String, Int) -> Unit
+    private lateinit var answer: (String, DashboardCheck) -> Unit
     private var now = 0L
+    private fun one(kind: DashboardOutline.Kind) = DashboardOutline(listOf(DashboardOutline.Group(listOf(DashboardOutline.Item(kind)))), 1)
+    private val g = one(DashboardOutline.Kind.GRAPH)
+    private val d = one(DashboardOutline.Kind.DIAL)
+    private val m = one(DashboardOutline.Kind.MEDIA)
+    private val p = one(DashboardOutline.Kind.PICTURE)
     private val checks = CompatibilityChecks({ session }, { now }) { _, paths, current, publish ->
         requests += paths
         active = current
@@ -26,17 +31,37 @@ class DashboardCompatibilityTest {
 
     @Test fun pollingSharesOneRequestAndReturnsPartialAnswersWithPickerLabels() {
         repeat(3) { assertTrue(checks.results(dashboards).isEmpty()) }
-        answer("other-room", 2)
-        assertEquals(mapOf("Room (other-room)" to 2), checks.results(dashboards))
-        answer("work-room", 0)
-        assertEquals(mapOf("Room" to 0, "Room (other-room)" to 2), checks.results(dashboards))
-        assertEquals(mapOf("Room" to 2, "Room (work-room)" to 0), checks.results(dashboards.reversed()))
-        assertEquals(setOf("work-room", "other-room"), requests.single().toSet())
+        answer("other-room", DashboardCheck(2, null))
+        assertEquals(mapOf("Room (other-room)" to DashboardCheck(2, null)), checks.results(dashboards))
+        answer("work-room", DashboardCheck(0, g))
+        assertEquals(mapOf("Room" to DashboardCheck(0, g), "Room (other-room)" to DashboardCheck(2, null)), checks.results(dashboards))
+        assertEquals(mapOf("Room" to DashboardCheck(2, null), "Room (work-room)" to DashboardCheck(0, g)), checks.results(dashboards.reversed()))
+        assertEquals(setOf("", "work-room", "other-room"), requests.single().toSet())
+    }
+
+    @Test fun visibleDashboardsLeadTheBoundedWindowAndLateResultsStayInTheirBatch() {
+        val many = (30 downTo 1).map { Dashboard("dash-$it", "Room $it") }
+        checks.results(many)
+        assertEquals("the one that opens by itself first", listOf("") + many.take(16).map { it.urlPath }, requests.single())
+        val late = answer
+        answer("dash-30", DashboardCheck(null, g))
+        assertEquals(g, checks.results(many)["Room 30"]?.outline)
+        checks.results(many, firstDashboard = 24)
+        assertEquals("still unanswered, so asked again", listOf("", "dash-7"), requests.last().take(2))
+        answer("", DashboardCheck(null, g))
+        assertTrue("dash-1" in requests.last())
+        assertFalse("dash-30" in requests.last())
+        late("dash-30", DashboardCheck(2, m))
+        answer("dash-1", DashboardCheck(-1, d))
+        assertEquals(mapOf("Default" to DashboardCheck(null, g), "Room 1" to DashboardCheck(-1, d)), checks.results(many))
+        assertEquals(2, requests.size)
+        checks.results(many, firstDashboard = 0)
+        assertEquals("the default is known by now", "dash-30", requests.last().first())
     }
 
     @Test fun reopeningAfterAnIdleMinuteChecksAgain() {
         checks.results(dashboards)
-        answer("other-room", 2)
+        answer("other-room", DashboardCheck(2, null))
         now = 61_000_000_000L
         assertTrue(checks.results(dashboards).isEmpty())
         assertEquals(2, requests.size)
@@ -45,13 +70,13 @@ class DashboardCompatibilityTest {
     @Test fun aReplacedSignInOrOriginCannotReuseAnAnswerOrPublishLate() {
         checks.results(dashboards)
         val late = answer
-        answer("work-room", 1)
+        answer("work-room", DashboardCheck(1, d))
         session = first.copy(epoch = 2)
         assertFalse(active())
         assertTrue(checks.results(dashboards).isEmpty())
-        late("work-room", -1)
+        late("work-room", DashboardCheck(-1, p))
         assertTrue(checks.results(dashboards).isEmpty())
-        answer("work-room", 0)
+        answer("work-room", DashboardCheck(0, g))
         session = first.copy(auth = first.auth.copy(haBase = "http://192.0.2.2:8123"), epoch = 2)
         assertFalse(active())
         assertTrue(checks.results(dashboards).isEmpty())
@@ -61,11 +86,13 @@ class DashboardCompatibilityTest {
         assertEquals(3, requests.size)
     }
 
-    @Test fun noSpeculativeChecksForDefaultAmbiguousPathsOrAnUnboundedList() {
-        assertTrue(checks.results(dashboards + dashboards + Dashboard("lovelace", "Default")).isEmpty())
-        assertTrue(requests.isEmpty())
+    @Test fun ambiguousPathsAreNotCheckedAndTheListIsBounded() {
+        assertTrue(checks.results(dashboards + dashboards).isEmpty())
+        assertEquals("the one that opens by itself is known without a list", listOf(listOf("")), requests)
         checks.results((1..100).map { Dashboard("dashboard-$it", "Room $it") })
-        assertEquals(16, requests.single().size)
+        assertEquals(17, requests.last().size)
+        checks.results(listOf(Dashboard("lovelace", "Overview")))
+        assertTrue("an Overview of their own", "lovelace" in requests.last())
     }
 
     @Test fun resultsAndClearNeverDeadlockWithAHomeLockInEitherOrder() {

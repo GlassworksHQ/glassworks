@@ -15,13 +15,14 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
-import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.StateBadgeImage
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.cards.PictureImageElement
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -121,6 +122,16 @@ class PictureElementsStateIconAndImageSizeTest {
         assertTrue("condition timed out after ${timeoutMs}ms", cond())
     }
 
+    /** Waits until the loads that are running have ended and given their pictures to the main thread. */
+    private fun finishRunningLoads() {
+        // Each of the pool's threads takes one of these, and only once it's done with what it was loading.
+        val free = CountDownLatch(ImagePool.THREADS)
+        repeat(ImagePool.THREADS) {
+            ImagePool.executor.execute { free.countDown(); free.await(10, TimeUnit.SECONDS) }
+        }
+        waitUntil { free.count == 0L }
+    }
+
     private fun session(store: EntityStore, haVersion: String = "2026.12.2") = VitroSession(
         haBase = "http://127.0.0.1:${server.address.port}",
         store = store,
@@ -177,7 +188,7 @@ class PictureElementsStateIconAndImageSizeTest {
                 val theme = testTheme(dark = true).let { it.copy(vars = it.vars + vars) }
                 val ctx = testContext(a.get(), store, theme = theme, session = session(store, version))
                 return listOf("camera.porch", "person.alex", "media_player.tv", "update.core").map {
-                    EntityRowSupport.badgeCorners(ctx, it)
+                    StateBadgeImage.badgeCorners(ctx, it)
                 }
             }
             assertEquals(listOf(3.2f, 20f, 3.2f, 0f), corners("2026.10.3"))
@@ -366,21 +377,20 @@ class PictureElementsStateIconAndImageSizeTest {
             // width (1000 -> step 1024), NOT inflated to 1440 from the previous tall image's height!
             val wideHold = CountDownLatch(1)
             held["/wide.jpg"] = wideHold
-            val tallBmpBefore = shownBmp(stateIv)!!
+            fun isBlue(bmp: Bitmap?) = bmp != null && Color.blue(bmp.getPixel(0, 0)) > 200 && Color.red(bmp.getPixel(0, 0)) < 50
+            fun isRed(bmp: Bitmap?) = bmp != null && Color.red(bmp.getPixel(0, 0)) > 200 && Color.blue(bmp.getPixel(0, 0)) < 50
             store.putLocal(EntityState("light.room", "wide", mapOf("friendly_name" to "Room")))
-            idleMainLooper()
-            assertEquals("previous tall picture stays on screen until wide loads", tallBmpBefore, shownBmp(stateIv))
+            waitUntil { "/wide.jpg" in asked }
+            // By its color: a flat picture's 16-bit copy, of the same size, can take its bitmap's place at any moment.
+            assertTrue("previous tall picture stays on screen until wide loads", isBlue(shownBmp(stateIv)))
 
             // 4. Switch tall -> wide -> tall BEFORE wide arrives: must cancel wide and keep/resume tall!
             store.putLocal(EntityState("light.room", "tall", mapOf("friendly_name" to "Room")))
             wideHold.countDown()
             held.remove("/wide.jpg")
-            fun isBlue(bmp: Bitmap?) = bmp != null && Color.blue(bmp.getPixel(0, 0)) > 200 && Color.red(bmp.getPixel(0, 0)) < 50
-            fun isRed(bmp: Bitmap?) = bmp != null && Color.red(bmp.getPixel(0, 0)) > 200 && Color.blue(bmp.getPixel(0, 0)) < 50
             waitUntil { isBlue(shownBmp(stateIv)) }
             // Even after wide finishes downloading, its late result must NOT replace tall.
-            Thread.sleep(50)
-            idleMainLooper()
+            finishRunningLoads()
             assertTrue("late wide picture does not overwrite restored tall state", isBlue(shownBmp(stateIv)))
 
             // Now actually switch to wide and verify its decoded size is by width (1024), not inflated by tall's old height!

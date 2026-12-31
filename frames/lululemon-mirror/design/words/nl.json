@@ -52,7 +52,7 @@
     "the": "de Mirror",
     "connect": {
       "title": "Verbind met je Mirror",
-      "body": "Sluit hem via micro-USB aan op deze computer terwijl Glassworks draait."
+      "body": "Sluit hem via micro-USB aan op deze computer en laat hem aan staan."
     },
     "drivers": {
       "win": "Als Android niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen aan USB-ID 18d1:d00d, haal de Mirror los en sluit hem weer aan.",
@@ -75,7 +75,7 @@
       "fastboot.byHandSteps": "**Zet de Mirror uit** met de tuimelschakelaar in de onderrand, haal de stekker eruit en leg hem met het scherm naar beneden.\n**Haal de standaard eraf:** draai de 4 schroeven in de onderrand los en til hem eraf.\n**Haal de achterkant eraf:** draai de 14 schroeven in de achterkant los, waaronder 2 aan weerszijden van de uitsparing bij de voetjes, en til hem eraf (of open het kleine serviceluik achterop als je Mirror dat heeft).\n**Sluit het netsnoer weer aan** op de aansluiting in die uitsparing, met de schakelaar nog uit.\n**Verbind de micro-USB-poort** bij de bovenhoek met deze computer.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje aan de bovenkant: van de twee knoppen de knop die het dichtst bij de bovenrand zit (alleen VOL−; VOL+ of beide knoppen starten andere modi).\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart, dat is normaal.",
       "fastboot.overUsb": "Draait Glassworks of Lemon Glass Panes er al op? Herstarten via USB",
       "confirm.title": "Dit vervangt de software van lululemon voorgoed",
-      "confirm.lede": "De bootloader van de Mirror kan de originele software niet teruglezen, dus Kiln kan geen back-up maken voordat die wordt vervangen. Je kunt via Kiln altijd terug naar de gewone image van Lemon Glass Panes.",
+      "confirm.lede": "Met deze image verlies je de hardwarematige videodecodering van de Mirror. Video wordt dan softwarematig gedecodeerd, wat trager is. De bootloader van de Mirror kan de originele software niet teruglezen, dus Kiln kan geen back-up maken voordat die wordt vervangen. Je kunt via Kiln altijd terug naar de gewone image van Lemon Glass Panes.",
       "confirm.understand": "Ik begrijp dat de originele software van lululemon niet kan worden teruggezet.",
       "image.wayBack": "Terug te zetten naar de community-image, niet naar de software van lululemon",
       "adb.firstStart": "De eerste start duurt een paar minuten en het scherm blijft zwart tot alles klaar is. Klik nu op Verbinden: Kiln wacht en gaat vanzelf verder.",
@@ -83,7 +83,7 @@
       "done.noHomeFix": "Installeer via USB een build van Glassworks voor Android 6.",
       "error.noFill": "Als het schrijven halverwege stopte, probeer dan de compatibiliteitsmodus hieronder — die verstuurt ongeveer 200 MB extra om oudere bootloaders te omzeilen.",
       "keep.steps": "Sluit de micro-USB-kabel van de Mirror aan op deze computer terwijl Glassworks draait.",
-      "community.ifVendor": "Draait de Mirror nog de software van lululemon, dan kan die originele software daarna niet worden teruggezet.",
+      "community.ifVendor": "Draait de Mirror nog de software van lululemon, dan kan die originele software daarna niet worden teruggezet. Met deze image verlies je de hardwarematige videodecodering van de Mirror. Video wordt dan softwarematig gedecodeerd, wat trager is.",
       "app.pick.release": "Kiln installeert de nieuwste release van Glassworks via USB en stelt die in als het enige startscherm van de Mirror.",
       "app.pick.local": "Kies de legacy-build van Glassworks voor Android. Kiln stelt die in als het enige startscherm van de Mirror.",
       "app.connectHelp": "Sluit de Mirror aan op deze computer, klik op Verbinden en kies hem in de lijst. Kies daarna **Toestaan** op de Mirror met een USB-muis.",
@@ -96,13 +96,13 @@
       "inPlace.receive.ble": "Kopiëren via Bluetooth. Dit duurt ongeveer vijf minuten, dus houd deze computer in de buurt van de Mirror.",
       "inPlace.receive.file": "Open de downloadpagina van de Mirror, sla het bestand op en kies het dan hier.",
       "inPlace.restorePoint.lede": "Voordat Kiln iets aan het systeem verandert, bewaart het precies de delen die het gaat veranderen, uit de eigen kopie van je Mirror. Ze worden in deze browser opgeslagen, en jij houdt ook een kopie.",
-      "inPlace.confirm.lede": "Kiln zet een kleine installatiehulp in de app-opslag van de Mirror. Het systeem van lululemon wordt nog niet aangeraakt, en er verandert niets aan tot je een herstelpunt hebt opgeslagen.",
+      "inPlace.confirm.lede": "Kiln wist de appgegevens van de Mirror om een klein hulpprogramma te installeren. Je slaat een herstelpunt op voordat Kiln het systeem van lululemon wijzigt.",
       "inPlace.appInstall.lede": "Daarna installeert Kiln Glassworks, verbergt het de apps van lululemon en laat het Glassworks zijn eigen updates installeren.",
       "inPlace.wayBack": "Kiln schrijft het herstelpunt over de delen die het heeft veranderd, zodat het systeem van lululemon weer is zoals het was. De app-gegevens van de Mirror beginnen in beide gevallen opnieuw.",
       "inPlace.fastboot.again": "**Zet de Mirror uit** met de tuimelschakelaar.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje.\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart.",
       "inPlace.coverNote": "Je hebt VOL− nog één keer nodig, nadat Kiln heeft gekopieerd wat het nodig heeft. Laat de achterkant eraf tot de installatie klaar is.",
-      "inPlace.changes": "De app-gegevens van de Mirror beginnen opnieuw, terwijl het systeem van lululemon blijft staan. Alleen de delen die Kiln in het herstelpunt heeft bewaard veranderen, dus je kunt altijd terug.",
-      "inPlace.startOver": "Kiln voegt de installatiehulp opnieuw toe, en de app-gegevens van de Mirror beginnen weer opnieuw. Het systeem van lululemon blijft zoals het is."
+      "inPlace.changes": "Bewaar het eerste herstelpunt. Het bevat de systeembestanden die Kiln wijzigt. Als je de installatie ongedaan maakt, worden de appgegevens van de Mirror opnieuw gewist.",
+      "inPlace.startOver": "Kiln voegt de installatiehulp opnieuw toe en wist de appgegevens van de Mirror nogmaals. Het systeem van lululemon blijft ongewijzigd."
     },
     "silent": {
       "on": {
@@ -161,6 +161,6 @@
       "Een micro-USB-datakabel",
       "Bij een eerste installatie vanaf de software van lululemon: een schroevendraaier voor de achterkant"
     ],
-    "wayBack": "Twee manieren om te installeren. De ene behoudt het systeem van lululemon en slaat eerst een herstelpunt op. De andere vervangt het definitief."
+    "wayBack": "Bij installatie op het systeem van lululemon worden eerst de appgegevens gewist en wordt daarna een herstelpunt voor het systeem opgeslagen. De volledige image vervangt het systeem van lululemon definitief."
   }
 }

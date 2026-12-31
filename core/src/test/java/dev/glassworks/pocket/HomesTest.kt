@@ -18,10 +18,13 @@ import dev.glassworks.discovery.HaService
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.settings.PinLock
 import dev.glassworks.theme.Themes
+import dev.glassworks.web.finishPageWrites
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -54,6 +57,7 @@ class HomesTest {
     private fun wipe() { for (f in files()) app.getSharedPreferences(f, 0).edit().clear().commit() }
 
     @Before fun clean() = wipe()
+    @After fun finishRemovals() = finishPageWrites()
 
     /** A panel, or Pocket before it knew homes, set up to the last setting that is about its Home Assistant. */
     private fun setUp(p: KioskPrefs = prefs()) = p.apply {
@@ -106,7 +110,7 @@ class HomesTest {
     }
 
     @Test fun homesThatLookTheSameAreNumbered() {
-        fun home(id: String, name: String?, at: String) = Home(id, name, addresses = listOf(HomeAddress(at, "")))
+        fun home(id: String, name: String?, at: String) = Home(id, name, address = HomeAddress(at, ""))
         val names = listOf(home("a", "Home", local), home("b", "Home", "http://192.0.2.10:8123"), home("c", "Home", local), home("d", null, local), home("e", "Home", local)).names()
         assertEquals(mapOf("a" to "Home", "b" to "Home", "c" to "Home (2)", "d" to "homeassistant.local", "e" to "Home (3)"), names)
     }
@@ -157,6 +161,33 @@ class HomesTest {
         prefs().homes!!.add("http://192.0.2.77:8123", "manual")
         assertEquals(listOf("homeassistant.local", "192.0.2.77"), prefs().engineHosts())
         assertEquals(listOf("homeassistant.local"), prefs().secureHosts())
+    }
+
+    @Test fun savingAnotherAddressDoesNotGiveItsHostASecureContext() {
+        val previous = HomeNetwork.read
+        try {
+            val net = HomeNetwork(any = true, local = true, look = "home", which = 7)
+            HomeNetwork.read = { net }
+            rawPocket()
+            val homes = prefs().homes!!
+            val h = homes.add(local, "manual", signIn = signIn("one"), on = net)!!
+            val pending = HomeRoute(Where.AWAY, HomeAddress("https://suggested.example", HomeFacts.SOURCE))
+            val other = manualRoute(Where.AT_HOME, "http://cabin.local:8123", false)
+            val secure = manualRoute(Where.AWAY, "https://harbour.example", false)
+            homes.change(h.id) { it.copy(alternatives = listOf(pending, other, secure)) }
+            val p = prefs()
+            p.extraSecureHosts = "explicit.example"
+            assertEquals(setOf("homeassistant.local", "explicit.example"), p.engineHosts().toSet())
+            homes.change(h.id) { it.shift(other.url, -1) }
+            assertEquals(other.url, (HomeReach.settle(app, homes, homes.current!!) as HomeReach.Way.At).url)
+            assertTrue("only when opening the local page", "cabin.local" in p.engineHosts())
+            HomeNetwork.read = { HomeNetwork(any = true, which = 8) }
+            assertFalse("a stale selection cannot keep permission", "cabin.local" in p.engineHosts())
+            assertEquals(secure.url, (HomeReach.settle(app, homes, homes.current!!) as HomeReach.Way.At).url)
+            assertFalse("HTTPS needs no HTTP exception", "harbour.example" in p.engineHosts())
+        } finally {
+            HomeNetwork.read = previous
+        }
     }
 
     /** Before Android 12 a `.local` page loads through the address its Home Assistant was found at (#449). */
@@ -293,18 +324,262 @@ class HomesTest {
         assertNull(prefs().homes!!.picked)
     }
 
+    @Test fun olderHomesKeepTheirChecksAndAReorderedListOutlastsARestart() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val saved = app.getSharedPreferences("homes", 0)
+        val old = JSONObject(saved.getString("homes", null)!!)
+        val record = old.getJSONArray("homes").getJSONObject(0)
+        record.remove("alternatives")
+        val first = manualRoute(Where.AWAY, "https://harbour.example", false)
+        record.put("other", JSONObject().put("url", first.url).put("source", "manual").put("checked", true))
+        saved.edit().putString("homes", old.toString()).commit()
+        val upgraded = Homes(app, secrets).current!!
+        assertEquals(listOf(first), upgraded.alternatives)
+        val facts = HomeFacts(null, "https://advertised.example", null, null)
+        assertEquals(listOf(first), facts.learntBy(upgraded).alternatives)
+        val restored = facts.learntBy(upgraded.copy(hiddenSuggestions = emptySet()))
+        assertEquals(listOf(first.url, "https://advertised.example"), restored.alternatives.map { it.url })
+        assertFalse(restored.alternatives.last().address.checked)
+        val second = manualRoute(Where.AWAY, "http://backup.example:8123", true)
+        val inside = manualRoute(Where.AT_HOME, "http://192.0.2.42:8123", false).checked(false)
+        val id = h.id
+        assertTrue(homes.change(id) { it.replaceRoute(null, second).shift(second.url, -2).replaceRoute(null, inside) })
+        val after = Homes(app, secrets).current!!
+        assertEquals(listOf(second, h.routes.single(), first, inside), after.routes)
+        assertEquals(local, after.base)
+        assertEquals(signIn("one"), homes.signIn(id))
+        val oldReader = JSONObject(saved.getString("homes", null)!!).getJSONArray("homes").getJSONObject(0)
+        val other = oldReader.getJSONObject("other")
+        assertEquals(second.url, other.getString("url"))
+        assertTrue(other.getBoolean("plain"))
+        assertTrue(other.getBoolean("checked"))
+        assertEquals(after, after.replaceRoute(inside, first))
+        assertEquals(after, after.replaceRoute(inside.checked(true), null))
+        assertTrue(homes.change(id) { it.replaceRoute(second, null) })
+        assertEquals(listOf(h.routes.single(), first, inside), Homes(app, secrets).current!!.routes)
+    }
+
+    @Test fun anOlderBuildCanStillReadOneVerifiedAddressOnTheOtherSide() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val sameSide = manualRoute(Where.AT_HOME, "http://cabin.local:8123", false)
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val other = manualRoute(Where.AWAY, "https://harbour.example", false)
+        homes.change(h.id) { it.copy(alternatives = listOf(sameSide, pending, other)) }
+        val saved = app.getSharedPreferences("homes", 0)
+        val old = JSONObject(saved.getString("homes", null)!!)
+        val record = old.getJSONArray("homes").getJSONObject(0)
+        assertEquals(other.url, record.getJSONObject("other").getString("url"))
+        for (field in listOf("alternatives", "base_index", "grouped_index", "hidden_suggestions")) record.remove(field)
+        saved.edit().putString("homes", old.toString()).commit()
+        assertEquals(listOf(other), Homes(app, secrets).current!!.alternatives)
+        assertEquals(signIn("one"), homes.signIn(h.id))
+    }
+
+    @Test fun anAwayAddressCannotBecomeALocalAccountsSignInAddress() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val away = manualRoute(Where.AWAY, "https://backup.example", false)
+        val inside = manualRoute(Where.AT_HOME, "http://cabin.local:8123", false)
+        homes.change(h.id) { it.copy(localOnly = true, alternatives = listOf(away, inside)) }
+        assertFalse(homes.move(h.id, away.url, "manual", promote = true))
+        assertEquals(local, homes.current!!.base)
+        assertEquals(signIn("one"), homes.signIn(h.id))
+        val saved = JSONObject(app.getSharedPreferences("homes", 0).getString("homes", null)!!)
+        assertFalse(saved.getJSONArray("homes").getJSONObject(0).has("other"))
+        assertTrue(homes.move(h.id, inside.url, "manual", promote = true))
+    }
+
+    @Test fun forgettingTheOriginalNeedsAVerifiedReplacementAndPreservesTheDashboard() {
+        val homes = Homes(app, secrets)
+        val dashboard = "$local/lovelace/room?view=one#details"
+        val h = homes.add(local, "manual", dashboard = dashboard, signIn = signIn("one"))!!
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(pending, backup)).shift(local, 1) })
+        assertFalse(homes.move(h.id, pending.url, "manual", promote = true))
+        assertEquals(local, homes.current!!.base)
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        val after = Homes(app, secrets).current!!
+        assertEquals(listOf(pending, backup), after.routes)
+        assertEquals(backup.url + "/lovelace/room?view=one#details", after.dashboard)
+        assertEquals(signIn("one").copy(haBase = backup.url), homes.signIn(h.id))
+        assertEquals(h.space, after.space)
+        assertEquals(setOf(Where.AT_HOME), after.hiddenSuggestions)
+    }
+
+    @Test fun confirmingHttpForAnImportedAddressKeepsWhereItCameFrom() {
+        val homes = Homes(app, secrets)
+        val url = "http://harbour.example:8123"
+        val original = homes.add(url, "mdns", dashboard = "$url/lovelace/room", signIn = signIn("one", url))!!
+        assertTrue(homes.move(original.id, url, "manual", plain = true))
+        val saved = Homes(app, secrets)
+        assertEquals(original.copy(address = original.address!!.copy(plain = true)), saved.current)
+        assertEquals(signIn("one", url), saved.signIn(original.id))
+    }
+
+    @Test fun promotingTheFirstCheckedAddressPreservesPendingRowsAndAutomaticGrouping() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(pending, backup)) })
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        val moved = Homes(app, secrets).current!!
+        assertEquals(backup.url, moved.base)
+        assertEquals(listOf(pending, backup), moved.routes)
+
+        val inside = manualRoute(Where.AT_HOME, "https://inside.home.arpa", false)
+        val added = moved.replaceRoute(null, inside)
+        assertEquals("new home addresses still come first by default", listOf(inside, pending, backup), added.routes)
+        val away = HomeNetwork(any = true, which = 9)
+        assertEquals("off Wi-Fi the outside address still wins", listOf(backup.url, inside.url),
+            HomeReach.candidates(added, added.base, away).map { it.url })
+        val two = added.replaceRoute(pending, null)
+        assertEquals(listOf(inside, backup), two.routes)
+        assertEquals(listOf(backup, inside), two.shift(backup.url, -1).routes)
+    }
+
+    @Test fun automaticPositionFollowsAViewChangeButDoesNotCarryToAnotherServer() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(pending, backup)) })
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        assertTrue(homes.change(h.id) { it.copy(dashboard = backup.url + "/lovelace/lights") })
+        assertEquals(listOf(pending, backup), homes.current!!.routes)
+        val different = "https://cabin.example"
+        assertTrue(homes.change(h.id) { it.copy(dashboard = "$different/lovelace/lights") })
+        assertEquals(listOf(different, pending.url), homes.current!!.routes.map { it.url })
+        assertFalse(homes.current!!.alternatives.single().address.checked)
+
+        assertTrue(homes.change(h.id) { it.shift(pending.url, -1) })
+        assertTrue(homes.change(h.id) { it.copy(dashboard = "$local/lovelace/main") })
+        assertEquals("a deliberate order stays", listOf(pending.url, local), homes.current!!.routes.map { it.url })
+    }
+
+    @Test fun promotingACheckedAddressLeavesTheOtherRowsInOrder() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val waiting = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        val last = manualRoute(Where.AWAY, "https://last.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(waiting, backup, last), customOrder = true) })
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        val moved = Homes(app, secrets).current!!
+        assertEquals(backup.url, moved.base)
+        assertEquals(listOf(waiting, backup, last), moved.routes)
+    }
+
+    @Test fun aFreshSignInAtABackupTrustsOnlyThatOrigin() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val remote = manualRoute(Where.AWAY, "https://harbour.example", false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(remote, backup)).shift(backup.url, -1) })
+        homes.keepSignIn(h.id, signIn("two", backup.url))
+        val fresh = homes.current!!
+        assertEquals(backup.url, fresh.base)
+        assertEquals(listOf(local, backup.url, remote.url), fresh.routes.map { it.url })
+        assertEquals(listOf(local, remote.url), fresh.alternatives.map { it.url })
+        assertTrue(fresh.alternatives.none { it.address.checked })
+        val here = HomeNetwork(any = true, local = true)
+        assertEquals(listOf(backup.url), HomeReach.candidates(fresh, fresh.base, here).map { it.url })
+    }
+
+    @Test fun eachEligibleAddressIsTriedOnceAndANewNetworkStartsAfresh() {
+        val homes = Homes(app, secrets)
+        val remote = "https://harbour.example"
+        val backup = "https://backup.example"
+        val net = HomeNetwork(any = true, which = 9, local = true, look = "ours")
+        val read = HomeNetwork.read
+        HomeReach.reset()
+        try {
+            HomeNetwork.read = { net }
+            val h = homes.add(local, "manual", signIn = signIn("one"), on = net)!!.copy(alternatives = listOf(
+                manualRoute(Where.AWAY, "https://pending.example", false).checked(false),
+                manualRoute(Where.AWAY, remote, false), manualRoute(Where.AWAY, backup, false),
+            ))
+            fun next() = (HomeReach.settle(app, homes, h) as HomeReach.Way.At).url
+            fun failed() = HomeReach.silent(app, homes, h)
+            assertEquals(local, next())
+            assertTrue(failed())
+            assertEquals(remote, next())
+            assertTrue(failed())
+            assertEquals(backup, next())
+            assertFalse(failed())
+            assertEquals(backup, next())
+            HomeReach.retry()
+
+            // A fast startup can begin at the end of the list and exhaust it in the middle.
+            HomeReach.prefer(homes, h, net, HomeReach.options(homes, h, net).last())
+            assertEquals(backup, next())
+            assertTrue(failed())
+            assertEquals(local, next())
+            assertTrue(failed())
+            assertEquals(remote, next())
+            assertFalse(failed())
+            assertEquals("keep the actual failed page until retry", remote, next())
+
+            HomeReach.retry()
+            assertEquals(local, next())
+            assertTrue(failed())
+            assertEquals(remote, next())
+            HomeNetwork.read = { HomeNetwork(any = true, which = 10) }
+            assertTrue(failed())
+            assertEquals("the old failure does not count on mobile", remote, next())
+            assertTrue(failed())
+            assertEquals(backup, next())
+            HomeReach.connected(homes, h, HomeNetwork.now(app), backup)
+            assertEquals("the last working address", backup, next())
+            assertTrue("the dashboard was there and lost its connection", failed())
+            assertEquals(remote, next())
+            HomeNetwork.read = { net }
+            assertEquals(local, next())
+        } finally {
+            HomeNetwork.read = read
+            HomeReach.reset()
+        }
+    }
+
+    @Test fun reorderingKeepsTheOriginalDashboardAndSignInThroughPanelMode() {
+        setUp()
+        assertTrue(HomesMove.toPocket(prefs()))
+        val homes = prefs().homes!!
+        val original = homes.current!!
+        val signIn = homes.signIn(original.id)!!
+        val second = manualRoute(Where.AWAY, "https://harbour.example", false)
+        val first = manualRoute(Where.AWAY, "https://backup.example", false)
+        assertTrue(homes.change(original.id) {
+            it.replaceRoute(null, second).replaceRoute(null, first).shift(first.url, -2)
+        })
+        assertTrue(HomesMove.toPanel(prefs()))
+        assertEquals(original.dashboard, prefs().urlSetting)
+        assertEquals(original.address?.url, prefs().haUrl)
+        assertEquals(signIn.refreshToken, prefs().auth?.refreshToken)
+        assertTrue(HomesMove.toPocket(prefs()))
+        val restored = prefs().homes!!.current!!
+        assertEquals(original.id, restored.id)
+        assertEquals(original.dashboard, restored.dashboard)
+        assertEquals(original.address, restored.address)
+        assertEquals(listOf(first, original.routes.single(), second), restored.routes)
+        assertEquals(signIn.refreshToken, homes.signIn(original.id)?.refreshToken)
+    }
+
     @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
         setUp()
         HomesMove.toPocket(prefs())
         val id = prefs().homeId!!
         val other = HomeAddress("https://harbour.example", "manual", checked = true)
-        assertTrue(prefs().homes!!.change(id) { it.copy(other = other) })
-        assertEquals(other, prefs().homes!!.get(id)!!.other)
+        assertTrue(prefs().homes!!.change(id) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, other))) })
+        assertEquals(other, prefs().homes!!.get(id)!!.alternatives.single().address)
         assertEquals(Where.AT_HOME, prefs().homes!!.get(id)!!.baseAt)
         HomesMove.toPanel(prefs())
         assertFalse("nothing of it is the panel's", app.getSharedPreferences("kiosk", 0).all.toString().contains("harbour.example"))
         HomesMove.toPocket(prefs())
-        assertEquals(other, prefs().homes!!.get(id)!!.other)
+        assertEquals(other, prefs().homes!!.get(id)!!.alternatives.single().address)
 
         HomesMove.toPanel(prefs())
         prefs().auth = signIn("another")
@@ -313,7 +588,7 @@ class HomesTest {
         HomesMove.toPanel(prefs())
         HomesMove.toPocket(prefs())
         assertEquals(HomeAddress(local, "manual", checked = true, plain = true), prefs().homes!!.get(id)!!.address)
-        assertEquals("signed in anew there: to be checked again", other.copy(checked = false), prefs().homes!!.get(id)!!.other)
+        assertEquals("signed in anew there: to be checked again", other.copy(checked = false), prefs().homes!!.get(id)!!.alternatives.single().address)
         assertTrue(prefs().homes!!.clear())
         assertFalse(app.getSharedPreferences("homes", 0).all.toString().contains("harbour.example"))
     }
@@ -745,10 +1020,11 @@ class HomesTest {
         val two = prefs().homes!!.add(local, "manual", signIn = signIn("two"))!!
         HomesMove.toPanel(prefs())
         assertTrue(prefs().resetSettings())
-        assertEquals("nothing but that", setOf("spaces_gone"), app.getSharedPreferences("homes", 0).all.keys)
+        val contexts = listOf("", two.space).flatMap { listOf("web_context:$it", "retired_web_context:$it") }.toSet()
+        assertEquals("nothing but that", contexts + "spaces_gone", app.getSharedPreferences("homes", 0).all.keys)
         assertEquals(listOf(removed.space, two.space), prefs().homesFile.spacesGone)
         prefs().homesFile.spacesCleared(listOf(removed.space, two.space))
-        assertEquals(emptyMap<String, Any>(), app.getSharedPreferences("homes", 0).all)
+        assertEquals(contexts, app.getSharedPreferences("homes", 0).all.keys)
         setUp()
         HomesMove.toPocket(prefs())
         assertEquals("a new start: the first home has the app's own place", "", prefs().homes!!.current!!.space)

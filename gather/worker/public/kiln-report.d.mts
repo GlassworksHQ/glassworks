@@ -1,0 +1,78 @@
+import type { Diagnosis, StartupScreen } from '../../../kiln/apps/kiln/src/wizard/diagnosis';
+export declare const maxBoot: number;
+export declare const pieceSize: number;
+export declare const lifetime: number;
+export declare function digest(value: unknown): value is string;
+export declare function reportId(value: unknown): value is string;
+export declare function hasAllowedReportMark(value: unknown): boolean;
+export declare function normalizeContact(value: string): string;
+export declare function validReportText(value: unknown, maxLength: number, multiline?: boolean): value is string;
+export declare function cleanReportText(
+  value: unknown,
+  maxLength: number,
+  multiline: boolean,
+  redact: (text: string) => string,
+): value is string;
+export type CopyKind = 'none' | 'temporary' | 'verified';
+export type RequestKind = 'blocks' | 'logo' | 'compare' | 'checksum' | 'boot';
+export interface ReportFacts extends Diagnosis {
+  frame: string;
+  copy: CopyKind;
+  /** Where it stopped, in the words of the anonymous counts. */
+  stop?: {
+    reason?: string;
+    step?: import('./install-stats.mjs').InstallStep;
+    try?: 1 | 2 | 3 | 4;
+    kiln?: string;
+    system?: import('./install-stats.mjs').ClientSystem;
+  };
+  screen?: StartupScreen;
+  note?: string;
+  contact?: string;
+  excerpt?: import('../../../tools/remote-bench/log-excerpt.mjs').ReviewedLog;
+}
+export interface FollowUp {
+  id: string;
+  kind: RequestKind;
+  reference?: string;
+  at: number;
+}
+export interface Outcome {
+  id: string;
+  kind: RequestKind;
+  at: number;
+  value?: string;
+  declined?: boolean;
+  size?: number;
+}
+export interface Receipt {
+  id: string;
+  frame: string;
+  check: string;
+  copy: CopyKind;
+  title: string;
+  body: string;
+  note?: string;
+  contact?: string;
+  excerpt?: string;
+  created: number;
+  expires: number;
+  opened?: number;
+  request?: FollowUp;
+  items: Outcome[];
+  reply?: { text: string; at: number };
+  upload?: { id: string; offset: number; size: number };
+}
+export declare function validAnswer(kind: RequestKind, value: string): boolean;
+export declare function evidenceFor(
+  check: Diagnosis['check'],
+  during: Diagnosis['during'],
+  loader: Diagnosis['loader'],
+  copy: CopyKind,
+): CopyKind;
+export declare function validReport(facts: unknown, files: Record<string, readonly string[]>): facts is ReportFacts;
+export declare function describeReport(
+  facts: ReportFacts,
+  words: Record<string, string>,
+): { title: string; body: string };
+export declare function optionsFor(report: Receipt): RequestKind[];

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.os.Handler
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 
@@ -41,6 +42,7 @@ internal class DashboardEntities(
     private val setAwaitingOtherViews: (awaiting: Boolean, notify: Boolean) -> Unit,
     private val usableSettleMs: Long = USABLE_SETTLE_MS,
     private val hardLimitMs: Long = HARD_LIMIT_MS,
+    private val connectionBanner: (String?) -> Unit = {},
 ) {
     /** The selected view's own entities, and whether it follows every entity. */
     private var selectedRefs: Set<String> = emptySet()
@@ -59,6 +61,10 @@ internal class DashboardEntities(
      * follows: subscribed additively. Bounded; cleared with the dashboard.
      */
     private val runtimeEntities = LinkedHashSet<String>()
+    // The wire subscription spans cached views. The reconnect notice only waits for the one on screen.
+    private val runtimeByView = mutableMapOf<Int, MutableSet<String>>()
+    private var selectedIndex = -1
+    private val selectedRuntime: Set<String> get() = runtimeByView[selectedIndex].orEmpty()
     private var runtimeResubscribe = false
 
     /** Whether the next [onViewSelected] with a new [DashboardConfig] may defer other views' entities. */
@@ -121,9 +127,45 @@ internal class DashboardEntities(
         }
     }
 
+    // Only a new snapshot counts. States from the previous connection remain visible and tappable.
+    private enum class Reconnect { OFFLINE, WAITING }
+    private var reconnect: Reconnect? = null
+    private fun dismiss() {
+        main.removeCallbacks(dismissTimeout)
+        if (reconnect != null) connectionBanner(null)
+        reconnect = null
+    }
+    private val dismissTimeout: Runnable = Runnable { dismiss() }
+
+    /** The connection went before the page had [drawn] anything, and isn't back. */
+    private var lostEarly = false
+
+    /** The dashboard is on screen: a loss from before that is shown now. True if there was one. */
+    fun saysEarlyLoss(): Boolean = lostEarly.also { if (it) onDisconnected() }
+
+    fun onDisconnected(drawn: Boolean = true) {
+        lostEarly = !drawn
+        if (!drawn) return
+        main.removeCallbacks(dismissTimeout)
+        reconnect = Reconnect.OFFLINE
+        connectionBanner("Connection lost. Reconnecting…")
+    }
+
+    private fun followsNoEntities() = !selectedFollowsAll && selectedRefs.isEmpty() && selectedRuntime.isEmpty()
+
+    fun onSnapshot(ids: Set<String>) {
+        if (reconnect != Reconnect.WAITING) return
+        if (ids.isEmpty() || selectedFollowsAll || ids.any { it in selectedRefs || it in selectedRuntime }) dismiss()
+    }
+
     /** Called on `main` when the current client authenticates (`WsListener.onConnected`). */
     fun onConnected(currentViewIndex: Int, currentViewBuilt: Boolean) {
+        lostEarly = false
         if (disposed()) return
+        if (reconnect == Reconnect.OFFLINE) {
+            reconnect = Reconnect.WAITING
+            if (followsNoEntities()) dismiss() else main.postDelayed(dismissTimeout, 3_000L)
+        }
         val deferred = deferredFor ?: return syncAwaitingFromClient()
         armHardLimitIfAuthenticated()
         if (builtBeforeAuth || (dashboardEntitiesFor === deferred && currentViewIndex == deferredViewIndex && currentViewBuilt)) {
@@ -141,6 +183,7 @@ internal class DashboardEntities(
     /** Called in `showConfig` right before `vitroView.setDashboard` for a new [DashboardConfig]. */
     fun onDashboardConfig(anotherDashboard: Boolean) {
         runtimeEntities.clear()
+        runtimeByView.clear()
         deferNextConfig = anotherDashboard || dashboardEntitiesFor == null || deferredFor != null
     }
 
@@ -163,8 +206,10 @@ internal class DashboardEntities(
 
     /** Called from `vitroView.onViewSelected` whenever a view is selected (or rebuilt). */
     fun onViewSelected(view: ViewConfig, dashboard: DashboardConfig?, walkedViews: Set<Int>) {
+        selectedIndex = view.index
         selectedFollowsAll = CardRouter.followsAllEntities(view) || view.index in walkedViews
         selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(view)
+        if (reconnect == Reconnect.WAITING && followsNoEntities()) dismiss()
         if (dashboard !== dashboardEntitiesFor) {
             val prevDeferred = deferredFor
             dashboardEntitiesFor = dashboard
@@ -286,14 +331,22 @@ internal class DashboardEntities(
     }
 
     /** Called when an island or native panel reads an entity at runtime (`hass.states[id]`). */
-    fun watchRuntime(id: String) {
-        if (disposed() || selectedFollowsAll || id in selectedRefs ||
-            (!restDeferred && dashboardEntities?.contains(id) == true) ||
-            runtimeEntities.size >= MAX_RUNTIME_ENTITIES
+    fun watchRuntime(id: String, viewIndex: Int = selectedIndex) {
+        if (disposed() || (viewIndex == selectedIndex && (selectedFollowsAll || id in selectedRefs)) ||
+            !CoreRules.isCoreEntityId(id)
         ) return
-        if (!runtimeEntities.add(id) || runtimeResubscribe) return
+        val covered = !restDeferred && dashboardEntities?.contains(id) == true
+        if (!covered && id !in runtimeEntities && runtimeEntities.size >= MAX_RUNTIME_ENTITIES) return
+        runtimeByView.getOrPut(viewIndex) { mutableSetOf() }.add(id)
+        if (covered || !runtimeEntities.add(id) || runtimeResubscribe) return
         runtimeResubscribe = true
         main.postDelayed(runtimeResubscribeTask, RUNTIME_RESUBSCRIBE_MS)
+    }
+
+    /** A generated panel can change meters without changing the view. Free their slots before following replacements. */
+    fun retainRuntime(ids: Set<String>) {
+        runtimeByView.values.forEach { it.retainAll(ids) }
+        if (runtimeEntities.retainAll(ids)) subscribeSelected(replace = true)
     }
 
     /** Called when `vitroView.sidebar.onEntitiesChanged` fires. */
@@ -355,6 +408,7 @@ internal class DashboardEntities(
 
     /** Page closed or abandoned without a native dashboard: cancel all timers silently without notifying. */
     fun cancel() {
+        dismiss()
         cancelTimers()
         main.removeCallbacks(runtimeResubscribeTask)
         runtimeResubscribe = false
@@ -370,11 +424,14 @@ internal class DashboardEntities(
     /** New client or server: cancel pending work and drop the previous server's dashboard scope. */
     fun reset() {
         cancel()
+        lostEarly = false
+        selectedIndex = -1
         selectedRefs = emptySet()
         selectedFollowsAll = false
         dashboardEntities = null
         dashboardEntitiesFor = null
         runtimeEntities.clear()
+        runtimeByView.clear()
         deferNextConfig = true
     }
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Audit a Home Assistant Lovelace dashboard (YAML or JSON) for Vitro-native compatibility.
 
-Exits 0 if the entire dashboard renders 100% natively in Vitro (zero Tier 3 GeckoView triggers),
-1 if any card or view would boot GeckoView, or 2 if the dashboard can't be verified statically
+Exits 0 if Vitro draws the whole dashboard itself, 1 if any card opens in a browser view of its own or any view in
+Home Assistant's own page (they still work, and use more memory), or 2 if the dashboard can't be verified statically
 (bad input, an auto-generated dashboard, or an `original-states` view that must be checked on the panel).
 
 Routes cards the way the engine does (compat/CardCompat.kt, WebFallback.kt): a custom card with something Vitro can't
@@ -81,6 +81,17 @@ NATIVE_CORE_TYPES = {
     "energy-solar-graph",
     "energy-gas-graph",
     "energy-water-graph",
+    "energy-heat-graph",
+    "energy-resource-graph",
+    "heat-sankey",
+    "energy-resource-sankey",
+    "energy-resource-flow-sankey",
+    "gas-devices-graph",
+    "gas-devices-detail-graph",
+    "water-devices-graph",
+    "water-devices-detail-graph",
+    "heat-devices-graph",
+    "heat-devices-detail-graph",
     "energy-devices-graph",
     "energy-devices-detail-graph",
     "power-sources-graph",
@@ -138,7 +149,12 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+# Outside a checkout, the three rules files may sit beside this script (https://www.glassworks.dev/agents/vitro.md).
+_HERE = Path(__file__).resolve().parent
+_COMPAT_DIR = (
+    Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR")
+    else _HERE if (_HERE / "native-options.json").is_file() else None
+)
 NATIVE_OPTIONS_FILE = (
     (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
     else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
@@ -365,6 +381,7 @@ def _svg_problem(xml: str, svg) -> str | None:
 
 
 CSS_SPACE = " \t\n\r\f"
+JINJA_CONTROL_LINE = re.compile(r"[\x20\t]*\{%[\x20\t]*(?:(?:if|elif)[\x20\t][^{}%\r\n]+|set[\x20\t]+[A-Za-z_][A-Za-z_0-9]*[\x20\t]*=[^{}%\r\n]+|(?:else|endif)[\x20\t]*)%\}[\x20\t]*\r?")
 CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
 
 
@@ -631,6 +648,8 @@ class _Walk:
             if not isinstance(value, str) or not css_paint(value, spec["paint"]):
                 self.fail(path, why=why)
         elif "sheet" in spec:
+            if spec.get("controlLine") == "jinja" and isinstance(value, str) and len(value.encode("utf-16-le", "surrogatepass")) <= 8000:
+                value = "\n".join("" if JINJA_CONTROL_LINE.fullmatch(line) else line for line in value.split("\n"))
             problem = self.sheet_problem(value, spec["sheet"])
             if problem is not None:
                 self.fail(path, problem, why)
@@ -747,9 +766,12 @@ class _Walk:
             return problem
         for selectors, declarations in rules:
             for selector in selectors:
-                if selector not in lists:
+                entry = None if selector == ".bubble-sub-button-*" else lists.get(selector)
+                if entry is None and re.fullmatch(r"\.bubble-sub-button-[1-9][0-9]{0,3}", selector):
+                    entry = lists.get(".bubble-sub-button-*")
+                if entry is None:
                     return _named("selector", selector)
-                properties = self.resolve(lists[selector])["keys"]
+                properties = self.resolve(entry)["keys"]
                 for name, given in declarations:
                     if name not in properties:
                         return _named("property", name)
@@ -874,7 +896,7 @@ _AREA_WS = re.compile(r"[ \t\r\n\f]+")
 _AREA_REPEAT = re.compile(r"^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$")
 
 
-def _parse_area_info(raw) -> tuple[int, set[str]] | None:
+def _parse_area_info(raw) -> tuple[int, set[str], dict[str, tuple], int] | None:
     if not isinstance(raw, str):
         return None
     s = raw.strip()
@@ -887,7 +909,7 @@ def _parse_area_info(raw) -> tuple[int, set[str]] | None:
     cols = len(rows[0])
     if any(len(r) != cols for r in rows):
         return None
-    names: set[str] = set()
+    names: dict[str, tuple] = {}
     for name in {n for row in rows for n in row}:
         if all(ch == "." for ch in name):
             continue
@@ -896,8 +918,8 @@ def _parse_area_info(raw) -> tuple[int, set[str]] | None:
         c0 = min(c for _, c in cells); c1 = max(c for _, c in cells)
         if len(cells) != (r1 - r0 + 1) * (c1 - c0 + 1):
             return None
-        names.add(name)
-    return cols, names
+        names[name] = ((r0, r1 + 1), (c0, c1 + 1))
+    return cols, set(names), names, len(rows)
 
 
 def _expand_column_tokens(raw) -> list[str]:
@@ -934,6 +956,125 @@ def _expand_column_tokens(raw) -> list[str]:
     return out
 
 
+# Gecko and Chromium keep a grid's lines within this many of the first and the last (CSS Grid §5.4).
+_MAX_GRID_LINE = 10_000
+
+
+def _grid_lines(view_layout) -> tuple[dict, str]:
+    """A card's grid lines and its horizontal `place-self` by its `view_layout`, whose keys layout-card sets one after another
+    (GridPlaces.of in the engine): {"row": [start, end], "column": [start, end]}, each None, a line, ("span", n) or an area."""
+    lines = {"row": [None, None], "column": [None, None]}
+    justify = "stretch"
+
+    def line(text):
+        text = text.strip()
+        if text.lower() in ("", "auto"):
+            return None
+        if m := re.fullmatch(r"([+-]?)0*([1-9][0-9]*)", text, re.A):
+            n = min(_MAX_GRID_LINE, int(m.group(2)[:12]))  # Python won't read a number of thousands of digits.
+            return -n if m.group(1) == "-" else n
+        if m := re.fullmatch(r"span\s+0*([1-9][0-9]*)", text, re.A | re.I):
+            return ("span", min(_MAX_GRID_LINE, int(m.group(1)[:12])))
+        return text
+
+    for key, value in view_layout.items() if isinstance(view_layout, dict) else ():
+        m = re.fullmatch(r"grid-(area|row|column)(?:-(start|end))?", key) if isinstance(key, str) else None
+        if key == "place-self":
+            words = str(value or "").lower().split()
+            justify = words[-1] if words else "stretch"
+        if not m or m.group(1) == "area" and m.group(2):
+            continue
+        parts = [line(p) for p in ("auto" if value is None else str(value)).split("/")]
+        # One that's left out is the area of the one it goes with, or auto.
+        same = lambda i: parts[i] if isinstance(parts[i], str) else None  # noqa: E731
+        if m.group(1) == "area":
+            row_start = parts[0]
+            column_start = parts[1] if len(parts) > 1 else same(0)
+            row_end = parts[2] if len(parts) > 2 else same(0)
+            column_end = parts[3] if len(parts) > 3 else column_start if isinstance(column_start, str) else None
+            lines = {"row": [row_start, row_end], "column": [column_start, column_end]}
+        elif m.group(2):
+            lines[m.group(1)][m.group(2) == "end"] = parts[0]
+        else:
+            lines[m.group(1)] = [parts[0], parts[1] if len(parts) > 1 else same(0)]
+    return lines, "stretch" if justify in ("auto", "normal", "stretch") else justify
+
+
+def _grid_axis(start, end, tracks: int, areas: dict[str, tuple[int, int]]) -> tuple[int | None, int]:
+    """The first track (None: any) and the number of tracks of a card's place in a direction with `tracks` in the template."""
+    span = lambda v: v[1] if isinstance(v, tuple) else 1  # noqa: E731
+
+    def index(v, side: int):
+        if isinstance(v, str):
+            return areas[v][side] if v in areas else tracks + 1
+        return v - 1 if v > 0 else tracks + 1 + v
+
+    definite = lambda v: v is not None and not isinstance(v, tuple)  # noqa: E731
+    if definite(start):
+        a = min(index(start, 0), _MAX_GRID_LINE - 1)
+        b = min(index(end, 1) if definite(end) else a + span(end), _MAX_GRID_LINE - 1)
+        if a == b:
+            a, b = (a - 1, a) if a == _MAX_GRID_LINE - 1 else (a, a + 1)
+        return min(a, b), abs(b - a)
+    if definite(end):
+        b = min(index(end, 1), _MAX_GRID_LINE - 1)
+        return b - span(start), span(start)
+    return None, span(start) if isinstance(start, tuple) else span(end)
+
+
+def _place_in_grid(areas: dict, columns: int, rows: int, cards: list[dict]) -> tuple[list[tuple], int, int, int]:
+    """Where CSS Grid (§8.3, §8.5) puts cards of these lines: each [first row, first column, end row, end column], the rows
+    and columns before the template, and all its columns (GridPlaces.place in the engine)."""
+    asked = [(_grid_axis(*c["row"], rows, {n: a[0] for n, a in areas.items()}), _grid_axis(*c["column"], columns, {n: a[1] for n, a in areas.items()})) for c in cards]
+    row_shift = -min([0] + [r[0] for r, _ in asked if r[0] is not None])
+    column_shift = -min([0] + [c[0] for _, c in asked if c[0] is not None])
+    asked = [((None if r[0] is None else r[0] + row_shift, r[1]), (None if c[0] is None else c[0] + column_shift, c[1])) for r, c in asked]
+    placed: list[tuple | None] = [None] * len(cards)
+
+    def over(row, row_span, column, column_span):
+        return next((p for p in placed if p and row < p[2] and row + row_span > p[0] and column < p[3] and column + column_span > p[1]), None)
+
+    def put(i, row, column):
+        row = min(row, row_shift + _MAX_GRID_LINE - 2)
+        placed[i] = (row, column, row + asked[i][0][1], column + asked[i][1][1])
+
+    for i, (r, c) in enumerate(asked):
+        if r[0] is not None and c[0] is not None:
+            put(i, r[0], c[0])
+    # The cards with a row of their own, each after the last one of that row.
+    after: dict[int, int] = {}
+    for i, (r, c) in enumerate(asked):
+        if r[0] is None or c[0] is not None:
+            continue
+        column = after.get(r[0], 0)
+        while hit := over(r[0], r[1], column, c[1]):
+            column = hit[3]
+        put(i, r[0], column)
+        after[r[0]] = column + c[1]
+    width = max([1, columns + column_shift] + [p[3] for p in placed if p] + [(c[0] or 0) + c[1] for _, c in asked])
+    row = column = 0
+    for i, (r, c) in enumerate(asked):
+        if placed[i]:
+            continue
+        if c[0] is not None:
+            if c[0] < column:
+                row += 1
+            column = c[0]
+            while hit := over(row, r[1], column, c[1]):
+                row = hit[2]
+        else:
+            while True:
+                if column + c[1] > width:
+                    row, column = row + 1, 0
+                hit = over(row, r[1], column, c[1])
+                if not hit:
+                    break
+                column = hit[3]
+        put(i, row, column)
+        column += c[1]
+    return placed, row_shift, column_shift, width
+
+
 def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
     ctype = card.get("type") if isinstance(card.get("type"), str) and card.get("type") else "entities"
     if ctype not in allowed:
@@ -957,7 +1098,9 @@ def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
 def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if not isinstance(layout, dict) or not isinstance(cards, list) or not cards:
         return None
-    card_objs = [c for c in cards if isinstance(c, dict)]
+    # A card that never shows isn't in the grid. One that shows at times counts as if it did.
+    shown = [i for i, c in enumerate(cards) if isinstance(c, dict) and not (isinstance(vl := c.get("view_layout"), dict) and vl.get("show") == "never")]
+    card_objs = [cards[i] for i in shown]
     if not card_objs:
         return None
     allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
@@ -969,11 +1112,21 @@ def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
         return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
     names = areas[1] if areas else set()
-    for c in card_objs:
-        vl = c.get("view_layout")
-        ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
-        if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+    # A column past the template is as wide as its cards, and so is a card that doesn't fill its place across.
+    asked = [_grid_lines(c.get("view_layout")) for c in card_objs]
+    for c, (lines, _) in zip(card_objs, asked):
+        area = lines["column"][0]
+        if isinstance(area, str) and area not in names and not _is_auto_grid_measurable(c, allowed):
             return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    rows = max(areas[3] if areas else 0, len(_expand_column_tokens(layout.get("grid-template-rows"))))
+    placed, _, before, width = _place_in_grid(areas[2] if areas else {}, total_cols, rows, [lines for lines, _ in asked])
+    for i, c in enumerate(card_objs):
+        if _is_auto_grid_measurable(c, allowed):
+            continue
+        if width > 1 and (placed[i][1] < before or placed[i][3] > before + total_cols):
+            return f"{subject} `cards[{shown[i]}].view_layout` isn't drawn natively: a column past the template, as wide as its cards, with a card whose width Vitro doesn't measure"
+        if asked[i][1] != "stretch":
+            return f"{subject} `cards[{shown[i]}].view_layout.place-self` isn't drawn natively: a place that leaves the card as wide as its content, with a card whose width Vitro doesn't measure"
     return None
 
 
@@ -982,8 +1135,8 @@ GRID_QUERY_NOTE = ("layout-card: while a `mediaquery` of the grid matches that p
                    "the card, the view opens in Home Assistant's frontend")
 
 
-# What a layout-card grid whose `grid-gap` has a `var()` is native on.
-GRID_GAP_NOTE = ("layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in "
+# What a layout-card grid one of whose gaps has a `var()` is native on.
+GRID_GAP_NOTE = ("layout-card: if the variable in one of the grid's gaps isn't a length Vitro reads (such as `2vw`), the view opens in "
                  "Home Assistant's frontend")
 
 
@@ -992,14 +1145,18 @@ def grid_notes(layout, cards) -> list[str]:
     if not isinstance(layout, dict):
         return []
     queries = layout.get("mediaquery")
-    queries = [over for over in queries.values() if isinstance(over, dict)] if isinstance(queries, dict) else []
+    layouts = [layout]
+    for over in queries.values() if isinstance(queries, dict) else ():
+        if isinstance(over, dict):
+            # The script sets its keys after the layout's own (LayoutGrids.now).
+            read = {k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}
+            layouts.append({**{k: v for k, v in layout.items() if k not in read}, **read})
     notes = []
-    for over in queries:
-        now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
-        if _auto_grid_column_reason("", now, cards):
-            notes.append(GRID_QUERY_NOTE)
-            break
-    if any("var(" in gap for gap in (part.get("grid-gap") for part in [layout, *queries]) if isinstance(gap, str)):
+    if any(_auto_grid_column_reason("", now, cards) for now in layouts[1:]):
+        notes.append(GRID_QUERY_NOTE)
+    # The last key to set each gap decides (gridGapKeys).
+    gaps = [next((now[k] for k in reversed(now) if k in (own, "grid-gap")), None) for now in layouts for own in ("grid-row-gap", "grid-column-gap")]
+    if any(isinstance(gap, str) and "var(" in gap for gap in gaps):
         notes.append(GRID_GAP_NOTE)
     return notes
 
@@ -1140,6 +1297,21 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
     return result
 
 
+def expand_button_cards(value, templates: dict, enclosing: tuple[str, ...] = ()):
+    """`value`, a dashboard's views, with every button-card's templates merged in before anything reads it, a card nested in the
+    result too (the engine's ButtonCardTemplates.expandDashboard). One inside itself again, or whose template is missing, stays."""
+    if isinstance(value, list):
+        return [expand_button_cards(v, templates, enclosing) for v in value]
+    if not isinstance(value, dict):
+        return value
+    if value.get("type") == "custom:button-card" and value.get("template"):
+        config = json.dumps(value, sort_keys=True, default=str)
+        merged = None if config in enclosing or len(enclosing) >= 16 else expand_button_card(value, templates)
+        if merged is not None:
+            value, enclosing = merged, (*enclosing, config)
+    return {k: expand_button_cards(v, templates, enclosing) for k, v in value.items()}
+
+
 def _is_html(s: str) -> bool:
     """HTML the browser would parse: a tag, or a character reference the engine doesn't decode (ButtonCardCompat.isHtml)."""
     def decodes(ref: str) -> bool:
@@ -1186,16 +1358,149 @@ def button_card_picture_reason(texts: list) -> str | None:
     return None
 
 
-def button_card_reason(card: dict, templates: dict) -> str | None:
+def _spills(css: str) -> bool:
+    """Whether a style value goes on past its `;` outside quotes and brackets (ButtonCardCss.spills)."""
+    depth, quote = 0, ""
+    text = strip_css_comments(css).strip()
+    for i, c in enumerate(text):
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+        elif c == ";" and depth <= 0:
+            return bool(re.search(r"[^;\s]", text[i:]))
+    return False
+
+
+def _button_card_declarations(entries: list) -> dict:
+    own = {}
+    for entry in entries:
+        for k, v in (entry.items() if isinstance(entry, dict) else ()):
+            own.pop(k, None)
+            if v is not None and not _spills(str(v)):
+                own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
+    return own
+
+
+def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
+    """A part's styles as a render merges them, the card's then a state's (ButtonCardCss.part)."""
+    out = {}
+    for t in texts:
+        styles = t.get("styles") if isinstance(t.get("styles"), dict) else {}
+        fields = styles.get("custom_fields") if isinstance(styles.get("custom_fields"), dict) else {}
+        entries = styles.get(part) if field is None else fields.get(field)
+        out.update(_button_card_declarations(entries or []))
+    return out
+
+
+def _button_card_wrapped_text(texts: list) -> bool:
+    """A text over several lines that's justified or in a flex box (ButtonCardCompat.checkWrappedTexts)."""
+    def align(styles):
+        v = styles.get("text-align")
+        return None if v in ("inherit", "unset", "revert") else v
+
+    for look in [texts[:1]] + [[texts[0], st] for st in texts[1:]]:
+        grid = align(_button_card_part(look, "grid"))
+        fields = {f for t in look for f in ((t.get("styles") or {}).get("custom_fields") or {})} if all(
+            isinstance((t.get("styles") or {}), dict) and isinstance((t.get("styles") or {}).get("custom_fields") or {}, dict) for t in look) else set()
+        for styles in [_button_card_part(look, p) for p in ("name", "state", "label")] + [_button_card_part(look, "custom_fields", f) for f in fields]:
+            if styles.get("white-space", "nowrap") in ("nowrap", "pre"):
+                continue
+            if (align(styles) or grid) == "justify" or styles.get("display") in ("flex", "inline-flex"):
+                return True
+    return False
+
+
+_CELL_BOX_KEYS = ("padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height")
+_FIXED_CELL_LEN = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|vw|vh|pt)$", re.I)
+
+
+def _uniform_cell_radius(br: str, cell: dict) -> bool:
+    if "var(" in br or "/" in br:
+        return False
+    tokens = br.strip().lower().split()
+    if not tokens:
+        return True
+    if all(re.fullmatch(r"[+-]?(?:0+(?:\.0*)?|\.0+)[a-z%]*", t) for t in tokens):
+        return True
+    if all(t == tokens[0] and not t.endswith("%") for t in tokens):
+        return True
+    if len(tokens) == 1 and tokens[0].endswith("%"):
+        w, h = cell.get("width", ""), cell.get("height", "")
+        if w and w == h and _FIXED_CELL_LEN.match(w) and float(re.match(r"[+-]?(?:\d+\.?\d*|\.\d+)", w).group(0)) > 0 \
+                and not any(k in cell for k in _CELL_BOX_KEYS):
+            return True
+    return False
+
+
+_CELL_SPILLS = ("visible", "initial", "unset", "inherit", "revert")
+
+
+def _button_card_rotating_rounded_cell(texts: list) -> bool:
+    """A rotating icon or picture in an `#img-cell` with non-uniform corners (ButtonCardCompat.checkRotatingRoundedCell)."""
+    def rotates(anim, fallback):
+        return ("var(" in anim or "rotating" in anim.split()) if anim is not None else fallback
+
+    for look in [texts[:1]] + [[texts[0], st] for st in texts[1:]]:
+        state = look[1] if len(look) > 1 else None
+        icon_anim = _button_card_part(look, "icon").get("animation")
+        pic_decls = _button_card_part(look, "entity_picture")
+        pic_anim = pic_decls.get("animation") if "animation" in pic_decls else icon_anim
+        rotate_val = state["rotate"] if (state is not None and "rotate" in state) else texts[0].get("rotate")
+        rotate = js_truthy(rotate_val)
+        if not rotates(icon_anim, rotate) and not rotates(pic_anim, rotate):
+            continue
+        cell = _button_card_part(look, "img_cell")
+        br = cell.get("border-radius")
+        if not br or cell.get("overflow") in _CELL_SPILLS:
+            continue
+        if not _uniform_cell_radius(br, cell):
+            return True
+    return False
+
+
+def _button_card_style_lists(styles):
+    """The part and style list for each part of `styles:`, including each custom field."""
+    for part, value in (styles.items() if isinstance(styles, dict) else ()):
+        if part == "custom_fields" and isinstance(value, dict):
+            yield from ((part, v) for v in value.values() if isinstance(v, list))
+        elif isinstance(value, list) and part not in ("tooltip", "spinner"):
+            yield part, value
+
+
+def _has_template_urls(value) -> bool:
+    """Whether the dashboard sets `button_card_templates_url` (button-card.ts:1755)."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, list) and any(isinstance(u, str) and bool(u.strip()) for u in value)
+
+
+def button_card_reason(card: dict, templates: dict, has_templates_url: bool = False) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
+        if has_templates_url:
+            return "a template that isn't in button_card_templates (Vitro doesn't read button_card_templates_url, so copy it there)"
         return "a template that isn't in button_card_templates"
 
     def js(v, top=True):
         if isinstance(v, str):
             return bool(BUTTON_CARD_JS.match(v.strip()))
         if isinstance(v, dict):
-            return any(js(x, False) for k, x in v.items() if not (top and k == "variables"))
+            for k, x in v.items():
+                if top and k in ("variables", "triggers_update"):
+                    continue
+                if top and isinstance(k, str) and isinstance(x, dict) and x.get("action") == "none" and re.fullmatch(
+                    r"(?:icon_)?(?:tap|hold|double_tap|press|release)_action", k
+                ):
+                    # _partialActionEval still reads hold timing even when the action is disabled.
+                    if k in ("hold_action", "icon_hold_action") and (js(x.get("repeat"), False) or js(x.get("repeat_limit"), False)):
+                        return True
+                    continue
+                if js(x, False):
+                    return True
+            return False
         if isinstance(v, list):
             return any(js(x, False) for x in v)
         return False
@@ -1234,11 +1539,29 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         return "a layout it doesn't draw natively"
     # button-card evaluates a `force_eval` variable on every render, JavaScript or not (the engine sends it to an island).
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
-    if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
+    if any(isinstance(v, dict) and js_truthy(v.get("force_eval")) for v in variables.values()):
         return "variables with force_eval"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    if any(st.get("spinner") for st in texts[1:]):
+        return "a spinner in a state"
+    # Without JavaScript, `operator: template` matches every state in button-card.
+    if any(st.get("operator") == "template" and st.get("value") for st in texts[1:]):
+        return "a template operator without JavaScript"
+    for t in texts:
+        for part, styles in _button_card_style_lists(t.get("styles")):
+            if any(isinstance(v, str) and _spills(v) for entry in styles if isinstance(entry, dict) for v in entry.values()):
+                return "a style value that sets more after its `;`"
+            align = _button_card_declarations(styles).get("align-content")
+            if align and align not in ("initial", "unset", "inherit", "revert") and (part != "grid" or align not in (
+                "start", "flex-start", "center", "end", "flex-end", "normal", "stretch",
+            )):
+                return "an align-content style it doesn't draw natively"
+    if _button_card_wrapped_text(texts):
+        return "a wrapped text that's justified or in a flex box"
+    if _button_card_rotating_rounded_cell(texts):
+        return "a rotating icon or picture inside an img_cell with non-uniform corners"
     # ButtonCardCompat.checkCustomFields: the card's own and each state's.
     for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
         for name, v in fields.items():
@@ -1260,6 +1583,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
 
 
 TEMPLATES: dict = {}
+TEMPLATES_URL: bool = False
 
 # VitroSupport.BUTTON_CARD_UNSUPPORTED_OPTIONS, BUTTON_CARD_ACTIONS and BUTTON_CARD_LAYOUTS (buttonCard in
 # site/public/vitro-compat.json).
@@ -1286,6 +1610,8 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     its icon over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
+    if card.get("card_type") == "sub-buttons":
+        sections = sections[1:]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]
@@ -1302,7 +1628,7 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     menus = [b for b in buttons if is_menu(b)]
     stacked = [b for b in buttons if b.get("content_layout") in ("icon-top", "icon-bottom")]
     unknown = any(str(b.get("select_attribute") or "") not in lists.get(domain(b), []) for b in menus)
-    gaps = ["bubbleSubMenu"] if unknown else ["bubbleMenuStack"] if any(b in menus for b in stacked) else []
+    gaps = ["bubbleSubMenu"] if unknown else []
     if card.get("card_layout") == "large-2-rows" and stacked:
         gaps.append("bubbleShortStack")
     return [gap_reason("custom:bubble-card", "sub_button", name) for name in gaps]
@@ -1348,7 +1674,7 @@ _KOTLIN_WS_CHARS = _SHARED_WS + "\x1c\x1d\x1e\x1f"
 _JS_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+", re.ASCII)
 # A gradient color as the card's own check reads it (ClockWeatherCardModel.rgb): a whole `#hex`, or `rgb(`/`rgba(` and
 # three numbers. Only that start is read, in the card and in the engine, so text after the third number doesn't make it
-# fail: a full match here would call a card Tier 3 that the panel draws natively.
+# fail: a full match here would send a card to a browser view that the panel draws natively.
 _GRADIENT_COLOR = re.compile(
     r"^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)(?![\d.]))",
     re.I)
@@ -1482,9 +1808,9 @@ _KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[e
 _KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
 _CSS_HEX_COLOR = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$", re.ASCII)
 # Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with _CSS_CHANNEL so invalid inputs never backtrack quadratically.
-_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d*)?|\.\d+)$", re.ASCII)
-_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
-_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$", re.ASCII)
+_CSS_CHANNEL = re.compile(r"^(?:\d+(?:\.\d+)?|\.\d+)$", re.ASCII)
+_CSS_RGB_COLOR = re.compile(r"^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
+_CSS_HSL_COLOR = re.compile(r"^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$", re.ASCII)
 
 
 def _resolve_var_fallback(raw: str) -> str:
@@ -1537,7 +1863,7 @@ def _is_plain_css_color(raw: str) -> bool:
     if s in _CSS_NAMED_COLORS or _CSS_HEX_COLOR.match(s):
         return True
     m = _CSS_RGB_COLOR.match(s) or _CSS_HSL_COLOR.match(s)
-    return m is not None and all(_CSS_CHANNEL.match(m.group(i)) for i in (1, 2, 3)) or "var(" not in s and css_paint(s, "color")
+    return m is not None and all(_CSS_CHANNEL.match(v) for v in m.groups() if v is not None) or "var(" not in s and css_paint(s, "color")
 
 
 def _mg_num(v):
@@ -1634,10 +1960,11 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
     if any(m is None for m in state_map):
         add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
-        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities
+               if not (isinstance(e, dict) and e.get("show_graph") is False)]
         numeric = ("sensor", "input_number", "number", "counter")
         if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
-            add("mini-graph-card graphs only numbers without a `state_map`")
+            add("Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.")
     th = card.get("color_thresholds")
     if isinstance(th, list) and len(th) > 0:
         def valued(idx: int) -> bool:
@@ -1663,16 +1990,169 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
                 if c:
                     colors.append(c)
 
-    if any(not _mini_graph_color(c) for c in colors):
-        add("mini-graph-card color that isn't a CSS color or a theme's variable")
+    # Invalid literals are ignored by CSS. Never apply this to a fallback inside var().
+    def invalid_literal(raw):
+        v = raw.strip(_KOTLIN_WS_CHARS).lower()
+        return len(raw) <= 200 and any(re.search(p["pattern"], v) for p in NATIVE_OPTIONS["defs"]["miniGraphInvalidPaint"]["anyOf"])
+
+    if any(not _mini_graph_color(c) and not invalid_literal(c) for c in colors):
+        add("Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.")
     own = " ".join(json.dumps(card.get(k)) for k in ("card_mod", "style"))
     if any(name in own for c in colors for name in _MINI_GRAPH_VARIABLE.findall(c)):
         add("mini-graph-card color from a variable its own card_mod sets")
     return out
 
 
-def load_dashboard(path: str):
-    raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+# A dashboard for lovelace_gen: template code outside a value, which is filled in before Home Assistant reads the YAML.
+# Run on the open dashboard, this prints the config Home Assistant sends its frontend. The site checker's EXPORT_COMMAND.
+EXPORT_COMMAND = (
+    'document.querySelector("home-assistant").hass.callWS({type: "lovelace/config", '
+    'url_path: location.pathname.split("/")[1]}).then(c => console.log(JSON.stringify(c, null, 2)))'
+)
+_KEY = re.compile(r"[^\s#{\[%].*?:(?=\s|$)", re.ASCII)
+_ITEM = re.compile(r"-\s+", re.ASCII)
+_BLOCK = re.compile(r"([&!]\S+\s+)*[|>][-+0-9]*(\s+#.*)?", re.ASCII)
+_GENERATED = re.compile(r"#\s*lovelace_gen\b", re.ASCII | re.IGNORECASE)
+
+
+def finished_steps() -> str:
+    """How to get the finished dashboard, the site checker's steps."""
+    return ("  1. Open the dashboard in Home Assistant in a desktop browser.\n"
+            "  2. Open the browser's console: press F12 and choose Console.\n"
+            f"  3. Paste this line and press Enter:\n     {EXPORT_COMMAND}\n"
+            "  4. Save the output, from the first { to the last }, as a .json file and check that file.\n"
+            "  Or save it with ha_snapshot.py --dashboard (read-only, needs a token file).\n"
+            "  The output can hold private details, such as links and values from secrets.yaml. Keep it on your computer.\n")
+
+
+def template_error(line: int) -> str:
+    """The site checker's templateError."""
+    return (f"Line {line} is template code, such as lovelace_gen's. Home Assistant gets this dashboard with its templates already "
+            "filled in, and this check can't do that. Check the finished dashboard instead.")
+
+
+def _quote_end(text: str, quote: str, start: int) -> int:
+    """Where `quote` closes in `text`, from `start` on, or -1."""
+    i = start
+    while i < len(text):
+        if quote == '"' and text[i] == "\\":
+            i += 1
+        elif text[i] == quote:
+            if quote == "'" and text[i + 1:i + 2] == "'":
+                i += 1
+            else:
+                return i
+        i += 1
+    return -1
+
+
+def template_line(source: str) -> int:
+    """The first line of template code that isn't in a value, or 0. The site checker's templateLine, rule for rule."""
+    col_of = -1  # the key's column of the value the lines below may carry on, or -1
+    block = False
+    quote = ""
+    for no, line in enumerate(re.split(r"\r?\n", source.removeprefix("\ufeff")), 1):
+        text = line.strip()
+        if not text:
+            continue
+        col = len(line) - len(line.lstrip())
+        if quote:
+            if _quote_end(text, quote, 0) >= 0:
+                block, quote = True, ""
+            continue
+        if col_of >= 0 and (col > col_of or (block and text != "-" and not _ITEM.match(text) and not _KEY.match(text))):
+            continue
+        col_of = -1
+        if text.startswith("{%") or (col == 0 and _GENERATED.match(text)):
+            return no
+        if text[0] == "#":
+            continue
+        rest, dash = text, col
+        while item := _ITEM.match(rest):
+            dash = col
+            col += item.end()
+            rest = rest[item.end():]
+        key = _KEY.match(rest)
+        if key:
+            rest = rest[key.end():].strip()
+        else:
+            col = dash
+        if rest in ("", "-"):
+            continue
+        col_of, block = col, bool(_BLOCK.fullmatch(rest))
+        quote = rest[0] if rest[0] in "\"'" and _quote_end(rest, rest[0], 1) < 0 else ""
+    return 0
+
+
+# For `!include`: files, and characters in all of them together.
+MAX_INCLUDES = 200
+MAX_INCLUDED_CHARS = 2_000_000
+
+
+class DashboardFile:
+    """A dashboard's YAML with its `!include`s followed, but only inside its own folder."""
+
+    def __init__(self, path: Path | None = None):
+        self.root = path.resolve().parent if path else None
+        self.unchecked: list[str] = []  # what Home Assistant puts in that isn't in the files
+        self.includes = self.chars = 0
+
+    def note(self, what: str) -> str:
+        if what not in self.unchecked:
+            self.unchecked.append(what)
+        return what
+
+    def _include(self, folder: Path | None, name, depth: int):
+        what = f"!include {name}"
+        if folder is None or self.root is None or not isinstance(name, str):
+            return self.note(what)
+        try:
+            file = (folder / name).resolve()
+            # nothing outside the dashboard's own folder, and never the secrets
+            if not file.is_relative_to(self.root) or file.name.lower().startswith("secrets.") or not file.is_file():
+                return self.note(what)
+            self.includes += 1
+            self.chars += file.stat().st_size
+            if depth > 20 or self.includes > MAX_INCLUDES or self.chars > MAX_INCLUDED_CHARS:
+                return self.note(what)
+            raw = file.read_text(encoding="utf-8")
+        except (OSError, ValueError):  # no access, not a possible name, or not UTF-8
+            return self.note(what)
+        # a file lovelace_gen fills in
+        return self.note(what) if _GENERATED.match(raw) else self.load(raw, file.parent, depth + 1)
+
+    def load(self, text: str, folder: Path | None = None, depth: int = 0):
+        """The YAML as data. Home Assistant's own tags read as text, as in the site checker."""
+        import yaml
+
+        source = self
+        folder = folder or self.root
+
+        class Loader(yaml.SafeLoader):
+            pass
+
+        def tagged(loader, suffix, node):
+            if suffix == "include" and isinstance(node, yaml.SequenceNode):
+                # lovelace_gen's `!include [file, {arguments}]`, for a file it fills in
+                return source._include(folder, next(iter(loader.construct_sequence(node, deep=True)), None), depth)
+            value = f" {node.value}" if isinstance(node, yaml.ScalarNode) and node.value else ""
+            if suffix == "include" and value:
+                return source._include(folder, node.value, depth)
+            # `!file` only adds the time to a path, which is what the card gets. Any other tag stands for something that isn't here
+            return value.strip() if suffix == "file" else source.note(f"!{suffix}{value}"[:80])
+
+        Loader.add_multi_constructor("!", tagged)
+        return yaml.load(text, Loader=Loader)  # nosec B506: a SafeLoader
+
+
+def read_dashboard(path: str) -> tuple[object, DashboardFile]:
+    """The dashboard as data with what's missing in it, or SystemExit(2) with the reason."""
+    try:
+        raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError) as err:
+        sys.stderr.write(f"error: can't read {path}: {err}\n")
+        sys.exit(2)
+    file = DashboardFile(None if path == "-" else Path(path))
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
@@ -1681,12 +2161,23 @@ def load_dashboard(path: str):
         except ImportError:
             sys.stderr.write("error: input is not JSON and PyYAML is not installed (pip install pyyaml)\n")
             sys.exit(2)
-        data = yaml.safe_load(raw)
+        # lovelace_gen fills in a file whose first line says so, valid YAML or not
+        line = 1 if re.match(r"\ufeff?# lovelace_gen", raw, re.IGNORECASE) else 0
+        try:
+            data = None if line else file.load(raw)
+        except (yaml.YAMLError, RecursionError) as err:
+            line = template_line(raw)
+            if not line:
+                sys.stderr.write(f"error: can't read this as YAML: {err}\n")
+                sys.exit(2)
+        if line:
+            sys.stderr.write(f"error: {template_error(line)}\n{finished_steps()}")
+            sys.exit(2)
     if isinstance(data, dict) and "data" in data and isinstance(data["data"], dict) and "config" in data["data"]:
         data = data["data"]["config"]
     if isinstance(data, dict) and "config" in data and isinstance(data["config"], dict) and "views" in data["config"]:
         data = data["config"]
-    return data
+    return data, file
 
 
 def supported_style_key(card_type: str, key: str) -> bool:
@@ -1896,7 +2387,7 @@ _SHADOW_NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?"
 _SHADOW_TOKEN = re.compile(rf"(?<![\w.)])[+-]?({_SHADOW_NUMBER})([a-z]*)(?![\w.])|[a-z-]+")
 _SHADOW_UNITS = {"px", "em", "rem", "in", "cm", "mm", "q", "pt", "pc"}
 _BROWSER_UNITS = re.compile(r"[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max)")
-_SHADOW_MATH = re.compile(r"\b(?:min|max|clamp|round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(")
+_SHADOW_BROWSER_MATH = re.compile(r"\b(?:round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(")
 _SYSTEM_COLORS = set(
     "canvas canvastext linktext visitedtext activetext buttonface buttontext buttonborder field fieldtext highlight highlighttext "
     "selecteditem selecteditemtext mark marktext graytext accentcolor accentcolortext".split())
@@ -1906,9 +2397,9 @@ def _shadow_length(word: str) -> str:
     """What a word of a box-shadow is as a length: "read", "browser", or "" when it's none."""
     if "%" in word:
         return ""
-    if re.match(r"[a-z-]+\(", word) and _SHADOW_MATH.search(word):
+    if re.match(r"[a-z-]+\(", word) and _SHADOW_BROWSER_MATH.search(word):
         return "browser" if re.match(r"(?:calc|min|max|clamp|round|mod|rem|abs|hypot|env)\(", word) else ""
-    calc = word.startswith("calc(")
+    in_func = bool(re.match(r"[a-z-]+\(", word))
     seen = set()
 
     def token(m) -> str:
@@ -1916,28 +2407,46 @@ def _shadow_length(word: str) -> str:
             name = m.group(0)
             if name == "calc":
                 return ""
+            if name in ("min", "max"):
+                return "M"
+            if name == "clamp":
+                return "C"
             if not re.search("[a-z]", name):
                 return name
             seen.add({"pi": "read", "e": "read", "infinity": "browser", "nan": "browser"}.get(name, "bad"))
             return "N"
         zero, unit = float(m.group(1)) == 0, m.group(2)
         if not unit:
-            return "L" if zero and not calc else "N"
+            return ("Z" if in_func else "L") if zero else "N"
         if _BROWSER_UNITS.fullmatch(unit):
             seen.add("read" if zero else "browser")
         elif unit not in _SHADOW_UNITS:
             seen.add("bad")
         return "L"
 
-    # Each number a N, each length an L: `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign.
+    # Each number a N (Z for literal zero in math), each length an L; M marks min/max and C marks clamp.
     text, before = _SHADOW_TOKEN.sub(token, word), None
     while before != text:
         before = text
-        text = re.sub(r"\(\s*([LN])\s*\)", r"\1", text)
+        if re.search(r"([LN])\s*/\s*Z", text):
+            seen.add("browser")
+            text = re.sub(r"([LN])\s*/\s*Z", r"\1", text, count=1)
+        if re.search(r"Z\s*/\s*Z", text):
+            seen.add("browser")
+            text = re.sub(r"Z\s*/\s*Z", "N", text, count=1)
+        text = re.sub(r"(?<![MC])\(\s*([LNZ])\s*\)", r"\1", text)
+        text = re.sub(r"M\(\s*([LN])(?:\s*,\s*\1)*\s*\)", r"\1", text)
+        text = re.sub(r"C\(\s*([LN])\s*,\s*\1\s*,\s*\1\s*\)", r"\1", text)
+        text = re.sub(r"Z\s*\*\s*[NZ]|[NZ]\s*\*\s*Z|Z\s*/\s*N", "Z", text, count=1)
+        text = re.sub(r"Z\s*\*\s*L|L\s*\*\s*Z", "L", text, count=1)
         text = re.sub(r"N\s*[*/]\s*N", "N", text, count=1)
         text = re.sub(r"N\s*\*\s*L|L\s*[*/]\s*N", "L", text, count=1)
         if text == before:
-            text = re.sub(r"(\(\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+            text = re.sub(r"([,(]\s*)Z\s+[+-]\s+Z(?!\s*[*/])", r"\1Z", text, count=1)
+        if text == before:
+            text = re.sub(r"([,(]\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+        if text == before and "Z" in text:
+            text = text.replace("Z", "N")
     if text != "L" or "bad" in seen:
         return ""
     return "browser" if "browser" in seen else "read"
@@ -2174,6 +2683,39 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
     return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
 
 
+TEXT_SHADOW_LENGTH = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?")
+
+
+def draws_text_shadow(card_type: str, value: str, own: bool) -> bool:
+    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): one on ha-card, of 2 or 3 lengths side by side and a color."""
+    if not (own and card_type in COMPAT["textShadowTypes"]):
+        return value == "none"
+    if value in ("none", "initial") or "__tpl__" in value or "var(" in value:
+        return True
+    value = re.sub(r"[ \t\r\n\f]+", " ", value).strip(" ")
+    if sum(1 for part, _ in css_parts(value, ",")) > 1:
+        return False
+    words = [word for word, _ in css_parts(value, " ") if word]
+    sizes = []
+    for word in words:
+        m = TEXT_SHADOW_LENGTH.fullmatch(word)
+        size = float(m[1]) * (1 if m[2] == "px" else 14) if m and (m[2] or float(m[1]) == 0) else None
+        sizes.append(size)
+    at = [i for i, size in enumerate(sizes) if size is not None]
+    if len(at) not in (2, 3) or len(words) != len(at) + 1 or at[-1] - at[0] != len(at) - 1:
+        return False
+    color = words[sizes.index(None)]
+    return (color == "transparent" or css_paint(color, "color")) and all(abs(sizes[i]) <= 100 for i in at) and (len(at) < 3 or sizes[at[2]] >= 0)
+
+
+def text_apart(style: object) -> bool:
+    """A card with a shadow and, inside it, a text with its own or none, faded or hidden (CssTextShadow.textApart)."""
+    css = "\n".join(v for v in (style.values() if isinstance(style, dict) else [style]) if isinstance(v, str))
+    css = re.sub(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", "", css, flags=re.S)
+    return bool(re.search(r"text-shadow\s*:(?!\s*(?:none|initial)\b)", css, re.I)
+                and re.search(r"(?:^|[\s;{])(?:text-shadow|opacity|visibility)\s*:", re.sub(r"(?:ha-card|:host)\s*\{[^{}]*\}", " ", css, flags=re.I), re.I))
+
+
 def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
     if not isinstance(css, str):
         return True
@@ -2184,6 +2726,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
     depth = 0
     in_keyframes = False
     mod = card_type == "custom:mod-card"
+    stack = card_type in COMPAT["stackTypes"]
+    surface = False
     applies = True
     class_rule = False
     placement = {}
@@ -2222,6 +2766,12 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                 selectors = (sel.strip() for sel in part.split(","))
                 if any(sel and not OWN_CARD_SELECTOR.match(sel) for sel in selectors):
                     return True
+            # A stack has only its host. Clock and Markdown also have selectors inside the card.
+            surface = own
+            if stack:
+                surface = own and any(sel.lower() == ":host" or sel.endswith(")") for sel, _ in css_parts(part, ","))
+            elif own and card_type in ("markdown", "clock"):
+                surface = any(OWN_CARD_SELECTOR.match(sel) for sel, _ in css_parts(part, ","))
         elif was_in_rule and targets and part:
             name, _, raw = part.partition(":")
             prop, value = name.strip().lower(), IMPORTANT.sub("", raw).strip().lower()
@@ -2249,10 +2799,151 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
+                  or prop == "text-shadow" and not draws_text_shadow(card_type, value, own)
+                  or (surface and prop.startswith("margin") and prop in COMPAT["cardProperties"] and card_margin_undrawn(value))
                   or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
                   or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
     return mod and unsupported_mod_placement(placement)
+
+
+# The digital clock's date (the engine's ClockDateStyles; the site has the same in vitroClockDate.ts). Each text is read
+# once from start to end, so a long one takes no more than its length.
+CLOCK_DATE_PARTS = {".date-container", ".date", ".date-line"}
+CLOCK_MARQUEE = "ha-marquee-text"
+CLOCK_PICKS = re.compile(r":(?:is|where)$", re.I)
+CLOCK_CSS_NAME = re.compile(r"[\w-]*")
+CLOCK_CSS_LENGTH = re.compile(r"(?<![\w.])(-?)(\d+(?:\.\d+)?|\.\d+)([a-z]+|%)?")
+CLOCK_CSS_FUNCTION = re.compile(r"(?<![\w-])([a-z][\w-]*)\(")
+CSS_WIDE = {"initial", "unset", "revert", "revert-layer", "inherit"}
+DEEPEST_SELECTOR = 8
+
+
+def clock_date_part(selector: str):
+    """The part of the date a selector styles, by its last compound; None when it styles something else.
+
+    A date class in an `:is()` or a `:where()` counts, whatever else is in it, and so does a selector with an escape,
+    which isn't read here.
+    """
+    s, found, depth, picks, starts, i = selector.strip(), None, 0, False, True, 0
+    if "\\" in s:
+        return ".date"
+    while i < len(s):
+        c, after = s[i], i + 1
+        between = c.isspace() or c in ">+~"
+        if c in "\"'":
+            after = s.find(c, after) + 1 or len(s)
+        elif c in "([":
+            if depth == 0:
+                picks = bool(CLOCK_PICKS.search(s[max(i - 6, 0):i]))
+            depth += 1
+        elif c in ")]":
+            depth = max(depth - 1, 0)
+        elif depth == 0 and between:
+            found = None
+        elif picks and depth and c == "." or depth == 0 and (c == "." or starts and (c.isalnum() or c in "-_")):
+            after = CLOCK_CSS_NAME.match(s, after).end()
+            if s[i:after] in CLOCK_DATE_PARTS:
+                found = s[i:after]
+            elif s[i:after].lower() == CLOCK_MARQUEE:
+                found = CLOCK_MARQUEE
+        starts = depth == 0 and between
+        i = after
+    return found
+
+
+def needs_interaction(selector: str, level: int = 0) -> bool:
+    """Whether a selector never matches at rest (CardCompat.requiresInteraction): `.date:hover`, `:is(:hover, :focus)`."""
+    if level > DEEPEST_SELECTOR:
+        return False
+    depth = start = 0
+    name = pseudo = ""
+    for i, c in enumerate(selector):
+        if c in "([":
+            if depth == 0:
+                start, name = i + 1, pseudo if c == "(" else ""
+            depth += 1
+        elif c in ")]" and depth:
+            depth -= 1
+            if depth == 0 and name in ("is", "where") and all(
+                    needs_interaction(part, level + 1) for part, _ in css_parts(selector[start:i], ",")):
+                return True
+        if depth == 0:
+            if c == ":":
+                pseudo = CLOCK_CSS_NAME.match(selector, i + 1)[0].lower()
+                if pseudo in COMPAT["benignPseudoClasses"] and selector[i - 1:i] != ":":
+                    return True
+            elif not (c.isalnum() or c in "-_"):
+                pseudo = ""
+    return False
+
+
+def is_checkable(value: str) -> bool:
+    """A value with a template or `var()` can't be worked out here."""
+    return "__tpl__" not in value and "var(" not in value
+
+
+def is_some_length(length) -> bool:
+    return any(c in "123456789" for c in length[2])
+
+
+def card_margin_undrawn(value: str) -> bool:
+    """Whether a card drops its margin because of a negative length, a relative unit or a function."""
+    if not is_checkable(value):
+        return False
+    if CLOCK_CSS_FUNCTION.search(value):
+        return True
+    lengths = list(CLOCK_CSS_LENGTH.finditer(value))
+    return any(map(is_some_length, lengths)) and any(
+        n[1] and is_some_length(n) or n[3] and n[3] not in ("px", "em", "rem") for n in lengths)
+
+
+def clock_date_undrawn(css: str) -> list:
+    """What a `hui-clock-card-digital$` sheet sets on the clock's date that Vitro doesn't draw: each part and property."""
+    out, parts, depth, rule = {}, [], 0, []
+    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(resolve_media(css, MEDIA_QUERY.search)))
+    for piece, delimiter in css_parts(text):
+        if delimiter == "{":
+            styled = [sel for sel, _ in css_parts(piece, ",") if "__tpl__" not in sel and not needs_interaction(sel)]
+            parts = [p for p in dict.fromkeys(map(clock_date_part, styled)) if p]
+            rule = []
+        elif depth and parts:
+            name, _, raw = piece.partition(":")
+            prop, value = name.strip().lower(), " ".join(IMPORTANT.sub("", raw).lower().split())
+            rule.append((prop, value))
+        if delimiter == "}":
+            out.update({f"{part} {{ {prop} }}": None for prop, value in rule for part in parts
+                        if value and clock_date_leaves_out(part, prop, value) and not clock_border_has_no_width(prop, value, rule)})
+            rule = []
+        depth += (delimiter == "{") - (delimiter == "}")
+    return list(out)
+
+
+def clock_border_has_no_width(prop: str, value: str, rule: list) -> bool:
+    """A border that shows nothing, as its rule itself gives it no width. A style alone is 3 px wide."""
+    if not prop.startswith("border"):
+        return False
+    if not prop.endswith("-style"):
+        return any(word in ("0", "0px") for word in value.split())
+    return any(name in ("border-width", prop[:-5] + "width") and v and set(v.split()) <= {"0", "0px"} for name, v in rule)
+
+
+def clock_date_leaves_out(part: str, prop: str, value: str) -> bool:
+    harmless = COMPAT["clockDateUndrawn"].get(prop)
+    words = [word for word, _ in css_parts(value, " ") if word]
+    if harmless is None or value in CSS_WIDE or all(word in harmless for word in words):
+        return False
+    if part != ".date-container":
+        return True
+    # The container's top is drawn. With a shorthand, the other sides have to be none.
+    if prop in ("margin-top", "margin-block-start"):
+        top = value
+    elif prop in ("margin", "margin-block") and len(words) > (2 if prop == "margin" else 1) and all(side in ("0", "0px", "auto") for side in words[1:]):
+        top = words[0]
+    else:
+        return True
+    return is_checkable(value) and (any(f != "calc" for f in CLOCK_CSS_FUNCTION.findall(top)) or any(
+        is_some_length(n) and n[3] and n[3] not in ("px", "em", "rem", "pt") for n in CLOCK_CSS_LENGTH.finditer(top)))
 
 
 def card_mod_reason(card: dict, card_type: str):
@@ -2272,8 +2963,12 @@ def card_mod_reason(card: dict, card_type: str):
                           for k, v in reached.items())
     else:
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
-    if unsupported:
+    if unsupported or card_type == "markdown" and text_apart(style):
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    digital = style.get("hui-clock-card-digital$") if card_type == "clock" and isinstance(style, dict) else None
+    undrawn = clock_date_undrawn(digital) if isinstance(digital, str) else []
+    if undrawn:
+        return "; ".join(f"card_mod `hui-clock-card-digital$` `{p}` isn't drawn natively" for p in undrawn)
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
     texts = style.values() if isinstance(style, dict) else [style]
     jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
@@ -2294,7 +2989,7 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     out = list(native_option_reasons(card, ctype))
     if ctype == "custom:button-card":
-        reason = button_card_reason(card, TEMPLATES)
+        reason = button_card_reason(card, TEMPLATES, TEMPLATES_URL)
         if reason:
             out.append(f"button-card with {reason}")
     if ctype == "custom:bubble-card":
@@ -2448,19 +3143,13 @@ def js_truthy(value) -> bool:
     return isinstance(value, (list, dict)) or bool(value)
 
 
-def energy_follower(card: dict, depth: int = 0, enclosing: tuple[str, ...] = ()) -> str | None:
+def energy_follower(card: dict, depth: int = 0) -> str | None:
     """The first custom card in `card`, itself or anywhere inside it, that takes its period from Home Assistant's energy
     collection, which an island's page doesn't have (WebFallback.energyFollower)."""
     if depth > 32:
         return None
     raw_type = card.get("type")
     ctype = raw_type.strip() if isinstance(raw_type, str) else ""
-    if ctype == "custom:button-card" and card.get("template"):
-        # The engine merges a button-card's templates before it looks (ButtonCardTemplates), but not one inside itself again.
-        config = json.dumps(card, sort_keys=True, default=str)
-        if config not in enclosing and len(enclosing) < 16:
-            card = expand_button_card(card, TEMPLATES) or card
-            enclosing = (*enclosing, config)
     if ctype.startswith("custom:") and ctype not in NATIVE_HACS_TYPES:
         off = COMPAT["energyFollowers"].get(ctype)
         if js_truthy(card.get("energy_date_selection")) or js_truthy(card.get("collection_key")) or (off is not None and card.get(off) is not False):
@@ -2470,7 +3159,7 @@ def energy_follower(card: dict, depth: int = 0, enclosing: tuple[str, ...] = ())
         if d > 32:
             return None
         if isinstance(value, dict):
-            return energy_follower(value, d, enclosing)
+            return energy_follower(value, d)
         if isinstance(value, list):
             return next((hit for item in value if (hit := walk(item, d + 1))), None)
         return None
@@ -2841,6 +3530,22 @@ def _has_unsupported_analog_face_background(card: dict) -> bool:
     return "gradient(" in lower and not _is_supported_strict_gradient(last)
 
 
+def button_element_reasons(card: dict) -> list[str]:
+    """A button-card on a picture-elements card that Vitro doesn't draw (WebFallback.buttonElementReason): a browser view's
+    page would cover the picture."""
+    out = []
+    for el in card.get("elements") if isinstance(card.get("elements"), list) else []:
+        kind = el.get("type") if isinstance(el, dict) else None
+        if kind == "conditional":
+            out += button_element_reasons(el)
+        elif kind == "custom:button-card":
+            why = option_reasons(el, kind)
+            mod = card_mod_reason(el, kind)
+            if why or mod:
+                out.append(f"a `{kind}` on a picture-elements card (change this and Vitro draws it: {why[0] if why else mod})")
+    return out
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -2881,15 +3586,21 @@ def pop_ups_of(card: dict) -> list[dict]:
     return [c for c in cards if is_old_pop_up(c)] if card_type_of(card) in POP_UP_STACKS and isinstance(cards, list) else []
 
 
-def opens_itself(card: dict) -> bool:
-    """A pop-up with a `trigger` (or the older `trigger_entity`), which needs Bubble's own script, in this card or any it builds."""
+def bubble_frontend_reason(card: dict) -> str | None:
+    """A triggered pop-up or fixed footer in this card or one it builds needs HA's whole view."""
     pop_ups = pop_ups_of(card)
     if pop_ups:
-        return any(
+        opens = any(
             bool(p.get("trigger_entity") and p.get("trigger_state")) if p.get("trigger") in (None, False, "") else p["trigger"] != []
             for p in pop_ups
         )
-    return any(opens_itself(c) for _, _, c in produced_cards(card, card_type_of(card), True))
+        return "a Bubble Card pop-up that opens itself (`trigger`)" if opens else None
+    if card_type_of(card) == "custom:bubble-card" and card.get("card_type") == "sub-buttons" and js_truthy(card.get("footer_mode")):
+        return "a fixed Bubble Card footer needs the whole dashboard"
+    for _, _, child in produced_cards(card, card_type_of(card), True):
+        if reason := bubble_frontend_reason(child):
+            return reason
+    return None
 
 
 def pop_up_hashes(card: dict) -> set[str]:
@@ -2930,7 +3641,7 @@ def pop_up_reason(card: dict) -> str | None:
             continue
         found: list[str] = []
         walk_card(c, "card", {"tier1": 0, "tier2": 0, "tier3": 0}, found, [])
-        frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
+        frontend = next((t for t in found if t.startswith(HA_PAGE)), None)
         if frontend:
             return frontend.split("': ", 1)[-1]
     return None
@@ -2947,87 +3658,11 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
-MD_QUOTE = re.compile(r" {0,3}> ?")
-MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
-MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
-MD_HEADING = re.compile(r" {0,3}#{1,6}(?: |\Z)")
-
-
-def _md_rule(rest):
-    """A rule across the card: three or more of one mark."""
-    marks = rest.replace(" ", "")
-    return re.match(r" {0,3}[-*_]", rest) is not None and len(marks) >= 3 and marks == marks[0] * len(marks)
-
-
-def _md_starts_block(rest):
-    """Whether `rest` ends the paragraph above it."""
-    return bool(re.match(r" {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])", rest) or MD_HEADING.match(rest) or MD_FENCE.match(rest) or _md_rule(rest))
-
-
-def _md_spaces(rest):
-    return len(rest) - len(rest.lstrip(" "))
-
-
-def _md_enter(boxes, rest):
-    """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
-    for inside, width in enumerate(boxes):
-        quote = MD_QUOTE.match(rest) if width == 0 else None
-        if quote is None and (width == 0 or (rest and _md_spaces(rest) < width)):
-            return inside, rest
-        rest = rest[quote.end() if quote else width:]
-    return len(boxes), rest
-
-
-def _md_open(boxes, rest, paragraph):
-    """Opens the quotes and list items `rest` starts: what's left of it, whether the paragraph goes on, whether one is a task."""
-    task = False
-    while rest:
-        quote = MD_QUOTE.match(rest)
-        item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
-        if not quote and not item:
-            break
-        paragraph = False
-        width = 0
-        if item:
-            spacing = len(item.group(2))
-            width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
-        boxes.append(width)
-        rest = rest[quote.end() if quote else width:]
-        if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
-            task = True
-    return rest, paragraph, task
-
-
-def markdown_form_reasons(content):
-    """Task lists outside code blocks, as in MarkdownForms and the site's markdownFormReasons."""
-    task = paragraph = False
-    fence = None
-    boxes = []  # A quote has width 0, an item its marker and spacing.
-    for raw in content.split("\n"):
-        inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
-        if fence and inside < fence["depth"]:
-            fence = None
-        if fence:
-            code = rest.lstrip(" ")
-            if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
-                fence = None
-            continue
-        if inside < len(boxes):
-            # A paragraph goes on without its quote's or item's marks.
-            if paragraph and rest and not _md_starts_block(rest) and not MD_ITEM.match(rest):
-                continue
-            del boxes[inside:]
-            paragraph = False
-        rest, paragraph, ticked = _md_open(boxes, rest, paragraph)
-        task = task or ticked
-        if not rest:
-            paragraph = False
-            continue
-        opened = MD_FENCE.match(rest)
-        if opened:
-            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes)}
-        paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
-    return ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else []
+# How a line starts for what sends its whole view to Home Assistant's own page (WebFallback).
+HA_PAGE = "  HA PAGE  "
+# The most browser views any panel opens in one view (IslandBudget.LARGE; 6 on a 2 GB panel, 4 below about 1.5 GB). With
+# more cards that need one, the whole view opens in Home Assistant's own page.
+MOST_BROWSER_VIEWS = 12
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -3037,17 +3672,20 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if card.get("type") in (None, ""):
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
 
-    trigger = f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a Bubble Card pop-up that opens itself (`trigger`)"
-    if pop_ups_of(card):
-        if opens_itself(card):
+    pop_ups = pop_ups_of(card)
+    if pop_ups or ctype == "custom:bubble-card":
+        if reason := bubble_frontend_reason(card):
             counts["tier3"] += 1
-            triggers.append(trigger)
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': {reason}")
             return
+    if pop_ups:
         # What a closed pop-up holds isn't part of its view.
         counts["tier2"] += 1
         why = pop_up_reason(card)
         if why:
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
+        elif any("var(" in str(p.get("styles") or "").lower() for p in pop_ups):
+            warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
         return
 
     # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
@@ -3058,12 +3696,14 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     follower = energy_follower(card)
     if follower:
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{follower}` card that follows Home Assistant's energy date picker")
+        triggers.append(f"  HA PAGE  {loc}: type='{ctype}': a `{follower}` card that follows Home Assistant's energy date picker")
         return
 
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
         # The island can't draw it: what its native card doesn't draw as HA does sends the view to HA's frontend.
         frontend = own_frontend_reasons(card, ctype) + native_option_reasons(card, ctype)
+        if ctype == "picture-elements":
+            frontend += button_element_reasons(card)
         if ctype == "custom:mod-card":
             cm = card_mod_reason(card, ctype)
             if cm:
@@ -3072,7 +3712,6 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
-            frontend += markdown_form_reasons(str(card.get("content") or ""))
         if ctype == "clock" and card.get("clock_style") == "analog" and _has_unsupported_analog_face_background(card):
             frontend.append("a gradient or image on the analog clock face")
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
@@ -3083,7 +3722,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend.append("auto-entities options with this.entity_id or eval_js")
         if frontend:
             counts["tier3"] += 1
-            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")
             return
         reasons = [r for r in option_reasons(card, ctype) if r not in frontend]
         cm = card_mod_reason(card, ctype)
@@ -3098,38 +3737,42 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         built_in = wrapped_built_in(card)
         if built_in:
             counts["tier3"] += 1
-            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': `{ctype}`, a custom card Vitro doesn't have: a browser view can't draw the built-in `{built_in}` card in it")
             return
         reasons = ["a custom card with no native renderer"]
     else:
         # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")
+        triggers.append(f"  HA PAGE  {loc}: type='{ctype}': the built-in `{ctype}` card")
         return
 
     if ctype == "iframe" and card.get("url") and not reasons:
-        # The view stays native, but the frame's own page runs in a GeckoView island.
+        # The view stays native, but the frame's own page runs in a browser view.
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [GECKOVIEW]  {loc}: type='iframe': its page runs in a GeckoView island (the view stays native)")
+        triggers.append(f"  BROWSER VIEW  {loc}: type='iframe': its page runs in a browser view of its own (the view stays native)")
         return
 
     if reasons and (ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card))):
         # A built-in card stays native (the island can't draw built-in cards), and so does a custom card Vitro
         # draws with a built-in card inside it.
         for r in reasons:
-            warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
+            warnings.append(f"  WARN  {loc}: {r} (stays native: a browser view can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
-        triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        reason = bubble_frontend_reason(card)
+        triggers.append(f"  HA PAGE  {loc}: type='{ctype}': {reason}" if reason else
+                        f"  BROWSER VIEW  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    for release, types in COMPAT.get("coreTypesSince", {}).items():
+        if ctype in types:
+            warnings.append(f"  WARN  {loc}: type='{ctype}' needs Home Assistant {release}. On an older one its view opens in Home Assistant's frontend")
     if ctype == "entities":
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
-    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+    if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
-    # The engine expands a button-card's templates before it looks.
-    if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
+    if names_icon(card):
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
     if ctype in NATIVE_OPTIONS["themedCards"] and names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
@@ -3152,7 +3795,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             found += sub_triggers
             grids += [note for note in (GRID_QUERY_NOTE, GRID_GAP_NOTE) if note not in grids and any(w.endswith(note) for w in sub_warnings)]
         warnings += [f"  WARN  {loc}.generated: {note}" for note in grids]
-        frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
+        frontend = next((t for t in found if t.startswith(HA_PAGE)), None)
         if frontend:
             # The whole view goes to HA's frontend: nothing else in the card changes that.
             counts["tier3"] += 1
@@ -3172,8 +3815,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                 walk_card(child, f"{loc}.entities[{i}]", counts, triggers, warnings)
         return
     if ctype == "custom:button-card":
-        expanded = expand_button_card(card, TEMPLATES) or card
-        if expanded.get("styles") or expanded.get("state"):
+        if card.get("styles") or card.get("state"):
             warnings.append(f"  WARN  {loc}: button-card styles are drawn natively only in Vitro's subset (see the site checker)")
     if not (ctype in CONTAINER_TYPES and children):
         counts["tier1" if ctype in NATIVE_CORE_TYPES else "tier2"] += 1
@@ -3230,10 +3872,14 @@ def is_original_states(v: dict) -> bool:
 
 def view_type(view: dict) -> str:
     """The view's type as the engine infers it."""
-    sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     # `panel` as org.json's optBoolean reads it: true, or the text "true" in any case.
     panel = view.get("panel") is True or (isinstance(view.get("panel"), str) and view["panel"].lower() == "true")
-    return view.get("type") or ("panel" if panel else "sections" if sections else "masonry")
+    if view.get("type") or panel:
+        return view.get("type") or "panel"
+    # getViewType sees even an empty array. original-states supplies cards at runtime.
+    if js_truthy(view.get("sections")):
+        return "sections"
+    return "masonry" if js_truthy(view.get("cards")) or is_original_states(view) else "sections"
 
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
@@ -3251,9 +3897,7 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
     footer = view.get("footer") if isinstance(view.get("footer"), dict) else {}
     footer_card = footer.get("card") if isinstance(footer.get("card"), dict) else None
-    # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
-    badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or footer_card is not None or badges):
+    if vtype == "sections":
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]
@@ -3262,9 +3906,11 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     return [(f"{vname}/card[{ci}]", c) for ci, c in enumerate(cards)]
 
 
-def audit(data: dict) -> int:
-    global TEMPLATES
+def audit(data: dict, unchecked: list[str] | None = None) -> int:
+    """`unchecked`: what Home Assistant puts in that the dashboard's files don't have. With any of it, it can't pass."""
+    global TEMPLATES, TEMPLATES_URL
     TEMPLATES = data.get("button_card_templates") if isinstance(data, dict) and isinstance(data.get("button_card_templates"), dict) else {}
+    TEMPLATES_URL = _has_template_urls(data.get("button_card_templates_url")) if isinstance(data, dict) else False
     # A dashboard-level strategy comes first, views or not: HA's frontend generates the dashboard from it and never
     # reads its `views`, and so does Vitro (WebFallback.dashboardReason, GeneratedDashboards). The message is the site
     # checker's. Vitro generates HA's original-states Overview itself, so only the panel's report says if it's native.
@@ -3272,14 +3918,18 @@ def audit(data: dict) -> int:
         sys.stderr.write(f"error: {AUTO_GENERATED_DASHBOARD_ERROR}\n")
         return 2
     views = data.get("views") if isinstance(data, dict) else None
+    if unchecked and not isinstance(views, list):
+        return _partial(unchecked)
     if not isinstance(views, list):
         sys.stderr.write("error: expected a Lovelace dashboard with a top-level 'views' list\n")
         return 2
 
     total = {"tier1": 0, "tier2": 0, "tier3": 0}
+    by = {"vitro": 0, "browser": 0, "page": 0}  # the cards, by who draws them
+    pages = 0
     needs_panel_check = False
 
-    for vi, view in enumerate(views):
+    for vi, view in enumerate(expand_button_cards(views, TEMPLATES)):
         if not isinstance(view, dict):
             continue
         vname = view.get("path") or view.get("title") or f"view_{vi}"
@@ -3295,7 +3945,7 @@ def audit(data: dict) -> int:
         own = view_option_reasons(view_for_check)
         if own:
             vcounts["tier3"] += 1
-            vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
+            vtriggers.append(f"  HA PAGE  {vname}: {'; '.join(own)}")
         elif view.get("type") == "custom:grid-layout":
             vwarnings += [f"  WARN  {vname}: {note}" for note in grid_notes(view.get("layout"), view.get("cards"))]
         roots = view_roots(view, vname)
@@ -3310,45 +3960,70 @@ def audit(data: dict) -> int:
         stray = next((loc for loc, c in roots if has_stray_link(c, hashes)), None)
         if stray:
             vcounts["tier3"] += 1
-            vtriggers.append(f"  TIER 3 [HA FRONTEND]  {stray}: {MISSING_POP_UP}")
+            vtriggers.append(f"  HA PAGE  {stray}: {MISSING_POP_UP}")
 
         for k in total:
             total[k] += vcounts[k]
 
-        if vcounts["tier3"] > 0:
-            status = "BOOTS GECKOVIEW"
-        elif original_states:
-            status = "CHECK ON PANEL"
-            needs_panel_check = True
+        drawn = vcounts["tier1"] + vcounts["tier2"]
+        browser = sum(not t.startswith(HA_PAGE) for t in vtriggers)
+        # A view's own settings aren't a card, and one with a link nothing answers is counted already.
+        others = sum("type=" in t for t in vtriggers)
+        if vtriggers and (browser < len(vtriggers) or browser > MOST_BROWSER_VIEWS):
+            status = "OPENS IN HOME ASSISTANT'S OWN PAGE"
+            if browser == len(vtriggers):
+                status += f" ({browser} cards need a browser view, and one view can have {MOST_BROWSER_VIEWS} at most)"
+            by["page"] += drawn + others
+            pages += 1
         else:
-            status = "NATIVE"
-        print(
-            f"View '{vname}' ({view_type(view)}): "
-            f"Tier1={vcounts['tier1']} Tier2={vcounts['tier2']} Tier3={vcounts['tier3']} -> {status}"
-        )
+            by["vitro"] += drawn
+            by["browser"] += others
+            if browser:
+                status = f"{browser} IN BROWSER VIEWS"
+            elif original_states:
+                status = "CHECK ON PANEL"
+                needs_panel_check = True
+            elif unchecked:
+                status = "NOT FULLY CHECKED"
+            else:
+                status = "ALL DRAWN BY VITRO"
+        print(f"View '{vname}' ({view_type(view)}): {drawn + others} cards -> {status}")
         for line in vtriggers:
             print(line)
         for line in vwarnings:
             print(line)
 
     print("---")
-    print(f"Total: Tier 1 (Core)={total['tier1']}, Tier 2 (Native HACS)={total['tier2']}, Tier 3 (GeckoView)={total['tier3']}")
+    cards = sum(by.values())
     if total["tier3"] > 0:
-        print(f"FAIL: {total['tier3']} Tier 3 card(s) will boot GeckoView.")
+        print(f"Vitro draws {by['vitro']} of {cards} cards itself. The rest still works:")
+        if by["browser"]:
+            print(f"- {by['browser']} in small browser views inside the page, which use more memory. A 2 GB panel opens at most 6 in one view, and one "
+                  f"with less than about 1.5 GB at most 4. A view with more opens in Home Assistant's own page there.")
+        if pages:
+            print(f"- {pages} view(s) in Home Assistant's own page, which draws every card in them ({by['page']}).")
         return 1
+    if unchecked:
+        return _partial(unchecked)
     if needs_panel_check:
-        print("CHECK ON PANEL: zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel).")
+        print("CHECK ON PANEL: Vitro draws every card in this file, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel).")
         return 2
-    print("PASS: 100% Vitro-native (zero GeckoView triggers).")
+    print(f"Vitro draws all {cards} cards itself.")
     return 0
+
+
+def _partial(unchecked: list[str]) -> int:
+    print(f"CAN'T CHECK EVERYTHING: Home Assistant adds parts that aren't in this file: {', '.join(unchecked)}.\n"
+          f"For a full result, check the finished dashboard:\n{finished_steps()}", end="")
+    return 2
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("dashboard", help="Path to Lovelace YAML or JSON file, or '-' for stdin")
     args = ap.parse_args()
-    data = load_dashboard(args.dashboard)
-    sys.exit(audit(data))
+    data, file = read_dashboard(args.dashboard)
+    sys.exit(audit(data, file.unchecked))
 
 
 if __name__ == "__main__":

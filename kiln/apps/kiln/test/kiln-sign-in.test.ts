@@ -74,6 +74,134 @@ function kiln(p: ReturnType<typeof panel>) {
 }
 
 describe('Kiln\'s sign-in', () => {
+  it.each(['/lovelace/0', '/ha', '/ha/', '/%68a', '/./', '//', '?next=/ha', '/#panel', '?', '#'])('rejects %s before a popup or a channel write', async (suffix) => {
+    const p = panel();
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    const server = 'https://homeassistant.local:8123';
+    const asked = p.asked.length;
+    k.steps.signIn(server + suffix);
+    expect(k.openTab).not.toHaveBeenCalled();
+    expect(k.phase()).toMatchObject({ phase: 'ha', error: expect.stringContaining(server) });
+    await k.steps.saveHa(server + suffix, 'Tablet');
+    expect(p.asked).toHaveLength(asked);
+    expect(p.st.ha.url).toBe('');
+    k.steps.signIn(server + '/');
+    expect(k.openTab).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => { expect(p.st.ha.url).toBe(server + '/'); });
+    k.steps.close();
+  });
+
+  // Unlike the LAN page, Kiln keeps the picker open while the sign-in tab travels
+  // to the panel and back. The tab closing alone never proves a sign-in.
+  for (const cut of ['address pending', 'redirected', 'callback saved', 'checking closure', 'state delivered']) {
+    it(`sign-in tab closes [${cut}]`, async () => {
+      vi.useFakeTimers();
+      const p = panel();
+      const k = kiln(p);
+      const address = 'http://192.0.2.20:8123';
+      try {
+        await k.steps.homeAssistant();
+        let release!: () => void;
+        p.setHaGate = new Promise<void>(resolve => { release = resolve; });
+        k.steps.signIn(address);
+        if (cut === 'address pending') k.win.closed = true;
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+        if (cut !== 'address pending') expect(k.win.location.href).toMatch(/then=kiln$/);
+        if (cut === 'callback saved') p.st.ha.signedIn = true; // no state event
+        if (cut === 'state delivered') { p.signIn(); await vi.advanceTimersByTimeAsync(0); }
+        k.win.closed = true;
+        if (cut === 'checking closure') {
+          p.stateGate = new Promise<void>(resolve => { release = resolve; });
+          await vi.advanceTimersByTimeAsync(1000);
+          p.signIn(); // callback lands while the final state read is pending
+          await vi.advanceTimersByTimeAsync(0);
+          release();
+        }
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(p.st.ha.url).toBe(address);
+        if (cut === 'address pending' || cut === 'redirected') {
+          expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: false, note: expect.stringMatching(/closed before/) });
+          k.steps.signIn(address);
+          expect(k.openTab).toHaveBeenCalledTimes(2);
+        } else {
+          expect(k.phase()).toMatchObject({ phase: 'radio' });
+          expect(p.st.ha.signedIn).toBe(true);
+        }
+        expect(p.asked.filter(m => m.op === 'set_ha')).toHaveLength(1);
+      } finally { k.steps.close(); vi.useRealTimers(); }
+    });
+  }
+
+  it.each([
+    { panel: 'on a network without IPv4', online: true, ip: undefined, says: /IPv4/, not: /Wi-Fi/ },
+    { panel: 'offline', online: false, ip: undefined, says: /Wi-Fi/, not: /IPv4/ },
+    { panel: 'an older app, which never says whether it is on a network', online: undefined, ip: undefined, says: /Wi-Fi/, not: /IPv4/ },
+    { panel: 'not ready, with an address', online: true, ip: '192.0.2.10', says: /Wi-Fi/, not: /IPv4/ },
+  ])('says why there is no sign-in link: $panel', async ({ online, ip, says, not }) => {
+    const p = panel();
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    // The network can change after this step opened: what counts is the answer to saving the address.
+    p.st.online = online;
+    p.st.ip = ip;
+    delete p.st.ha.signinUrl;
+    k.steps.signIn('http://[2001:db8::1]:8123');
+    await vi.waitFor(() => { expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: false, error: expect.stringMatching(says) }); });
+    expect(k.phase()).not.toMatchObject({ error: expect.stringMatching(not) });
+    expect(k.win.close).toHaveBeenCalled();
+    expect(k.win.location.href).toBe('about:blank');
+    // Its network gives it an address: Sign in works, with nothing to reload.
+    p.st.online = true;
+    p.st.ip = '192.0.2.10';
+    p.st.ha.signinUrl = 'http://192.0.2.10:8099/signin';
+    await k.steps.state();
+    k.steps.signIn('http://[2001:db8::1]:8123');
+    await vi.waitFor(() => { expect(k.win.location.href).toMatch(/then=kiln$/); });
+    k.steps.close();
+  });
+
+  it('asks the panel once more before it says the address it knows of has no sign-in link', async () => {
+    const p = panel();
+    const url = 'http://192.0.2.20:8123';
+    Object.assign(p.st, { online: true, ip: undefined });
+    p.st.ha.url = url;
+    delete p.st.ha.signinUrl;
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    const reads = () => p.asked.filter(m => m.op === 'state').length;
+    const before = reads();
+    k.steps.signIn(url);
+    await vi.waitFor(() => { expect(k.phase()).toMatchObject({ signingIn: false, error: expect.stringMatching(/IPv4/) }); });
+    expect(reads()).toBe(before + 1);
+    // An address from the network since, and no state from the panel yet.
+    p.st.ip = '192.0.2.10';
+    p.st.ha.signinUrl = 'http://192.0.2.10:8099/signin';
+    k.steps.signIn(url);
+    await vi.waitFor(() => { expect(k.win.location.href).toMatch(/then=kiln$/); });
+    expect(p.asked.some(m => m.op === 'set_ha')).toBe(false);
+    k.steps.close();
+  });
+
+  it('takes back that the window closed too early when the sign-in arrives after all', async () => {
+    vi.useFakeTimers();
+    const p = panel();
+    const k = kiln(p);
+    try {
+      await k.steps.homeAssistant();
+      k.steps.signIn('http://192.0.2.20:8123');
+      await vi.advanceTimersByTimeAsync(0);
+      k.win.closed = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: false, note: expect.stringMatching(/closed before/) });
+      p.signIn();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(k.phase()).toMatchObject({ phase: 'ha', ha: { signedIn: true } });
+      expect((k.phase() as { note?: string }).note).toBeUndefined();
+    } finally { k.steps.close(); vi.useRealTimers(); }
+  });
+
   it('opens its window inside the click and points it at the panel\'s sign-in for Kiln', async () => {
     const p = panel();
     const k = kiln(p);

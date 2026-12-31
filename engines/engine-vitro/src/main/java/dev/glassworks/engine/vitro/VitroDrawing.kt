@@ -52,8 +52,9 @@ internal object VitroDrawing {
 
     /**
      * [view] as its config says Vitro draws it, from the same reasons the view's build reads ([dev.glassworks.engine.vitro.ui.fallbackReason]),
-     * except what only the running dashboard knows: the rows auto-entities matches now, and a custom card an island
-     * found drawing with HA's own elements. Those show once the view is open. Any thread: each answer is the config's.
+     * except what only the running dashboard knows: the rows auto-entities matches now, an icon set that can't be read, and
+     * a custom card an island found drawing with HA's own elements. Those show once the view is open. [learned]: what this
+     * page knows beyond the config ([dev.glassworks.engine.vitro.ui.ViewChecks], and what the session learned). Any thread.
      */
     fun planned(view: ViewConfig, scripts: IslandScripts, budget: Int, haOrigin: String?, learned: (ViewConfig) -> String?): ViewDrawing {
         val frontend = view.webFallbackReason ?: learned(view) ?: WebFallback.haIframeReason(view, haOrigin)
@@ -69,17 +70,15 @@ internal object VitroDrawing {
     fun plain(reason: String): String = reason.replace("`", "")
 
     /**
-     * The snapshot: [shown] on screen, the view at [shownIndex] of [dashboard] (or -1), and the views of [dashboard] that
-     * have a tab for [userId], as HA's tab bar lists them (no subviews, none hidden from this user), worked out when the
-     * Labs page first reads them ([planned]); [shown] in its own place, matched by its index, and listed even if it has
-     * no tab. No [dashboard]: no views. [learned]: why a view goes to HA's frontend for what its islands learned.
+     * Labs includes subviews even though they have no tab. Skip views hidden from [userId] unless already on screen.
+     * Keep [shown] at [shownIndex] and compute the other routes when Labs first reads the list ([planned]).
      */
     fun of(
         shown: ViewDrawing?, shownIndex: Int, dashboard: DashboardConfig?, userId: String?,
         scripts: IslandScripts, budget: Int, haOrigin: String?, learned: (ViewConfig) -> String?,
     ): Drawing = Drawing(shown, IconSets::unreadSets) {
         dashboard?.views.orEmpty()
-            .filter { v -> (v.index == shownIndex && shown != null) || (!v.subview && !v.tabHiddenFor(userId)) }
+            .filter { v -> (v.index == shownIndex && shown != null) || !v.tabHiddenFor(userId) }
             .map { v -> if (v.index == shownIndex && shown != null) shown else planned(v, scripts, budget, haOrigin, learned) }
     }
 }

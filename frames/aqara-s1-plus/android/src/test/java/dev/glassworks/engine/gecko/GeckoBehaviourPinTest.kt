@@ -29,6 +29,13 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
+import dev.glassworks.MainActivity
+import dev.glassworks.auth.HaAuth
+import dev.glassworks.engine.PageHost
+import dev.glassworks.web.WebContexts
+import org.mozilla.geckoview.GeckoView
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.glassworks
@@ -62,6 +69,95 @@ class GeckoBehaviourPinTest {
     private val dash = "$base/lovelace/0"
     private fun configured(p: KioskPrefs) { p.urlSetting = dash }
     private fun harness(start: Intent? = null, prefs: (KioskPrefs) -> Unit = ::configured) = GeckoPinHarness(start, prefs)
+
+    @Test fun repeatedPanelSignOutAfterExpiryLoadsAgainEachTime() = harness().use { h ->
+        h.signIn(base)
+        val http = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+        val real = http.get(null)
+        http.set(null, object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = 400 to """{"error":"invalid_grant"}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        try {
+            val answers = LinkedBlockingQueue<HaAuth.Access>()
+            HaAuth.accessToken(force = true) { answers += it }
+            val expired = answers.poll(10, TimeUnit.SECONDS) as HaAuth.Access.Failed
+            assertTrue(expired.signedOut)
+            h.idle()
+        } finally {
+            http.set(null, real)
+        }
+        assertNull(KioskPrefs(h.app).auth)
+        repeat(2) {
+            val before = h.session
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+            h.idle()
+            assertTrue(h.session !== before)
+            assertEquals(WebContexts.current(h.app, ""), h.session.settings.contextId)
+            val closed = h.events.indexOf("s${GeckoShadows.sessions.indexOf(before) + 1}.close")
+            val loaded = h.events.indexOf("s${GeckoShadows.sessions.size}.load $dash")
+            assertTrue("release before the next login load", closed in 0 until loaded)
+        }
+    }
+
+    @Test fun aSignOutUnderATestsDashboardLoadsItAgainInTheNewContext() = harness().use { h ->
+        h.signIn("https://homeassistant.local") // moved, no revoke request
+        val test = "http://127.0.0.1:8089/clarity-ref/start"
+        val screen = h.app.glassworks.screen
+        screen.testHold(h.app, 1_800)
+        try {
+            screen.setTestDashboard(h.app, test)
+            h.idle()
+            val before = h.session
+            val same = h.eventsDuring { HaAuth.signInStored("the same page") }
+            assertTrue("a sign-in alone leaves it: $same", same.none { ".load " in it })
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+            val loads = h.eventsDuring {}.filter { ".load " in it }
+            assertTrue(h.session !== before)
+            assertEquals(WebContexts.current(h.app, ""), h.session.settings.contextId)
+            assertEquals(listOf("s${GeckoShadows.sessions.size}.load $test"), loads)
+        } finally {
+            screen.testHold(h.app, 0)
+        }
+    }
+
+    @Test fun loginBeforePostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = false)
+
+    @Test fun loginAfterPostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = true)
+
+    private fun loginAtSignOut(releaseFirst: Boolean) = harness().use { h ->
+        h.signIn("https://homeassistant.local") // moved, no revoke request
+        val host = MainActivity::class.java.getDeclaredField("pageHost").apply { isAccessible = true }.get(h.activity) as PageHost
+        val page = h.app.glassworks.engine.open(h.activity, host, 0)
+        try {
+            val view = page.view as GeckoView
+            val old = checkNotNull(view.session)
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+            // The auth worker committed. The paused main looper still has the release queued.
+            assertTrue(view.session === old)
+            if (releaseFirst) {
+                h.idle()
+                assertNull(view.session)
+            }
+            val url = "$base/auth/authorize?test=login"
+            page.load(url)
+            val login = checkNotNull(view.session)
+            assertTrue(login !== old)
+            assertEquals(WebContexts.current(h.app, ""), login.settings.contextId)
+            h.idle()
+            assertTrue("the release must leave this login attached", view.session === login)
+            val number = GeckoShadows.sessions.indexOf(login) + 1
+            assertEquals(listOf("s$number.load $url"), h.events.filter { it.endsWith(".load $url") })
+        } finally {
+            page.close()
+        }
+    }
 
     // ---- startup: the process-wide engine, the prefs it starts with, the first session
 
@@ -99,12 +195,12 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }
         val shards = layers.getValue("ShardLayer")
-        for (name in listOf("SetupOverlay", "TimerOverlay", "VoiceOverlay")) {
+        for (name in listOf("TimerOverlay", "VoiceOverlay")) {
             assertTrue(name, shards.elevation < layers.getValue(name).elevation)
         }
         assertEquals(-1, views[0].layoutParams.width)
@@ -666,6 +762,8 @@ class GeckoBehaviourPinTest {
     @Test
     fun `the panel login loads Home Assistant's login page for the panel's own sign-in wherever the page is`() = harness().use { h ->
         // #633: from the dashboard (a session the page had) it loaded the dashboard, and nothing was stored.
+        h.newIntent(Intent().putExtra("show_signin", true))
+        h.newIntent(Intent().putExtra("show_setup", false))
         val setup = h.rootChildren().filterIsInstance<dev.glassworks.setup.SetupOverlay>().single()
         val login = "s1.load $base/auth/authorize?response_type=code&client_id=" + java.net.URLEncoder.encode("$base/glassworks/", "UTF-8")
         for (at in listOf("$base/auth/authorize?client_id=x", dash)) {
@@ -1201,7 +1299,7 @@ class GeckoBehaviourPinTest {
         val frame = h.connect(dash, topLevel = false)
         h.send(frame, org.json.JSONObject().put("type", "dashboards").put("json", json), replies = 0)
         assertNull(Dashboards.latest)
-        assertTrue(h.logs("Glassworks").contains("dashboard list from $dash ignored (not the Home Assistant in use)"))
+        assertTrue(h.logs("Glassworks").contains("dashboard list from $base ignored (not the Home Assistant in use)"))
         val top = h.connect(dash)
         assertEquals(emptyList<org.json.JSONObject>(), h.send(top, org.json.JSONObject().put("type", "dashboards").put("json", json), replies = 0))
         assertEquals(listOf(Dashboard("lovelace-x", "X")), Dashboards.latest)
@@ -1228,7 +1326,7 @@ class GeckoBehaviourPinTest {
         val frame = h.connect(dash, topLevel = false)
         h.send(frame, org.json.JSONObject().put("type", "haTheme").put("dark", true), replies = 0)
         assertNull(prefs.haDark)
-        assertTrue(h.logs("Glassworks").contains("theme from $dash ignored (not the Home Assistant in use)"))
+        assertTrue(h.logs("Glassworks").contains("theme from $base ignored (not the Home Assistant in use)"))
         val top = h.connect(dash)
         assertEquals(emptyList<org.json.JSONObject>(), h.send(top, org.json.JSONObject().put("type", "haTheme").put("dark", true), replies = 0))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

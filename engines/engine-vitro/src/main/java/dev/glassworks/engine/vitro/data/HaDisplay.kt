@@ -235,6 +235,11 @@ object HaDisplay {
         entries = Entries(out)
     }
 
+    /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
+    internal fun deviceNameOf(device: JSONObject): String? =
+        device.optString("name_by_user").takeIf { it.isNotEmpty() && !device.isNull("name_by_user") }
+            ?: device.optString("name").takeIf { it.isNotEmpty() && !device.isNull("name") }
+
     /** Reads `config/device_registry/list`'s result, keeping each device's display name. */
     fun applyDevices(result: org.json.JSONArray) {
         val out = HashMap<String, String>(result.length() * 2)
@@ -254,8 +259,7 @@ object HaDisplay {
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
                 d.optString("parent_device_id").takeIf { it.isNotEmpty() }?.let { parents[d.optString("id")] = it }
             }
-            val name = d.optString("name_by_user").takeIf { it.isNotEmpty() && !d.isNull("name_by_user") }
-                ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
+            val name = deviceNameOf(d) ?: continue
             out[d.optString("id")] = name
         }
         deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)
@@ -361,8 +365,11 @@ object HaDisplay {
      * HA's `computeEntityEntryNameParts` follows `next_name_part` from entity to device to parent. A device
      * still names its unnamed main entity. The area can come from the parent even when its name is omitted.
      */
-    fun nameParts(entityId: String, friendlyName: String): NameParts {
-        val entry = registry[entityId] ?: return NameParts(null, null, friendlyName)
+    fun nameParts(entityId: String, friendlyName: String): NameParts =
+        nameParts(registry[entityId], friendlyName)
+
+    internal fun nameParts(entry: Entry?, friendlyName: String): NameParts {
+        if (entry == null) return NameParts(null, null, friendlyName)
         val ownName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
         val linked = entry.nextNamePart == "device"
         val deviceId = entry.deviceId
@@ -598,7 +605,11 @@ object HaDisplay {
         }
     }
 
-    /** The domain's own word for [state] (`component.<domain>.entity_component._.state.<state>`), when loaded. */
+    private val idWord = Regex("""\bid\b""")
+    private val ipWord = Regex("""\bip\b""")
+    private val macWord = Regex("""\bmac\b""")
+    private val gpsWord = Regex("""\bgps\b""")
+
     /**
      * HA's `formatEntityAttributeName` ([attribute] `fan_speed` = "Fan speed"): the integration's name for it, the
      * device class's, the domain's, else the attribute's own words, capitalized, as `computeAttributeNameDisplay`.
@@ -611,8 +622,8 @@ object HaDisplay {
         }
         s.deviceClass?.let { dc -> stateLabels["component.$domain.entity_component.$dc.state_attributes.$attribute.name"]?.let { return it } }
         stateLabels["component.$domain.entity_component._.state_attributes.$attribute.name"]?.let { return it }
-        return attribute.replace('_', ' ').replace(Regex("""\bid\b"""), "ID").replace(Regex("""\bip\b"""), "IP")
-            .replace(Regex("""\bmac\b"""), "MAC").replace(Regex("""\bgps\b"""), "GPS")
+        return attribute.replace('_', ' ').replace(idWord, "ID").replace(ipWord, "IP")
+            .replace(macWord, "MAC").replace(gpsWord, "GPS")
             .replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
     }
 

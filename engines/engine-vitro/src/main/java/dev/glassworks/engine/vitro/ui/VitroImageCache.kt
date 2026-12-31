@@ -18,6 +18,9 @@ import kotlin.math.max
  * -> [bitmaps] -> [svgs].
  */
 internal object VitroImageCache {
+    /** URL fragments can look like suffixes. Keep the access mode ahead of the entire URL. */
+    fun accessKey(url: String, public: Boolean) = if (public) "public|$url" else "signed|$url"
+
     private const val IMAGE_CACHE_KB = 12 * 1024
     private const val MAX_SVGS = 32
     private const val MAX_SIZES = 64
@@ -47,23 +50,50 @@ internal object VitroImageCache {
         val bytes: Int,
     )
 
-    private val bitmaps = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
-        override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
+    private class Encoded(val bytes: ByteArray, val expires: Long)
+    private val bitmaps = object : LruCache<String, Any>(IMAGE_CACHE_KB * 1024) {
+        override fun sizeOf(key: String, value: Any): Int =
+            if (value is Encoded) value.bytes.size else (value as Bitmap).allocationByteCount
+    }
+
+    /** Compressed sources share the thumbnail allowance. They always give way before a thumbnail. */
+    private fun makeRoom(bytes: Int): Boolean {
+        if (bitmaps.size() + bytes <= bitmaps.maxSize()) return true
+        for ((key, value) in bitmaps.snapshot()) if (value is Encoded) {
+            bitmaps.remove(key)
+            if (bitmaps.size() + bytes <= bitmaps.maxSize()) return true
+        }
+        return false
+    }
+
+    fun encoded(key: String): ByteArray? = synchronized(bitmaps) {
+        val value = bitmaps.get(key + BODY) as? Encoded ?: return null
+        if (android.os.SystemClock.elapsedRealtime() < value.expires) return value.bytes
+        bitmaps.remove(key + BODY)
+        null
+    }
+
+    private const val BODY = "\u0000body"
+    fun keepEncoded(key: String, bytes: ByteArray, expires: Long, gen: Int, trim: Int) = synchronized(bitmaps) {
+        if (gen == generation && trim == trimEpoch && expires > android.os.SystemClock.elapsedRealtime() && makeRoom(bytes.size)) {
+            bitmaps.put(key + BODY, Encoded(bytes, expires))
+        }
     }
 
     /** Intrinsic CSS/file dimensions, and whether a smaller box can get its own filtered PNG. */
-    private class Shape(val width: Int, val height: Int, val plan: Boolean, val deferred: Boolean)
+    private class Shape(val width: Int, val height: Int, val plan: Boolean, val deferred: Boolean, val jpeg: Boolean)
     private val naturalSizes = java.util.WeakHashMap<Bitmap, Shape>()
 
-    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int, plan: Boolean = false, deferred: Boolean = false) {
+    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int, plan: Boolean = false, deferred: Boolean = false, jpeg: Boolean = false) {
         if (width <= 0 || height <= 0) return
         synchronized(naturalSizes) {
-            naturalSizes[bitmap] = Shape(width, height, plan, deferred)
+            naturalSizes[bitmap] = Shape(width, height, plan, deferred, jpeg)
         }
     }
 
     private fun shapeOf(bitmap: Bitmap) = synchronized(naturalSizes) { naturalSizes[bitmap] }
     fun naturalSize(bitmap: Bitmap) = shapeOf(bitmap)?.let { it.width to it.height }
+    fun isJpeg(bitmap: Bitmap) = shapeOf(bitmap)?.jpeg == true
     fun isPlan(bitmap: Bitmap) = shapeOf(bitmap)?.plan == true
     fun deferred(bitmap: Bitmap) = shapeOf(bitmap)?.deferred == true
 
@@ -120,7 +150,7 @@ internal object VitroImageCache {
      * picture's own size is known (from [loaded] or a load before) it's the long side it's read at, which many boxes share. An SVG's
      * is the size it's drawn at; one no larger than usual is kept with the small pictures.
      */
-    fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
+    fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null, fullColor: Boolean = false): String {
         if (box == null && loaded == null) return ""
         val ratio: Float?
         val shape: Shape?
@@ -152,16 +182,23 @@ internal object VitroImageCache {
         if (shape.plan && (!shape.deferred || loaded == null && !PlanPng.cooling)) {
             PlanPng.size(box, w, h)?.let { (x, y) -> return "$PNG${x}x$y" }
         }
+        if (shape.jpeg) box.jpegSize(w, h)?.let { (x, y) ->
+            if (loaded == null || loaded.width == x && loaded.height == y) return "$BOX${x}x${y}j"
+        }
         // As [sizeKey] names it: a part of its size, which the shared cache keeps.
         if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
         val long = max(w, h)
         val usual = long / ImageBody.sampleOf(long, VitroCardContext.MAX_IMAGE_DIM)
         // One there was no memory for at its size came in at the usual one.
         val side = loaded?.let { max(it.width, it.height) } ?: box.longSide(w, h)
-        return if (side <= usual) "" else "$BOX$side"
+        // Full-color card pictures above [ImageBody.FEW_PX] live in [large] alongside sharp boxes so [BigPictures] and [SharpPictures] own them.
+        val extraColor = fullColor && w.toLong() * h > ImageBody.FEW_PX
+        return if (side <= usual && !extraColor) "" else "$BOX${max(side, usual)}"
     }
 
     /** Whether [url]'s own size is known, and with it the size any box needs. */
+    fun dimensions(key: String) = synchronized(shapes) { shapes[key]?.let { it.width to it.height } }
+
     fun knowsShape(url: String): Boolean = synchronized(shapes) { url in shapes || url in ratios }
 
     /**
@@ -188,14 +225,34 @@ internal object VitroImageCache {
     /** Who the cached images were fetched as: the sign-in of the last token used ([noteToken]). */
     private var signIn: String? = null
 
-    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key))?.takeIf { !it.isRecycled } }
+    /**
+     * ImageBody keeps small originals in full color either way. A second download would wait
+     * for the single disk spool (#1783). Only try the other depth for an ordinary-sized box
+     * request with no size suffix, and never share a scaled or filtered copy here.
+     */
+    fun forRequest(key: String, depthKey: String, accessKey: String, box: PictureBox?): Bitmap? {
+        getBitmap(key)?.let { return it }
+        if (box == null || box.small || key != depthKey) return null
+        val other = if (depthKey == accessKey) "$accessKey#argb8888" else accessKey
+        val picture = getBitmap(other) ?: return null
+        val shape = shapeOf(picture) ?: return null
+        return picture.takeIf {
+            shape.width.toLong() * shape.height <= ImageBody.FEW_PX && it.config == Bitmap.Config.ARGB_8888 &&
+                it.width == shape.width && it.height == shape.height
+        }
+    }
+
+    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key) as? Bitmap)?.takeIf { !it.isRecycled } }
 
     fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch): Unit = synchronized(bitmaps) {
         if (gen != generation || trim != trimEpoch) return@synchronized
         if (BOX in key) {
             large.values.removeAll { it.get() == null }
             large[key] = java.lang.ref.WeakReference(bitmap)
-        } else bitmaps.put(key, bitmap)
+        } else {
+            makeRoom(bitmap.allocationByteCount)
+            bitmaps.put(key, bitmap)
+        }
     }
 
     /** [bitmap], read for a box, is about to be freed: no card gets it any more. */
@@ -304,7 +361,11 @@ internal object VitroImageCache {
     @Suppress("DEPRECATION")
     fun trim(level: Int) = synchronized(bitmaps) {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) PlanPng.lowMemory()
+        for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            PlanPng.lowMemory()
+            WeatherPictures.evictAll()
+        }
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
                 trimEpoch++
@@ -338,8 +399,8 @@ internal object VitroImageCache {
         return { app.unregisterComponentCallbacks(cb) }
     }
 
-    internal fun bitmapSizeKb(): Int = bitmaps.size()
-    internal fun bitmapMaxKb(): Int = bitmaps.maxSize()
+    internal fun bitmapSizeKb(): Int = bitmaps.size() / 1024
+    internal fun bitmapMaxKb(): Int = bitmaps.maxSize() / 1024
     internal fun backdropCountForTests(): Int = synchronized(bitmaps) { backdrops.size }
     internal fun backdropBytesForTests(): Int = synchronized(bitmaps) { backdropBytes }
 }

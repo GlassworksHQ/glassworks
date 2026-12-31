@@ -14,6 +14,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -43,13 +45,13 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
     /** `.title`: `--ha-font-size-l` on a line twice as high (`--ha-line-height-expanded`), 8 px over and under it. */
-    private val titleCss = ctx.pageSize(PageSize.L)
+    private val titleCss = ctx.pageCssPx(PageSize.L)
     private val titleRowCss = 2f * titleCss + 16f
 
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
     // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226), in the page's direction: an English name too long
     // for its line on a Hebrew page keeps its end, "…hermostat" (#3027).
-    private val titleView = graphLabel(ctx, titleCss, ctx.theme.primaryTextColor, cut = true).apply {
+    private val titleView = graphLabel(ctx, titleCss, ctx.cardInk, cut = true).apply {
         (this as GeckoCutText).pageParagraph = true
         // GeckoView sets it with "fi" as two letters, as it does a glance card's lines. Joined they're a px narrower, and a
         // cut title kept the space before its "…" (w150/rtl-he-humidifier-features: "… Humidifier", #3586).
@@ -205,11 +207,15 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         header.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(titleRowCss)).apply {
             leftMargin = ctx.px(18f); rightMargin = ctx.px(18f)
         })
+        fun controlIcon(name: String) = MdiIconView(ctx.context).apply {
+            setIcon(name, ctx.secondaryInk)
+            ctx.onColors(this) { tintColor = ctx.secondaryInk }
+        }
         val dots = FrameLayout(ctx.context).apply {
             isClickable = true
             applyHaRipple(this, 999f, ctx.theme.dark)
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
+            addView(controlIcon("mdi:dots-vertical"),
                 LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
         }
@@ -228,9 +234,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.TRANSPARENT)
-                setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.secondaryTextColor)
+                setStroke(ctx.px(1f).coerceAtLeast(1), stepOutline())
             }
-            addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.secondaryTextColor) },
+            addView(controlIcon(icon),
                 LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             isClickable = true
             applyHaRipple(this, 999f, ctx.theme.dark)
@@ -240,6 +246,11 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         val minus = stepBtn("mdi:minus", -1)
         val plus = stepBtn("mdi:plus", 1)
         stepButtons = minus to plus
+        ctx.onColors(this) {
+            titleView.setTextColor(ctx.cardInk)
+            dial.refreshColors()
+            styleSteppers()
+        }
         // `.buttons`: 24 px apart, 10 px above the dial's bottom.
         steppers.addView(minus, LinearLayout.LayoutParams(btn, btn).apply { marginEnd = ctx.px(24f) })
         steppers.addView(plus, LinearLayout.LayoutParams(btn, btn))
@@ -383,15 +394,19 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         if (humid) {
             minus.contentDescription = "Lower target humidity"
             plus.contentDescription = "Raise target humidity"
-            return
         }
         val handle = dial.selected.takeIf { dial.isRange }
-        val outline = handle?.let { dial.handleColor(it) } ?: ctx.theme.secondaryTextColor
+        val outline = if (handle != null && dial.isActive) dial.handleColor(handle) else stepOutline()
         for ((view, sign) in listOf(minus to -1, plus to 1)) {
-            view.contentDescription = stepperLabel(sign, handle)
+            if (!humid) view.contentDescription = stepperLabel(sign, handle)
             (view.background as? GradientDrawable)?.setStroke(ctx.px(1f).coerceAtLeast(1), outline)
         }
     }
+
+    // The older ha-outlined-icon-button declares --md-sys-color-outline on its host from secondary text.
+    private fun stepOutline() = if (HaRelease.has(HaChange.OUTLINED_ICON_BUTTON_COLOR, ctx.haConfig())) {
+        ctx.componentInk("ha-outlined-icon-button-outline-color") ?: ctx.secondaryInk
+    } else ctx.secondaryInk
 
     companion object {
         /** HA's names for the − and + (`ui.components.climate-control.*`): the target, or one end of a range. */

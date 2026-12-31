@@ -125,6 +125,20 @@ class VitroEngineTest {
         testDashboard = testDashboard,
     ).also { engines += it }
 
+    private fun checkStreamClosed(end: (Page) -> Unit) {
+        SilentMedia().use { media ->
+            settings = settings.copy(dashboard = media.origin + "/wall-test/living")
+            val engine = vitro()
+            val page = openPage(engine)
+            media.start(engine.islandServer)
+            end(page)
+            media.assertClosed()
+        }
+    }
+
+    @Test fun signingOutClosesThePagesSilentStream() = checkStreamClosed { it.onSignedOut() }
+    @Test fun closingPageClosesItsSilentStream() = checkStreamClosed { it.close() }
+
     private fun openPage(engine: VitroEngine): Page =
         engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
 
@@ -665,7 +679,7 @@ class VitroEngineTest {
         settings = settings.copy(dashboard = target)
         server.holdTypes += "lovelace/config"
         page.load(target)
-        awaitMain("the new origin's request") { server.commands("lovelace/config").size == 2 }
+        server.awaitReconnect("the new origin's request", tick = { idle() }) { server.commands("lovelace/config").size == 2 }
         assertTrue(view.statusShowing)
         assertNull(view.dashboard)
         assertTrue(view.allViews().filterIsInstance<TextView>().any {
@@ -1474,6 +1488,165 @@ class VitroEngineTest {
         assertFalse("the code dialog went with the page", dialog.isShowing)
     }
 
+    private fun listenToDashboard(changes: MutableList<Boolean>): Page {
+        val listening = object : PageHost by host {
+            override fun onDashboardConnection(connected: Boolean) { changes += connected }
+        }
+        val page = vitro().open(activity, listening, Color.BLACK).also { opened += it; idle() }
+        page.load("$base/wall-test/living")
+        awaitMain("the dashboard is on screen") { host.messages("ready").isNotEmpty() }
+        return page
+    }
+
+    @Test
+    fun aLiveDashboardReportsItsSocketLossAndRecoveryWithoutFailingThePage() {
+        val changes = mutableListOf<Boolean>()
+        listenToDashboard(changes)
+        assertTrue(changes.isEmpty())
+        server.dropConnection()
+        server.awaitReconnect("the live page reconnected", tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+        assertFalse(host.pageStops.contains(false))
+        assertEquals(1, host.pageStarts.size)
+    }
+
+    /** The connection goes while the first view waits for its states, then [then] runs before the view is drawn without them (#5400). */
+    private fun lostBeforeTheFirstPaint(changes: MutableList<Boolean>, then: () -> Unit): Page {
+        val listening = object : PageHost by host {
+            override fun onDashboardConnection(connected: Boolean) { changes += connected }
+        }
+        server.holdEntitySnapshot = true
+        val page = vitro().open(activity, listening, Color.BLACK).also { opened += it; idle() }
+        activity.setContentView(page.view) // the toast is timed by the view, on screen
+        page.load("$base/wall-test/living")
+        awaitMain("the dashboard is in") { vitroView(page).dashboard != null }
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("the loss is heard") { host.pageStops.contains(false) }
+        assertTrue("nothing is drawn yet", host.messages("ready").isEmpty())
+        then()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        awaitMain("the dashboard is drawn") { host.messages("ready").isNotEmpty() }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_100)) // the toast waits a second
+        return page
+    }
+
+    private val lostBanner = "Connection lost. Reconnecting…"
+
+    @Test
+    fun aLossBeforeTheFirstPaintIsSaidWithIt() {
+        val changes = mutableListOf<Boolean>()
+        val page = lostBeforeTheFirstPaint(changes) {}
+        assertEquals(listOf(false), changes)
+        assertTrue(lostBanner in vitroView(page).toastMessages)
+        server.refuseConnections = false
+        server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+    }
+
+    @Test
+    fun aLossThatIsOverBeforeTheFirstPaintIsNotSaid() {
+        val changes = mutableListOf<Boolean>()
+        val page = lostBeforeTheFirstPaint(changes) {
+            val before = server.commands("get_config").size
+            server.refuseConnections = false
+            server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { server.commands("get_config").size > before }
+            repeat(5) { Thread.sleep(20); idle() }
+        }
+        assertFalse(false in changes)
+        assertFalse(lostBanner in vitroView(page).toastMessages)
+    }
+
+    /** Waits until Home Assistant has refused [n] more tries, and the page has heard of the last. */
+    private fun refusedTries(n: Int) {
+        fun refused() = server.timeline.count { "connect refused" in it }
+        val before = refused()
+        server.awaitReconnect("$n more refused tries", timeoutMs = 20_000, tick = ::idle) { refused() >= before + n }
+        repeat(5) { Thread.sleep(20); idle() }
+    }
+
+    @Test
+    fun aLossIsReportedOnceHoweverManyTriesFail() {
+        val changes = mutableListOf<Boolean>()
+        listenToDashboard(changes)
+        server.refuseConnections = true
+        server.dropConnection()
+        refusedTries(2)
+        assertEquals(listOf(false), changes)
+        server.refuseConnections = false
+        server.awaitReconnect("the live page reconnected", timeoutMs = 20_000, tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+        // The next loss is a new one.
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("lost again") { changes.size > 2 }
+        assertEquals(listOf(false, true, false), changes)
+    }
+
+    @Test
+    fun returningToACachedDashboardReportsAReconnectBehindTheBrowser() {
+        val changes = mutableListOf<Boolean>()
+        val page = listenToDashboard(changes)
+        val cached = requireNotNull(vitroView(page).dashboard)
+        // On return HA can confirm the configuration again, independently of the cached view.
+        server.holdTypes += "lovelace/config"
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("disconnected") { changes.lastOrNull() == false }
+        page.load("$base/config/blueprint/import")
+        idle()
+        assertTrue(fallback.opens.isNotEmpty())
+        server.refuseConnections = false
+        server.awaitReconnect("reconnected behind the browser", tick = ::idle) { server.commands("get_config").size >= 2 }
+        idle()
+        assertEquals("the browser owns the page", listOf(false), changes)
+        page.goBack()
+        settleHandoff()
+        assertSame(cached, vitroView(page).dashboard)
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        assertEquals(View.GONE, fallback.pages.single().view.visibility)
+        assertEquals(listOf(false, true), changes)
+    }
+
+    @Test
+    fun returningToACachedDashboardReportsALossBehindTheBrowser() {
+        val changes = mutableListOf<Boolean>()
+        val page = listenToDashboard(changes)
+        val cached = requireNotNull(vitroView(page).dashboard)
+        page.load("$base/config/blueprint/import")
+        idle()
+        server.refuseConnections = true
+        server.dropConnection()
+        server.awaitReconnect("a reconnect attempt while the browser is up", tick = ::idle) {
+            server.timeline.any { "connect refused" in it }
+        }
+        assertTrue(changes.isEmpty())
+        page.goBack()
+        settleHandoff()
+        assertSame(cached, vitroView(page).dashboard)
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        assertEquals(View.GONE, fallback.pages.single().view.visibility)
+        assertEquals(listOf(false), changes)
+        refusedTries(1)
+        assertEquals("the next try that fails is the same loss", listOf(false), changes)
+    }
+
+    @Test
+    fun aLossKnownBeforeTheBrowserIsReportedAgainOnTheWayBack() {
+        // The browser speaks for the connection while it's in front, so the panel may have heard otherwise since.
+        val changes = mutableListOf<Boolean>()
+        val page = listenToDashboard(changes)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("lost") { changes.isNotEmpty() }
+        page.load("$base/config/blueprint/import")
+        idle()
+        assertEquals(listOf(false), changes)
+        page.goBack()
+        settleHandoff()
+        assertEquals(listOf(false, false), changes)
+    }
+
     @Test
     fun anUnreachableServerStopsThePageAsFailed() {
         server.refuseConnections = true
@@ -1817,6 +1990,41 @@ class VitroEngineTest {
         assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
+    @Test fun aPageKnowsTheWebContextItOpenedWith() {
+        val file = activity.getSharedPreferences("homes", 0)
+        file.edit().putString("web_context:", "1:made-up").commit()
+        val session = vitroView(readyPage()).session!!
+        file.edit().putString("web_context:", "2:next").commit()
+        assertEquals("made-up", session.pageContext)
+    }
+
+    /** The same Home Assistant after a restart: its release is known again as it signs in, and nothing is drawn again for it. */
+    @Test
+    fun aRestartKeepsTheViewAndItsDialogOnEveryRelease() {
+        for (version in listOf("2026.12.4", "2027.1.0")) {
+            server.haVersion = version
+            server.haConfig.put("version", version)
+            val connected = server.commands("auth").size
+            host.portMessages.clear() // [readyPage] waits for this page's own, not the round's before
+            val page = readyPage()
+            val view = vitroView(page)
+            view.openMoreInfo("light.lounge_lamp")
+            idle()
+            val sheet = view.openSheet
+            val rebuilds = view.localeRebuilds
+            server.holdTypes += "get_config"
+            page.restart()
+            awaitMain("second connection") { server.commands("auth").size == connected + 2 }
+            idle()
+            server.release("get_config")
+            awaitMain("the config") { view.session!!.haConfig().has("version") }
+            idle()
+            assertEquals(version, rebuilds, view.localeRebuilds)
+            assertTrue("$version: the same dialog", sheet != null && sheet === view.openSheet)
+            page.close()
+        }
+    }
+
     @Test
     fun aDialogOpenThroughARestartIsFollowedOnTheNewConnection() {
         val page = readyPage()
@@ -1901,8 +2109,21 @@ class VitroEngineTest {
         assertEquals("wall-test" to "Upper%20floor", LovelaceParser.parseRoute("$base/wall-test/Upper%2520floor"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
-        // The Lights panel's one view has no path: its address is the panel's, with its back arrow.
-        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0"))
+        // Single-view summary panels have no view path and preserve their original query string as HA does.
+        assertEquals("$base/light", buildViewUrl("$base/", "light", "0"))
+        assertEquals("$base/light", buildViewUrl("$base/", "light", "0", "$base/light"))
+        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0", "$base/light?historyBack=1"))
+        assertEquals("$base/climate?historyBack", buildViewUrl("$base/", "climate", "0", "$base/climate?historyBack"))
+        assertEquals("$base/energy/electricity", buildViewUrl("$base/", "energy", "electricity", "$base/energy"))
+        assertEquals("$base/energy/electricity?historyBack=1&backPath=/home",
+            buildViewUrl("$base/", "energy", "electricity", "$base/energy?historyBack=1&backPath=/home"))
+        // The rest of an address under the view it opens stays; another view's doesn't.
+        assertEquals("$base/wall-test/living/logs", buildViewUrl(base, "wall-test", "living", "$base/wall-test/living/logs?x=1#a"))
+        assertEquals("$base/wall-test/K%C3%BCche%20plan/a%20b", buildViewUrl(base, "wall-test", "Küche plan", "$base/wall-test/K%C3%BCche%20plan/a%20b"))
+        assertEquals("$base/wall-test/kitchen", buildViewUrl(base, "wall-test", "kitchen", "$base/wall-test/living/logs"))
+        assertEquals("$base/wall-test/living", buildViewUrl(base, "wall-test", "living", "$base/other/living/logs"))
+        assertEquals("$base/wall-test/living", buildViewUrl(base, "wall-test", "living", "http://192.0.2.7:8123/wall-test/living/logs"))
+        assertEquals("$base/light", buildViewUrl(base, "light", "0", "$base/light/0/x"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.
@@ -2711,6 +2932,8 @@ class VitroEngineTest {
             assertEquals("mdi:toggle-switch-variant-off", p3.first { it.getString("type") == "snapshot" }.getJSONObject("icons").getString("switch.heater"))
             p3.clear()
             host.removeView(view3) // detaches, sets resyncPending, and unsubscribes both subscribeAny and DISPLAY_KEY
+            assertEquals(listOf("discardActions"), p3.map { it.getString("type") })
+            p3.clear()
             store3.putLocal(EntityState("switch.heater", "on", emptyMap()))
             dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:fire"))))
             store3.renotifyAll()
@@ -2882,6 +3105,19 @@ class VitroEngineTest {
             val missing = islandWith(store, """{"type": "custom:button-card", "entity": "light.gone"}""")
             store.markSnapshot(setOf("light.gone"), owner)
             assertTrue(missing.statesComplete())
+            // One Home Assistant couldn't send ends the wait as well (2027.1), without a word that it's gone.
+            val failed = islandWith(store, """{"type": "custom:button-card", "entity": "sensor.giant"}""")
+            assertFalse(failed.statesComplete())
+            store.recordFailure(setOf("sensor.giant"), owner)!!.invoke()
+            assertTrue(failed.statesComplete())
+            assertFalse(store.isMissing("sensor.giant"))
+            // Nor does a card without entities wait for a page whose only read failed.
+            val clock = islandWith(store, """{"type": "custom:clock-card"}""")
+            val retried = Any()
+            store.resetSnapshot(retried)
+            assertFalse(clock.statesComplete())
+            store.recordFailure(setOf("sensor.giant"), retried)!!.invoke()
+            assertTrue(clock.statesComplete())
         } finally {
             server.stop()
         }

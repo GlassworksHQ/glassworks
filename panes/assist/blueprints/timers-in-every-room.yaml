@@ -1,0 +1,676 @@
+# Glassworks: a voice timer started on one panel shows on the others, rings where someone is, and ends
+# everywhere at once (#5424). Listed in the Voice pane's pane.json, offered on its settings page.
+# It uses Home Assistant's timer lists (2026.12), the panels' notify, dismiss_timer and silence_timer actions, and the
+# events esphome.notification_action, esphome.timer_ringing and esphome.timer_dismissed (docs/voice-and-timers.md).
+#
+# Above all, a timer never ends without a sound: ringing twice is better than not at all. Only a panel's own report that
+# it can be heard (esphome.timer_ringing) counts. Without one, more panels ring, and none is silenced.
+# Run in a scratch Home Assistant by tools/blueprints/timers-run.sh. Not yet run on a panel (2026-12-30).
+blueprint:
+  name: Timers in every room
+  description: >-
+    A timer you start on one panel also shows on the others, where you can add 5 minutes or cancel it.
+    When it ends, it rings where someone is, and stopping it on one panel stops it on all of them. With
+    nobody around, it rings on the panel you started it on. If that one can't be heard, the others ring.
+
+
+    A panel stays quiet about timers from other rooms while its Do not disturb is on, it's muted or its
+    volume is 0. It only rings for them when no other panel can be heard.
+
+
+    Needs Glassworks 1.3.0 or newer on the panels. Older ones still ring, but don't show running timers and
+    can't tell whether they were heard, so other panels may ring as well.
+  domain: automation
+  homeassistant:
+    min_version: 2026.12.0
+  input:
+    panels:
+      name: Panels
+      description: All the panels that should share their timers.
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: esphome
+          entity:
+            - domain: timer_list
+    notify_actions:
+      name: The panels' notify actions
+      description: >-
+        One per panel, in any order and in full, like esphome.aqara_s1_plus_a1b2c3_notify. Each panel's
+        settings show its own (Panes → Notifications → Action). If one is missing or wrong, Home Assistant
+        tells you which.
+      selector:
+        text:
+          multiple: true
+    presence:
+      name: Presence sensors (optional)
+      description: >-
+        They tell where someone is. A sensor counts for the panel it belongs to and for every panel in the
+        same area. Panels without one show timers, but only ring for their own, or when nobody else is heard.
+        An occupancy or presence sensor can also quiet the panel you started the timer on, when its room is
+        empty and another panel rings. A motion sensor never does: someone sitting still looks like nobody.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: binary_sensor
+              device_class: [occupancy, presence, motion]
+    language:
+      name: Language on the panels
+      description: For the few words this automation shows.
+      default: en
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - {label: English, value: en}
+            - {label: Deutsch, value: de}
+            - {label: Español, value: es}
+            - {label: Français, value: fr}
+            - {label: Italiano, value: it}
+            - {label: Nederlands, value: nl}
+            - {label: Polski, value: pl}
+            - {label: Português (Brasil), value: pt-BR}
+            - {label: Svenska, value: sv}
+
+# One run per timer keeps its badges up to date, and short ones handle each change. None waits for another.
+mode: parallel
+max: 100
+
+triggers:
+  - trigger: timer_list.timer_created
+    id: created
+    target: {device_id: !input panels}
+  - trigger: timer_list.timer_time_changed
+    id: changed
+    target: {device_id: !input panels}
+  - trigger: timer_list.timer_paused
+    id: changed
+    target: {device_id: !input panels}
+  - trigger: timer_list.timer_unpaused
+    id: changed
+    target: {device_id: !input panels}
+  - trigger: timer_list.timer_cancelled
+    id: cancelled
+    target: {device_id: !input panels}
+  - trigger: timer_list.timer_finished
+    id: finished
+    target: {device_id: !input panels}
+  - trigger: event
+    id: button
+    event_type: esphome.notification_action
+  # Editing this automation stops its runs. The fresh one then sends itself an event for each timer that is still there, and
+  # for one that is done since less than 20 s: the search for a panel that can be heard may take 15.
+  - trigger: event
+    id: reloaded
+    event_type: automation_reloaded
+  - trigger: event
+    id: back
+    event_type: timers_in_every_room
+
+# Another room's timer rings as a timer of the panel's own, named "Pasta · Kitchen" with a no-break space before
+# the dot. Nobody types that, so it marks the ones made here, which must not start all of this again. A button
+# names the automation that sent it: a second one from this blueprint leaves it alone. A reload that left this
+# automation as it was didn't stop anything: only a new one has just appeared.
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.id == 'button' %}
+      {{ (trigger.event.data.action | default('', true)).split('|')[:2]
+         in [['timer_add', this.entity_id], ['timer_cancel', this.entity_id]] }}
+      {% elif trigger.id == 'reloaded' %}
+      {{ (now() - as_datetime(this.last_changed)).total_seconds() < 10 }}
+      {% elif trigger.id == 'back' %}
+      {{ trigger.event.data.automation == this.entity_id }}
+      {% else %}
+      {{ '\u00a0· ' not in (trigger.timer.name or '') }}
+      {% endif %}
+
+actions:
+  - if: "{{ trigger.id == 'button' }}"
+    then:
+      # Home Assistant tells the timer's own panel, and the run its answer starts tells the others.
+      - variables:
+          button: "{{ trigger.event.data.action.split('|') }}"
+      - if: "{{ button[0] == 'timer_add' }}"
+        then:
+          - action: timer_list.add_time
+            continue_on_error: true
+            target:
+              entity_id: "{{ button[2] }}"
+            data:
+              timer_id: "{{ button[3] }}"
+              duration: {minutes: 5}
+        else:
+          - action: timer_list.cancel_timer
+            continue_on_error: true
+            target:
+              entity_id: "{{ button[2] }}"
+            data:
+              timer_id: "{{ button[3] }}"
+      - stop: The button is done
+
+  - if: "{{ trigger.id == 'reloaded' }}"
+    then:
+      - action: timer_list.get_timers
+        continue_on_error: true
+        target: {device_id: !input panels}
+        data:
+          status: [active, paused, finished]
+        response_variable: listed
+      - repeat:
+          for_each: >-
+            {% set ns = namespace(all=[]) %}
+            {% for list, found in (listed | default({}, true)).items() %}
+            {% for t in found.timers if '\u00a0· ' not in (t.name or '')
+                  and (t.status != 'finished' or (now() - as_datetime(t.ended_at)).total_seconds() < 20) %}
+            {% set ns.all = ns.all + [{'list': list, 'timer': t}] %}
+            {% endfor %}
+            {% endfor %}
+            {{ ns.all }}
+          sequence:
+            - event: timers_in_every_room
+              event_data:
+                automation: "{{ this.entity_id }}"
+                entity_id: "{{ repeat.item.list }}"
+                timer: "{{ repeat.item.timer }}"
+      - stop: Each timer has a run of its own again
+
+  - variables:
+      device_ids: !input panels
+      notify_actions: !input notify_actions
+      presence: !input presence
+      language: !input language
+      what: "{{ 'finished' if trigger.id == 'back' and trigger.event.data.timer.status == 'finished' else trigger.id }}"
+      origin_list: "{{ (trigger.event.data if trigger.id == 'back' else trigger).entity_id }}"
+      timer_id: "{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.timer_id }}"
+      tag: "timer_{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.timer_id }}"
+      words: >-
+        {{ {'en': {'name': 'Timers in every room', 'timer': 'Timer', 'cancel': 'Cancel', 'paused': 'Paused', 'done': 'Timer done',
+                   'missing': 'Timers from other rooms can’t show on: %s.',
+                   'wrong': 'These entries don’t fit any of the panels: %s.',
+                   'fix': 'Open the automation “%s” and enter each panel’s notify action in full, like %s. You’ll find it in the panel’s settings under Panes → Notifications → Action.'},
+            'de': {'name': 'Timer in allen Räumen', 'timer': 'Timer', 'cancel': 'Abbrechen', 'paused': 'Pausiert', 'done': 'Timer abgelaufen',
+                   'missing': 'Timer aus anderen Räumen erscheinen hier nicht: %s.',
+                   'wrong': 'Diese Einträge passen zu keinem der Panels: %s.',
+                   'fix': 'Öffne die Automation „%s“ und trage die Benachrichtigungsaktion jedes Panels vollständig ein, zum Beispiel %s. Du findest sie in den Einstellungen des Panels unter Module → Notifications → Aktion.'},
+            'es': {'name': 'Temporizadores en todas las habitaciones', 'timer': 'Temporizador', 'cancel': 'Cancelar', 'paused': 'Pausado', 'done': 'Temporizador finalizado',
+                   'missing': 'Los temporizadores de otras habitaciones no pueden aparecer en: %s.',
+                   'wrong': 'Estas entradas no corresponden a ningún panel: %s.',
+                   'fix': 'Abre la automatización «%s» e introduce completa la acción de notificación de cada panel, por ejemplo %s. La encontrarás en los ajustes del panel, en Módulos → Notifications → Acción.'},
+            'fr': {'name': 'Minuteurs dans toutes les pièces', 'timer': 'Minuteur', 'cancel': 'Annuler', 'paused': 'En pause', 'done': 'Minuteur terminé',
+                   'missing': 'Les minuteurs des autres pièces ne peuvent pas s’afficher sur : %s.',
+                   'wrong': 'Ces entrées ne correspondent à aucun des panneaux : %s.',
+                   'fix': 'Ouvrez l’automatisation « %s » et saisissez en entier l’action de notification de chaque panneau, par exemple %s. Vous la trouverez dans les réglages du panneau, sous Volets → Notifications → Action.'},
+            'it': {'name': 'Timer in ogni stanza', 'timer': 'Timer', 'cancel': 'Annulla', 'paused': 'In pausa', 'done': 'Timer scaduto',
+                   'missing': 'I timer delle altre stanze non possono apparire su: %s.',
+                   'wrong': 'Queste voci non corrispondono a nessun pannello: %s.',
+                   'fix': 'Apri l’automazione “%s” e inserisci per intero l’azione di notifica di ogni pannello, per esempio %s. La trovi nelle impostazioni del pannello, in Moduli → Notifications → Azione.'},
+            'nl': {'name': 'Timers in elke kamer', 'timer': 'Timer', 'cancel': 'Annuleren', 'paused': 'Gepauzeerd', 'done': 'Timer afgelopen',
+                   'missing': 'Timers uit andere kamers kunnen niet verschijnen op: %s.',
+                   'wrong': 'Deze regels horen bij geen van de panelen: %s.',
+                   'fix': 'Open de automatisering ‘%s’ en vul de meldingsactie van elk paneel volledig in, bijvoorbeeld %s. Je vindt hem in de instellingen van het paneel onder Modules → Notifications → Actie.'},
+            'pl': {'name': 'Minutniki w każdym pokoju', 'timer': 'Minutnik', 'cancel': 'Anuluj', 'paused': 'Wstrzymany', 'done': 'Minutnik zakończony',
+                   'missing': 'Minutniki z innych pokoi nie mogą się pojawić na: %s.',
+                   'wrong': 'Te wpisy nie pasują do żadnego z paneli: %s.',
+                   'fix': 'Otwórz automatyzację „%s” i wpisz w całości akcję powiadomień każdego panelu, na przykład %s. Znajdziesz ją w ustawieniach panelu: Moduły → Notifications → Akcja.'},
+            'pt-BR': {'name': 'Temporizadores em todos os cômodos', 'timer': 'Temporizador', 'cancel': 'Cancelar', 'paused': 'Pausado', 'done': 'Temporizador encerrado',
+                      'missing': 'Os temporizadores de outros cômodos não podem aparecer em: %s.',
+                      'wrong': 'Estas entradas não correspondem a nenhum dos painéis: %s.',
+                      'fix': 'Abra a automação “%s” e insira por completo a ação de notificação de cada painel, por exemplo %s. Você a encontra nas configurações do painel, em Módulos → Notifications → Ação.'},
+            'sv': {'name': 'Timer i alla rum', 'timer': 'Timer', 'cancel': 'Avbryt', 'paused': 'Pausad', 'done': 'Timern är klar',
+                   'missing': 'Timrar från andra rum kan inte visas på: %s.',
+                   'wrong': 'De här raderna hör inte till någon av panelerna: %s.',
+                   'fix': 'Öppna automationen ”%s” och ange hela aviseringsåtgärden för varje panel, till exempel %s. Du hittar den i panelens inställningar under Moduler → Notifications → Åtgärd.'}}[language] }}
+      # Each panel, as it is now. The notify action goes with the panel whose MAC address ends as the node name does,
+      # which stays the same when the panel or its entities are renamed in Home Assistant.
+      # new: it has live activities and the timer actions. up: it is connected, which its own entities tell and the Assist
+      # ones don't: Home Assistant never makes the satellite, the pipeline and the speech detection unavailable.
+      # quiet: other rooms' timers don't ring there. someone: a sensor says so. empty: every sensor it has says nobody is
+      # there, and one of them also sees people who don't move.
+      panels: >-
+        {% set ns = namespace(all=[]) %}
+        {% for d in device_ids %}
+        {% set ids = device_entities(d) %}
+        {% set timers = ids | select('match', 'timer_list\\.') | list %}
+        {% set mac = (device_attr(d, 'connections') or []) | selectattr(0, 'eq', 'mac') | map(attribute=1) | first | default('no mac') %}
+        {% set end = '_' ~ (mac | lower | replace(':', ''))[-6:] ~ '_notify' %}
+        {% set notify = notify_actions | map('trim') | select('match', '^esphome\\.[a-z0-9_]+' ~ end ~ '$') | first | default('') %}
+        {% set version = (device_attr(d, 'sw_version') or '') | regex_findall('([0-9]+\\.[0-9]+\\.[0-9]+[^ )]*)\\)$') | first | default('0.0.0') %}
+        {% set switches = ids | select('match', 'switch\\.') | list %}
+        {% set q = namespace(quiet=false) %}
+        {% for s in switches %}
+        {% if (s.endswith('_do_not_disturb') or state_attr(s, 'icon') == 'mdi:bell-off-outline') and is_state(s, 'on') %}{% set q.quiet = true %}{% endif %}
+        {% if (s.endswith('_timer_sound') or state_attr(s, 'icon') == 'mdi:timer-alert-outline') and is_state(s, 'off') %}{% set q.quiet = true %}{% endif %}
+        {% endfor %}
+        {% set players = ids | select('match', 'media_player\\.') | list %}
+        {% for m in players %}
+        {% if state_attr(m, 'is_volume_muted') == true or state_attr(m, 'volume_level') == 0 %}{% set q.quiet = true %}{% endif %}
+        {% endfor %}
+        {% set s = namespace(all=[], still=false) %}
+        {% for p in presence %}
+        {% if device_id(p) == d or (area_id(d) is not none and area_id(p) == area_id(d)) %}
+        {% set s.all = s.all + [states(p)] %}
+        {% if state_attr(p, 'device_class') in ['occupancy', 'presence'] %}{% set s.still = true %}{% endif %}
+        {% endif %}
+        {% endfor %}
+        {% if timers %}
+        {% set ns.all = ns.all + [{
+          'device': d,
+          'name': device_name(d) or d,
+          'room': area_name(d) or device_name(d) or '',
+          'list': timers[0],
+          'notify': notify,
+          'node': notify[:-7],
+          'new': notify != '' and (version == '0.1.0' or version | version >= '1.3.0-beta.2'),
+          'up': (players or ids | reject('match', '(timer_list|assist_satellite|select)\\.') | list) | select('has_value') | list | count > 0,
+          'quiet': q.quiet,
+          'someone': 'on' in s.all,
+          'empty': s.still and s.all | reject('eq', 'off') | list | count == 0,
+        }] %}
+        {% endif %}
+        {% endfor %}
+        {{ ns.all }}
+  - variables:
+      origin: "{{ panels | selectattr('list', 'eq', origin_list) | first }}"
+      others: "{{ panels | rejectattr('list', 'eq', origin_list) | list }}"
+      # "Pasta · Kitchen", as the badges and the other panels' done screens call it.
+      title: >-
+        {{ ((trigger.event.data if trigger.id == 'back' else trigger).timer.name or words.timer) ~ '\u00a0· ' ~
+           (panels | selectattr('list', 'eq', origin_list) | map(attribute='room') | first) }}
+
+  # What the panels are told goes out in lanes, one per panel: Home Assistant waits up to 30 s for a panel that is gone, and
+  # stops the lane of an action that doesn't exist. The others don't notice. An eleventh panel shares the first one's lane.
+  # Home Assistant shares every variable between parallel branches except repeat and wait: a lane sets none that differ.
+  - choose:
+      # ---- Started or changed: a badge on every other panel.
+      - conditions: "{{ what in ['created', 'changed', 'back'] }}"
+        sequence:
+          # A panel nobody can send badges to is worth a message, and so is an entry that fits no panel.
+          - variables:
+              badges: "{{ others | selectattr('new') | list }}"
+              # Not looked at yet.
+              timer: none
+              missing: "{{ panels | selectattr('notify', 'eq', '') | map(attribute='name') | list }}"
+              wrong: "{{ notify_actions | map('trim') | reject('in', panels | map(attribute='notify') | list) | list }}"
+          - if: "{{ trigger.id == 'created' and missing + wrong != [] }}"
+            then:
+              - action: persistent_notification.create
+                data:
+                  notification_id: "timers_{{ this.entity_id | replace('.', '_') }}"
+                  title: "{{ words.name }}"
+                  message: >-
+                    {% if missing %}{{ words.missing | format(missing | join(', ')) }}{% endif %}
+                    {% if wrong %}{{ words.wrong | format(wrong | join(', ')) }}{% endif %}
+                    {{ words.fix | format(this.attributes.friendly_name | default(this.entity_id), 'esphome.aqara_s1_plus_a1b2c3_notify') }}
+          # Once a minute for as long as the timer is there, so a panel that was away or restarted has it again. A badge
+          # nobody refreshes goes after 150 s: its timer was cancelled while the panel was away, or this automation is off.
+          # Only the run that saw the timer start, or found it after an edit, repeats: one line in the logbook, and nothing at
+          # all without a timer.
+          - parallel:
+              - repeat:
+                  while: "{{ badges[0::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: &minute
+                        - delay: {minutes: 1}
+                    - &look
+                      action: timer_list.get_timers
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ origin_list }}"
+                      data:
+                        status: [active, paused]
+                      response_variable: listed
+                    - &timer
+                      # The timer as it is at this very moment. A run that is late then can't bring back what is over.
+                      variables:
+                        timer: >-
+                          {{ ((listed | default({}, true)).get(origin_list, {}).timers | default([]))
+                             | selectattr('timer_id', 'eq', timer_id) | first | default({}) }}
+                    - repeat:
+                        for_each: "{{ badges[0::10] }}"
+                        sequence: &badge
+                          # It may have come back since. A panel's own entities tell, as above.
+                          - if: >-
+                              {% set ids = device_entities(repeat.item.device) %}
+                              {{ timer != {} and (ids | select('match', 'media_player\\.') | list
+                                                  or ids | reject('match', '(timer_list|assist_satellite|select)\\.') | list)
+                                                 | select('has_value') | list | count > 0 }}
+                            then:
+                              - action: "{{ repeat.item.notify }}"
+                                continue_on_error: true
+                                data:
+                                  # A badge cuts long text at its end, so "Paused" goes first. The room is on the opened card.
+                                  title: "{{ words.paused ~ ' · ' ~ (timer.name or words.timer) if timer.status == 'paused' else title }}"
+                                  message: "{{ origin.room if timer.status == 'paused' else '' }}"
+                                  data: >-
+                                    {% set left = timer.remaining | round(0, 'ceil') | int %}
+                                    {% set clock = '%d:%02d:%02d' % (left // 3600, left // 60 % 60, left % 60) if left >= 3600
+                                       else '%d:%02d' % (left // 60, left % 60) %}
+                                    {% set key = '|' ~ this.entity_id ~ '|' ~ origin_list ~ '|' ~ timer_id %}
+                                    {% set badge = {'live_update': true, 'tag': tag, 'entity_id': origin_list, 'actions': [
+                                         {'action': 'timer_add' ~ key, 'title': '+5 min'},
+                                         {'action': 'timer_cancel' ~ key, 'title': words.cancel}]} %}
+                                    {{ (dict(badge, critical_text=clock, timeout=150) if timer.status == 'paused' else
+                                        dict(badge, chronometer=true, when=timer.remaining, when_relative=true,
+                                             timeout=[left + 60, 150] | min)) | to_json }}
+              - repeat:
+                  while: "{{ badges[1::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[1::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[2::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[2::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[3::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[3::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[4::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[4::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[5::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[5::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[6::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[6::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[7::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[7::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[8::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[8::10] }}"
+                        sequence: *badge
+              - repeat:
+                  while: "{{ badges[9::10] != [] and timer != {} and (repeat.first or trigger.id != 'changed') }}"
+                  sequence:
+                    - if: "{{ not repeat.first }}"
+                      then: *minute
+                    - *look
+                    - *timer
+                    - repeat:
+                        for_each: "{{ badges[9::10] }}"
+                        sequence: *badge
+
+      # ---- Cancelled: the badges go.
+      - conditions: "{{ trigger.id == 'cancelled' }}"
+        sequence:
+          - variables:
+              jobs: >-
+                {% set ns = namespace(all=[]) %}
+                {% for p in others if p.new and p.up %}
+                {% set ns.all = ns.all + [{'action': p.notify, 'data': {'message': 'clear_notification', 'title': '', 'data': {'tag': tag} | to_json}}] %}
+                {% endfor %}
+                {{ ns.all }}
+          - parallel:
+              - repeat:
+                  for_each: "{{ jobs[0::10] }}"
+                  sequence: &send
+                    - action: "{{ repeat.item.action }}"
+                      continue_on_error: true
+                      data: "{{ repeat.item.data }}"
+              - repeat: {for_each: "{{ jobs[1::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[2::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[3::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[4::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[5::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[6::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[7::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[8::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[9::10] }}", sequence: *send}
+
+      # ---- Finished. Its own panel, if it's connected, shows it and tries to ring already.
+      - conditions: "{{ what == 'finished' }}"
+        sequence:
+          # After an edit it goes on where the run before was stopped: the panels that have it already don't get it twice.
+          - if: "{{ trigger.id == 'back' }}"
+            then:
+              - action: timer_list.get_timers
+                continue_on_error: true
+                target:
+                  entity_id: "{{ others | map(attribute='list') | list }}"
+                data:
+                  status: [finished]
+                response_variable: before
+          - variables:
+              length: "{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.total_duration | round(0, 'ceil') | int }}"
+              # A timer without a name goes by its room and length: the edit may have changed the language.
+              already: >-
+                {% set ns = namespace(all=[]) %}
+                {% for p in others %}
+                {% for t in (before | default({}, true)).get(p.list, {}).timers | default([])
+                      if (t.name == title or not trigger.event.data.timer.name and (t.name or '').endswith('\u00a0· ' ~ origin.room))
+                         and t.created_duration | int == length and (now() - as_datetime(t.ended_at)).total_seconds() < 20 %}
+                {% set ns.all = ns.all + [dict(p, timer=t.timer_id, made=true)] %}
+                {% endfor %}
+                {% endfor %}
+                {{ ns.all }}
+              # Who rings, step by step until a panel says it can be heard: where someone is, except on quiet panels, or with
+              # nobody anywhere its own panel alone; then every panel we can reach; then all of them, quiet or not.
+              steps: >-
+                {% set left = others | rejectattr('list', 'in', already | map(attribute='list') | list) | list %}
+                {% set loud = left | selectattr('up') | rejectattr('quiet') | list %}
+                {% set there = loud | selectattr('someone') | list %}
+                {% set more = loud | rejectattr('someone') | list %}
+                {% set rest = left | rejectattr('list', 'in', loud | map(attribute='list') | list) | list %}
+                {{ ([there] if there or origin.up or already else []) + ([more] if more else []) + ([rest] if rest else []) }}
+              # Someone is there, but the panel is quiet: a silent notification says it.
+              notes: "{{ others | selectattr('up') | selectattr('someone') | selectattr('quiet') | selectattr('new') | list }}"
+              # The badges go, or that note takes their place.
+              jobs: >-
+                {% set quiet = notes | map(attribute='list') | list %}
+                {% set ns = namespace(all=[]) %}
+                {% for p in others if p.new and p.up %}
+                {% set note = p.list in quiet %}
+                {% set ns.all = ns.all + [{'action': p.notify, 'data': {
+                     'message': words.done if note else 'clear_notification', 'title': title if note else '',
+                     'data': ({'tag': tag, 'sound': 'none', 'timeout': 600} if note else {'tag': tag}) | to_json}}] %}
+                {% endfor %}
+                {{ ns.all }}
+          - parallel:
+              - repeat: {for_each: "{{ jobs[0::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[1::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[2::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[3::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[4::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[5::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[6::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[7::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[8::10] }}", sequence: *send}
+              - repeat: {for_each: "{{ jobs[9::10] }}", sequence: *send}
+              - sequence:
+                  - variables:
+                      shown: "{{ already }}"
+                      step: 0
+                      next: 0
+                      ends: "{{ as_timestamp(now()) + 62 }}"
+                      # The timers a panel can be heard for, and the panel somebody stopped it on.
+                      heard: []
+                      by: ""
+                  - repeat:
+                      sequence:
+                        # A timer of the panel's own, finished at once, shows and rings as every timer there does, whatever its
+                        # Glassworks version.
+                        - if: "{{ step < steps | count and as_timestamp(now()) >= next }}"
+                          then:
+                            - repeat:
+                                for_each: "{{ steps[step] }}"
+                                sequence:
+                                  - action: timer_list.create_timer
+                                    continue_on_error: true
+                                    target:
+                                      entity_id: "{{ repeat.item.list }}"
+                                    data:
+                                      name: "{{ title }}"
+                                      duration: {seconds: "{{ length }}"}
+                                    response_variable: made
+                                  - action: timer_list.get_timers
+                                    continue_on_error: true
+                                    target:
+                                      entity_id: "{{ repeat.item.list }}"
+                                    response_variable: listed
+                                  - variables:
+                                      mine: "{{ (made | default({}, true)).get(repeat.item.list, {}).timer_id | default('') }}"
+                                      # A second automation from this blueprint may have made the same one a moment ago. The first stays.
+                                      kept: >-
+                                        {% set ns = namespace(ids=[]) %}
+                                        {% for t in (listed | default({}, true)).get(repeat.item.list, {}).timers | default([]) %}
+                                        {% if t.name == title and t.status in ['active', 'finished'] and t.created_duration | int == length
+                                              and (now() - as_datetime(t.created_at)).total_seconds() < 5 %}
+                                        {% set ns.ids = ns.ids + [t.timer_id] %}
+                                        {% endif %}
+                                        {% endfor %}
+                                        {{ ns.ids | sort | first | default('') }}
+                                  - if: "{{ mine != '' and mine == kept }}"
+                                    then:
+                                      - action: timer_list.finish_timer
+                                        continue_on_error: true
+                                        target:
+                                          entity_id: "{{ repeat.item.list }}"
+                                        data: {timer_id: "{{ mine }}"}
+                                  - if: "{{ mine != '' and mine != kept }}"
+                                    then:
+                                      - action: timer_list.cancel_timer
+                                        continue_on_error: true
+                                        target:
+                                          entity_id: "{{ repeat.item.list }}"
+                                        data: {timer_id: "{{ mine }}"}
+                                  - variables:
+                                      shown: "{{ shown + ([dict(repeat.item, timer=kept, made=mine == kept)] if kept != '' else []) }}"
+                            # A panel reports each of its three chimes, 3 s apart: five seconds are enough to hear of one.
+                            - variables:
+                                step: "{{ step + 1 }}"
+                                next: "{{ as_timestamp(now()) + 5 }}"
+                                ends: "{{ as_timestamp(now()) + 62 }}"
+                        - wait_for_trigger: &reports
+                            - trigger: event
+                              event_type: esphome.timer_ringing
+                            - trigger: event
+                              event_type: esphome.timer_dismissed
+                          timeout:
+                            seconds: "{{ [next - as_timestamp(now()), 0.1] | max }}"
+                          continue_on_timeout: true
+                        - &report
+                          variables:
+                            ids: >-
+                              {{ (wait.trigger.event.data.timer_ids | default('')).split(',') | select('in', shown | map(attribute='timer') | list + [timer_id])
+                                 | list if wait.trigger is not none else [] }}
+                            heard: "{{ heard + (ids if ids and wait.trigger.event.event_type == 'esphome.timer_ringing' else []) }}"
+                            by: "{{ wait.trigger.event.data.device_id if ids and wait.trigger.event.event_type == 'esphome.timer_dismissed' else by }}"
+                      until: "{{ by != '' or heard != [] or (step >= steps | count and as_timestamp(now()) >= next) }}"
+                  - parallel:
+                      # Nobody is at its own panel, and another one can be heard: that one goes quiet, and only then.
+                      - if: "{{ origin.empty and origin.up and origin.new and by == '' }}"
+                        then:
+                          - repeat:
+                              while: "{{ by == '' and heard | reject('eq', timer_id) | list == [] and as_timestamp(now()) < ends }}"
+                              sequence:
+                                - wait_for_trigger: *reports
+                                  timeout:
+                                    seconds: "{{ [ends - as_timestamp(now()), 0.1] | max }}"
+                                  continue_on_timeout: true
+                                - *report
+                          - if: "{{ by == '' and heard | reject('eq', timer_id) | list != [] }}"
+                            then:
+                              - action: "{{ origin.node }}_silence_timer"
+                                continue_on_error: true
+                                data: {timer_id: "{{ timer_id }}"}
+                      # Somebody stops it on one panel within its minute: it ends on all of them. Otherwise each ends by itself.
+                      - sequence:
+                          - repeat:
+                              while: "{{ by == '' and as_timestamp(now()) < ends }}"
+                              sequence:
+                                - wait_for_trigger: *reports
+                                  timeout:
+                                    seconds: "{{ [ends - as_timestamp(now()), 0.1] | max }}"
+                                  continue_on_timeout: true
+                                - *report
+                          - variables:
+                              stops: >-
+                                {% set ns = namespace(all=[]) %}
+                                {% if by != '' %}
+                                {% for p in shown + [dict(origin, timer=timer_id)] if p.new and p.up and p.device != by %}
+                                {% set ns.all = ns.all + [{'action': p.node ~ '_dismiss_timer', 'data': {'timer_id': p.timer}}] %}
+                                {% endfor %}
+                                {% for p in notes %}
+                                {% set ns.all = ns.all + [{'action': p.notify, 'data': {'message': 'clear_notification', 'title': '', 'data': {'tag': tag} | to_json}}] %}
+                                {% endfor %}
+                                {% endif %}
+                                {{ ns.all }}
+                          - parallel:
+                              - repeat: {for_each: "{{ stops[0::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[1::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[2::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[3::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[4::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[5::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[6::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[7::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[8::10] }}", sequence: *send}
+                              - repeat: {for_each: "{{ stops[9::10] }}", sequence: *send}
+                              # The lists of the other panels are as they were. A timer somebody stopped also leaves its own
+                              # list, where it would look as if it still rings if the automation is edited now.
+                              - repeat:
+                                  for_each: "{{ shown | selectattr('made') | list + ([dict(origin, timer=timer_id)] if by != '' else []) }}"
+                                  sequence:
+                                    - action: timer_list.remove_timer
+                                      continue_on_error: true
+                                      target:
+                                        entity_id: "{{ repeat.item.list }}"
+                                      data: {timer_id: "{{ repeat.item.timer }}"}

@@ -7,12 +7,15 @@ package dev.glassworks.engine.vitro.parity
 import android.app.Application
 import android.graphics.Bitmap
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MdMail
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -275,6 +278,27 @@ class ParityPositionTest {
     }
 
     @Test
+    fun theJoinedMirrorLegendRetainsRawOffsetsAndCatchesADisplacedFridgeLabel() {
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().single { it.id == "mirror" }
+        val id = "history-graph-legend-expanded"
+        val case = ParityCase.parse(id, JSONObject(root.resolve("corpus/$id.json").readText()))
+        val ref = requireNotNull(ParityReference.find(root, frame, case))
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        ParityActivity.use(frame) { activity ->
+            val render = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ref, drawBitmap = false)
+            fun measureLegend() = ParityCompare.measureStructure(case, ref, render)
+            val joined = measureLegend()
+            assertTrue(joined.positionDelta > 250)
+            assertEquals(9, joined.texts.count { it.reflowDelta != null })
+            assertNull(joined.positionFailure())
+            val label = render.texts(0).single { it.normalized.startsWith("Fridge") }
+            label.view.translationX += 24f * render.density
+            assertTrue(measureLegend().positionFailure() != null)
+        }
+    }
+
+    @Test
     fun aRowThatReflowsDoesNotMaskMovementElsewhereInTheSameSlot() {
         label("Title", 0)
         label("First", 80)
@@ -446,6 +470,22 @@ class ParityPositionTest {
         assertEquals(-442.0, m.texts[2].dy!!, 1.0)
         assertEquals(742.0, m.texts[3].dy!!, 1.0)
         assertEquals(742.0, m.positionDelta, 1.0)
+    }
+
+    @Test
+    fun punctuationAfterEachMailLinkUsesItsDrawnPosition() {
+        val source = SpannableString("To a@b.co, c@d.co. End")
+        for (start in listOf(3, 11)) source.setSpan(MdMail(), start, start + 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        label("", 0) {
+            transformationMethod = MdMail
+            text = source
+        }
+        val result = measure(ha(",", 20), ha(". End", 20))
+        val layout = (slot.getChildAt(0) as TextView).layout
+        assertEquals("To \u200ea@b.co, \u200ec@d.co. End", layout.text.toString())
+        for ((i, offset) in listOf(10, 19).withIndex()) {
+            assertEquals(layout.getPrimaryHorizontal(offset).toDouble(), result.texts[i].dx!!, 0.5)
+        }
     }
 
     @Test

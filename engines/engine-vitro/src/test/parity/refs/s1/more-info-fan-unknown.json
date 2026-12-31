@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "cbba152adbbf99f0901433d084d16c4a375520b4bd7471561ff762dcc202eda6",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -67,6 +68,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Unknown",
    "x": 405.61,
    "y": 92,
@@ -80,6 +87,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "25 minutes ago",
    "x": 423.81,
    "y": 142.19,

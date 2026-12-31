@@ -11,9 +11,9 @@ import dev.glassworks.engine.vitro.cards.HaMotion
  * they do with the screen off: no live change is drawn and no clock ticks, and all are current again before [set] with
  * false returns, while the screensaver still covers them.
  *
- * Only drawing waits. States and the connection go on, and so do web cards and live cameras: a page may play a sound, and
- * a stopped one can show an empty frame as it comes back. An open sheet (More Info with its camera and Talk, a pop-up)
- * keeps the cards going too: someone left it open to watch it. Main thread.
+ * States and the connection keep going. Photos leave dashboard feeds and web cards running. Blackout pauses them.
+ * An open sheet keeps the cards drawing and its own player running.
+ * A hidden camera's More Info mutes playback and ends Talk even when the video stays live. Main thread.
  */
 internal class DashboardCover(private val owner: VitroView) {
     var covered = false
@@ -23,22 +23,64 @@ internal class DashboardCover(private val owner: VitroView) {
     var dark = false
         private set
 
+    // The wake gesture uncovers the page on touch down. The black layer keeps the gesture until finger up.
+    var mediaAsleep = false
+        private set
+
+    // Only attached feeds and web cards listen. Nothing searches cached dashboard trees on sleep or wake.
+    private val media = mutableSetOf<Media>()
+
+    class Media(val refresh: () -> Unit) {
+        private var cover: DashboardCover? = null
+        val asleep get() = cover?.mediaAsleep == true
+
+        fun attach(owner: VitroView?) {
+            cover = owner?.cover
+            cover?.media?.add(this)
+        }
+
+        fun detach() {
+            cover?.media?.remove(this)
+            cover = null
+        }
+    }
+
+    private fun sleepMedia(asleep: Boolean) {
+        if (mediaAsleep == asleep) return
+        mediaAsleep = asleep
+        // Closing a stream can detach a view.
+        for (item in media.toList()) if (item in media) item.refresh()
+    }
+
     /** True while HA's Assist dialog covers the dashboard ([dev.glassworks.engine.vitro.AssistDialog]). */
     var assistCovering = false
         set(value) {
             if (field == value) return
             field = value
+            notifyHidden()
             owner.updateCamerasCovered()
+            owner.idlePreparer.onScreenStateChanged()
         }
 
-    /** Whether either hides the page, each time one of them comes or goes. */
+    /** Whether the camera controls are hidden, each time a cover comes or goes. */
     var onHidden: (Boolean) -> Unit = {}
 
+    /** The screensaver or Assist is over the dashboard, or the screen is off. */
+    val hides: Boolean get() = covered || dark || assistCovering
+
+    private fun notifyHidden() {
+        onHidden(hides)
+        owner.followWaitingLayouts()
+    }
+
     fun setDark(dark: Boolean) {
-        if (this.dark == dark) return
+        if (this.dark == dark && mediaAsleep == dark) return
         this.dark = dark
-        onHidden(covered || dark)
+        notifyHidden()
+        sleepMedia(dark)
         OpenWindows.follow(owner)
+        owner.keptViews.covered(covered || dark)
+        owner.idlePreparer.onScreenStateChanged()
     }
 
     /** The native cards wait now. */
@@ -47,7 +89,7 @@ internal class DashboardCover(private val owner: VitroView) {
     fun set(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
-        onHidden(covered || dark)
+        notifyHidden()
         // They're over the screensaver, whatever is open under it.
         OpenWindows.follow(owner)
         // As the screensaver goes everything is there in full, what a time condition shows or hides too: no fade is left to see.
@@ -55,6 +97,10 @@ internal class DashboardCover(private val owner: VitroView) {
             owner.updateCardsHidden()
             owner.followPeriodicChecks()
         }
+        // Apply the latest entity pictures before restarting their feeds.
+        if (!covered) sleepMedia(false)
+        owner.keptViews.covered(covered || dark)
+        owner.idlePreparer.onScreenStateChanged()
     }
 }
 

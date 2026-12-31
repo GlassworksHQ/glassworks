@@ -16,10 +16,8 @@ import dev.glassworks.engine.vitro.ui.ClipsAtBounds
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.InkText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * A one-line text cut where GeckoView cuts it ([GeckoCutText]): every one of these is HA's `white-space: nowrap;
@@ -32,52 +30,33 @@ internal fun smallText(ctx: VitroCardContext, cssPx: Float, color: Int, weight: 
 /** [smallText]'s look on any text view: [cssPx] in the theme's scale, one line, ellipsized. */
 internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): T =
     apply {
-        val sp = ctx.scaledSp(cssPx)
-        textSize = sp
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
-        includeFontPadding = false
+        cssStyle(ctx, cssPx, color, weight)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
 
-/**
- * A text at [sp]: a [GeckoCutText] when [cut], for an HA element that's `white-space: nowrap; overflow: hidden;
- * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
- */
-internal fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply { labelStyle(ctx, sp, color, weight) }
+/** A label at its final CSS size, with GeckoView's single-line ellipsis when [cut]. */
+internal fun extLabel(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply { labelStyle(ctx, cssPx, color, weight) }
 
-/** [extLabel]'s look, for a view of another class. */
-internal fun TextView.labelStyle(ctx: VitroCardContext, sp: Float, color: Int, weight: Int) {
-    textSize = sp
+/** Like [extLabel], with the dashboard's font scale applied here. */
+internal fun cssLabel(ctx: VitroCardContext, css: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    extLabel(ctx, ctx.scaledSp(css), color, weight, cut)
+
+/** One CSS pixel is one DIP at the dashboard's zoom. [cssPx] already includes any theme scale. */
+internal fun TextView.labelStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int) {
+    setTextSize(TypedValue.COMPLEX_UNIT_DIP, cssPx)
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+    pageFont(ctx, weight)
     includeFontPadding = false
 }
 
-private fun spToPx(context: Context, sp: Float): Float =
-    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
+internal fun graphLabel(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    extLabel(ctx, cssPx, color, weight, cut)
 
-/**
- * A text at [sp]: a [GeckoCutText] when [cut], for an HA element that's `white-space: nowrap; overflow: hidden;
- * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
- */
-internal fun graphLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply {
-        textSize = sp
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
-        includeFontPadding = false
-    }
-
-internal fun mushroomLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+internal fun mushroomLabel(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
     (if (cut) CutNameText(ctx.context) else TextView(ctx.context)).apply {
-        val scaled = ctx.scaledSp(sp)
-        textSize = scaled
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        includeFontPadding = false
+        cssStyle(ctx, cssPx, color, weight)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -93,16 +72,12 @@ internal fun TextView.setTextIfChanged(text: CharSequence) {
     if (!TextUtils.equals(this.text, text)) this.text = text
 }
 
-internal fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-    TextView(ctx.context).apply { cssStyle(ctx, sp, color, weight) }
+internal fun textView(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
+    TextView(ctx.context).apply { cssStyle(ctx, cssPx, color, weight) }
 
 /** [textView]'s look, for a view of another class. */
-internal fun TextView.cssStyle(ctx: VitroCardContext, sp: Float, color: Int, weight: Int) {
-    val scaled = ctx.scaledSp(sp)
-    textSize = scaled
-    setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-    includeFontPadding = false
+internal fun TextView.cssStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int) {
+    labelStyle(ctx, ctx.scaledSp(cssPx), color, weight)
 }
 
 /** Keep both lines at the CSS origin without a View transform, which would force an outline clip on every tile. */
@@ -136,13 +111,9 @@ internal open class TileLabelColumn(context: Context) : LinearLayout(context), C
 }
 
 /** [textView] as a [CutNameText]: a one-line text GeckoView cuts at its box when no letter fits before its ellipsis. */
-internal fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView =
+internal fun cutTextView(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int): TextView =
     CutNameText(ctx.context).apply {
-        val scaled = ctx.scaledSp(sp)
-        textSize = scaled
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        includeFontPadding = false
+        cssStyle(ctx, cssPx, color, weight)
     }
 
 /**

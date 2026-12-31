@@ -212,6 +212,19 @@ open class PlatformApi(
     val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
 
     /**
+     * A window that loses its drawing surface can crash the app while a `SurfaceView` in it moves (#4949). Only Android 10
+     * releases the surface before the workers that move the `SurfaceView` are done with it: 9 has no such loss, and 11
+     * keeps the surface.
+     */
+    val lostSurfaceCrashesSurfaceViews: Boolean get() = apiLevel == 29
+
+    /**
+     * A frame HWUI drew into its scratch buffer, because the window's own didn't come, is reported as committed though it
+     * never reached the screen (#5481). Vitro's surface recovery looks twice there.
+     */
+    val scratchFramesReportAsCommitted: Boolean get() = apiLevel == 29
+
+    /**
      * A view can keep Android's Back swipe off a part of itself near the screen's side (`setSystemGestureExclusionRects`,
      * Android 10, which brought the swipe). Below it there's no such swipe.
      */
@@ -286,6 +299,16 @@ open class PlatformApi(
 
     /** No autofill service may read what's typed in [view] (or its children when a [ViewGroup]), or offer to keep it. */
     fun noAutofill(view: View) { if (hasAutofill) Api26.noAutofill(view) }
+
+    /** `View.setImportantForContentCapture` exists (Android 11). */
+    val hasContentCaptureImportance: Boolean get() = apiLevel >= 30
+
+    /**
+     * Keeps [view] (and its children when a [ViewGroup]) out of Android's Content Capture service on Android 11+,
+     * so dashboard cards aren't walked on layout or handed to Android's suggestions (#4869). TalkBack and autofill
+     * stay untouched.
+     */
+    fun noContentCapture(view: View) { if (hasContentCaptureImportance) Api30.noContentCapture(view) }
 
     /**
      * Keeps a window's root [view] (decor view, popup content, or overlay root) and its descendants out of autofill
@@ -772,6 +795,14 @@ open class PlatformApi(
     }
 
     private object Api30 {
+        fun noContentCapture(view: View) {
+            // Keep the SDK check next to the call so legacy NewApi lint can verify the boundary too.
+            if (Build.VERSION.SDK_INT >= 30) {
+                view.importantForContentCapture = if (view is ViewGroup) View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+                    else View.IMPORTANT_FOR_CONTENT_CAPTURE_NO
+            }
+        }
+
         fun imeBottom(insets: WindowInsets): Int =
             if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
 
@@ -864,9 +895,13 @@ enum class HotspotKind {
 /** The queries for the Android this app runs on. */
 object Platform : PlatformApi(Build.VERSION.SDK_INT) {
     /** Build the requested weight when supported. Older Android keeps the file's default face. */
-    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? {
+    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? =
+        typefaceWithVariations(file, weight, italic, "'wght' $weight")
+
+    /** Build a variable face with explicit [variationSettings] when supported (API 26+). */
+    fun typefaceWithVariations(file: File, weight: Int, italic: Boolean, variationSettings: String): Typeface? {
         if (Build.VERSION.SDK_INT < 26) return null
-        return Typeface.Builder(file).setFontVariationSettings("'wght' $weight").setWeight(weight)
+        return Typeface.Builder(file).setFontVariationSettings(variationSettings).setWeight(weight)
             .setItalic(italic).build()
     }
 

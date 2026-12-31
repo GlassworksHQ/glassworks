@@ -6,15 +6,22 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.ColorTempSliderView
+import dev.glassworks.engine.vitro.cards.CoverTiltPositionSlider
+import dev.glassworks.engine.vitro.cards.HaColorTempBarView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.SliderBubble
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.VerticalCoverSliderView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -23,6 +30,7 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -55,14 +63,17 @@ class SliderBubbleTest {
         HaLocale.reset()
     }
 
+    private val calls = ArrayList<String>()
+
+    private fun context(version: String = "2026.12.0") = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) },
+        callService = { d, s, data, _ -> calls += "$d.$s $data" }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
     private fun open(s: EntityState, version: String = "2026.12.0"): MoreInfoSheet {
         store.putLocal(s)
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) },
-            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        )
-        val sheet = MoreInfoSheet(ctx) {}
+        val sheet = MoreInfoSheet(context(version)) {}
         activity.setContentView(sheet)
         sheet.show(s.entityId)
         ShadowLooper.idleMainLooper()
@@ -89,6 +100,98 @@ class SliderBubbleTest {
         return one()
     }
 
+    private fun tile(state: EntityState, feature: String): TileCardView {
+        store.putLocal(state)
+        val ctx = context()
+        val config = JSONObject("""{"type":"tile","entity":"${state.entityId}","features":[{"type":"$feature"}]}""")
+        val options = config.getJSONArray("features").getJSONObject(0)
+        if (feature == "light-color") options.put("controls", "saturation")
+        if (feature == "fan-speed") options.put("style", "slider")
+        val tile = TileCardView(ctx, CardConfig("tile", config))
+        activity.setContentView(FrameLayout(activity).apply {
+            addView(tile, FrameLayout.LayoutParams(ctx.px(280f), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.px(60f) })
+        })
+        ShadowLooper.idleMainLooper()
+        return tile
+    }
+
+    private fun tileSlider(state: EntityState, feature: String) =
+        all(tile(state, feature)).filterIsInstance<HaHorizontalSliderView>().single { it.isShown }
+
+    private fun View.across(action: Int, fraction: Float) {
+        val time = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(time, time, action, width * fraction, height / 2f, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun checkTileDrag(slider: View = tileSlider(light(), "light-brightness"), cursor: Boolean = false) {
+        val root = slider.rootView
+        val dp = activity.resources.displayMetrics.density
+        val position = IntArray(2).also(slider::getLocationInWindow)
+        val width = slider.width
+        val height = (40 * dp).toInt()
+        fun above(): Bitmap {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bitmap).apply { translate(-position[0].toFloat(), height - position[1].toFloat()) })
+            return bitmap
+        }
+        slider.across(MotionEvent.ACTION_DOWN, 0.1f)
+        val before = above()
+        slider.across(MotionEvent.ACTION_MOVE, 0.5f)
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+        val during = above()
+        val x = width / 2 - if (cursor) 0 else (slider.height / 4f + 4 * dp).toInt()
+        val radius = (8 * dp).toInt()
+        val y = height - (15 * dp).toInt()
+        assertTrue("the value is above the handle", (x - radius..x + radius).any { i ->
+            (y - radius..y + radius).any { j -> before.getPixel(i, j) != during.getPixel(i, j) }
+        })
+        assertTrue(calls.isEmpty())
+        if (cursor) {
+            slider.across(MotionEvent.ACTION_CANCEL, 0.5f)
+            assertTrue(calls.isEmpty())
+        } else {
+            slider.across(MotionEvent.ACTION_UP, 0.5f)
+            assertEquals(listOf("""light.turn_on {"entity_id":"light.lamp","brightness_pct":51}"""), calls)
+        }
+        before.recycle()
+        during.recycle()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "mdpi")
+    fun aTileShowsItsValueAboveTheTrack() = checkTileDrag()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "tvdpi")
+    fun aTileShowsItsValueAtTvDensity() = checkTileDrag()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "hdpi")
+    fun aTileShowsItsValueAtHdpi() = checkTileDrag()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "xhdpi")
+    fun aTileShowsItsValueAtXhdpi() = checkTileDrag()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "420dpi")
+    fun aTileShowsItsValueAt420Dpi() = checkTileDrag()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aColorTemperatureCursorShowsItsValue() {
+        checkTileDrag(all(tile(light(), "light-color-temp")).filterIsInstance<HaColorTempBarView>().single(), cursor = true)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTiltCursorShowsItsValue() {
+        val state = EntityState("cover.blind", "open", mapOf("supported_features" to 128, "current_tilt_position" to 10))
+        checkTileDrag(all(tile(state, "cover-tilt-position")).filterIsInstance<CoverTiltPositionSlider>().single(), cursor = true)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aSaturationCursorShowsItsValue() {
+        val state = light("supported_color_modes" to listOf("hs"), "color_mode" to "hs", "hs_color" to listOf(20, 60))
+        val axes = tile(state, "light-color").findViewWithTag<ViewGroup>("tile-feature:light-color")
+        checkTileDrag(axes.getChildAt(0), cursor = true)
+    }
+
     @Test fun itShowsWhileAFingerDragsAndNotForATap() {
         val slider = open(light()).one<VerticalSliderPillView>()
         val bubble = slider.bubble!!
@@ -104,6 +207,60 @@ class SliderBubbleTest {
         slider.finger(MotionEvent.ACTION_MOVE, 1f)
         slider.finger(MotionEvent.ACTION_CANCEL, 1f)
         assertNull(bubble.showing)
+    }
+
+    @Test fun aBrightnessDragUpdatesThePercentWithoutSendingUntilRelease() {
+        val slider = tileSlider(light(), "light-brightness")
+        slider.across(MotionEvent.ACTION_DOWN, 0.25f)
+        assertNull(slider.bubble)
+        slider.across(MotionEvent.ACTION_MOVE, 0.5f)
+        val bubble = slider.bubble!!
+        assertEquals("51%", bubble.showing)
+        val middle = bubble.box.centerX()
+        slider.across(MotionEvent.ACTION_MOVE, -0.1f)
+        assertEquals("1%", bubble.showing)
+        assertTrue(bubble.box.left >= 0 && bubble.box.centerX() < middle)
+        assertTrue(calls.isEmpty())
+        slider.across(MotionEvent.ACTION_UP, 0f)
+        assertNull(bubble.showing)
+        assertEquals(listOf("""light.turn_on {"entity_id":"light.lamp","brightness_pct":1}"""), calls)
+    }
+
+    @Test fun tileDragsUseTheEntityStepAndUnitEvenWhenInverted() {
+        fun check(s: EntityState, feature: String, expected: String) {
+            val slider = tileSlider(s, feature)
+            slider.across(MotionEvent.ACTION_DOWN, 0.9f)
+            slider.across(MotionEvent.ACTION_MOVE, 0.25f)
+            assertEquals(feature, expected, slider.bubble?.showing)
+            slider.across(MotionEvent.ACTION_CANCEL, 0.25f)
+            assertNull(slider.bubble?.showing)
+            assertTrue(calls.isEmpty())
+        }
+        check(EntityState("cover.blind", "open", mapOf("supported_features" to 15, "current_position" to 10)), "cover-position", "75%")
+        check(EntityState("media_player.tv", "playing", mapOf("supported_features" to 4, "volume_level" to 0.6)), "media-player-volume-slider", "25%")
+        check(EntityState("fan.den", "on", mapOf("supported_features" to 1, "percentage_step" to 100.0 / 3, "percentage" to 70)), "fan-speed", "33%")
+        HaLocale.set(FrontendLocale(language = "de"))
+        check(EntityState("input_number.level", "1", mapOf("min" to 1, "max" to 3, "step" to 0.5, "unit_of_measurement" to "W")),
+            "numeric-input", "1,5\u00A0W")
+    }
+
+    @Test fun anUnavailableOrDetachedTileDropsItsPreview() {
+        val slider = tileSlider(light(), "light-brightness")
+        slider.across(MotionEvent.ACTION_DOWN, 0.25f)
+        slider.across(MotionEvent.ACTION_MOVE, 0.5f)
+        val bubble = slider.bubble!!
+        store.putLocal(light().copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        assertNull(bubble.showing)
+        store.putLocal(light())
+        ShadowLooper.idleMainLooper()
+        slider.across(MotionEvent.ACTION_DOWN, 0.25f)
+        slider.across(MotionEvent.ACTION_MOVE, 0.5f)
+        assertEquals("51%", bubble.showing)
+        activity.setContentView(View(activity))
+        assertNull(bubble.showing)
+        assertTrue(!bubble.visible)
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun aLightThatGoesAwayOrAnotherModeEndsIt() {
@@ -257,5 +414,30 @@ class SliderBubbleTest {
         assertEquals("6.500\u00A0K", temp.bubble!!.showing)
         assertTrue("${temp.bubble!!.box} in ${sheet.width}", temp.bubble!!.box.left >= 0f && temp.bubble!!.box.right <= sheet.width)
         assertEquals("${temp.bubble!!.box}", over, spot(sheet, temp, temp.bubble!!).second < 0)
+    }
+
+    // A density of its own: tests share kept shadows, by density among the rest, and this counts the ones it makes.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], qualifiers = "w480dp-h800dp-340dpi")
+    fun cursorBandAndSliderBubbleUseCachedShadowTiles() {
+        val sheet = open(light())
+        val temp = sheet.kelvins()
+        val bmp = android.graphics.Bitmap.createBitmap(sheet.width.coerceAtLeast(1), sheet.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val before = dev.glassworks.engine.vitro.ui.BoxShadows.made
+        sheet.draw(android.graphics.Canvas(bmp))
+        val atRest = dev.glassworks.engine.vitro.ui.BoxShadows.made
+        assertTrue("the cursor's shadow is kept ($before -> $atRest)", atRest > before)
+        temp.finger(MotionEvent.ACTION_DOWN, 0.3f)
+        temp.finger(MotionEvent.ACTION_MOVE, 0.5f)
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+        assertTrue("the value is there", temp.bubble!!.visible)
+        sheet.draw(android.graphics.Canvas(bmp))
+        val afterFirst = dev.glassworks.engine.vitro.ui.BoxShadows.made
+        assertTrue("its shadow is kept too ($atRest -> $afterFirst)", afterFirst > atRest)
+        // Dragging further reuses the cached tiles without allocating new ones.
+        temp.finger(MotionEvent.ACTION_MOVE, 0.7f)
+        sheet.draw(android.graphics.Canvas(bmp))
+        assertEquals("subsequent drag frames reuse cached shadow tiles", afterFirst, dev.glassworks.engine.vitro.ui.BoxShadows.made)
     }
 }

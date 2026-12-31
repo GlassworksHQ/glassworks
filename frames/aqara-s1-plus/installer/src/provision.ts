@@ -3,10 +3,11 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, compileInBackground, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import { OtherKey, RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import type { GiveBackProgress, UsbUndoLeft } from '@glassworks/kiln-core';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
-  type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isDowngrade, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
+  type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
 } from './switch';
 
 export { deviceInfo, q, type StepFn } from '@glassworks/app-adb';
@@ -89,7 +90,8 @@ export interface SwitchResult {
 }
 
 /** What provision found and did: the panel's Wi-Fi address, if it has one, and any key switch. */
-export interface Provisioned { ip?: string; switched?: SwitchResult }
+/** `keptNewer`: the panel had this newer version of the app, which stayed. */
+export interface Provisioned { ip?: string; switched?: SwitchResult; keptNewer?: string }
 
 /** Android won't update the installed Glassworks with this APK (other signing key), and no switch was made. */
 export class KeyMismatchError extends Error {
@@ -149,7 +151,11 @@ export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: S
   const pmOut = await r.tryInstall('glassworks', opts.kioskApk, true, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }));
   if (!/Success/.test(pmOut)) {
     if (isDowngrade(pmOut)) {
-      throw new Error('Glassworks on the panel is a newer version than this one, and Android won\'t install an older version over a newer one. Nothing was changed.');
+      const keptNewer = await r.keepNewer(opts.kioskApk, S1_KIOSK).catch((e: unknown) => {
+        // not the shared advice: Undo leaves the app there when it may have saved the Wi-Fi, and the next install would end here again
+        throw e instanceof OtherKey ? new Error(`Install a build at least as new as the one on the panel (${e.there}): Kiln can switch to that one. Android won't put this older one over it, and it was signed with another key. Or remove it by hand: run Undo, then "adb uninstall ${PKG}" on a computer, and install again. The panel then forgets its Wi-Fi, and your settings go too.`, { cause: e }) : e;
+      });
+      return { ...await afterInstall(p, r, opts, phase, undefined, sleep), keptNewer };
     }
     if (!isKeyMismatch(pmOut)) throw new Error(`installing Glassworks failed: ${pmOut.trim()}`);
     const plan = await planSwitch(p);
@@ -177,6 +183,7 @@ export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: S
 /** Everything after the app is installed (or switched): permissions, HOME, preferences, the start, the hand-backs. */
 async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, phase: (ph: AppPhase) => void,
   sw: SwitchOutcome | undefined, sleep: (ms: number) => Promise<void>): Promise<Provisioned> {
+  await r.ensureOn(S1_KIOSK); // before Aqara's launcher goes off
   phase({ step: 'home' });
   await grantPermissions(r, S1_KIOSK);
   // PackageInstaller fallback on Android 10 (without the root update service): Aqara's ROM ships no Android Settings
@@ -200,7 +207,9 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
   if (opts.keyboardApk) {
     r.step('Keyboard');
     phase({ step: 'apk', apk: 'keyboard', stage: 'copy' });
-    await r.install('keyboard', opts.keyboardApk, false, () => phase({ step: 'apk', apk: 'keyboard', stage: 'install' }));
+    const out = await r.tryInstall('keyboard', opts.keyboardApk, false, () => { phase({ step: 'apk', apk: 'keyboard', stage: 'install' }); });
+    if (isDowngrade(out)) r.detail('a newer keyboard is already there: kept');
+    else if (!/Success/.test(out)) throw new Error(`installing keyboard failed: ${out.trim()}`);
     const ime = (await r.try('ime list -a -s')).split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.includes('baidu'));
     if (ime) {
       await r.run(`ime enable ${q(ime)}`);
@@ -244,7 +253,7 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
     const settled = (c: Carried): SwitchResult['signIn'] => (c === 'carry' ? 'lost' : c);
     let wifi: SwitchResult['wifi'] = sw.wifi === 'resend' ? 'lost' : sw.wifi;
     if (sw.secret) {
-      r.step(`Wi-Fi ${sw.secret.ssid} to the new app`);
+      r.step('Saved Wi-Fi to the new app');
       if (await resendWifi(p, sw.secret, (d) => r.detail(d), sleep)) wifi = 'resent';
     }
     switched = { dataKept: sw.dataKept, signIn: settled(carried.signIn), apiKey: settled(carried.apiKey), wifi, ssid: sw.ssid, notes: sw.notes };
@@ -266,6 +275,89 @@ export interface UndoResult {
   app: 'removed' | 'disabled' | 'running';
   /** One plain sentence for the user. */
   note: string;
+  /** Android settings the frame agent had changed that Undo couldn't confirm are back: Done names them. */
+  left?: UsbUndoLeft[];
+}
+
+/** Android's network check ("Block Aqara cloud" turns it off) and its 7-day adb key limit: glassworks_agent.sh, 0 for both. */
+const NETWORK_CHECK = 'captive_portal_mode';
+const KEY_LIMIT = 'adb_allowed_connection_time';
+const BLOCK_PROP = 'persist.glassworks.aqara_block';
+const BLOCK_STATUS = 'sys.glassworks.aqara.block';
+/** How often Undo looks, a second apart, whether the agent has put the network check back (its loop takes 3 s or more). */
+const BLOCK_TRIES = 20;
+/** The same after a first look that failed. */
+const BLOCK_RETRIES = 6;
+/** Looks before an `off` counts that the agent already said before the switch went off: it may be in a loop that read `on`. */
+const BLOCK_SETTLE = 8;
+/** No look at the network check takes longer, however slow each answer is. */
+const LOOK_MS = 30_000;
+/** One of these commands takes no longer; without an answer the setting counts as not confirmed. */
+const SETTING_MS = 10_000;
+
+const limited = async (p: PanelShell, cmd: string, until = Infinity) => {
+  const ms = Math.min(SETTING_MS, until - Date.now());
+  if (ms <= 0) throw new Error(`no time left for: ${cmd}`);
+  const ctrl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p.run(cmd, ctrl.signal),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(`no answer to: ${cmd}`)); ctrl.abort(); }, ms); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+const readGlobal = async (p: PanelShell, key: string, until?: number) => {
+  const r = await limited(p, `settings get global ${key}`, until);
+  if (r.code !== 0) throw new Error(`could not read ${key}`);
+  return answer(r.out);
+};
+const readProp = async (p: PanelShell, key: string, until?: number) => {
+  const r = await limited(p, `getprop ${key}`, until);
+  if (r.code !== 0) throw new Error(`could not read ${key}`);
+  return answer(r.out);
+};
+
+/**
+ * One look at the network check, before Glassworks goes and once more when it's gone (`firstFailed`: the first one
+ * wasn't confirmed). True: it is as it was before the agent's block, and nothing will turn it off again.
+ *
+ * The app writes the block's switch at every start and may have written `on` just now, with the agent not having seen
+ * it yet. So a switch that is on always goes off, whatever the agent and the value say. Then the agent, which alone knows
+ * the old value, puts it back. It says off even if that failed, so the value decides: a check still 0 isn't confirmed.
+ * A 0 without the block could be the owner's own, so Undo never writes the value itself.
+ */
+async function networkCheckBack(p: PanelShell, sleep: (ms: number) => Promise<void>, firstFailed = false): Promise<boolean> {
+  const until = Date.now() + LOOK_MS;
+  try {
+    const on = !['', 'off'].includes(await readProp(p, BLOCK_PROP, until));
+    const status = await readProp(p, BLOCK_STATUS, until);
+    const back = async () => await readGlobal(p, NETWORK_CHECK, until) !== '0';
+    // never set, the switch counts as on: then the agent's word says whether the block is
+    if (!on && (['', 'off'].includes(status) || await back())) return await back();
+    if ((await limited(p, `setprop ${BLOCK_PROP} off`, until)).code !== 0) return false;
+    if (status === '') return await back(); // no agent has run since the panel started
+    const settle = status === 'off' ? BLOCK_SETTLE : 1;
+    const tries = Math.max(settle, firstFailed ? BLOCK_RETRIES : BLOCK_TRIES);
+    for (let i = 1; i <= tries; i++) {
+      await sleep(1000);
+      if (i >= settle && await readProp(p, BLOCK_STATUS, until) === 'off') return await back();
+    }
+  } catch { /* not confirmed */ }
+  return false;
+}
+
+/** Android's own limit again (unset), as install.sh --undo does. Any other value than the agent's 0 stays. False: not confirmed. */
+async function keyLimitBack(p: PanelShell): Promise<boolean> {
+  try {
+    if (await readGlobal(p, KEY_LIMIT) !== '0') return true;
+    await limited(p, `settings delete global ${KEY_LIMIT}`);
+    return await readGlobal(p, KEY_LIMIT) !== '0';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -278,7 +370,7 @@ export interface UndoResult {
  */
 export async function unprovision(
   p: PanelShell,
-  onStep: StepFn = () => {},
+  onStep: GiveBackProgress = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   radioMs = RADIO_OFF_MS,
   radioPollMs = RADIO_POLL_MS,
@@ -292,7 +384,7 @@ export async function unprovision(
     timeoutMs: radioMs,
     pollMs: radioPollMs,
   });
-  r.step('Removing Glassworks\' device admin');
+  onStep('Removing Glassworks\' device admin', undefined, 'controller-restored');
   const adminGone = await dropAdmin(p, sleep, S1_KIOSK);
   r.detail(adminGone ? 'device admin removed' : 'device admin still active: removing the app may fail');
 
@@ -304,6 +396,9 @@ export async function unprovision(
   await r.try('service call A_device_control 7 i32 1 i32 0');
   await r.try(`pm enable ${BAIDU_IME}`);
   await r.try(`ime set ${BAIDU_IME}/.ImeService`);
+
+  r.step('Putting back Android\'s network check');
+  const checkBack = await networkCheckBack(p, sleep);
 
   r.step('Removing Glassworks');
   await r.try(`am force-stop ${PKG}`);
@@ -343,6 +438,13 @@ export async function unprovision(
   if ((await r.try(`pm list packages ${KEYBOARD_PKG}`)).includes(`package:${KEYBOARD_PKG}`)) {
     await r.try(`pm uninstall ${KEYBOARD_PKG}`);
   }
+  // Glassworks sets the block itself, so it can be on again until the app is gone: look once more. The key limit last: the
+  // agent sets it whenever it starts, and Undo may have restarted it for the radio.
+  const left: UsbUndoLeft[] = [];
+  if (!(await networkCheckBack(p, sleep, !checkBack))) left.push({ what: 'network-check', why: 'unconfirmed' });
+  if (!(await keyLimitBack(p))) left.push({ what: 'adb-key-timeout', why: 'unconfirmed' });
+  for (const x of left) r.detail(`not confirmed: ${x.what}`);
+  if (left.length) result = { ...result, left };
   // ha_master is Aqara's cloud link, which the kiosk blocked; the radio services it kept stopped
   for (const svc of AQARA_SERVICES) await r.try(`setprop ctl.start ${svc}`);
 

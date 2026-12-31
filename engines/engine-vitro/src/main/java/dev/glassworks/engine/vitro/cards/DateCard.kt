@@ -63,15 +63,16 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // `.date-title` on its 1.2 line box. An empty title is an empty div: no line box at all, but still a flex
             // item, so the 6 px row gap stays (parity case s-date-title-empty, #1043).
             val title = raw.nullishText("title").orEmpty()
-            col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.theme.primaryTextColor).apply {
+            col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.primaryInk).apply {
                 gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
                 // `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center`.
                 nowrap = true
                 centerLines = true
                 setLineBox(title)
+                ctx.onColors(this) { setTextColor(ctx.primaryInk) }
             })
         }
-        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply {
             // `max-width: 100%; text-align: center`, from the top of its box when the card squeezes it.
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             // `white-space: pre-line`: a `separator-new-line` part starts a line, and a line breaks at a space only. A word
@@ -83,11 +84,15 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             preLine = true
             centerLines = true
         }
+        ctx.onColors(dateView) { dateView.setTextColor(ctx.primaryInk) }
         col.addView(dateView)
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         column = col
         render(Date(ctx.now()))
     }
+
+    // The padding belongs to .date-wrapper, inside the ha-card that card-mod styles.
+    override fun clearDefaultInnerPadding() = Unit
 
     /** Its lines' exact height with their gap and padding, for the card under it in a stack; NaN where card_mod sizes it. */
     override val exactHeightPx: Float
@@ -297,8 +302,14 @@ internal object DateCardSpec : CardSpec(
     configError = { SmallCardConfigs.dateError(raw) },
     build = { DateCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1 },
-    // hui-date-card: one row small, two medium or large.
-    gridDefaults = { HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1) },
+    // hui-date-card: one row small, two medium, and large the whole width and three rows from January, before as medium.
+    gridDefaults = {
+        when (raw.optString("date_size")) {
+            "medium" -> HaGridSize(6, 2)
+            "large" -> if (HaRelease.has(HaChange.DATE_LARGE_SIZE, haConfig)) HaGridSize(12, 3) else HaGridSize(6, 2)
+            else -> HaGridSize(6, 1)
+        }
+    },
     gridMinimums = {
         when (raw.text("date_size")) {
             "medium" -> HaGridSize(5, if (raw.truthyText("title") != null) 2 else 1)

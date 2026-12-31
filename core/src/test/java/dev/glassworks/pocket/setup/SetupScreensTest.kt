@@ -17,14 +17,21 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.Glassworks
 import dev.glassworks.GlassworksApp
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Languages
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketParts
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.setup.HomeSearch
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.SetupLight
@@ -34,7 +41,9 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -63,6 +72,7 @@ class FreshApp : Application(), GlassworksApp {
 @Config(sdk = [34], application = FreshApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupScreensTest {
+    @get:Rule val frames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication()
     private lateinit var controller: ActivityController<PocketSetupActivity>
     private lateinit var activity: PocketSetupActivity
@@ -82,6 +92,7 @@ class SetupScreensTest {
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
         Inter.load = { font.readBytes() }
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true)
+        wifi(true)
     }
 
     @After fun tearDown() {
@@ -96,8 +107,19 @@ class SetupScreensTest {
     private fun field(name: String) = PocketSetupActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
     private fun go(step: String) {
         val type = field("step").type
-        PocketSetupActivity::class.java.getDeclaredMethod("go", type, String::class.java).apply { isAccessible = true }
-            .invoke(activity, type.enumConstants!!.first { it.toString() == step }, null)
+        PocketSetupActivity::class.java.getDeclaredMethod("go", type).apply { isAccessible = true }
+            .invoke(activity, type.enumConstants!!.first { it.toString() == step })
+    }
+    private val finder get() = field("finder").get(activity) as HomeSearch
+
+    /** The search, where an address is typed. */
+    private fun type() { go("FIND"); finder.ask(); pass(32) }
+
+    private fun wifi(on: Boolean) {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(if (on) android.net.NetworkCapabilities.TRANSPORT_WIFI else android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        cm.allNetworks.forEach { shadowOf(cm).setNetworkCapabilities(it, caps) }
     }
 
     private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
@@ -139,7 +161,7 @@ class SetupScreensTest {
     }
 
     private val sunset = JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"#f59e5b","accent-color":"#2dd4bf","modes":{"dark":{},"light":{}}}}}""")
-    private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))
+    private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))!!
     private fun alex(dashboards: Int = 3) = HomeAccount("Alex", "Maple Street", HomeLook.of(sunset, null, night = true), listOf(
         HomeAccount.Dashboard("home-main", "Home", default = true, outline = outline("""{"cards":[{"type":"heading","heading":"Living room"},{"type":"tile","entity":"light.ceiling"},
             {"type":"tile","entity":"light.reading_lamp"},{"type":"tile","entity":"cover.blinds"},{"type":"tile","entity":"media_player.speaker"}]},
@@ -225,7 +247,7 @@ class SetupScreensTest {
         assertTrue(views(page).filterIsInstance<TextView>().single { it.text.toString() == "Commencer" }.performClick())
         pass(2_000)
         val question = scene
-        assertEquals("Comment allez-vous utiliser Glassworks ?", question.title)
+        assertEquals("Comment vas-tu utiliser Glassworks ?", question.title)
         wordsStayWhole(question)
         val pictures = views(question).filterIsInstance<ModePicture>()
         val labels = views(question).filterIsInstance<TextView>()
@@ -244,6 +266,39 @@ class SetupScreensTest {
         assertEquals(sizes, labels.drop(1).map { it.textSize })
         wordsStayWhole(question)
     }
+
+    /** Each reason an address didn't work, under the field with the address still in it, in every language there is. */
+    private fun reasons(kind: String) {
+        welcome(kind)
+        FirstRun.pickPocket(app, true)
+        try {
+            for (language in Languages.tags) {
+                Language.setProfile(language)
+                go("CHOOSE")
+                type()
+                pass(1_400)
+                val field = views(scene).filterIsInstance<EditText>().single()
+                field.setText("https://homeassistant.local:8123")
+                for (why in NoHome.values()) {
+                    finder.answered(why.text)
+                    pass(100)
+                    val said = views(scene).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == why.text }
+                    for (t in views(scene).filterIsInstance<TextView>().filter { it.isShown && it.layout != null })
+                        assertTrue("$kind $language $why: \"${t.text}\" is cut off", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
+                    val seen = Rect()
+                    assertTrue("$kind $language $why: all of it is in view", said.getGlobalVisibleRect(seen) && seen.height() == said.height)
+                    assertEquals("https://homeassistant.local:8123", field.text.toString())
+                    if (language != "en" && language != "de") continue
+                    pass(1_300) // the light follows the words, and stands still again
+                    if (lamp.shows > 0f) assertTrue("$kind $language $why: the light is above the words", lamp.y < scene.top + scene.contentTop)
+                    save("6-why-$language-${why.name.lowercase()}")
+                }
+            }
+        } finally { Language.setProfile(null) }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun reasonsOnAPhone() = reasons("phone")
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun reasonsOnTheSmallestPhone() = reasons("small")
 
     private fun walk(kind: String, launch: Boolean = false) {
         val welcome = welcome(kind)
@@ -274,15 +329,24 @@ class SetupScreensTest {
         FirstRun.pickPocket(app, true)
         go("FIND")
         look("2-find", "Looking for your home")
+        pass(5_000)
+        look("2-still", "Still looking")
+        pass(5_000)
+        look("2-nothing", "Where's your home?")
+        wifi(false)
+        pass(5_000)
+        look("2-away", "Where's your home?")
+        assertTrue(views(scene).filterIsInstance<TextView>().any { it.text.startsWith("You're not on Wi-Fi.") })
+        wifi(true)
         @Suppress("UNCHECKED_CAST") val homes = field("homes").get(activity) as MutableMap<String, HaDiscovery.Found>
         homes[home.url] = home
-        go("FOUND")
+        go("FIND")
         look("3-found", "There it is")
         homes["b"] = HaDiscovery.Found("Lake House", "http://192.0.2.10:8123")
-        go("FOUND")
+        go("FIND")
         look("4-several", "Which one is yours?")
         homes.remove("b")
-        go("LOST")
+        type()
         look("5-lost", "Where's your home?")
         val example = views(scene).filterIsInstance<EditText>().single()
         assertEquals(if (large) "https://ha.test" else "https://home.example.com", example.hint.toString())
@@ -290,6 +354,10 @@ class SetupScreensTest {
             example.width - example.compoundPaddingLeft - example.compoundPaddingRight)
         PocketSetupActivity::class.java.getDeclaredMethod("checkAddress", String::class.java).apply { isAccessible = true }.invoke(activity, "my home")
         look("6-lost-wrong", "Where's your home?")
+        example.setText("homeassistant.local")
+        finder.onAddress = {}
+        finder.submit()
+        look("6-connecting", "Connecting to homeassistant.local")
         field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
         go("SIGN")
         pass(640)
@@ -322,11 +390,137 @@ class SetupScreensTest {
         }
     }
 
+    /** How far the plate is from its place, in dp, when the dashboard comes down on it, with a frame every [frame] ms. */
+    private fun offAsItLands(frame: Long): Float {
+        welcome("lands")
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("PICK")
+        pass(3_000)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(frame))
+        views(scene).filterIsInstance<TextView>().first { it.text.startsWith("Open ") }.performClick()
+        val dp = activity.resources.displayMetrics.density
+        var was: DashboardLeaf.Place? = null
+        repeat(400) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(frame))
+            val leaf = views(window).filterIsInstance<DashboardLeaf>().singleOrNull() ?: return@repeat
+            val now = leaf.place
+            if (leaf.isShown && now != null && now === was) { // it lies there until it opens
+                val at = plates.now
+                return kotlin.math.hypot(at.left + 60 * at.unit - now.m[4] - leaf.left, at.top + 11 * at.unit - now.m[5] - leaf.top) / dp
+            }
+            was = now
+        }
+        error("the dashboard never came down")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theDashboardComesDownOnItsPlate() = offAsItLands(16).let { assertTrue("$it dp off", it < 5f) }
+
+    /** A slow phone draws about 15 frames a second. A long frame counts for a short one there, for the dashboard as for the plates. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun onASlowPhoneToo() = offAsItLands(67).let { assertTrue("$it dp off", it < 5f) }
+
+    private val plates get() = views(window).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
+
+    private fun found() {
+        @Suppress("UNCHECKED_CAST") (field("homes").get(activity) as MutableMap<String, HaDiscovery.Found>)[home.url] = home
+        go("FIND")
+    }
+
+    /** The stack is the wall panel's own ([dev.glassworks.setup.SetupStage]): its rings, its glass, its way of taking a home. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun itLooksForAHomeAsAWallPanelDoes() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        assertEquals("a slow phone draws plain rings", dev.glassworks.setup.SetupMove.of(app), plates.can)
+        assertEquals(0, plates.ringsOut)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertTrue("rings go out", plates.ringsOut > 0)
+        val at = plates.now.run { left to top }
+        found(); pass(200)
+        assertEquals("the last ring is still on its way in", 0f, plates.litNow(0), 0f)
+        pass(700)
+        assertEquals("and lights the lowest plate", listOf(1f, 0f, 0f), (0..2).map(plates::litNow))
+        pass(1_500)
+        assertTrue("it went where the words leave room", at != plates.now.run { left to top })
+        assertEquals(0, plates.ringsOut)
+        assertTrue("nothing draws for nothing", !plates.running)
+        go("SIGN"); pass(1_500)
+        assertEquals("the same plate, lit the same", listOf(1f, 0f, 0f), (0..2).map(plates::litNow))
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("HELLO"); pass(2_500)
+        assertEquals(listOf(1f, 1f, 0f), (0..2).map(plates::litNow))
+    }
+
+    /** Two titles were readable through each other: the old one even waited for the delay it had come in with. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun oldWordsAreGoneBeforeTheNextOnesCanBeRead() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        fun changes(what: String, step: () -> Unit) {
+            val old = scene
+            step()
+            val new = scene
+            assertTrue(what, old !== new)
+            var ms = 0
+            while (new.alpha < 1f || new.translationY != 0f) {
+                pass(16); ms += 16
+                assertTrue("$what, $ms ms: ${old.alpha} and ${new.alpha}", old.parent == null || minOf(old.alpha, new.alpha) < .05f)
+                assertTrue("$what takes no longer than it did", ms <= 780)
+            }
+            assertTrue("$what: the old ones are gone", old.parent == null)
+        }
+        changes("looking") { go("FIND") }
+        pass(1_000)
+        changes("found") { found() }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aHomesColorsComeOverThePlatesWithTheRoom() {
+        welcome("stack")
+        plates.can = dev.glassworks.setup.SetupMove.ALL
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        found(); pass(1_500)
+        go("SIGN"); pass(1_500)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        fun drawn() = window.draw(Canvas(Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)))
+        go("HELLO")
+        repeat(10) { pass(96); drawn() }
+        assertTrue("on their way", plates.toneSets > 1)
+        repeat(16) { pass(96); drawn() }
+        assertEquals("they have them", 1, plates.toneSets)
+        assertTrue(lamp.colors != dev.glassworks.ui.SetupLight.BRAND)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theStackRestsWhileNobodySeesIt() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertTrue(plates.running && plates.ringsOut > 0)
+        stage.screen(false)
+        assertTrue("the screen is off", !plates.running)
+        stage.screen(true); pass(400)
+        assertTrue("and looks on afterwards", plates.running && plates.ringsOut > 0)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun withMotionOffAHomeIsLitAtOnce() {
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        welcome("stack", wait = 64)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertEquals(0, plates.ringsOut)
+        assertTrue(!plates.running)
+        found(); pass(32)
+        assertEquals(1f, plates.litNow(0), 0f)
+    }
+
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theAddressHintIsReadableBesideTheLamp() {
         RuntimeEnvironment.setFontScale(2f)
         welcome("hint")
         FirstRun.pickPocket(app, true)
-        go("LOST")
+        type()
         pass(2_000)
         val field = views(scene).filterIsInstance<EditText>().single()
         assertTrue(stage.beside)
@@ -342,6 +536,16 @@ class SetupScreensTest {
         assertTrue(views(welcome).filterIsInstance<TextView>().single { it.text.toString() == "Get started" }.performClick())
         pass(2_000)
         readable(views(scene).filterIsInstance<TextView>().single { it.text.toString() == "Your dashboards in an app you carry." })
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun aFoundHomesAddressIsReadable() {
+        RuntimeEnvironment.setFontScale(2f)
+        welcome("found")
+        FirstRun.pickPocket(app, true)
+        @Suppress("UNCHECKED_CAST") (field("homes").get(activity) as MutableMap<String, HaDiscovery.Found>)[home.url] = home
+        go("FIND")
+        pass(2_000)
+        readable(views(scene).filterIsInstance<TextView>().single { it.text.toString() == "homeassistant.local:8123" })
     }
 
     /** Two draws of the same view. Compare the ink to the background only where the letters actually fall. */
@@ -389,7 +593,7 @@ class SetupScreensTest {
         look("1-choose", "Wie möchtest du Glassworks nutzen?")
         assertEquals("the line is already at rest", y, lamp.y, .01f)
         FirstRun.pickPocket(app, true)
-        go("LOST")
+        type()
         look("5-lost", "Wo ist dein Zuhause?")
         val address = views(scene).filterIsInstance<EditText>().single()
         assertTrue(address.requestFocus())
@@ -404,6 +608,32 @@ class SetupScreensTest {
         assertTrue(address.getGlobalVisibleRect(bounds) && bounds.height() == address.height && bounds.bottom <= window.height - keys)
         save("keyboard")
     }
+
+    /** The made-up home the wall panel's DashboardStepMockups has too, on the same screens. Only for its pictures. */
+    private fun madeUp(kind: String) {
+        assumeTrue(System.getProperty("s1.mockupDir") != null)
+        val made = JSONObject(RepoFiles.inModule("src/test/resources/dev/glassworks/dashboard/made-up.json").readText())
+        welcome("")
+        FirstRun.pickPocket(app, true)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        for (night in listOf(true, false)) {
+            this.kind = "pocket-$kind-${if (night) "dark" else "light"}"
+            fun of(name: String) = DashboardOutline.of(made.getJSONObject(name))!!
+            field("account").set(activity, HomeAccount("Alex", "Maple Street", HomeLook.of(made.getJSONObject("themes"), null, night), listOf(
+                HomeAccount.Dashboard("home", "", DashboardOutline.ofRooms(made.getJSONArray("areas"), made.getJSONArray("floors"))!!, default = true),
+                HomeAccount.Dashboard("home-main", "Tablet", of("home")), HomeAccount.Dashboard("energy", "Energy", of("energy")))))
+            go("PICK")
+            pass(1_400)
+            save("default")
+            views(window).filterIsInstance<CardRow>().last().card(1).performClick()
+            pass(1_400)
+            save("tablet")
+        }
+    }
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun madeUpOnASquare() = madeUp("480x480")
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun madeUpOnAPanel() = madeUp("1440x720")
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun madeUpOnATablet() = madeUp("1280x800")
+    @Test @Config(qualifiers = "w375dp-h667dp-xhdpi") fun madeUpOnAPhone() = madeUp("750x1334")
 
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aPhone() = walk("phone", launch = true)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theSmallestPhone() = walk("small")

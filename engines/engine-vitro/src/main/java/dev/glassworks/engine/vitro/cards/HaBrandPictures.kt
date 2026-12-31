@@ -104,6 +104,13 @@ internal class HaBrandPictures(private val ctx: VitroCardContext, private val ch
         return image
     }
 
+    /** Where [domain]'s picture is for now, for a caller that loads it itself. Only this address needs no token of the panel's. */
+    fun address(domain: String): String? {
+        val current = token?.takeIf { INTEGRATION_DOMAIN.matches(domain) } ?: return null
+        val name = if (ctx.theme.dark) "dark_icon.png" else "icon.png"
+        return "/api/brands/integration/$domain/$name?token=${Uri.encode(current)}"
+    }
+
     private fun next() {
         while (loading < AT_ONCE) {
             val (domain, images) = waiting.entries.firstOrNull() ?: return
@@ -113,10 +120,9 @@ internal class HaBrandPictures(private val ctx: VitroCardContext, private val ch
     }
 
     private fun load(domain: String, images: List<ImageView>) {
-        val current = token ?: return
+        val current = token
+        val path = address(domain) ?: return
         loading++
-        val name = if (ctx.theme.dark) "dark_icon.png" else "icon.png"
-        val path = "/api/brands/integration/$domain/$name?token=${Uri.encode(current)}"
         // The proxy uses only its own query parameter. Never send the panel's Authorization header.
         ctx.loadImage(path, public = true, fullColor = true) { bitmap ->
             if (bitmap != null && current == token) {

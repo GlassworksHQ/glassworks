@@ -5,9 +5,13 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
+import android.graphics.Rect
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -18,11 +22,11 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSpill
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.floor
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -37,8 +41,8 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 internal object CoverState {
     private fun position(s: EntityState): Number? = s.attributes["current_position"] as? Number
 
-    private fun fullyOpen(s: EntityState, modern: Boolean): Boolean = when {
-        modern -> position(s)?.toDouble() == 100.0
+    private fun fullyOpen(s: EntityState, modern: Boolean, noStop: Boolean): Boolean = when {
+        modern && !(noStop && openWithoutStop(s)) -> position(s)?.toDouble() == 100.0
         s.attributes.containsKey("current_position") -> position(s)?.toDouble() == 100.0
         else -> s.state == "open"
     }
@@ -48,8 +52,12 @@ internal object CoverState {
 
     private fun assumed(s: EntityState) = s.attributes["assumed_state"] == true
 
-    fun canOpen(s: EntityState, modern: Boolean): Boolean =
-        s.state != "unavailable" && (assumed(s) || (!fullyOpen(s, modern) && s.state != "opening"))
+    /** 2027.1 ([HaChange.COVER_OPEN_NO_STOP]): a cover that can't stop partway is all the way open when it says open. */
+    fun openWithoutStop(s: EntityState): Boolean =
+        !s.attributes.containsKey("current_position") && s.state == "open" && !s.supports(CoverFeatures.STOP)
+
+    fun canOpen(s: EntityState, modern: Boolean, noStop: Boolean = false): Boolean =
+        s.state != "unavailable" && (assumed(s) || (!fullyOpen(s, modern, noStop) && s.state != "opening"))
 
     fun canClose(s: EntityState): Boolean =
         s.state != "unavailable" && (assumed(s) || (!fullyClosed(s) && s.state != "closing"))
@@ -195,11 +203,51 @@ internal class HaControlSelect(
     /** An icon past the row's end shows there: nothing round the row in its card clips it then. */
     private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
 
+    /** The option entering the radio group lands on: the selected option, or the first when none is selected. */
+    private fun tabbableIndex(): Int {
+        val idx = options.indexOfFirst { it.value == selected }
+        return if (idx >= 0) idx else 0
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.RadioGroup"
+        if (options.isNotEmpty()) {
+            info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(
+                1,
+                options.size,
+                false,
+                AccessibilityNodeInfo.CollectionInfo.SELECTION_MODE_SINGLE,
+            )
+        }
+    }
+
+    override fun onRequestFocusInDescendants(direction: Int, previouslyFocusedRect: Rect?): Boolean {
+        if (!disabled && views.isNotEmpty()) {
+            if (views[tabbableIndex()].first.requestFocus(direction, previouslyFocusedRect)) return true
+        }
+        return super.onRequestFocusInDescendants(direction, previouslyFocusedRect)
+    }
+
+    override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
+        if (disabled || this.views.isEmpty()) return
+        val focused = this.views.firstOrNull { it.first.isFocused }?.first
+        (focused ?: this.views[tabbableIndex()].first).addFocusables(views, direction, focusableMode)
+    }
+
+    private fun commitOption(o: Option) {
+        if (disabled) return
+        // HA's select takes the new value at once, then tells the feature.
+        selected = o.value
+        paint()
+        o.onSelect(o.value)
+    }
+
     fun setOptions(list: List<Option>) {
         options = list
         removeAllViews()
         views.clear()
-        for (o in list) {
+        list.forEachIndexed { i, o ->
             val content = LinearLayout(ctx.context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
@@ -239,8 +287,8 @@ internal class HaControlSelect(
                 }
                 tv.apply {
                     this.text = text
-                    textSize = ctx.scaledSp(14f)
-                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(ctx.pageSize(PageSize.M)))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                 }.also { v ->
@@ -257,12 +305,23 @@ internal class HaControlSelect(
                 contentDescription = o.ariaLabel ?: o.label
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 VitroAccess.role(this, A11yRole.RADIO) { selected == o.value }
-                setGuardedClickListener {
-                    if (disabled) return@setGuardedClickListener
-                    // HA's select takes the new value at once, then tells the feature.
-                    selected = o.value
-                    paint()
-                    o.onSelect(o.value)
+                setGuardedClickListener { commitOption(o) }
+                setOnKeyListener { v, keyCode, event ->
+                    if (disabled || views.isEmpty()) return@setOnKeyListener false
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            val step = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                            val next = i + if (pageRtl(this@HaControlSelect)) -step else step
+                            if (next !in views.indices) return@setOnKeyListener false
+                            if (event.action == KeyEvent.ACTION_DOWN) views[next].first.requestFocus()
+                            true
+                        }
+                        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) v.performClick()
+                            true
+                        }
+                        else -> false
+                    }
                 }
                 if (guardTap) ActionGestures.guardTap(this)
             }
@@ -275,18 +334,20 @@ internal class HaControlSelect(
     /** Selects [value] (null: none) in [featureColor]; [unavailable] greys the select as HA's `disabled` does. */
     fun bind(value: String?, featureColor: Int, unavailable: Boolean, background: Int = featureColor) {
         selected = value
-        color = featureColor
         disabled = unavailable
-        fill.setColor(withAlpha(background, 0.2f))
+        repaint(featureColor, background)
+    }
+
+    /** A color answer while an alarm awaits a lookup or dialog leaves the user's selection in place. */
+    fun repaint(featureColor: Int, background: Int) {
+        color = featureColor
+        fill.setColor(inkOpacity(background, 0.2f))
         paint()
     }
 
-    private fun disabledColor(): Int =
-        ctx.theme.color("disabled-color")
-
     private fun paint() {
-        val selectColor = if (disabled) disabledColor() else color
-        val text = if (disabled) disabledColor() else ctx.primaryInk
+        val selectColor = if (disabled) ctx.featureDisabled else color
+        val text = if (disabled) selectColor else ctx.primaryInk
         options.forEachIndexed { i, o ->
             val (box, icon, label) = views[i]
             val on = o.value == selected
@@ -295,6 +356,7 @@ internal class HaControlSelect(
             o.icon?.let { icon?.setIcon(it, fg) }
             label?.setTextColor(fg)
             box.isEnabled = !disabled
+            box.isFocusable = !disabled
         }
     }
 }

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.Canvas
+import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -47,18 +48,44 @@ internal object InputRows {
 
     fun text(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
         lateinit var field: HaInputField
+        var reqGen = 0
+        var lastValue: String? = null
+        var lastDisabled = false
+        var hasBound = false
+        var detached = false
         field = HaInputField(ctx) { given -> textWidth(rowContentWidth(), given, field.naturalWidth) }
         field.typedName = row.entity
+        field.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { detached = false }
+            override fun onViewDetachedFromWindow(v: View) {
+                detached = true
+                reqGen++
+            }
+        })
         field.onChange = { value ->
-            ctx.callService(row.entity.substringBefore('.'), "set_value", JSONObject().put("entity_id", row.entity).put("value", value), null)
+            val gen = ++reqGen
+            ctx.callServiceThen(
+                row.entity.substringBefore('.'),
+                "set_value",
+                JSONObject().put("entity_id", row.entity).put("value", value),
+                null,
+            ) { ok ->
+                ctx.main.post { if (!detached && gen == reqGen) field.settled(value, ok) }
+            }
         }
         return EntityRowControls.Control(field, hideName = true, rowHeightDp = { 64f }, update = { s ->
+            val value = s?.state.orEmpty()
+            val disabled = s == null || s.state == "unavailable"
+            if (hasBound && (value != lastValue || disabled != lastDisabled)) reqGen++
+            hasBound = true
+            lastValue = value
+            lastDisabled = disabled
             fun number(key: String) = (s?.attributes?.get(key) as? Number)?.toInt()
             field.bind(
-                value = s?.state.orEmpty(),
+                value = value,
                 label = if (row.nameFor(s) == "") "" else name(),
                 name = name(),
-                disabled = s == null || s.state == "unavailable",
+                disabled = disabled,
                 hint = HaText.ui("ui.card.text.empty_value"),
                 rules = HaInputField.Rules(
                     min = number("min") ?: 0, max = number("max")?.takeIf { it > 0 },
@@ -76,35 +103,171 @@ internal object InputRows {
 
     // ---- date, time, datetime, input_datetime ----
 
+    /** Tracks unconfirmed date/time edits on one row so each half stays pending until HA confirms, refuses, or settles it. */
+    private class PendingDateTime(private val ctx: VitroCardContext, private val rebind: () -> Unit) {
+        var date: LocalDate? = null
+        var time: String? = null
+        private var dateGen = 0
+        private var timeGen = 0
+        private var dateSettle: Runnable? = null
+        private var timeSettle: Runnable? = null
+        private var detached = false
+
+        fun attach(view: View) {
+            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { detached = false }
+                override fun onViewDetachedFromWindow(v: View) {
+                    detached = true
+                    reset()
+                }
+            })
+        }
+
+        fun reset() {
+            clearDate()
+            clearTime()
+        }
+
+        fun onState(s: EntityState?) {
+            if (s == null || s.isUnavailable) {
+                reset()
+                return
+            }
+            val incoming = read(s)
+            if (date != null && incoming.date == date) clearDate()
+            if (time != null && incoming.time == time) clearTime()
+        }
+
+        fun beginDate(day: LocalDate): Int {
+            cancelDateSettle()
+            date = day
+            return ++dateGen
+        }
+
+        fun beginTime(value: String): Int {
+            cancelTimeSettle()
+            time = value
+            return ++timeGen
+        }
+
+        fun sendDate(domain: String, entityId: String, service: String, gen: Int, vararg data: Pair<String, String?>) =
+            send(domain, entityId, service, data) { ok -> onDateReply(gen, ok) }
+
+        fun sendTime(domain: String, entityId: String, service: String, gen: Int, vararg data: Pair<String, String?>) =
+            send(domain, entityId, service, data) { ok -> onTimeReply(gen, ok) }
+
+        private fun send(domain: String, entityId: String, service: String, data: Array<out Pair<String, String?>>, onReply: (Boolean) -> Unit) {
+            val json = JSONObject().put("entity_id", entityId)
+            for ((key, value) in data) if (value != null) json.put(key, value)
+            ctx.callServiceThen(domain, service, json, null) { ok ->
+                ctx.main.post { if (!detached) onReply(ok) }
+            }
+        }
+
+        private fun clearDate() {
+            dateGen++
+            cancelDateSettle()
+            date = null
+        }
+
+        private fun clearTime() {
+            timeGen++
+            cancelTimeSettle()
+            time = null
+        }
+
+        private fun cancelDateSettle() {
+            dateSettle?.let { ctx.main.removeCallbacks(it) }
+            dateSettle = null
+        }
+
+        private fun cancelTimeSettle() {
+            timeSettle?.let { ctx.main.removeCallbacks(it) }
+            timeSettle = null
+        }
+
+        private fun onDateReply(gen: Int, ok: Boolean) {
+            if (gen != dateGen) return
+            cancelDateSettle()
+            if (!ok) {
+                date = null
+                rebind()
+                return
+            }
+            val timer = Runnable {
+                dateSettle = null
+                if (!detached && gen == dateGen) {
+                    date = null
+                    rebind()
+                }
+            }
+            dateSettle = timer
+            ctx.main.postDelayed(timer, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+        }
+
+        private fun onTimeReply(gen: Int, ok: Boolean) {
+            if (gen != timeGen) return
+            cancelTimeSettle()
+            if (!ok) {
+                time = null
+                rebind()
+                return
+            }
+            val timer = Runnable {
+                timeSettle = null
+                if (!detached && gen == timeGen) {
+                    time = null
+                    rebind()
+                }
+            }
+            timeSettle = timer
+            ctx.main.postDelayed(timer, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+        }
+    }
+
     fun dateTime(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
         val domain = row.entity.substringBefore('.')
         val fields = DateTimeFields(ctx, domain, rowContentWidth)
         fields.time.typedName = row.entity
-        fun send(service: String, vararg data: Pair<String, String?>) {
-            val json = JSONObject().put("entity_id", row.entity)
-            for ((key, value) in data) if (value != null) json.put(key, value)
-            ctx.callService(domain, service, json, null)
-        }
         fun now() = ctx.store[row.entity]
-        fields.date.onTap = { fields.open(now()?.let { read(it).date }) { day ->
+        lateinit var pending: PendingDateTime
+        fun rebind(s: EntityState?) = fields.bind(s, if (row.nameFor(s) == "") "" else name(), name(), pending.time)
+        pending = PendingDateTime(ctx) { rebind(now()) }.also { it.attach(fields) }
+        fields.date.onTap = { fields.open(pending.date ?: now()?.let { read(it).date }) { day ->
             val s = now()
+            val gen = pending.beginDate(day)
+            val time = pending.time ?: when (domain) {
+                "datetime" -> s?.let { read(it).time } ?: "00:00:00"
+                else -> s?.takeIf { has(it, "has_time") }?.state?.substringAfter(' ', "")?.ifEmpty { null }
+            }
             when (domain) {
-                "date" -> send("set_value", "date" to day.toString())
-                "datetime" -> send("set_value", "datetime" to instant(day, s?.let { read(it).time } ?: "00:00:00"))
-                else -> send("set_datetime", "time" to s?.takeIf { has(it, "has_time") }?.state?.substringAfter(' ', "")?.ifEmpty { null }, "date" to day.toString())
+                "date" -> pending.sendDate(domain, row.entity, "set_value", gen, "date" to day.toString())
+                "datetime" -> pending.sendDate(domain, row.entity, "set_value", gen, "datetime" to instant(day, time ?: "00:00:00"))
+                else -> pending.sendDate(domain, row.entity, "set_datetime", gen, "time" to time, "date" to day.toString())
             }
         } }
         fields.time.onChange = { time ->
             val s = now()
+            val gen = pending.beginTime(time)
             when (domain) {
-                "time" -> send("set_value", "time" to time)
-                "datetime" -> send("set_value", "datetime" to instant(s?.let { read(it).date } ?: today(ctx), time))
-                else -> send("set_datetime", "time" to time, "date" to s?.takeIf { has(it, "has_date") && !it.isUnavailable }?.state?.substringBefore(' '))
+                "time" -> pending.sendTime(domain, row.entity, "set_value", gen, "time" to time)
+                "datetime" -> pending.sendTime(domain, row.entity, "set_value", gen, "datetime" to instant(pending.date ?: s?.let { read(it).date } ?: today(ctx), time))
+                else -> pending.sendTime(
+                    domain,
+                    row.entity,
+                    "set_datetime",
+                    gen,
+                    "time" to time,
+                    "date" to (pending.date?.toString() ?: s?.takeIf { has(it, "has_date") && !it.isUnavailable }?.state?.substringBefore(' ')),
+                )
             }
         }
         return EntityRowControls.Control(
             fields, rowHeightDp = { fields.heightDp }, hideName = domain == "datetime", hidesName = { domain == "datetime" || (it != null && both(it)) },
-            update = { s -> fields.bind(s, if (row.nameFor(s) == "") "" else name(), name()) },
+            update = { s ->
+                pending.onState(s)
+                rebind(s)
+            },
         )
     }
 
@@ -194,7 +357,7 @@ internal object InputRows {
 
 /** The date field, the time field or both of a row ([InputRows.dateTime]), side by side at the row's end. */
 @SuppressLint("ViewConstructor")
-internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
+internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context), SnapsInRow {
     private var dateWidth = 0
 
     /** Only ha-date-input leaves the 8 px under its field. */
@@ -238,7 +401,7 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         dialog?.close()
     }
 
-    fun bind(s: EntityState?, label: String, name: String) {
+    fun bind(s: EntityState?, label: String, name: String, pendingTime: String? = null) {
         val disabled = s == null || s.state == "unavailable"
         both = if (s == null) domain == "datetime" else InputRows.both(s)
         val shown = s?.let(InputRows::read) ?: RowDateTime(null, null)
@@ -247,7 +410,7 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         date.visibility = if (hasDate) VISIBLE else GONE
         time.visibility = if (hasTime) VISIBLE else GONE
         date.bind(shown.date?.let { HaFormat.formatDateNumeric(noon(it)) }.orEmpty(), if (both) label else "", name, disabled)
-        time.bind(shown.time, name, disabled)
+        time.bind(pendingTime ?: shown.time, name, disabled)
         requestLayout()
     }
 
@@ -287,6 +450,12 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         if (time.visibility != GONE) time.layout(s.timeLeft, 0, s.timeLeft + time.measuredWidth, time.measuredHeight)
         // `.both` runs from the right on a right-to-left page: the date, then the time to its left.
         mirrorChildren(this)
+    }
+
+    override fun snapIn(row: View, topAu: Int, boxAu: Int) {
+        val from = topAu + (boxAu - GeckoSnap.au(heightDp * ctx.dp, ctx.dp)) / 2 - top * GeckoSnap.perPx(ctx.dp)
+        date.startAt(from)
+        time.startAt(from)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

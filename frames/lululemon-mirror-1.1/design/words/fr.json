@@ -17,7 +17,7 @@
       "de": "du Mirror",
       "a": "au Mirror"
     },
-    "photoAlt": "lululemon Studio Mirror 1.1 affichant Glassworks sur son écran portrait 1080×1920.",
+    "photoAlt": "Gros plan sur la carte du lululemon Studio Mirror 1.1 montrant le connecteur A53_UART 1,8 V à côté de M4_UART, avec GND, RX, TX et la pastille carrée 1,8 V inutilisée légendés.",
     "asks": {
       "fastboot": {
         "title": "Choisis l’appareil USB du Mirror",
@@ -29,7 +29,7 @@
       },
       "connect": {
         "title": "Connecte-toi à ton Mirror",
-        "body": "Branche le Mirror 1.1 à cet ordinateur en USB pendant que Glassworks tourne."
+        "body": "Branche-le sur cet ordinateur et laisse-le allumé."
       }
     },
     "time": {
@@ -42,7 +42,7 @@
     "recoverySteps": [
       "**Ouvre le capot arrière** et branche un **adaptateur USB-TTL 1,8 V** (115200 8N1) sur `A53_UART` (TX, RX, GND).",
       "**Branche le câble de données USB** du port USB du Mirror à cet ordinateur.",
-      "**Clique sur Se connecter ci-dessous** et choisis ton port série USB-TTL.",
+      "**Clique sur Se connecter** et choisis ton port série USB-TTL.",
       "**Allume le Mirror** : Kiln envoie Entrée pour interrompre l’autoboot et attraper `u-boot=>`. (S’il dépasse U-Boot, éteins-le et rallume-le encore une fois, ou attrape `u-boot=>` dans un terminal et ferme-le avant de cliquer sur Se connecter.)"
     ],
     "drivers": {
@@ -52,13 +52,13 @@
     "undo": {
       "factory": {
         "title": "Restaurer le démarrage d’origine du Mirror",
-        "detail": "Remet en place le logiciel de démarrage de ta sauvegarde pour que le Mirror redémarre sur son propre système. Les données de tes applis restent intactes sauf si tu restaures une sauvegarde eMMC complète à la main.",
-        "restored": "Ton Mirror redémarre sur son propre système."
+        "detail": "Supprime Glassworks et tous ses réglages, efface le stockage des applis du Mirror avec tout ce qu’il contient et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi. Chaque annulation efface à nouveau le stockage.",
+        "restored": "Ton Mirror redémarre sur son propre système. Son stockage des applis a été effacé, donc ses applis repartent de zéro. S’il ne redémarre pas, débranche-le et rebranche-le."
       },
       "keep": {
-        "title": "Réactiver les applis Mirror et restaurer le démarrage",
-        "detail": "Réactive les applis propres au Mirror, supprime Glassworks et remet en place le logiciel de démarrage de ta sauvegarde.",
-        "restored": "Ton Mirror redémarre sur son propre système avec ses applis activées."
+        "title": "Restaurer le démarrage d’origine du Mirror",
+        "detail": "Supprime Glassworks et tous ses réglages, efface le stockage des applis du Mirror avec tout ce qu’il contient et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi. Chaque annulation efface à nouveau le stockage.",
+        "restored": "Ton Mirror redémarre sur son propre système. Son stockage des applis a été effacé, donc ses applis repartent de zéro. S’il ne redémarre pas, débranche-le et rebranche-le."
       },
       "giveBack": {
         "lede": "Laisse ton miroir allumé et branché en USB. Kiln supprime Glassworks et réactive les applications du Mirror avant de restaurer ta sauvegarde.",

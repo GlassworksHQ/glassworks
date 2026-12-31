@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleSubLayout
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -63,6 +64,49 @@ class BubbleMarqueeTest {
         fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
     )
+
+    @Test @Config(qualifiers = "mdpi") fun shortRowsAtMdpi() = shortRows()
+    @Test @Config(qualifiers = "tvdpi") fun shortRowsAtTvdpi() = shortRows()
+    @Test @Config(qualifiers = "hdpi") fun shortRowsAtHdpi() = shortRows()
+    @Test @Config(qualifiers = "xhdpi") fun shortRowsAtXhdpi() = shortRows()
+    @Test @Config(qualifiers = "420dpi") fun shortRowsAt420dpi() = shortRows()
+
+    private fun shortRows() {
+        val ctx = context(EntityStore())
+        val json = """{"type":"custom:bubble-card","card_type":"button","card_layout":"large-2-rows","entity":"light.desk",
+            "sub_button":[{"name":"Fan","show_name":true,"icon":"mdi:fan"},{"name":"Pump","show_name":true,"icon":"mdi:pump"},
+                {"name":"21.4 °C","show_name":true,"icon":"mdi:thermometer"}]}"""
+        val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
+        ShadowLooper.idleMainLooper()
+        fun exact(px: Float) = View.MeasureSpec.makeMeasureSpec(kotlin.math.round(px).toInt(), View.MeasureSpec.EXACTLY)
+        card.measure(exact(324 * ctx.dp), exact(56 * ctx.dp))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val labels = card.subLayer!!.views.values.map { sub ->
+            val line = (0 until sub.childCount).map { sub.getChildAt(it) }.filterIsInstance<BubbleTextLine>().single()
+            line.holdStillAt(500L)
+            assertNull(line.line, line.midScrollPieces())
+            // The same label close to the half-CSS-pixel threshold on either side, even if both
+            // boxes round to the same number of device pixels.
+            fun shrink(by: Float) {
+                val width = sub.naturalWidth() - by
+                sub.exact(BubbleSubLayout.Box(0.87f, 0f, width, 20f))
+                sub.measure(exact(width * ctx.dp), exact(20 * ctx.dp))
+                sub.layout(0, 0, sub.measuredWidth, sub.measuredHeight)
+            }
+            val original = line.line
+            line.setLine("$original · off")
+            assertNull("no scrolling against the previous label's box", line.midScrollPieces())
+            shrink(0f)
+            assertNull("a wider label still fits after layout", line.midScrollPieces())
+            line.setLine(original)
+            shrink(0.45f)
+            assertNull(line.line, line.midScrollPieces())
+            shrink(0.55f)
+            assertTrue(line.line, line.midScrollPieces() != null)
+            line.line
+        }
+        assertEquals(listOf("Fan", "Pump", "21.4 °C"), labels)
+    }
 
     /** m-bubble-state-light-off's card at [cssWidth] CSS px, laid out, and its name line: large, as Bubble lays it out in a sections view. */
     private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant"): Pair<BubbleCardView, BubbleTextLine> {
@@ -177,6 +221,49 @@ class BubbleMarqueeTest {
     }
 
     @Test
+    fun theScrollMaskFadesEvenWhenItsCssStopsMeetOrCross() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = density
+                for (name in listOf("Hall lamp over the table", "מנורה מעל השולחן")) {
+                    val line = BubbleTextLine(context(EntityStore()), 13f, 600, scrolling = true)
+                    line.setLine(name)
+                    line.holdStill()
+                    for (css in listOf(4, 12, 17, 18, 19, 60)) checkMask(line, css, density)
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    private fun checkMask(line: BubbleTextLine, css: Int, density: Float) {
+        // Bubble 3.4.3 base-card/styles.css measures its gradient over the border box.
+        val span = Math.round(css * density)
+        val width = span - 2 * density.toInt()
+        val height = Math.round(18 * density)
+        line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        line.layout(0, 0, width, height)
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        // Solid ink reveals the mask at every column, independent of glyph shapes and font hinting.
+        line.draw(object : Canvas(image) {
+            override fun drawText(text: String, x: Float, y: Float, paint: Paint) = drawColor(-1)
+        })
+        for (x in 0 until width - 1) {
+            val at = (x + 0.5f) / density + 1f
+            val end = span / density - 1f
+            val alpha = when {
+                at < 9f -> (at - 1f) / 8f
+                at <= end - 8f -> 1f
+                else -> (end - at) / minOf(8f, end - 9f)
+            }
+            assertEquals("width $css at $density, x=$x", alpha * 255f, (image.getPixel(x, height / 2) ushr 24).toFloat(), 2f)
+        }
+    }
+
+    @Test
     fun theMarqueeHeldStillDrawsTheSameFrameAsTimePasses() {
         val (_, line) = nameAt(150)
         fun frame(): Bitmap = Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888).also { line.draw(Canvas(it)) }
@@ -188,6 +275,124 @@ class BubbleMarqueeTest {
         assertTrue("held, the marquee doesn't move", a.sameAs(b))
         // And it isn't blank: the text is drawn from the port's start.
         assertFalse("the name is drawn", a.sameAs(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888)))
+    }
+
+    // ---- How fast it goes: Bubble's `flush`, `writeText` and `formatDuration` (text-scrolling.js, v3.4.3)
+
+    private val dp get() = activity.resources.displayMetrics.density
+
+    /** The separator with its margins, px. */
+    private fun BubbleTextLine.separator() = overflowWidth() / 2 + 0.5f - naturalWidth()
+
+    private fun BubbleTextLine.drawn(): Float {
+        draw(Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)))
+        return drawnX(0)!! + 0.5f
+    }
+
+    private fun BubbleTextLine.widen(px: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        layout(left, top, left + px, bottom)
+    }
+
+    /** Where Bubble has the text [ms] into an animation whose loop was timed by [timedBy] px of content. */
+    private fun BubbleTextLine.bubble(ms: Long, timedBy: Float): Float {
+        val duration = java.math.BigDecimal(maxOf(1.0, timedBy / dp / 16.0)).setScale(2, java.math.RoundingMode.HALF_UP).toDouble() * 1000
+        return (-(ms % duration) / duration * (paint.measureText(text.toString()) + separator())).toFloat()
+    }
+
+    private fun pass(ms: Long) = android.os.SystemClock.sleep(ms)
+
+    @Test
+    fun theFirstLoopIsTimedByTheTextAlone() {
+        val (_, line) = nameAt(150)
+        assertEquals(0f, line.drawn(), 0f)
+        pass(2000)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+        assertTrue("faster than 16 CSS px a second", line.drawn() < -2 * 16 * dp * 1.05f)
+        // Laid out and drawn again as it is, it stays that way.
+        line.widen(line.width)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aNewTextIsTimedWithItsSeparatorOnTheSameClock() {
+        val (_, line) = nameAt(150)
+        line.drawn()
+        pass(9000)
+        line.setLine("Kitchen Pendant over the island")
+        assertEquals(line.bubble(9000, line.naturalWidth() + line.separator()), line.drawn(), 0.05f)
+        pass(1000)
+        assertEquals(line.bubble(10000, line.naturalWidth() + line.separator()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aNewWidthIsTimedWithTheSeparatorAndJumpsAsBubbleDoes() {
+        val (_, line) = nameAt(150)
+        line.drawn()
+        pass(4000)
+        val before = line.drawn()
+        line.widen(line.width - 6)
+        assertEquals(line.bubble(4000, line.naturalWidth() + line.separator()), line.drawn(), 0.05f)
+        assertTrue("back a little: the clock runs on in a longer loop", line.drawn() > before + 1f)
+    }
+
+    @Test
+    fun aTextChangedBeforeItsFirstFrameIsStillTheFirstLoop() {
+        val (_, line) = nameAt(150)
+        line.setLine("Kitchen Pendant over the island")
+        line.drawn()
+        pass(3000)
+        assertEquals(line.bubble(3000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aScrollingLineStopsOnceItsTextAndSeparatorFit() {
+        val (_, line) = nameAt(150)
+        val between = (line.naturalWidth() + line.separator() / 2).toInt()
+        line.drawn()
+        line.widen(between)
+        assertTrue("the text alone would fit, with the separator it doesn't", line.clipRightPx != null)
+        line.widen((line.naturalWidth() + line.separator()).toInt() + 1)
+        assertNull(line.clipRightPx)
+        line.widen(between)
+        assertNull("standing still, it goes by its text alone", line.clipRightPx)
+        // Too narrow again, it starts over, with a first loop.
+        line.widen(100)
+        assertEquals(0f, line.drawn(), 0f)
+        pass(2000)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aHiddenLineStartsOverWhenItsBack() {
+        val (_, line) = nameAt(150)
+        line.drawn()
+        line.widen(line.width - 6)
+        pass(2000)
+        line.drawn()
+        line.shown = false
+        line.shown = true
+        assertEquals(0f, line.drawn(), 0f)
+        pass(2000)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aShortTextTakesAtLeastASecond() {
+        val (_, line) = nameAt(150, "Hi")
+        line.widen(6)
+        line.drawn()
+        pass(500)
+        assertEquals(-(line.paint.measureText("Hi") + line.separator()) / 2, line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun heldPartwayItReportsWhereItDraws() {
+        val (_, line) = nameAt(150)
+        (line as HoldsStill).holdStillAt(12900)
+        val x = line.drawn()
+        assertEquals(line.bubble(12900, line.naturalWidth()), x, 0.05f)
+        assertEquals(x - 0.5f, line.midScrollPieces()!!.first().originX, 0.001f)
     }
 
     /** A canvas that records each text it is asked to draw, and each run drawn on its own. */

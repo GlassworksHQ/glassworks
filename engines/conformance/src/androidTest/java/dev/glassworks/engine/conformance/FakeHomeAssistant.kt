@@ -27,8 +27,11 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * One thread per connection; [stop] closes them all.
  */
-class FakeHomeAssistant {
-    private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+class FakeHomeAssistant(port: Int = 0) {
+    private val server = ServerSocket().apply {
+        reuseAddress = true
+        bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16)
+    }
     private val open = Collections.synchronizedSet(HashSet<Socket>())
     @Volatile private var stopped = false
 
@@ -38,9 +41,30 @@ class FakeHomeAssistant {
     /** Every page path a browser asked for, in order. */
     val pages = CopyOnWriteArrayList<String>()
 
+    /** Each fetch can use a different connection. A late request mustn't undo a newer measurement (#5649). */
+    fun latestReport(prefix: String): String? = pages.filter { it.startsWith(prefix) }
+        .maxByOrNull { it.substringAfterLast('/').toInt() }?.substringBeforeLast('/')
+
+    fun withReportHistory(check: () -> Unit) {
+        try {
+            check()
+        } catch (failure: AssertionError) {
+            val reports = pages.filter { it.startsWith("/said/") || it.startsWith("/typed/") }
+            throw AssertionError("${failure.message}\nReports in arrival order (last number is the page's sequence): $reports", failure)
+        }
+    }
+
     /** Every websocket command type, in order, and the ones this fake doesn't know. */
     val commands = CopyOnWriteArrayList<String>()
     val unknown = CopyOnWriteArrayList<String>()
+
+    /** The files it serves by path, as scripts, and each request for one it doesn't have. */
+    val files = java.util.concurrent.ConcurrentHashMap<String, String>()
+    val missed = CopyOnWriteArrayList<String>()
+
+    /** The dashboard and its resources, unless a test has its own. */
+    @Volatile var dashboard = DASHBOARD
+    @Volatile var resources = JSONArray()
 
     init {
         Thread({
@@ -76,6 +100,8 @@ class FakeHomeAssistant {
             if (path.substringBefore('?') == "/api/websocket" && key != null) {
                 websocket(key, input, out)
             } else {
+                val length = headers["content-length"]?.toIntOrNull() ?: 0
+                repeat(length) { if (input.read() < 0) throw EOFException() }
                 http(path, out)
             }
         } catch (e: Exception) {
@@ -91,14 +117,33 @@ class FakeHomeAssistant {
     private fun http(path: String, out: OutputStream) {
         val p = path.substringBefore('?').substringBefore('#')
         val isFile = p.substringAfterLast('/').contains('.')
+        files[p]?.toByteArray()?.let { script ->
+            out.write(
+                ("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nCache-Control: public, max-age=2678400\r\n" +
+                    "Content-Length: ${script.size}\r\nConnection: close\r\n\r\n").toByteArray(),
+            )
+            out.write(script)
+            out.flush()
+            return
+        }
         if (isFile) {
+            missed += p
             out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
             out.flush()
             return
         }
         pages += p
+        if (p == "/auth/token") {
+            val error = """{"error":"invalid_grant"}"""
+            out.write(("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n" +
+                "Content-Length: ${error.length}\r\nConnection: close\r\n\r\n$error").toByteArray())
+            out.flush()
+            return
+        }
         val body = when (p) {
+            "/storage/write", "/storage/read" -> STORAGE
             KEYBOARD_PAGE -> KEYBOARD
+            KEYBOARD_SCROLL_PAGE -> KEYBOARD_SCROLL
             TYPING_PAGE -> TYPING
             else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
         }.toByteArray()
@@ -161,9 +206,10 @@ class FakeHomeAssistant {
             "frontend/get_user_data" -> ok(JSONObject().put("value", JSONObject.NULL))
             "frontend/subscribe_user_data" -> { ok(JSONObject.NULL); event(JSONObject().put("value", JSONObject.NULL)) }
             "subscribe_events", "unsubscribe_events", "unsubscribe_entities" -> ok(JSONObject.NULL)
-            "lovelace/dashboards/list", "lovelace/resources", "config/device_registry/list", "config/area_registry/list" -> ok(JSONArray())
+            "lovelace/resources" -> ok(resources)
+            "lovelace/dashboards/list", "config/device_registry/list", "config/area_registry/list" -> ok(JSONArray())
             "config/entity_registry/list_for_display" -> ok(JSONObject().put("entity_categories", JSONObject()).put("entities", JSONArray()))
-            "lovelace/config" -> ok(JSONObject(DASHBOARD))
+            "lovelace/config" -> ok(JSONObject(dashboard))
             "subscribe_entities" -> {
                 ok(JSONObject.NULL)
                 val all = JSONObject(ENTITIES)
@@ -233,20 +279,59 @@ class FakeHomeAssistant {
         const val HA_VERSION = "2026.11.0"
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+        private const val REPORT = "let last='',seq=0;function report(now){if(now!==last){last=now;fetch(now+'/'+(++seq))}}"
+
         /** Two fields to type in, and one its script writes in five times a second. It says what's in them; of the password, how long it is. */
         const val TYPING_PAGE = "/auth/typing"
         private const val TYPING = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, initial-scale=1'>" +
             "<style>body{margin:0}input{display:block;box-sizing:border-box;width:100%;height:60px;font-size:20px}</style>" +
             "<input id=text><input id=password type=password><input id=own>" +
-            "<script>const e=(i)=>document.getElementById(i);let n=0,last='';setInterval(()=>{e('own').value=++n;e('own').dispatchEvent(new Event('input',{bubbles:true}));" +
-            "const now='/typed/'+[document.activeElement.id||'none',encodeURIComponent(e('text').value)||'-',e('password').value.length,n>9?'own':'soon'].join('/');" +
-            "if(now!==last){last=now;fetch(now)}},200)</script>"
+            "<script>$REPORT const e=(i)=>document.getElementById(i);let n=0;setInterval(()=>{e('own').value=++n;e('own').dispatchEvent(new Event('input',{bubbles:true}));" +
+            "report('/typed/'+[document.activeElement.id||'none',encodeURIComponent(e('text').value)||'-',e('password').value.length,n>9?'own':'soon'].join('/'))},200)</script>"
 
-        /** A page with a field in a dialog at its bottom, as Home Assistant's own on a narrow screen, at an address that's no dashboard. It says its sizes by the paths it asks for: `/said/height/top/bottom/focused`. */
+        private const val REPORT_FIELD = "<script>$REPORT const f=document.getElementById('f');setInterval(()=>{const r=f.getBoundingClientRect();" +
+            "report('/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/'))},200)</script>"
+
+        /** A page with a field in a dialog at its bottom. It reports `/said/height/top/bottom/focused/sequence`. */
         const val KEYBOARD_PAGE = "/auth/keyboard"
         private const val KEYBOARD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
             "<body style='margin:0;background:#8bc'><div style='position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px'><input id=f style='font-size:18px;padding:8px;width:60%'></div>" +
-            "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
+            REPORT_FIELD
+
+        /** A field at the bottom of an inner scrollable dialog box that overflows once the keyboard shrinks the page (like more-info-conversation's min-height: 400px, #5569). */
+        const val KEYBOARD_SCROLL_PAGE = "/auth/keyboard-scroll"
+        private const val KEYBOARD_SCROLL = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
+            "<body style='margin:0;background:#8bc'><div style='height:100dvh;display:flex;flex-direction:column'><div style='height:48px;flex:none;background:#eee'></div>" +
+            "<div style='flex:1;overflow:auto;padding:16px;box-sizing:border-box'><div style='min-height:380px;display:flex;flex-direction:column'><div style='flex:1'></div>" +
+            "<input id=f style='font-size:18px;padding:8px;width:60%'></div></div></div>" +
+            REPORT_FIELD
+
+        // Each page reports both values only after the IndexedDB transaction commits.
+        private const val STORAGE = """<!doctype html><body>Storage<script>
+            const probe = location.search.slice(1);
+            const report = value => fetch("/result/" + probe + "/" + value);
+            const write = location.pathname === "/storage/write";
+            const key = "synthetic";
+            const open = indexedDB.open("storage-test", 1);
+            open.onupgradeneeded = () => open.result.createObjectStore("settings");
+            open.onerror = () => report("open-error");
+            open.onsuccess = () => {
+              const db = open.result;
+              const tx = db.transaction("settings", write ? "readwrite" : "readonly");
+              const store = tx.objectStore("settings");
+              if (write) {
+                localStorage.setItem(key, location.host);
+                store.put(location.host, key);
+              }
+              const read = store.get(key);
+              tx.onabort = () => report("aborted");
+              tx.oncomplete = () => {
+                db.close();
+                const state = v => v == null ? "empty" : v === location.host ? "kept" : "wrong";
+                report(state(localStorage.getItem(key)) + "-" + state(read.result));
+              };
+            };
+        </script>"""
 
         /** The page a browser engine shows: a colored band and a line of text, so a capture isn't one flat color. */
         private const val PAGE = """<!doctype html><html><head><meta charset="utf-8">

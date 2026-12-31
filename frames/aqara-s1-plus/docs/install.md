@@ -147,7 +147,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 </tr>
 </table>
 
-**Home Assistant:** Confirm the Home Assistant server discovered on your network (or type its URL manually) and click **Sign in**. Home Assistant's login page opens in a pop-up window proxied through the panel so your credentials go directly from Home Assistant to the panel; once signed in, the window closes and Kiln advances automatically. *(If your browser blocks pop-ups, it opens a regular tab instead.)*
+**Home Assistant:** Confirm the server or enter its full address and click **Sign in**. Kiln opens the panel’s sign-in link in a new window or tab. The panel redirects you to Home Assistant. Check that you’re on your Home Assistant site before entering your password. After sign-in, Kiln advances automatically. If nothing opens, allow pop-ups for Kiln and try again. You can also skip this step and sign in on the panel.
 
 <img src="../../../docs/img/kiln/home-assistant.webp" alt="Sign in to Home Assistant. Found at homeassistant.local:8123. An Address field. Link: Skip, sign in on the panel. Button: Sign in." width="100%">
 
@@ -187,7 +187,7 @@ You can skip Wi-Fi, Home Assistant, or Radio during Kiln setup (*Skip, do it on 
 
 *Click **Download** and store your backup `.zip` somewhere safe.*
 
-**Keep the backup from your first install.** That `.zip` file (containing your original partitions and a `SHA256SUMS` manifest) is the only copy of your panel's factory software. Although Kiln also stores a copy inside your browser, clearing browser site data will erase it. If you re-run Kiln on a panel that already has Glassworks installed, Kiln reminds you that the new snapshot is not the original factory backup—always hold onto your very first backup.
+**Keep the backup made before Glassworks was installed on your panel's current firmware.** That `.zip` file (containing your original partitions and a `SHA256SUMS` manifest) is the only copy of your panel's original software. Although Kiln also stores a copy inside your browser, clearing browser site data will erase it. If you re-run Kiln on a panel that already has Glassworks installed, Kiln reminds you that the new snapshot is not the original backup—hold onto the backup made before Glassworks was installed on your panel's current firmware.
 
 Home Assistant automatically discovers the panel as an ESPHome device and configures encryption. Explore what you can control in [esphome.md](../../../docs/esphome.md), [voice-and-timers.md](../../../docs/voice-and-timers.md), and [sendspin.md](../../../docs/sendspin.md).
 
@@ -210,7 +210,10 @@ Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, u
 
 ## Undo
 
-Open **Undo install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Remove Glassworks → Recovery → Restore → Done**.
+> [!WARNING]
+> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. We’re working on a fix. Ask for help on [Discord](https://discord.gg/hHpf77fBMj) before you continue.
+
+Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. Follow **Backup → Remove Glassworks → Recovery → Restore → Done**.
 
 <img src="../../../docs/img/kiln/undo.webp" alt="Restore original software. Two choices: Keep your settings (selected): restores Aqara's original software and apps while keeping your Wi-Fi and panel settings. Reset to Aqara factory settings: restores Aqara's original software and erases the panel so it starts like new. A row: Backup saved in this browser, with Download backup. Buttons: Back, Choose a backup file, Continue. Prefer the command line? frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
 
@@ -237,14 +240,22 @@ Open **Undo install** from Kiln's home screen (or **Undo** on the Done screen). 
 
 5. **Factory reset (for *Reset to Aqara factory settings* only):** Nothing to do on the panel. It restarts into its recovery, erases itself, and starts Aqara's setup after a few minutes. Keep it plugged in until then. A factory reset on its own never replaces the boot partition, so always undo with Kiln rather than resetting first.
 
-**From the command line:** Run `frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup` to restore the original partitions, and `frames/aqara-s1-plus/tools/install.sh --undo` over adb to re-enable Aqara's apps and remove Glassworks.
+**From the command line**, in this order:
+
+1. While the panel is running, run `frames/aqara-s1-plus/tools/install.sh --undo` over adb. It re-enables Aqara's apps, removes Glassworks, and has Glassworks' background service put Android's network check back.
+2. Run `frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup` to restore the original partitions.
+
+The other way around, that service is already gone in step 1 and the network check stays off, so the panel won't notice when a Wi-Fi network needs you to sign in. To turn it back on, run `adb shell settings delete global captive_portal_mode`. `install.sh --undo` tells you if it's needed.
 
 > [!NOTE]
 > If Glassworks saved the panel's Wi-Fi credentials—or the installer cannot verify which app saved them—undo **disables** Glassworks instead of uninstalling it. Android 10 deletes any Wi-Fi networks saved by an app when that app is uninstalled, which would knock the panel offline. A disabled Glassworks app does not run and is no longer the home screen (`adb shell pm enable sh.edm.s1kiosk` re-enables it). If you want to uninstall it completely, run `adb uninstall sh.edm.s1kiosk` and reconnect Wi-Fi through Aqara's settings.
 
+> [!NOTE]
+> After **Keep your settings**, USB debugging is still on. A factory reset from Aqara's Advanced settings should turn it off. To turn it off and keep your settings, run `adb shell settings put global adb_enabled 0` on a computer the panel already allows. adb stops working right after that. We haven't tried either way on a panel yet.
+
 ### Which backup
 
-Always use the backup archive created during your **first** installation. Both Kiln and the CLI refuse to restore a backup taken from an already-patched panel (or a backup whose splash partition already contains the Glassworks splash, which can happen if only `boot` and `vbmeta` were restored manually earlier).
+Always use the backup archive made before Glassworks was installed on your panel's current firmware. Both Kiln and the CLI refuse to restore a backup taken from an already-patched panel (or a backup whose splash partition already contains the Glassworks splash, which can happen if only `boot` and `vbmeta` were restored manually earlier).
 
 Keep the complete archive containing `boot.img`, `vbmeta.img`, `bootloader.img` (the splash), and `SHA256SUMS`. If Kiln reports *This backup can't undo the install* because you only still have stock `boot.img` and `vbmeta.img` (or a backup whose splash is already ours), you can restore just `boot` and `vbmeta` manually—the panel will work normally, simply keeping the Glassworks power-on image.
 
@@ -277,7 +288,7 @@ Glassworks updates right from Home Assistant under **Settings → Updates** (**A
 
 - **Panels on v0.4.0 or older:** Update once manually first (versions up to 0.4.0 rejected Home Assistant installs with *"the APK is not signed"*). Plug into USB, open Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up), or download the [latest release APK](https://github.com/GlassworksHQ/glassworks/releases/latest) and run `adb install -r s1-kiosk-<version>.apk`. From v0.4.1 onward, Home Assistant updates work automatically.
 - **Panels on v0.4.4 showing no root helper or an "unknown apps" dialog:** Panels installed with Kiln right before v0.9.0 received the newer Glassworks boot software alongside the v0.4.4 app, which only checks the older service names. Update the app once over USB using Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up) or `adb install -r s1-kiosk-<version>.apk` (using the 32-bit `s1-kiosk-<version>.apk` asset, not `arm64-v8a`). No recovery mode or boot reflash is needed, your settings stay intact, and future Home Assistant updates install silently.
-- **Boot software updates:** Starting with v0.4.0, radio helper fixes update automatically alongside the app once your boot image supports them. Check Home Assistant's **Radio helper** sensor to see if your boot image needs refreshing; if so, run a full Kiln install once more (keeping the backup `.zip` from your **first** install).
+- **Boot software updates:** Starting with v0.4.0, radio helper fixes update automatically alongside the app once your boot image supports them. Check Home Assistant's **Radio helper** sensor to see if your boot image needs refreshing; if so, run a full Kiln install once more (keeping the backup `.zip` made before Glassworks was installed on your panel's current firmware).
 - **Development builds:** Local debug builds cannot update directly to official releases because their signing keys differ (see [below](#switching-a-development-build-to-a-release)).
 
 ## Command line
@@ -330,7 +341,7 @@ When adb has root (`su -c id` succeeds), the installer coordinates a secure in-m
 
 Keep two requirements in mind when switching manually:
 
-- **Version floor:** Android checks `versionCode` before checking the signing key, so you cannot switch to a lower version. Plain `assembleDebug` uses version 1; build with `./gradlew :kiosk:assembleDebug -Ps1Version=<current version>` if switching back to a debug build.
+- **Version floor:** Android checks `versionCode` before checking the signing key, so you cannot switch to a lower version. If the panel has a newer Glassworks with the same key, both Kiln and `install.sh` keep it, with its settings, and go on. Plain `assembleDebug` uses version 1; build with `./gradlew :kiosk:assembleDebug -Ps1Version=<current version>` if switching back to a debug build.
 - **Recovery:** If installing the new APK fails, the installer automatically puts the previous build back (and restores its data when rooted, keeping a root-only backup in `/data/s1kiosk/switch` if restore fails). If an interrupted switch leaves port `6053` firewalled, rebooting the panel clears the temporary rule.
 
 ## Time zone
@@ -359,5 +370,14 @@ With the S1 Plus root helper (v4 or newer), Glassworks restores your configured 
 | *Kiln couldn't finish writing* or read-back mismatch | Wait for Kiln to stop, then unplug, re-enter FEL mode (hold board button + plug in), and choose **Undo install** or retry. FEL is always available in ROM. |
 | *The panel didn't finish starting* | Unplug and replug the panel to power-cycle it, then open **Finish setting up** in Kiln. |
 | *This backup can't undo the install* | See [Which backup](#which-backup). Nothing on your panel was changed. |
+| *A factory reset is still waiting on your panel* or *Something is already waiting on your panel* | Leave the panel plugged in and see [A factory reset is still waiting](#a-factory-reset-is-still-waiting). |
 | Sign-in fails with *Home Assistant didn't say who signed in* while the dashboard loads | Your Home Assistant `.local` hostname likely resolves to an unreachable IPv6 address. Update Glassworks (newer releases fall back across addresses like a browser) or enter Home Assistant's IPv4 address directly. |
 | Screen turns off unexpectedly at night | Check whether you imported the [Panel night mode](../../../docs/blueprints.md) blueprint in Home Assistant (which adjusts *Idle timeout*). If you installed with `install.sh --keep-dnd`, Aqara's stock 22:00–07:00 Do Not Disturb schedule may still be active ([screen-policy.md](../research/screen-policy.md)). |
+
+### A factory reset is still waiting
+
+Leave the panel plugged in until Kiln asks you to unplug it. Unplugging or restarting it normally will run whatever is waiting in the panel's `misc` partition and can erase your data.
+
+- **A factory reset is still waiting on your panel:** an earlier Undo factory reset saved its wipe request on the panel and stopped before the panel restarted to finish it. To finish, click **Finish the factory reset** in Kiln, select your backup, and follow Kiln back into recovery mode.
+- **Something is already waiting on your panel:** the panel has another waiting bootloader request that Kiln does not recognize, so Kiln stopped without changing anything.
+- **If you do not want to erase the panel, or if something else is waiting:** leave the panel plugged in, open **More help** in Kiln, copy the technical log, and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) before restarting it.

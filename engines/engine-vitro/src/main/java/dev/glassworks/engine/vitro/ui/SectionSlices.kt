@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import java.util.IdentityHashMap
 
 // A sections view's sliced build: which cards wait for a chunk ([sectionSlices]), read by [buildSection] and
@@ -34,7 +33,17 @@ internal class SectionSlices(
     val pinned: BooleanArray,
     val autoHeightPx: (Int) -> Int,
     val earlyCamera: BooleanArray = BooleanArray(later.size) { !later[it] },
-)
+) {
+    /** Each card's place down the whole page, for its layer ([LayerPool.CardLayerBudget]). */
+    var places: IntArray? = null
+}
+
+/** Numbers the cards of all sections as they come down the page: by their planned tops, side by side ones by the config. */
+private fun List<SectionSlices>.numberPlaces(): List<SectionSlices> = also {
+    val order = flatMapIndexed { i, slices -> slices.queueAt.indices.map { k -> i to k } }.sortedBy { (i, k) -> this[i].queueAt[k] }
+    for (slices in this) slices.places = IntArray(slices.queueAt.size)
+    order.forEachIndexed { place, (i, k) -> this[i].places?.set(k, place) }
+}
 
 /**
  * Which cards of a sections view wait for a chunk ([SectionSlices]), as [buildMasonryLayout] decides it for a masonry
@@ -75,6 +84,8 @@ internal fun VitroView.sectionSlices(
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val gapDp = dim("ha-section-grid-row-gap", 8f)
+    val gapPx = ctx.span(0f, gapDp)
+    val viewGapPx = ctx.span(0f, viewRowGapDp)
     val rowHeightDp = dim("ha-section-grid-row-height", 56f)
     val sectionPadPx = px(dim("ha-space-2", 8f))
     val sections = view.sections
@@ -89,9 +100,10 @@ internal fun VitroView.sectionSlices(
         BooleanArray(s.cards.size) { layoutStyle(s.cards[it], ctx).positionFixed }
     }
     // Only for the cards with `rows: auto` (a placeholder's height, the plan's row), once.
+    val states = CardStates(store, haConfig = ctx.haConfig(), weighsColumns = false)
     val autoHeights = sections.map { s -> IntArray(s.cards.size) { -1 } }
     fun autoHeight(i: Int, k: Int): Int = autoHeights[i][k].takeIf { it >= 0 }
-        ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, CardStates(store)) * 50.0).toFloat()).also { autoHeights[i][k] = it }
+        ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, states) * 50.0).toFloat()).also { autoHeights[i][k] = it }
 
     // Each shown section's grid as planned: its rows' tops, its height, and each card's first and last row.
     class Planned(val rowTops: IntArray, val height: Int, val firstRow: IntArray, val lastRow: IntArray)
@@ -113,7 +125,7 @@ internal fun VitroView.sectionSlices(
                 spans += columns to 1
                 heights += 0
             } else {
-                val size = HaGridSize.of(card, peekState(card))
+                val size = HaGridSize.of(card, peekState(card), haConfig = ctx.haConfig())
                 spans += (size.columns?.coerceAtMost(columns) ?: columns) to (size.rows ?: 1)
                 heights += size.rowSize?.let { r -> px((r * (rowHeightDp + gapDp) - gapDp).toFloat().coerceAtLeast(0f)) } ?: autoHeight(i, k)
             }
@@ -121,13 +133,13 @@ internal fun VitroView.sectionSlices(
         }
         val cells = HaCssGrid.place(columns, spans)
         val rowCount = cells.withIndex().maxOfOrNull { (n, c) -> c.first + spans[n].second } ?: 0
-        val rows = HaCssGrid.rows(rowCount, cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, heights[it]) }, px(gapDp))
+        val rows = HaCssGrid.rows(rowCount, cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, heights[it]) }, gapPx)
         val tops = IntArray(rowCount)
         val padY = if (sec.background != null || i in alignedSections) sectionPadPx else 0
         var y = padY
         for (r in 0 until rowCount) {
             tops[r] = y
-            y += rows[r] + if (r < rowCount - 1) px(gapDp) else 0
+            y += rows[r] + if (r < rowCount - 1) gapPx else 0
         }
         val first = IntArray(sec.cards.size) { -1 }
         val last = IntArray(sec.cards.size) { -1 }
@@ -143,14 +155,14 @@ internal fun VitroView.sectionSlices(
     val shown = sections.indices.filter { sectionShown[it] }
     val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 }, view.denseSections)
     val outerCount = outerCells.maxOfOrNull { it.first + 1 } ?: 0
-    val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, px(viewRowGapDp))
+    val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, viewGapPx)
     val outerTops = IntArray(outerCount)
     // The badges above the grid (36 px and the row gap over them), then the grid's own top padding.
     // [startPx]: where the grid starts in the view (a stacked sidebar starts under the sections).
-    var y = startPx + (if (view.badges.isNotEmpty()) px(viewRowGapDp + 36f) else 0) + px(viewRowGapDp)
+    var y = startPx + (if (view.badges.isNotEmpty()) ctx.span(0f, viewRowGapDp + 36f) else 0) + viewGapPx
     for (r in 0 until outerCount) {
         outerTops[r] = y
-        y += outerRows[r] + px(viewRowGapDp)
+        y += outerRows[r] + viewGapPx
     }
     // Where the planned grid ends: what a sidebar stacked under it starts at.
     bottom?.set(0, y)
@@ -257,7 +269,7 @@ internal fun VitroView.settleHiddenSections(
                 queued.set(plan[i].queueAt[k] to CardStep(step.card, step.make, step.place, plan[i].joinsNext[k]))
             }
         }
-        for (step in now) step.place(step.make())
+        for (step in now) step.make().let { card -> step.place(card); waitAsPageDoes(card) }
     }
 }
 
@@ -274,6 +286,7 @@ internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
     "energy-compare" -> true
     // HA's administrator tiles hide for anyone else, and with `hide_empty` while they count none.
     "updates", "repairs", "discovered-devices" -> true
+    "home-summary" -> card.raw.optBoolean("hide_empty", false)
     "conditional" -> card.childCards.any(::mayHideItself)
     else -> false
 }
@@ -283,3 +296,81 @@ private const val SECTION_TITLE_DP = 20f
 
 /** `dense_section_placement`, as hui-sections-view reads it (`Boolean(…)`). */
 internal val ViewConfig.denseSections: Boolean get() = truthy(raw.opt("dense_section_placement"))
+
+internal fun VitroView.sectionGrid(ctx: VitroCardContext, span: Int): HaGridLayout {
+    val vars = ctx.theme.vars
+    val rowGap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f)
+    val colGap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-column-gap"], 8f)
+    return HaGridLayout(context, 12 * span, colGap * dp, ctx.span(0f, rowGap), stretch = true).apply { cullsChildren = true }
+}
+
+/**
+ * Both builds use the same grid and column rules. A foreground build fills each section immediately.
+ * An idle build inserts empty grids now and schedules planning, each section and final placement separately.
+ */
+internal fun VitroView.populateSections(
+    view: ViewConfig,
+    ctx: VitroCardContext,
+    grid: HaGridLayout,
+    sectionViews: MutableList<HaGridLayout>,
+    builtSpans: IntArray,
+    rowGap: Float,
+    columnsFor: (Int) -> Int,
+    prep: ArrayDeque<() -> Unit>?,
+    extraSteps: List<Pair<Int, CardStep>>,
+    onReady: () -> Unit,
+) {
+    fun step(action: () -> Unit) {
+        if (prep == null) action() else prep.addLast(action)
+    }
+    val steps = ArrayList<Pair<Int, CardStep>>()
+    var slices: List<SectionSlices>? = null
+    // The sidebar's cards come with the frame, in slots already.
+    val inputs = viewCache.preparedNative[scheduler.buildingIndex].takeIf { scheduler.sliceAll && prep != null }
+    val ahead = if (inputs != null) cardsAhead(view) else emptySet()
+    val mixed = inputs != null && ahead.size < view.sections.sumOf { it.cards.size }
+    if (mixed) inputs?.partial = PreparedSections(ahead)
+    if (scheduler.pendingSteps != null && scheduler.sliceSections) {
+        step { slices = sectionSlices(view, ctx, columnsFor, rowGap).numberPlaces() }
+        if (scheduler.sliceAll) {
+            scheduler.pendingScreen = {
+                val latest = sectionSlices(view, ctx, columnsFor, rowGap)
+                val first = IdentityHashMap<CardConfig, Boolean>()
+                view.sections.forEachIndexed { i, section ->
+                    val plan = latest[i]
+                    slices?.get(i)?.let { plan.earlyCamera.copyInto(it.earlyCamera) }
+                    section.cards.forEachIndexed { k, card -> first[card] = !plan.later[k] }
+                }
+                first
+            }
+        }
+    }
+    // Clarity follows CardRouter.viewRoots order even when chunks from adjacent sections interleave.
+    val sectionCtx = VitroCardContext(ctx.session, ctx.scope.inGridSection())
+    var cardOffset = 0
+    for ((i, sec) in view.sections.withIndex()) {
+        val offset = cardOffset
+        cardOffset += sec.cards.size
+        val span = builtSpans[i]
+        val inner = sectionGrid(ctx, span)
+        step {
+            buildSection(sec, sectionCtx, span, offset, slices?.get(i), steps, existingGrid = inner)
+            var recheck: ((Boolean) -> Unit)? = null
+            wrapConditions(
+                sec.visibility, inner, ctx,
+                contentShown = { !sectionContentHidden(sec, inner) },
+                onRecheck = { recheck = it },
+            )
+            inner.onChildVisibilityChanged = { snap -> recheck?.invoke(snap) }
+            waitAsPageDoes(inner)
+        }
+        sectionViews += inner
+        grid.addView(inner, HaGridLayout.LayoutParams(span))
+    }
+    step {
+        onReady()
+        slices?.let { settleHiddenSections(view, ctx, columnsFor, rowGap, sectionViews, it, steps) }
+        // Merge the sidebar and main grid in vertical order, keeping each band together.
+        scheduler.pendingSteps?.addAll((steps + extraSteps).sortedBy { it.first }.map { it.second })
+    }
+}

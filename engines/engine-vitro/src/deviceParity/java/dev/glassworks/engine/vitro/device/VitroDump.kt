@@ -17,11 +17,13 @@ import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.CalendarEventDialog
+import dev.glassworks.engine.vitro.cards.CalendarListView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.DrawnText
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
-import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
@@ -32,6 +34,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
@@ -39,10 +42,13 @@ import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarStackLayout
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.borderSurface
+import dev.glassworks.engine.vitro.ui.unwrapMarginFrame
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -64,6 +70,7 @@ object VitroDump {
         "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
         "speakers" -> GroupSpeakersDialog.lastShown
         "logbook-detail" -> return LogbookDetailDialog.open?.window?.decorView
+        "calendar-event" -> return CalendarEventDialog.open?.window?.decorView
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
 
@@ -84,20 +91,22 @@ object VitroDump {
         root.invalidate()
     }
 
-    /** Freeze endless animations on the main thread immediately before each capture. */
-    internal fun holdStill(page: View, dialogKind: String? = null) {
-        freezeTree(page)
-        actionDialogRoot(dialogKind)?.let(::freezeTree)
+    /** Freeze endless animations on the main thread immediately before each capture (optionally at [marqueeMs], #4025). */
+    internal fun holdStill(page: View, dialogKind: String? = null, marqueeMs: Long = 0L) {
+        freezeTree(page, marqueeMs)
+        actionDialogRoot(dialogKind)?.let { freezeTree(it, marqueeMs) }
     }
 
-    private fun freezeTree(v: View) {
-        if (v is HoldsStill) v.holdStill()
+    private fun freezeTree(v: View, marqueeMs: Long) {
+        if (v is HoldsStill) {
+            if (marqueeMs > 0L) v.holdStillAt(marqueeMs) else v.holdStill()
+        }
         if (v is EditText) {
             // Redraw without the blinking caret, preserving focus and selection (#2220).
             v.isCursorVisible = false
             v.invalidate()
         }
-        if (v is ViewGroup) for (i in 0 until v.childCount) freezeTree(v.getChildAt(i))
+        if (v is ViewGroup) for (i in 0 until v.childCount) freezeTree(v.getChildAt(i), marqueeMs)
     }
 
     fun all(v: View): Sequence<View> = sequence {
@@ -117,9 +126,15 @@ object VitroDump {
         return true
     }
 
+    /** The shown view's own tree, never a hidden cached or prepared sibling in [VitroView.contentHost]. */
+    private fun activeTree(viewRoot: View): View? =
+        if (viewRoot is VitroView && viewRoot.viewCache.isNotEmpty()) viewRoot.viewCache[viewRoot.currentViewIndex]
+        else viewRoot
+
     /** Each card of a masonry view and the index of its column, as the web probe gives HA's (`column`); empty elsewhere. */
     fun masonryColumns(viewRoot: View): Map<View, Int> {
-        val row = all(viewRoot).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
+        val tree = activeTree(viewRoot) ?: return emptyMap()
+        val row = all(tree).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
         val out = HashMap<View, Int>()
         for (c in 0 until row.childCount) {
             val col = row.getChildAt(c) as? ViewGroup ?: continue
@@ -130,21 +145,36 @@ object VitroDump {
 
     /** The shown Sections view header card container (`ViewHeaderLayout` / `hui-view-header` `.heading`), or null (#2259). */
     fun viewHeaderCard(viewRoot: VitroView): View? =
-        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
-            ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+        activeTree(viewRoot)?.let { tree ->
+            all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+                ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+        }
 
     /** The shown Sections view footer card (`ViewFooterLayout` / `hui-view-footer` `.container > .card`), or null (#3341). */
     fun viewFooterCard(viewRoot: VitroView): View? =
-        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
-            ?.footer?.takeIf { it.isShown && it.shown() }
-            ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+        activeTree(viewRoot)?.let { tree ->
+            all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+                ?.footer?.takeIf { it.isShown && it.shown() }
+                ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+        }
+
+    /** A generated single-view panel can finish without any cards, such as Lights in a home without lights. */
+    fun emptyStrategyPanel(view: VitroView): Boolean {
+        if (view.drawnDashboard() !in StrategyPanels.SINGLE) return false
+        val config = view.dashboard?.views?.getOrNull(view.currentViewIndex) ?: return false
+        return config.subview && config.cards.isEmpty() && config.sections.all { it.cards.isEmpty() } &&
+            config.sidebar?.sections.orEmpty().all { it.cards.isEmpty() }
+    }
 
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: VitroView): List<Pair<View, Int>> = cards(viewRoot) + badges(viewRoot).map { it to -1 }
 
     /** The view's shown badges ([BadgePill]), in order (#2225): each is compared as a card is, after them all. */
-    fun badges(viewRoot: View): List<View> = all(viewRoot).filterIsInstance<BadgePill>()
-        .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+    fun badges(viewRoot: View): List<View> {
+        val tree = activeTree(viewRoot) ?: return emptyList()
+        return all(tree).filterIsInstance<BadgePill>()
+            .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+    }
 
     /**
      * The corners [v] is drawn with if it's a badge, as the page says HA's (`cornerOf`, lib/devicepage.mjs): CSS px, from the
@@ -153,13 +183,32 @@ object VitroDump {
     fun badgeCorners(v: View, density: Float): List<Double>? =
         (v as? BadgePill)?.let { pill -> List(4) { minOf(pill.corners, v.width / 2f, v.height / 2f) / density.toDouble() } }
 
+    /** The panel row's direct card surfaces, four horizontal radii each in CSS px, as pageProbe reads them (#4541). */
+    private fun panelCorners(view: VitroView, slot: View, density: Float): JSONArray? {
+        val page = view.dashboard?.views?.getOrNull(view.currentViewIndex) ?: return null
+        if (page.type != "panel" || page.cards.firstOrNull()?.type != "horizontal-stack") return null
+        // The slot is the stack's ContainedCard. A title or a margin can also sit above its row.
+        val row = all(slot).filterIsInstance<HorizontalStackRow>().firstOrNull() ?: return null
+        val corners = JSONArray()
+        for (i in 0 until row.childCount) {
+            val card = row.getChildAt(i).unwrapMarginFrame() as? CardSurface ?: continue
+            if (!shown(card, row) || card.width == 0 || card.height == 0) continue
+            val surface = card.borderSurface ?: continue
+            val radii = surface.surfaceCorners?.radii(surface.bounds)
+            val radius = surface.evenRadius ?: 0f
+            repeat(4) { corners.put((radii?.get(2 * it) ?: radius) / density.toDouble()) }
+        }
+        return corners.takeIf { it.length() > 0 }
+    }
+
     private fun cards(viewRoot: VitroView): List<Pair<View, Int>> {
-        otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
-        val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
+        val tree = activeTree(viewRoot) ?: return emptyList()
+        otherViewSlots(tree)?.let { return it.map { v -> v to -1 } }
+        val sectionsGrid = all(tree).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
         // The view's header card (when shown, #2259), then its sections, then its sidebar's while it shows, then its
         // footer card (when shown, #3341), as HA's document has them (the host's ParityRender too).
-        val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+        val sections = all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
         val out = ArrayList<Pair<View, Int>>()
         viewHeaderCard(viewRoot)?.let { out += it to -1 }
@@ -246,11 +295,22 @@ object VitroDump {
             when (v) {
                 // A view that draws its text a fraction of a px off its layout, or clips it at a fractional edge (Bubble's
                 // marquee in GeckoView's scroll port): read where it draws (ExactTextClip).
-                is TextView -> if (v.text.isBlank()) emptyList()
+                is TextView -> {
+                    val mid = (v as? dev.glassworks.engine.vitro.cards.BubbleTextLine)?.midScrollPieces()
+                    if (mid != null) {
+                        // Mid-scroll Bubble marquee (#4025): emit each drawn copy and separator at its shifted x.
+                        mid.map { piece ->
+                            val wide = ceil(piece.paint.measureText(piece.text)).toInt() + 1
+                            val layout = StaticLayout.Builder.obtain(piece.text, 0, piece.text.length, piece.paint, wide).setIncludePad(false).build()
+                            Drawn(v, piece.text, layout, piece.originX - layout.getLineLeft(0), piece.baseline - layout.getLineBaseline(0),
+                                piece.paint, Rect(0, 0, v.width, v.height), v.clipRightPx, null)
+                        }
+                    } else if (v.text.isBlank()) emptyList()
                     else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat() + ((v as? ExactTextClip)?.textShiftPx ?: 0f),
                         // A line GeckoCutText draws on its CSS line box, off where TextView would (lineBoxShiftPx).
                         (v.totalPaddingTop - v.scrollY).toFloat() + ((v as? GeckoCutText)?.lineBoxShiftPx ?: 0), v.paint,
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
+                }
                 // Views that draw text on their own canvas (EntityRowView, PictureStateBadge, …): shared with host parity (#3441).
                 is DrawnTextSource -> v.drawnTexts().filter { it.text.isNotBlank() }
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
@@ -283,11 +343,13 @@ object VitroDump {
      * edge as the probe reads HA's (ShownChars, GeckoBareCut). Whitespace collapses as HTML's does, so both sides'
      * strings compare as they read.
      */
-    private fun run(d: Drawn, part: RunColor, slot: View, slotIndex: Int, density: Float): JSONObject? {
+    private fun run(d: Drawn, part: RunColor, slot: View, slotIndex: Int, density: Float, windowClip: Rect? = null): JSONObject? {
         val layout = d.layout ?: return null
         val text = layout.text
         // Up to the card and no further, as the web probe reads it: the window's edge isn't a clip there (SlotClip).
+        // Panels whose slot ends at the viewport (Energy) also pass [windowClip] so scrolled-off texts stay out (#4767).
         val clip = SlotClip.visibleRect(d.view, slot) ?: return null
+        if (windowClip != null && !clip.intersect(windowClip)) return null
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
@@ -385,6 +447,12 @@ object VitroDump {
         // CssBlockText's direction mark, #2679) is zero width too: neither is something anyone reads.
         val shown = readable(read.visible)
         if (shown.isEmpty()) return null
+        // Whether something above or below cuts into the one line's glyphs, and by how much (device px, #4675),
+        // matching lib/devicepage.mjs (`blank = fontSize / 5`).
+        val blank = paint.textSize / 5f
+        val cutTop = if (box != null && lines == 1) max(0, clip.top - box.top) else 0
+        val cutBottom = if (box != null && lines == 1) max(0, box.bottom - clip.bottom) else 0
+        val cut = cutTop > blank || cutBottom > blank
         val full = if (part.start == 0 && part.end == text.length) text else text.subSequence(part.start, part.end)
         return JSONObject()
             .put("slot", slotIndex)
@@ -395,6 +463,11 @@ object VitroDump {
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
             .apply { weighBox?.let { put("weighBox", rect(it)) } }
             .apply { read.edgeChars(shown, ellipsized)?.let { (i, o) -> put("inner", i).put("outer", o) } }
+            .apply {
+                if (cut) put("cut", true)
+                if (cutTop > 0) put("cutTop", cutTop)
+                if (cutBottom > 0) put("cutBottom", cutBottom)
+            }
             .put("size", (paint.textSize / density).toDouble())
             .put("weight", weightOf(paint))
             .put("color", String.format("#%08x", part.color))
@@ -421,7 +494,9 @@ object VitroDump {
         fun add(shown: CharSequence, sure: CharSequence, may: CharSequence): Boolean {
             inner += sure
             outer += may
-            if (shown.all { it.isProbeSpace() }) return false
+            // A direction mark before a wrapped link can be the preceding color run's only
+            // character on the next line. Like readable(), count only the text it shows.
+            if (shown.all { it.isProbeSpace() || it.isBidiControl() }) return false
             lines++
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(shown)
@@ -473,7 +548,7 @@ object VitroDump {
     }
 
     /** Whether [top] draws above [under]: at their nearest common parent, the child holding [top] has the higher Z, or the same Z and comes later. */
-    private fun drawsAbove(top: View, under: View): Boolean {
+    internal fun drawsAbove(top: View, under: View): Boolean {
         val chain = generateSequence(under) { it.parent as? View }.toList()
         var t = top
         while (true) {
@@ -519,8 +594,11 @@ object VitroDump {
         addViewRegion(out, "$prefix-label", label, false)
     }
 
-    private fun emitSurfaceContent(surface: View, density: Float, texts: JSONArray, charts: JSONArray, described: JSONArray) {
-        appendTextsAndDescribed(surface, 0, density, texts, described)
+    private fun emitSurfaceContent(
+        surface: View, density: Float, texts: JSONArray, charts: JSONArray, described: JSONArray,
+        cover: View? = null, coverRect: Rect? = null, windowClip: Rect? = null,
+    ) {
+        appendTextsAndDescribed(surface, 0, density, texts, described, cover, coverRect, windowClip)
         all(surface).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, surface) }.forEach { c ->
             val ca = screen(c)
             charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
@@ -553,7 +631,7 @@ object VitroDump {
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
-     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, or `"speakers"`, #4416), the one slot is the open dialog surface;
+     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, `"calendar-event"` or `"speakers"`, #4416), the one slot is the open dialog surface;
      * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
      * Add target picker is open over it). [handedOff]: HA's frontend has the screen ([HandoffScreen]), so none of it is
      * Vitro's, whether or not the native view still covers HA's page: `native` is false, and there are no slots.
@@ -677,17 +755,37 @@ object VitroDump {
             emitSurfaceContent(view.panel, density, texts, charts, described)
             if (detail.isReading) dialogPending = 1
         }
-        if (panel && vv != null && vv.drawnDashboard() == "energy") {
-            if (!vv.header.isShown || slots(vv).isEmpty()) panelPending = 1
+        CalendarEventDialog.open?.shown?.takeIf { dialog && dialogKind == "calendar-event" && it.panel.isShown && it.panel.width > 0 }?.let { view ->
+            val at = screen(view.panel)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", view.panel.width).put("h", view.panel.height)
+                .put("type", "CalendarEventDialog").put("mode", "dialog").put("section", -1)
+                .put("island", false).put("islandIds", JSONArray()))
+            addViewRegion(regions, "header", view.headerChromeView, false)
+            // HA's footer is there with no button in it too. Vitro keeps its room under the body.
+            view.footerChromeView?.let { addViewRegion(regions, "footer", it, false) }
+                ?: addRegion(regions, "footer", Rect(at[0], at[1] + view.panel.getChildAt(view.panel.childCount - 1).bottom, at[0] + view.panel.width, at[1] + view.panel.height))
+            emitSurfaceContent(view.panel, density, texts, charts, described)
+        }
+        if (panel && !chrome && vv != null && vv.drawnDashboard() in StrategyPanels.ALL) {
+            val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
+                .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+            if ((!vv.header.isShown && subviewBar == null) || (slots(vv).isEmpty() && !emptyStrategyPanel(vv))) panelPending = 1
             val at = screen(vv)
+            val viewport = Rect(at[0], at[1], at[0] + vv.width, at[1] + vv.height)
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", vv.width).put("h", vv.height)
-                .put("type", "EnergyPanel").put("section", -1).put("island", false).put("islandIds", JSONArray()))
-            emitSurfaceContent(vv, density, texts, charts, described)
-        } else if (panel && vv != null) {
+                .put("type", "StrategyPanel").put("section", -1).put("island", false).put("islandIds", JSONArray()))
+            // Only Energy's texts are read up to the screen's edge and around its date bar, as on the web side (lib/devicepage.mjs, #4767).
+            val energy = vv.drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL
+            val footer = if (energy) viewFooterCard(vv) else null
+            addViewRegion(regions, "view-footer", footer, false)
+            val footerRect = footer?.let { f -> val fa = screen(f); Rect(fa[0], fa[1], fa[0] + f.width, fa[1] + f.height) }
+            emitSurfaceContent(vv, density, texts, charts, described, footer, footerRect, viewport.takeIf { energy })
+        } else if (panel && !chrome && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
-                .filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull()
+                .filterIsInstance<dev.glassworks.engine.vitro.panels.NativePanelView>().lastOrNull()
                 ?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
-            val picker = nativePanel?.shownPicker?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val recorder = nativePanel as? dev.glassworks.engine.vitro.panels.RecorderPanelView
+            val picker = recorder?.shownPicker?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             if (nativePanel == null || nativePanel.isLoading || (wantPicker && picker == null)) panelPending = 1
             if (nativePanel != null) {
                 val slotView: View = if (picker != null) vv else nativePanel
@@ -714,9 +812,9 @@ object VitroDump {
                         itemRows.firstOrNull { it.contentDescription?.toString() == rowLabel }
                             ?.let { emitPickerRowRegions(regions, name, it) }
                     }
-                } else {
-                    addViewRegion(regions, "toolbar", nativePanel.toolbarChromeView, false)
-                    addViewRegion(regions, "sources-pane", nativePanel.sourcesPaneView, false)
+                } else if (recorder != null) {
+                    addViewRegion(regions, "toolbar", recorder.toolbarChromeView, false)
+                    addViewRegion(regions, "sources-pane", recorder.sourcesPaneView, false)
                 }
                 val pickerRect = picker?.let { p ->
                     val s = p.sheetSurface
@@ -733,8 +831,14 @@ object VitroDump {
             }
         }
         if (chrome && vv != null) {
-            val headerView = vv.header.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
+                .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+            val headerView = vv.header.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: subviewBar
             val toggleView = vv.header.navigationView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+                ?: subviewBar?.let { bar ->
+                    listOfNotNull(bar.backButton, bar.sidebarToggle)
+                        .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+                }
             val actionsView = vv.header.actionsView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             val menuView = vv.header.menu.takeIf { it.open }?.surfaceView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             val sidebarView: View? = when {
@@ -744,8 +848,9 @@ object VitroDump {
                 else -> null
             }
             if (headerView == null) chromePending++
+            if (panel && vv.drawnDashboard() !in StrategyPanels.ALL) chromePending++
             // Wait for the underlying dashboard view and cards to lay out so chrome captures never race them (#2211).
-            if (slots(vv).isEmpty()) chromePending++
+            if (slots(vv).isEmpty() && !(panel && emptyStrategyPanel(vv))) chromePending++
             if (wantOverflow && menuView == null) chromePending++
             if (wantSidebar && (sidebarView == null || !vv.sidebar.isReady)) chromePending++
             val at = screen(vv)
@@ -766,6 +871,10 @@ object VitroDump {
                 Rect(oa[0], oa[1], oa[0] + ov.width, oa[1] + ov.height)
             }
             appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
+            all(vv).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, vv) }.forEach { c ->
+                val ca = screen(c)
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
+            }
         }
         if (toast && vv != null) {
             val t = activeReadyToast(vv, toastId)
@@ -824,7 +933,11 @@ object VitroDump {
                             a.put(JSONArray().put(r[0]).put(r[1]).put(isl.width).put(isl.height))
                         }
                     })
-                    .apply { columns[v]?.let { put("column", it) }; badgeCorners(v, density)?.let { put("badge", true).put("corners", JSONArray(it)) } })
+                    .apply {
+                        columns[v]?.let { put("column", it) }
+                        badgeCorners(v, density)?.let { put("badge", true).put("corners", JSONArray(it)) }
+                        panelCorners(vv, v, density)?.let { put("corners", it) }
+                    })
                 appendTextsAndDescribed(v, i, density, texts, described)
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
                 all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
@@ -860,21 +973,39 @@ object VitroDump {
         described: JSONArray,
         overlayHost: View? = null,
         overlayRect: Rect? = null,
+        windowClip: Rect? = null,
     ) {
-        // Behind an open menu or sheet, as the web probe leaves it out.
+        // Behind an open menu, sheet, or sticky footer, as the web probe leaves it out.
         fun behind(view: View, run: JSONObject): Boolean {
             if (overlayHost == null || overlayRect == null || isDescendantOf(view, overlayHost)) return false
             val b = run.optJSONObject("box") ?: return false
             return overlayRect.contains(b.getInt("x") + b.getInt("w") / 2, b.getInt("y") + b.getInt("h") / 2)
         }
+        fun clipByOverlay(view: View, run: JSONObject): JSONObject {
+            if (overlayHost == null || overlayRect == null || isDescendantOf(view, overlayHost)) return run
+            if (run.optInt("lines", 1) != 1) return run
+            val b = run.optJSONObject("box") ?: return run
+            val left = b.getInt("x"); val top = b.getInt("y"); val right = left + b.getInt("w"); val bottom = top + b.getInt("h")
+            if (left < overlayRect.right && right > overlayRect.left && top < overlayRect.top && bottom > overlayRect.top) {
+                val cb = max(run.optInt("cutBottom", 0), bottom - overlayRect.top)
+                run.put("cutBottom", cb)
+                if (cb > run.optDouble("size", 0.0) * density / 5.0) run.put("cut", true)
+            }
+            return run
+        }
         val runs = drawnTexts(root).flatMap { d ->
             RunColor.ranges(d.text, d.paint).map { d to it }
         }.mapNotNull { (d, part) ->
-            val r = run(d, part, root, slotIndex, density)?.takeUnless { behind(d.view, it) } ?: return@mapNotNull null
+            val r = run(d, part, root, slotIndex, density, windowClip)?.takeUnless { behind(d.view, it) }?.let { clipByOverlay(d.view, it) } ?: return@mapNotNull null
             d.view to r
         }
         val under = covered(runs)
-        runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+        runs.forEachIndexed { k, (v, r) ->
+            if (k in under) return@forEachIndexed
+            val b = r.optJSONObject("box")
+            if (b != null && HiddenText.under(root, v, Rect(b.getInt("x"), b.getInt("y"), b.getInt("x") + b.getInt("w"), b.getInt("y") + b.getInt("h")))) r.put("covered", true)
+            texts.put(r)
+        }
         // Text a view draws on its canvas (a thermostat's dial, a gauge, a tapped chart's box, in a window of its own): read
         // as it's drawn (CanvasTexts, #4409). Only a view that draws none is described for screen readers: present, with
         // nothing to measure, as the host harness reads it (ParityViews.describedViews). One that draws text nobody could read
@@ -887,12 +1018,12 @@ object VitroDump {
                 described.put(JSONObject().put("slot", slotIndex).put("text", readable(v.contentDescription)))
                 continue
             }
-            canvasRuns(v, read.texts, if (v === box) v else root, slotIndex, density).filterNot { behind(v, it) }.forEach(texts::put)
+            canvasRuns(v, read.texts, if (v === box) v else root, slotIndex, density, windowClip).filterNot { behind(v, it) }.map { clipByOverlay(v, it) }.forEach(texts::put)
         }
     }
 
     /** Each of the texts [view] draws on its canvas, as [run] gives a laid-out one. [slot]: the card it's in, which may cut it. */
-    private fun canvasRuns(view: View, drawn: List<CanvasTexts.Drawn>, slot: View, slotIndex: Int, density: Float): List<JSONObject> {
+    private fun canvasRuns(view: View, drawn: List<CanvasTexts.Drawn>, slot: View, slotIndex: Int, density: Float, windowClip: Rect? = null): List<JSONObject> {
         val at = screen(view)
         val reported = (view as? DrawnTextSource)?.drawnTexts().orEmpty()
         return drawn.mapNotNull { t ->
@@ -900,7 +1031,7 @@ object VitroDump {
             val wide = ceil(t.paint.measureText(t.text)).toInt() + 1
             val layout = StaticLayout.Builder.obtain(t.text, 0, t.text.length, t.paint, wide).setIncludePad(false).build()
             val d = Drawn(view, t.text, layout, t.left - layout.getLineLeft(0), t.baseline - layout.getLineBaseline(0), t.paint, t.clip)
-            val r = run(d, RunColor(0, t.text.length, t.paint.color, t.paint), slot, slotIndex, density) ?: return@mapNotNull null
+            val r = run(d, RunColor(0, t.text.length, t.paint.color, t.paint), slot, slotIndex, density, windowClip) ?: return@mapNotNull null
             if (r.getString("visible") == readable(t.text)) {
                 // Its sides to the nearest px, as the report rounds the web's, and no further than the px the next text starts on:
                 // a dial's unit starts where its number ends, and that px holds the unit's ink.
@@ -914,7 +1045,7 @@ object VitroDump {
     }
 
     /** Whether [t] is a line, or part of one, of a text its view reports itself: the same words on the same baseline. */
-    private fun isLineOf(reported: EntityRowView.DrawnText, t: CanvasTexts.Drawn): Boolean = (0 until reported.layout.lineCount).any { i ->
+    private fun isLineOf(reported: DrawnText, t: CanvasTexts.Drawn): Boolean = (0 until reported.layout.lineCount).any { i ->
         val l = reported.layout
         abs(reported.top + reported.lineShift(i) + l.getLineBaseline(i) - t.baseline) <= 2f &&
             readable(t.text) in readable(l.text.subSequence(l.getLineStart(i), l.getLineEnd(i)))
@@ -936,7 +1067,7 @@ object VitroDump {
 
     /**
      * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`,
-     * `code-text`, #2212, `logbook-detail` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * `code-text`, #2212, `logbook-detail`, `calendar-event` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
      * attached and shown rather than falling back to an unrelated clickable control on the card.
      */
     fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
@@ -956,6 +1087,8 @@ object VitroDump {
         "speakers" -> dev.glassworks.engine.vitro.data.HaText.ui("ui.card.media_player.join").let { join -> all(card).firstOrNull { it.isShown && it.hasOnClickListeners() && it.contentDescription?.toString() == join } }
         // The newest entry's row, once the logbook has answered (#3989).
         "logbook-detail" -> all(card).firstOrNull { it is LogbookRow && it.isShown && it.hasOnClickListeners() }
+        // The first event of the calendar's list, once every calendar has answered.
+        "calendar-event" -> all(card).firstOrNull { it is CalendarListView }?.let { list -> all(list).firstOrNull { it.isShown && it.hasOnClickListeners() } }
         else -> null
     }
 

@@ -86,8 +86,8 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     private val look = HaInputLook(ctx)
     private val twelve = HaFormat.useAmPm()
     private val inputs = listOf(input("hh", EditorInfo.IME_ACTION_NEXT), input("mm", EditorInfo.IME_ACTION_DONE))
-    private val labels = listOf("hh", "mm").map { l -> look.label(l).also { lineBox(ctx, it, 10f, 1.2f, gecko = true); VitroAccess.notAControl(it) } }
-    private val separator = cssText(ctx, 14f, look.separator).apply { text = ":"; VitroAccess.notAControl(this) }
+    private val labels = listOf("hh", "mm").map { l -> look.label(l).also { lineBox(ctx, it, ctx.pageSize(PageSize.XS), 1.2f, gecko = true); VitroAccess.notAControl(it) } }
+    private val separator = cssText(ctx, ctx.pageSize(PageSize.M), look.separator).apply { text = ":"; VitroAccess.notAControl(this) }
     private val half = if (twelve) Half() else null
     private val popup = HaDropdownPopup()
     private val clip = Path()
@@ -105,10 +105,24 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     init {
         setWillNotDraw(false)
         HaInputLook.parksFocus(this)
-        inputs.forEach { addView(it) }
+        inputs.forEachIndexed { i, input ->
+            addView(input)
+            input.setOnFocusChangeListener { _, focused ->
+                if (!focused) leave.lostFocus()
+                labels[i].setTextColor(if (focused) look.active else ctx.secondaryInk)
+                invalidate()
+            }
+        }
         labels.forEach { addView(it) }
         addView(separator)
         half?.let { addView(it) }
+        ctx.onColors(this) {
+            look.updateColors()
+            separator.setTextColor(look.separator)
+            inputs.forEach { it.setTextColor(ctx.inputInk()) }
+            labels.forEachIndexed { i, label -> label.setTextColor(if (inputs[i].isFocused) look.active else ctx.secondaryInk) }
+            invalidate()
+        }
     }
 
     private fun input(name: String, action: Int) = look.value(TypingField(ctx.context)).apply {
@@ -119,10 +133,6 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         setSelectAllOnFocus(true)
         filters = arrayOf(InputFilter.LengthFilter(2))
         tag = name
-        setOnFocusChangeListener { _, focused ->
-            if (!focused) leave.lostFocus()
-            this@HaTimeField.invalidate()
-        }
         setOnEditorActionListener { v, act, _ ->
             changed()
             if (act == EditorInfo.IME_ACTION_DONE) HaInputLook.blur(v as EditText, this@HaTimeField)
@@ -226,14 +236,18 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
 
     /** `ha-select` of AM and PM, the last 3 px of its end behind the field's (`overflow: hidden`). */
     private inner class Half : ViewGroup(ctx.context) {
-        val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
+        val text = cssText(ctx, ctx.pageSize(PageSize.M), ctx.selectInk())
+        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         var shown = "AM"
             private set
 
         init {
             addView(text)
             addView(arrow)
+            ctx.onColors(this) {
+                text.setTextColor(ctx.selectInk())
+                arrow.tintColor = ctx.secondaryInk
+            }
             applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             setGuardedClickListener { if (!disabled) popup.options(this, ctx.theme, listOf("AM" to "AM", "PM" to "PM"), shown) { changed(picked = it) } }
         }
@@ -313,8 +327,12 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         half?.let { val s = ctx.px(HALF_START); it.layout(s, 0, s + it.measuredWidth, it.measuredHeight) }
         clip.reset()
         val c = 4f * ctx.dp
-        clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), floatArrayOf(c, c, c, c, 0f, 0f, 0f, 0f), Path.Direction.CW)
+        // The box may end a px further down, by where its row is.
+        clip.addRoundRect(0f, 0f, width.toFloat(), height + 1f, floatArrayOf(c, c, c, c, 0f, 0f, 0f, 0f), Path.Direction.CW)
     }
+
+    /** As [HaInputField.startAt]. */
+    fun startAt(au: Int) { if (look.place(au)) invalidate() }
 
     override fun draw(canvas: Canvas) {
         canvas.save()

@@ -19,6 +19,17 @@ import org.json.JSONObject
 object ButtonCardTemplates {
     const val TYPE = "custom:button-card"
     const val TEMPLATES_KEY = "button_card_templates"
+    const val TEMPLATES_URL_KEY = "button_card_templates_url"
+
+    /** Whether [dashboard] declares external template URLs via `button_card_templates_url` (`button-card.ts:1755`). */
+    fun hasTemplateUrls(dashboard: JSONObject): Boolean {
+        val v = dashboard.opt(TEMPLATES_URL_KEY) ?: return false
+        return when (v) {
+            is String -> v.isNotBlank()
+            is JSONArray -> (0 until v.length()).any { (v.opt(it) as? String)?.isNotBlank() == true }
+            else -> false
+        }
+    }
 
     /** How deep templates may name templates before Vitro stops, as button-card would overflow its stack. */
     private const val MAX_DEPTH = 32
@@ -216,6 +227,7 @@ object ButtonCardTemplates {
 
 /** button-card's `[[[ … ]]]` values: JavaScript it runs with `states`, `entity`, `hass` and `variables`. */
 object ButtonCardJs {
+    private val ACTION = Regex("""(?:icon_)?(?:tap|hold|double_tap|press|release)_action""")
     private val TEMPLATE = Regex("""^(\[{3,})(.*?)(]{3,})$""", RegexOption.DOT_MATCHES_ALL)
 
     /** True when [s] is a JavaScript template: `[[[` and `]]]` exactly, around anything (`_getTemplateOrValue`). */
@@ -241,14 +253,26 @@ object ButtonCardJs {
     /**
      * The paths under [value] that hold a JavaScript template, `name` or `styles.card[0].color` style, in order.
      * `variables` is left out: button-card only evaluates a variable when JavaScript elsewhere reads it, or when
-     * the variable says `force_eval`, which [forcedVariables] reports.
+     * the variable says `force_eval`, which [forcedVariables] reports. After template expansion, v7 ignores
+     * `triggers_update` and _isActionDoingSomething rejects a literal none before _evalActions reads its data.
      */
     fun paths(value: Any?, path: String = "", out: MutableList<String> = ArrayList()): List<String> {
         when (value) {
             is String -> if (isJs(value)) out += path.ifEmpty { "(value)" }
             is JSONObject -> for (k in value.keys()) {
-                if (path.isEmpty() && k == "variables") continue
-                paths(value.opt(k), if (path.isEmpty()) k else "$path.$k", out)
+                val child = value.opt(k)
+                if (path.isEmpty()) {
+                    if (k == "variables" || k == "triggers_update") continue
+                    if (child is JSONObject && child.opt("action") == "none" && ACTION.matches(k)) {
+                        // _partialActionEval still reads the hold timing before _handleAction skips the payload.
+                        if (k == "hold_action" || k == "icon_hold_action") {
+                            paths(child.opt("repeat"), "$k.repeat", out)
+                            paths(child.opt("repeat_limit"), "$k.repeat_limit", out)
+                        }
+                        continue
+                    }
+                }
+                paths(child, if (path.isEmpty()) k else "$path.$k", out)
             }
             is JSONArray -> for (i in 0 until value.length()) paths(value.opt(i), "$path[$i]", out)
         }
@@ -258,7 +282,7 @@ object ButtonCardJs {
     /** The `variables` that set `force_eval`: button-card evaluates them on every render, JavaScript or not. */
     fun forcedVariables(config: JSONObject): List<String> {
         val vars = config.optJSONObject("variables") ?: return emptyList()
-        return vars.keys().asSequence().filter { k -> vars.optJSONObject(k)?.optBoolean("force_eval") == true }.toList()
+        return vars.keys().asSequence().filter { k -> ButtonCardText.truthy(vars.optJSONObject(k)?.opt("force_eval")) }.toList()
     }
 }
 

@@ -48,11 +48,13 @@ import java.time.Duration
 class EntityFilterBadgeTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
+    private var release = "2026.12.0"
     private val ctx by lazy {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("version", release) },
         )
     }
 
@@ -69,6 +71,26 @@ class EntityFilterBadgeTest {
     }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }.map { it.text.toString() }
+
+    /** 2027.1 waits for a reading, and `not` holds with one of its conditions false. */
+    @Test fun badgesFollowTheReleasesConditions() {
+        put("sensor.a", " ")
+        put("light.b", "off")
+        val blank = """{"type":"entity-filter","entities":["sensor.a"],"conditions":[{"condition":"numeric_state","below":1}]}"""
+        val none = """{"type":"entity-filter","entities":["light.b"],"conditions":[{"condition":"not","conditions":[
+            {"condition":"state","state":"off"},{"condition":"state","state":"on"}]}]}"""
+        for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+            release = version
+            assertEquals(version, 1, badge(blank).childCount)
+            assertEquals(version, 1, badge(none).childCount)
+        }
+        release = "2027.1.0"
+        assertEquals(0, badge(none).childCount)
+        val waiting = badge(blank)
+        assertEquals(0, waiting.childCount)
+        put("sensor.a", "0")
+        assertEquals(1, waiting.childCount)
+    }
 
     @Test fun itShowsTheOnesThatPassAndFollowsThem() {
         put("sensor.a", "one")
@@ -206,7 +228,7 @@ class EntityFilterBadgeTest {
     @Test fun aCardOfOneEntityIsDrawnWithoutTheEntities() {
         put("sensor.a", "one")
         fun inner(card: String) = EntityFilterConfig.settledCard(
-            CardConfig("entity-filter", JSONObject("""{"type": "entity-filter", "entities": ["sensor.a"], "state_filter": ["one"], "card": $card}""")), store::get,
+            CardConfig("entity-filter", JSONObject("""{"type": "entity-filter", "entities": ["sensor.a"], "state_filter": ["one"], "card": $card}""")), january = false, store::get,
         ).raw
         for (type in listOf("picture-entity", "tile", "entity", "custom:button-card")) {
             val card = inner("""{"type":"$type","entity":"sensor.b"}""")

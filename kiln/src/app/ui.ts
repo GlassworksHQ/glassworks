@@ -12,7 +12,7 @@ import {
   Assets, BackupRefused, BackupStore, InstallFlow, backupZip, fmtSize, readBackupZip, restoreFromBackup, webUsbDevices,
   type AskKind, type Bar, type BackupFile, type BackupMeta, type FlowUi, type PartState, type Progress,
 } from '@glassworks/kiln-core';
-import { GIVE_BACK_STEP, appsBackNote, giveBackApps } from './undo';
+import { GIVE_BACK_STEP, appsBackNote, giveBackApps, newestIntact } from './undo';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
@@ -1010,7 +1010,7 @@ class Installer {
   private radioNextSteps(mode: string): boolean {
     const btn = $('#finish') as HTMLButtonElement;
     const state = this.setup?.state;
-    const ip = state?.ip ?? this.ip ?? '<panel IP>';
+    const ip = state?.ip ?? this.ip ?? 'PANEL_IP';
     const ha = state?.ha.url ? new URL(state.ha.url).origin : '';
     type Step = { title: string; body: string; kv?: [string, string, boolean?][]; link?: string };
     const zhaAdd = ha ? `${ha}/config/zha/add` : 'https://my.home-assistant.io/redirect/integration/?domain=zha';
@@ -1152,7 +1152,7 @@ class Installer {
       const total = r.meta.files.reduce((n, f) => n + f.size, 0);
       $('#bk-info').textContent = `${r.meta.id}.zip · ${r.meta.files.length} partitions · ${fmtSize(total)}${r.meta.bootWasPatched ? ' · from an already-installed panel' : ' · original software'}`;
       $('#bk-hint').textContent = r.meta.bootWasPatched
-        ? 'This panel already had Glassworks, so this backup is not the original software. Keep the backup from your first install.'
+        ? "This panel already had Glassworks, so this backup is not the original software. Keep the backup made before Glassworks was installed on your panel's current firmware."
         : 'Keep this first backup: it\'s the only copy of the original software. It is also kept in this browser.';
     }
     $('#done-undo').hidden = false;
@@ -1177,16 +1177,25 @@ class Installer {
     go.disabled = true;
     const browserRadio = document.querySelector<HTMLInputElement>('input[name=src][value=browser]')!;
     const fileRadio = document.querySelector<HTMLInputElement>('input[name=src][value=file]')!;
-    let orig: BackupMeta | undefined;
-    try { orig = await this.backups.original(); } catch { /* no IndexedDB */ }
+    let saved: BackupMeta[] = [];
+    try { saved = await this.backups.originals(); } catch { /* no IndexedDB */ }
+    const orig = saved.at(0);
+    const info = $('#undo-browser-info');
+    const describe = (m: BackupMeta) => { info.textContent = `${m.id} · ${m.files.length} partitions · original software`; };
     $('#undo-browser-l').hidden = !orig;
-    if (orig) $('#undo-browser-info').textContent = `${orig.id} · ${orig.files.length} partitions · original software`;
+    if (orig) describe(orig);
     const pick = async () => {
       go.disabled = true;
       this.undoFiles = undefined;
       if (browserRadio.checked && orig) {
-        const files = await this.backups.files(orig);
-        this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
+        const found = await newestIntact(this.backups, saved);
+        if (!browserRadio.checked) return; // a file was picked meanwhile
+        if (!found) {
+          info.textContent = 'This browser could not read its saved backup. Choose your backup ZIP instead.';
+          return;
+        }
+        describe(found.meta);
+        this.undoFiles = new Map(found.files.map((f) => [f.part, f.data]));
         go.disabled = false;
       } else if (fileRadio.checked) {
         ($('#undo-file') as HTMLInputElement).click();
@@ -1197,9 +1206,11 @@ class Installer {
     ($('#undo-file') as HTMLInputElement).onchange = async (ev) => {
       const f = (ev.target as HTMLInputElement).files?.[0];
       if (!f) return;
+      go.disabled = true;
+      this.undoFiles = undefined;
       $('#undo-file-info').textContent = `Checking ${f.name}…`;
       try {
-        const b = await readBackupZip(f);
+        const b = await readBackupZip(f, s1Plus.backup.idPrefix);
         this.undoFiles = b.files;
         $('#undo-file-info').textContent = `${b.id} · ${b.files.size} partitions · checked`;
         go.disabled = false;

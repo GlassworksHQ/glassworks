@@ -126,6 +126,7 @@ class LazySettingsOverlayTest {
         try {
             h.signIn(ha)
             assertNull("not built at start", h.menuOrNull())
+            assertNull("no setup screen on a configured start", field("setupOverlay", h.activity))
 
             // Back, home intent, screen off/on, and idle ticks must not build it.
             @Suppress("DEPRECATION")
@@ -163,6 +164,8 @@ class LazySettingsOverlayTest {
             h.controller.resume()
             h.idle()
 
+            assertNull("no setup during the dashboard session", field("setupOverlay", h.activity))
+
             // Saving state and recreating (rotation / locale) must not build it.
             val saved = Bundle()
             h.controller.saveInstanceState(saved)
@@ -170,6 +173,7 @@ class LazySettingsOverlayTest {
             h.advance(2_500)
 
             assertNull("still never built", h.menuOrNull())
+            assertNull("no setup screen after passive queries or recreation", field("setupOverlay", h.activity))
         } finally {
             SetupSignals.onPhone(null)
             Language.setProfile(previousLang)
@@ -266,7 +270,7 @@ class LazySettingsOverlayTest {
             assertNotNull("built from offline screen settings button", menu)
             assertTrue("showing", menu!!.isShowing)
             assertTrue("above OfflineRelayScreen", menu.elevation > screen.elevation)
-            assertTrue("above SetupOverlay", menu.elevation > h.setup().elevation)
+            assertTrue("above SetupOverlay when present", h.rootChildren().filterIsInstance<SetupOverlay>().all { menu.elevation > it.elevation })
             assertTrue("below ThreadJoinOverlay", menu.elevation < h.threadJoin().elevation)
             assertTrue("below CameraDot", h.threadJoin().elevation < h.cameraDot().elevation)
         }
@@ -301,6 +305,8 @@ class LazySettingsOverlayTest {
                 p.haSeen = true
             }).use { h ->
                 assertNull("not built at start", h.menuOrNull())
+                h.newIntent(Intent().putExtra("show_setup", true).putExtra("setup_step", "wifi"))
+                h.newIntent(Intent().putExtra("show_setup", false))
                 // PIN is set after launch (e.g. from Manage) before Settings was ever opened.
                 assertEquals(null, lock.set("2580"))
                 // Locked Wi-Fi action on Setup routes to showSettings() -> builds at PIN keypad.
@@ -424,7 +430,12 @@ class LazySettingsOverlayTest {
         assertTrue("above TimerOverlay", menu.elevation > timers.elevation)
         assertTrue("above NotificationOverlay", menu.elevation > notifications.elevation)
         assertTrue("above VoiceOverlay", menu.elevation > voice.elevation)
+        assertTrue("no setup needed for Settings", kids.none { it is SetupOverlay })
+        h.newIntent(Intent().putExtra("show_setup", true).putExtra("setup_step", "wifi"))
+        // Showing setup calls bringToFront(). Elevation still puts it between the panes and Settings.
+        assertTrue("setup above the panes", h.setup().elevation > voice.elevation)
         assertTrue("above SetupOverlay", menu.elevation > h.setup().elevation)
+        h.newIntent(Intent().putExtra("show_setup", false))
         assertTrue("below ThreadJoinOverlay", menu.elevation < h.threadJoin().elevation)
         assertTrue("ThreadJoinOverlay below CameraDot", h.threadJoin().elevation < h.cameraDot().elevation)
 
@@ -452,5 +463,77 @@ class LazySettingsOverlayTest {
         assertNotNull("onRestart wired", menu.onRestart)
         assertNotNull("lock wired", menu.lock)
         assertNotNull("theme wired", menu.theme)
+    }
+
+    @Test
+    fun openingAndClosingSettingsCoversAndUncoversThePage() = GeckoPinHarness(prefs = {
+        it.urlSetting = dash
+        it.haSeen = true
+    }).use { h ->
+        val pageView = h.rootChildren().first()
+        val wasA11y = pageView.importantForAccessibility
+        val cover = field("cover", h.activity)!!
+        fun isCovered(): Boolean = field("covered", cover) as Boolean
+        assertFalse("not covered before settings opens", isCovered())
+
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.advance(300)
+        val menu = h.menuOrNull()!!
+        assertTrue("showing", menu.isShowing)
+        assertTrue("covered while settings is open", isCovered())
+        assertEquals("hidden from TalkBack while settings covers it", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, pageView.importantForAccessibility)
+
+        @Suppress("DEPRECATION")
+        h.activity.onBackPressed()
+        // Uncovers immediately when hide() begins, before the 200 ms fade-out finishes.
+        assertFalse("uncovered before fade-out finishes", isCovered())
+        assertEquals("TalkBack restored", wasA11y, pageView.importantForAccessibility)
+    }
+
+    @Test
+    fun settledOpaqueSettingsOccludesLowerRootChildrenDuringDrawAndRestoresOnHide() = GeckoPinHarness(prefs = {
+        it.urlSetting = dash
+        it.haSeen = true
+    }).use { h ->
+        val root = field("root", h.activity) as ViewGroup
+        val pageView = h.rootChildren().first()
+        val drawChild = ViewGroup::class.java.getDeclaredMethod("drawChild", android.graphics.Canvas::class.java, View::class.java, Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val bmp = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        var pageDraws = 0
+        val probe = object : View(h.activity) {
+            override fun onDraw(c: android.graphics.Canvas) { pageDraws++ }
+        }
+        root.addView(probe, 0, ViewGroup.LayoutParams(16, 16))
+        root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1280, 800)
+
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.advance(300)
+        val menu = h.menuOrNull()!!
+        root.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1280, 800)
+        menu.alpha = 1f
+        assertTrue("menu fills root and is opaque", menu.isOpaqueCover)
+        assertNull("full-screen overlay casts no offscreen elevation shadow", menu.outlineProvider)
+
+        pageDraws = 0
+        drawChild.invoke(root, canvas, probe, 0L)
+        assertEquals("lower child skipped while settings is settled opaque", 0, pageDraws)
+
+        // While fading (alpha < 1) or once hide() begins, lower children draw again for smooth fade parity.
+        menu.alpha = 0.5f
+        drawChild.invoke(root, canvas, probe, 0L)
+        assertEquals("lower child draws during fade", 1, pageDraws)
+
+        menu.alpha = 1f
+        @Suppress("DEPRECATION")
+        h.activity.onBackPressed()
+        assertFalse("not opaque cover once hide begins", menu.isOpaqueCover)
+        drawChild.invoke(root, canvas, probe, 0L)
+        assertEquals("lower child draws immediately when hide begins", 2, pageDraws)
+        assertNotNull("page view untouched", pageView)
+        bmp.recycle()
     }
 }

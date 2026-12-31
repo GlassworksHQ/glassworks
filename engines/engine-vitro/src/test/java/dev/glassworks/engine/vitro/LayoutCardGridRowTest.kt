@@ -98,7 +98,7 @@ class LayoutCardGridRowTest {
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
         val at = cards.withIndex().filter { it.value.visibility != View.GONE }.map { (i, v) ->
             val row = v.parent as View
-            Triple(row.top, (row.left + v.left - 4) * cols / 952, ('A' + i).toString().repeat(Math.round(v.width * cols / 952f + 0.05f)))
+            Triple(row.top + v.top, (row.left + v.left - 4) * cols / 952, ('A' + i).toString().repeat(Math.round(v.width * cols / 952f + 0.05f)))
         }
         return at.groupBy { it.first }.toSortedMap().values.map { row ->
             StringBuilder(".".repeat(cols)).apply { for ((_, c, name) in row) replace(c, c + name.length, name) }.toString()
@@ -150,6 +150,11 @@ class LayoutCardGridRowTest {
         assertEquals(listOf(".BC", "EEF"), rows(view, cards, 3))
         for (i in listOf(0, 3)) cards[i].visibility = View.VISIBLE
         assertEquals(listOf("ABC", "DEE", "F.."), rows(view, cards, 3))
+    }
+
+    @Test fun columnEndsAndSpansLargerThanAnIntStillCoverTheAvailableColumns() {
+        val (view, cards) = gridOf("1fr 1fr 1fr", "1 / 2147483648", "span 99999999999999999999")
+        assertEquals(listOf("AAA", "BBB"), rows(view, cards, 3))
     }
 
     /** A hidden card's own width doesn't count for its column either. */

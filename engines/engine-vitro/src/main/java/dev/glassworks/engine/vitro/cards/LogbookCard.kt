@@ -374,12 +374,14 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /** `.no-entries`: 16 px around a centered line in the secondary color. */
-    private fun message(words: String) = show(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+    private fun message(words: String) = show(cssText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
+        ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
+        val bodySize = ctx.pageSize(PageSize.M)
         text = words
         gravity = Gravity.CENTER
         val pad = ctx.px(16f)
         setPadding(pad, pad, pad, pad)
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, bodySize, 1.6f)
     }, WRAP_CONTENT)
 
     companion object {
@@ -469,9 +471,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 internal class LogbookNode(
     context: Context,
     /** The dot's color; transparent for none (tests). */
-    internal val color: Int,
+    internal var color: Int,
     private val rail: Int,
-    private val disabled: Int,
+    private var disabled: Int,
     private val unavailable: Boolean,
     private val trimTop: Boolean,
     private val trimBottom: Boolean,
@@ -480,6 +482,13 @@ internal class LogbookNode(
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun recolor(ink: Int, disabledColor: Int) {
+        if (color == ink && disabled == disabledColor) return
+        color = ink
+        disabled = disabledColor
+        invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f

@@ -1,5 +1,8 @@
 package dev.glassworks.setup
 
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.dashboard.HomeScreen
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupStep
 import org.json.JSONObject
@@ -38,6 +41,11 @@ class SetupChannelTest {
         var haError: String? = null
         val after = mutableListOf<String>()
         override fun state() = state
+        var visible: Int? = null
+        override fun state(firstDashboard: Int): ChannelState {
+            visible = firstDashboard
+            return state
+        }
         override fun setHa(url: String): SetupChannel.Change {
             calls += "set_ha $url"
             if (haError != null) return SetupChannel.Change(error = haError)
@@ -152,6 +160,19 @@ class SetupChannelTest {
         val bare = ChannelState(null, ChannelState.Ha(null, "", false, null)).toJson()
         assertEquals(setOf("ha", "online"), bare.keyNames())
         assertEquals(setOf("url", "signedIn"), bare.getJSONObject("ha").keyNames())
+    }
+
+    /** Kiln tells a panel with IPv6 alone from an offline one by exactly this (#5224). An older Kiln reads only the link. */
+    @Test
+    fun aPanelWithoutIPv4IsOnlineAndHasNoSignInLink() {
+        val ha = "http://homeassistant.local:8123"
+        fun said(online: Boolean) =
+            ChannelState(null, ChannelState.Ha(null, ha, false, ChannelState.signinUrl(null, ha)), online = online).toJson()
+        for (online in listOf(true, false)) {
+            assertEquals(setOf("ha", "online"), said(online).keyNames())
+            assertEquals(online, said(online).get("online"))
+            assertEquals(setOf("url", "signedIn"), said(online).getJSONObject("ha").keyNames())
+        }
     }
 
     @Test
@@ -320,6 +341,20 @@ class SetupChannelTest {
         after!!()
         assertEquals(listOf("reload http://ha.local:8123"), fake.after)
         assertEquals("abc", reply(c, """{"id":"abc","op":"state"}""").getString("id"))
+    }
+
+    @Test
+    fun bothNamesForSettingTheDashboardUrlKeepTheViewPath() {
+        val url = "https://homeassistant.local:8123/lovelace/0"
+        for (op in listOf("ha.set_url", "set_ha")) {
+            val fake = Fake(base)
+            val (line, after) = fake.channel().handle("""{"id":1,"op":"$op","url":"$url"}""")
+            assertTrue(line, JSONObject(line).getBoolean("ok"))
+            assertEquals(listOf("set_ha $url"), fake.calls)
+            assertTrue(fake.after.isEmpty())
+            requireNotNull(after).invoke()
+            assertEquals(listOf("reload $url"), fake.after)
+        }
     }
 
     @Test
@@ -536,6 +571,57 @@ class SetupChannelTest {
         val r = JSONObject(SetupChannel(old).handle("""{"id":9,"op":"pairing.arm"}""").first)
         assertFalse(r.getBoolean("ok"))
     }
+
+    @Test fun onlyAPairedPickerCanMoveThePreviewWindow() {
+        val fake = Fake(base)
+        val request = """{"id":1,"op":"state","firstDashboard":23}"""
+        reply(fake.channel { false }, request)
+        reply(fake.channel(wifiOnly = { true }), request)
+        assertNull(fake.visible)
+        reply(fake.channel(), request)
+        assertEquals(23, fake.visible)
+    }
+
+    @Test fun onlyBoundedCardKindsByPositionCrossThePairedChannel() {
+        val config = JSONObject("""{"views":[{"title":"Private view","cards":[
+            {"type":"picture-entity","entity":"camera.private","image":"https://homeassistant.local/private.jpg"},
+            {"type":"custom:private-graph","name":"Secret name","value":84729,"access_token":"not-for-kiln"},
+            {"type":"thermostat","entity":"climate.private"}]}]}""")
+        val ha = ChannelState.Ha(null, "", true, null, dashboards = listOf("Default", "Room", "Empty", "Strategy", "Denied"))
+        val fake = Fake(ChannelState(null, ha))
+        val channel = fake.channel()
+        val request = """{"id":1,"op":"state"}"""
+        val initial = reply(channel, request).getJSONObject("state")
+        assertFalse(initial.getJSONObject("ha").has("outlines"))
+        fake.state = fake.state.copy(ha = ha.copy(previews = DashboardPreviews(mapOf("Room" to DashboardOutline.of(config)!!), look, HomeScreen(960, 480))))
+        val event = JSONObject(channel.pushIfChanged()!!)
+        assertEquals("state", event.getString("event"))
+        initial.getJSONObject("ha").put("previews", JSONObject("""{"screen":[960,480],"sidebar":false,"views":{"1":{"form":"m","most":4,"groups":["1paf","1gof","1dcf"]}},
+            "look":{"page":"#111111","card":"#1c1c1c","header":"#101e24","text":"#e1e1e1","headerText":"#e1e1e1","primary":"#009ac7","accent":"#ff9800","climate":"#f59e5b"}}"""))
+        // What a Kiln from before 1.3.0 reads.
+        initial.getJSONObject("ha").put("outlines", JSONObject("""{"1":["p","g","d"]}"""))
+        assertEquals(initial.toString(), event.getJSONObject("state").toString())
+        reply(fake.channel { false }, request).getJSONObject("state").getJSONObject("ha").let { assertFalse(it.has("outlines") || it.has("previews")) }
+        val names = (1..30).map { "Room $it" }
+        val tiles = List(60) { """{"type":"tile","entity":"light.private_$it","name":"Secret $it"}""" }
+        val full = DashboardOutline.of(JSONObject("""{"views":[{"sections":[${tiles.chunked(12).joinToString(",") { """{"cards":[${it.joinToString(",")}]}""" }}]}]}"""))!!
+        val outlines = names.associateWith { full } + mapOf("Room 1" to DashboardOutline.STAND_IN)
+        fake.state = fake.state.copy(ha = ha.copy(dashboards = names, previews = DashboardPreviews(outlines, look)))
+        val sent = reply(channel, request).getJSONObject("state").getJSONObject("ha")
+        val views = sent.getJSONObject("previews").getJSONObject("views")
+        assertEquals("the default and a window of 16", 17, views.length())
+        for (i in 0..16) views.getJSONObject("$i").getJSONArray("groups").let { g ->
+            assertTrue((0 until g.length()).all { GROUP.matches(g.getString(it)) } && (0 until g.length()).sumOf { (g.getString(it).length - 1) / 3 } <= 24)
+        }
+        assertFalse("the old letters have none for a blank card", sent.getJSONObject("outlines").has("0"))
+        assertEquals(List(3) { "222222" }, sent.getJSONObject("outlines").getJSONArray("1").let { c -> List(c.length()) { c.getString(it) } })
+        assertTrue(sent.getJSONObject("previews").toString().length < 4_000)
+        assertFalse("ecret" in sent.toString() || "rivate" in sent.toString())
+    }
+
+    /** kiln/apps/kiln/src/setup/outline.ts reads just this. */
+    private val GROUP = Regex("[1-4](?:[htglpxdwmrb][lvcmkspawno][1-9a-zA-N]){1,24}")
+    private val look = HomeLook.of(null, null, night = true)
 
     @Test fun setupCarriesModeAndOnlyKnownOpeningViewResults() {
         val ha = base.ha.copy(signedIn = true, dashboards = listOf("Default", "Kitchen", "Climate", "Energy"),

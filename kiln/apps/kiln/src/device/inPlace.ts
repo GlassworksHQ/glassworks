@@ -22,8 +22,8 @@ export interface InPlaceStore {
   /** The restore point: the restore image, its manifest and what else the frame keeps with it. */
   putRestore(serial: string, digest: string, files: readonly NamedPart[]): Promise<void>;
   getRestore(serial: string, digest: string): Promise<NamedPart[] | undefined>;
-  /** The newest restore point kept, for the way back. */
-  latestRestore(): Promise<{ serial: string; digest: string; files: NamedPart[] } | undefined>;
+  /** The newest restore point kept. The caller can redact listed keys even if reading the files fails. */
+  latestRestore(onList?: (records: readonly BackupMeta[]) => void): Promise<{ serial: string; digest: string; files: NamedPart[] } | undefined>;
   /**
    * Records that a copy of this restore point went to the computer: `sum`, its restore image's SHA-256. Continue waits
    * for that copy, and a reload that saves the same restore point again doesn't ask for it twice.
@@ -61,6 +61,8 @@ const BUNDLE = 'bundle';
 /** The part that records a downloaded copy of the restore point: its restore image's SHA-256. Not under `restore/`. */
 const COPIED = 'restore-copied';
 
+export const inPlaceId = (serial: string, digest: string) => `${serial}-${digest}`;
+
 /**
  * An InPlaceStore in this browser's IndexedDB (`db`: the frame's `storage.inPlaceDb`; never rename it), as kiln-core's
  * BackupStore records: one per device and bundle, its id `<serial>-<digest>`, the bundle and each restore file a part.
@@ -68,15 +70,13 @@ const COPIED = 'restore-copied';
  */
 export function idbInPlaceStore(db: string): InPlaceStore {
   const store = new BackupStore(db);
-  const idOf = (serial: string, digest: string) => `${serial}-${digest}`;
-  const find = async (serial: string, digest: string) => (await store.list()).find((m) => m.id === idOf(serial, digest));
+  const find = async (serial: string, digest: string) => (await store.list()).find((m) => m.id === inPlaceId(serial, digest));
   const filesOf = async (m: BackupMeta | undefined) => (m ? store.files(m) : []);
   const save = async (serial: string, digest: string, parts: { part: string; data: Uint8Array }[]) => {
-    const old = await filesOf(await find(serial, digest));
-    const byPart = new Map<string, { part: string; data: Uint8Array }>([...old, ...parts].map((f) => [f.part, f]));
+    const byPart = new Map(parts.map((f) => [f.part, f]));
     const files: BackupFile[] = await Promise.all([...byPart.values()].map(async (f) => ({ part: f.part, data: f.data, sha256: await sha256Hex(f.data), crc: 0 })));
-    await store.save({ id: idOf(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
-      files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files);
+    await store.save({ id: inPlaceId(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
+      files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files, { replace: 'parts' });
   };
   return {
     putBundle: (s, d, bytes) => save(s, d, [{ part: BUNDLE, data: bytes }]),
@@ -86,8 +86,10 @@ export function idbInPlaceStore(db: string): InPlaceStore {
       const parts = (await filesOf(await find(s, d))).filter((f) => f.part.startsWith('restore/'));
       return parts.length ? parts.map((f) => ({ filename: f.part.slice('restore/'.length), data: f.data })) : undefined;
     },
-    async latestRestore() {
-      for (const m of (await store.list()).reverse()) {
+    async latestRestore(onList) {
+      const records = await store.list();
+      onList?.(records);
+      for (const m of records.reverse()) {
         if (!m.files.some((f) => f.part.startsWith('restore/'))) continue;
         const { serial, digest } = inPlaceKey(m);
         const files = (await store.files(m)).filter((f) => f.part.startsWith('restore/')).map((f) => ({ filename: f.part.slice('restore/'.length), data: f.data }));

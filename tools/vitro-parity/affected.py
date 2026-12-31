@@ -89,15 +89,21 @@ def toast_code(path):
 
 
 # Code that runs only once a tap opens a sheet or a dialog (More Info, DIALOG_FILES), toast notifications
-# (TOAST_FILES, #2213), Clarity's hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122):
+# (TOAST_FILES, #2213), Clarity's hooks, what idle time loads ahead (IdleWarmup), and the native pages (`panels`: HA's History and Activity panels, #1736, #2122):
 # a change there reaches the device run only through a card that uses it to draw, through the More Info cases
 # (MORE_INFO_FILES), through the action dialog cases (DIALOG_FILES), through the panel cases (PANEL_FILES), or
 # through the toast cases (TOAST_FILES).
 NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + DIALOG_FILES + TAP_ONLY + TOAST_FILES + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
                VITRO_SRC + "dev/glassworks/engine/vitro/clarity",
+               # Loads classes and tables off the main thread before the first page is prepared. It names cards and
+               # controls (`TileCardView::class.java`) and draws none: each reaches its screens through whoever builds it.
+               VITRO_SRC + "dev/glassworks/engine/vitro/ui/IdleWarmup.kt",
                # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
-               VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
+               VITRO_SRC + "dev/glassworks/engine/vitro/panels",
+               # Home's one-time welcome bar: on Home Assistant's Home page only, which no case opens yet (#5447), so what it
+               # draws with (HaButton) is on screen through its other users only. test_affected.py fails once a case opens it.
+               VITRO_SRC + "dev/glassworks/engine/vitro/ui/HomeWelcome.kt",)
 
 
 def never_drawn(path):
@@ -530,7 +536,7 @@ def card_types(module_pairs, changed, *, kotlin_routes=None, wide=None, shared=N
     which runs it for its own type alone, or for a type a card makes up (MADE_UP_TYPES: those cards' cases too). The registry's list (CardSpecs) is what every lookup reads, so a change to it
     draws everything, as does a declaration VitroView uses, or one that nothing names: VitroView runs it for every
     card, or it's an entry point. A declaration NEVER_DRAWN runs only once a tap opens a sheet
-    or a dialog, which the device run never does: the climb stops there. The More Info sheet's (MORE_INFO_FILES), and
+    or a dialog, which the device run never does, or draws nothing (Clarity, IdleWarmup): the climb stops there. The More Info sheet's (MORE_INFO_FILES), and
     what VitroView's sheet members name, reach the More Info cases (MORE_INFO), whose screens open the sheet."""
     view_path = VIEW_FILE
     roots, users, private, package, imports, texts = {}, {}, set(), {}, {}, {}

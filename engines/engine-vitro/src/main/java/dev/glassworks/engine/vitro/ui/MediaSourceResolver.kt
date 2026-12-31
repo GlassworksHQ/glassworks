@@ -25,6 +25,7 @@ internal object MediaSourceResolver {
     private const val MEDIA_SOURCE_PREFIX = "media-source://"
     private const val IMAGE_ENTITY_PREFIX = "media-source://image/image."
     private const val IMAGE_PROXY_PREFIX = "/api/image_proxy/"
+    private const val MAX_URLS = 64
 
     /** Decoded bitmap paired with its intrinsic (pre-downsample) dimensions in px. */
     data class DecodedBitmap(val bitmap: Bitmap, val naturalWidth: Int, val naturalHeight: Int)
@@ -33,7 +34,10 @@ internal object MediaSourceResolver {
 
     private class SessionCache {
         var epoch: Long = Long.MIN_VALUE
-        val urls = HashMap<String, String>()
+        // A snapshot folder can supply a new ID every minute. Only completed resolutions age out.
+        val urls = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > MAX_URLS
+        }
         val inFlight = HashMap<String, MutableList<Waiter>>()
 
         fun drainInFlight(): List<Waiter> {
@@ -189,6 +193,7 @@ internal object MediaSourceResolver {
         fullColor: Boolean = false,
         snapshot: SnapshotFetch? = null,
         box: PictureBox? = null,
+        reveal: Boolean = false,
         done: (LoadedPicture) -> Unit,
     ) {
         if (SvgFallback.reason(mediaId) != null) {
@@ -207,27 +212,12 @@ internal object MediaSourceResolver {
             if (fullColor) append("#argb8888")
         }
         fun cacheKey(loaded: Bitmap? = null) =
-            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded)
+            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(ctx, plainKey, plainKey, name = mediaId) else null
         if (shape?.waits(again = { loadCached(ctx, mediaId, maxDim, fullColor, box = box, done = done) }, none = done) == true) return
-        val load = ImageLoads.start("image", mediaId)
-        val generation = VitroImageCache.generation
+        val deliver = PictureDelivery(ctx.main, mediaId, shape, snapshot, done)
+        val generation = deliver.generation
         val trimEpoch = VitroImageCache.trimEpoch
-        val deliver: (LoadedPicture?) -> Unit = { got ->
-            ctx.main.post {
-                try {
-                    // Keep sizes sharing the first answer until delivery. A fast 404 leaves no cached
-                    // bitmap for another card laid out in the same frame.
-                    shape?.over(got ?: LoadedPicture(null))
-                    if (got != null && generation == VitroImageCache.generation) done(got) else {
-                        if (snapshot != null) got?.bitmap?.recycle()
-                        done(LoadedPicture(null))
-                    }
-                } finally {
-                    ImageLoads.end(load)
-                }
-            }
-        }
         val lookup = cacheKey()
         val key = InFlight.Key(generation, lookup)
         if (cacheable) {
@@ -238,7 +228,7 @@ internal object MediaSourceResolver {
                 }
             }
             if (hit != null) {
-                deliver(LoadedPicture(hit))
+                deliver.cached(hit, reveal)
                 return
             }
         }

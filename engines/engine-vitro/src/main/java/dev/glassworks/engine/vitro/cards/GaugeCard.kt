@@ -63,11 +63,15 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val dial = GaugeCanvasView(
         ctx.context,
         track = ctx.theme.backgroundColor,
-        textColor = ctx.theme.primaryTextColor,
+        textColor = ctx.primaryInk,
         needleStroke = ctx.theme.plainCardColor,
     )
     // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
-    private val nameView = graphLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
+    private val nameCss = ctx.pageCssPx(PageSize.M)
+
+    /** Its line, `--ha-line-height-expanded` (2). */
+    private val nameLine = 2f * nameCss
+    private val nameView = graphLabel(ctx, nameCss, ctx.primaryInk, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -85,8 +89,12 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // `ha-card { padding: var(--ha-space-3); justify-content: center }`.
         col.setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
         col.addView(dial, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(28f)))
+        col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(nameLine)))
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.primaryInk)
+            dial.setInk(ctx.primaryInk)
+        }
         dial.setLevels(if (needle) levels() else null, minVal, maxVal)
 
         val eid = config.entity
@@ -108,7 +116,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val border = 2 * drawnBorderPx
             warning?.let { return it.exactHeightPx }
             if (paddingTop + paddingBottom != border) return Float.NaN
-            val nameCss = if (nameView.text.isEmpty()) 0f else NAME_LINE
+            val nameCss = if (nameView.text.isEmpty()) 0f else nameLine
             val width = ExactOrigin.exactWidthOf(this)
                 ?: (measuredWidth - 1f).takeIf { it - border >= (GAUGE_MAX_WIDTH + 2 * GAUGE_PADDING) * ctx.dp } ?: return Float.NaN
             return gaugeExactHeightPx(width, border, nameCss, ctx.dp)
@@ -117,7 +125,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A fixed grid height: the gauge also fits the height the name leaves (`100cqh * 100 / 55`).
         dial.maxHeightPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(28f)
+            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(nameLine)
             (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - ctx.px(12f) * 2 - nameH).coerceAtLeast(0)
         } else {
             Int.MAX_VALUE
@@ -167,7 +175,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         nameView.text = (config.name(s) ?: s?.displayName ?: config.entity)?.orNoLine()
         // `p.title` with an empty name (`name: ""`, `" "`) has no line box: 0 px, and the gauge takes the room.
         (nameView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
+            val h = if (nameView.text.isEmpty()) 0 else ctx.px(nameLine)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
         }
         val attribute = raw.text("attribute")
@@ -311,10 +319,9 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 }
 
-/** `ha-gauge { max-width: 250px }`, the card's `padding: var(--ha-space-3)` and its name's line, CSS px. */
+/** `ha-gauge { max-width: 250px }` and the card's `padding: var(--ha-space-3)`, CSS px. */
 private const val GAUGE_MAX_WIDTH = 250f
 private const val GAUGE_PADDING = 12f
-private const val NAME_LINE = 28f
 
 /**
  * A gauge card's height as GeckoView lays it out, device px, [widthPx] wide with [borderPx] of border top and bottom:
@@ -330,8 +337,10 @@ internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, d
 internal fun gaugeLineHeightPx(availableCss: Float, dp: Float): Float {
     val gauge = minOf(availableCss, GAUGE_MAX_WIDTH)
     val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
-    val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
-    val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
+    // GeckoView rounds FreeType's ascent and descent outward (ceil - 1/64, matching CssLineBoxSpan.normalLine):
+    // at 1.5x (20, 6) gives the same 9.8 px as round (19, 5), while at 1x (13, 4) gives 6.7 px instead of 6.2 (#4908).
+    val ascent = kotlin.math.ceil(ROBOTO_ASCENT * 14 * dp - 1f / 64f).toInt()
+    val descent = kotlin.math.ceil(ROBOTO_DESCENT * 14 * dp - 1f / 64f).toInt()
     val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
     return (svg * dp).toFloat() + underSvg
 }
@@ -349,10 +358,12 @@ internal class GaugeLevel(val level: Double, val color: Int, val label: String?)
  */
 internal class GaugeCanvasView(
     context: Context,
-    private val track: Int,
+    private var track: Int,
     textColor: Int,
-    internal val needleStroke: Int,
+    needleStroke: Int,
 ) : View(context) {
+    internal var needleStroke: Int = needleStroke
+        private set
     private val dp = resources.displayMetrics.density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -369,6 +380,31 @@ internal class GaugeCanvasView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
     }
+    fun setInk(color: Int) {
+        if (textPaint.color == color) return
+        textPaint.color = color
+        needleFill.color = color
+        invalidate()
+    }
+
+    /** Updates track, text/needle fill, and needle stroke colors in place when CSS variables change. */
+    fun setChrome(track: Int, ink: Int, needleStroke: Int) {
+        if (this.track == track && textPaint.color == ink && this.needleStroke == needleStroke) return
+        this.track = track
+        this.needleStroke = needleStroke
+        textPaint.color = ink
+        needleFill.color = ink
+        needleLine.color = needleStroke
+        invalidate()
+    }
+
+    /** Updates the active value arc color without restarting the sweep animation. */
+    fun setArcColor(arcColor: Int) {
+        if (color == arcColor) return
+        color = arcColor
+        invalidate()
+    }
+
     // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
     // out to device pixels before fitting the box to the dial.
     private val valueSize = 16f * 60 / GeckoSnap.perPx(dp)
@@ -410,6 +446,7 @@ internal class GaugeCanvasView(
         this.levels = levels
         this.min = min
         this.max = max
+        invalidate()
     }
 
     /** The value, its text, the arc's color, and the level label shown instead of the value (if any). */

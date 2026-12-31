@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@glassworks/amazon-fire-tablet-installer": "0.0.0",
     "@glassworks/apolosign-calendar-installer": "0.0.0",
     "@glassworks/aqara-s1-plus-installer": "0.0.0",
     "@glassworks/dahua-vth5341g-installer": "0.0.0",

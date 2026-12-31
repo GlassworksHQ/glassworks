@@ -14,8 +14,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -222,6 +224,189 @@ class BubbleSubButtonTest {
         put(store, "light.lamp", "unavailable", "Lamp")
         val (one, two) = show("""[{"entity": "switch.fan", "hide_when_parent_unavailable": true}, {"entity": "switch.fan"}]""").subs()
         assertEquals(listOf(View.GONE, View.VISIBLE), listOf(one.visibility, two.visibility))
+    }
+
+    @Test fun standaloneHasOnlyBottomTargetsEvenWhenItsCardHasAnEntity() {
+        val main = """{"entity":"switch.fan","tap_action":{"action":"toggle"}}"""
+        val bottom = """{"entity":"scene.movie"}"""
+        val v = show("""{"main":[$main],"bottom":[$bottom]}""", "sub-buttons", """"entity":"light.lamp","rows":2,""")
+        fun tap(card: View, x: Int, y: Int) {
+            for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                MotionEvent.obtain(0, 0, a, x.toFloat(), y.toFloat(), 0).let { card.dispatchTouchEvent(it); it.recycle() }
+            }
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+        assertEquals(listOf(1), v.subLayer!!.views.keys.map { it.index })
+        assertTrue(v.iconTarget == null && v.buttonTarget == null)
+        tap(v, 370, 24)
+        tap(v, 4, 90)
+        assertTrue(did.isEmpty())
+        tap(v, 200, 94)
+        assertEquals(listOf("info scene.movie"), did)
+        val host = show("""{"main":[$main]}""")
+        tap(host, host.subs().single().left + 10, 25)
+        assertEquals("switch.turn_off switch.fan", did.last())
+        for (empty in listOf("[$main]", """{"main":[$main]}""", """{"bottom":[]}""")) {
+            val blank = show(empty, "sub-buttons")
+            assertTrue(blank.subLayer == null && blank.buttonTarget == null)
+            assertEquals(50, blank.height)
+        }
+        val grouped = show("""{"bottom":[{"group":[]}]}""", "sub-buttons")
+        assertTrue(grouped.subLayer == null && grouped.buttonTarget == null)
+        assertEquals(56, grouped.height)
+    }
+
+    @Test fun standaloneUsesTheSettledHeightWhenBubbleDropsNormalLayoutInSections() {
+        val config = json("""{"bottom":[{"entity":"switch.fan"}]}""", "sub-buttons", """"card_layout":"normal",""")
+        val v = BubbleCardView(ctx().apply { viewType = "sections" }, LovelaceParser.parseCard(JSONObject(config)))
+        activity.setContentView(v)
+        lay(v)
+        assertEquals(56, v.height)
+        put(store, "switch.fan", "off", "Fan")
+        lay(v)
+        assertEquals(56, v.height)
+        assertEquals(12, v.subs().single().top)
+    }
+
+    @Test fun standaloneReflowsItsBottomButtonsOnTheFirstUpdate() {
+        val v = show("""{"bottom":[{"entity":"sensor.power","show_state":true},
+            {"icon":"mdi:eye","visibility":[{"condition":"state","entity":"switch.fan","state":"off"}]}]}""", "sub-buttons")
+        val (power, eye) = v.subs()
+        assertEquals(384, power.width)
+        assertEquals(View.GONE, eye.visibility)
+        put(store, "switch.fan", "off", "Fan")
+        lay(v)
+        assertEquals(188, power.width)
+        assertEquals(204, eye.left)
+        assertEquals(View.VISIBLE, eye.visibility)
+    }
+
+    @Test fun standaloneFooterNeedsTheWholeViewAndTapToOpenSlidersStillUseTheIsland() {
+        fun card(extra: String, sub: String = """{"entity":"switch.fan"}""") =
+            """{"type":"custom:bubble-card","card_type":"sub-buttons",$extra"sub_button":{"bottom":[$sub]}}"""
+        fun parse(raw: String) = LovelaceParser.parseCard(JSONObject(raw))
+        val regular = parse(card(""""footer_mode":false,"""))
+        assertTrue(regular.unsupportedOptions.toString(), regular.unsupportedOptions.isEmpty())
+        assertTrue(WebFallback.cardReason(regular) == null)
+        val footer = card(""""footer_mode":true,""")
+        for (c in listOf(footer, """{"type":"vertical-stack","cards":[$footer]}""",
+            """{"type":"custom:auto-entities","card":$footer,"filter":{}}""")) {
+            assertTrue(c, WebFallback.cardReason(parse(c))?.contains("footer") == true)
+        }
+        val slider = parse(card("", """{"entity":"light.lamp","sub_button_type":"slider"}"""))
+        assertTrue(slider.unsupportedOptions.isNotEmpty())
+        assertTrue(WebFallback.cardReason(slider) == null)
+    }
+
+    @Test fun aBottomSliderHasASmallerMinimumThanOneInMain() {
+        put(store, "number.gain", "5", "Gain")
+        val sub = """{"entity":"number.gain","sub_button_type":"slider","always_visible":true,"fill_width":false}"""
+        val (main, bottom) = show("""{"main":[$sub],"bottom":[$sub]}""").subs()
+        assertEquals(96f, main.naturalWidth(), 0f)
+        assertEquals(36f, bottom.naturalWidth(), 0f)
+    }
+
+    @Test fun onlyCardsThatSetUnavailableOnTheCardItselfBlockAnAvailableSlider() {
+        put(store, "light.lamp", "unavailable", "Lamp")
+        val sub = """{"entity":"switch.fan","sub_button_type":"slider","always_visible":true}"""
+        fun enabled(type: String, more: String = ""): Boolean {
+            val options = if (type == "button") more else """"entity":"light.lamp",""" + more
+            val slot = if (type == "sub-buttons") "bottom" else "main"
+            val v = show("""{"$slot":[$sub]}""", type, options)
+            return ParityViews.all(v).filterIsInstance<BubbleSliderFrame>().single().isEnabled
+        }
+        assertFalse(enabled("button"))
+        assertFalse(enabled("media-player"))
+        assertTrue(enabled("button", """"button_type":"name","""))
+        assertTrue(enabled("sub-buttons"))
+        assertTrue(enabled("pop-up"))
+    }
+
+    @Test fun inlineSliderTracksItsEntityEvenWhenItsValueIsOutsideTheConfiguredRange() {
+        val sub = """{"entity":"number.gain","sub_button_type":"slider","always_visible":true,
+            "show_button_info":true,"show_name":true,"max_value":40,"slider_value_position":"hidden"}"""
+        val v = show("""{"bottom":[{"group":[$sub]}]}""", "sub-buttons")
+        val view = v.subs().single()
+        val frame = ParityViews.all(view).filterIsInstance<BubbleSliderFrame>().single()
+        assertTrue(frame.number.shown)
+        assertEquals("Unavailable", frame.number.text)
+        assertFalse(frame.isEnabled)
+        put(store, "number.gain", "53", "Gain")
+        lay(v)
+        assertEquals("Gain", view.says())
+        assertTrue(frame.isEnabled)
+        assertEquals("53", frame.number.text)
+        assertEquals(100.0, frame.percentage, 0.001)
+        put(store, "number.gain", "20", "Gain")
+        lay(v)
+        assertEquals("20", frame.number.text)
+        assertEquals(50.0, frame.percentage, 0.001)
+        assertTrue(did.toString(), did.isEmpty())
+    }
+
+    @Test @Config(qualifiers = "mdpi") fun standaloneAtMdpi() = standaloneBounds()
+    @Test @Config(qualifiers = "tvdpi") fun standaloneAtTvdpi() = standaloneBounds()
+    @Test @Config(qualifiers = "hdpi") fun standaloneAtHdpi() = standaloneBounds()
+    @Test @Config(qualifiers = "xhdpi") fun standaloneAtXhdpi() = standaloneBounds()
+    @Test @Config(qualifiers = "420dpi") fun standaloneAt420dpi() = standaloneBounds()
+
+    private fun standaloneBounds() {
+        val dp = activity.resources.displayMetrics.density
+        fun near(css: Int, px: Int) = assertTrue("$css at $dp, got $px", kotlin.math.abs(css * dp - px) <= 1f)
+        // A column stretches auto widths, but the inline slider wrapper has an explicit CSS width.
+        fun slider(w: Int) = """{"entity":"light.lamp","sub_button_type":"slider","always_visible":true,"fill_width":false,"width":$w}"""
+        for (align in listOf("space-between", "space-around", "end")) {
+            val column = show("""{"main":[{"buttons_layout":"column","justify_content":"$align",
+                "group":[${slider(40)},${slider(80)}]}]}""")
+            val (narrow, wide) = column.subs()
+            near(40, narrow.width)
+            near(80, wide.width)
+            near(if (align == "end") 40 else 0, narrow.left - wide.left)
+            near(40, ParityViews.all(narrow).filterIsInstance<BubbleSliderFrame>().single().width)
+        }
+        val one = """{"icon":"mdi:home"}"""
+        val two = """{"icon":"mdi:lamp"}"""
+        for (width in listOf(150, 324, 498, 672)) {
+            val v = show("""{"main":[$one],"bottom":[$one,$two]}""", "sub-buttons")
+            fun layout(card: View) {
+                card.measure(View.MeasureSpec.makeMeasureSpec(Math.round(width * dp), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
+            layout(v)
+            near(56, v.height)
+            val (left, right) = v.subs()
+            near(8, left.left)
+            near(12, left.top)
+            near(36, left.height)
+            near(width / 2 + 4, right.left)
+            near(width - 8, right.right)
+            val slider = """{"entity":"light.lamp","sub_button_type":"slider","always_visible":true}"""
+            val pair = show("""{"bottom":[{"group":[$slider,$slider]}]}""", "sub-buttons")
+            layout(pair)
+            val (first, second) = pair.subs()
+            near(8, first.left)
+            near(36, first.height)
+            near(width / 2 - 4, first.right)
+            near(width / 2 + 4, second.left)
+            near(width - 8, second.right)
+            for (sub in pair.subs()) {
+                val frame = ParityViews.all(sub).filterIsInstance<BubbleSliderFrame>().single()
+                assertEquals(sub.width, frame.width)
+                assertEquals(sub.height, frame.height)
+            }
+            val rows = show("""{"bottom_layout":"rows","bottom":[{"group":[$one]},{"group":[$two]}]}""",
+                "sub-buttons", """"rows":2,"hide_main_background":true,""")
+            layout(rows)
+            near(120, rows.height)
+            near(32, rows.subs().first().top)
+            near(76, rows.subs().last().top)
+            // CSS snaps each edge, including the parent width, independently.
+            for (button in rows.subs()) {
+                near(8, button.left)
+                near(8, rows.width - button.right)
+            }
+        }
     }
 
     @Test fun aTapDoesItsOwnActionAndOneBesideItTheCards() {

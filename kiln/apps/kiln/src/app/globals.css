@@ -45,7 +45,7 @@ h1, h2, h3, p { margin: 0; }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
 code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px; border-radius: 5px; }
-:focus-visible { outline: 2.5px solid var(--sky); outline-offset: 3px; }
+:focus-visible { outline: 2.5px solid var(--ink-sky); outline-offset: 3px; }
 /* closed Radix content keeps `hidden`; a class's display must not undo it */
 [hidden] { display: none !important; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -236,7 +236,9 @@ html[data-i18n-pending] body { visibility: hidden; }
 .steps li.can-go:hover, .steps li.can-go:focus-within { color: var(--fg); background: var(--well); border-color: var(--edge); }
 .steps li.can-go:hover .step-go::after, .steps li.can-go:focus-within .step-go::after { opacity: 1; }
 .steps li.can-go .step-go:focus-visible { outline: none; }
-.steps li.can-go:focus-within { outline: 2px solid var(--sky); outline-offset: 2px; }
+.steps li.can-go:focus-within { outline: 2px solid var(--ink-sky); outline-offset: 2px; }
+.steps.read-only .step-go::after { display: none; }
+.steps.read-only li.can-go .step-go { color: inherit; }
 .lock-glyph { flex: none; }
 .rail-foot { display: grid; gap: 10px; padding: 12px 10px 0; border-top: 1px solid var(--edge); }
 .rail-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--muted); }
@@ -392,6 +394,7 @@ h2:focus { outline: none; }
 .status { font-size: 14px; color: var(--muted); }
 .status.ok { color: var(--ok-ink); }
 .status.err { color: var(--problem-ink); }
+.status.err button.link { max-width: 100%; overflow-wrap: anywhere; text-decoration: underline; }
 .status.work { color: var(--turn-ink); }
 .well { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; border: 1px solid var(--edge); border-radius: 14px; padding: 12px 14px; }
 .well .grow { flex: 1 1 14rem; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
@@ -699,6 +702,7 @@ details > summary, .disclose { cursor: pointer; }
     linear-gradient(155deg,color-mix(in srgb,var(--sky) 14%,var(--night)),var(--night) 65%);
   border: 1px solid var(--edge);
 }
+.recview > .guide-controls :focus-visible { outline-color: var(--sky); } /* in its own dark box, by day too */
 .recview > svg { width: 100%; height: auto; display: block; }
 .guide-controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 0 9px 6px; gap: 0 6px; font-size: 13px; }
 .guide-track { grid-column: 1 / -1; display: flex; margin: -10px 7px -5px; }

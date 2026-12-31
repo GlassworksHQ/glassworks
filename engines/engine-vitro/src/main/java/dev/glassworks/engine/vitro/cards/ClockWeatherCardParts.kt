@@ -50,7 +50,8 @@ internal class MeteoconView(
     /** Whether the icon moves (the card's `animated_icons`), rather than the still set's. */
     private var animated = false
     private var film: MeteoconFilm? = null
-    private var filmOf: Pair<String, Int>? = null
+    private var filmKey: String? = null
+    private var filmSize = 0
 
     /** How long the icon has moved, and since when it does now (0: it stands). It goes on from where it stood. */
     private var moved = 0L
@@ -60,9 +61,15 @@ internal class MeteoconView(
     private var animating = true
     private val onScreen = OnScreenWatch(this) { start() }
 
+    /** Whether scroll/layout listeners are active on the window ViewTreeObserver (tests). */
+    internal val watchingScroll: Boolean get() = onScreen.isAttached
+
     /** Whether another frame is on its way (tests). */
     internal var running = false
         private set
+
+    /** Whether this icon is configured to animate and system animations are enabled. */
+    internal val moves: Boolean get() = animated && animating
 
     fun set(type: String, name: String, animated: Boolean = false) {
         val k = "$type/$name"
@@ -83,15 +90,25 @@ internal class MeteoconView(
         SlowTicker.drop(this)
     }
 
+    private fun syncOnScreen() {
+        if (isAttachedToWindow && isShown && moves && !paused()) onScreen.attach() else onScreen.detach()
+    }
+
+    /** Pauses ticking and detaches scroll listeners while the hosting card is hidden or paused. */
+    internal fun pause() {
+        stand()
+        syncOnScreen()
+    }
+
     /** Draws the icon and, if it moves, keeps drawing it; the card calls it when it's shown again. */
     fun start() {
         animating = AnimatorScale.animating(context) && (!besideHeader || allMove(context))
+        syncOnScreen()
         invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        onScreen.attach()
         start()
     }
 
@@ -104,7 +121,10 @@ internal class MeteoconView(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (isAttachedToWindow) onScreen.follow()
+        if (!isAttachedToWindow) return
+        if (!isShown) stand()
+        syncOnScreen()
+        if (!isShown || onScreen.isAttached) onScreen.follow()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -117,8 +137,8 @@ internal class MeteoconView(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        // A box taller than wide by 98:96 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
-        val header = h > w * 1.01f
+        // Header icon draws at 128/96 of its box width, offset -16/96; checking aspect ratio failed at 1x w150 where 41x41 rounded square (#4908).
+        val header = !besideHeader
         val pw = if (header) w * 128f / 96f else w
         val ph = if (header) w * 128f / 96f else h
         val m = if (header) w * 16f / 96f else 0f
@@ -136,7 +156,8 @@ internal class MeteoconView(
         val fracY = top - drawTop
         if (animated) {
             val size = (width shl 16) or height
-            val f = film?.takeIf { filmOf == key.orEmpty() to size } ?: s.film(pw, ph, blurRadius(0.5f * dp)).also { film = it; filmOf = key.orEmpty() to size }
+            val k = key.orEmpty()
+            val f = film?.takeIf { filmKey == k && filmSize == size } ?: s.film(pw, ph, blurRadius(0.5f * dp)).also { film = it; filmKey = k; filmSize = size }
             val saved = canvas.save()
             canvas.translate(-m, -m)
             val now = SystemClock.uptimeMillis()
@@ -284,6 +305,23 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         return height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0) + (css?.run { lostAbovePx + lostBelowPx } ?: 0f)
     }
 
+    /**
+     * Moves [v] to the px nearest its exact top in [root]. A column rounds from its own top, which is rounded itself: a strip 7.5 px into a
+     * section at 117.9 px was at 126, GeckoView's 125.4 px is drawn at 125.
+     */
+    fun settle(v: View, root: View) {
+        if (v.visibility == View.GONE) return
+        var now = 0
+        var c = v
+        while (c !== root) {
+            now += c.top
+            c = c.parent as? View ?: return
+        }
+        val by = dev.glassworks.engine.vitro.ui.ExactOrigin.roundHalfUp(top(v, root).toDouble()) - now
+        // More than rounding does: a box this doesn't know.
+        if (by in -2..2) v.offsetTopAndBottom(by)
+    }
+
     /** [v]'s top before rounding in [root]: the exact heights of what's above it in each vertical column it's in. */
     fun top(v: View, root: View): Float {
         var y = 0f
@@ -291,13 +329,13 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         while (c !== root) {
             val p = c.parent as? android.view.ViewGroup ?: break
             y += if (p is android.widget.LinearLayout && p.orientation == android.widget.LinearLayout.VERTICAL) {
-                var acc = p.paddingTop.toFloat()
+                var acc = (p as? CssColumn)?.uncutTopPx ?: p.paddingTop.toFloat()
                 for (i in 0 until p.childCount) {
                     val k = p.getChildAt(i)
                     if (k === c) break
                     if (k.visibility != View.GONE) acc += outer(k)
                 }
-                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0)
+                acc + ((c.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin ?: 0) + ((c.layoutParams as? CssColumn.RowParams)?.lostAbovePx ?: 0f)
             } else c.top.toFloat()
             c = p
         }
@@ -312,7 +350,7 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
  * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
  * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
  */
-internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, name: String, color: Int, exacts: ExactHeights): IconLine {
+internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, name: String, exacts: ExactHeights): IconLine {
     val fm = probe.paint.fontMetrics
     val xHeight = xHeightPx(probe)
     val size = probe.textSize
@@ -324,17 +362,99 @@ internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, nam
     val lineH = heightAt(strutTop)
     return IconLine(ctx.context, lineH).apply {
         exacts.set(this, heightAt(-CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, size)))
-        addView(MdiIconView(ctx.context).apply { setIcon(name, color) },
+        addView(ctx.inkedIcon(name),
             android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
         // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
         layoutParams = android.widget.LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
     }
 }
 
+/** [view] in the card's text color as a template on the card changes it, unless it has its [own]. */
+internal fun VitroCardContext.inked(view: android.widget.TextView, own: Int? = null): android.widget.TextView =
+    view.also { if (own == null) onColors(it) { it.setTextColor(primaryInk) } }
+
+/** The same for an icon. */
+internal fun VitroCardContext.inkedIcon(name: String, own: Int? = null): MdiIconView = MdiIconView(context).apply {
+    setIcon(name, own ?: primaryInk)
+    if (own == null) onColors(this) { tintColor = primaryInk }
+}
+
+/** `background-color: var(--divider-color)`, the card's own if it has one. */
+internal fun VitroCardContext.lineInk(line: android.view.View) {
+    fun paint() = line.setBackgroundColor(localFill("divider-color", theme.dividerColor))
+    paint()
+    onColors(line, ::paint)
+}
+
 internal class IconLine(context: android.content.Context, val lineHeight: Float) : android.widget.FrameLayout(context)
 
 /** The header's segments, `overflow: hidden` on `padding-block: 0.2em`: how far past the line their letters show, em. */
 internal const val HEADER_INK = 0.2f
+
+/** Pauses or restarts all animated Meteocons inside a [ClockWeatherCardView] when card pause state flips. */
+internal fun syncClockWeatherIcons(v: View, paused: Boolean) {
+    if (v is MeteoconView) {
+        if (paused) v.pause() else v.start()
+    } else if (v is android.view.ViewGroup) {
+        for (i in 0 until v.childCount) syncClockWeatherIcons(v.getChildAt(i), paused)
+    }
+}
+
+/** Wraps the header details column with vertical ink headroom so hardware-layering it never clips descenders. */
+internal class HeaderDetailsBox(context: Context, val padY: Int, val inner: View) : android.view.ViewGroup(context) {
+    init {
+        clipChildren = false
+        clipToPadding = false
+        addView(inner)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        inner.layout(0, padY, inner.measuredWidth, padY + inner.measuredHeight)
+    }
+}
+
+/**
+ * The forecast list's box. A layer cuts all that shows past the box's edges, so the list goes without one while something
+ * does ([showsPast]). [changed] runs when that may have changed.
+ */
+internal class ListSection(context: Context, private val changed: () -> Unit) : CssColumn(context) {
+    /** The highs run on past a narrow card, as [ListGrid] last laid them out. Kept while the card is off the page. */
+    var runsPast = false
+        set(value) { if (field != value) { field = value; changed() } }
+
+    /** The texts have a shadow, which reaches past the box (card_mod's `text-shadow`). */
+    var castsPast = false
+        set(value) { if (field != value) { field = value; changed() } }
+
+    val showsPast: Boolean get() = runsPast || castsPast
+}
+
+/**
+ * Isolates static forecast sections and header text onto hardware layers while only the header Meteocon animates so
+ * 15 fps header icon ticks do not force full-card display-list redraws on panels without partial updates.
+ */
+internal fun syncClockWeatherSectionLayers(
+    card: View,
+    active: Boolean,
+    strip: View,
+    stripAnimated: Boolean,
+    list: ListSection,
+    listAnimated: Boolean,
+    headerDetails: View? = null,
+) {
+    fun set(v: View?, want: Boolean) {
+        val type = if (want) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+        if (v != null && v.layerType != type) v.setLayerType(type, null)
+    }
+    val allMove = MeteoconView.allMove(card.context)
+    set(headerDetails, active)
+    set(strip, active && (!stripAnimated || !allMove))
+    set(list, active && !list.showsPast && (!listAnimated || !allMove))
+}
 
 /**
  * A run the card never cuts (`.label`, `.temperature-low`, the list's temperatures: no `overflow` or `text-overflow` of

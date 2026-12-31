@@ -85,6 +85,41 @@ class MoreInfoTallSheetTest {
         layout(0, 0, w, h)
     }
 
+    private fun MoreInfoSheet.tapHeading(): Boolean {
+        val title = all(headerChromeView).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Ceiling" }
+        return (title.parent as View).performClick()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-mdpi")
+    fun theHeadingWidensTheDialogAcrossHistoryAndResizeAndRestoresItsWidth() {
+        val light = EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling"))
+        val dialog = sheet(light, version = "2026.12.0")
+        assertEquals(580, dialog.surface.width)
+        assertTrue(dialog.tapHeading())
+        dialog.resize(1200, 800)
+        assertEquals(1140, dialog.surface.width)
+        assertEquals(30, dialog.surface.left)
+        dialog.historyTabButton.performClick()
+        assertTrue(dialog.isShowingHistory)
+        dialog.resize(1000, 700)
+        assertEquals(950, dialog.surface.width)
+        assertTrue(dialog.tapHeading())
+        dialog.resize(1000, 700)
+        assertEquals(580, dialog.surface.width)
+        dialog.tapHeading()
+        dialog.show(light.entityId)
+        dialog.resize(1000, 700)
+        assertEquals(580, dialog.surface.width)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-mdpi")
+    fun theHeadingLeavesABottomSheetAlone() {
+        val dialog = sheet(EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling")))
+        assertTrue(!dialog.tapHeading())
+        dialog.resize(480, 700)
+        assertEquals(480, dialog.surface.width)
+    }
+
     private fun resizedLight(width: Int, height: Int): MoreInfoSheet {
         val s = sheet(EntityState("light.ceiling", "on", mapOf(
             "friendly_name" to "Ceiling", "supported_color_modes" to listOf("brightness"), "brightness" to 153,
@@ -388,22 +423,23 @@ class MoreInfoTallSheetTest {
     }
 
     @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
-    fun aCompactResizeAlsoRecomputesThePillAndControlGapsWithoutChangingSheetMode() {
+    fun aCompactResizeRefitsTheLegacyCoverAt45vhWithoutChangingSheetMode() {
         val s = sheet(EntityState("cover.office", "open", mapOf("current_position" to 35)), version = "2026.11.1")
-        fun check(w: Int, h: Int, width: Int, height: Int, gap: Int) {
+        fun check(w: Int, h: Int, height: Int) {
             s.resize(w, h)
             val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
             assertEquals(w, panel.width)
             assertEquals(48, panel.top)
             assertNotNull(panel.handleBounds())
             val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalCoverSliderView>()
-            assertEquals(width, pill.width)
+            assertEquals(130, pill.width)
             assertEquals(height, pill.height)
-            assertEquals(gap, ((pill.parent as View).layoutParams as LinearLayout.LayoutParams).topMargin)
+            val modes = s.one<dev.glassworks.engine.vitro.cards.HaIconToggleGroup<*>>()
+            assertEquals(24, modes.top - (pill.parent as View).bottom)
         }
-        check(480, 800, 132, 276, 24)
-        check(900, 480, 116, 196, 10)
-        check(480, 800, 132, 276, 24)
+        check(480, 800, 320)
+        check(900, 480, 216)
+        check(480, 800, 320)
     }
 
     @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")

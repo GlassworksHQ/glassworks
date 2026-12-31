@@ -850,4 +850,22 @@ class EnergyDateSelectionTest {
         assertNull(card.openedPicker)
         assertEquals(View.GONE, spinner.visibility)
     }
+
+    @Test
+    fun onlyNowOnTheEnergyPanelStartsTodayBeforeOneAm() {
+        val afterMidnight = Instant.parse("2026-11-12T06:30:00Z").toEpochMilli() // 00:30 in America/Chicago
+        fun session(url: String) = VitroCardContext(
+            context = panel, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home") },
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer,
+            now = { afterMidnight }, pageUrl = { url },
+        ).session
+        val energy = session("${FakeHaServer.BASE}/energy/now?historyBack=1&backPath=/home")
+        val other = session("${FakeHaServer.BASE}/lovelace/0")
+        assertEquals("2026-11-12T00:00", local(Instant.ofEpochMilli(energy.energyCollection("energy_dashboard_now").start).toString()))
+        assertEquals("2026-11-11T00:00", local(Instant.ofEpochMilli(energy.energyCollection("energy_dashboard").start).toString()))
+        assertEquals("2026-11-11T00:00", local(Instant.ofEpochMilli(other.energyCollection("energy_dashboard_now").start).toString()))
+    }
 }

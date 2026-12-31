@@ -4,12 +4,24 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Rect
 import android.os.Handler
 import android.view.View
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.ui.onScreenAfterPopUpSlide
 import dev.glassworks.engine.vitro.ui.openingPopUp
 import kotlin.math.max
+
+/** getGlobalVisibleRect knows only the original slide, not a copy drawn across the loop boundary. */
+internal fun View.cameraVisible(rect: Rect): Boolean {
+    if (getGlobalVisibleRect(rect)) return true
+    var ancestor = parent
+    while (ancestor is View) {
+        if (ancestor is SwipeCardView && ancestor.showsLoopCamera(this, rect)) return true
+        ancestor = ancestor.parent
+    }
+    return false
+}
 
 /**
  * Lets a camera rest that nobody can see: [AFTER_MS] after its card was scrolled out of sight and nothing has moved since, it's paused
@@ -87,16 +99,19 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
             stream: Boolean,
             unavailable: Boolean,
             windowVisible: Boolean,
-            visibleRect: android.graphics.Rect,
+            visibleRect: Rect,
             scrolled: Boolean,
             earlyStarted: Boolean = false,
             clearEarly: () -> Unit = {},
             markEarly: () -> Unit = {},
         ) {
-            if (!view.isAttachedToWindow || view.width == 0 || view.height == 0 || !view.isShown || !windowVisible) return
+            if (!view.isAttachedToWindow || !view.isShown || !windowVisible) return
+            // A live element without a CSS width needs the off-screen poster to acquire its natural size.
+            val sized = view.width > 0 && view.height > 0
+            if (!sized && (!stream || !view.isLaidOut)) return
             val screen = view.rootView.height
             val opening = view.openingPopUp()
-            val on = if (opening != null) view.onScreenAfterPopUpSlide(opening, screen) else view.getGlobalVisibleRect(visibleRect)
+            val on = sized && if (opening != null) view.onScreenAfterPopUpSlide(opening, screen) else view.cameraVisible(visibleRect)
             val away = if (on) 0 else awayOf(view)
             when {
                 !feed.isRunning -> if (!unavailable) {
@@ -113,7 +128,7 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
                     if (!on) feed.restImmediately(away, screen) else feed.seen(0, screen, scrolled)
                 }
                 feed.isHidden && !on -> feed.restImmediately(away, screen, onlyIfMayRest = true)
-                else -> feed.seen(away, screen, scrolled)
+                else -> feed.seen(away, screen, sized && scrolled)
             }
         }
 
@@ -131,7 +146,7 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
                 if (!stream) {
                     feed.start()
                     feed.setActive(true)
-                } else if (view.width > 0 && view.height > 0) {
+                } else if (view.isLaidOut || view.width > 0 && view.height > 0) {
                     onSized()
                     if (feed.isRunning) feed.setActive(true)
                 } else if (feed.isRunning) {

@@ -12,15 +12,20 @@ import { madeFrom } from '../i18n/made';
 import type { useKilnT } from '../i18n/kiln';
 import type { useText } from '../i18n/I18n';
 import type { DoneState, WizardState } from './state';
+import { needsReview } from './diagnosis';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
-export type UndoPrimaryAction = 'continue' | 'choose-file' | 'by-hand';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'continue-restore' | 'choose-undo' | 'by-hand' | 'review' | 'finish-factory' | 'help';
+export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'>;
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recoveryNote' | 'recoverySteps' | 'usbAccessSteps' | 'recipe' | 'short'> & {
+  app?: KilnFrame['app'];
+  wayBack?: KilnFrame['wayBack'];
+  undo?: KilnFrame['undo'];
+};
 
 const EN_KEY_BY_TEXT = new Map<string, string>(
   Object.entries(en as Record<string, string>).map(([k, v]) => [v, k]),
@@ -98,7 +103,8 @@ export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['
  * copy fails its check, the engine raises BackupRefused too, on Undo as well: it's about that copy, never the backup to restore.
  * The sentences are matched whole: a recipe that refuses the chosen backup's loader ends its own with "Nothing was written." too.
  */
-const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
+const LOADER_STORAGE_REFUSED = /^(Cannot verify browser storage|Could not save the loader in browser storage|The saved loader does not match the panel)\. Nothing was written\.$/;
+const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Could not save the loader in browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
 export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
   return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw));
 }
@@ -222,19 +228,18 @@ export interface UndoTruth {
   usable: boolean;
   unreadable: boolean;
   badFile: boolean;
-  locked: boolean;
   appsBack: boolean;
-  /** Eyebrow state: "App step done" only when appsBack is true; locked without appsBack stays "Restore from backup". */
+  /** Eyebrow state: "App step done" only when appsBack is true; earlier panel changes show "Restore from backup". */
   eyebrow: 'clean' | 'changed' | 'apps-done';
   /** True when an earlier attempt or Remove Glassworks already changed the panel (never say "Nothing written yet"). */
   panelAlreadyChanged: boolean;
   /** True only when the backup note itself should render the file picker button (never alongside a card that already shows it). */
   fileButtonInNote: boolean;
-  /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused backup. */
+  /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused or loading backup. */
   stageAside: 'kept' | 'missing' | 'none';
   /** True only when a restorable backup passed verification AND the frame restores `boot`. */
   labelAsOriginal: boolean;
-  /** Single ember action on Undo step 1 (Backup). */
+  /** Single ember action on Undo step 1 (Backup), or 'wait' while checking saved backups / files. */
   primaryAction: UndoPrimaryAction;
 }
 
@@ -247,22 +252,26 @@ export function undoTruth(
 ): UndoTruth {
   const proveOrig = canProveOriginal(frame);
   const u = s.undo;
+  const checking = Boolean(u.checking || u.checkingId);
   const refused = Boolean(u.note?.kind === 'err' && !u.note.usable);
-  const usable = Boolean(u.ready && !refused && !u.checking);
-  const unreadable = Boolean(!u.ready && !u.checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
-  const badFile = Boolean(u.source === 'file' && !u.ready && !u.checking && u.file);
-  const locked = Boolean(u.locked);
+  const usable = Boolean(u.ready && !refused && !checking);
+  const unreadable = Boolean(!u.ready && !checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
+  const badFile = Boolean(u.source === 'file' && !u.ready && !checking && u.file);
   const appsBack = Boolean(u.appsBack);
-  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || appsBack);
+  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || appsBack);
   const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
+  const saved = u.browserBackups ?? [];
+  const hasPickerList = (u.source === 'browser' && saved.length > 1)
+    || (!u.source && (saved.length > 1 || saved.some((o) => o.problem)));
   const hasBackupCard = Boolean(
     (u.source === 'browser' && u.inBrowser)
     || (u.source === 'file' && u.ready && u.file)
-    || u.checking
+    || hasPickerList
+    || checking
     || badFile
     || !u.note,
   );
-  const fileButtonInNote = Boolean(!locked && !hasBackupCard && (unreadable || (!u.source && refused)));
+  const fileButtonInNote = Boolean(!hasBackupCard && (unreadable || (!u.source && refused)));
   const passedCheck = Boolean(
     usable && (
       s.screen === 'undo-remove'
@@ -270,13 +279,12 @@ export function undoTruth(
       || s.screen === 'firing'
       || s.screen === 'done'
       || appsBack
-      || locked
       || u.note?.kind === 'ok'
     ),
   );
-  const stageAside: 'kept' | 'missing' | 'none' = refused ? 'none' : u.ready ? 'kept' : 'missing';
+  const stageAside: 'kept' | 'missing' | 'none' = refused ? 'none' : u.ready ? 'kept' : checking ? 'none' : 'missing';
   const labelAsOriginal = Boolean(proveOrig && (s.screen === 'firing' || s.screen === 'done' || passedCheck));
-  const primaryAction: UndoPrimaryAction = usable ? 'continue' : locked ? 'by-hand' : 'choose-file';
+  const primaryAction: UndoPrimaryAction = usable ? 'continue' : checking ? 'wait' : 'choose-file';
 
   return {
     canProveOriginal: proveOrig,
@@ -284,7 +292,6 @@ export function undoTruth(
     usable,
     unreadable,
     badFile,
-    locked,
     appsBack,
     eyebrow,
     panelAlreadyChanged,
@@ -434,6 +441,7 @@ export function imageStageTruth(
     case 'undo': {
       const u = s.undo ?? { at: 'start' as const };
       if (u.at === 'done') return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' };
+      if (u.at === 'startup' || u.at === 'restart-error') return { kind: 'panel', screen: 'dark', lamp: u.at === 'startup' ? 'warm' : 'off', aside: 'none' };
       if (u.at === 'working') return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' };
       if (u.refused) return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
       if (u.at === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: u.source ? 'kept' : 'none', asideLabel: 'original' };
@@ -516,13 +524,30 @@ export function onDeviceStageTruth(screen: TabletScreen, releaseFailed: boolean)
 }
 
 /** Frame- and OS-specific step texts for Nothing found, shared by Failure and announce(). */
+/** The frame says itself which cable and hub it needs (a panel that needs a powered one): Kiln's own "not a hub" would contradict it. */
+const ownCableAdvice = (frame?: Partial<Pick<KilnFrame, 'recoveryNote'>>) => frame?.recoveryNote?.scope === 'cable';
+
+/** The way chosen on Connect, or the first, without the last steps where Kiln has its own button: Try again leads there. */
+function startOverSteps(s: Pick<WizardState, 'recoveryMethod' | 'failure'>, frame?: Partial<TruthFrame>): FailureAdvice['startOver'] {
+  // The internal port is already accessible. Keep the power warning and the steps for entering Loader.
+  if (s.failure?.startOver === 'maskrom' && frame?.usbAccessSteps && frame.recoveryNote?.scope === 'power' && frame.recoverySteps) {
+    return { title: frame.recoveryNote.body, steps: frame.recoverySteps.slice(frame.usbAccessSteps) };
+  }
+  const methods = frame?.recoveryMethods;
+  const method = methods?.find((m) => m.id === s.recoveryMethod) ?? methods?.[0];
+  if (!method) return frame?.recoverySteps?.length ? { steps: frame.recoverySteps } : undefined;
+  const steps = method.action === 'adb-loader' ? method.steps?.slice(0, method.kilnFromStep) : method.steps;
+  return steps?.length ? { title: method.title, steps } : undefined;
+}
+
 export function notFoundStepTexts(
   t: KilnT,
   os: ClientOs,
-  frame?: Partial<Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>>,
+  frame?: Partial<Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods' | 'recoveryNote'>>,
 ): { step1: string; step2: string; step3: string; showGuide: boolean } {
   const isUart = Boolean(frame?.recovery?.uart);
-  const step1 = isUart ? t('failure.notPicked.step1.uart') : t('failure.notPicked.step1');
+  const step1 = isUart ? t('failure.notPicked.step1.uart')
+    : ownCableAdvice(frame) ? t('failure.notPicked.step1.cable') : t('failure.notPicked.step1');
   const step2 = isUart
     ? t('failure.notPicked.step2.uart')
     : frame?.recoveryMethods?.some((m) => m.action === 'adb-loader')
@@ -561,6 +586,7 @@ export interface FailureAdvice {
   primaryAction: FailurePrimaryAction;
   secondaryUndo: boolean;
   secondaryRetry: boolean;
+  secondaryChooseBackup: boolean;
   /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
   secondaryByHand: boolean;
   title: string;
@@ -568,6 +594,8 @@ export interface FailureAdvice {
   happened: string;
   fix: string;
   announceBody: string;
+  /** The frame's steps into recovery mode, when the panel has to go there again; `title`: which of its ways. */
+  startOver?: { title?: string; steps: readonly string[] };
   driver?: string;
   driverOs: 'win' | 'linux' | 'other';
   notFoundSteps: { step1: string; step2: string; step3: string; showGuide: boolean };
@@ -579,14 +607,15 @@ export interface FailureAdvice {
  * live announcement. Never registers anything in made.ts so repeated evaluations in any language stay identical.
  */
 export function failureAdvice(
-  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
-    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'locked'>>;
+  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure' | 'recoveryMethod'> & {
+    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'appsBack' | 'appOutcome'>>;
   },
   os: ClientOs,
   frame: Partial<TruthFrame> | undefined,
   t: KilnT,
   tx: TextFn,
   canUndo = false,
+  reportsEnabled = false,
 ): FailureAdvice {
   const f = s.failure;
   const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
@@ -598,6 +627,7 @@ export function failureAdvice(
       primaryAction: 'retry',
       secondaryUndo: false,
       secondaryRetry: false,
+      secondaryChooseBackup: false,
       secondaryByHand: false,
       title: '',
       happened: '',
@@ -614,19 +644,60 @@ export function failureAdvice(
   const happenedKey = madeKey(f.happened);
   const fixKey = madeKey(f.fix);
 
-  const happened = s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
-    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
-    : tx(f.happened ?? '');
-
   const connectNotFound = isConnectNotFound(f, s.flow);
   const isDenied = titleKey === 'explain.denied.title';
   const isClaimed = titleKey === 'explain.claimed.title';
   const loaderCopyRefused = isLoaderCopyRefused(f);
+  const loaderStorageRefused = Boolean(loaderCopyRefused && LOADER_STORAGE_REFUSED.test(f.raw));
   // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
+  const isBootCheckStop = Boolean(
+    f.bootCheckStop
+    || titleKey === 'explain.bootMismatch.title'
+    || titleKey === 'explain.bootUnreadable.title',
+  );
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
+  const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
+  // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
+  const copyFull = titleKey === 'explain.storageCopy.title';
+  const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
+  const appOutcome = s.undo?.appOutcome;
+  const appRemovedPreBootStop = Boolean(
+    s.flow === 'undo'
+    && (isBootCheckStop || isBackupRefused)
+    && !f.bootCheckStop?.interrupted
+    && (appOutcome === 'removed' || appOutcome === 'disabled')
+    && !s.wrote
+    && !s.touched
+    && happenedKey !== 'explain.said.written'
+    && happenedKey !== 'explain.said.maybe'
+    && happenedKey !== 'explain.said.earlierWrote',
+  );
+  const appName = frame?.app ?? t('landing.android.brandPrefix');
+  const happened = appRemovedPreBootStop
+    ? (f.loaderKept || f.bootCheckStop?.loaderKept
+      ? (appOutcome === 'disabled'
+        ? t('explain.said.bootStopDisabledLoaderKept', { app: appName })
+        : t('explain.said.bootStopRemovedLoaderKept', { app: appName }))
+      : f.recoveryOpen
+        ? (appOutcome === 'disabled'
+          ? t('explain.said.bootStopDisabledRecoveryOpen', { app: appName })
+          : t('explain.said.bootStopRemovedRecoveryOpen', { app: appName }))
+        : (appOutcome === 'disabled'
+          ? t('explain.said.bootStopDisabled', { app: appName })
+          : t('explain.said.bootStopRemoved', { app: appName })))
+    : s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
+    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
+    : tx(f.happened ?? '');
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
+  const pendingReset = f.pendingReset;
+  const canFinishFactory = Boolean(
+    pendingReset?.kind === 'own-wipe'
+    && canUndo
+    && frame?.wayBack?.wipe
+    && frame.wayBack.depths.includes('factory'),
+  );
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
   const serialRefused = isSerialConnect && (isDenied || isClaimed);
 
@@ -652,16 +723,40 @@ export function failureAdvice(
   // 1) Refused backup / refused wipe / failed wipe keep their own specific instructions.
   // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
-  let fix = tx(f.fix ?? '');
-  if (isBackupRefused) {
-    fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fixUndo');
+  let fix = fixKey === 'explain.maskrom.fix' && !reportsEnabled
+    ? t('explain.maskrom.fixOffline') : tx(f.fix ?? '');
+  if (pendingReset) {
+    if (pendingReset.kind === 'own-wipe') {
+      fix = canFinishFactory
+        ? t('explain.pendingReset.own.fix')
+        : t('explain.pendingReset.own.fixNoUndo');
+    } else {
+      fix = pendingReset.kind === 'clear-first' ? t('explain.pendingReset.first.fix')
+        : pendingReset.kind === 'ask-first' ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
+    }
+  } else if (isBootCheckStop) {
+    fix = appRemovedPreBootStop
+      ? (f.bootCheckStop?.kind === 'unreadable' || titleKey === 'explain.bootUnreadable.title'
+        ? t('explain.bootUnreadable.fixAfterRemove')
+        : t('explain.bootMismatch.fixAfterRemove'))
+      : tx(f.fix ?? '');
+  } else if (f.loaderKept && s.flow === 'install') {
+    fix = tx(f.fix ?? '');
+  } else if (isBackupRefused) {
+    fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
-    fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
+    fix = loaderStorageRefused
+      ? t('explain.loaderStorage.fix')
+      : f.wrote && s.flow === 'install'
+        ? t('explain.fix.retryNoBackup')
+        : t('explain.backupRefused.fixInstallClean');
   } else if (isWipeRefused) {
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {
     fix = t('explain.wipeFailed.fix');
-  } else {
+  } else if (f.loaderKept) {
+    fix = tx(f.fix ?? '');
+  } else if (!isStorage) { // an erase that failed keeps its own fix
     if (isDenied) {
       const replacement = isSerialConnect
         ? t('explain.denied.fixSerial')
@@ -679,6 +774,7 @@ export function failureAdvice(
     } else if (isSerialConnect && isClaimed && (fixKey === 'explain.claimed.fix' || fixKey === 'explain.otherProgram.fix')) {
       fix = t('explain.denied.fixSerial');
     }
+    if (ownCableAdvice(frame) && (fixKey === 'explain.disconnected.fix' || fixKey === 'explain.unsteady.fix')) fix = t('explain.cable.fix');
     if (wroteBeforeBackup && (fixKey === 'explain.fix.undo' || fixKey === 'explain.fix.thenUndo')) {
       fix = patchedThisRun ? t('explain.fix.retryPatched') : t('explain.fix.retryNoBackup');
     }
@@ -690,6 +786,7 @@ export function failureAdvice(
     if (isSerialConnect && tk === 'explain.tips.clean.driver.title') {
       return [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')];
     }
+    if (ownCableAdvice(frame) && tk === 'explain.tips.clean.cable.title') return [tx(title), t('explain.tips.clean.cable.own')];
     if (isBackupRefused) {
       if (tk === 'explain.tips.written.recovery.title') {
         return [tx(title), t('explain.tips.written.recoveryRefused.body')];
@@ -714,30 +811,44 @@ export function failureAdvice(
   let primaryAction: FailurePrimaryAction;
   let secondaryUndo = false;
   let secondaryRetry = false;
+  let secondaryChooseBackup = false;
   let secondaryByHand = false;
 
-  if (isBackupRefused) {
-    if (s.undo?.locked) {
-      primaryAction = 'by-hand';
-    } else {
-      primaryAction = 'choose-backup';
-      secondaryByHand = true;
-    }
+  if (pendingReset) {
+    primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+    secondaryRetry = pendingReset.kind === 'clear-first';
+  } else if (f.bootCheckStop?.interrupted) {
+    primaryAction = 'continue-restore';
+    secondaryChooseBackup = true;
+  } else if (isBootCheckStop) {
+    primaryAction = 'choose-backup';
+  } else if (isBackupRefused) {
+    primaryAction = 'choose-backup';
+    secondaryByHand = true;
   } else if (isWipeRefused) {
     primaryAction = 'choose-undo';
+  } else if (cantFlush) {
+    primaryAction = 'help';
+  } else if (copyFull) {
+    primaryAction = 'undo';
   } else if (copyRefused) {
     primaryAction = 'retry';
-    secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
+    secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
+  } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {
+    primaryAction = 'review';
+    secondaryUndo = Boolean(f.loaderKept && canUndo);
   } else {
     primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
-    secondaryUndo = wroteBeforeBackup && canUndo;
+    secondaryUndo = (wroteBeforeBackup || Boolean(f.loaderKept && s.flow === 'install')) && canUndo;
     secondaryRetry = primaryAction === 'undo';
   }
 
+  const startOver = f.startOver ? startOverSteps(s, frame) : undefined;
+  const spoken = startOver?.steps.map((step) => step.replace(/\*\*|`/g, '')).join(' ');
   const announceBody = connectNotFound
     ? `${happened} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
     : f.happened && fix
-      ? `${happened} ${fix}`.trim()
+      ? [happened, fix, startOver?.title && tx(startOver.title), spoken].filter(Boolean).join(' ')
       : tx(f.body);
 
   return {
@@ -746,11 +857,13 @@ export function failureAdvice(
     primaryAction,
     secondaryUndo,
     secondaryRetry,
+    secondaryChooseBackup,
     secondaryByHand,
     title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
     happened,
     fix,
     announceBody,
+    ...(startOver ? { startOver } : {}),
     driver,
     driverOs,
     notFoundSteps,

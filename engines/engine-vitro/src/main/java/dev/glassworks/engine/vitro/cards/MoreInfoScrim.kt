@@ -4,11 +4,48 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.TimeInterpolator
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.view.View
+import android.view.ViewPropertyAnimator
 import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import kotlin.math.roundToInt
+
+internal fun releaseSheetLayer(panel: View) {
+    if (panel.layerType == View.LAYER_TYPE_HARDWARE) {
+        panel.setLayerType(View.LAYER_TYPE_NONE, null)
+    }
+}
+
+/**
+ * Runs [panel]'s enter or exit [ViewPropertyAnimator] on a transient hardware layer without Android's synchronous
+ * `View.buildLayer()` (which `ViewPropertyAnimator.withLayer()` triggers on the UI thread, costing 7–9 ms on
+ * RenderThread while HWUI still re-rasterizes the layer on Frame 0).
+ */
+internal fun startSheetLayerAnim(
+    panel: View,
+    durationMs: Long,
+    interpolator: TimeInterpolator,
+    onEnd: (() -> Unit)? = null,
+): ViewPropertyAnimator {
+    if (!hasLayerUnsafeChild(panel) && panel.layerType != View.LAYER_TYPE_HARDWARE) {
+        panel.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+    val anim = panel.animate().setDuration(durationMs).setInterpolator(interpolator)
+    anim.setListener(object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) {
+            anim.setListener(null)
+            releaseSheetLayer(panel)
+            onEnd?.invoke()
+        }
+    })
+    return anim
+}
 
 /** HA 20261125.1 ha-bottom-sheet.ts and ha-dialog.ts, over main.globals.ts's brightness(68%). */
 internal class MoreInfoScrim(vars: Map<String, String>, wide: Boolean) : ColorDrawable(backdrop(vars, wide)) {
@@ -24,6 +61,22 @@ internal class MoreInfoScrim(vars: Map<String, String>, wide: Boolean) : ColorDr
         set(value) {
             field = value
             alpha = value
+        }
+
+    /** The sheet cancels the previous animator before starting a new motion. */
+    fun fadeTo(to: Int, onEnd: (() -> Unit)? = null): ValueAnimator =
+        ValueAnimator.ofInt(progress, to).apply {
+            duration = durationMs
+            interpolator = if (to == 0) exit else enter
+            addUpdateListener { progress = it.animatedValue as Int }
+            if (onEnd != null) {
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) onEnd() }
+                })
+            }
+            start()
         }
 }
 

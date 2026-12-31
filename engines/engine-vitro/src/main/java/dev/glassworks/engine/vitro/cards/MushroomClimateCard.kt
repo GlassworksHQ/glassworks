@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -24,8 +25,11 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import java.util.Locale
+
+private val T = Catalog("vitro")
 
 /**
  * mushroom-input-number's `.container`: a row of − (the first child), the value (the second) and + (the third),
@@ -123,9 +127,11 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val configModes = stringList(config.raw, "hvac_modes")
     private val row = controlRow()
     private var activeControl: String? = null
+    /** Each input number's colors and buttons, for whether it can be used. Before the inputs, which add to it. */
+    private val inputs = ArrayList<(Boolean) -> Unit>(3)
     private val tempValue = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, 700).apply { gravity = Gravity.CENTER }
     /** mushroom-input-number: − value + on one pill, [controlHeight] high. */
-    private val tempControl = inputGroup(inputNumber(tempValue, null, "Decrease", "Increase") { step(it) })
+    private val tempControl = inputGroup(inputNumber(tempValue, null, T("vitro.climate.decrease"), T("vitro.climate.increase")) { step(it) })
 
     /**
      * A heat/cool range: Mushroom's two input numbers side by side, the low end washed in the heat color and the high
@@ -134,8 +140,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val lowValue = mushroomLabel(ctx, 14f, heat, 700).apply { gravity = Gravity.CENTER }
     private val highValue = mushroomLabel(ctx, 14f, cool, 700).apply { gravity = Gravity.CENTER }
     private val rangeControl = inputGroup(
-        inputNumber(lowValue, heat, "Decrease lower target temperature", "Increase lower target temperature") { stepRange(ClimateHandle.LOW, it) },
-        inputNumber(highValue, cool, "Decrease upper target temperature", "Increase upper target temperature") { stepRange(ClimateHandle.HIGH, it) },
+        inputNumber(lowValue, heat, T("vitro.climate.decrease_low"), T("vitro.climate.increase_low")) { stepRange(ClimateHandle.LOW, it) },
+        inputNumber(highValue, cool, T("vitro.climate.decrease_high"), T("vitro.climate.increase_high")) { stepRange(ClimateHandle.HIGH, it) },
     )
 
     /**
@@ -162,6 +168,15 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             }
             // `.container { overflow: hidden }` with the control's radius.
             clipToOutline = true
+            // `.button:disabled ha-icon` and `.value.disabled`; the wash under them stays.
+            inputs += { usable ->
+                val ink = if (usable) tint ?: ctx.theme.primaryTextColor else mushroomDisabled
+                value.setTextColor(ink)
+                for (b in arrayOf(getChildAt(0), getChildAt(2))) {
+                    b.isEnabled = usable
+                    ((b as FrameLayout).getChildAt(0) as MdiIconView).tintColor = ink
+                }
+            }
             fun stepper(icon: String, description: String, dir: Int) = FrameLayout(ctx.context).apply {
                 isClickable = true
                 contentDescription = description
@@ -393,6 +408,9 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 view.alpha = if (by.value == null) 1f else 0.5f
             }
             val ends = waitingRange(s)
+            // climate-temperature-control.ts: `.disabled=${!isAvailable(this.entity)}`, an unknown thermostat stays usable.
+            val usable = s.state != "unavailable"
+            inputs.forEach { it(usable) }
             show(tempValue, pressed, waiting(s), target)
             show(lowValue, pressedLow, ends?.first, targets?.low)
             show(highValue, pressedHigh, ends?.second, targets?.high)
@@ -408,16 +426,19 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                     addCell(modeRow, b)
                 }
             }
-            // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey).
+            // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey). An unavailable
+            // thermostat's are all disabled (climate-hvac-modes-control.ts: `.disabled=${!isAvailable(this.entity)}`).
             modeButtons.forEach { (m, b) ->
                 val mc = if (m == "off") offButton else modeColors[m] ?: off
                 val current = m == state
-                (b.getChildAt(0) as? MdiIconView)?.setIcon(MODE_ICONS[m] ?: "mdi:thermostat", if (current) mc else ctx.theme.primaryTextColor)
-                (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(if (current) mc else ctx.theme.primaryTextColor, if (current) 0.2f else 0.05f))
+                val ink = if (!usable) mushroomDisabled else if (current) mc else ctx.theme.primaryTextColor
+                b.isEnabled = usable
+                (b.getChildAt(0) as? MdiIconView)?.setIcon(MODE_ICONS[m] ?: "mdi:thermostat", ink)
+                (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(ink, if (current || !usable) 0.2f else 0.05f))
             }
         }
         controls.visibility = if (available.isEmpty()) GONE else VISIBLE
-        if (available.isNotEmpty()) collapseWhen(state == "off")
+        if (available.isNotEmpty()) collapseWhen(s != null && !mushroomActive(s))
     }
 
     // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s.
@@ -425,7 +446,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val sp = ctx.scaledSp(mod.fontSizeSp ?: 14f)
         val face = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, sp)
         for (v in arrayOf(tempValue, lowValue, highValue)) {
-            v.textSize = sp
+            v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
             v.cssTypeface = face
         }
     }

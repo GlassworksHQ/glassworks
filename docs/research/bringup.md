@@ -5,14 +5,13 @@ evidence: verified
 
 # Bringing up a new device: the end-to-end playbook
 
-How to take a sealed retail wall panel from the box to a complete Glassworks frame — recon, byte-exact
-backup, bootloader unlock, Magisk boot patch, early splash and boot animation, systemless RRO branding,
-frame agent, hardware panes and sensors, Kiln browser installer, real-silicon verification, and a clean
-set of stacked PRs ready to test.
+Start with a working device and a question. Find out which revision is on the bench, what an owner can
+do with it, how to recover and what actually worked. A useful outcome may be an app-only install, a
+reversible trial, a verified installer or a documented reason to stop.
 
-The first part is the device-neutral method. The second part records the concrete platform lessons from
-our real bring-ups (Allwinner A133 / FEL / Android 10 and Rockchip RK3566 / RockUSB / ARM64 / Android 11).
-The full index of hardware notes is in [README.md](README.md).
+Use [Gather scripts](../../gather/README.md#local-bring-up-runner) from intake through handback. One
+script works in the owner’s browser, in the CLI and in a maintainer’s coding agent. A frame can carry
+named checks before or after merge. The [hardware notes](README.md) record the observations behind them.
 
 Write things down as you go (see [Document everything](#document-everything)). A failed attempt you
 recorded is worth more to the next person than a success nobody can repeat.
@@ -25,16 +24,14 @@ panel run open-source local software on their own hardware instead of a cloud-te
 
 Every bring-up in this repository operates within explicit technical and defensive boundaries:
 
-- **Owner hardware on a local bench only.** All probing, backup, and testing is performed locally over
-  physical USB or UART on hardware the contributor owns and controls. We never probe, scrape, or attack
-  vendor cloud services, accounts, or other users' devices.
-- **No exploitation and no defeating cryptographic verification.** Glassworks does not develop exploits,
-  bypass locked bootloaders, defeat verified boot, or extract fused keys. If a device enforces signed
-  boot (for example, a fused root-of-trust key, enforced AVB, or a FIT image carrying a cryptographic
-  `signature/value`), **we explicitly refuse to patch it** and either leave the device on the unrooted
-  `generic-android` app or mark it unsupported. Bring-up only uses unlocked, unauthenticated hardware
-  interfaces the board already exposes (unlocked fastboot, unauthenticated FEL/RockUSB, open `adb`,
-  unsigned images with verification already disabled).
+- **Use hardware the owner controls.** Run hands-on checks at the owner’s computer. Use a sessionless
+  Gather check for asynchronous work or a room when someone needs to guide a physical step. Ask who is
+  on site, what depends on the panel and who can restore it. Stop before any interruption to an appliance
+  or unattended installation. No scanning other devices, vendor services or accounts.
+- **Document trust at each stage.** Record early authentication, bootloader policy, Android verified
+  boot, OS restrictions and the supported recovery path separately. Keep signed stages intact. Never
+  seek an exploit, defeat cryptographic verification or assume a bootloader accepts an image. Begin
+  with the supported app or recovery path. Stop when no authorized, reversible path has evidence.
 - **Defensive, zero-brick engineering.** Read first, write second; back up and SHA-256-hash every
   partition you might touch outside the repo before any persistent change; verify every write by reading
   it back; never overwrite secondary hardware fallback copies (`Copy B`); keep stock OS partitions
@@ -43,16 +40,66 @@ Every bring-up in this repository operates within explicit technical and defensi
   extracted APKs, secrets, tokens, MACs, serials, hostnames, or unit-unique security partitions. Dumps
   stay in `dumps/` (gitignored) or an external archive; protocol modules, boot patchers, and installers
   are written clean-room from observed interfaces and documented behavior.
-- **Check the USB power budget early.** Large displays (10″+) draw more current than a standard 0.5–1.5 A
-  laptop USB port can supply and will silently brown out or boot-loop the moment the backlight turns on.
-  Use a 5 V / 3 A-capable powered USB chain before assuming a software or kernel bug.
+- **Check power and data separately.** Follow the exact board’s power instructions. A glowing screen
+  proves very little about data or stability under load. A charging cable, a host-only port and an
+  incorrect mode can all yield an empty chooser. Record what you saw before changing one variable.
 - **Real silicon before merge.** Any change to boot patching, bootloader unlocks, init scripts, or the
   root agent must run and be verified on a real device before merge.
 
 ## The order of work
 
-Each phase builds safely on the last. Don't skip ahead to flashing or writing installer code before you
-have a byte-exact backup and verified hardware facts.
+Keep a separate evidence file for each pass on each revision. Never mix devices, reuse an earlier
+backup as evidence about the current panel or infer a completed step from a request. Use the same
+public model name throughout. Leave identifiers, addresses, dumps and private links out of the repo.
+
+| Question | Gather pass | What to keep |
+| --- | --- | --- |
+| Which unit is here and who can reach it? | `intake` | Model, baseline screen, power, known data cable and owner availability |
+| Does Android answer briefly? | `quick` | Five short reads in order, even if some fail |
+| What does the stock system expose? | `android`, `hardware` | Recognized OS build or firmware, ABI, policy, normal features and bounded counts |
+| Which stages are protected? | `policy` | Separate observations for each stage and the path actually demonstrated |
+| Is the expected mode available? | `recovery` | Actual transport, what responded and a tested way back |
+| What could we restore? | `backup` | Target coverage, independent reads, read-back and stock startup as distinct results |
+| What happened on a particular beta? | `trial` | Pinned PR and revision in the research note, last step and verified milestones |
+| Did the panel work? | `installed`, `peripherals` | Startup, launcher, services and observed physical behavior |
+| Did Undo and handback work? | `undo`, `handback` | Stock state, settings, removed test apps, original radio mode and owner confirmation |
+
+On the bench, preview a pass before you run it. The CLI works from the checkout (or via
+`@glassworks/gather`) without a room or network service. For a panel in your own hand, initialize a
+local bench session outside Git (`dumps/`) so checks, mode switches, read-twice backups, RAM trials,
+read-back-verified flashes, APK installs and verified Undo all record into one `session.json` that
+`research` can turn into a redacted hardware note draft:
+
+```sh
+node gather/cli.mjs bench init --session dumps/panel-bench --device "Dahua VTH5341G-W" --frame dahua-vth5341g
+node gather/cli.mjs run quick --frame dahua-vth5341g --via adb --wait 10 --session dumps/panel-bench
+node gather/cli.mjs bench step rockusb-gpt --session dumps/panel-bench
+# Use BOOT_START and BOOT_SECTORS from rockusb-gpt above (never overwrite GPT/idbloader or U-Boot Copy B):
+node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --name boot
+node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --image dumps/boot-patched.img --confirm
+node gather/cli.mjs bench restore --session dumps/panel-bench --backup boot-01 --confirm
+node gather/cli.mjs research dumps/panel-bench/session.json --out draft.md
+```
+
+Read partial results even when the CLI exits with code 2. A missed window remains untested. Ask
+`gather_script` for the same profile to send an owner a link. `gather_evidence` reviews the returned
+JSON without joining a room. Add a missing probe as a reviewed step and a bounded reducer with
+tests. A script must never carry arbitrary shell text, executables, local paths or permissions.
+
+### How to interpret secure boot
+
+The [Studio Mirror 1.1](../../frames/lululemon-mirror-1.1/research/hardware.md) is the counterexample
+to a single “secure boot means stop” decision. Its board notes record enabled NXP HAB, a locked
+Fastboot interface, a protected stock boot chain and a separately verified RAM-only trial on that
+revision. Keep the signed early boot areas untouched. A RAM trial establishes only the tested behavior.
+Persistent eligibility, recovery and the state of the owner’s data each require their own evidence.
+The [original Mirror](../../frames/lululemon-mirror/README.md) has a different board and recovery
+contract. Never transfer either result to the other model.
+
+For each claim, record the source and build. An Android property is a report from the running OS.
+A locked loader describes that interface. A signed image tells you something about that image.
+None alone settles whether an ordinary app can run or whether a supported recovery method exists.
+Keep unknowns explicit. A device with no demonstrated way back stays on the observation or app path.
 
 ### Phase 0 — Pre-hardware viability and public recon (before buying or plugging in)
 
@@ -87,62 +134,49 @@ how likely the device is to work with Glassworks and which entry points to test 
 
 | Signal | Likely bring-up path |
 |---|---|
-| Allwinner / Rockchip / MediaTek Android 8+ panel, ≥ 2 GB RAM, open `adb` or external-button USB loader, no known secure boot | **High (`full` or `device` frame):** strong candidate for no-disassembly Kiln install + root `boot` patch |
-| Unlocked/unsigned SoC (FEL / RockUSB / fastboot), but `adb` is closed or button is on the PCB | **Medium (`full` or `device` frame):** likely needs case-open PCB button or UART on first bring-up |
-| Android 8+ with locked bootloader / enforced AVB / signed FIT, but sideloading or `adb` works | **`generic-android` (`tested` or `device` frame):** run unrooted Glassworks app; do not attempt bootloader bypass |
-| Non-Android OS, < 1 GB RAM, or locked-down Android with no sideloading/ADB and signed boot | **Unlikely / out of scope:** stop early and document why so nobody wastes a purchase |
+| Public photos, vendor specs or a sibling board only | Candidate. Label inferences `read` or `untested`. Verify the physical revision, firmware and supported ports. |
+| Compatible Android with an owner-approved app install | Test the app path first, including on locked systems. Check Home selection, permissions and return to the original app. |
+| Signed or locked stages with a documented, independently tested reversible option | Limit trials to that option and revision. Leave protected stages alone. |
+| Confirmed supported recovery, compatible storage layout, verified stock backups and tested return | Evaluate a device-specific Kiln recipe. Require independent hardware evidence before promotion. |
+| Unknown revision, unsafe power, appliance dependency or no recovery for the proposed change | Stop before any state change. Record what could safely answer the next question. |
+
+For an owner-assisted follow-up, use [Gather scripts](../../gather/README.md#scripts-without-a-room).
+Ask `gather_script` for the questions and hardware checks that would resolve the remaining uncertainties.
+The owner can run the link without a session and return an edited report. Keep public research and
+owner observations distinct. Generating a script does not verify the hardware.
 
 ### Phase 1 — Bench recon before opening the case
 
-1. **Inspect USB and network behavior first.** Start with a **USB-C to USB-A data cable** — many embedded
-   Android panels omit proper USB-C CC/PD negotiation and brown out on USB-C to USB-C cables during
-   flashing. Plug the panel in and record its USB vendor/product IDs and product string
-   (`ioreg -p IOUSB -l -w 0` on macOS, `lsusb -v` on Linux), whether `adb` answers out of the box, open
-   ports (`nmap` / `ss -tln` — check especially for unauthenticated network ADB on TCP port `5555`),
-   model number, codename, and stock firmware version.
-2. **Try read-only `adb` before touching a screwdriver.** Many Android wall panels ship with
-   `ro.adb.secure=0` (or pre-authorized debug keys). When `adb` is reachable and an external button enters
-   a USB recovery/loader mode, you can complete the entire bring-up — recon, backup, boot patch, and Kiln
-   installer — without ever opening the enclosure.
-   - Capture the running system read-only: `id`, `getenforce`, `getprop` (especially `ro.product.*`,
-     `ro.build.fingerprint`, `ro.adb.secure`, `service.adb.tcp.port`, `ro.boot.verifiedbootstate`,
-     `ro.boot.flash.locked`), `ss -tln` (or `netstat -tln`),
-     `ls -l /dev/block/by-name` and `/sys/block/*/mmcblk*p*/{start,size,uevent}`, `mount`, `ps -A`,
-     `dumpsys sensorservice`, `dumpsys bluetooth_manager`, `dumpsys device_policy`, `cmd overlay list`,
-     and `zcat /proc/config.gz` (if exposed).
-   - **Probe hardware nodes directly — never trust vendor app strings alone.** List `/dev/input/event*`
-     (`getevent -p`), `/sys/class/*`, `/sys/class/backlight/*`, `/sys/class/thermal/thermal_zone*/type`,
-     `/sys/class/gpio/*`, and search `/sys/devices/` by attribute name (`find /sys/devices/ -name '*temp*'
-     -o -name '*humidity*'`). Test whether an unprivileged app can read each node directly with
-     `run-as <debug-app> cat <path>` instead of assuming root is required.
-   - **Query `fastboot` carefully.** Some vendor U-Boots stall outright on `fastboot getvar all`. Query
-     individual variables one at a time and check whether `fastboot boot` or read-back exists.
-3. **Only open the case for a UART console when USB won't get you there.** Find the 3-pin UART near the
-   SoC (TX idling at 3.3 V — never use 5 V, loopback-test TX↔RX first; an ESP32-S3 works via
-   [`tools/esp32-uart-bridge`](../../tools/esp32-uart-bridge), clearing DTR/RTS on open). Capture and
-   annotate the full stock boot log ([boot-log.md](../../frames/aqara-s1-plus/research/boot-log.md)):
-   secure boot / ROTPK fuses, AVB enforcement, bootloader version, DRAM timings, PMIC, eMMC, and partition
-   table.
+1. **Establish the baseline.** Record the model, physical revision, maker’s firmware and software
+   already installed. Use `intake`. Ask whether it’s operating an appliance, which screen is running
+   and how the owner normally uses it. Keep the original account, launcher, settings and radio mode
+   private. Only record whether you restored them.
+2. **Use an existing, authorized connection.** For a short ADB window run `quick` first. Try the
+   longer `android` and `hardware` scripts separately. Android features can be declared without usable
+   drivers. A present audio service doesn’t establish working speakers. An ADB interface can enumerate
+   while the shell is unavailable. An empty response proves neither absence nor a lock.
+3. **Record only the mode you actually observe.** Use `recovery` on an already available connection.
+   An optional mode change in the browser requires a separate owner decision and reselecting the
+   same panel. Stop on a mismatch. A disconnected reply does not establish a successful restart.
+   For a console, confirm the board-specific voltage and adapter from verified documentation before
+   any connection. The S1 Plus and Mirror 1.1 use different levels. Prefer an existing receive-only
+   capture. Keep raw logs private and record only the relevant markers and confidence.
 
 ### Phase 2 — User-reachable entry point and byte-exact stock backup
 
-4. **Find the entry point the end user will use.** Prefer a hardware-immutable or external-button USB mode
-   that needs no case opening: Allwinner FEL, Rockchip RockUSB Loader / MaskROM, MediaTek BROM, or
-   unlocked fastboot. **Rule out every easier path and write down why** (vendor burn modes, warm MaskROM
-   commands that wedge USB, `misc` flags, button-free USB) so nobody repeats the dead ends.
-5. **Get a full, read-only backup path before any persistent OS write.**
-   - Prefer RAM-only bootloaders (e.g. FEL → custom U-Boot → fastboot `upload`) whenever possible.
-   - If the vendor USB loader caps reads (for example, filling reads past 32 MiB with `0xCC` while
-     returning `status=0`), inspect the SPL and bootloader first. On dual-copy FIT layouts (`Copy A` +
-     `Copy B` byte-identical on stock) where the SPL checks only SHA-256 and falls back to `Copy B` on a
-     bad magic or hash, a minimal, offline-verified patch to `Copy A` alone can lift the read limit while
-     leaving `Copy B` untouched. Keep in mind that `Copy B` fallback only catches corrupt magic or hash
-     mismatches — a defective `Copy A` with a valid hash will still execute — so keep the patch minimal
-     and verify it offline against the real dump before writing.
-   - Dump every firmware and OS partition (`gpt`, bootloader, `vbmeta`, `boot`, `recovery`, `dtbo`,
-     `super`, etc.), hash every file with SHA-256, verify critical reads twice, and archive the stock
-     backup outside the repo before making any persistent change. Keep unit-unique security/key partitions
-     local only.
+4. **Identify the supported route a future owner can use.** Match the exact board, firmware,
+   partition layout and recovery transport. Record failed or unavailable entry methods. A successful
+   USB identification is evidence of a connection only.
+5. **Prove the backup before any persistent change.** Use the approved frame-specific backup tool in
+   Kiln or an individually reviewed Gather room step. Preserve the originals outside the repo. Hash
+   every target locally, read critical targets independently twice and check lengths and coverage.
+   Stop for truncated reads, repeated filler, any disagreement, an uncertain source or a missing
+   target. Two matching copies can still be two copies of the wrong bytes.
+   - Use `backup` to compare each pair locally and record coverage, recovery and the owner's observed
+     state separately. The report includes the comparison result only. It never authorizes a write.
+   - Require a reliable way back and verify writes by reading back. A successful return status is
+     insufficient. The documented stock original-Mirror in-place restore exception is limited to that
+     exact procedure. It never generalizes to a new frame.
    - Once you have `boot.img` and `super.img` offline, unpack `boot.img` (header version, kernel arch,
      ramdisk, DTB) and split `super.img` to inspect vendor `init.*.rc` scripts, `ueventd.rc`, `/vendor/overlay`,
      `ServiceWifiResources.apk`, and decompile the vendor launcher (`jadx`) to map every hardware interface
@@ -150,9 +184,11 @@ how likely the device is to work with Glassworks and which entry points to test 
 
 ### Phase 3 — Minimal persistent boot patch and branding
 
-6. **Keep the persistent change to `boot` only.** Leave `system`, `vendor`, `product`, `odm`, and `super`
-   untouched so a single flash of stock `boot` (plus restoring stock `vbmeta` if touched) brings the panel
-   back to factory state.
+Proceed here only for a frame with an approved persistent installation path. App-only or RAM-only
+work can continue with the relevant frame, installer and handback checks. Never patch a protected stage.
+
+6. **Limit changes to the documented targets.** Archive and verify every original. Keep fallback
+   copies intact and account for settings, apps and data separately from the partition restore.
 7. **Patch `boot` with Magisk (matching the ramdisk ABI).**
    - Verify whether `/init` in the stock ramdisk is 32-bit (`armeabi-v7a`) or 64-bit (`arm64-v8a`) and
      extract Magisk's matching binaries and `libbusybox.so` via `@glassworks/bootpatch`.
@@ -309,6 +345,19 @@ how likely the device is to work with Glassworks and which entry points to test 
     installer end-to-end with no manual commands, verify undo returns the panel to stock, and only then
     promote `status` out of `development`.
 
+### Phase 6 — Verify the outcome and hand the panel back
+
+Run `trial` against the matching Kiln beta recording. Record the PR, commit and frame in the research
+note. A completed step can precede a later failure. Treat a missing event as unobserved, never as proof
+that the operation didn’t happen. Keep recovery instructions ahead of another attempt.
+
+Compare `installed` and `peripherals` with the baseline. After an approved Undo, record both read-back
+and visible startup. Finish with `handback` even on a dead end. Remove temporary test apps, restore the
+original settings and radio mode, and ask the owner to confirm a usable screen. If a link dies before
+you can check, leave the outcome untested and record who can follow up. Don’t automatically restart,
+reset or repeat a write. The sessionless passes capture evidence. Kiln or a separately approved Gather
+room retains responsibility for changes to a panel.
+
 ## Recommended stacked PR structure
 
 A full frame bring-up touches bootpatch, USB transports, branding, Android app/panes, root scripts, and
@@ -349,6 +398,22 @@ stack.
   turned out to be a watchdog tied to the cloud daemon ([debloat.md](../../frames/aqara-s1-plus/research/debloat.md)). A floating
   navigation pill and 5-second Home chooser on the Shelly XL came from `cloud.shelly.stargate` and
   `cloud.shelly.placeholder` staying enabled. Find the component before working around the symptom.
+
+## Recent frame lessons
+
+- The [Shelly X1i](../../frames/shelly-wall-display-x1i/research/hardware.md) and
+  [X2i](../../frames/shelly-wall-display-x2i/research/hardware.md) need independent baseline, backup and
+  Undo evidence. Similar software does not establish display geometry, rotation or base behavior.
+- The [NSPanel Pro Gen 2](../../frames/sonoff-nspanel-pro-gen2/research/hardware.md) changed its splash
+  layout between 4.7.0 and 4.10.0. Keep the stock firmware next to the exact check. An image inspected
+  offline can support a parser fix while an install on that firmware is still untested.
+  The [120](../../frames/sonoff-nspanel-pro-120/research/hardware.md) also illustrates why a recovery
+  screen can have consequences for owner data. Never assume a sibling’s recovery behavior.
+- The [Dahua intercom](../../frames/dahua-vth5341g/research/hardware.md) separates power, USB enumeration,
+  shell availability and working audio. Record those separately. A benchmark interrupted by a lost
+  connection stays incomplete even if the app started.
+- The [Apolosign calendar](../../frames/apolosign-calendar/research/hardware.md) illustrates the app-first
+  route. Keep pre-hardware sources separate from owner observations. Check support on each variant.
 
 ## Platform notes: what past frames taught us
 
@@ -428,13 +493,16 @@ from [TEMPLATE.md](TEMPLATE.md)):
 - **The confidence of each claim:** *verified* (ran it, with the date), *read* (from source or a binary,
   with the file and the line or offset), or *untested*.
 - **Dead ends,** with the reason each one failed.
-- **The scripts you used.** Make them reusable and put them under `tools/`, with a header saying what
-  they touch (RAM only, read-only, writes eMMC). Strip hardcoded serials, IPs, and home paths first.
+- **Reproduction.** Pin the Gather script JSON or frame title and revision, selected transport, tool
+  versions and any observed mode changes. Start from the CLI research draft, review the redacted rows,
+  add the exact safe commands and explain each stop. Keep unreviewed output, images and owner details local.
 - **Upstream state:** patches sent, with their Message-ID or PR link, and what to drop once they land.
 
 ## Checklist for a new device (frame)
 
-Fill this in as the new frame's `research/hardware.md` before writing frame code. Each blank line is a task.
+Fill this in as the new frame's `research/hardware.md`. Add the exact revision and firmware, the
+Gather passes that produced each result, boot authentication by stage, the backup and read-back
+outcomes, tested recovery and the final handback state. Leave unsupported claims untested.
 
 | Question | Aqara S1 Plus (Allwinner / Android 10) | Shelly Wall Display XL (Rockchip / Android 11) |
 |---|---|---|

@@ -8,12 +8,14 @@ import android.app.Activity
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.Glassworks
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.edge.EdgeLights
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.Artwork
 
 /**
@@ -28,14 +30,13 @@ object VideoWiring {
         val ctx = host.paneContext
         val main = Handler(Looper.getMainLooper())
         val engine = ExoVideoEngine(ctx.context, "Glassworks/${ctx.build.versionName}")
-        hub.level = engine.loudness::take
         val screen = glassworks.screen
         return VideoPane(
             ctx, hub, engine,
             // The controller calls these on the main thread, as the screen policy wants.
             screen = object : VideoScreen {
-                override fun wake() = screen.wake(REASON)
-                override fun keepOn(on: Boolean) = screen.stayOn(REASON, on)
+                override fun wake() = screen.wake(ScreenReason.VIDEO)
+                override fun keepOn(on: Boolean) = screen.stayOn(ScreenReason.VIDEO, on)
             },
             haBase = haBase,
             // Always posted, never run inline: the pane's start and stop then keep their order on the main thread.
@@ -55,7 +56,10 @@ object VideoWiring {
     /**
      * The player over the dashboard. Put it under the notifications and the voice orb: a doorbell still shows.
      * [onShown] hears whether it shows anything (main thread): the music pane's halo stays hidden meanwhile. [lights] is
-     * the shared edge layer the audio halo's light goes in.
+     * where the controls hear about timers and Assist.
+     *
+     * Built on demand on the first non-idle [VideoState], so a cold start with nothing playing pays none of
+     * [VideoOverlay], [AudioHalo], or [Glassworks.volume].
      */
     fun overlay(
         glassworks: Glassworks, host: OverlayHost, hub: VideoHub, file: SharedPreferences,
@@ -63,39 +67,75 @@ object VideoWiring {
     ): PaneOverlay {
         val activity: Activity = host.activity
         val prefs = VideoPrefs(file)
-        val master = glassworks.volume(activity)
-        val view = VideoOverlay(activity, hub).apply {
-            input = glassworks.frame.input
-            fit = { prefs.fit }
-            volume = object : VideoVolume {
-                override val level get() = master.level
-                override val muted get() = master.muted
-                override fun set(level: Float) = master.set(level)
-                override fun mute(on: Boolean) = master.mute(on)
+        var real: VideoOverlay? = null
+        var mount: ((View, FrameLayout.LayoutParams) -> Unit)? = null
+        var destroyed = false
+        val layoutParams = FrameLayout.LayoutParams(-1, -1)
+
+        fun buildView(): VideoOverlay {
+            val master = glassworks.volume(activity)
+            return VideoOverlay(activity, hub).apply {
+                input = glassworks.frame.input
+                fit = { prefs.fit }
+                volume = object : VideoVolume {
+                    override val level get() = master.level
+                    override val muted get() = master.muted
+                    override fun set(level: Float) = master.set(level)
+                    override fun mute(on: Boolean) = master.mute(on)
+                }
+                artwork = Artwork::fetch
+                attachSurface = hub::surface
+                detachSurface = hub::detachSurface
+                this.lights = lights
             }
-            artwork = Artwork::fetch
-            attachSurface = hub::surface
-            detachSurface = hub::detachSurface
-            this.lights = lights
         }
-        val listener: (VideoState) -> Unit = { s -> host.post { view.update(s); onShown(s.phase.shown) } }
-        hub.addListener(listener)
-        view.update(hub.state)
-        onShown(hub.state.phase.shown)
-        return object : PaneOverlay {
-            override val view = view
-            override val layoutParams = FrameLayout.LayoutParams(-1, -1)
-            override fun screenChanged() {
-                if (!glassworks.screen.screenOn) view.screenOff()
-                view.refresh()
+
+        fun applyState(s: VideoState) {
+            if (destroyed) return
+            val existing = real
+            if (existing != null) {
+                existing.update(s)
+                onShown(s.phase.shown)
+                return
             }
-            override fun back() = view.back()
+            if (!s.phase.shown) {
+                onShown(false)
+                return
+            }
+            val created = buildView().also { real = it }
+            mount?.invoke(created, layoutParams)
+            created.update(s)
+            onShown(true)
+        }
+
+        val listener: (VideoState) -> Unit = { s -> host.post { applyState(s) } }
+        hub.addListener(listener)
+        val initial = hub.state
+        if (initial.phase.shown) applyState(initial) else onShown(false)
+
+        return object : PaneOverlay {
+            override val view: View? get() = real
+            override val layoutParams = layoutParams
+            override fun attach(mountFn: (View, FrameLayout.LayoutParams) -> Unit) {
+                if (destroyed) return
+                mount = mountFn
+                val existing = real
+                if (existing != null && existing.parent == null) mountFn(existing, layoutParams)
+            }
+            override fun screenChanged() {
+                if (!glassworks.screen.screenOn) {
+                    real?.screenOff() ?: hub.controls?.pausePicture()
+                }
+                real?.refresh()
+            }
+            override fun back() = real?.back() == true
             override fun destroy() {
+                destroyed = true
+                mount = null
                 hub.removeListener(listener)
-                view.release()
+                real?.release()
             }
         }
     }
 
-    private const val REASON = "video"
 }

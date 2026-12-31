@@ -22,6 +22,7 @@ import dev.glassworks.platform.Hotspot
 import dev.glassworks.platform.HotspotNetwork
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.InstallerWifi
 import dev.glassworks.setup.OfflineText
@@ -113,6 +114,16 @@ class WifiSetupLockTest {
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
 
+    private val GeckoPinHarness.setupShowing get() = rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing }
+
+    /** Exercise the callbacks a screen left behind, including when the lock would prevent it opening now. */
+    private fun GeckoPinHarness.prepareCallbacks() {
+        if (rootChildren().any { it is SetupOverlay }) return
+        newIntent(Intent().putExtra("show_setup", true).putExtra("setup_step", "wifi"))
+        newIntent(Intent().putExtra("show_setup", false))
+        advance(500)
+    }
+
     private val GeckoPinHarness.setup get() = rootChildren().filterIsInstance<SetupOverlay>().single()
     private val GeckoPinHarness.menu get() = rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
 
@@ -148,9 +159,9 @@ class WifiSetupLockTest {
 
             offline()
             h.advance(3_000)
-            assertFalse("offline, Sign in goes away", h.setup.isShowing)
+            assertFalse("offline, Sign in goes away", h.setupShowing)
             h.advance(5 * 60_000L)
-            assertFalse("and stays away", h.setup.isShowing)
+            assertFalse("and stays away", h.setupShowing)
 
             online()
             h.advance(3_000)
@@ -163,6 +174,7 @@ class WifiSetupLockTest {
         offline()
         panel { h ->
             h.advance(3_000)
+            h.prepareCallbacks()
             h.setup.onHotspotAction!!(HotspotStep.Action.OPEN)
             h.advance(500)
             assertFalse(hotspot.isOn)
@@ -198,7 +210,7 @@ class WifiSetupLockTest {
             assertTrue("why it failed shows to who is past the PIN", h.setup.isShowing)
             h.setup.onClose!!()
             h.advance(60_000)
-            assertFalse(h.setup.isShowing)
+            assertFalse(h.setupShowing)
         }
     }
 
@@ -216,7 +228,7 @@ class WifiSetupLockTest {
             h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
             h.advance(3_000)
             assertFalse("Bluetooth setup ended", ImprovController.active)
-            assertFalse(h.setup.isShowing)
+            assertFalse(h.setupShowing)
         }
     }
 
@@ -230,7 +242,7 @@ class WifiSetupLockTest {
             assertFalse(ImprovController.active)
             offline()
             h.advance(60_000)
-            assertFalse("and the next loss is behind the PIN", h.setup.isShowing)
+            assertFalse("and the next loss is behind the PIN", h.setupShowing)
         }
     }
 
@@ -246,7 +258,7 @@ class WifiSetupLockTest {
             h.advance(3_000)
             assertFalse(ImprovController.active)
             assertFalse(hotspot.isOn)
-            assertFalse(h.setup.isShowing)
+            assertFalse(h.setupShowing)
         }
     }
 
@@ -263,9 +275,9 @@ class WifiSetupLockTest {
             h.takesTheAddress()
             h.controller.recreate()
             h.advance(3_000)
-            assertFalse("locked", h.setup.isShowing)
+            assertFalse("locked", h.setupShowing)
             h.advance(5 * 60_000L)
-            assertFalse("and it stays so", h.setup.isShowing)
+            assertFalse("and it stays so", h.setupShowing)
         }
     }
 
@@ -289,7 +301,7 @@ class WifiSetupLockTest {
             ImprovController.startOnDemand("Home Assistant button")
             h.advance(3_000)
             assertTrue(ImprovController.active)
-            assertFalse(h.setup.isShowing)
+            assertFalse(h.setupShowing)
         }
     }
 
@@ -302,15 +314,15 @@ class WifiSetupLockTest {
             hotspot.ask()
             h.advance(KioskSettingsOverlay.IDLE_MS + 60_000)
             assertTrue("still open for who is on their phone", h.setup.isShowing && hotspot.isOn)
-            val stays: Set<String> = get("stays", h.app.glassworks.screen)
-            assertTrue("$stays", "setup-hotspot" in stays)
+            val stays: Set<ScreenReason> = get("stays", h.app.glassworks.screen)
+            assertTrue("$stays", ScreenReason.SETUP_HOTSPOT in stays)
             // Off, by itself or because the phone sent the Wi-Fi: five minutes from there.
             hotspot.configured()
             h.advance(60_000)
             assertTrue("time to read what happened", h.setup.isShowing)
-            assertFalse("$stays", "setup-hotspot" in stays)
+            assertFalse("$stays", ScreenReason.SETUP_HOTSPOT in stays)
             h.advance(KioskSettingsOverlay.IDLE_MS)
-            assertFalse(h.setup.isShowing)
+            assertFalse(h.setupShowing)
         }
     }
 
@@ -322,7 +334,7 @@ class WifiSetupLockTest {
             h.advance(3_000)
             assertTrue("it listens, and nobody asked it to", ImprovController.active && ImprovController.onlyListens)
             h.advance(KioskSettingsOverlay.IDLE_MS + 3_000)
-            assertFalse("closed again", h.setup.isShowing)
+            assertFalse("closed again", h.setupShowing)
             assertFalse("and it no longer listens", ImprovController.active)
         }
     }
@@ -345,9 +357,10 @@ class WifiSetupLockTest {
     private fun GeckoPinHarness.staysLocked() {
         for (ms in listOf(3_000L, 60_000L, 5 * 60_000L)) {
             advance(ms)
-            assertFalse("no setup screen", setup.isShowing)
-            assertFalse("no welcome", setup.welcoming)
+            assertFalse("no setup screen", setupShowing)
+            assertFalse("no welcome", rootChildren().filterIsInstance<SetupOverlay>().any { it.welcoming })
         }
+        prepareCallbacks()
         setup.onHotspotAction!!(HotspotStep.Action.OPEN)
         setup.onImprovAction!!(WifiStep.Action.START)
         setup.onChooseNetwork!!()

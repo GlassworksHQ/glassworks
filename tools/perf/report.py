@@ -1827,8 +1827,9 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         # compile failed, the app ran from its APK, or --no-compile on a test install) is measured slower than it is.
         # Android that doesn't say (Android 6), and a run from before the state was recorded, change nothing.
         d = comp["dexopt"][0] if comp.get("dexopt") else {}
-        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}, reason "
-                       f"{d.get('reason')})" + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
+        why = f", reason {d['reason']}" if d.get("reason") else ""
+        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}{why})"
+                       + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
     vp_state, vp_reason = viewport_check(ref, device) if ref else ("unknown", None)
     grade["viewport"] = {"state": vp_state, "reason": vp_reason}
     if vp_state == "refused":
@@ -1883,6 +1884,8 @@ def build(run_dir, apks=(), budgets=None):
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
     # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
     split = S.open_split(raw_refs)
+    if waits := S.wait_details(raw_refs):
+        detail["vitro_waits"] = waits
     if split:
         detail["open_split"] = split
 
@@ -2590,6 +2593,7 @@ def markdown(rep):
                         for x in bp.get(pos, [])) or "")
                 out.append(f"| {t} | " + " | ".join(cells) + " |")
     out += S.split_markdown(rep["detail"].get("open_split"))
+    out += S.wait_markdown(rep)
     out += ram_markdown(rep.get("ram"))
     s = rep["detail"]["synthetic"]
     if s:

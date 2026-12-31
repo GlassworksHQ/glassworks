@@ -16,7 +16,10 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
+import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -121,6 +124,24 @@ internal object WeatherForecastHelpers {
             else -> n.toInt()
         }
     }
+
+    /**
+     * `_placeholderForecast`: the days that stand in for a [type] forecast until its first answer, drawn hidden. HA makes up
+     * to 72. More than [MAX_STAND_INS] only add to a row that's as high with one.
+     */
+    fun standInForecast(type: ForecastType, condition: String, slots: Int, now: Long): List<ForecastDay> {
+        val step = when (type) {
+            ForecastType.HOURLY -> 3_600_000L
+            ForecastType.TWICE_DAILY -> 12 * 3_600_000L
+            ForecastType.DAILY -> 24 * 3_600_000L
+        }
+        return (0 until slots.coerceIn(0, MAX_STAND_INS)).map { i ->
+            ForecastDay(HaGraph.isoString(now + i * step), condition, 0.0, null, null, null,
+                isDaytime = if (type == ForecastType.TWICE_DAILY) i % 2 == 0 else null)
+        }
+    }
+
+    private const val MAX_STAND_INS = 8
 
     /** JavaScript `items.slice(0, slots)`: negative [slots] drops the last `|slots|` entries. */
     fun sliceForecast(items: List<ForecastDay>, slots: Int): List<ForecastDay> {
@@ -462,6 +483,12 @@ internal object WeatherForecastHelpers {
         forecastRow.contentDescription = "Forecast in $unit"
     }
 
+    /** Only the high temperature inherits ha-card's color. Labels and lows use secondary text. */
+    private fun forecastText(ctx: VitroCardContext, size: Float, weight: Int = Inter.REGULAR, high: Boolean = false) =
+        cssText(ctx, size, if (high) ctx.cardInk else ctx.secondaryInk, weight).apply {
+            ctx.onColors(this) { setTextColor(if (high) ctx.cardInk else ctx.secondaryInk) }
+        }
+
     private fun buildInlineDayLabel(ctx: VitroCardContext, label: String, boldWeight: Int): View = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
@@ -470,11 +497,11 @@ internal object WeatherForecastHelpers {
         clipChildren = false
         clipToPadding = false
         addView(
-            cssText(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+            forecastText(ctx, ctx.pageSize(PageSize.S), boldWeight).apply {
                 text = label
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
         )
@@ -494,29 +521,28 @@ internal object WeatherForecastHelpers {
     ): View? {
         if (day.templow == null && day.temperature == null) return null
         val large = ctx.pageSize(PageSize.L)
-        val cell = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
+        val cell = CssColumn(ctx.context).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             minimumWidth = ctx.px(48f + 16f)
             clipChildren = false
             clipToPadding = false
         }
-        val gap = ctx.px(4f)
+        fun row(top: Float = 4f) = ctx.cssRow(WRAP_CONTENT, top = top)
         if (showDayHeader) {
             // HA `.forecast-day-header-slot`: `min-height: calc(var(--ha-font-size-s) + var(--ha-space-1))`.
             val slot = FrameLayout(ctx.context).apply {
-                minimumHeight = (12f * ctx.theme.fontScale * ctx.dp + ctx.px(4f)).roundToInt()
+                minimumHeight = (ctx.pageSize(PageSize.S) * ctx.theme.fontScale * ctx.dp + ctx.px(4f)).roundToInt()
                 clipChildren = false
                 clipToPadding = false
             }
             if (dayHeader != null) {
                 slot.addView(
-                    cssText(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+                    forecastText(ctx, ctx.pageSize(PageSize.S), boldWeight).apply {
                         text = dayHeader
                         maxLines = 1
                         gravity = Gravity.CENTER
-                        openLineBox(ctx, this, 12f, 1f)
+                        openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
                     },
                     FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
                         bottomMargin = ctx.px(4f)
@@ -531,58 +557,54 @@ internal object WeatherForecastHelpers {
                 ?: day.datetime.take(10)
         }
         cell.addView(
-            cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+            forecastText(ctx, ctx.pageSize(PageSize.S)).apply {
                 text = labelText
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showDayHeader) topMargin = gap },
+            row(if (showDayHeader) 4f else 0f),
         )
         if (day.condition != null) {
             cell.addView(
                 WeatherIconView(ctx.context).apply {
-                    themeVars = ctx.theme.vars
-                    fallbackColor = ctx.theme.primaryTextColor
+                    followColors(ctx)
                     // hui-weather-forecast-card.ts:681 `!(item.is_daytime || item.is_daytime === undefined)`:
                     // explicit JSON null is night (moon), absent (undefined) is day (sun).
                     setCondition(day.condition, nightTime = day.isDaytime == false || day.isDaytimeNull)
                 },
-                LinearLayout.LayoutParams(ctx.px(iconDp), ctx.px(iconDp)).apply {
-                    topMargin = gap + ctx.px(iconPad)
-                    bottomMargin = ctx.px(iconPad)
-                },
+                ctx.cssRow(ctx.px(iconDp), iconDp, top = 4f + iconPad, bottom = iconPad),
             )
         }
         cell.addView(
-            cssText(ctx, large, ctx.theme.primaryTextColor).apply {
+            forecastText(ctx, large, high = true).apply {
                 text = day.temperature?.let { formatTemperatureNumber(it, roundTemperature) + "°" } ?: "—"
                 maxLines = 1
                 gravity = Gravity.CENTER
                 openLineBox(ctx, this, large, 1f)
             },
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
+            row(),
         )
         when {
             day.templow != null -> cell.addView(
-                cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                forecastText(ctx, ctx.pageSize(PageSize.M)).apply {
                     text = formatTemperatureNumber(day.templow, roundTemperature) + "°"
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    lineBox(ctx, this, 14f, 1.6f)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
+                row(),
             )
             !hourly -> cell.addView(
-                cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                forecastText(ctx, ctx.pageSize(PageSize.M)).apply {
                     text = "—"
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    lineBox(ctx, this, 14f, 1.6f)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
+                row(),
             )
-            else -> cell.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { topMargin = gap })
+            else -> cell.addView(View(ctx.context), ctx.cssRow(0, 0f, top = 4f))
         }
         return cell
     }

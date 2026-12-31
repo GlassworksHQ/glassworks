@@ -582,6 +582,10 @@ FIELD_WITH = {
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
+# The keys of `layout` that only layout-card's column layouts read (base-column-layout.ts, masonry.ts): their defaults, which
+# take no sample value and so nothing from FIELD_WITH, would draw the base, a grid.
+COLUMN_LAYOUT_KEYS = tuple(k for (t, f, k), w in FIELD_WITH.items() if (t, f) == ("card:custom:layout-card", "layout"))
+
 BUBBLE_SLIDER = {"button_type": "slider", "show_state": True}
 
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
@@ -736,8 +740,8 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
 NULL_AXIS = (
     "card:tile", "card:entity", "card:button", "card:heading", "row:*",
-    "card:custom:mushroom-*", "chip:*",
-    "card:clock", "card:date",
+    "card:custom:mushroom-*", "chip:*", "feature:*",
+    "card:clock", "card:date", "card:area", "card:markdown",
     "card:custom:mini-media-player",
     "card:light", "card:thermostat", "card:humidifier", "card:alarm-panel", "card:media-control",
     "card:weather-forecast", "card:gauge", "card:sensor", "card:plant-status", "card:entity-button",
@@ -746,6 +750,8 @@ NULL_AXIS = (
     "card:shopping-list",
     "card:entities", "card:glance", "card:toggle-group", "card:grid", "card:history-graph", "card:logbook",
     "card:calendar", "card:todo-list", "card:statistic", "card:statistics-graph",
+    "card:iframe", "card:custom:auto-entities", "card:custom:layout-card", "card:custom:stack-in-card",
+    "card:energy-*", "card:power-*", "card:water-*",
 )
 NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
 
@@ -755,10 +761,11 @@ def null_arm(target, field, spec, claimed):
     return ("string" in spec["kind"].split("|") and field in claimed and not BEHAVIOR.search(field)
             and any(fnmatch.fnmatchcase(target, g) for g in NULL_AXIS))
 
-# Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
+# Cases without a usable HA reference, including the deliberate difference in docs/vitro-differences.md (#3369).
 UNCAPTURED = {
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
-    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
+    **{f"s-layout-layout_type-{arm}": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)"
+       for arm in ("unset", "null")},
 }
 
 
@@ -900,6 +907,10 @@ def plan(native=None):
                 # FIELD_WITH and FIELD_ENTITIES hold for the arms that take a sample value, not the field's literals;
                 # FIELD_CONTEXT for every arm
                 sampled = a["value"] == "$set" or (isinstance(a["value"], dict) and "$set" in a["value"].values())
+                if not sampled and (target, f) == ("card:custom:layout-card", "layout") and isinstance(a["value"], dict) and a["value"].keys() <= set(COLUMN_LAYOUT_KEYS):
+                    rec["skip"] = "only the column layouts read it, and the base is a grid: it would draw the base"
+                    arms.append(rec)
+                    continue
                 if sampled and (target, f) in NO_SAMPLE:
                     rec["skip"] = NO_SAMPLE[(target, f)]
                     arms.append(rec)

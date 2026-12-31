@@ -16,9 +16,9 @@ import dev.glassworks.ui.LineIcon
 private val T = Catalog("onboarding")
 
 /**
- * Finding Home Assistant on the setup screen: the panel looks for it first, and asks for an address only when nothing turned
- * up or somebody wants to type one. Found, it says whose home it is, or asks which one of several. It draws one scene at a
- * time into [scene]; the looking itself is [HaDiscovery]'s. Main thread.
+ * Finding Home Assistant on the setup screen, a wall panel's and Glassworks Pocket's: it's looked for first, and an address is
+ * asked for only when nothing turned up or somebody wants to type one. Found, it says whose home it is, or asks which one of
+ * several. It draws one scene at a time into [scene]; the looking itself is [HaDiscovery]'s. Main thread.
  */
 internal class HomeSearch(context: Context, private val address: EditText, private val scene: SetupScene, private val now: () -> Long = SystemClock::elapsedRealtime) {
     var onAddress: ((String) -> Unit)? = null
@@ -29,6 +29,14 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
 
     /** "That's my home", or one of several: [picked] has to say how that went. */
     var onPick: ((HaDiscovery.Found) -> Unit)? = null
+
+    /** What there is to check when nothing was found on the network of that name, where Android says it. */
+    var nothing: (network: String?) -> String = { network ->
+        if (network != null) T("onboarding.find.nothing.body", "network" to network) else T("onboarding.find.nothing.body_no_name")
+    }
+
+    /** Why looking any further than this many ms finds nothing, or null when it may. */
+    var noUse: (looked: Long) -> String? = { null }
 
     /** The one that was picked, until the panel uses it: the code before that would lead to the other one. */
     private var picking: HaDiscovery.Found? = null
@@ -75,6 +83,20 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         return true
     }
 
+    /** What was typed is being asked. */
+    val checks: Boolean get() = checking != null
+
+    /** It isn't being asked any more: somebody went back from that. */
+    fun callOff() { checking = null; scene.again() }
+
+    /** The next look begins from its start. */
+    fun lookAnew() { since = null }
+
+    /** In how many ms a look says something else by itself; null when only news change it. */
+    val next: Long? get() = since?.takeIf { !asksAddress }?.let { began ->
+        listOf(SetupTimes.FIND_NO_USE_MS, SetupTimes.FIND_STILL_MS, SetupTimes.FIND_NOTHING_MS).map { began + it - now() }.firstOrNull { it > 0 }
+    }
+
     /** Nobody looks any more: the home is known, or the network went. What was typed stays for the next time. */
     fun rest() { since = null; asksAddress = false; checking = null; picking = null; problem = null }
 
@@ -89,6 +111,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     fun submit() {
         val v = address.text.toString().trim()
         if (v.isEmpty() || checking != null) return
+        TypedAddress.serverHint(v)?.let { return ask(it) }
         checking = v
         problem = null
         scene.again()
@@ -117,10 +140,11 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     private fun bindLooking(network: String?) {
         if (since == null) { since = now(); onLookAgain?.invoke() }
         val looked = now() - since!!
-        if (looked >= SetupTimes.FIND_NOTHING_MS) {
+        val why = noUse(looked)
+        if (why != null || looked >= SetupTimes.FIND_NOTHING_MS) {
             scene.trouble(dot = false)
             scene.title(T("onboarding.find.nothing.title"))
-            scene.body(if (network != null) T("onboarding.find.nothing.body", "network" to network) else T("onboarding.find.nothing.body_no_name"))
+            scene.body(why ?: nothing(network))
             scene.go(T("onboarding.find.again")) { since = null; scene.again() }
             scene.quiet(T("onboarding.find.type")) { ask() }
             scene.quieter(T("onboarding.find.wifi")) { onChangeWifi?.invoke() }
@@ -141,6 +165,9 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         scene.body(T("onboarding.find.address"))
         scene.content(address)
         problem?.let { scene.line(it, bad = true) }
+        if (problem != null) TypedAddress.serverPart(address.text.toString())?.let { part ->
+            scene.quiet(part) { again(part); ask() }
+        }
         scene.go(T("onboarding.find.connect")) { submit() }
     }
 
@@ -150,7 +177,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
      */
     fun bindFound(url: String, found: List<HaDiscovery.Found>, news: Boolean = false) {
         val homes = if (url.isNotEmpty() && found.isNotEmpty() && found.none { it.url == url }) listOf(HaDiscovery.Found("", url)) + found else found
-        if (news && !typing) asksAddress = false
+        if (news && asksAddress && !typing) { asksAddress = false; problem = null } // what was wrong with an address says nothing of this one
         if (asksAddress) return bind(null)
         picking?.let { h -> scene.seeks(); scene.title(T("onboarding.connecting", "home" to name(h))); return }
         problem?.let { scene.line(it, bad = true) }

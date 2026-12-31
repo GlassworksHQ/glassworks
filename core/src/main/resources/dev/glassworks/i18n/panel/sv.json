@@ -1,4 +1,5 @@
 {
+  "assist.muted": "Mikrofonen avstängd",
   "panel.close": "Stäng",
   "panel.relays.one": "Relä",
   "panel.relays.title": "Reläer",
@@ -21,9 +22,9 @@
   "panel.service.notification": "Tryck för panelinställningar · skärm, sensorer och paneltjänst körs",
   "panel.service.panel_settings": "Panelinställningar",
   "panel.no_wifi_settings": "Inga wifi-inställningar på den här enheten",
+  "panel.wifi_settings_forget": "Om du öppnar enhetens egna wifi-inställningar glömmer panelen sina sparade nätverk. För att byta nätverk skickar du de nya nätverksuppgifterna via Bluetooth eller med Kiln.",
   "panel.find.preview": "Förhandsvisning: inget sparades.",
   "panel.find.starting": "Glassworks startar fortfarande. Försök igen om en stund.",
-  "panel.find.none": "Home Assistant svarade inte där. Kontrollera adressen och försök igen.",
   "panel.dock.docked": "Dockad",
   "panel.dock.on_its_dock": "I sin docka",
   "panel.dock.not_docked": "Inte dockad",

@@ -324,10 +324,10 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     private val rect = RectF()
     private val matrix = Matrix()
     var bitmap: Bitmap? = null
-        // The shader holds the picture: art that's gone lets it go.
-        set(v) { if (field !== v) { field = v; if (v == null) paint.shader = null; invalidate() } }
+        // The shader holds the picture: clear it whenever the bitmap changes so replaced/recycled bitmaps are released.
+        set(v) { if (field !== v) { field = v; paint.shader = null; invalidate() } }
     var backdrop: Bitmap? = null
-        set(v) { if (field !== v) { field = v; invalidate() } }
+        set(v) { if (field !== v) { field = v; paint.shader = null; invalidate() } }
     /** Where [backdrop] is (main.ts:271-277): loaded once, when the card's size is known, sharp at that size. */
     var backdropUrl: String? = null
 
@@ -374,7 +374,9 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         overlayStopCss = css
         invalidate()
     }
-    /** The player's box in this view, device px (the full-cover gradient's), top and bottom. */
+    /** The player's box in this view, device px (the full-cover gradient's). */
+    var playerPadding: dev.glassworks.engine.vitro.theme.EdgeInsetsDp? = null
+        set(value) { if (field != value) { field = value; invalidate() } }
     var playerTop = 0f
     var playerBottom = 0f
 
@@ -424,7 +426,7 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
                 val start = Color.argb(Math.round(Color.alpha(overlay) / (1f - stop)), Color.red(overlay), Color.green(overlay), Color.blue(overlay))
                 LinearGradient(0f, playerBottom, 0f, playerTop, start, Color.TRANSPARENT, Shader.TileMode.CLAMP)
             }
-            rect.set(0f, playerTop, w, playerBottom)
+            rect.set((playerPadding?.left ?: 0f) * ctx.dp, playerTop, w - (playerPadding?.right ?: 0f) * ctx.dp, playerBottom)
             if (ph > 0f) canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
             fillPaint.shader = null
         }
@@ -497,6 +499,43 @@ internal class MmpIconButton(
         clipChildren = false
     }
 
+    // A fresh state can rebind the button after drawing, or while the finger is still down.
+    private val glyph: MdiIconView get() = getChildAt(0) as MdiIconView
+    private var drawnIcon: String? = null
+    private var pressedIcon: String? = null
+    private val clearPress = Runnable { pressedIcon = null }
+
+    fun setIcon(name: String, color: Int) {
+        // Record the new glyph in this button's display list even when only the child would redraw.
+        if (name != glyph.icon) invalidate()
+        glyph.setIcon(name, color)
+    }
+
+    fun playback(player: MmpPlayer?): MmpPlayer.Call? = when (pressedIcon ?: glyph.icon) {
+        "mdi:pause" -> player?.pause()
+        "mdi:play" -> player?.play()
+        else -> null
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        drawnIcon = glyph.icon
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                removeCallbacks(clearPress)
+                pressedIcon = drawnIcon ?: glyph.icon
+            }
+            MotionEvent.ACTION_CANCEL -> pressedIcon = null
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        // View can post the click after ACTION_UP. Clear it after that click, even for a drag off the button.
+        if (ev.actionMasked == MotionEvent.ACTION_UP && !post(clearPress)) pressedIcon = null
+        return handled
+    }
+
     /** How far right and down of its whole px its exact box starts, device px. */
     private var restX = 0f
     private var restY = 0f
@@ -567,6 +606,7 @@ internal fun MdiIconView.layoutGlyph(x: Float, y: Float) {
 
 /** Draws [picture], placed by [at], in [box] with corners of [radius], smooth ones. [paint] keeps its shader for the next frame. */
 internal fun Canvas.drawPicture(picture: Bitmap, at: Matrix, box: RectF, radius: Float, paint: Paint) {
+    if (picture.isRecycled) return
     val shader = (paint.shader as? PictureShader)?.takeIf { it.picture === picture } ?: PictureShader(picture).also { paint.shader = it }
     shader.setLocalMatrix(at)
     drawRoundRect(box, radius, radius, paint)

@@ -81,38 +81,38 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val nameMax = if (nameView.visibility == GONE) 0 else kotlin.math.ceil(nameView.paint.measureText(nameText.toString())).toInt() + ctx.px(32f)
         return maxOf(ctx.px(232f), nameMax) + paddingLeft + paddingRight
     }
-    // Both lines sit on HA's 1.6 line height (26.9 px). HA's name is a plain text node in a centered block: a long one
-    // wraps where CSS breaks a line, between words only ([fitName]).
-    private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
+    // hui-light-card uses 1.2rem for both lines. HA's 14 px root stays fixed when --ha-font-size-m changes.
+    private val labelLinePx = 1.6f * 16.8f * ctx.dp
+    // The name starts where the brightness line ends. Carry its fraction through wrapped lines too.
+    private val nameOrigin = labelLinePx - labelLinePx.roundToInt()
+    private val nameView = extLabel(ctx, 16.8f, ctx.cardInk).apply {
         gravity = Gravity.CENTER
-        minHeight = ctx.px(26.9f)
+        minHeight = (nameOrigin + labelLinePx).roundToInt()
         cssWrap()
     }
     private val labels: LinearLayout
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
 
-    /** The brightness' line and the name's are 26.88 CSS px each, unrounded (#3469); the name's, at the theme's text size ([lineBox]). */
     override val exactHeightPx: Float
         get() {
-            val line = 1.6f * nameView.textSize
             val dialPx = (ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - paddingLeft - paddingRight - 2 * 16f * ctx.dp
             return paddingTop + paddingBottom + col.exactColumnPx { c ->
                 // The dial is as wide as its cell leaves it, to a fraction of a px, between its two bounds.
                 if (c !== labels) return@exactColumnPx 2 * 16f * ctx.dp + dialPx.coerceIn(100f * ctx.dp, 200f * ctx.dp)
-                labels.exactColumnPx { if (it === brightnessView) line else nameView.exactTextPx(line * ctx.theme.fontScale) }
+                labels.exactColumnPx { if (it === brightnessView) labelLinePx else nameView.exactTextPx(labelLinePx) }
             }
         }
 
     /** The name as set (with its line boxes), and the lines [fitName] last made of it for a box of [nameBox] px. */
     private var nameText: CharSequence = ""
     private var nameBox = -1
-    private val brightnessView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
+    private val brightnessView = extLabel(ctx, 16.8f, ctx.cardInk).apply {
         gravity = Gravity.CENTER
-        minHeight = ctx.px(26.9f)
+        minHeight = labelLinePx.roundToInt()
     }
     // `--control-circular-slider-background: var(--slider-track-color)` (hui-light-card.ts), which is `--scrollbar-thumb-color`
     // where a theme doesn't say otherwise.
-    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
+    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.iconInk, ctx.theme.primaryColor).apply {
         minSide = ctx.px(100f)
         maxSide = ctx.px(200f)
     }
@@ -145,12 +145,19 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // name centered in it, half the difference lower, where Vitro had them at the top.
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         val eid = config.entity
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.cardInk)
+            brightnessView.setTextColor(ctx.cardInk)
+            dial.recolor(lightButtonColor(eid?.let { ctx.store[it] }))
+        }
         // The more-info button: a 48 px ⋮ in the secondary text color, top right.
         addView(FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
-                FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+            addView(MdiIconView(ctx.context).apply {
+                setIcon("mdi:dots-vertical", ctx.secondaryInk)
+                ctx.onColors(this) { tintColor = ctx.secondaryInk }
+            }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
             applyHaRipple(this, ctx.px(24f).toFloat(), ctx.theme.dark)
         }, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
@@ -207,7 +214,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
-            lineBox(ctx, nameView, 16.8f, 1.6f, cumulative = true)
+            lineBox(ctx, nameView, 16.8f / ctx.theme.fontScale, 1.6f, cumulative = true, origin = nameOrigin)
             nameText = nameView.text
             nameBox = -1
         }
@@ -233,12 +240,18 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         describeDial(s)
     }
 
+    // A column rounds the dial's width independently of the labels' height. Their errors can add up
+    // to more than one pixel, even at this card's natural height (three columns in 1069 px).
+    override var exactAtPx: Int = -1
+        private set
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             fitName(w - paddingLeft - paddingRight - labels.paddingLeft - labels.paddingRight)
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        exactAtPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) measuredHeight else -1
     }
 
     /**
@@ -301,12 +314,14 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val on = s?.state == "on"
         val pct = dial.editPercent ?: s?.brightnessPct
         val dims = s != null && lightSupportsBrightness(s)
-        dial.contentDescription = when {
+        val value = when {
             s == null || s.isUnavailable -> s?.formattedState() ?: "–"
             !on && dial.editPercent == null -> s.formattedState()
             dims && pct != null -> "${HaText.ui("ui.card.light.brightness")} ${HaFormat.formatNumber(pct)}${HaFormat.blankBeforePercent(HaLocale.current)}%"
             else -> s.formattedState()
         }
+        // One target for both the named center button and the slider. Keep the full name even when it wraps or clips.
+        dial.contentDescription = if (nameText.isBlank()) value else "$nameText, $value"
     }
 
     /**
@@ -314,9 +329,12 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * (dimmer with the brightness); the state icon color while off; HA's disabled button color while unavailable.
      */
     private fun lightButtonColor(s: EntityState?): Int = when {
-        s?.state == "unavailable" -> disabledButtonColor(ctx.theme)
-        s?.state == "on" -> stateColorBrightness(s, rgbColor(s) ?: ctx.theme.activeColor("light"))
-        else -> ctx.theme.stateIconColor
+        // ha-button's disabled plain button sets its own color inside .state-unavailable.
+        s?.state == "unavailable" -> inkOpacity(
+            ctx.colorOverride("ha-color-on-disabled-quiet") ?: ctx.theme.color("ha-color-on-disabled-quiet"), 0.5f,
+        )
+        s?.state == "on" -> stateColorBrightness(s, rgbColor(s) ?: ctx.colorOverride("state-light-active-color") ?: ctx.theme.activeColor("light"))
+        else -> ctx.iconInk
     }
 
     companion object {
@@ -338,7 +356,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
          */
         fun disabledButtonColor(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int {
             val c = theme.color("ha-color-on-disabled-quiet")
-            return CardSurface.withAlpha(c, 0.5f)
+            return inkOpacity(c, 0.5f)
         }
     }
 }
@@ -378,6 +396,14 @@ internal class BrightnessDialView(
     private var on = false
     private var fraction = 0f
     private var tint: Int? = null
+
+    /** A style answer can arrive while the user is dragging the ring. Leave the preview alone. */
+    fun recolor(color: Int) {
+        if (tint == color) return
+        tint = color
+        invalidate()
+    }
+
     private var dims = true
     private var enabled = true
     private var dragFraction: Float? = null

@@ -11,13 +11,25 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaStack
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.gapBetweenShown
 import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
+
+private enum class StackMode { VERTICAL, HORIZONTAL, ERROR }
+
+// stack-in-card.ts spreads config over { mode: "vertical" }. Even null replaces the default,
+// so the inner card becomes `null-stack`, which HA renders as hui-error-card.
+private fun JSONObject.stackMode(): StackMode = when {
+    !has("mode") || opt("mode") == "vertical" -> StackMode.VERTICAL
+    opt("mode") == "horizontal" -> StackMode.HORIZONTAL
+    else -> StackMode.ERROR
+}
 
 /**
  * Native `custom:stack-in-card` (`mode: vertical | horizontal`), after stack-in-card 0.2.0: the cards sit in a
@@ -31,13 +43,11 @@ open class StackInCardView(
     ctx: VitroCardContext,
     protected val config: CardConfig,
     build: CardBuilder,
-    horizontal: Boolean = config.raw.optString("mode", "vertical") == "horizontal",
 ) : CardSurface(ctx), ExactHeight {
     private val keep = config.raw.optJSONObject("keep") ?: JSONObject()
 
     /** The built child cards, in order. */
     val children: List<View>
-    private val stack: LinearLayout
 
     // A child whose content overflows its slot (a big heading in a 1-row Markdown card) paints past it, as in the browser;
     // only the card's own rounded outline clips.
@@ -53,6 +63,8 @@ open class StackInCardView(
     init {
         // `<ha-card header=${title}>` (stack-in-card.ts:98).
         config.title?.takeIf { it.isNotEmpty() }?.let { column.addView(haCardHeader(ctx, it), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        val mode = config.raw.stackMode()
+        val horizontal = mode == StackMode.HORIZONTAL
         // stack-in-card 0.2.0 wraps the cards in a plain vertical/horizontal stack; `keep.margin` turns on
         // `outer_padding`, 8 px around that stack.
         val outerPadding = if (keep.has("outer_padding")) keep.optBoolean("outer_padding") else keep.optBoolean("margin", false)
@@ -65,21 +77,22 @@ open class StackInCardView(
         val gapCss = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f)
         val gap = ctx.px(gapCss)
         // The very stack HA's own `horizontal-stack` or `vertical-stack` is here: a hidden card leaves no gap.
-        stack = (if (horizontal) HorizontalStackRow(ctx.context, gap) else ExactStackColumn(ctx.context)).apply {
+        val stack = (if (horizontal) HorizontalStackRow(ctx.context, gap) else ExactStackColumn(ctx.context)).apply {
             clipChildren = false
             clipToPadding = false
+            // One of HA's, in an `ha-card` as tall as what's in it.
+            (this as HaStack).heightIsDefinite = false
             gapBetweenShown(gap, vertical = !horizontal)
             (this as? ExactStackColumn)?.gapLostPx = gapCss * ctx.dp - gap
-            if (outerPadding) {
+            if (outerPadding && mode != StackMode.ERROR) {
                 val pad = ctx.px(8f)
                 setPadding(pad, pad, pad, pad)
             }
         }
-        children = config.childCards.map { child ->
-            val v = build(child)
+        children = if (mode == StackMode.ERROR) listOf(ErrorCardView(ctx, null)) else config.childCards.map(build)
+        for (v in children) {
             strip(v)
             stack.addView(v, if (horizontal) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            v
         }
         column.addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -114,17 +127,16 @@ open class StackInCardView(
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// custom:layout-card
-// ---------------------------------------------------------------------------------------------------------------
-
 internal object StackInCardSpec : CardSpec(
     type = "custom:stack-in-card",
     build = { StackInCardView(ctx, card, childBuilder) },
-    // stack-in-card 0.2.0: its inner `${mode}-stack` card's size (vertical unless `mode: horizontal`).
+    // stack-in-card 0.2.0 delegates getCardSize to the inner card, including hui-error-card.
     masonry = MasonrySize.Live {
-        if (raw.optString("mode", "vertical") == "horizontal") card.childCards.maxOfOrNull { of(it) } ?: 0.0
-        else card.childCards.sumOf { of(it) }
+        when (raw.stackMode()) {
+            StackMode.HORIZONTAL -> card.childCards.maxOfOrNull { of(it) } ?: 0.0
+            StackMode.VERTICAL -> card.childCards.sumOf { of(it) }
+            StackMode.ERROR -> 1.0
+        }
     },
     // stack-in-card 0.2.0.
     configError = { if (!truthy("cards")) "There is no cards parameter defined" else null },

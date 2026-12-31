@@ -8,6 +8,14 @@
       "in": "nel pannello",
       "su": "sul pannello"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Tieni il pannello acceso e collegato per consentire a Kiln di ripristinare la radio Zigbee e restituire la schermata iniziale a eWeLink. Se salti questo passaggio, Kiln ripristina solo il software di avvio. Kiln non apporta altre modifiche a Glassworks o alla radio. Un tentativo precedente potrebbe aver già rimosso l’app o ripristinato la radio.",
+        "back": "Glassworks è stato disinstallato o disattivato",
+        "stillOn": "Glassworks è ancora attivo"
+      }
+    },
+    "usbConnectStep": "**Collega un cavo dati USB-C** da questo computer alla porta interna in basso a destra (lascia scollegata la base relè posteriore) e **attendi che il pannello si avvii**."
   }
 }

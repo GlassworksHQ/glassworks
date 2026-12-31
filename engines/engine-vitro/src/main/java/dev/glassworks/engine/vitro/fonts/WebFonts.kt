@@ -22,6 +22,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 /**
  * The web fonts a dashboard's page would load, for the families its text asks for.
@@ -121,6 +122,9 @@ object WebFonts {
     private var cssUrls: List<String> = emptyList()
     private var cacheDir: File? = null
     private var generation = 0
+    /** Incremented whenever configured stylesheets or loaded faces change, for layout-time strut caches (#4773). */
+    internal var changeGen = 0
+        private set
 
     /** [generation], readable from the loader thread: a job of an older one fetches and pins nothing more. */
     @Volatile private var liveGeneration = 0
@@ -199,6 +203,7 @@ object WebFonts {
                         sheetsText = text
                         faces = parsed
                         loads.putAll(ready)
+                        changeGen++
                     }
                     sheets = if (text != null) Sheets.CACHED else Sheets.NONE
                     // Families drawn in their fallback while this ran: start them now, or read the sheets for them.
@@ -233,6 +238,7 @@ object WebFonts {
     /** Forgets everything (a different server, or a test). */
     fun reset() {
         generation++
+        changeGen++
         cssUrls = emptyList()
         cacheDir = null
         sheets = Sheets.NONE
@@ -261,7 +267,10 @@ object WebFonts {
     fun lookup(family: String, weight: Int, italic: Boolean, generic: String = "sans-serif", sizeSp: Float = 14f): Lookup {
         if (cssUrls.isEmpty()) return Lookup.Absent
         val key = family.lowercase()
-        val request = Request(key, weight, italic, generic, sizeSp)
+        // The same CSS size can come back a fraction off after a round trip through device pixels.
+        // Use whole optical sizes like bundled Inter, for single files and subset cache keys alike.
+        val optical = if (sizeSp.isFinite() && sizeSp > 0f) sizeSp.roundToInt().coerceAtLeast(1).toFloat() else 0f
+        val request = Request(key, weight, italic, generic, optical)
         val existing = if (subsets.isEmpty()) null else subsets[request.copy(size = 0f)] ?: subsets[request]
         existing?.let { group ->
             // The same retry-on-use rule as a single face. Shared files coalesce in checkCached.
@@ -303,7 +312,7 @@ object WebFonts {
             Face.Failed -> Lookup.Absent
             is Face.Ready -> {
                 checkCached(state)
-                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, weight, italic))
+                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, state.axes, weight, italic, optical))
             }
         }
     }
@@ -679,6 +688,7 @@ object WebFonts {
             "pending=${pending.get()} notifyQueued=$notifyQueued executor=${executor.javaClass.name} trace=" + synchronized(trace) { trace.joinToString(" | ") }
 
     private fun notifyChanged() {
+        changeGen++
         note("notify (queued already: $notifyQueued)")
         if (notifyQueued) return
         notifyQueued = true

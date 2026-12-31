@@ -6,16 +6,20 @@ package dev.glassworks.engine.vitro.ui
 
 import android.view.View
 import dev.glassworks.engine.vitro.cards.EnergyFeed
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyTotals
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 
 /**
- * HA's `hui-power-total-badge`, `hui-gas-total-badge` and `hui-water-total-badge` (frontend 20261125.5): what the home uses now,
+ * HA's `hui-power-total-badge`, `hui-gas-total-badge`, `hui-water-total-badge` (frontend 20261125.5) and, since 2027.1,
+ * `hui-energy-rate-total-badge`, which names its resource (20261223.0): what the home uses now,
  * by the sensors in its energy settings ([EnergyTotals]). A tap does nothing. Until the settings are there, and when Home
  * Assistant doesn't give them, there's an empty badge: no pill, but still one of the row's, with the gap beside it.
  */
@@ -24,10 +28,12 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
         POWER("power-total", EnergyTotals.POWER, "mdi:home-lightning-bolt", "ui.panel.lovelace.cards.energy.power_total_title"),
         GAS("gas-total", EnergyTotals.GAS, "mdi:fire", "ui.panel.lovelace.cards.energy.gas_total_title"),
         WATER("water-total", EnergyTotals.WATER, "mdi:water", "ui.panel.lovelace.cards.energy.water_total_title"),
+        HEAT("energy-rate-total", EnergyTotals.HEAT, "mdi:radiator", "ui.panel.lovelace.cards.energy.heat_total_title"),
     }
 
     // A badge that fails on its data mustn't keep the collection's cards from theirs.
     private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, badge), energy = false) { d -> runGuarded("energy") { show(d) } }
+    private val january = HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())
     private var prefs: EnergyPrefs? = null
 
     /** The sensors it follows, and what ends that. */
@@ -41,6 +47,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
             Kind.POWER -> ctx.theme.color("primary-color")
             Kind.GAS -> ctx.theme.color("energy-gas-color")
             Kind.WATER -> ctx.theme.color("energy-water-color")
+            Kind.HEAT -> ctx.theme.color("energy-heat-color")
         }
         icon.setIcon(kind.icon, color)
         blank()
@@ -60,10 +67,9 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
         unfollow()
         sensors = now
         // Home Assistant's page has every state from the start: here the first number waits for the ones it's made of.
-        now.forEach(ctx.watchEntity)
         var there = false
         follows += ctx.session.withStates(now, { there = true; draw() }, { draw() })
-        for (id in now) follows += ctx.store.subscribe(id) { ctx.main.post { if (there && id in sensors) runGuarded("update") { draw() } } }
+        follows += pageStates(ctx).follow(now, draw = { if (there) draw() })
     }
 
     private fun unfollow() {
@@ -75,12 +81,15 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
     private fun draw() {
         val p = prefs ?: return
         val read = { id: String -> ctx.store[id]?.let { EnergyTotals.Reading(it.state, it.attributes["unit_of_measurement"] as? String) } }
-        val text = if (kind == Kind.POWER) EnergyTotals.powerText(EnergyTotals.power(p, read), HaLocale.current)
-            else EnergyTotals.flowText(EnergyTotals.flow(p, kind.sources, read), HaLocale.current)
+        val text = when (kind) {
+            Kind.POWER -> EnergyTotals.powerText(EnergyTotals.power(p, read, january), HaLocale.current)
+            Kind.HEAT -> EnergyPowerGraph.short(EnergyTotals.metered(p, kind.sources, read), HaLocale.current)
+            else -> EnergyTotals.flowText(EnergyTotals.flow(p, kind.sources, read), HaLocale.current)
+        }
         if (background == null) {
             background = pillLook
-            minimumWidth = ctx.px(36f)
-            minimumHeight = ctx.px(36f)
+            minimumWidth = pillSizePx
+            minimumHeight = pillSizePx
             nameLine(badge.raw.truthyText("title") ?: HaText.ui(kind.label))
             place(iconShown = true, textShown = true)
         }
@@ -111,6 +120,14 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
 
     companion object {
         /** The energy badge [badge] is, or null for any other. */
-        fun of(badge: CardConfig, ctx: VitroCardContext): EnergyBadge? = Kind.entries.firstOrNull { it.type == badge.type }?.let { EnergyBadge(ctx, badge, it) }
+        fun of(badge: CardConfig, ctx: VitroCardContext): EnergyBadge? = kind(badge, ctx.haConfig())?.let { EnergyBadge(ctx, badge, it) }
+
+        private fun kind(badge: CardConfig, haConfig: org.json.JSONObject): Kind? =
+            if (badge.type == Kind.POWER.type) Kind.POWER else when (EnergyTotals.meterOf(badge.type, badge.raw.opt("resource"), haConfig)) {
+                "gas" -> Kind.GAS
+                "water" -> Kind.WATER
+                "heat" -> Kind.HEAT
+                else -> null
+            }
     }
 }

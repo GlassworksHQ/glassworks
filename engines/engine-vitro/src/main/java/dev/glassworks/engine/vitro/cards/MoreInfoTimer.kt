@@ -25,14 +25,13 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -52,7 +51,7 @@ internal object MoreInfoTimerPresenter : MoreInfoPresenter {
         MoreInfoRoute.entityGap(state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
-        val view = MoreInfoTimerView(host.ctx, entityId) { host.inFrontend(entityId, "info", "a timer's presets (edit mode)") }
+        val view = MoreInfoTimerView(host.ctx, entityId) { host.inFrontend(entityId, MoreInfoKind.EDIT_PRESETS.key, "a timer's presets (edit mode)") }
         MoreInfoFlex.mount(host, view)
         return object : MoreInfoBinding {
             override fun bind(state: EntityState?) = view.update(state)
@@ -247,7 +246,7 @@ internal class MoreInfoTimerView(
     }
 
     /** `ha-control-button` as a preset: a 36 px pill, at least 72 px, 8 px inside, 12 px around it in its slot. */
-    private fun presetPill(seconds: Int): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    private fun presetPill(seconds: Int): TextView = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
         val label = presetLabel(seconds)
         text = label
         maxLines = 1
@@ -466,13 +465,13 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     private val line = Paint().apply { style = Paint.Style.FILL }
     private val inputs = List(3) { i -> input(i) }
     private val labels = listOf("hh", "mm", "ss").map { l ->
-        cssText(ctx, 10f, labelColor()).apply {
+        cssText(ctx, ctx.pageSize(PageSize.XS), labelColor()).apply {
             text = "$l*"
             includeFontPadding = false
         }
     }
     private val separators = List(2) {
-        cssText(ctx, 14f, separatorColor()).apply {
+        cssText(ctx, ctx.pageSize(PageSize.M), separatorColor()).apply {
             text = ":"
             gravity = Gravity.CENTER
         }
@@ -507,8 +506,8 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     private fun input(index: Int) = TypingField(ctx.context).apply {
         background = null
         setPadding(0, 0, 0, 0)
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         setTextColor(ctx.theme.primaryTextColor)
         gravity = Gravity.CENTER

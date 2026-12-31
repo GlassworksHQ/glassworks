@@ -5,10 +5,18 @@
 package dev.glassworks.setup
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
+import dev.glassworks.dashboard.DashboardHome
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.LightInPlace
+import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Mockup
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -24,6 +32,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.ref.WeakReference
+
+/** Made-up dashboards, for the pictures of them. */
+internal object MadeUp {
+    private val made = JSONObject(RepoFiles.inModule("src/test/resources/dev/glassworks/dashboard/made-up.json").readText())
+    private fun of(name: String) = DashboardOutline.of(made.getJSONObject(name))!!
+    val TABLET = of("home")
+    val ENERGY = of("energy")
+    fun fresh() = of("home")
+    val MUSIC = of("music")
+    /** Home Assistant's own Home. */
+    val ROOMS = DashboardOutline.ofRooms(made.getJSONArray("areas"), made.getJSONArray("floors"))!!
+    fun look(night: Boolean = true) = HomeLook.of(made.getJSONObject("themes"), null, night)
+    val SUNSET = look()
+}
 
 internal class DashboardFixture {
     val initial = DashboardChoices(
@@ -41,7 +64,7 @@ internal class DashboardFixture {
     }
     lateinit var screen: SetupOverlay
 
-    fun show(tablet: Boolean = false, preview: Boolean = false) {
+    fun show(tablet: Boolean = false, preview: Boolean = false, w: Int = if (tablet) 1280 else Mockup.W, h: Int = if (tablet) 800 else Mockup.H) {
         val a = Mockup.activity()
         val panes = listOf(SetupPane(PaneChoice("Voice", "Assist", on = { true }, apply = { null }), emptyList()))
         screen = SetupOverlay(a, if (tablet) TestFrames.tablet(a) else TestFrames.s1(), panes, listOf(step))
@@ -52,7 +75,7 @@ internal class DashboardFixture {
             panelIp = null, signedIn = true, preview = preview,
         ))
         Mockup.idle()
-        if (tablet) Mockup.layout(screen, 1280, 800) else Mockup.layout(screen)
+        Mockup.layout(screen, w, h)
     }
 
     fun label(text: String) = Mockup.label(screen, text)
@@ -105,6 +128,121 @@ class DashboardStepTest {
         show(preview = true)
         tap("Continue")
         assertFalse(answered)
+    }
+
+    @Test fun theSketchCacheKeepsOnlyTwoBoundedPictures() {
+        RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-420dpi")
+        val sketch = DashboardSketch(Mockup.activity())
+        val first = sketch.of("Room")
+        assertTrue(first.width <= 720 && first.height <= 720)
+        assertSame(first, sketch.of("Room"))
+        sketch.of("Tablet")
+        sketch.of("Energy")
+        assertFalse(first === sketch.of("Room"))
+    }
+
+    @Test fun withoutTheHomesColorsItFollowsDarkMode() {
+        RuntimeEnvironment.setQualifiers("+night")
+        val sketch = DashboardSketch(RuntimeEnvironment.getApplication())
+        fun page() = sketch.of("Room").let { it.getPixel(1, it.height - 2) }
+        assertEquals(HomeLook.of(null, null, true).page, page())
+        RuntimeEnvironment.setQualifiers("+notnight")
+        assertEquals(HomeLook.of(null, null, false).page, page())
+    }
+
+    /** A look through a long list, with what's known coming in bit by bit: a panel with 1 GB keeps the pictures it shows. */
+    @Test fun picturesThatAreGoneLeaveMemory() = with(DashboardFixture()) {
+        val names = List(16) { "Room $it" }
+        val seen = ArrayList<WeakReference<Bitmap>>()
+        val canvas = Canvas(Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888))
+        fun look() {
+            Mockup.idle()
+            screen.draw(canvas)
+            val now = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+            if (seen.none { it.get() === now }) seen += WeakReference(now)
+        }
+        fun knows(home: Boolean, outlines: Boolean) {
+            // Read anew each time, as every batch is.
+            options = initial.copy(dashboards = names, dashboard = names[0], home = if (home) DashboardHome(MadeUp.look(), "") else null,
+                outlines = if (outlines) names.associateWith { MadeUp.fresh() } else emptyMap())
+            screen.tick()
+            look()
+        }
+        options = initial.copy(dashboards = names, dashboard = names[0])
+        show()
+        tap("Continue")
+        for (name in names) {
+            knows(home = false, outlines = false)
+            choose(name)
+            look()
+            knows(home = true, outlines = false)
+            repeat(3) { knows(home = true, outlines = true) }
+        }
+        repeat(5) { System.gc(); System.runFinalization(); Thread.sleep(20) }
+        val left = seen.mapNotNull { it.get() }
+        println("MEMORY made=${seen.size} left=${left.size} MB=${left.sumOf { it.allocationByteCount } / 1_048_576f}")
+        assertTrue("${left.size} of ${seen.size}", left.size <= 3)
+        // The one before without its colors, then this one without, with, and as itself. Read again it looks the same: not drawn anew.
+        assertEquals(names.size * 4 - 1, seen.size)
+    }
+
+    @Test fun aLateSketchReplacesOnlyThePicture() = with(DashboardFixture()) {
+        show()
+        tap("Continue")
+        choose("Tablet")
+        val before = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+        options = initial.copy(outlines = mapOf("Tablet" to MadeUp.TABLET))
+        screen.tick()
+        Mockup.idle()
+        assertFalse(before === (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture)
+        assertTrue(card("Tablet").isSelected)
+        tap("Open Tablet")
+        assertEquals(listOf("Tablet" to "vitro"), saves)
+    }
+
+    /** Home Assistant opens a dashboard by itself: the picture is of that one, in the home's colors, whatever draws it. */
+    @Test fun theDefaultIsDrawnAsTheOneThatOpens() = with(DashboardFixture()) {
+        show()
+        fun picture() = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+        fun corner() = picture().let { it.getPixel(it.width / 2, it.height - 2) }
+        val blank = picture()
+        options = initial.copy(outlines = mapOf("Default" to MadeUp.TABLET), home = DashboardHome(MadeUp.SUNSET, "Tablet"))
+        screen.tick()
+        Mockup.idle()
+        val known = picture()
+        assertFalse(blank === known)
+        assertEquals("the home's page color", MadeUp.SUNSET.page, corner())
+        assertEquals("Default", held)
+        tap("Familiar")
+        assertSame("the same with either engine", known, picture())
+        val titles = listOf("home", "lovelace", "energy").map { path ->
+            options = initial.copy(outlines = mapOf("Default" to MadeUp.TABLET), home = DashboardHome(MadeUp.SUNSET, "", path))
+            screen.tick()
+            Mockup.idle()
+            picture().let { b -> IntArray(b.width * b.height / 10).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height / 10) }.toList() }
+        }
+        assertEquals("Home, Overview, and no wrong name for another page", 3, titles.toSet().size)
+    }
+
+    /** It's made on another thread, so it may come a moment after the picture. */
+    @Test fun theLightGoesUpToWhicheverIsChosen() = with(DashboardFixture()) {
+        show()
+        tap(Catalog("onboarding")("onboarding.continue"))
+        fun lit(): Boolean {
+            val at = SetupEyes.stage(screen).heldAt!!
+            val b = Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888)
+            screen.draw(Canvas(b))
+            fun light(x: Float) = b.getPixel(x.toInt(), (at.bottom + 45).toInt()).let { Color.green(it) + Color.blue(it) }
+            return light(at.centerX()) > light(at.left) + 30
+        }
+        for (name in listOf("Default", "Tablet", "Energy", "Default")) {
+            choose(name)
+            val until = System.nanoTime() + 5_000_000_000
+            while (!lit() && System.nanoTime() < until) { Thread.sleep(10); Mockup.idle() }
+            assertTrue(name, lit())
+            repeat(3) { Mockup.idle() }
+            assertTrue("$name: and it stays", lit())
+        }
     }
 
     /** #4936: the sketch drawn for the screen as it was got squashed into the new one. */

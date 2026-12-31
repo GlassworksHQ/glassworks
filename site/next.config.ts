@@ -1,10 +1,21 @@
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import { installRedirects, readCommunity } from "./src/lib/community";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 
+/** The commit this build is of, which the online Vitro check names (app/api/vitro/check). Without git, none. */
+function commit(): string {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+}
+
 const nextConfig: NextConfig = {
+  env: { SITE_COMMIT: commit() },
   cacheComponents: true,
   partialPrefetching: true,
   // Seconds a page may take in the build; what it caches gets 90% of that. The blueprints wait up to a minute for GitHub

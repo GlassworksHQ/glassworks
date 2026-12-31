@@ -157,11 +157,17 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             setGuardedClickListener { ctx.performAction(tap, null) }
             enablePressFeedback()
         }
-        if (displayType != "compact" && (imageTap ?: tap).action != "none") {
-            headerTap = imageTap?.takeIf { it.action != "none" }
+        val fallback = HaRelease.has(HaChange.AREA_IMAGE_ACTION, ctx.haConfig())
+        val own = imageTap?.takeIf { it.action != "none" }
+        if (displayType != "compact" && (own != null || (fallback || imageTap == null) && tap.action != "none")) {
+            headerTap = own
             header.isClickable = true
             header.setGuardedClickListener {
-                if (imageTap != null && imageTap.action != "none") ctx.performAction(imageTap, cameraEntity()) else ctx.performAction(tap, null)
+                // A camera may have appeared or gone away since the card was built.
+                val camera = cameraEntity()
+                if (own != null && (!fallback || own.action != "more-info" || !own.entity.isNullOrEmpty() || camera != null)) {
+                    ctx.performAction(own, camera)
+                } else ctx.performAction(tap, null)
             }
         }
 
@@ -440,7 +446,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         for (id in members) {
             if (!id.startsWith("sensor.")) continue
             val s = ctx.store[id] ?: continue
-            if (s.deviceClass != cls || s.isUnavailable) continue
+            if (s.deviceClass != cls || s.isUnavailable || !s.numericFromAttributes) continue
             val v = s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
             if (unit == null) unit = s.unit
             if (s.unit == unit) {

@@ -28,7 +28,7 @@
       },
       "connect": {
         "title": "Connecte-toi à ton panneau",
-        "body": "Branche-le sur cet ordinateur avec Glassworks en cours d’exécution."
+        "body": "Branche-le sur cet ordinateur et laisse-le allumé."
       }
     },
     "time": {
@@ -46,8 +46,8 @@
       "**Relâche après 2 secondes.** Un écran sombre est normal."
     ],
     "drivers": {
-      "win": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et rebranche-le.",
-      "linux": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 1f3a:efe8 / 1f3a:1010, puis débranche ton panneau et rebranche-le."
+      "win": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et remets-le en mode de récupération.",
+      "linux": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 1f3a:efe8 / 1f3a:1010, puis débranche ton panneau et remets-le en mode de récupération."
     },
     "undo": {
       "factory": {
@@ -58,7 +58,7 @@
       "keep": {
         "title": "Conserver tes paramètres",
         "detail": "Restaure le logiciel et les applis d’origine d’Aqara en conservant ton Wi-Fi et les réglages du panneau.",
-        "restored": "Ton panneau redémarre avec le logiciel et les applications d’origine d’Aqara. Ton Wi-Fi et tes paramètres ont été conservés. Pour repartir de zéro plus tard, choisis « Rétablir les paramètres d’usine » dans les paramètres avancés d’Aqara."
+        "restored": "Ton panneau redémarre avec le logiciel et les applications d’origine d’Aqara. Ton Wi-Fi et tes paramètres ont été conservés. Pour repartir de zéro plus tard, choisis « Rétablir les paramètres d’usine » dans les paramètres avancés d’Aqara. Le débogage USB est toujours activé ; ce rétablissement le désactive aussi."
       },
       "giveBack": {
         "lede": "Laisse ton panneau allumé et branché. Kiln supprime Glassworks et réactive les applications Aqara avant de restaurer ta sauvegarde.",

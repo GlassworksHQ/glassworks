@@ -27,7 +27,10 @@ internal interface Draft {
  *
  * - The one on screen and the [home] view the panel returns to always stay.
  * - Another goes [KEEP_MS] after it left the screen, long enough that a tab in use is never slow by day. The one visited
- *   last, which somebody may want back, stays.
+ *   last, which somebody may want back, stays. The time the screensaver or a dark screen covers the dashboard doesn't
+ *   count ([covered]): nothing can be built then, and the first tap after it should be as quick as before.
+ * - One nobody has opened yet ([IdleViewPreparer]) doesn't go by time: it's small, and it's there for that first tap. A
+ *   view that goes by time may be prepared again, in that smaller form.
  * - When Android runs low on memory ([lowMemory]) they all go at once, the last visited too. Only then do views with web
  *   cards go: their pages load anew. Android 14 and later tell no app in front, so there it's time alone.
  *
@@ -51,10 +54,30 @@ internal class KeptViews(private val owner: VitroView) {
 
     /** Dropped trees with cards still on them, hidden. */
     private val apart = ArrayDeque<View>()
+    val hasPendingDrops: Boolean get() = apart.isNotEmpty()
     private val takeApart = Runnable { takeApart() }
 
     /** The time a slice goes by (tests). */
     internal var clock: () -> Long = SystemClock::uptimeMillis
+
+    /** Since when the screensaver or a dark screen covers the dashboard, [SystemClock.uptimeMillis]; -1 while neither does. */
+    private var coveredAt = -1L
+
+    /** The dashboard is covered now, or isn't any more: no view gets older meanwhile. */
+    fun covered(covered: Boolean) {
+        if (covered == (coveredAt >= 0)) return
+        val now = SystemClock.uptimeMillis()
+        owner.mainHandler.removeCallbacks(look)
+        if (covered) {
+            coveredAt = now
+            return
+        }
+        // A view left while it was covered starts from now.
+        for (entry in left) entry.setValue(minOf(now, entry.value + now - coveredAt))
+        coveredAt = -1
+        // Not as the panel wakes: a look goes through every card of the built views.
+        if (!stopped) owner.mainHandler.postDelayed(look, BUSY_MS)
+    }
 
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
@@ -76,13 +99,16 @@ internal class KeptViews(private val owner: VitroView) {
         val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true
+        owner.idlePreparer.onLowMemory()
         owner.backdropController.glass.lowMemory()
+        owner.shell.dropLayer()
         look()
     }
 
     /** The page is gone for good: nothing waits for it, and nothing starts to. */
     fun stop() {
         stopped = true
+        owner.idlePreparer.stop()
         owner.mainHandler.removeCallbacks(look)
         owner.mainHandler.removeCallbacks(takeApart)
         apart.clear()
@@ -106,8 +132,12 @@ internal class KeptViews(private val owner: VitroView) {
     /** Built view [index] goes: where it's scrolled and the text that wasn't sent wait for it to be built again. */
     fun remember(index: Int) {
         val cache = owner.viewCache
+        // An unshown prepared view has no user scroll or typed text to save.
+        if (index in cache.preparedViews) return
         val key = owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey) ?: return
-        scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
+        val scroll = scrollOf(cache[index])
+        val scrollY = (scroll as? ViewportCull.Scroller)?.restoreTargetY?.takeIf { it > 0 } ?: scroll?.scrollY ?: 0
+        if (scrollY > 0) cache.droppedScrolls[key] = scrollY
         // Of a view still being built, nobody can tell yet how many cards are alike ([drafts]).
         if (owner.scheduler.building?.index == index) return
         val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
@@ -128,11 +158,45 @@ internal class KeptViews(private val owner: VitroView) {
             if (card === tree) apart.removeFirst()
         }
         if (apart.isNotEmpty()) owner.mainHandler.postDelayed(takeApart, FRAME_MS)
+        else owner.idlePreparer.onDropsFinished()
     }
 
     /** The last card in [v], or what's left of a layout with none. */
     private fun lastCard(v: View): View =
         if (v is ViewGroup && v !is CardSurface && v.childCount > 0) lastCard(v.getChildAt(v.childCount - 1)) else v
+
+    // A tab switch shouldn't have to walk the view tree looking for the handful of cards that can hold drafts.
+    private val editors = java.util.WeakHashMap<Draft, Unit>()
+    fun noteEditor(editor: Draft) { editors[editor] = Unit }
+
+    fun startAtTop(index: Int, key: String) {
+        val cache = owner.viewCache
+        if (!cache.droppedDrafts[key].isNullOrEmpty()) return
+        cache.droppedScrolls.remove(key)
+        val tree = cache[index] ?: return
+        val scroll = scrollOf(tree) as? ViewportCull.Scroller ?: return
+        if (scroll.scrollY == 0 && scroll.cancelRestore == null) return
+        for (editor in editors.keys) {
+            var v = editor as? View
+            while (v != null) {
+                if (v === tree || v === cache.overlayFrames[index]) {
+                    if (editor.draft.isNotBlank()) return
+                    break
+                }
+                v = v.parent as? View
+            }
+        }
+        scroll.startAtTop()
+    }
+
+    fun scrollToTop(index: Int) {
+        (scrollOf(owner.viewCache[index]) as? ViewportCull.Scroller)?.startAtTop()
+    }
+
+    private fun ViewportCull.Scroller.startAtTop() {
+        cancelRestore?.invoke()
+        scrollTo(0, 0)
+    }
 
     /** View [index] is being built: it goes back to where it was scrolled as it was dropped, as soon as it's tall enough. */
     fun built(index: Int) {
@@ -156,10 +220,15 @@ internal class KeptViews(private val owner: VitroView) {
     private fun drafts(v: View?): List<Draft> =
         if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
 
+    private fun mayDrop(index: Int): Boolean =
+        index != current && (index != home() || index in owner.viewCache.preparedViews)
+
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
-        if (stopped) return
-        val next = owner.viewCache.keys.filter { it != current && it != home() }.map { it to dueIn(it) }.minByOrNull { it.second }
+        if (stopped || coveredAt >= 0 && !low) return
+        val next = owner.viewCache.keys.filter(::mayDrop)
+            .map { it to dueIn(it) }
+            .minWithOrNull(compareBy<Pair<Int, Long>> { it.second }.thenBy { it.first !in owner.viewCache.preparedViews })
         if (next == null || next.second > 0) low = false
         if (next == null || next.second == Long.MAX_VALUE) return
         when {
@@ -169,7 +238,10 @@ internal class KeptViews(private val owner: VitroView) {
                 waiting = true
                 Looper.myQueue().addIdleHandler {
                     waiting = false
-                    if (!stopped && !busy() && next.first != current && next.first in owner.viewCache) drop(next.first)
+                    if (!stopped && !busy() && mayDrop(next.first) && dueIn(next.first) == 0L && (low || coveredAt < 0)) {
+                        drop(next.first)
+                        if (!low) owner.idlePreparer.onVisitedDropped()
+                    }
                     look()
                     false
                 }
@@ -181,7 +253,7 @@ internal class KeptViews(private val owner: VitroView) {
     private fun dueIn(index: Int): Long {
         val tree = owner.viewCache[index] ?: return Long.MAX_VALUE
         if (low) return 0
-        if (index == visited) return Long.MAX_VALUE
+        if (index == visited || index in owner.viewCache.preparedViews) return Long.MAX_VALUE
         if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE
         val since = SystemClock.uptimeMillis() - left.getOrPut(index) { SystemClock.uptimeMillis() }
         return (KEEP_MS - since).coerceAtLeast(0)

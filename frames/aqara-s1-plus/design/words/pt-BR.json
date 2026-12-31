@@ -28,7 +28,7 @@
       },
       "connect": {
         "title": "Conecte-se ao seu painel",
-        "body": "Conecte-o a este computador com o Glassworks em execução."
+        "body": "Conecte-o a este computador e deixe-o ligado."
       }
     },
     "time": {
@@ -46,8 +46,8 @@
       "**Solte após 2 segundos.** Uma tela escura é normal."
     ],
     "drivers": {
-      "win": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e conecte de novo.",
-      "linux": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, adicione uma regra udev uma vez para 1f3a:efe8 / 1f3a:1010, depois desconecte o painel e conecte de novo."
+      "win": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e coloque-o de volta no modo de recuperação.",
+      "linux": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, adicione uma regra udev uma vez para 1f3a:efe8 / 1f3a:1010, depois desconecte o painel e coloque-o de volta no modo de recuperação."
     },
     "undo": {
       "factory": {
@@ -58,7 +58,7 @@
       "keep": {
         "title": "Manter suas configurações",
         "detail": "Restaura o software e os apps originais da Aqara e mantém as configurações do Wi-Fi e do painel.",
-        "restored": "Seu painel está reiniciando com o software e os apps originais da Aqara. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, escolha Restaurar configurações de fábrica nas configurações avançadas da Aqara."
+        "restored": "Seu painel está reiniciando com o software e os apps originais da Aqara. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, escolha Restaurar configurações de fábrica nas configurações avançadas da Aqara. A depuração USB continua ativada; essa restauração também a desativa."
       },
       "giveBack": {
         "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e reativa os apps da Aqara antes de restaurar seu backup.",

@@ -49,34 +49,59 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         val p = running as? AssistPane ?: return emptyList()
         // Its controls cover the pane's entities; a new one would be listed after them.
         val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url",
-            "timer_sound", "wake_sound_url", "timer_sound_url")
+            "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker")
         // Built with the page: a failure the engine retries offers Try again (#458).
         val tryAgain = if (VoiceStatus.retries(p.readiness)) {
             SettingsItem.Action(assistText("assist.model"), { VoiceStatus.retryLine(p.readiness, p.clock()) }, assistText("assist.retry")) { d -> p.retryNow(); d(null) }.keyed("Wake word model")
         } else null
+        // Built with the page, too.
+        val two = p.wakeWords[1].isNotEmpty()
+        fun phrase(id: String) = WakeWords.parse(id, prefs.customWord)?.phrase
         return listOf(SettingsSection(id, assistText("assist.title"), covers = covers, status = {
-            val w = prefs.wakeWord
+            val words = phrases(p.wakeWords[0], p.wakeWords[1], prefs.customWord)
             val r = p.readiness
             if (VoiceStatus.problem(r)) PaneState(PaneState.Kind.PROBLEM, "${VoiceStatus.display(r)} · Assist")
-            else PaneState(PaneState.Kind.RUNNING, if (w.isEmpty()) assistText("assist.noWord") else assistText("assist.word", "word" to (prefs.parsedWord()?.phrase ?: w)))
-        }, items = listOf(
+            else PaneState(PaneState.Kind.RUNNING, when (words.size) {
+                0 -> assistText("assist.noWord")
+                1 -> assistText("assist.word", "word" to words[0])
+                else -> assistText("assist.wordTwo", "first" to words[0], "second" to words[1])
+            })
+        }, items = listOfNotNull(
             SettingsItem.Status(
-                text = { VoiceStatus.line(p.readiness, prefs.micMuted, prefs.wakeWord, p.clock(), prefs.customWord) },
-                ok = { !prefs.micMuted && prefs.wakeWord.isNotEmpty() && p.readiness.let { it == null || it == VoiceReadiness.Ready } },
+                text = { VoiceStatus.line(p.readiness, prefs.micMuted, p.wakeWords[0], p.clock(), prefs.customWord, p.wakeWords[1]) },
+                ok = { !prefs.micMuted && p.wakeWords.any { it.isNotEmpty() } && p.readiness.let { it == null || it == VoiceReadiness.Ready } },
                 problem = { VoiceStatus.problem(p.readiness) },
             ),
             SettingsItem.Group(assistText("assist.listening"), listOfNotNull(
                 tryAgain,
-                SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d -> p.useWakeWord(v); done(d) }.keyed("Wake word"),
+                // With two, Home Assistant's selects wouldn't follow a pick made here ([AssistPane.useWakeWord]).
+                if (two) SettingsItem.Info(title = { assistText("assist.wakeWord") }, detail = { phrase(p.wakeWords[0]) ?: assistText("assist.noSelection") }).keyed("first-wake-word")
+                else SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d ->
+                    d(if (p.useWakeWord(v)) null else assistText("assist.second.picked", "word" to phrase(p.wakeWords[1]).orEmpty()))
+                }.keyed("Wake word"),
+                // Home Assistant shows its second select on every panel, whatever the panel says it can do (docs/research/two-wake-words.md).
+                SettingsItem.Info(title = { assistText("assist.second.title") }, detail = {
+                    (if (p.maxWakeWords < 2) assistText("assist.second.one") else secondLine(p.wakeWords[0], p.wakeWords[1], prefs.customWord)) +
+                        when (p.wordsToPickAgain.size) {
+                            0 -> ""
+                            1 -> " " + assistText("assist.second.again", "word" to phrase(p.wordsToPickAgain[0]).orEmpty())
+                            else -> " " + assistText("assist.second.againBoth")
+                        }
+                }).keyed("second-wake-word"),
                 SettingsItem.Slider(assistText("assist.threshold"), { prefs.threshold }, 0.1f, 0.99f, 0.01f, { v ->
                     String.format(Locale.ROOT, "%.2f", v) + if (kotlin.math.abs(v - prefs.defaultThreshold) < 0.005f) assistText("assist.default") else ""
-                }, detail = assistText("assist.thresholdDetail")) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
+                }, detail = assistText("assist.thresholdDetail") + when {
+                    !two -> ""
+                    p.wakeWords[0].isEmpty() -> " " + assistText("assist.second.thresholdAlone", "word" to phrase(p.wakeWords[1]).orEmpty())
+                    else -> " " + assistText("assist.second.threshold", "first" to phrase(p.wakeWords[0]).orEmpty(), "second" to phrase(p.wakeWords[1]).orEmpty())
+                }) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
             )).keyed("Listening"),
             customWordGroup(p),
             SettingsItem.Group(assistText("assist.microphone"), listOf(
                 SettingsItem.Switch(assistText("assist.mute"), assistText("assist.muteDetail"), { prefs.micMuted }) { v, d -> prefs.micMuted = v; done(d) }.keyed("Mute microphone"),
                 SettingsItem.Slider(assistText("assist.gain"), { prefs.micGain }, 0.5f, 4f, 0.1f, { String.format(Locale.ROOT, "%.1f×", it) }, detail = assistText("assist.gainDetail")) { v, d -> prefs.micGain = v; done(d) }.keyed("Mic gain"),
             )).keyed("Microphone"),
+            replies(p),
             SettingsItem.Group(assistText("assist.heard"), listOf(
                 SettingsItem.Switch(assistText("assist.overlay"), assistText("assist.overlayDetail"), { prefs.overlay }) { v, d -> prefs.overlay = v; done(d) }.keyed("Voice overlay"),
             )).keyed("On screen"),
@@ -94,6 +119,35 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 )
             },
         )))
+    }
+
+    /**
+     * Where the assistant's replies are said ([ReplySpeaker]). The choice is there once Home Assistant has listed a speaker, which
+     * it is asked to only when somebody taps Find: a panel that may not run actions gets a repair notice there for asking.
+     */
+    private fun replies(p: AssistPane): SettingsItem {
+        val r = p.replies
+        val choice = if (r.speakers.isEmpty() && prefs.replySpeaker.isEmpty()) null else SettingsItem.Choice(
+            assistText("assist.replies.on"), { prefs.replySpeaker },
+            {
+                listOf("" to assistText("assist.replies.panel")) + r.speakers +
+                    listOfNotNull(prefs.replySpeaker.takeIf { id -> id.isNotEmpty() && r.speakers.none { it.first == id } }?.let { it to r.name(it) })
+            },
+            perPanel = true, // the speaker of this panel's room
+        ) { v, d -> p.playRepliesOn(v); done(d) }.keyed("reply-speaker")
+        return SettingsItem.Group(assistText("assist.replies.title"), listOfNotNull(
+            choice,
+            SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = { repliesLine(r.status, r.name(prefs.replySpeaker), prefs.replySpeaker, r.listens) }, fixable = { r.status in TO_FIX }).keyed("replies-status"),
+            SettingsItem.Action(assistText("assist.replies.find"), { assistText("assist.replies.findDetail") }, assistText("assist.replies.search")) { d ->
+                r.find { how ->
+                    d(when {
+                        how != ReplySpeaker.Status.READY -> repliesLine(how, "", "")
+                        r.speakers.isEmpty() -> assistText("assist.replies.none")
+                        else -> null
+                    })
+                }
+            }.keyed("find-speakers"),
+        )).keyed("replies")
     }
 
     /** A sound file's address and what plays now (#3590). Saving waits for the download, so the page that comes back says how it went. */
@@ -145,11 +199,53 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
     }
 
     companion object {
+        /** Where replies go now, and why not to the speaker that is picked. */
+        internal fun repliesLine(status: ReplySpeaker.Status, name: String, id: String, listens: Boolean = false): String = when (status) {
+            ReplySpeaker.Status.PANEL -> assistText("assist.replies.onPanel")
+            ReplySpeaker.Status.NOT_CONNECTED -> assistText("assist.replies.notConnected")
+            ReplySpeaker.Status.ASKING -> assistText("assist.replies.asking")
+            ReplySpeaker.Status.NOT_ALLOWED -> assistText("assist.replies.notAllowed")
+            ReplySpeaker.Status.NOT_FOUND -> assistText("assist.replies.notFound", "id" to id)
+            ReplySpeaker.Status.NOT_LISTED -> assistText("assist.replies.notListed")
+            ReplySpeaker.Status.CANNOT_PLAY -> assistText("assist.replies.cannotPlay", "name" to name)
+            ReplySpeaker.Status.OWN -> assistText("assist.replies.own")
+            ReplySpeaker.Status.UNAVAILABLE -> assistText("assist.replies.unavailable", "name" to name)
+            ReplySpeaker.Status.FAILING -> assistText("assist.replies.failing", "name" to name)
+            ReplySpeaker.Status.READY -> if (listens) assistText("assist.replies.ready", "name" to name) else assistText("assist.replies.readyTap", "name" to name)
+        }
+
+        /** What somebody can put right, here or in Home Assistant. */
+        private val TO_FIX = setOf(ReplySpeaker.Status.NOT_ALLOWED, ReplySpeaker.Status.NOT_LISTED, ReplySpeaker.Status.CANNOT_PLAY)
+
         /** The line under the heading. */
-        fun status(muted: Boolean, wakeWord: String, custom: CustomWord? = null): String = when {
-            muted -> assistText("assist.muted")
-            wakeWord.isEmpty() -> assistText("assist.noWakeWord")
-            else -> assistText("assist.listeningFor", "word" to WakeWords.parse(wakeWord, custom)?.phrase.toString())
+        fun status(muted: Boolean, wakeWord: String, custom: CustomWord? = null, second: String = ""): String {
+            val words = phrases(wakeWord, second, custom)
+            return when {
+                muted -> AssistLauncher.mutedText
+                words.isEmpty() -> assistText("assist.noWakeWord")
+                words.size == 1 -> assistText("assist.listeningFor", "word" to words[0])
+                else -> assistText("assist.listeningForTwo", "first" to words[0], "second" to words[1])
+            }
+        }
+
+        /** What the panel listens for, as a person says it: none, one or two. */
+        fun phrases(first: String, second: String, custom: CustomWord?): List<String> =
+            listOf(first, second).mapNotNull { WakeWords.parse(it, custom)?.phrase }
+
+        /**
+         * The official words Home Assistant's Voice Support app has a model to check with (docs/voice-and-timers.md, December
+         * 2026). Home Assistant asks for the check only if it has one for every active word (esphome/assist_satellite.py
+         * _wake_word_audio_wanted), so one it can't check turns it off for the other too.
+         */
+        private val CHECKED = setOf("okay_nabu", "hey_jarvis", "hey_mycroft")
+
+        /** The second word and where to pick it, and what it costs the first ([CHECKED]) if it does. */
+        fun secondLine(first: String, second: String, custom: CustomWord?): String {
+            val word = WakeWords.parse(second, custom)?.phrase ?: return assistText("assist.second.none")
+            val unchecked = listOf(first, second).filter { it.isNotEmpty() && it !in CHECKED }
+                .singleOrNull()?.takeIf { first.isNotEmpty() }?.let { WakeWords.parse(it, custom)?.phrase }
+            return assistText("assist.second.picked", "word" to word) +
+                (unchecked?.let { " " + assistText("assist.second.unchecked", "word" to it) } ?: "")
         }
 
         /**

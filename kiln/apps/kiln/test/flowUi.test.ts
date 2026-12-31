@@ -4,7 +4,7 @@ import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
-import { BCB_BYTES, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { BCB_BYTES, LoaderStopped, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { AskBridge, Declined, flowUi } from '../src/wizard/flowUi';
@@ -18,6 +18,14 @@ function store() {
 }
 
 describe('AskBridge', () => {
+  it('a panel in Android picked in the middle of an install: pick the other one, with no word on what was written', async () => {
+    const st = store();
+    const bridge = new AskBridge(st.dispatch);
+    void bridge.open('fastboot', () => Promise.reject(new LoaderStopped('android', 'the panel still runs Android')), new AbortController().signal);
+    await bridge.click();
+    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'That one is running Android. Click the button again and pick the panel named here.', notPicked: false });
+  });
+
   it('Not now ends a set-up connect ask with Declined, and the sheet goes; an install\'s own asks can\'t be declined', async () => {
     const st = store();
     const bridge = new AskBridge(st.dispatch);
@@ -70,7 +78,7 @@ describe('AskBridge', () => {
       return 'fb';
     }, new AbortController().signal);
     await bridge.click();
-    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'Nothing was picked. Click the button again to open the list.' });
+    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'Nothing was picked. Click the button again to open the list.', notPicked: true });
     await bridge.click();
     await expect(asked).resolves.toBe('fb');
     expect(st.get().ask).toBeUndefined();
@@ -95,7 +103,7 @@ describe('AskBridge', () => {
       return Promise.resolve('panel');
     }, new AbortController().signal);
     await bridge.click();
-    expect(st.get().ask).toEqual({ kind: 'adb', busy: false, error: 'this browser has no WebUSB (use Chrome or Edge)' });
+    expect(st.get().ask).toEqual({ kind: 'adb', busy: false, error: 'this browser has no WebUSB (use Chrome or Edge)', notPicked: false });
     await bridge.click();
     await expect(asked).resolves.toBe('panel');
   });
@@ -144,13 +152,18 @@ describe('flowUi', () => {
 /** A Session on the real S1 recipe and InstallFlow, with simulated USB devices. `backup`: the one this browser holds. */
 function session(uboot: FakeUboot, backup?: { meta: BackupMeta; files: BackupFile[] }) {
   const saved: BackupMeta[] = [];
+  const stored = new Map<string, BackupFile[]>(backup ? [[backup.meta.id, backup.files]] : []);
   const s = new Session({
     recipe: s1Plus,
     frame: s1PlusUi,
     requestFel: async () => new FelDevice(new FakeBrom()),
     asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(200_000).fill(7)),
     hasAsset: async () => true,
-    backups: { save: async (m) => { saved.push(m); }, original: async () => backup?.meta, files: async () => backup?.files ?? [] },
+    backups: {
+      save: async (m, f) => { saved.push(m); stored.set(m.id, f); },
+      original: async () => backup?.meta,
+      files: async (m) => stored.get(m.id) ?? backup?.files ?? [],
+    },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     // a macrotask, so the engine's device polling can't starve the test's own timers
     sleep: () => new Promise((r) => setTimeout(r, 0)),
@@ -187,7 +200,7 @@ describe('the real InstallFlow through the wizard', () => {
 
   it('backs up every partition into the store before a later step fails, and says nothing was written', async () => {
     const layout: [string, number | Uint8Array][] = [
-      ...s1Plus.backup.parts.map((p): [string, number | Uint8Array] => [p, p === 'boot' ? demoBootImage(0x2000000) : 0x4000]),
+      ...s1Plus.backup.parts.map((p): [string, number | Uint8Array] => [p, p === 'boot' ? demoBootImage(0x2000000) : p === 'misc' ? new Uint8Array(0x4000) : 0x4000]),
       ['super', 0x60000000],
     ];
     const uboot = new FakeUboot(layout);
@@ -210,7 +223,11 @@ describe('the real InstallFlow through the wizard', () => {
     const stock = (n: string, size: number) => new Uint8Array(size).map((_, i) => (i * 7 + n.length) & 0xff);
     const parts: [string, Uint8Array][] = [['boot', demoBootImage(0x200000)], ['vbmeta', stock('vbmeta', 0x10000)], ['bootloader', stock('bootloader', 0x40000)]];
     const misc = new Uint8Array(0x10000).map((_, i) => (i < BCB_BYTES ? 0 : i & 0xff)); // an empty message, as the panel's is
-    const uboot = new FakeUboot([...parts.map(([n, d]): [string, Uint8Array] => [n, new Uint8Array(d.length).fill(0x55)]), ['misc', misc], ['super', 0x60000000]]);
+    const uboot = new FakeUboot([
+      ...parts.map(([n, d]): [string, Uint8Array] => [n, n === 'boot' ? d.slice() : new Uint8Array(d.length).fill(0x55)]),
+      ['misc', misc],
+      ['super', 0x60000000],
+    ]);
     const meta = { id: 's1-backup-20261202-090000', created: '2026-12-02T09:00:00Z', bootWasPatched: false, files: [] } as unknown as BackupMeta;
     const { s } = session(uboot, { meta, files: parts.map(([part, data]) => ({ part, data }) as BackupFile) });
     await s.openUndo();

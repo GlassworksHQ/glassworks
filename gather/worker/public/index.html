@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
@@ -7,6 +7,9 @@
   <title>Gather · Glassworks</title>
   <link rel="icon" href="/mark.svg" />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/frames/models.css" />
+  <link rel="stylesheet" href="/uplight.css" />
+  <link rel="stylesheet" href="/workspace.css" />
   <svg class="sprite" aria-hidden="true">
     <symbol id="i-chat" viewBox="0 0 24 24">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -93,52 +96,56 @@
     </symbol>
   </svg>
   <header class="top">
-    <h1><img src="/mark.svg" alt="" />Gather</h1>
+    <h1><img src="/mark.svg" alt="" /><span>Glassworks</span> Gather</h1>
     <span class="tag">Beta</span>
     <span id="crumb" class="crumb"></span>
     <div class="identity">
-      <span id="account"></span>
+      <a id="kilnInbox" href="/inbox" hidden><svg class="i"><use href="#i-inbox" /></svg>Kiln inbox</a>
+      <a id="agentAccess" href="/access" hidden>Agent access</a>
+      <span id="account"></span><button class="theme" id="theme">Light</button>
       <form id="logout" hidden method="post" action="/auth/logout"><button class="quiet">Sign out</button></form>
     </div>
   </header>
   <main>
     <section id="signin" class="hero" hidden>
-      <span class="eyebrow"
-        ><svg class="i"><use href="#i-shield" /></svg>Glassworks support</span
-      >
-      <h2>Work on a panel together, from anywhere</h2>
-      <p>
-        Gather puts a panel owner, Glassworks maintainers and an AI assistant in one room. Chat, share photos and fix
-        things over USB from your browser. Nothing touches the panel until its owner approves it.
-      </p>
-      <div id="seats" hidden>
-        <h3>Continue your session</h3>
-        <div id="seatList"></div>
-      </div>
-      <ul class="facts">
-        <li>
-          <svg class="i"><use href="#i-link" /></svg>
-          <span
-            ><b>Got an invitation?</b> Open the link your maintainer sent you. You don’t need an account or anything
-            installed.</span
-          >
-        </li>
-        <li>
-          <svg class="i"><use href="#i-box" /></svg>
-          <span
-            ><b>Have a device we don’t support yet?</b>
-            <a href="https://github.com/GlassworksHQ/glassworks/issues/2305" target="_blank" rel="noreferrer"
-              >Tell us about it</a
-            >
-            and we may set up a session.</span
-          >
-        </li>
-      </ul>
-      <div class="row">
-        <a href="/auth/login" class="button"
-          ><svg class="i"><use href="#i-github" /></svg>Maintainer sign-in</a
+      <div class="welcome">
+        <span class="eyebrow"
+          ><svg class="i"><use href="#i-shield" /></svg>Glassworks support</span
         >
+        <h2>Get to know your panel</h2>
+        <p>
+          Check a device on your own, or join a maintainer in a live session. You choose what to share and approve each
+          device step.
+        </p>
+        <div id="seats" hidden>
+          <h3>Continue your session</h3>
+          <div id="seatList"></div>
+        </div>
+        <ul class="facts">
+          <li>
+            <svg class="i"><use href="#i-link" /></svg>
+            <span
+              ><b>Got an invitation?</b> Open the link your maintainer sent you. You don’t need an account or anything
+              installed.</span
+            >
+          </li>
+          <li>
+            <svg class="i"><use href="#i-box" /></svg>
+            <span
+              ><b>Have a device we don’t support yet?</b>
+              Run a private check, then
+              <a href="https://github.com/GlassworksHQ/glassworks/issues/2305" target="_blank" rel="noreferrer"
+                >tell us about it</a
+              >.</span
+            >
+          </li>
+        </ul>
+        <div class="row">
+          <a href="/check" class="button">Check a new device</a>
+          <a href="/auth/login">Maintainer sign-in</a>
+        </div>
       </div>
+      <div id="signinStage"></div>
     </section>
     <section id="start" hidden>
       <aside class="catalog">
@@ -158,24 +165,59 @@
       </aside>
       <div class="detail">
         <div class="frameHead">
-          <div class="art"><img id="panelArt" alt="" hidden /></div>
+          <div class="art" id="panelArt" hidden></div>
           <div class="headText">
-            <div class="titleRow">
-              <h2 id="name"></h2>
-              <span id="stage"></span>
-            </div>
+            <span id="stage" class="caps"></span>
+            <h2 id="name"></h2>
             <a id="source" class="ref-line" rel="noreferrer" target="_blank">View on GitHub ↗</a>
             <p id="description"></p>
             <div id="specs"></div>
+            <div id="nextAction"></div>
           </div>
-          <button id="create" class="cta">
-            <svg class="i"><use href="#i-plus" /></svg>New session
-          </button>
         </div>
         <nav id="metrics" aria-label="Frame views"></nav>
         <button type="button" id="overview" class="quiet" hidden>← Frame overview</button>
         <div class="desk">
           <div class="col">
+            <div id="factsView" class="panel">
+              <div class="heading">
+                <h3>What we know</h3>
+                <small id="factCount"></small>
+              </div>
+              <dl id="facts"></dl>
+            </div>
+            <div id="reportsView" class="panel">
+              <div class="heading">
+                <h3>Reports</h3>
+                <button class="secondary" id="addReport">Add a report</button>
+              </div>
+              <div id="importReport" hidden>
+                <label
+                  >Paste reviewed Gather Markdown or evidence JSON<textarea
+                    id="pasteReport"
+                    rows="7"
+                    maxlength="32768"
+                    autocomplete="off"
+                    spellcheck="false"
+                  ></textarea>
+                </label>
+                <p>Reports are unverified and stay in this tab. Reloading clears them.</p>
+                <button id="importButton">Add to this frame</button>
+                <p role="status" id="importStatus"></p>
+              </div>
+              <div id="reports"></div>
+            </div>
+          </div>
+          <div class="col">
+            <div id="checksView" class="panel">
+              <div class="heading">
+                <h3>Checks</h3>
+                <button class="secondary" id="editScript">Customize</button>
+              </div>
+              <div id="quickCheck"></div>
+              <div id="editor" hidden></div>
+              <div id="checks"></div>
+            </div>
             <div id="sessionsView" class="panel">
               <div class="heading">
                 <h3>Active sessions</h3>
@@ -184,14 +226,12 @@
                 </button>
               </div>
               <div id="directory"></div>
+              <button id="create" class="secondary">
+                <svg class="i"><use href="#i-plus" /></svg>New session
+              </button>
+
               <p id="mode"></p>
             </div>
-            <div id="checksView" class="panel">
-              <div class="heading"><h3>Read-only checks</h3></div>
-              <div id="checks"></div>
-            </div>
-          </div>
-          <div class="col">
             <div id="githubView" class="panel">
               <div class="heading">
                 <h3>
@@ -224,7 +264,8 @@
           <svg class="i"><use href="#i-shield" /></svg>You approve every device step, one at a time.
         </li>
         <li>
-          <svg class="i"><use href="#i-lock" /></svg>Gather AI can join only if you allow it.
+          <svg class="i"><use href="#i-lock" /></svg>Maintainers can work with authorized coding agents. A guest AI
+          joins only with your approval.
         </li>
         <li>
           <svg class="i"><use href="#i-clock" /></svg>The session ends after 24 hours of inactivity. Ending it deletes
@@ -276,7 +317,7 @@
               <svg class="i"><use href="#i-shield" /></svg>The owner approves every device step.
             </li>
             <li>
-              <svg class="i"><use href="#i-lock" /></svg>Gather AI joins only after both of you approve.
+              <svg class="i"><use href="#i-lock" /></svg>Authorized agents act as maintainers. Guest AI needs both approvals.
             </li>
             <li>
               <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after 24 hours of inactivity.
@@ -347,7 +388,7 @@
                 <div id="hardware" hidden>
                   <p class="hint">
                     Use desktop Chrome or Edge. Gather shares connection state, never USB identifiers. You approve each
-                    step unless you grant automatic basic reads. Results and file reads go to the maintainer and any
+                    step unless you grant automatic basic reads. Results and file reads go to the maintainer, authorized coding agents and any
                     paired AI. Disconnect here before opening Kiln.
                   </p>
                   <div class="row">
@@ -513,6 +554,7 @@
                 <button id="send">Send</button>
               </form>
               <div id="feedback" role="status"></div>
+              <small id="markdown">Markdown works here.</small>
             </div>
           </div>
           <aside id="dock" class="dock" aria-label="Live output" hidden></aside>

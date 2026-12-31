@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.ClockDateStyles
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -214,6 +215,20 @@ class CompatCheckerTest {
             Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 18pt", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px 4px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px calc(2px + 2px)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px calc(2px + 4px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px 8px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px\t8px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 1e1vw", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: min(4px, sqrt(4) * 1px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: min(4px, sqrt(4) * 1px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 2vw", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: env(x, 4px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: max(2px, 0.5em)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: max(2px, 1vw)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-width: 4px red", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20px / 10px", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(20px / 2)", false),
@@ -331,6 +346,47 @@ class CompatCheckerTest {
         assertTrue(v.notes.toString(), v.notes.any { "text-overflow" in it && "known gap" in it })
         assertTrue(v.notes.toString(), v.notes.any { "white-space: nowrap" in it && "known gap" in it })
         assertIsland(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "-webkit-line-clamp")
+    }
+
+    /** `clock-date-style-cases.json`, as the site's checker and the audit script read it (#5377). */
+    @Test
+    fun whatTheClocksDateDoesntDrawIsNamed() {
+        val text = javaClass.classLoader!!.getResourceAsStream("dev/glassworks/engine/vitro/compat/clock-date-style-cases.json")!!.bufferedReader().use { it.readText() }
+        val cases = JSONObject(text).getJSONArray("cases")
+        assertTrue(cases.length() > 0)
+        val margins = JSONObject(text).getJSONArray("margins")
+        for (i in 0 until margins.length()) {
+            val case = margins.getJSONObject(i)
+            val card = case.optJSONObject("card") ?: JSONObject().put("type", "clock")
+            val json = card.put("card_mod", JSONObject().put("style", case.getString("css"))).toString()
+            if (case.optBoolean("island")) assertIsland(json, "margin")
+            else assertEquals(case.getString("css"), case.getBoolean("drawn"), assertNative(json).notes.isEmpty())
+        }
+        val named = Regex("""`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively""")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val what = case.getString("what")
+            val v = assertNative("""{"type": "clock", "date_format": "long", "card_mod": {"style": {"hui-clock-card-digital$": ${style(case.getString("css"))}}}}""")
+            val undrawn = case.getJSONArray("undrawn").let { a -> (0 until a.length()).map(a::getString) }
+            assertEquals(what, undrawn, v.notes.flatMap { n -> named.findAll(n).map { it.groupValues[1] + " " + it.groupValues[2] } }.distinct())
+            if (undrawn.isEmpty()) assertEquals(what, emptyList<String>(), v.notes)
+        }
+    }
+
+    @Test
+    fun aLongClockSelectorTakesNoMoreThanItsLength() {
+        val n = 400_000
+        val started = System.nanoTime()
+        assertEquals(".date", ClockDateStyles.part(".date".repeat(n / 5)))
+        assertEquals(null, ClockDateStyles.part(".date-line".repeat(n / 10) + " x"))
+        assertEquals(".date", ClockDateStyles.part("(".repeat(n / 2) + ")".repeat(n / 2) + ".date"))
+        assertEquals(null, ClockDateStyles.part("[".repeat(n)))
+        for (value in listOf("1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5))) {
+            ClockDateStyles.marginUndrawn(value)
+            ClockDateStyles.undrawn(".date-container", "margin-top", value, checkable = true)
+        }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("$ms ms", ms < 10_000)
     }
 
     @Test
@@ -502,8 +558,9 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { width: 50% }"), "only applies to pinned")
         assertNative(tileWith("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"))
         assertNative(tileWith("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"))
+        assertNative(tileWith("ha-card { box-shadow: inset 0 0 min(4px, 1em) red }"))
         // One layer it can't read, and a browser draws the others too.
-        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)")) {
+        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1vw) red", "0 0 4px oklch(0.5 0.1 200)")) {
             assertIsland(tileWith("ha-card { box-shadow: $css }"), "only a browser reads")
         }
         // One no browser takes is dropped: it costs nobody a native card.
@@ -578,7 +635,7 @@ class CompatCheckerTest {
 
     /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
     @Test
-    fun markdownAlertsStayNativeButTaskListsGoToHa() {
+    fun markdownAlertsAndTaskListsStayNative() {
         fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
             dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
         for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
@@ -592,7 +649,7 @@ class CompatCheckerTest {
         }
         for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
             "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
-            assertTrue(text, reason(text).toString().contains("checkboxes"))
+            assertNull(text, reason(text))
         }
         for (text in listOf(
             "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",

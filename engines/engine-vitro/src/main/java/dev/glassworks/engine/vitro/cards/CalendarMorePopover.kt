@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -274,11 +275,11 @@ internal class CalendarMorePopover(
             val time = CalendarCardView.timeText(e.startMs, tz)
             val mark = if (e.tentative) TentativeEvent.dot(ctx, color) else TentativeEvent.disc(color)
             val timeTv = textLabel(12f, ctx.theme.primaryTextColor, Inter.REGULAR, clip = true).apply { text = time; maxLines = 1 }
-            val titleTv = textLabel(12f, ctx.theme.primaryTextColor, Inter.BOLD, clip = true).apply { text = e.summary; maxLines = 1 }
+            val titleTv = textLabel(12f, ctx.theme.primaryTextColor, Inter.BOLD, clip = true).apply { text = e.title; maxLines = 1 }
             // CalendarTimedEvent's chrome: TEXT_START (17) + gap/padding (7) = 24 CSS px.
             val rowW = ceil(CssFlex.width(timeTv) + CssFlex.width(titleTv) + 24f * dp).toInt()
             val v = CalendarTimedEvent(ctx, mark, timeTv, titleTv).also {
-                it.contentDescription = "$time, ${e.summary}"
+                it.contentDescription = "$time, ${e.title}"
                 VitroAccess.role(it, A11yRole.BUTTON)
                 for (i in 0 until it.childCount) it.getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
@@ -287,7 +288,7 @@ internal class CalendarMorePopover(
         val isStart = e.startMs >= dayMs
         val isEnd = e.endMs <= next
         val time = CalendarCardView.timeText(e.startMs, tz).takeIf { !e.allDay && isStart }
-        val fg = if (e.tentative) ctx.theme.primaryTextColor else CalendarCardView.contrast(color)
+        val fg = if (e.tentative) ctx.theme.primaryTextColor else calendarContrast(ctx, color)
         fun part(words: String, weight: Int) = textLabel(12f, fg, weight, clip = true).apply {
             text = words
             maxLines = 1
@@ -299,12 +300,12 @@ internal class CalendarMorePopover(
         val rowW: Int
         if (time != null) {
             val timeTv = part(time, Inter.BOLD)
-            val titleTv = part(e.summary, Inter.REGULAR)
+            val titleTv = part(e.title, Inter.REGULAR)
             bar = CalendarBar(ctx, timeTv, titleTv).apply { setPadding(ctx.px(4f), 0, ctx.px(4f), 0) }
             // CalendarBar's chrome: 4 px side paddings + 5 px internal spacing.
             rowW = ceil(CssFlex.width(timeTv) + CssFlex.width(titleTv) + 13f * dp).toInt()
         } else {
-            val titleTv = part(e.summary, Inter.REGULAR).apply { setPadding(ctx.px(5f), 0, ctx.px(5f), 0) }
+            val titleTv = part(e.title, Inter.REGULAR).apply { setPadding(ctx.px(5f), 0, ctx.px(5f), 0) }
             bar = titleTv
             rowW = ceil(CssFlex.width(titleTv) + 10f * dp).toInt()
         }
@@ -315,7 +316,7 @@ internal class CalendarMorePopover(
             cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
             setColor(color)
         }
-        bar.contentDescription = listOfNotNull(time, e.summary).joinToString(", ")
+        bar.contentDescription = listOfNotNull(time, e.title).joinToString(", ")
         VitroAccess.role(bar, A11yRole.BUTTON)
         if (bar is ViewGroup) for (i in 0 until bar.childCount) bar.getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         return bar to rowW
@@ -323,8 +324,8 @@ internal class CalendarMorePopover(
 
     private fun textLabel(sp: Float, color: Int, weight: Int, clip: Boolean = false): TextView =
         (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else TextView(ctx.context)).apply {
-            val scaled = ctx.scaledSp(sp)
-            textSize = scaled
+            val scaled = ctx.scaledSp(ctx.fixedTextSize(sp)) // FullCalendar's own px
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
             includeFontPadding = false
@@ -337,9 +338,10 @@ internal class CalendarMorePopover(
         internal const val TAG_TITLE = "popover-title"
         internal const val TAG_CLOSE = "popover-close"
 
-        private fun cellAnchor(weeks: CalendarWeeksView, grid: View, isMonth: Boolean, index: Int): Pair<Rect, Int> {
+        /** [cellAt] says where a day is in [weeks]. A day or a week, whose numbers are in the header, opens it at the grid's top. */
+        private fun cellAnchor(weeks: CalendarWeeksView, grid: View, cellAt: (Int) -> Rect?, isMonth: Boolean, index: Int): Pair<Rect, Int> {
             val loc = IntArray(2).also { weeks.getLocationInWindow(it) }
-            val cell = weeks.monthTap?.visibleCellRect(index)?.apply { offset(loc[0], loc[1]) }
+            val cell = cellAt(index)?.apply { offset(loc[0], loc[1]) }
                 ?: Rect(loc[0], loc[1], loc[0] + weeks.width, loc[1] + weeks.height)
             val alignTop = if (isMonth) cell.top else IntArray(2).also { grid.getLocationInWindow(it) }[1]
             return cell to alignTop
@@ -351,6 +353,7 @@ internal class CalendarMorePopover(
             cardHost: View,
             weeks: CalendarWeeksView,
             grid: View,
+            cellAt: (Int) -> Rect?,
             isMonth: Boolean,
             index: Int,
             day: Long,
@@ -359,7 +362,7 @@ internal class CalendarMorePopover(
             colorOf: (String) -> Int,
             onEvent: (CalendarEvent) -> Unit,
         ): CalendarMorePopover {
-            val (cell, alignTop) = cellAnchor(weeks, grid, isMonth, index)
+            val (cell, alignTop) = cellAnchor(weeks, grid, cellAt, isMonth, index)
             return CalendarMorePopover(ctx, day, tz, dayEvents, colorOf, onEvent).also { it.show(cardHost, cell, alignTop) }
         }
 
@@ -371,6 +374,7 @@ internal class CalendarMorePopover(
             popover: CalendarMorePopover?,
             weeks: CalendarWeeksView,
             grid: View,
+            cellAt: (Int) -> Rect?,
             isMonth: Boolean,
             days: List<Long>,
             fits: BooleanArray,
@@ -382,7 +386,7 @@ internal class CalendarMorePopover(
                 popover.dismiss()
                 return null
             }
-            val (cell, alignTop) = cellAnchor(weeks, grid, isMonth, idx)
+            val (cell, alignTop) = cellAnchor(weeks, grid, cellAt, isMonth, idx)
             popover.update(eventsForDay(idx), cell, alignTop)
             return popover
         }

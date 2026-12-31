@@ -55,3 +55,43 @@ internal object DashboardConfigRead {
         listener.onDashboardConfigFailed(urlPath, UNREADABLE)
     }
 }
+
+/**
+ * Remembers when HA's no-config default view ([GeneratedDashboards.defaultConfig]) is on screen together with the
+ * heading text it went out with, so arriving words (from empty, partial, or a new language) refetch it on the normal
+ * path without double delivery when the heading is unchanged (#5483).
+ */
+internal class DefaultConfigMark {
+    private var shown: Triple<Int, String?, String>? = null
+
+    private fun headingNow(): String = HaText.ui(DEFAULT_SECTION_TITLE)
+
+    fun deliver(
+        lock: OrderedLock,
+        urlPath: String?,
+        fetch: Int,
+        allow: () -> Boolean,
+        listener: HaDashboardClient.Listener,
+    ) {
+        val heading = lock.locked {
+            if (!allow()) return@locked null
+            headingNow().also { shown = Triple(fetch, urlPath, it) }
+        } ?: return
+        listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig(heading))
+    }
+
+    fun refetchIfChanged(lock: OrderedLock, current: () -> Pair<Int, String?>, refetch: () -> Unit) {
+        val heading = headingNow()
+        lock.locked {
+            val (fetch, path) = current()
+            val active = shown ?: return@locked
+            if (active.first != fetch || active.second != path || active.third == heading) return@locked
+            shown = null
+            refetch()
+        }
+    }
+
+    private companion object {
+        const val DEFAULT_SECTION_TITLE = "ui.panel.lovelace.editor.section.default_section_title"
+    }
+}

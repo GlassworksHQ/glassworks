@@ -105,8 +105,12 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
             val w = if (shown == 0) 0.0 else min(maxColumnPx().toDouble(), inner / shown)
             // In a parent that wraps it, it's no wider than its columns, and they start at its padding.
             val spare = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) (inner - w * shown) / 2 else 0.0
+            // Walk physical edges left to right. Mirroring rounded columns would give the
+            // spare pixel to the wrong card and leave its children with the wrong origin.
+            val rtl = pageRtl(this)
             var at = ExactOrigin.of(this) + paddingLeft + spare
-            for (i in 0 until childCount) {
+            for (slot in 0 until childCount) {
+                val i = if (rtl) childCount - 1 - slot else slot
                 val c = getChildAt(i)
                 val lp = c.layoutParams as CarrierParams
                 val mine = if (hasShown(c)) w else 0.0
@@ -132,8 +136,7 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // Android mirrors them itself where it lays out right to left.
-        if (!placed || layoutDirection == LAYOUT_DIRECTION_RTL) return
+        if (!placed) return
         for (i in 0 until childCount) getChildAt(i).let { if (it.left != lefts[i]) it.offsetLeftAndRight(lefts[i] - it.left) }
     }
 
@@ -177,15 +180,19 @@ internal class SidebarColumnsLayout(context: Context, private val main: View, pr
         val (m, s) = split(inner)
         // `justify-content: center`.
         val from = paddingLeft + ((inner - m - s) / 2).coerceAtLeast(0.0)
-        val edges = doubleArrayOf(from, from + m, from + m + s)
+        val rtl = pageRtl(this)
+        val edges = doubleArrayOf(from, from + (if (rtl) s else m), from + m + s)
         // A column its cards' own widths decide is only known in whole px; the usual one, with the side at its 380 px, is known.
         val known = s == 380.0 * resources.displayMetrics.density
         val anyH = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for ((i, column) in listOf(main, sidebar).withIndex()) {
-            val left = ExactOrigin.roundHalfUp(edges[i])
+            val slot = if (rtl) 1 - i else i
+            val start = edges[slot]
+            val stop = edges[slot + 1]
+            val left = ExactOrigin.roundHalfUp(start)
             lefts[i] = left
-            ExactOrigin.give(column, ExactOrigin.fraction(edges[i]), if (known) (edges[i + 1] - edges[i]).toFloat() else Float.NaN, known)
-            column.measure(MeasureSpec.makeMeasureSpec(ExactOrigin.roundHalfUp(edges[i + 1]) - left, MeasureSpec.EXACTLY), anyH)
+            ExactOrigin.give(column, ExactOrigin.fraction(start), if (known) (stop - start).toFloat() else Float.NaN, known)
+            column.measure(MeasureSpec.makeMeasureSpec(ExactOrigin.roundHalfUp(stop) - left, MeasureSpec.EXACTLY), anyH)
         }
         setMeasuredDimension(total, paddingTop + paddingBottom + max(main.measuredHeight, sidebar.measuredHeight))
     }
@@ -266,6 +273,46 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         /** It was expected to report its exact height ([ExactHeight.expected]) and didn't, as of its last measure. */
         internal var notExact = false
 
+        /** One measure through its layout only. A same-height remeasure can change either fraction. */
+        private var measuredChild: View? = null
+        private var exactAt = -1
+        private var mainAt = -1
+        private var exact = Double.NaN
+        private var main = 0
+
+        fun forgetHeights() {
+            measuredChild = null
+            exactAt = -1
+            mainAt = -1
+        }
+
+        /** Two children can have the very same layout params and whole-pixel height. */
+        private fun forChild(child: View) {
+            if (measuredChild === child) return
+            forgetHeights()
+            measuredChild = child
+        }
+
+        fun exactHeight(child: View): Double {
+            forChild(child)
+            val h = child.measuredHeight
+            if (exactAt != h) {
+                exact = ExactHeight.of(child, h)
+                exactAt = h
+            }
+            return exact
+        }
+
+        fun mainHeight(child: View): Int {
+            forChild(child)
+            val h = child.measuredHeight
+            if (mainAt != h) {
+                main = ExactHeight.mainOf(child, h)
+                mainAt = h
+            }
+            return main
+        }
+
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
     }
@@ -293,6 +340,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         if (settlingY) {
             if (lp == null || !lp.remeasureY) return
             lp.remeasureY = false
+            lp.forgetHeights()
         } else if (fractionOnly && !readsFractionInMeasure(child)) {
             if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
             return
@@ -302,7 +350,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         val expected = exactRun && ExactHeight.expected(child)
         if (lp != null && tells) placeFirst(child, lp, exact = expected && !lp.notExact)
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
-        val exact = if (expected) ExactHeight.of(child, child.measuredHeight) else Double.NaN
+        val exact = if (expected) lp?.exactHeight(child) ?: ExactHeight.of(child, child.measuredHeight) else Double.NaN
         if (expected) lp?.notExact = exact.isNaN()
         if (exact.isNaN()) exactRun = false else exactExtra += exact - child.measuredHeight
     }
@@ -323,6 +371,39 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         else if (ExactOrigin.relayoutY(child) && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
     }
 
+    // Each gap holds the run before the next one. The cards keep their column parameters
+    // and culling state. Both parents stay in the same window throughout the move.
+    fun hidePastGaps() {
+        var gap: MasonryGap? = null
+        var index = 0
+        while (index < childCount) {
+            val child = getChildAt(index)
+            if (gap != null && child !is MasonryGap) {
+                detachViewFromParent(index)
+                gap.hold(child)
+            } else {
+                if (child is MasonryGap) gap = child
+                index++
+            }
+        }
+        if (gap != null) {
+            cull?.onLayout()
+            requestLayout()
+            invalidate()
+        }
+    }
+
+    fun restoreAfter(gap: MasonryGap, start: Int) {
+        var at = start
+        // The move itself tells a card nothing. In a gap that shows they hear that they're shown, as in any view that
+        // was GONE: a clock that found itself hidden in there has stopped, and starts only when told.
+        gap.visibility = VISIBLE
+        while (gap.childCount > 0) {
+            val child = gap.takeFirst()
+            attachViewToParent(child, at++, child.layoutParams)
+        }
+    }
+
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         cull?.onLayout()
@@ -330,6 +411,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
+        (child.layoutParams as? CardParams)?.forgetHeights()
         cull?.removed(child)
     }
 
@@ -341,12 +423,24 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         var first = true
+        var gap = 0
+        val masonry = parent is MasonryColumnsLayout
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams ?: continue
-            val want = if (first) firstTopPx else restTopPx
+            (lp as? CardParams)?.forgetHeights()
+            // The ha-card shares its top margin with its host and the preceding bottom margin.
+            // The frame already includes the inner margin, and the column already left `gap` above it.
+            val inner = if (masonry) c.outerMarginFrame()?.paddingTop ?: 0 else 0
+            val throughEmpty = !first && gap > lp.bottomMargin
+            val want = if (masonry && (inner > 0 || throughEmpty) && firstTopPx >= 0 && lp.bottomMargin >= 0) {
+                val shared = if (first) firstTopPx else lp.bottomMargin + restTopPx
+                maxOf(inner, shared) - inner - gap
+            } else if (first) firstTopPx else restTopPx
             if (lp.topMargin != want) lp.topMargin = want
+            // A visible conditional with a hidden child has no content to separate its margins.
+            gap = if (c is ConditionalColumn && c.getChildAt(0)?.visibility == GONE) gap + want + lp.bottomMargin else lp.bottomMargin
             first = false
         }
         exactExtra = 0.0
@@ -403,7 +497,7 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
         ctx.theme.vars["masonry-view-card-margin"],
         allowNegative = true,
         allowPercent = false,
-    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+    )?.toDp(emFontDp = ctx.theme.em)
         ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**

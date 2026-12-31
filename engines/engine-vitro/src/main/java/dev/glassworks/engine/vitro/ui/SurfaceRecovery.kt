@@ -43,6 +43,8 @@ import dev.glassworks.platform.Platform
  * the same alpha, which the window manager can't change in place, so it builds a new surface and buffer queue. The
  * window shows nothing until its next frame, then redraws in full. Below API 29 there's no commit to go by, and the
  * watch works as before: a draw ends a recovery.
+ *
+ * On Android 10 a commit alone proves nothing either: the frame in the scratch buffer reports one too (#5481, [Reports]).
  */
 internal class SurfaceRecovery(
     private val view: View,
@@ -51,8 +53,15 @@ internal class SurfaceRecovery(
     commits: Boolean = Platform.hasFrameCommitCallbacks,
     private val newSurface: (View) -> Boolean = ::newWindowSurface,
     private val canDraw: (View) -> Boolean = ::windowCanDraw,
+    scratchFrames: Boolean = Platform.scratchFramesReportAsCommitted,
+    private val anotherFrame: (View) -> Unit = View::postInvalidateOnAnimation,
 ) {
     private val watch = Watch(commits)
+    private val reports = if (scratchFrames) Reports() else null
+
+    /** Android 10: whether a healthy window's frames are asked for their report, until [asksUntil] ([cameUp]). */
+    private var asks = false
+    private var asksUntil = 0L
     private var observer: ViewTreeObserver? = null
     private var checkPosted = false
 
@@ -69,7 +78,11 @@ internal class SurfaceRecovery(
      * a window that drew once on its stuck surface and then went idle (a still dashboard) asks for no traversal, so
      * nothing else would look again. Posted only while a relayout is unconfirmed.
      */
-    private val timeout = Runnable { act(watch.commitTimedOut(clock()), fromTimeout = true) }
+    private val timeout = Runnable {
+        // Hidden or asleep, no frame can come: the round ends here, and the window starts over when it shows again.
+        if (reports != null && !canDraw(view)) watch.abandonRound()
+        else act(watch.commitTimedOut(clock()), fromTimeout = true)
+    }
 
     /** The commit callback of the round in flight ([Watch.commitToRegister]), to unregister on detach. */
     private var pendingCommit: Runnable? = null
@@ -112,8 +125,12 @@ internal class SurfaceRecovery(
 
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         watch.onPreDraw()
-        // Only during a recovery, once a round, so a healthy window registers nothing per frame.
-        watch.commitToRegister()?.let(::registerCommit)
+        // Only during a recovery, and on Android 10 just after the window came up: otherwise a frame registers nothing.
+        if (asks && clock() >= asksUntil) asks = false
+        if (asks || watch.wantsCommit) {
+            val round = watch.commitToRegister()
+            if (reports != null) registerReport(reports, reports.next(clock(), round)) else round?.let(::registerCommit)
+        }
         if (!checkPosted) {
             checkPosted = true
             view.post(check)
@@ -124,13 +141,30 @@ internal class SurfaceRecovery(
 
     /** A frame of [round] reached the screen; one of a round since superseded counts for nothing ([Watch.onCommit]). */
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)
-    private fun registerCommit(round: Int) {
-        val callback = Runnable {
-            watch.onCommit(round)
-            if (!watch.wantsCommit) view.removeCallbacks(timeout)
+    private fun registerCommit(round: Int) = register {
+        watch.onCommit(round)
+        if (!watch.wantsCommit) view.removeCallbacks(timeout)
+    }
+
+    /** Android 10: [frame]'s report. What it means is up to [reports]. */
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
+    private fun registerReport(reports: Reports, frame: Reports.Frame) = register {
+        val says = reports.through(frame, clock())
+        if (says.confirmsRound && frame.round != null) watch.onCommit(frame.round)
+        if (!watch.wantsCommit) view.removeCallbacks(timeout)
+        // The display is asked only here, after a frame that was late or in a recovery.
+        if (says.wantsAnother && canDraw(view)) {
+            if (watch.wantsCommit) awaitCommit()
+            anotherFrame(view)
         }
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
+    private fun register(callback: Runnable) {
+        val observer = view.viewTreeObserver
+        pendingCommit?.let { observer.unregisterFrameCommitCallback(it) }
         pendingCommit = callback
-        view.viewTreeObserver.registerFrameCommitCallback(callback)
+        observer.registerFrameCommitCallback(callback)
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)
@@ -146,6 +180,18 @@ internal class SurfaceRecovery(
             it.addOnPreDrawListener(preDraw)
             it.addOnDrawListener(draw)
         }
+        cameUp()
+    }
+
+    /**
+     * The screen came on, or the window shows: for [ASKS_MS] each frame is asked for its report on Android 10. That's when a
+     * display stalls (#3917). Later on a healthy window's frames cost nothing here.
+     */
+    fun cameUp() {
+        if (reports == null || observer == null) return
+        reports.startOver()
+        asks = true
+        asksUntil = clock() + ASKS_MS
     }
 
     /** From [view]'s `onDetachedFromWindow`. */
@@ -161,8 +207,10 @@ internal class SurfaceRecovery(
         }
         pendingCommit = null
         observer = null
+        asks = false
         // Rounds only count up: a callback of a round from before counts for nothing once a new one opens.
         watch.reset()
+        reports?.reset()
     }
 
     /**
@@ -176,7 +224,8 @@ internal class SurfaceRecovery(
      * alone doesn't end the recovery, since a surface whose buffer queue is stuck takes the draw and shows nothing.
      * Then [MAX_RELAYOUTS] relayouts that commit nothing lead to a new surface, at most [MAX_NEW_SURFACES] times, each
      * after its own round of relayouts and as far apart, and then the watch stops quietly until a frame commits.
-     * Each relayout or new surface opens a round: one commit callback a round ([commitToRegister]), a commit of an
+     * Each relayout or new surface opens a round: a commit callback for every traversal of it ([commitToRegister]), as
+     * Android 10 drops the one of a traversal with nothing to draw when another follows (#4949), a commit of an
      * older round ignored ([onCommit]), and one that hasn't come [COMMIT_TIMEOUT_MS] later moves the recovery on
      * ([commitTimedOut]), whether or not the window asks for another traversal.
      */
@@ -205,7 +254,6 @@ internal class SurfaceRecovery(
         private var lastRelayout = 0L
         private var unconfirmed = false
         private var round = 0
-        private var registered = -1
 
         /**
          * Whether the view should hear of the next frame commit: only after a relayout, until a frame commits. Never
@@ -229,12 +277,8 @@ internal class SurfaceRecovery(
             }
         }
 
-        /** The round to ask a frame commit callback for now, or null: once a round, while it's unconfirmed. */
-        fun commitToRegister(): Int? {
-            if (!wantsCommit || registered == round) return null
-            registered = round
-            return round
-        }
+        /** The round to ask a frame commit callback for now, or null: at each traversal while it's unconfirmed. */
+        fun commitToRegister(): Int? = if (wantsCommit) round else null
 
         /** A frame of [forRound] reached the screen; a frame of an older round counts for nothing. */
         fun onCommit(forRound: Int = round) {
@@ -264,6 +308,14 @@ internal class SurfaceRecovery(
         fun commitTimedOut(now: Long): Action {
             if (!unconfirmed) return Action.None
             return escalate(now)
+        }
+
+        /** The window can't draw now, so no frame will confirm the round. */
+        fun abandonRound() {
+            unconfirmed = false
+            missed = 0
+            relayouts = 0
+            newSurfaces = 0
         }
 
         private fun escalate(now: Long): Action {
@@ -312,8 +364,80 @@ internal class SurfaceRecovery(
         }
     }
 
+    /**
+     * What a frame's report is worth on Android 10 (#5481). A frame that went into HWUI's scratch buffer reports as committed
+     * like any other, and HWUI gives the surface up only when the next frame starts. So the next frame tells:
+     *
+     * - A frame that reports [LATE_MS] after its start or later may have waited in vain for its buffer. One more frame is asked
+     *   for. If the surface is gone, that one draws nothing and [Watch] sees it. Without it a still page would keep the old
+     *   picture until something on it changes. At most [MAX_EXTRA] in a row, until a frame is on time again: a page whose
+     *   every frame is slow doesn't redraw itself forever.
+     * - In a recovery the first report asks for a second frame, and only that one's confirms the round.
+     *
+     * Frames are asked only during a recovery and for [ASKS_MS] after the window came up ([cameUp]).
+     *
+     * Not seen: a frame that fails later than that on a page that then stands still, and a frame on a still page that fails at once, not after the 500 ms (4 s in some releases) HWUI waits for a
+     * buffer. Its report is as quick as a real one's. Panels lose theirs to a display that stalls, which is late.
+     */
+    internal class Reports {
+        /** An announced frame, in recovery round [round] or none. */
+        class Frame(val number: Long, val start: Long, val round: Int?)
+
+        /** What a report says. */
+        class Says(val confirmsRound: Boolean, val wantsAnother: Boolean)
+
+        private var announced = 0L
+        private var through = 0L
+        private var extra = 0
+        private var seenRound: Int? = null
+
+        fun next(now: Long, round: Int?): Frame = Frame(++announced, now, round)
+
+        fun through(frame: Frame, now: Long): Says {
+            // Several can report at once, the newest first: a lost frame reports with the one that made it.
+            if (frame.number <= through) return NOTHING
+            through = frame.number
+            val late = now - frame.start >= LATE_MS
+            if (!late) extra = 0
+            if (frame.round != null && frame.round != seenRound) {
+                seenRound = frame.round
+                // Its own budget: what a slow page used up before doesn't count.
+                extra = 0
+                return ANOTHER
+            }
+            val again = late && extra < MAX_EXTRA
+            if (again) extra++
+            return Says(confirmsRound = frame.round != null, wantsAnother = again)
+        }
+
+        /** The window came up: late frames from before don't count. */
+        fun startOver() {
+            extra = 0
+        }
+
+        /** Another window, or the same one again: what is still out doesn't count. */
+        fun reset() {
+            through = announced
+            extra = 0
+            seenRound = null
+        }
+
+        companion object {
+            /** Less than the 500 ms HWUI waits for a buffer at least. */
+            const val LATE_MS = 400L
+
+            /** Frames asked for in a row after late ones. */
+            const val MAX_EXTRA = 3
+            private val NOTHING = Says(confirmsRound = false, wantsAnother = false)
+            private val ANOTHER = Says(confirmsRound = false, wantsAnother = true)
+        }
+    }
+
     private companion object {
         const val TAG = "Glassworks.Vitro"
+
+        /** The S1's display took up to 736 ms to power on (#3917), and a few late frames can follow each other. */
+        const val ASKS_MS = 10_000L
     }
 }
 

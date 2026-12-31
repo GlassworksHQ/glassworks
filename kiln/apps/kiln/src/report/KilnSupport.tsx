@@ -17,6 +17,7 @@ import {
 } from '../../../../../tools/remote-bench/attachment';
 import { consoleFeed } from '../../../../../tools/remote-bench/console';
 import { kilnDiagnostic, redact } from '../../../../../tools/remote-bench/policy.mjs';
+import { stripBase } from '../basePath';
 import { registry } from '../wizard/registry';
 import { useText } from '../i18n/I18n';
 import { kilnText, useKilnT } from '../i18n/kiln';
@@ -57,7 +58,8 @@ function context() {
   const busy =
     registry.activities().some(a => a.writing() || a.running()) ||
     (!!s && (status(s) === 'running' || (s.screen === 'setup' && s.setup.phase === 'settings' && !!s.setup.installing)));
-  const session = entry && (location.pathname === entry.base || location.pathname.startsWith(entry.base + '/')) ? entry.session : undefined;
+  const path = stripBase(location.pathname);
+  const session = entry && (path === entry.base || path.startsWith(entry.base + '/')) ? entry.session : undefined;
   const shell = session?.diagnosticShell;
   const images = session?.diagnosticImages ?? [];
   return { busy, shell, entry, images };

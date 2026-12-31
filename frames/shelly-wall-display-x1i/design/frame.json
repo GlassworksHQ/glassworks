@@ -2,6 +2,12 @@
   "id": "shelly-wall-display-x1i",
   "kind": "full",
   "name": "Shelly Wall Display X1i",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "adb-started", "adb-version", "adb-platform"] },
+    { "title": "Stock display and inputs", "steps": ["adb-started", "adb-version", "adb-platform", "adb-build", "adb-boot", "adb-inputs", "adb-lights", "adb-sensors", "adb-display", "adb-density", "physical"] },
+    { "title": "Stock copy and recovery", "steps": ["fallback", "copy-scope", "copy-proof", "restore-proof", "observed-state"] },
+    { "title": "Return to owner", "steps": ["attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state"] }
+  ],
   "brand": "Shelly",
   "status": "stable",
   "summary": "A 4-inch 720×720 square wall panel with an interchangeable 1- or 2-relay power base, wired wall switch input, and Wi-Fi 6. Installs in Chrome or Edge over USB without opening the case.",
@@ -13,28 +19,45 @@
       "width": 86.5,
       "height": 86.5,
       "depth": 11,
-      "radius": 2
+      "radius": 4.5
     },
     "bezel": 7.5,
     "screen": {
       "width": 71.5,
       "height": 71.5,
       "left": 7.5,
-      "top": 7.5,
+      "top": 6.3,
       "radius": 1
     },
     "sides": {
-      "dark": "#424a53",
-      "light": "#868f9a"
+      "dark": "#a3a5a9",
+      "light": "#e6e7e9"
     },
     "finish": "glass",
     "mount": "wall",
     "dark": {
+      "face": "#07080b",
       "sides": {
         "dark": "#17191d",
         "light": "#3d424a"
       }
-    }
+    },
+    "face": "#f6f7f8",
+    "parts": [
+      {
+        "kind": "lens",
+        "x": 11.2,
+        "y": 2.9,
+        "radius": 1.25,
+        "width": 5.6,
+        "color": "#101114",
+        "ring": "#c9cbce",
+        "dark": {
+          "color": "#0c0d10",
+          "ring": "#14161a"
+        }
+      }
+    ]
   },
   "render": "render.webp",
   "recovery": "recovery.json",
@@ -56,8 +79,8 @@
   },
   "abis": ["arm64-v8a"],
   "engines": [
-    { "id": "web", "default": true },
-    { "id": "vitro", "maturity": "beta", "published": false }
+    { "id": "web" },
+    { "id": "vitro", "default": true, "maturity": "beta", "published": false }
   ],
   "specs": [
     {
@@ -132,7 +155,7 @@
   },
   "install": {
     "compatibility": "Verified on stock Shelly 2.7.1 through 2.8.7 (with Stargate Device Owner active). No developer mode or firmware downgrade required.",
-    "how": "Automatic browser install in Chrome or Edge over USB (no command line, no opening the case). Detach the display from the power base, hold the rear pinhole button as you plug in a USB-C to USB-A cable, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line, no opening the case). Detach the display from the power base and hold the rear pinhole button as you plug in a USB-C to USB-A cable. Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {
     "difficulty": {
@@ -141,7 +164,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores your stock Shelly software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original Shelly software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",

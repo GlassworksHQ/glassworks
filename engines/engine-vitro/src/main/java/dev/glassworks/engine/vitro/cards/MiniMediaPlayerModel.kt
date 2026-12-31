@@ -236,10 +236,11 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     }
     val supportsPrev: Boolean get() = featureBit(16)
     val supportsNext: Boolean get() = featureBit(32)
-    val supportsShuffle: Boolean get() = "shuffle" in a && a["shuffle"] != null
-    val supportsRepeat: Boolean get() = "repeat" in a && a["repeat"] != null
-    val supportsMute: Boolean get() = "is_volume_muted" in a && a["is_volume_muted"] != null
-    val supportsVolumeSet: Boolean get() = "volume_level" in a && a["volume_level"] != null
+    // model.ts:223-237 tests for undefined. A present null still provides the control.
+    val supportsShuffle: Boolean get() = "shuffle" in a
+    val supportsRepeat: Boolean get() = "repeat" in a
+    val supportsMute: Boolean get() = "is_volume_muted" in a
+    val supportsVolumeSet: Boolean get() = "volume_level" in a
 
     /** model.ts:83-89 and 141-149: the group's members, for `speaker_group` (its count and `sync_volume`). */
     val group: List<String>
@@ -295,7 +296,6 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     fun setSource(source: String?): Call = call("select_source", "source" to (source ?: org.json.JSONObject.NULL))
     fun play(): Call = call("media_play")
     fun pause(): Call = call("media_pause")
-    fun playPause(): Call = call("media_play_pause")
     fun playStop(): Call = if (!isPlaying) call("media_play") else call("media_stop")
     fun next(): Call = call("media_next_track")
     fun prev(): Call = call("media_previous_track")

@@ -31,6 +31,7 @@ then. Only the dashboard's address may change after that (`readdress`). Every `P
 |---|---|
 | `open(activity, host, background)` | Return a page whose `view` the core adds to its layout. Opening loads nothing but an empty first page (`about:blank`) |
 | `load(dashboard URL)` | Report `onPageStart(url)`, with nothing of the dashboard before it. After it, report a first paint (`onFirstPaint`), `onPageStop(true)` and a `{"type": "ready"}` message from a top-level port the host was given in `onConnect`. The core shows the page on `ready` and keeps the other two as fallbacks, so their order among themselves is free: GeckoView paints after it stops, Vitro before |
+| `onDashboardConnection(connected)` | Optional. Once a dashboard is open, Vitro reports changes to its live connection. The browser reports the same state from the top-level Home Assistant page when Pocket asks for it. Pocket can then check other addresses for the same home while this page reconnects. A disconnect alone never counts as a failed sign-in. |
 | `load(another page)`, such as Home Assistant's sign-in | Load it and report where the page is with `onLocationChange`. An engine with a fallback opens the fallback's page for it, inside its own view |
 | `loadHome(dashboard URL)` | The Home key: load the dashboard as `load` does. An engine with a history of its own (Vitro) starts it over, so Back doesn't return to the page Home left. The default is `load` |
 | `post({"type": "navigate", "url": …})` | Move the page to that URL on the same Home Assistant (a notification's view) |
@@ -71,6 +72,7 @@ The checks live in [`engines/conformance`](../engines/conformance), a test-only 
 | `EngineContract.kt` | Every row of the table above, once per engine. Each engine's test class extends it |
 | `GeckoEngineContractTest.kt` | The run's Gecko engine: current or legacy |
 | `VitroEngineContractTest.kt` | Vitro over that Gecko engine, built the way the apps build it with Vitro on, plus that it draws a dashboard itself. `VitroOffTest` checks the off switch |
+| `LateScriptTest.kt` | On that Gecko engine: a web card whose script file comes late is drawn once it's there, and a script that ran half never runs twice |
 | `FakeHomeAssistant.kt` | A Home Assistant on the device's loopback: a page for every page path, and enough of the websocket API for Vitro to draw a two-view dashboard |
 
 Each test runs in a process of its own (Android Test Orchestrator), because an engine reads its settings once and

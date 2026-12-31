@@ -97,6 +97,149 @@ class DashboardSubscriptionTest {
 
     private fun vitroView(page: Page): VitroView = (page.view as ViewGroup).getChildAt(0) as VitroView
     private fun store(page: Page) = page.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(page) as EntityStore
+    // The writer can send subscribe_entities before the reader posts the deferral. The reader processes
+    // the first snapshot after that post. Drain the main queue again before dropping the socket or moving time.
+    private fun awaitDeferredFirstView(page: Page) {
+        val states = store(page)
+        awaitMain("first view snapshot received") { subs().size == 1 && states.anyAnswered }
+        awaitMain("other views deferred after first snapshot") { vitroView(page).scheduler.awaitingOtherViewsStates }
+    }
+
+    /** The panel's own name for its Manage page (#5463), out of the device list the cards' names come from. */
+    @Test
+    fun theHostHearsWhatHomeAssistantCallsThePanel() {
+        val devices = "config/device_registry/list"
+        fun say(json: String) { server.deviceRegistry = JSONArray(json) }
+        fun changed() = server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": null}]""")
+        readyPage()
+        awaitMain("the panel's name") { host.ownDeviceNames.isNotEmpty() }
+        assertEquals(listOf<Pair<String?, String>>("Aqara S1 Plus" to base), host.ownDeviceNames.toList())
+        assertEquals("no request of its own", 1, server.commands(devices).size)
+
+        say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": "Kitchen"}]""")
+        changed()
+        awaitMain("its new name") { host.ownDeviceNames.size == 2 }
+        assertEquals("Kitchen" to base, host.ownDeviceNames.last())
+        assertEquals("one read per change, as before", 2, server.commands(devices).size)
+
+        say("""[{"id": "lamp", "name": "Lamp"}]""") // removed from Home Assistant
+        changed()
+        awaitMain("no name any more") { host.ownDeviceNames.size == 3 }
+        assertEquals(null to base, host.ownDeviceNames.last())
+    }
+
+    private val lost = "Connection lost. Reconnecting…"
+
+    private fun reconnectWithOldStates(): VitroView {
+        val page = readyPage()
+        activity.setContentView(page.view)
+        val view = vitroView(page)
+        settleOtherViews()
+        awaitMain("initial snapshot") { !view.scheduler.awaitingOtherViewsStates }
+        val count = server.sockets.size
+        server.holdEntitySnapshot = true
+        server.dropConnection()
+        awaitMain("new connection subscribed") {
+            server.sockets.size > count &&
+                server.sockets.last().received.any { it.optString("type") == "subscribe_entities" }
+        }
+        advance(1_100)
+        return view
+    }
+
+    @Test
+    fun reconnectWaitsForTheVisibleSnapshotAndStillSendsTheDisplayedDirection() {
+        val view = reconnectWithOldStates()
+        assertTrue(lost in view.toastMessages)
+        val ctx = requireNotNull(view.cardContext(view.headerTheme(), 0))
+        val id = "light.lounge_lamp"
+        val shown = requireNotNull(ctx.store[id]).state
+        ctx.toggleEntity(id)
+        awaitMain("the tap goes out while the snapshot is held") { server.commands("call_service").isNotEmpty() }
+        assertEquals(if (shown == "on") "turn_off" else "turn_on", server.commands("call_service").single().getString("service"))
+        val parts = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }
+        val visible = parts.single { id in ids(it) }
+        val states = JSONObject(FakeHaServer.ENTITIES_JSON)
+        server.pushEvent(visible.getInt("id"), JSONObject().put("a", JSONObject().put(id, states.get(id))))
+        awaitMain("the visible view is enough") { lost !in view.toastMessages }
+        assertTrue("the other view still waits", view.scheduler.awaitingOtherViewsStates)
+    }
+
+    @Test
+    fun reconnectHasAThreeSecondLimitWhenNoEntitySnapshotArrives() {
+        // Measure from authentication itself, independent of the time the socket and the view take to settle.
+        var banner: String? = null
+        val entities = DashboardEntities(
+            main = android.os.Handler(Looper.getMainLooper()), client = { null }, disposed = { false },
+            sidebarEntities = { emptySet() }, isAttached = { false }, postOnAnimation = {},
+            setAwaitingOtherViews = { _, _ -> }, connectionBanner = { banner = it },
+        )
+        val parsed = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(JSONObject(dashboard))
+        entities.onViewSelected(parsed.views.first(), null, emptySet())
+        entities.onDisconnected()
+        entities.onConnected(0, true)
+        entities.onSnapshot(setOf("sensor.kitchen_temp"))
+        advance(2_999)
+        assertEquals(lost, banner)
+        advance(1)
+        assertEquals(null, banner)
+        entities.onDisconnected()
+        entities.onConnected(0, true)
+        advance(1_000)
+        entities.onDisconnected()
+        advance(2_100)
+        assertEquals("old timer cannot hide another disconnect", lost, banner)
+        entities.cancel()
+    }
+
+    @Test
+    fun aViewWithoutEntitiesDoesNotWaitForOtherViewsOnReconnect() {
+        server.dashboardConfig = JSONObject(dashboard).apply {
+            getJSONArray("views").getJSONObject(0).put("cards", JSONArray())
+        }
+        val view = reconnectWithOldStates()
+        assertFalse(lost in view.toastMessages)
+    }
+
+    @Test
+    fun aCachedViewsRuntimeReadsNeitherDelayNorDismissTheCurrentViewsNotice() {
+        var banner: String? = null
+        val entities = DashboardEntities(
+            main = android.os.Handler(Looper.getMainLooper()), client = { null }, disposed = { false },
+            sidebarEntities = { emptySet() }, isAttached = { false }, postOnAnimation = {},
+            setAwaitingOtherViews = { _, _ -> }, connectionBanner = { banner = it },
+        )
+        val parser = dev.glassworks.engine.vitro.model.LovelaceParser
+        val empty = JSONObject("""{"cards":[]}""")
+        fun select(index: Int) {
+            val config = if (index == 2) JSONObject(dashboard).getJSONArray("views").getJSONObject(1) else empty
+            entities.onViewSelected(parser.parseView(index, config), null, emptySet())
+        }
+        fun reconnect(index: Int) {
+            entities.onDisconnected()
+            entities.onConnected(index, true)
+        }
+        select(0)
+        entities.watchRuntime("zone.work")
+        select(1)
+        entities.watchRuntime("zone.garden", viewIndex = 0) // a late lookup by the first view's island
+        reconnect(1)
+        assertEquals("no entities on the second view", null, banner)
+        select(0)
+        reconnect(0)
+        assertEquals("the cached view still needs its zone", lost, banner)
+        select(1)
+        assertEquals("empty view selected during the wait", null, banner)
+        select(2)
+        reconnect(2)
+        entities.onSnapshot(setOf("zone.work"))
+        assertEquals("another view answered", lost, banner)
+        entities.onSnapshot(setOf("sensor.kitchen_temp"))
+        assertEquals(null, banner)
+        entities.cancel()
+    }
+
     private fun subs() = server.commands("subscribe_entities")
     private fun ids(m: JSONObject): Set<String> = m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
     private val union = setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door")
@@ -126,11 +269,8 @@ class DashboardSubscriptionTest {
         var readyCount = 0
         vv.scheduler.onOtherViewsStatesReady = { readyCount++ }
         page.load("$base/wall-test/living")
-        awaitMain("first view subscribed while build is held") { subs().size == 1 }
-        idle()
-        assertEquals(1, subs().size)
+        awaitDeferredFirstView(page)
         assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
-        assertTrue(vv.scheduler.awaitingOtherViewsStates)
 
         // Release resources so the active view finishes building and draws its final frame: the remaining views go out.
         server.release("lovelace/resources")
@@ -243,6 +383,19 @@ class DashboardSubscriptionTest {
         page.load("$base/wall-test/kitchen")
         idle()
         assertEquals(3, subs().size)
+    }
+
+    @Test
+    fun externalStatisticsLeaveRoomForRealRuntimeEntities() {
+        val page = readyPage()
+        settleOtherViews()
+        awaitMain("both parts") { subs().size == 2 }
+        val watch = page.javaClass.getDeclaredMethod("watchRuntimeEntity", String::class.java).apply { isAccessible = true }
+        repeat(MAX_RUNTIME_ENTITIES) { watch.invoke(page, "source:meter_$it") }
+        watch.invoke(page, "sensor.grid_power")
+        advance(RUNTIME_RESUBSCRIBE_MS + 50L)
+        awaitMain("the power sensor is followed") { subs().size > 2 }
+        assertEquals(setOf("sensor.grid_power"), ids(subs().last()))
     }
 
     @Test
@@ -380,7 +533,7 @@ class DashboardSubscriptionTest {
         ).also { engines += it }
         val page = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page.load("$base/wall-test/living")
-        awaitMain("first view subscribed") { subs().size == 1 }
+        awaitDeferredFirstView(page)
         assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
 
         advance(DashboardEntities.HARD_LIMIT_MS - 200L)
@@ -417,9 +570,7 @@ class DashboardSubscriptionTest {
         ).also { engines += it }
         val page = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page.load("$base/wall-test/living")
-        awaitMain("deferred before leaving for History") { subs().size == 1 }
-        idle()
-        assertEquals("deferred before leaving for History", 1, subs().size)
+        awaitDeferredFirstView(page)
 
         // Opening History (leaveNativeDashboard -> openNativePanel) while deferred must release the rest immediately so
         // entity friendly names, units, and device classes are present in the store.
@@ -436,7 +587,12 @@ class DashboardSubscriptionTest {
         host.portMessages.clear()
         val page2 = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page2.load("$base/wall-test/living")
-        awaitMain("page2 deferred") { subs().size == 3 }
+        // Wait for showConfig (which clears runtimeEntities on a new dashboard) and deferral before watching at runtime.
+        awaitMain("page2 deferred") {
+            subs().size == 3 &&
+                vitroView(page2).dashboard != null &&
+                vitroView(page2).scheduler.awaitingOtherViewsStates
+        }
         val before = subs().size
         val watch = page2.javaClass.getDeclaredMethod("watchRuntimeEntity", String::class.java).apply { isAccessible = true }
         watch.invoke(page2, "sensor.kitchen_temp")
@@ -485,6 +641,22 @@ class DashboardSubscriptionTest {
     }
 
     @Test
+    fun januaryRefusalReleasesTheFirstBuildWithoutClaimingAnEntityIsMissing() {
+        server.haVersion = "2027.1.0"
+        server.refuseEntityIds = setOf("light.lounge_lamp")
+        val page = readyPage()
+        val states = store(page)
+        // Showing the view can reselect its refused subscription. The socket reader owns that
+        // reply, so a built tree alone is not a barrier for the current subscription's answer.
+        awaitMain("the view builds and the refusal lands without advancing the one-second timeout") {
+            0 in vitroView(page).viewCache && states.isFailed("light.lounge_lamp")
+        }
+        assertFalse(states.isMissing("light.lounge_lamp"))
+        assertFalse(states.isAnswered("light.lounge_lamp"))
+        assertFalse(states.answeredAll)
+    }
+
+    @Test
     fun refusedSecondSubscribeEndsAwaitingAndStaleStatesDoNotClearItEarly() {
         // 1. Refused second subscribe must clear awaitingOtherViewsStates and invoke the ready hook.
         server.refuseEntityIds += "sensor.kitchen_temp"
@@ -502,8 +674,7 @@ class DashboardSubscriptionTest {
         var readySignals = 0
         vv.scheduler.onOtherViewsStatesReady = { readySignals++ }
         page.load("$base/wall-test/living")
-        awaitMain("first view subscribed") { subs().size == 1 }
-        assertTrue(vv.scheduler.awaitingOtherViewsStates)
+        awaitDeferredFirstView(page)
         server.release("lovelace/resources")
         awaitMain("second subscribe attempted and refused") { subs().size == 2 }
         awaitMain("refusal ends waiting and notifies") { !vv.scheduler.awaitingOtherViewsStates && readySignals == 1 }
@@ -599,14 +770,16 @@ class DashboardSubscriptionTest {
         page.load("$base/wall-test/living")
         // Wait for WarmStart's disk load to call followFirstView + armEarlyDeferral, then advance past HARD_LIMIT_MS BEFORE auth!
         val client = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
-        awaitMain("cached config scoped active view before auth") { client.coversEntity("light.lounge_lamp") }
+        awaitMain("cached config deferred other views before auth") {
+            client.coversEntity("light.lounge_lamp") && vitroView(page).scheduler.awaitingOtherViewsStates
+        }
         advance(DashboardEntities.HARD_LIMIT_MS + 1_000L)
         assertFalse("hard limit must NOT release other views before authentication", client.coversEntity("sensor.kitchen_temp"))
         assertTrue("offline: nothing sent yet", subs().isEmpty())
 
         // Now complete auth: the 5 s hard limit starts at auth, so ONLY the active view subscribes at auth!
         authGate.countDown()
-        awaitMain("only active view subscribed on slow connect") { subs().size == 1 }
+        awaitDeferredFirstView(page)
         assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
 
         advance(DashboardEntities.HARD_LIMIT_MS - 300L)
@@ -632,9 +805,8 @@ class DashboardSubscriptionTest {
         val page = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         val vv = vitroView(page)
         page.load("$base/wall-test/living")
-        awaitMain("deferred on first socket") { subs().size == 1 }
+        awaitDeferredFirstView(page)
         assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
-        assertTrue(vv.scheduler.awaitingOtherViewsStates)
 
         // Drop and reconnect while still deferred: reconnect re-subscribes ONLY the active view's entities (no double).
         val socketsBefore = server.sockets.size
@@ -670,18 +842,20 @@ class DashboardSubscriptionTest {
         ).also { engines += it }
         val page = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page.load("$base/wall-test/living")
-        awaitMain("deferred on first socket") { subs().size == 1 }
+        awaitDeferredFirstView(page)
+        val client = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
 
         // Go offline while deferred, let hard limit release the rest into the client's scope, then come back online.
         server.refuseConnections = true
         server.dropConnection()
-        awaitMain("disconnected") { server.sockets.size == 1 }
+        awaitMain("client observed disconnect") { client.connection == null }
+        assertFalse(client.coversEntity("sensor.kitchen_temp"))
         advance(DashboardEntities.HARD_LIMIT_MS + 100L)
-        idle()
+        assertTrue("hard limit expanded scope offline", client.coversEntity("sensor.kitchen_temp"))
+        assertTrue(client.coversEntity("binary_sensor.front_door"))
         assertEquals("nothing sent while offline", 1, subs().size)
 
         server.refuseConnections = false
-        val client = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
         client.networkAvailable()
         awaitMain("reconnected with active view first and other views second") {
             server.sockets.size >= 2 &&
@@ -731,8 +905,9 @@ class DashboardSubscriptionTest {
 
     @Test
     fun runtimeReadSurvivesDashboardEditAndReconnect() {
-        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
-            .put("zone.work", JSONObject("""{"s":"0","a":{"friendly_name":"Work"},"lc":1700000000.0,"lu":1700000000.0}"""))
+        fun snapshot(state: String) = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("zone.work", JSONObject("""{"s":"$state","a":{"friendly_name":"Work"},"lc":1700000000.0,"lu":1700000000.0}"""))
+        server.initialEntities = snapshot("0")
         val page = readyPage()
         settleOtherViews()
         awaitMain("both parts live") { subs().size == 2 && union.all { store(page)[it] != null } }
@@ -756,13 +931,16 @@ class DashboardSubscriptionTest {
         advance(RUNTIME_RESUBSCRIBE_MS + 50L)
         idle()
 
-        // Drop and reconnect: zone.work must still be subscribed on the new socket and deliver state updates.
+        // The fake records a subscribe before sending its snapshot. Give the new snapshot a distinct
+        // value so the cached 0 cannot satisfy the wait and the snapshot cannot overwrite the delta.
+        server.initialEntities = snapshot("1")
         val socketsBefore = server.sockets.size
         server.dropConnection()
         awaitMain("reconnected subscriptions include zone.work") {
             server.sockets.size > socketsBefore &&
                 server.sockets.last().received.any { it.optString("type") == "subscribe_entities" && "zone.work" in ids(it) }
         }
+        awaitMain("reconnected zone.work snapshot") { store(page)["zone.work"]?.state == "1" }
         val zoneSub = server.sockets.last().received.first { it.optString("type") == "subscribe_entities" && "zone.work" in ids(it) }
         server.pushEvent(zoneSub.getInt("id"), JSONObject().put("c", JSONObject().put("zone.work", JSONObject().put("+", JSONObject().put("s", "2")))))
         awaitMain("zone.work state updates after edit + reconnect") { store(page)["zone.work"]?.state == "2" }
@@ -894,7 +1072,10 @@ class DashboardSubscriptionTest {
         val page2 = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         vitroView(page2).holdFirstBuildForStatesMs = DashboardEntities.HARD_LIMIT_MS + 2_000L
         page2.load("$base/wall-test/living")
-        awaitMain("page2 view 0 selected and deferred") { subs().size == 1 && vitroView(page2).dashboard != null }
+        // This case deliberately holds the first snapshot. View selection itself arms the timer.
+        awaitMain("page2 view 0 selected and deferred") {
+            subs().size == 1 && vitroView(page2).dashboard != null && vitroView(page2).scheduler.awaitingOtherViewsStates
+        }
         advance(DashboardEntities.HARD_LIMIT_MS + 100L)
         awaitMain("hard limit releases rest after onViewSelected") { subs().size == 2 }
         assertEquals(setOf("sensor.kitchen_temp", "binary_sensor.front_door"), ids(subs()[1]))
@@ -923,8 +1104,7 @@ class DashboardSubscriptionTest {
         idle()
         assertEquals("still deferred while view 0 is unbuilt", 1, subs().size)
 
-        // Deliver view 0's snapshot: view 0 builds and releases the deferred rest.
-        server.holdEntitySnapshot = false
+        // Keep automatic snapshots held. Only this snapshot should release the deferred rest.
         val firstSnap = JSONObject().put("a", JSONObject()
             .put("light.lounge_lamp", JSONObject(FakeHaServer.ENTITIES_JSON).getJSONObject("light.lounge_lamp")))
         server.pushEvent(subs()[0].getInt("id"), firstSnap)
@@ -949,7 +1129,7 @@ class DashboardSubscriptionTest {
         var readySignals = 0
         vv.scheduler.onOtherViewsStatesReady = { readySignals++ }
         page.load("$base/wall-test/living")
-        awaitMain("deferred on first home") { subs().size == 1 && vv.scheduler.awaitingOtherViewsStates }
+        awaitDeferredFirstView(page)
 
         page.onSignedOut()
         advance(DashboardEntities.HARD_LIMIT_MS + 500L)
@@ -973,7 +1153,7 @@ class DashboardSubscriptionTest {
         ).also { engines += it }
         val page2 = switchEngine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page2.load("$base/wall-test/living")
-        awaitMain("deferred on home 1") { subs().size == 1 }
+        awaitDeferredFirstView(page2)
         val socketsBefore = server.sockets.size
         activeSettings = settings.copy(dashboard = "http://192.0.2.20:8123/wall-test/living")
         page2.load("http://192.0.2.20:8123/wall-test/living")
@@ -1011,8 +1191,7 @@ class DashboardSubscriptionTest {
         }
         assertFalse("disjoint dashboard's second view is deferred", "sensor.garage_temp" in ids(subs()[2]))
 
-        // Deliver view 0's snapshot -> view 0 builds and releases the second view's entity.
-        server.holdEntitySnapshot = false
+        // Keep automatic snapshots held until this snapshot releases the second view's entity.
         val firstSnap = JSONObject().put("a", JSONObject()
             .put("switch.garage_door", JSONObject("""{"s":"off","a":{},"lc":1700000000.0,"lu":1700000000.0}""")))
         server.pushEvent(subs()[2].getInt("id"), firstSnap)

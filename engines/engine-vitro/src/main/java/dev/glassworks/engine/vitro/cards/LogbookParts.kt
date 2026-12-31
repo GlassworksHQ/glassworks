@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -111,19 +110,20 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
  * `--light-primary-color`. An integration without an icon has its picture ([brand]), its place empty until that's read.
  */
 internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, brand: (String) -> View?): View {
-    val theme = ctx.theme
     val icon = HaLogbook.causeIcon(c, ctx.haConfig())
     if (icon == HaLogbook.PICTURE) {
         return BrandBadge(ctx, c.brandDomain?.let(brand), 20f, 12f)
     }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
-            setIcon(icon, theme.secondaryTextColor)
+            setIcon(icon, ctx.secondaryInk)
+            ctx.onColors(this) { tintColor = ctx.secondaryInk }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
     val picture = c.userId?.let { HaLogbook.userPicture(it, users) { id -> ctx.store[id] } }
-    return logbookUserBadge(ctx, c.name, picture, 9f)
+    // ha-logbook-entry.ts: `.cause-avatar { font-size: 9px }` (fixed; `.initials.long` uses `--ha-font-size-s`).
+    return logbookUserBadge(ctx, c.name, picture, ctx.fixedTextSize(9f))
 }
 
 /** ha-user-badge: the cause chip and Activity's filter use different inherited font sizes. */
@@ -146,15 +146,18 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
         gravity = Gravity.CENTER
         includeFontPadding = false
         maxLines = 1
-        // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
-        val size = if (initials.length > 2) 12f else fontSize
+        // .initials (fixed 9 px on cause chip; `.long`, three letters, `--ha-font-size-s`).
+        val size = if (initials.length > 2) ctx.pageSize(PageSize.S) else fontSize
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
-        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
-        setTextColor(theme.color("text-light-primary-color"))
-        background = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(theme.color("light-primary-color"))
+        pageFont(ctx, Inter.REGULAR)
+        val fill = GradientDrawable().apply { cornerRadius = radius }
+        background = fill
+        fun paintInitials() {
+            setTextColor(ctx.liveColor("text-light-primary-color"))
+            fill.setColor(ctx.liveColor("light-primary-color"))
         }
+        paintInitials()
+        ctx.onColors(this) { paintInitials() }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 }
@@ -357,8 +360,8 @@ private object LetterLines : TransformationMethod {
  * the padding and the lines unrounded, as [LogbookList] needs it: its own padding, not TextView's total padding, which
  * counts the room under the text once the header is given a height ([LogbookList] keeps the one it gave).
  */
-internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
-    override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+internal class LogbookDate(context: Context, private val linePx: Float, private val exactPadding: Float?) : TextView(context), FractionalHeight {
+    override fun fractionalHeight(): Float = (exactPadding ?: (compoundPaddingTop + compoundPaddingBottom).toFloat()) + lineCount * linePx
 
     /**
      * A one-line header's baseline where GeckoView draws it: under its padding (`.date`'s 8 px margin and 8 px padding,
@@ -377,7 +380,11 @@ internal class LogbookDate(context: Context, private val linePx: Float) : TextVi
  * One `ha-logbook-entry`'s row takes its unrounded height from [LogbookInlineLine] or [LogbookListLines].
  * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
-internal class LogbookRow(context: Context, private val fontScale: Float) : MirrorLinearLayout(context), FractionalHeight {
+internal class LogbookRow(
+    context: Context,
+    private val primaryCss: Float,
+    private val secondaryCss: Float,
+) : MirrorLinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
 
     /**
@@ -409,10 +416,15 @@ internal class LogbookRow(context: Context, private val fontScale: Float) : Mirr
 
     override fun fractionalHeight(): Float {
         line?.let { return it.fractionalHeight() }
-        val lines = listLines ?: return measuredHeight.toFloat()
         val dp = resources.displayMetrics.density
-        return lines.trackAu(dp) / GeckoSnap.perPx(dp).toFloat()
+        listLines?.let { return it.trackAu(dp) / GeckoSnap.perPx(dp).toFloat() }
+        return timelineHeightAu(measuredHeight, dp) / GeckoSnap.perPx(dp).toFloat()
     }
+
+    // The 72px track is 187.83 device px at 420dpi. Carry the fraction until the list
+    // rounds each edge. A taller row centers its time in the full height it was given.
+    private fun timelineHeightAu(px: Int, dp: Float): Int =
+        if (bodyContent != null && px <= minimumHeight) 72 * AU_PER_CSS else GeckoSnap.au(px.toFloat(), dp)
 
     override fun placeAt(exactTop: Float, top: Int) {
         line?.placeAt(exactTop, top)
@@ -442,10 +454,10 @@ internal class LogbookRow(context: Context, private val fontScale: Float) : Mirr
         center()
     }
 
-    /** The timeline's primary line is 14 CSS px, its time, context and cause 12 px, all on 1.6 lines. */
+    /** The timeline's primary line is `--ha-font-size-m`, its time, context and cause `--ha-font-size-s`, all on 1.6 lines. */
     private fun timelineLineAu(text: TextView, dp: Float): Int {
-        val css = if (text is LogbookValueText) 14f else 12f
-        return GeckoSnap.au(1.6f * css * dp * fontScale, dp)
+        val css = if (text is LogbookValueText) primaryCss else secondaryCss
+        return GeckoSnap.au(1.6f * css * dp, dp)
     }
 
     /** [centered], [listLines] and [bodyContent]'s single-line texts on Gecko's baselines from the row's exact top. */
@@ -455,7 +467,7 @@ internal class LogbookRow(context: Context, private val fontScale: Float) : Mirr
         listLines?.place(this, topAu, dp)
         centered?.let { text ->
             val paint = text.paint
-            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), timelineLineAu(text, dp), paint, dp))
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, timelineHeightAu(height, dp), timelineLineAu(text, dp), paint, dp))
         }
         val content = bodyContent ?: return
         val borderAu = Math.round(bodyBorderCss * AU_PER_CSS)
@@ -519,7 +531,7 @@ internal class LogbookItem(context: Context) : FractionalColumn(context) {
 }
 
 /** `.arrow`: its text in [color], [padPx] either side (`padding: 0 2px`). */
-internal class PaddedSpan(private val padPx: Int, private val color: Int) : android.text.style.ReplacementSpan() {
+internal class PaddedSpan(private val padPx: Int, var color: Int) : android.text.style.ReplacementSpan() {
     override fun getSize(paint: android.graphics.Paint, text: CharSequence, start: Int, end: Int, fm: android.graphics.Paint.FontMetricsInt?): Int {
         fm?.let { paint.getFontMetricsInt(it) }
         return (paint.measureText(text, start, end) + 2 * padPx).toInt()
@@ -541,10 +553,10 @@ internal class PaddedSpan(private val padPx: Int, private val color: Int) : andr
  */
 internal class LogbookGlyphNode(
     context: Context,
-    internal val color: Int,
+    internal var color: Int,
     private val base: Int,
     private val rail: Int,
-    private val badge: Int,
+    private var badge: Int,
     private val squircle: Boolean,
     private val unavailable: Boolean,
     private val trimTop: Boolean,
@@ -555,6 +567,13 @@ internal class LogbookGlyphNode(
 
     init {
         setWillNotDraw(false)
+    }
+
+    fun recolor(ink: Int, badgeColor: Int) {
+        if (color == ink && badge == badgeColor) return
+        color = ink
+        badge = badgeColor
+        invalidate()
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {

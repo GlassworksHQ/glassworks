@@ -14,27 +14,40 @@
 //    at 0x400000 (`bootdelay=2`, `bootcmd` booting `boot_b` + `dtbo_a`) and read back to verify.
 // 6. Provision `:generic-android` over ADB (provision.ts).
 //
-// Undo restores `boot_b` and blanks `uboot_env` (0x400000), returning U-Boot to stock `boota mmc2`.
+// Undo, over the same RAM helper: checks the backup against this Mirror and that no request for recovery waits in `misc`,
+// keeps the start of the app storage and erases it (stock Android's hardware key store can't open storage made with
+// Glassworks' software one, and would wait in recovery), puts back `uboot_env` (blank on a stock Mirror, so U-Boot runs
+// its own `boota mmc2`), then `boot_b`, each flushed to the eMMC, and restarts. Wherever Undo stops after the erase's
+// first 4 KiB, the Mirror starts: before `uboot_env`, the patched Android on empty storage, with the Mirror's own launcher
+// and without Glassworks; after it, stock. research/undo.md has every step and what is left when it stops there.
 import { isMagiskPatched, magiskBusybox, patchBoot, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
-import type { AppResult, InstallerLink, LoaderDevice, PatchContext, Recipe } from '@glassworks/kiln-core';
+import { BackupRefused, type AppResult, type InstallerLink, type LoaderDevice, type PatchContext, type Recipe } from '@glassworks/kiln-core';
 import {
+  BOOT_A_LBA,
+  DTBO_A_LBA,
   LOAD_ADDRS,
   MIRROR11_GPT_NAMES,
   MIRROR11_PARTS,
   UBOOT_ENV_LBA,
   UBOOT_ENV_SECTORS,
   UBOOT_ENV_SIZE,
+  VBMETA_A_LBA,
   buildBootargsChunks,
   buildPersistentBootcmd,
   buildUbootEnvImage,
   isGlassworksUbootEnv,
   parseBootHeader,
   parseMdHexDump,
+  parseMmcPartStartLba,
+  parseUbootEnvImage,
   parseVbmetaInfo,
+  planConcatenatedRamdiskBoot,
+  type BootHeaderInfo,
   type VbmetaInfo,
 } from './layout';
 import { MIRROR11_RROS, mirror11Overlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
+import { buildMirror11RamHelperArchive } from './ramhelper';
 
 export type AssetName =
   | 'magisk' | 'mirror11-rc' | 'mirror11-frame-sh' | 'loader-sh' | 'agent-lib-sh' | 'mirror11-agent-sh'
@@ -106,7 +119,7 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
         }
         return `NXP i.MX8M Mini U-Boot OK (${partitions.length} GPT partitions verified, zero writes)`;
       },
-      loader: [],
+      loader: ['magisk'],
       installAssets: [
         'magisk', 'mirror11-rc', 'mirror11-frame-sh', 'loader-sh', 'agent-lib-sh', 'mirror11-agent-sh',
         'update-sh', 'firstboot-sh', 'mirror11-verify', 'bundle-keys',
@@ -131,15 +144,39 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
 
     backup: {
       // Read stock boot_a (as 'boot', read twice!) plus boot_b, uboot_env (0x400000), dtbo_a, vbmeta_a, misc.
-      // Undo puts back the saved stock boot_b and original uboot_env; boot_a, boot0, boot1, dtbo_a, vbmeta_a, super stay untouched.
+      // Undo puts back the original uboot_env, then the saved stock boot_b; boot_a, boot0, boot1, dtbo_a, vbmeta_a, misc, super stay untouched.
       parts: ['uboot_env', 'dtbo_a', 'vbmeta_a', 'misc', 'boot_b', 'boot'],
-      restore: ['boot_b', 'uboot_env'],
+      restore: ['uboot_env', 'boot_b'],
+      erasesStorage: true,
+      bootMessage: 'misc',
+      // The slot data starts at 2 KiB. The install and Undo take slot a for the active one, so the log keeps what it said.
+      bootMessageNote: (misc) => `slot data at 0x800: ${Array.from(misc.subarray(0x800, 0x820), (b) => b.toString(16).padStart(2, '0')).join(' ')}`,
       restoreBoot: 'boot_b',
       idPrefix: 'mirror11-backup',
       db: 'mirror11-backups',
       isPatched,
       ours: {
         uboot_env: { what: 'U-Boot environment', is: isGlassworksUbootEnv },
+      },
+      // The app storage goes first, so everything after it has to fit before anything is erased.
+      async checkUndo(fb, files) {
+        for (const part of ['uboot_env', 'boot_b']) {
+          const [have, want] = [files.get(part)?.length ?? 0, await fb.partitionSize(part)];
+          if (have !== want) throw new BackupRefused(`this backup's ${part} is ${have} bytes, not ${want}. Nothing was written.`);
+        }
+        // vbmeta_a signs the stock system Undo goes back to: the same bytes mean the same firmware (not the same Mirror)
+        const saved = files.get('vbmeta_a');
+        const now = await fb.readPartition('vbmeta_a');
+        if (!saved || saved.length !== now.length || !saved.every((b, i) => b === now[i])) {
+          throw new BackupRefused('this backup is from a Mirror with other firmware. Nothing was written.');
+        }
+        // Never a reason to refuse, which would take the way back away. What is in it stays out of the log.
+        const env = files.get('uboot_env');
+        if (env && ![0x00, 0xff].some((blank) => env.every((b) => b === blank))) {
+          fb.log(parseUbootEnvImage(env)
+            ? 'uboot_env: the backup has a U-Boot environment of its own. Until boot_b is back too, its start command may not fit boot_b: if Undo stops in between, run it again'
+            : 'uboot_env: the backup\'s isn\'t blank, but its checksum is wrong, so U-Boot starts with its own settings');
+        }
       },
     },
 
@@ -240,6 +277,8 @@ export function parseMmcPartNames(output: string): string[] {
 /** Creates a Mirror11Loader driven through Remote Bench's WebSerial U-Boot bridge. */
 export function createBenchLoader(uboot: BenchUboot): Mirror11Loader {
   let cachedVbmeta: VbmetaInfo | null = null;
+  let cachedBootHeader: BootHeaderInfo | null = null;
+  let cachedLbas: { bootA: number; dtboA: number; vbmetaA: number } | null = null;
   return {
     log: (line) => uboot.log(line),
     async inspectUboot() {
@@ -249,78 +288,78 @@ export function createBenchLoader(uboot: BenchUboot): Mirror11Loader {
           'mmc part',
           `mmc read 0x45001000 0x${UBOOT_ENV_LBA.toString(16)} ${UBOOT_ENV_SECTORS}`,
           'md.b 0x45001000 0x40',
-          'mmc read 0x45002000 0x19fd000 8',
+          `mmc read 0x45002000 0x${VBMETA_A_LBA.toString(16)} 8`,
           'md.b 0x45002000 0x1000',
+          `mmc read 0x45003000 0x${BOOT_A_LBA.toString(16)} 1`,
+          'md.b 0x45003000 0x40',
         ],
         {
-          title: 'Mirror 1.1 recipe Step 1 (checkChip): inspect GPT, 0x400000 env, & vbmeta_a header (read-only)',
-          explanation: 'Verifies the 12-partition Mirror 1.1 GPT layout via mmc part, checks the 4 KiB U-Boot env slot at LBA 0x2000 (0x400000), and reads vbmeta_a (4 KiB) to compute its AVB size/digest dynamically in memory. Strictly read-only.',
+          title: 'Mirror 1.1 recipe Step 1 (checkChip): inspect GPT, 0x400000 env, vbmeta_a, & boot_a header (read-only)',
+          explanation: 'Verifies the 12-partition Mirror 1.1 GPT layout via mmc part, checks the 4 KiB U-Boot env slot at LBA 0x2000 (0x400000), reads vbmeta_a (4 KiB) for AVB digest, and reads boot_a header (64 B) for dynamic kernel/ramdisk sizes. Strictly read-only.',
           impact: 'read-only',
           timeoutMs: 30_000,
         },
       );
+      cachedLbas = {
+        bootA: parseMmcPartStartLba(out, 'boot_a') ?? BOOT_A_LBA,
+        dtboA: parseMmcPartStartLba(out, 'dtbo_a') ?? DTBO_A_LBA,
+        vbmetaA: parseMmcPartStartLba(out, 'vbmeta_a') ?? VBMETA_A_LBA,
+      };
       const vbBytes = parseMdHexDump(out, '45002000');
       if (vbBytes.byteLength >= 256) {
         cachedVbmeta = await parseVbmetaInfo(vbBytes);
       }
+      const hdrBytes = parseMdHexDump(out, '45003000');
+      if (hdrBytes.byteLength >= 64) {
+        cachedBootHeader = parseBootHeader(hdrBytes);
+      }
       return { partitions: parseMmcPartNames(out), envHex: out };
     },
-    async bootRamHelper() {
-      const helperPath = typeof process !== 'undefined' ? process.env.MIRROR11_RAM_HELPER : undefined;
-      if (!helperPath || !uboot.stageRam) return;
+    async bootRamHelper(_onProgress, magiskApk) {
+      if (!uboot.stageRam) return;
       if (!cachedVbmeta) throw new Error('vbmeta_a AVB size/digest was not read during checkChip');
-      const { readFileSync } = await import('node:fs');
-      const ramdisk = new Uint8Array(readFileSync(helperPath));
-      const hexLen = ramdisk.byteLength.toString(16);
+      if (!cachedBootHeader) throw new Error('boot_a header was not read during checkChip');
+      if (!magiskApk?.byteLength) throw new Error('Magisk APK is required to build RAM helper overlay');
+
+      const overlayArchive = await buildMirror11RamHelperArchive(magiskApk);
+      const plan = planConcatenatedRamdiskBoot({
+        bootHeader: cachedBootHeader,
+        vbmeta: cachedVbmeta,
+        overlayBytes: overlayArchive.byteLength,
+        bootALba: cachedLbas?.bootA,
+        dtboALba: cachedLbas?.dtboA,
+      });
 
       await uboot.run(['fastboot usb 0'], {
         title: 'Mirror 1.1 recipe Step 2a (RAM helper): enter fastboot usb 0',
-        explanation: 'Starts U-Boot USB download gadget so Kiln can stage the RAM-only Magisk backup helper into DRAM (0x44800000). Writes zero eMMC blocks. Click Connect Fastboot after approving.',
+        explanation: 'Starts U-Boot USB download gadget so Kiln can stage the browser-built Magisk overlay archive into DRAM (0x44800000). Writes zero eMMC blocks. Click Connect Fastboot after approving.',
         impact: 'ram-only',
         waitPrompt: '',
         timeoutMs: 10_000,
       });
 
-      await uboot.stageRam(ramdisk, {
-        title: 'Mirror 1.1 recipe Step 2b (RAM helper): stage RAM-only backup ramdisk',
-        explanation: `Downloads the SHA-256-verified RAM-only Magisk helper (${ramdisk.byteLength} bytes) into DRAM at 0x44800000. Writes zero eMMC blocks.`,
+      await uboot.stageRam(overlayArchive, {
+        title: 'Mirror 1.1 recipe Step 2b (RAM helper): stage Magisk overlay archive',
+        explanation: `Downloads the browser-built Magisk RAM helper overlay archive (${overlayArchive.byteLength} bytes, zero stock bytes) into DRAM at 0x44800000. Writes zero eMMC blocks.`,
       });
 
-      const chunks = buildBootargsChunks({
-        vbmeta: cachedVbmeta,
-        cma: 'cma=256M@0x400M-0xb80M',
-        extra: 'ramdisk_size=786432',
+      const prepCommands = ['\x03', ...plan.commands.slice(0, -1)];
+      const bootiCmd = plan.commands.at(-1)!;
+      await uboot.run(prepCommands, {
+        title: 'Mirror 1.1 recipe Step 2c (RAM helper): load stock kernel + stock ramdisk + DTB + AVB bootargs into RAM',
+        explanation: 'Exits fastboot (Ctrl+C), reads stock dtbo_a, stock boot_a kernel, and stock boot_a ramdisk directly before the staged overlay archive, zeros NUL padding, and sets AVB + software-keystore + RAM-only /data bootargs.',
+        impact: 'ram-only',
+        waitPrompt: 'u-boot=>',
+        timeoutMs: 35_000,
       });
-      await uboot.run(
-        [
-          '\x03',
-          'mmc dev 2',
-          `mmc read 0x${LOAD_ADDRS.dtbo.toString(16)} 0x4000 0x80`,
-          `fdt addr 0x${LOAD_ADDRS.fdt.toString(16)}`,
-          'fdt resize 0x4000',
-          ...chunks.map(([k, v]) => `setenv ${k} "${v}"`),
-          'fdt set /chosen bootargs "$a1 $a2 $a3 $a4"',
-          `mmc read 0x${LOAD_ADDRS.kernel.toString(16)} 0x8004 0xf300`,
-        ],
-        {
-          title: 'Mirror 1.1 recipe Step 2c (RAM helper): load stock kernel + DTB + AVB bootargs into RAM',
-          explanation: 'Exits fastboot (Ctrl+C), reads stock dtbo_a and stock boot_a kernel into RAM, sets full AVB + software-keystore + RAM-only /data (/dev/block/ram0, 768 MiB) bootargs so eMMC userdata stays untouched.',
-          impact: 'ram-only',
-          waitPrompt: 'u-boot=>',
-          timeoutMs: 35_000,
-        },
-      );
 
-      await uboot.run(
-        [`booti 0x${LOAD_ADDRS.kernel.toString(16)} 0x${LOAD_ADDRS.ramdisk.toString(16)}:0x${hexLen} 0x${LOAD_ADDRS.fdt.toString(16)}`],
-        {
-          title: 'Mirror 1.1 recipe Step 2d (RAM helper): boot RAM-only helper via booti',
-          explanation: 'Boots stock Android 10 in RAM with Magisk + WebUSB ADB (zero eMMC writes). After ~50 s when Android finishes booting, click Connect ADB for Step 3 (read-only layout check & backup).',
-          impact: 'ram-only',
-          waitPrompt: '',
-          timeoutMs: 15_000,
-        },
-      );
+      await uboot.run([bootiCmd], {
+        title: 'Mirror 1.1 recipe Step 2d (RAM helper): boot concatenated RAM helper via booti',
+        explanation: 'Boots stock Android 10 in RAM with Magisk + WebUSB ADB (zero eMMC writes). After ~50 s when Android finishes booting, click Connect ADB for Step 3 (read-only layout check & backup).',
+        impact: 'ram-only',
+        waitPrompt: '',
+        timeoutMs: 15_000,
+      });
     },
   };
 }

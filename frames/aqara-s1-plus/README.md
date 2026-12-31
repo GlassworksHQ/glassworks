@@ -241,7 +241,7 @@ By default, only Home Assistant is allowed to connect to the radio ports. Read t
 New Glassworks releases appear automatically in Home Assistant under **Settings → Updates** (**App update**). Click **Install** and the panel downloads, verifies its SHA-256 checksum and signing certificate, and installs hands-free with nothing to confirm on screen. See [Updates and restoring stock software](../../docs/updates.md) for the complete guide.
 
 - **Panels on v0.4.0 or older:** Perform one manual update first (earlier versions failed Home Assistant installs with *"the APK is not signed"*). Open Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up) flow or run `adb install -r` with the latest APK; from v0.4.1 onward, Home Assistant updates work automatically.
-- **Radio helper updates:** Starting with v0.4.0, radio helper updates ship alongside app updates once your panel has the matching boot image. Check the **Radio helper** sensor in Home Assistant—if it asks for a boot image refresh, run a full Kiln install once more (keep the backup from your **first** install).
+- **Radio helper updates:** Starting with v0.4.0, radio helper updates ship alongside app updates once your panel has the matching boot image. Check the **Radio helper** sensor in Home Assistant—if it asks for a boot image refresh, run a full Kiln install once more (keep the backup made before Glassworks was installed on your panel's current firmware).
 - **Switching from a development build to a release:** Because debug and release builds use different signing keys, moving to releases requires a one-time reinstall. Both Kiln and the CLI installer handle this safely and prompt you before making changes ([details](docs/install.md#switching-a-development-build-to-a-release)).
 
 ## Known issues
@@ -254,14 +254,14 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 
 ## Undo and safety
 
-- **Backups always come first:** Nothing is written until Kiln or the CLI saves a verified backup of your panel's partitions (as a `.zip` with `SHA256SUMS`). Keep the backup from your **first** install—it is the only copy of your original Aqara software.
+- **Backups always come first:** Nothing is written until Kiln or the CLI saves a verified backup of your panel's partitions (as a `.zip` with `SHA256SUMS`). Keep the backup made before Glassworks was installed on your panel's current firmware—it is the only copy of your original Aqara software.
 - **Verified writes and hardware checks:** Every flashed partition is read back and compared byte for byte. Kiln also checks the SoC ID and partition layout before writing anything and stops if it sees unfamiliar hardware.
 - **Minimal footprint:** Only `boot`, `vbmeta` flags, and the boot splash are modified. Android's `system` and `vendor` partitions are untouched, and Aqara's stock apps are disabled reversibly rather than deleted.
-- **Built-in undo:** Open **Undo install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
+- **Built-in undo:** Open **Undo install** in Kiln (or run `install.sh --undo`, then `fel-install.sh --undo <backup-dir>`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
 - **Hard to brick:** FEL recovery mode lives in the A133 chip's read-only mask ROM and cannot be erased. As long as you have your original backup, you can always recover the panel.
 
 > [!WARNING]
-> Installing Glassworks modifies hardware you own at your own risk and may void your manufacturer warranty. Follow the installation steps carefully and always keep your first backup safe.
+> Installing Glassworks modifies hardware you own at your own risk and may void your manufacturer warranty. Follow the installation steps carefully and always keep the backup made before Glassworks was installed on your panel's current firmware safe.
 
 For scope, trademark, and licensing details, see [docs/legal.md](../../docs/legal.md).
 
@@ -276,7 +276,7 @@ No. You only remove the back cover once to press a small button on the board whi
 <details>
 <summary><b>Can I go back to Aqara's stock software?</b></summary>
 
-Yes. Use **Undo install** in Kiln (or `fel-install.sh --undo`) to restore `boot`, `vbmeta`, and the boot splash from your first backup, then run a factory reset on the panel. See [Undo in docs/install.md](docs/install.md#undo).
+Yes. Use **Undo install** in Kiln (or `fel-install.sh --undo`) to restore `boot`, `vbmeta`, and the boot splash from the backup made before Glassworks was installed on your panel's current firmware, then run a factory reset on the panel. See [Undo in docs/install.md](docs/install.md#undo).
 </details>
 
 <details>
@@ -333,7 +333,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Diagnostics | Stable | System and app health sensors |
 | Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections |
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
-| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a small pill you can tap for controls; off by default |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
 | Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
 | Relay | Not supported | The Shelly Wall Display XL's built-in relay; the S1's relays are on its wall base |

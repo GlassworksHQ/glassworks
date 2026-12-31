@@ -25,12 +25,18 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.pageCssPx
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -54,8 +60,20 @@ internal class SidebarRows(
     private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
     expanded: Boolean, selected: String, private val safe: SafeArea = SafeArea.NONE,
     private val avatarPicture: String? = null,
+    private val alignedProfile: Boolean = false,
 ) {
     private val context = owner.context
+    private val rtl = pageRtl(owner)
+    private val edgeSafe = if (rtl) safe.right else safe.left
+    private val compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR)
+    private val em = theme.em
+    private fun length(name: String, fallback: Float) =
+        theme.vars[name]?.let { CssRadiusReader.length(it, em) }?.takeIf { it.isFinite() && it >= 0f } ?: fallback
+    private val avatarSize = if (compactAvatar) length("ha-space-8", 32f) else 40f
+    private val avatarInset = if (compactAvatar) length("ha-space-2", 8f) else length("ha-space-1", 4f)
+    // 2027.1: the avatar's 8 + 32 + 12 matches an icon's 12 + 24 + 16.
+    private val profileGap = if (alignedProfile) length("ha-space-3", 12f) else 16f
+    private fun labelStart(hasUser: Boolean) = ROW_INSET + if (hasUser) avatarInset + avatarSize + profileGap else 52f
     private var currentExpanded = expanded
     private var currentSelected = selected
 
@@ -150,8 +168,16 @@ internal class SidebarRows(
             val menuHeight = (header * owner.dp).roundToInt()
             addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, menuHeight + safe.top))
             scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = snap(start) - menuHeight; bottomMargin = px(8); leftMargin = safe.left })
-            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = -snap(-8 * 60); leftMargin = safe.left })
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+                topMargin = snap(start) - menuHeight
+                bottomMargin = px(8)
+                if (rtl) rightMargin = safe.right else leftMargin = safe.left
+            })
+            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = px(8)
+                bottomMargin = -snap(-8 * 60)
+                if (rtl) rightMargin = safe.right else leftMargin = safe.left
+            })
         }
     }
 
@@ -240,7 +266,7 @@ internal class SidebarRows(
     }
 
     private fun rowWidthPx(expanded: Boolean): Int =
-        if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
+        if (drawer) (px(240) - edgeSafe).coerceAtLeast(0) else px(if (expanded) 248 else 48)
 
     private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private fun frame(w: Int, h: Int, offset: Int, align: Int = Gravity.START) =
@@ -260,17 +286,17 @@ internal class SidebarRows(
     private fun menu() = SidebarMenu(context) { owner.sidebar.editSidebar() }.apply {
         val name = "Home Assistant"
         menuLabelText = name
-        // `.menu`: `padding-top` the top inset, its start padding past the left one (#2208).
-        setPadding(safe.left, safe.top, 0, 0)
+        // `.menu`: `padding-top` the top inset, its start padding past the sidebar's edge inset (#2208, #5560).
+        setPadding(if (rtl) 0 else safe.left, safe.top, if (rtl) safe.right else 0, 0)
         setBackgroundColor(color("sidebar-menu-button-background-color", 0))
-        val bar = FrameLayout(context)
+        val bar = MirrorFrameLayout(context)
         menuBar = bar
         if (!drawer) {
             val button = owner.headerButton(HeaderAction.SIDEBAR, theme) { owner.sidebar.toggle() }
             button.tag = HeaderAction.SIDEBAR
             controls += button
             button.setIcon(if (currentExpanded) "mdi:menu-open" else "mdi:menu", iconColor)
-            if (owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) button.scaleX = -1f
+            if (pageRtl(owner)) button.scaleX = -1f
             menuButton = button
             bar.addView(button, frame(px(48), px(48), 4))
             holdFrom(button)
@@ -294,16 +320,24 @@ internal class SidebarRows(
 
     private fun createRowLabel(name: String, hasUser: Boolean, centerAu: Int, active: Boolean): TextView {
         val ink = if (active) selectedColor else textColor
-        val start = ROW_INSET + if (!hasUser) 52 else 56
+        val start = labelStart(hasUser)
         return label(name, theme.headerSize(false), 500, ink, SidebarLabel(context, owner.dp * start, px(ROW_INSET), centerAu))
     }
 
     private fun rowLabelParams(hasUser: Boolean, count: Int): FrameLayout.LayoutParams {
-        val start = ROW_INSET + if (!hasUser) 52 else 56
+        val start = labelStart(hasUser)
         return FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-            marginStart = px(start) - px(ROW_INSET)
+            marginStart = (owner.dp * start).roundToInt() - px(ROW_INSET)
             marginEnd = px(if (hasUser) 0 else if (count > 0) 48 else 12)
         }
+    }
+
+    // Android places a vertical LinearLayout's children on the left when the page language alone is RTL.
+    private fun LinearLayout.LayoutParams.rowInset() {
+        if (rtlByHand(owner)) {
+            gravity = Gravity.RIGHT
+            rightMargin = px(ROW_INSET)
+        } else marginStart = px(ROW_INSET)
     }
 
     private fun LinearLayout.row(topAu: Int, path: String?, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
@@ -312,7 +346,7 @@ internal class SidebarRows(
         var iconView: MdiIconView? = null
         var labelView: TextView? = null
         var badgeView: TextView? = null
-        val item = FrameLayout(context).apply {
+        val item = MirrorFrameLayout(context).apply {
             tag = path ?: "notifications"
             isFocusable = true
             contentDescription = if (count > 0) "$name, $count" else name
@@ -321,8 +355,12 @@ internal class SidebarRows(
                 setColor(selectedFill)
             }
             applyHaRipple(this, radius, theme.dark)
-            if (user != null) addView(avatar(user, center - (px(40) - px(32)) / 2 * perPx), frame(px(32), px(32), 8))
-            else if (icon != null) addView(MdiIconView(context).apply {
+            if (user != null) {
+                val size = (owner.dp * avatarSize).roundToInt()
+                addView(avatar(user, center - (px(40) - size) / 2 * perPx), frame(size, size, 0).apply {
+                    marginStart = (owner.dp * avatarInset).roundToInt()
+                })
+            } else if (icon != null) addView(MdiIconView(context).apply {
                 setIcon(icon, if (active) selectedColor else iconColor)
                 iconView = this
             }, frame(px(24), px(24), 12))
@@ -346,7 +384,7 @@ internal class SidebarRows(
         // `:host([narrow][expanded]) ha-list-item-button { width: calc(240px - var(--safe-area-inset-left)) }` (#2208),
         // at 0 where CSS clamps it: a layout width under 0 would be MATCH_PARENT (-1) or WRAP_CONTENT (-2).
         addView(item, LinearLayout.LayoutParams(rowWidthPx(currentExpanded), px(40)).apply {
-            marginStart = px(ROW_INSET)
+            rowInset()
             bottomMargin = snap(topAu + ROW_STEP) - snap(topAu) - height
         })
     }
@@ -366,7 +404,7 @@ internal class SidebarRows(
 
     private fun createAppRowTrailing(row: SidebarRow): MdiIconView = MdiIconView(context).apply {
         setIcon(if (row.leaves) "mdi:open-in-new" else "mdi:chevron-right", iconColor)
-        if (!row.leaves && owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) scaleX = -1f
+        if (!row.leaves && pageRtl(owner)) scaleX = -1f
     }
 
     private fun appRowTrailingParams(): FrameLayout.LayoutParams =
@@ -384,7 +422,7 @@ internal class SidebarRows(
         for (row in rows) {
             var labelView: TextView? = null
             var trailingView: MdiIconView? = null
-            val item = FrameLayout(context).apply {
+            val item = MirrorFrameLayout(context).apply {
                 tag = "app:${row.key}"
                 isFocusable = true
                 contentDescription = row.label
@@ -405,15 +443,20 @@ internal class SidebarRows(
             group.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(44)))
         }
         addView(group, LinearLayout.LayoutParams(rowWidthPx(currentExpanded), WRAP_CONTENT).apply {
-            marginStart = px(ROW_INSET); topMargin = px(4); bottomMargin = px(8)
+            rowInset()
+            topMargin = px(4)
+            bottomMargin = px(8)
         })
     }
 
     private fun label(value: String, size: Float, weight: Int, ink: Int, view: TextView = TextView(context)) = view.apply {
         text = value
-        isSingleLine = true
+        if (rtlByHand(this)) {
+            maxLines = 1
+            transformationMethod = PageParagraph
+        } else isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.START or Gravity.TOP
+        gravity = (if (rtlByHand(this)) Gravity.RIGHT else Gravity.START) or Gravity.TOP
         includeFontPadding = false
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(theme))
@@ -433,8 +476,15 @@ internal class SidebarRows(
         // badge switches to --ha-line-height-expanded and has no block padding.
         val height = ((if (expanded) size * 4f / 3f + 4f else size * 2f) * owner.dp).roundToInt()
         badge.layoutParams = if (expanded) frame(WRAP_CONTENT, height, 0, Gravity.END).apply { marginEnd = px(12) }
-            else FrameLayout.LayoutParams(WRAP_CONTENT, height, Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(26)
+            // ha-sidebar's collapsed badge uses physical left:26px. Account for the row's mirror.
+            else FrameLayout.LayoutParams(WRAP_CONTENT, height, Gravity.TOP).apply {
+                if (rtlByHand(badge)) {
+                    gravity = gravity or Gravity.RIGHT
+                    rightMargin = px(26)
+                } else {
+                    gravity = gravity or Gravity.LEFT
+                    leftMargin = px(26)
+                }
                 topMargin = px(4)
             }
     }
@@ -451,18 +501,31 @@ internal class SidebarRows(
 
     private fun avatar(user: JSONObject, center: Int): View {
         val pic = avatarPicture
+        val key = if (compactAvatar) "ha-picture-border-radius" else "ha-border-radius-circle"
+        val corners = theme.vars[key]?.let { CssCorners.parse(it, em) }
+            ?: CssCorners.of(if (compactAvatar) 12f else avatarSize / 2)
+        val size = avatarSize * owner.dp
+        val radii = corners.radii(size, size, owner.dp)
+        val uniform = radii.all { it == radii[0] }
         val shape = GradientDrawable().apply {
-            cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
+            if (uniform) cornerRadius = radii[0] else setCornerRadii(radii)
             setColor(theme.color("light-primary-color"))
         }
-        if (pic != null) return ImageView(context).apply {
+        // Older Android outlines can clip only uniform corners.
+        if (pic != null) return object : ImageView(context) {
+            private val clip = if (uniform) null else RoundClip(this)
+            override fun onDraw(canvas: Canvas) {
+                clip?.clip(canvas, corners, owner.dp)
+                super.onDraw(canvas)
+            }
+        }.apply {
             background = shape
-            clipToOutline = true
+            clipToOutline = uniform
             scaleType = ImageView.ScaleType.CENTER_CROP
             owner.cardContext(theme, -1)?.let { ctx -> SmallPicture(ctx, this) { width to height }.load(pic) { it?.let(::setImageBitmap) } }
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
-        return label(letters, if (letters.length > 2) 12f else 14f, 400,
+        return label(letters, theme.pageCssPx(if (letters.length > 2) PageSize.S else PageSize.M), 400,
             theme.color("text-light-primary-color"), SidebarLabel(context, centerAu = center)).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; background = shape }
     }
 }
@@ -503,7 +566,7 @@ internal class SidebarLabel(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        shiftX = if (exactStart == null || layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
+        shiftX = if (exactStart == null || pageRtl(this)) 0f else exactStart - (containerStart + left)
     }
 
     override fun onDraw(canvas: Canvas) {

@@ -25,13 +25,19 @@ export const KEY_DB = 'glassworks-kiln';
  */
 export const OLD_KEY_DB = 's1-unleashed';
 
+/** This browser didn't let the key be read or saved: site data is blocked, its storage is full or doesn't open. */
+export class KeyStorageError extends Error {
+  override name = 'KeyStorageError';
+  constructor(cause: unknown) { super(cause instanceof Error ? cause.message : String(cause), { cause }); }
+}
+
 export class IndexedDbKeyStorage implements KeyStorage {
   /** `create: false`: a database that doesn't exist yet reads as empty and isn't made (for OLD_KEY_DB). */
   constructor(private readonly db = KEY_DB, private readonly store = 'adb-key', private readonly o: { create?: boolean } = {}) {}
 
   private open(): Promise<IDBDatabase | undefined> {
     const create = this.o.create ?? true;
-    return new Promise((resolve, reject) => {
+    return new Promise<IDBDatabase | undefined>((resolve, reject) => {
       const r = indexedDB.open(this.db, 1);
       let missing = false;
       r.onupgradeneeded = (e) => {
@@ -44,7 +50,7 @@ export class IndexedDbKeyStorage implements KeyStorage {
         if (missing) { e.preventDefault(); resolve(undefined); return; }
         reject(r.error ?? new Error('IndexedDB open failed'));
       };
-    });
+    }).catch((e: unknown) => { throw new KeyStorageError(e); });
   }
 
   private async readOrInsert(candidate?: Uint8Array): Promise<Uint8Array | undefined> {
@@ -57,18 +63,19 @@ export class IndexedDbKeyStorage implements KeyStorage {
         const store = tx.objectStore(this.store);
         const request = store.get('pkcs8');
         let selected: Uint8Array | undefined;
+        let damaged = false;
         request.onsuccess = () => {
           const stored: unknown = request.result;
           if (stored instanceof Uint8Array) selected = stored;
           else if (stored instanceof ArrayBuffer) selected = new Uint8Array(stored);
-          else if (stored !== undefined) tx.abort();
+          else if (stored !== undefined) { damaged = true; tx.abort(); }
           else if (candidate) {
             store.add(candidate, 'pkcs8');
             selected = candidate;
           }
         };
         tx.oncomplete = () => { resolve(selected); };
-        tx.onabort = () => { reject(tx.error ?? new Error('Could not access the saved ADB key.')); };
+        tx.onabort = () => { reject(damaged ? new Error('The saved ADB key is damaged.') : new KeyStorageError(tx.error ?? 'Could not access the saved ADB key.')); };
       });
     } finally {
       db.close();

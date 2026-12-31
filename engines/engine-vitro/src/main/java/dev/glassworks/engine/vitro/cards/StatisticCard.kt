@@ -10,8 +10,10 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.energy.EnergyRequests
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
@@ -34,12 +36,13 @@ import java.util.Locale
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.WaitingRoom
 
 /**
  * HA's `statistic` card (`hui-statistic-card`): the entity card's layout (the name, 16 px medium and secondary, on a
  * 40 px line with the icon right of it; the value at 28 px with its unit at 16 px on one baseline) showing one
  * statistic of the entity or external statistic over its `period`: `recorder/statistic_during_period`'s `stat_type`
- * (`change`, `max`, `mean`, `min`), fetched again every five minutes. A blank value until it answers, `?` when it has
+ * (`change`, `max`, `mean`, `min`), fetched again every five minutes. A blank value until it answers, from January with room for one; `?` when it has
  * no value, HA's error in place of the card when the call fails. With `energy_date_selection` it's the statistic over the
  * energy dashboard's period instead, read again with each of its updates ([EnergyFeed]). The card opens more-info, except for an external
  * statistic (an id with `:`).
@@ -50,12 +53,15 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val external = ':' in statisticId
     /** `--ha-font-size-l`, the name's and the unit's. */
     private val largeCss = ctx.pageSize(PageSize.L)
-    private val nameView = smallText(ctx, largeCss, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val nameView = smallText(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
     private val iconView = MdiIconView(ctx.context)
-    private val valueView = smallText(ctx, 28f, ctx.theme.primaryTextColor)
-    private val unitView = smallText(ctx, largeCss, ctx.theme.secondaryTextColor)
+    private val valueCss = ctx.pageSize(PageSize.XXXL)
+    private val valueView = smallText(ctx, valueCss, ctx.cardInk)
+    private val unitView = smallText(ctx, largeCss, ctx.secondaryInk)
     private val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val error = smallText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    // On error HA returns ha-alert instead of ha-card. Its message inherits the host's color.
+    private fun alertInk() = ctx.scope.hostInk?.invoke() ?: ctx.theme.hostText
+    private val error = smallText(ctx, ctx.pageSize(PageSize.M), alertInk()).apply {
         maxLines = 3
         visibility = GONE
         val p = ctx.px(16f)
@@ -67,6 +73,11 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     internal var value: Double? = null
         private set
     private var running = false
+
+    /** `!_statisticLoaded`, from January: HA's "000" has the number's room until the first answer, an error's too. */
+    private var firstRead = HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig())
+    internal val standIn: View get() = valueView
+    internal override val room = WaitingRoom(this) { valueView }
 
     /** `energy_date_selection`: the energy collection's period, from its first data while the card follows it. */
     private var energyPeriod: JSONObject? = null
@@ -92,6 +103,13 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     init {
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.secondaryInk)
+            unitView.setTextColor(ctx.secondaryInk)
+            valueView.setTextColor(ctx.cardInk)
+            error.setTextColor(alertInk())
+            iconView.tintColor = ctx.iconInk
+        }
         for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
         val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -108,7 +126,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
         }
-        lineBox(valueView, 28f)
+        lineBox(valueView, valueCss)
         lineBox(unitView, largeCss)
         // `ha-card { height: 100%; flex-direction: column; justify-content: space-between }`: in a taller slot (a
         // sections grid's two rows) the value sits at the bottom.
@@ -128,6 +146,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // Read again each time it's back on the page too (a layout that moved the card), as HA does on reconnect.
         if (energy == null) renewing { ctx.whileShown.eachTime(::fetch) }
         renewing { { back.cancel() } }
+        if (firstRead) renewing { room.follow { firstRead } }
     }
 
     private fun lineBox(tv: TextView, cssPx: Float) {
@@ -174,6 +193,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
                     // No connection: the value it has stays, and it's read again once there is one.
                     if (err == null || AskWhenBack.isLost(err)) return@post back.begin(epoch, ::readAgain)
                     showError(err.optString("message", "").ifEmpty { "Unknown error" })
+                    answered()
                     return@post
                 }
                 val stats = result as? JSONObject
@@ -183,9 +203,15 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
                     else -> stats.optDouble(type, Double.NaN)
                 }
                 showError(null)
-                render()
+                answered()
             }
         }
+    }
+
+    private fun answered() {
+        firstRead = false
+        render()
+        room.end()
     }
 
     /** A read the connection didn't let through waits here for the next one. */
@@ -233,8 +259,9 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // card sets an icon, and its `.icon` box then has no width: the name takes the whole header (a statistic whose
         // entity HA removed shows "Average today" where a 24 px gap would cut it).
         iconView.visibility = if (s == null && config.icon == null) GONE else VISIBLE
-        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.stateIconColor)
-        valueView.text = when (val v = value) {
+        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.iconInk)
+        valueView.visibility = if (firstRead) INVISIBLE else VISIBLE
+        valueView.text = if (firstRead) "000" else when (val v = value) {
             null -> ""
             // `formatNumber(value, locale, getNumberFormatOptions(undefined, entity))`: the user's number format and
             // the entity's display precision.

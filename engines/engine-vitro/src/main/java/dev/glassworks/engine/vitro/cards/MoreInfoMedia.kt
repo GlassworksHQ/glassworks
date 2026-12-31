@@ -16,18 +16,24 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.cards.MediaControlCardView as Player
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** HA's more-info-media_player (frontend 20261125.1). Browse opens HA's own dialog, Join [GroupSpeakersDialog]. */
@@ -47,13 +53,13 @@ internal object MoreInfoMediaPresenter : MoreInfoPresenter {
 }
 
 private class MediaDialog(private val host: MoreInfoHost, private val id: String) :
-    LinearLayout(host.ctx.context), MoreInfoBinding {
+    LinearLayout(host.ctx.context), LateStateBinding {
     private val ctx = host.ctx
     private val theme = ctx.theme
     private val gap = ctx.px(24f)
     private val cover = MediaCover(ctx)
-    private val title = marquee(20f, theme.primaryTextColor, 700)
-    private val artist = marquee(16f, theme.secondaryTextColor, Inter.REGULAR)
+    private val title = marquee(ctx.pageSize(PageSize.XL), theme.primaryTextColor, 700)
+    private val artist = marquee(ctx.pageSize(PageSize.L), theme.secondaryTextColor, Inter.REGULAR)
     private val info = object : LinearLayout(ctx.context) {
         init {
             orientation = VERTICAL
@@ -295,7 +301,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             add("mdi:stop", "media_stop")
         }
         if (s.supports(Player.BROWSE_MEDIA)) add("mdi:play-box-multiple", "browse_media") {
-            host.inFrontend(id, "info", "More Info: browse media in Home Assistant's media browser")
+            host.inFrontend(id, MoreInfoKind.BROWSE_MEDIA.key, "More Info: browse media in Home Assistant's media browser")
         }
         if (s.supports(Player.GROUPING)) {
             // The grouping button slots its own ha-svg-icon, which `.controls-row ha-svg-icon` colors
@@ -346,7 +352,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
     private fun LinearLayout.space(weight: Float = 1f) = addView(View(context), LayoutParams(0, 0, weight))
 
-    private fun badge(count: Int) = cssLine(ctx, 10f, Color.WHITE).apply {
+    private fun badge(count: Int) = cssLine(ctx, ctx.pageSize(PageSize.XS), Color.WHITE).apply {
         text = count.toString()
         setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
         background = pill(theme.primaryColor)
@@ -426,9 +432,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 /** The cover's box stays the same height when the art grows on play. A missing picture always uses the smaller size. */
 internal class MediaCover(
     private val ctx: VitroCardContext,
-    private val load: (String, ImageView, (Bitmap?) -> Unit) -> Unit = { url, view, done ->
-        ctx.loadImage(url, view, fullColor = true, done = done)
-    },
+    private val load: ((String, ImageView, (Bitmap?) -> Unit) -> Unit)? = null,
 ) : FrameLayout(ctx.context) {
     private val small = resources.displayHeightPx / ctx.dp <= 750f
     val boxHeight = ctx.px(if (small) 120f else 320f)
@@ -438,14 +442,22 @@ internal class MediaCover(
     private val shadow = MediaCoverShadow(ctx.dp, radius)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY }
     private val note = MdiIconView(context).apply { setIcon("mdi:music-note", ctx.theme.secondaryTextColor) }
-    private val label = cssLine(ctx, 21f, ctx.theme.secondaryTextColor)
+    private val label = cssLine(ctx, 21f * (ctx.pageSize(PageSize.M) / 14f), ctx.theme.secondaryTextColor)
     private val tile = FrameLayout(context).apply {
         clipToOutline = true
         addView(image, MATCH_PARENT, MATCH_PARENT)
         addView(note, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
     }
+    private val sized = SizedPicture(ctx, tile) {
+        val side = max(tile.width, tile.height).takeIf { it > 0 } ?: return@SizedPicture null
+        PictureBox(side, side, fills = true, most = max(resources.displayWidthPx, resources.displayHeightPx), maxPixels = BigPictures.MAX_CARD_PIXELS)
+    }
     private var url: String? = null
     private var generation = 0L
+
+    /** Currently shown cover bitmap (tests). */
+    internal var shownBitmapForTests: Bitmap? = null
+        private set
 
     init {
         addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
@@ -478,15 +490,24 @@ internal class MediaCover(
         clear()
         url = next
         val request = generation
-        if (next != null) load(next, image) { bitmap ->
+        val onBitmap: (Bitmap?) -> Unit = { bitmap ->
             // Like an unchanged img src, a failed URL stays bound until the picture changes.
-            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, ctx.dp) { corners })
+            if (generation == request && bitmap != null && !bitmap.isRecycled) {
+                shownBitmapForTests = bitmap
+                image.setImageDrawable(RoundedCoverDrawable(bitmap, ctx.dp) { corners })
+            }
+        }
+        if (next != null) {
+            val custom = load
+            if (custom != null) custom(next, image, onBitmap) else sized.load(next, done = onBitmap)
         }
     }
 
     fun clear() {
         generation++
         url = null
+        shownBitmapForTests = null
+        sized.clear()
         image.setImageDrawable(null)
     }
 }

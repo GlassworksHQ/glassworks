@@ -17,11 +17,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.PI
 import kotlin.math.abs
@@ -29,6 +26,8 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -42,43 +41,75 @@ internal class DeviceScene(val scene: ChartScene, val names: List<Pair<RectF, St
     class Hit(val slice: DeviceSlice, val compared: Boolean)
 }
 
-/** HA's devices chart in bars (hui-energy-devices-graph-card.ts): ECharts' category axis down the side, the largest first. */
+/** One Gecko canvas font for the whole label, the truncation guesses and the final grid or collision box. */
+private class DeviceText(private val density: Float, size: Float = 12f, private val bold: Boolean = false) {
+    private val au = GeckoTextCut.appUnitsPerDevPx(density)
+
+    // Firefox 159, CanvasRenderingContext2D::SetFont and QuantizeFontSize. Gecko removes the
+    // page scale, keeps seven significant bits of the font size, then converts back through
+    // whole app units. At 1.5× the 14 px total measures at 563/40 px, the 12 px names at 480/40.
+    private val canvasSize: Float = run {
+        val scaled = size * au / 60f
+        val step = Math.ulp(scaled) * (1 shl 17)
+        (round(scaled / step) * step * 60f).roundToInt().toFloat() / au
+    }
+
+    fun width(text: String) = ChartView.width(text, canvasSize, bold, density)
+    // zrender's getLineHeight measures one full-width CJK glyph in that same canvas font.
+    val lineHeight get() = canvasSize.toDouble()
+    // Gecko exposes each canvas advance as a float before zrender adds it in double precision.
+    // At 1× "circuit " adds up to 36.000000238 px, so the space starts a new line (#5032).
+    fun letter(ch: Char) = ZrText.charWidth(ch, canvasSize, au).toFloat().toDouble()
+    fun cut(name: String, room: Float) = ZrText.truncate(name, room.toDouble(), { width(it).toDouble() }, ::letter)
+}
+
+/**
+ * HA's devices chart in bars (hui-energy-devices-graph-card.ts): ECharts' category axis down the side, the largest first. Since
+ * 2027.1 the names are a legend beside it, with [rows] entries: the hidden devices' come last and have no bar.
+ */
 internal object DeviceBars {
-    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext): DeviceScene {
-        val t = ctx.theme
+    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext, unit: String = "kWh", rows: Int? = null): DeviceScene {
+        val primary = ctx.primaryInk
+        val divider = ctx.liveColor("divider-color")
         val s = ChartScene()
         // A name is cut at `measureTextWidth(name, 12) + 5`, at most 100 px on a phone and 200 elsewhere, but takes only its own
         // width from the grid, and 3 px beside it (`labelLayout`'s margin).
-        val most = min(if (mobile) 100f else 200f, (devices.maxOfOrNull { ChartView.measure(it.name) } ?: 0f) + 5f)
-        val written = devices.map { cut(it.name, most) }
-        val names = (written.maxOfOrNull { geckoWidth(it, ctx.dp) } ?: 0f) + ChartText.LABEL_PAD_X
+        val font = DeviceText(ctx.dp)
+        val most = min(if (mobile) 100f else 200f, ceil(devices.maxOfOrNull { font.width(it.name) } ?: 0f) + 5f)
+        val written = devices.map { font.cut(it.name, most) }
+        val names = (written.maxOfOrNull(font::width) ?: 0f) + ChartText.LABEL_PAD_X
         val top = devices.maxOfOrNull { max(it.value, it.compared ?: 0.0) } ?: 0.0
-        val scale = ECharts.valueScale(0.0, max(0.0, top), null, null, 0.0)
+        val bottom = devices.minOfOrNull { it.value } ?: 0.0
+        val scale = ECharts.valueScale(min(0.0, bottom), max(0.0, top), null, null, 0.0)
+        val span = scale.max - scale.min
+        fun fraction(v: Double) = (v - scale.min) / span
         // `layOutGridByOuterBounds`: over the grid as configured first, less what the names and the numbers' ends take from it.
         val whole = widthCss - EDGE - RIGHT
-        val numbers = scale.ticks.map { it to geckoWidth(plain(it), ctx.dp) }
-        var shown = numbersShown(numbers, scale.max, whole, null)
-        val past = shown.maxOfOrNull { (v, w) -> (v / scale.max).toFloat().let { at -> if (at > 0f) (w / 2 + ChartText.LABEL_PAD_X - whole * (1 - at)) / at else 0f } }?.coerceAtLeast(0f) ?: 0f
+        val numbers = scale.ticks.map { it to font.width(plain(it)) }
+        var shown = numbersShown(numbers, span, whole, null)
+        val past = shown.maxOfOrNull { (v, w) -> fraction(v).toFloat().let { at -> if (at > 0f) (w / 2 + ChartText.LABEL_PAD_X - whole * (1 - at)) / at else 0f } }?.coerceAtLeast(0f) ?: 0f
         val before = names + NAME_GAP
         val room = whole - before - past
         // `expandOrShrinkRect`: with no room left the grid is a line where the two would meet by their shares.
         val left = EDGE + if (room >= 0f) before else whole * before / (before + past)
-        val grid = RectF(left, EDGE, left + max(0f, room), heightCss - 8f - ChartText.X_LABEL_H)
-        shown = numbersShown(numbers, scale.max, grid.width(), shown)
-        fun x(v: Double) = (grid.left + v / scale.max * grid.width()).toFloat()
+        // The legend's rows are laid out from this grid, so no label moves it (`outerBoundsMode: "none"`).
+        val grid = if (rows != null) RectF(BESIDE_LEFT, BESIDE.top, max(BESIDE_LEFT, widthCss - RIGHT), heightCss - BESIDE.bottom)
+            else RectF(left, EDGE, left + max(0f, room), heightCss - 8f - ChartText.X_LABEL_H)
+        shown = numbersShown(numbers, span, grid.width(), if (rows != null) null else shown)
+        fun x(v: Double) = (grid.left + fraction(v) * grid.width()).toFloat()
         fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
-        fun line(x0: Float, y0: Float, x1: Float, y1: Float) = s.stroke(ChartScene.Stroke(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, t.dividerColor, 1f, null))
+        fun line(x0: Float, y0: Float, x1: Float, y1: Float) = s.stroke(ChartScene.Stroke(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, divider, 1f, null))
         // One by one, as ECharts draws them: on a grid without room they're all in one place, and darker for it.
         for (v in scale.ticks) snap(x(v)).let { line(it, grid.top, it, grid.bottom) }
         snap(grid.bottom).let { line(grid.left, it, grid.right, it) }
         for (v in scale.ticks) snap(x(v)).let { line(it, grid.bottom, it, grid.bottom + 5f) }
 
-        val place = grid.height() / max(1, devices.size)
+        val place = grid.height() / max(1, rows ?: devices.size)
         val bar = if (compared) 10f else 20f
         // Two bars, a tenth of one apart.
         val first = if (compared) -bar * 1.05f else -bar / 2
         fun bar(d: DeviceSlice, middle: Float, from: Float, value: Double, fill: Int, border: Int): RectF {
-            val box = RectF(grid.left, middle + from, x(value), middle + from + bar)
+            val box = RectF(x(0.0), middle + from, x(value), middle + from + bar).apply { sort() }
             val r = min(4f, box.width())
             val path = Path().apply { addRoundRect(box, floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f), Path.Direction.CW) }
             // A bar of nothing is still its border, a line on the axis.
@@ -92,12 +123,12 @@ internal object DeviceBars {
         fun middle(i: Int) = grid.top + (i + 0.5f) * place
         devices.forEachIndexed { i, d -> bars += bar(d, middle(i), first, d.value, 0x7F, 0xFF) to DeviceScene.Hit(d, false) }
         if (compared) devices.forEachIndexed { i, d -> d.compared?.let { bars += bar(d, middle(i), bar * 0.05f, it, 0x32, 0x7F) to DeviceScene.Hit(d, true) } }
-        devices.forEachIndexed { i, d ->
-            s.text(ChartScene.Text(written[i], grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+        if (rows == null) devices.forEachIndexed { i, d ->
+            s.text(ChartScene.Text(written[i], grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, primary, false, rtl = pageRtl()))
             if (d.opens != null) hits += RectF(EDGE, middle(i) - place / 2, grid.left - NAME_GAP, middle(i) + place / 2) to d.opens
         }
-        for ((v, _) in shown) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, t.primaryTextColor, false))
-        s.text(ChartScene.Text("kWh", grid.right + 15f, grid.bottom, Paint.Align.LEFT, t.primaryTextColor, false))
+        for ((v, _) in shown) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, primary, false))
+        s.text(ChartScene.Text(unit, grid.right + 15f, grid.bottom, Paint.Align.LEFT, primary, false))
         return DeviceScene(s, hits) { px, py -> bars.firstOrNull { it.first.contains(px, py) }?.second }
     }
 
@@ -105,9 +136,9 @@ internal object DeviceBars {
      * `fixMinMaxLabelShow` for the axis' [numbers] (each with its width) on a grid [width] wide: the first and the last give way
      * to the one beside them where the two touch, and stay away when [before], the pass over the wider grid, dropped them.
      */
-    private fun numbersShown(numbers: List<Pair<Double, Float>>, top: Double, width: Float, before: List<Pair<Double, Float>>?): List<Pair<Double, Float>> {
+    private fun numbersShown(numbers: List<Pair<Double, Float>>, span: Double, width: Float, before: List<Pair<Double, Float>>?): List<Pair<Double, Float>> {
         val gone = HashSet<Pair<Double, Float>>()
-        fun at(n: Pair<Double, Float>) = (n.first / top * width).toFloat()
+        fun at(n: Pair<Double, Float>) = (n.first / span * width).toFloat()
         fun outmost(out: Pair<Double, Float>?, inner: Pair<Double, Float>?) {
             if (out == null || inner == null) return
             if (before != null && out !in before) gone += out
@@ -119,26 +150,14 @@ internal object DeviceBars {
         return numbers - gone
     }
 
-    /**
-     * The width of [text] as GeckoView's canvas measures it, CSS px. A device's own Roboto is a little wider than the one Home
-     * Assistant ships, 0.2 px over a long name, which is enough to move the grid's lines by one ([ChartView.width] misses it).
-     */
-    private fun geckoWidth(text: String, density: Float): Float {
-        named.cssTypeface = VitroFonts.system(400)
-        named.textSize = 12f * density
-        val au = GeckoTextCut.appUnitsPerDevPx(density)
-        return GeckoTextCut.advances(text, named, au).sum() / (au * density)
-    }
-
-    private val named = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    private fun cut(name: String, room: Float): String = ZrText.truncate(name, room.toDouble(), { ChartView.width(it).toDouble() }, { ZrText.charWidth(it) })
-
     /** ECharts' own number: the decimals it needs, thousands between commas, in any language. */
-    private fun plain(v: Double): String = java.math.BigDecimal(v.toString()).stripTrailingZeros().toPlainString().let { text ->
+    private fun plain(v: Double): String = if (v < 0) "-" + plain(-v) else java.math.BigDecimal(v.toString()).stripTrailingZeros().toPlainString().let { text ->
         text.substringBefore('.').reversed().chunked(3).joinToString(",").reversed() + if ('.' in text) "." + text.substringAfter('.') else ""
     }
 
+    /** The grid of 2027.1's bars, from the top and the end of the chart. */
+    val BESIDE = ChartLegendView.Beside(top = 0f, bottom = 24f)
+    private const val BESIDE_LEFT = 8f
     private const val EDGE = 5f
     private const val RIGHT = 40f
     private const val NAME_GAP = 5f
@@ -149,19 +168,26 @@ internal object DeviceBars {
  * with its labels moved off each other and wrapped in the room beside it (`chart/pie/labelLayout.ts`).
  */
 internal class DevicePie(private val devices: List<DeviceSlice>, private val compared: Boolean, private val total: List<String>, private val mobile: Boolean) {
-    private class Label(val slice: DeviceSlice, var x: Double, var y: Double, val points: Array<DoubleArray>, val right: Boolean, val nx: Double, val ny: Double) {
+    private class Label(val font: DeviceText, val slice: DeviceSlice, var x: Double, var y: Double, val points: Array<DoubleArray>, val right: Boolean, val nx: Double, val ny: Double) {
         /** None for an empty name, which has no box either. */
         var lines = listOfNotNull(slice.name.ifEmpty { null })
-        val width get() = wide(lines)
+            set(value) {
+                field = value
+                width = wide(value)
+            }
+        fun wide(lines: List<String>): Double = lines.maxOfOrNull { font.width(it) + BORDER } ?: 0.0
+        var width = wide(lines)
+            private set
         var target = 0.0
-        val height get() = 2 + if (lines.isEmpty()) 0.0 else lines.size * ChartText.LABEL_H + BORDER
+        val height get() = 2 + if (lines.isEmpty()) 0.0 else lines.size * font.lineHeight + BORDER
 
         /** The top of its box, which moves with it. */
         var top = 0.0
     }
 
-    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext): DeviceScene {
-        val t = ctx.theme
+    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext, totalColor: Int = ctx.secondaryInk): DeviceScene {
+        val primary = ctx.primaryInk
+        val fill = ctx.chartTextBorder(ctx.theme.cardBackgroundColor)
         val s = ChartScene()
         val size = min(widthCss, heightCss) / 2.0
         val cx = widthCss / 2.0
@@ -186,28 +212,29 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
                 d to if (end - start < LEAST_ANGLE) Double.NaN else (start + end) / 2
             }
         }
-        val named = ring(devices.map { it to it.value }, inner, r, 0x7F, 0xFF).filter { !it.second.isNaN() }
+        val named = ring(devices.filter { it.value >= 0.0 }.map { it to it.value }, inner, r, 0x7F, 0xFF).filter { !it.second.isNaN() }
         if (compared) ring(devices.filter { it.compared != null }.map { it to it.compared!! }, size * 0.3, size * 0.5, 0x32, 0x7F)
-        val names = labels(named, cx, cy, r, widthCss.toDouble(), heightCss.toDouble()).map { Named(it, large[it.slice] ?: 0.0, box(it)) }
+        val names = labels(named, cx, cy, r, widthCss.toDouble(), heightCss.toDouble(), DeviceText(ctx.dp)).map { Named(it, large[it.slice] ?: 0.0, box(it)) }
         // The total is the name of a circle inside the ring, and gives way to a larger slice's or takes a smaller one's place.
         val middle = total.takeIf { it.isNotEmpty() }?.let {
             val hole = size * if (compared) 0.6 else 0.8
-            val half = (it.maxOf { line -> ChartView.width(line, TOTAL, bold = true) } + BORDER) / 2
+            val font = DeviceText(ctx.dp, TOTAL, bold = true)
+            val half = (it.maxOf(font::width) + BORDER) / 2
             val tall = ((it.size - 1) * TOTAL_LINE + TOTAL + BORDER) / 2
             Named(null, hole * hole, doubleArrayOf(cx - half, cy - tall, cx + half, cy + tall))
         }
         val shown = apart((names + listOfNotNull(middle)).sortedByDescending { it.area })
         for (l in shown.mapNotNull { it.label }) {
             s.stroke(ChartScene.Stroke(Path().apply { l.points.forEachIndexed { i, p -> if (i == 0) moveTo(p[0].toFloat(), p[1].toFloat()) else lineTo(p[0].toFloat(), p[1].toFloat()) } }, EnergyChart.see(l.slice.color, 0x7F), 1f, null))
-            val first = l.y - (l.lines.size - 1) * ChartText.LABEL_H / 2
+            val first = l.y - (l.lines.size - 1) * l.font.lineHeight / 2
             val left = if (l.right) l.x else l.x - l.width
             for ((i, line) in l.lines.withIndex()) {
-                bordered(s, t, ChartScene.Text(line, l.x.toFloat(), (first + i * ChartText.LABEL_H).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+                bordered(s, fill, ChartScene.Text(line, l.x.toFloat(), (first + i * l.font.lineHeight).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, primary, false, rtl = pageRtl()))
             }
             l.slice.opens?.let { hits += RectF(left.toFloat(), (l.y - l.height / 2 - 8).toFloat(), (left + l.width).toFloat(), (l.y + l.height / 2 + 8).toFloat()) to it }
         }
         if (middle != null && middle in shown) for ((i, line) in total.withIndex()) {
-            bordered(s, t, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * TOTAL_LINE).toFloat(), Paint.Align.CENTER, t.secondaryTextColor, true, size = TOTAL, rtl = pageRtl()))
+            bordered(s, fill, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * TOTAL_LINE).toFloat(), Paint.Align.CENTER, totalColor, true, size = TOTAL, rtl = pageRtl()))
         }
         return DeviceScene(s, hits) { px, py ->
             val away = sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy))
@@ -218,13 +245,13 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
     }
 
     /** The pie's texts have 2 px of the card's color round them. */
-    private fun bordered(s: ChartScene, theme: ResolvedTheme, t: ChartScene.Text) {
-        s.halo(ChartScene.Text(t.text, t.x, t.cy, t.align, theme.cardBackgroundColor, t.bold, t.size, rtl = t.rtl, border = BORDER.toFloat()))
+    private fun bordered(s: ChartScene, fill: Int, t: ChartScene.Text) {
+        s.halo(ChartScene.Text(t.text, t.x, t.cy, t.align, fill, t.bold, t.size, rtl = t.rtl, border = BORDER.toFloat()))
         s.text(t)
     }
 
     /** `pieLabelLayout`: where each name goes, by the [named] slices' middles. On a phone they're at the chart's sides. */
-    private fun labels(named: List<Pair<DeviceSlice, Double>>, cx: Double, cy: Double, r: Double, width: Double, height: Double): List<Label> {
+    private fun labels(named: List<Pair<DeviceSlice, Double>>, cx: Double, cy: Double, r: Double, width: Double, height: Double, font: DeviceText): List<Label> {
         val all = named.map { (d, angle) ->
             val nx = cos(angle)
             val ny = sin(angle)
@@ -233,7 +260,7 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
             val x3 = x2 + if (nx < 0) -LINE_2 else LINE_2
             // A name at the side reads toward it: on the right it ends there.
             val x = if (mobile) (if (nx < 0) SIDE else width - SIDE) else x3 + if (nx < 0) -LABEL_GAP else LABEL_GAP
-            Label(d, x, y2, arrayOf(doubleArrayOf(cx + nx * r, cy + ny * r), doubleArrayOf(x2, y2), doubleArrayOf(x3, y2)), right = if (mobile) nx <= 0 else nx > 0, nx, ny).also { it.top = y2 - it.height / 2 }
+            Label(font, d, x, y2, arrayOf(doubleArrayOf(cx + nx * r, cy + ny * r), doubleArrayOf(x2, y2), doubleArrayOf(x3, y2)), right = if (mobile) nx <= 0 else nx > 0, nx, ny).also { it.top = y2 - it.height / 2 }
         }
         val margin = if (min(width, height) > 200) 10.0 else 2.0
         for (l in all) {
@@ -293,9 +320,9 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
      */
     private fun wrap(l: Label, room: Double, force: Boolean) {
         if (room >= l.width && !force) return
-        fun within(width: Double) = ZrText.wrap(l.slice.name, width) { ZrText.charWidth(it) }
+        fun within(width: Double) = ZrText.wrap(l.slice.name, width, l.font::letter)
         val middle = l.top + l.height / 2
-        l.lines = within(ceil(wide(within(room))))
+        l.lines = within(ceil(l.wide(within(room))))
         l.top = middle - l.height / 2
     }
 
@@ -411,8 +438,6 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
         /** The total's font and line, CSS px: `--ha-font-size-m` and `lineHeight: 24`. */
         private const val TOTAL = 14f
         private const val TOTAL_LINE = 24
-
-        private fun wide(lines: List<String>): Double = lines.maxOfOrNull { ChartView.width(it) + BORDER } ?: 0.0
 
         /** `minShowLabelAngle: 15`. */
         private const val LEAST_ANGLE = PI / 12

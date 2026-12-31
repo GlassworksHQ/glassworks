@@ -43,10 +43,22 @@
             "light": "#62665e"
           }
         }
+      },
+      {
+        "kind": "lens",
+        "x": 129,
+        "y": 5.5,
+        "radius": 1.5,
+        "color": "#17181a",
+        "ring": "#8d8b86",
+        "dark": {
+          "color": "#1d2026",
+          "ring": "#33363b"
+        }
       }
     ],
     "dark": {
-      "face": "#2c2e2b",
+      "face": "#0b0c0d",
       "sides": {
         "dark": "#3d413b",
         "light": "#747a70"

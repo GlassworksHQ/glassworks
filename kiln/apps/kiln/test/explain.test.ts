@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { explain } from '../src/wizard/explain';
 
 describe('a failure, in words', () => {
@@ -24,17 +24,28 @@ describe('a failure, in words', () => {
     expect(f.wrote).toBe(false);
   });
 
+  it('a stop after Kiln put its temporary loader back: the panel is as it was, never "written"', () => {
+    const e = new Error('This boot image is unsupported: it has data after its last block that a repack would drop.');
+    const f = explain(e, 2, 'putBack');
+    expect(f.title).toBe('Kiln couldn\'t finish');
+    expect(f.happened).toBe('Don\'t worry, Kiln undid the one change it made, so your panel is just as it was.');
+    expect(f.wrote).toBe(false);
+    // an earlier try that wrote still counts
+    expect(explain(e, 2, 'putBack', false, 'written').happened).toBe('This try wrote nothing, though an earlier try did write to your panel.');
+    expect(explain(e, 2, 'putBack', false, 'written').wrote).toBe(true);
+  });
+
   it('a backup undo refuses (As it came from Aqara): the refusal, not "something went wrong"', () => {
     const why = 'this backup\'s splash is already ours, not the original: use the one from your first install';
     const f = explain(new BackupRefused(why), 2, 'none');
     expect(f.title).toBe('This backup can\'t undo the install');
-    expect(f.body).toBe('Don\'t worry, nothing was written to your panel. Pick the backup from your very first install, or follow the manual restore guide.');
+    expect(f.body).toBe("Don't worry, nothing was written to your panel. Pick the backup made before Glassworks was installed on your panel's current firmware, or follow the manual restore guide.");
     expect(f.raw).toBe(why);
     expect(f.wrote).toBe(false);
     // after an earlier try changed the panel: still the refusal's way on, not "use Undo" with this backup again
     const after = explain(new BackupRefused(why), 2, 'none', false, 'written');
     expect(after.title).toBe('This backup can\'t undo the install');
-    expect(after.body).toBe('This try wrote nothing, though an earlier try did write to your panel. Pick the backup from your very first install, or follow the manual restore guide.');
+    expect(after.body).toBe("This try wrote nothing, though an earlier try did write to your panel. Pick the backup made before Glassworks was installed on your panel's current firmware, or follow the manual restore guide.");
     expect(after.wrote).toBe(true); // the Undo screen is where another backup is picked
   });
 
@@ -74,6 +85,17 @@ describe('a failure, in words', () => {
     const f = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none', false, 'apps');
     expect(f.body).toBe('This try wrote nothing, though your panel\'s apps were changed earlier. Unplug your panel, repeat the recovery steps with a USB data cable, and check the one-time USB setup on Windows or Linux. Then use Undo with your backup.');
     expect(f.wrote).toBe(true);
+  });
+
+  it.each(['clear-first', 'ask-first'] as const)('a waiting request (%s): what an earlier step changed is said too', (kind) => {
+    const stop = new PendingReset(kind, 'boot-recovery', 'waiting');
+    const alone = 'Kiln stopped before erasing anything. This try changed nothing on your panel.';
+    const f = explain(stop, 3, 'none');
+    expect(f.happened).toBe(alone);
+    expect(f.wrote).toBe(false);
+    const after = explain(stop, 3, 'none', false, 'apps');
+    expect(after.happened).toBe(`This try wrote nothing, though your panel's apps were changed earlier. ${alone}`);
+    expect(after.wrote).toBe(true);
   });
 
   it('on an installed panel (the setup step), an earlier write changes nothing: the new software is in place', () => {

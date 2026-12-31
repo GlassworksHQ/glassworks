@@ -39,7 +39,7 @@
   "device": {
     "short": "Mirror",
     "the": "the Mirror",
-    "connect": { "title": "Connect to your Mirror", "body": "Plug it into this computer over micro-USB, with Glassworks running." },
+    "connect": { "title": "Connect to your Mirror", "body": "Plug it into this computer over micro-USB and leave it switched on." },
     "listed": {
       "as": "Android",
       "why": "The name Chrome's USB list shows the Mirror by, over adb and in fastboot alike: nobody finds \"the Mirror\" there (maintainer, 2026-11-21). Kiln's screens say it wherever they ask for a pick, and set-up's sheet names it"
@@ -90,7 +90,7 @@
       "fastboot.byHandSteps": "**Switch the Mirror off** with the rocker switch in its bottom edge, unplug its power cord, and lay it face down.\n**Take off the stand:** remove the 4 screws in the bottom edge and lift it off.\n**Take off the back cover:** remove the 14 screws in the back, including 2 on either side of the recess by the feet, and lift it off (or open the small rear service hatch if your Mirror has one).\n**Plug the power cord back in** to its socket in that recess, keeping the switch off.\n**Connect the micro-USB port** near the top corner to this computer.\n**Press and hold VOL− (SW3)** on the small green board at the top end: of its two buttons, the one closer to the top edge (only VOL−; VOL+ or both buttons start other modes).\n**Keep holding while you switch the Mirror on**, and for about 5 seconds more. The screen stays dark, which is normal.",
       "fastboot.overUsb": "Already running Glassworks or Lemon Glass Panes? Restart over USB",
       "confirm.title": "This replaces lululemon’s software for good",
-      "confirm.lede": "The Mirror's bootloader can't read its original software back, so Kiln can't create a backup before replacing it. You can always return to the plain Lemon Glass Panes image from Kiln.",
+      "confirm.lede": "With this image, the Mirror loses hardware video decoding, so video uses slower software decoding. The Mirror's bootloader can't read its original software back, so Kiln can't create a backup before replacing it. You can always return to the plain Lemon Glass Panes image from Kiln.",
       "confirm.understand": "I understand lululemon's original software can't be restored.",
       "image.wayBack": "Reversible to the community image, not to lululemon's software",
       "adb.firstStart": "Its first start takes a few minutes, and the screen stays dark until it’s ready. Click Connect now: Kiln waits for it and goes on by itself.",
@@ -98,7 +98,7 @@
       "done.noHomeFix": "Install a build of Glassworks made for Android 6 over USB.",
       "error.noFill": "If writing stopped partway through, try compatibility mode below — it transfers about 200 MB more to work around older bootloaders.",
       "keep.steps": "Plug the Mirror's micro-USB cable into this computer with Glassworks running.",
-      "community.ifVendor": "If the Mirror still runs lululemon's software, that original software can't be restored afterward.",
+      "community.ifVendor": "If the Mirror still runs lululemon's software, that original software can't be restored afterward. With this image, the Mirror loses hardware video decoding, so video uses slower software decoding.",
       "app.pick.release": "Kiln installs the latest Glassworks release over USB and sets it as the Mirror's only home screen.",
       "app.pick.local": "Choose the legacy build of Glassworks for Android. Kiln will set it as the Mirror's only home screen.",
       "app.connectHelp": "Plug the Mirror into this computer, click Connect, and pick it in the list. Then choose **Allow** on the Mirror using a USB mouse.",
@@ -111,12 +111,12 @@
       "inPlace.receive.ble": "Copying over Bluetooth. This takes about five minutes, so keep this computer near the Mirror.",
       "inPlace.receive.file": "Open the Mirror’s download page, save the file, then pick it here.",
       "inPlace.restorePoint.lede": "Before it changes anything in the system, Kiln keeps the exact parts it will change, from your Mirror’s own copy. They’re saved in this browser, and you keep a copy too.",
-      "inPlace.confirm.lede": "Kiln adds a small setup helper to the Mirror’s app storage. lululemon’s system isn’t touched yet, and nothing in it changes until you’ve saved a restore point.",
+      "inPlace.confirm.lede": "Kiln erases the Mirror’s app data to install a small setup helper. You’ll save a restore point before Kiln changes lululemon’s system.",
       "inPlace.appInstall.lede": "Then Kiln installs Glassworks, hides lululemon’s apps, and lets Glassworks install its own updates.",
       "inPlace.wayBack": "Kiln writes the restore point over the parts it changed, which puts lululemon’s system back as it was. The Mirror’s app data starts fresh either way.",
       "inPlace.fastboot.again": "**Switch the Mirror off** with the rocker switch.\n**Press and hold VOL− (SW3)** on the small green board.\n**Keep holding while you switch the Mirror on**, and for about 5 seconds more. The screen stays dark.",
       "inPlace.coverNote": "You’ll need VOL− once more, after Kiln has copied what it needs. Keep the back cover off until the install is done.",
-      "inPlace.changes": "The Mirror's app data starts fresh, while lululemon's system stays in place. Only the parts Kiln saved in the restore point change, so you can always go back.",
+      "inPlace.changes": "Keep the first restore point. It covers the system files Kiln changes. Undo erases the Mirror’s app data again.",
       "inPlace.startOver": "Kiln adds the setup helper again, and the Mirror’s app data starts fresh again. lululemon’s system stays as it is."
     },
     "silent": {
@@ -193,7 +193,7 @@
       "A micro-USB data cable",
       "On a first install from lululemon's software, a screwdriver for the back cover"
     ],
-    "wayBack": "Two ways to install. One keeps lululemon's system and saves a restore point first. The other replaces it for good.",
+    "wayBack": "Installing on lululemon’s system erases app data, then saves a system restore point. The full image replaces lululemon’s system for good.",
     "why": "The picker's What you'll need bar (#672), as the frame's README and its fastboot steps say it"
   }
 }

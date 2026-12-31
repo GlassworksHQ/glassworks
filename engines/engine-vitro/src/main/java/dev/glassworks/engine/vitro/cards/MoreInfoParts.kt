@@ -112,8 +112,10 @@ internal class MoreInfoStateHeader(
     override var exactHeightPx = Float.NaN
         private set
 
-    private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
-    private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
+    private val timeSize = ctx.pageSize(PageSize.L)
+    private val stateText = cssLine(ctx, ctx.fixedTextSize(36f), ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
+    private val timeText = cssLine(ctx, timeSize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        .apply { setCssLetterSpacing(ctx.spacingEm(0.1f, timeSize)) }
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
@@ -122,9 +124,9 @@ internal class MoreInfoStateHeader(
 
     init {
         orientation = VERTICAL
-        addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 36f, 1.2f)))
-        // .last-changed: a 25.6 px line with 4 px above and below.
-        timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, 16f, 1.6f) + ctx.px(8f), Gravity.CENTER))
+        addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.fixedTextSize(36f), 1.2f)))
+        // .last-changed: a 1.6× --ha-font-size-l line with 4 px above and below.
+        timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, timeSize, 1.6f) + ctx.px(8f), Gravity.CENTER))
         if (centerRuns) timeText.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         timeText.isClickable = true
         timeText.setOnGuardedClick {
@@ -325,23 +327,23 @@ internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientD
 internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :
     HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val iconView = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
-    private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
+    private val labelText = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.4f / 12f)
+        setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         text = label
     }
-    private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
+    private val valueText = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.25f / 14f)
+        setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
     }
     private var options: List<Pair<String, String>> = emptyList()
     private var optionIcon: ((String) -> String?)? = null
     private var selected: String? = null
     private var hasValue = false
     // .select-no-value .label inherits the button's 10pt font (40/3 CSS px), not the host's 14px body text.
-    private val labelSizeCss get() = if (hasValue) 12f else 40f / 3f
+    private val labelSizeCss get() = if (hasValue) ctx.pageSize(PageSize.S) else ctx.fixedTextSize(40f / 3f)
     private var rtl = false
     var onPick: ((String) -> Unit)? = null
 
@@ -444,8 +446,8 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         (valueText as GeckoCutText).rtlEllipsis = rtl
         this.rtl = rtl
         if (rtl) {
-            applyNormalLine(labelText, label, 12f)
-            applyNormalLine(valueText, "", 14f)
+            applyNormalLine(labelText, label, ctx.pageSize(PageSize.S))
+            applyNormalLine(valueText, "", ctx.pageSize(PageSize.M))
         } else fitLine(labelText)
         isClickable = true
         isFocusable = true
@@ -491,6 +493,16 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), h)
     }
 
+    internal fun fitLines() {
+        if (rtl) {
+            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", labelSizeCss)
+            applyNormalLine(valueText as GeckoCutText, valueText.text, ctx.pageSize(PageSize.M))
+        } else {
+            fitLine(labelText)
+            fitLine(valueText)
+        }
+    }
+
     /** The options as (value, label), and the one selected. Without a match, the label alone (`.select-no-value`). */
     fun bind(options: List<Pair<String, String>>, value: String?, enabled: Boolean, icon: ((String) -> String?)? = null) {
         this.options = options
@@ -500,15 +512,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         hasValue = label != null
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
-        labelText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
-        labelText.setCssLetterSpacing((if (hasValue) 0.4f else 0.25f) / labelSizeCss)
-        if (rtl) {
-            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", labelSizeCss)
-            applyNormalLine(valueText as GeckoCutText, label.orEmpty(), 14f)
-        } else {
-            fitLine(labelText)
-            fitLine(valueText)
-        }
+        labelText.pageTextSize(ctx, labelSizeCss)
+        labelText.setCssLetterSpacing(ctx.spacingEm(if (hasValue) 0.4f else 0.25f, labelSizeCss))
+        fitLines()
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else disabledColor(ctx)
         labelText.setTextColor(color)
@@ -538,6 +544,7 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
     private var thumbAnimator: android.animation.ValueAnimator? = null
     private var selected: T? = null
     private var enabled = true
+    private val rtl = pageRtl()
     var onPick: ((T) -> Unit)? = null
 
     init {
@@ -547,7 +554,9 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
             cornerRadius = 28f * ctx.dp
             setColor(0x1A8B9197)
         }
-        toggles.forEach { addView(it, LayoutParams(ctx.px(48f), ctx.px(48f))) }
+        // The row starts on the right in a right-to-left page. Panels lay views out left to right, so the order is ours.
+        layoutDirection = LAYOUT_DIRECTION_LTR
+        (if (rtl) toggles.asReversed() else toggles).forEach { addView(it, LayoutParams(ctx.px(48f), ctx.px(48f))) }
     }
 
     private fun toggle(icon: String, label: String, value: T) = FrameLayout(ctx.context).apply {
@@ -560,6 +569,9 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, label) { selected == value }
         setOnGuardedClick { if (enabled) onPick?.invoke(value) }
     }
+
+    internal fun toggleLeft(index: Int): Int = toggles[index].left
+    internal val thumbLeft: Float get() = thumbX
 
     /** The toggles take taps ([on]) or not, their icons in the text or the disabled color. */
     fun setToggles(on: Boolean) {
@@ -579,7 +591,8 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         val first = selected == null
         selected = value
         tint()
-        val target = ctx.dp * (4f + 48f * items.indexOfFirst { it.third == value }.coerceAtLeast(0))
+        val index = items.indexOfFirst { it.third == value }.coerceAtLeast(0)
+        val target = ctx.dp * (4f + 48f * if (rtl) items.lastIndex - index else index)
         thumbAnimator?.cancel()
         val animate = !first && thumbX >= 0f && AnimatorScale.animating(context)
         if (!animate) {

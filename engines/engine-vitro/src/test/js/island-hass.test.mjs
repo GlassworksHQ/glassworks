@@ -50,7 +50,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend, initialPathname = '/', initialSearch = '' } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend, initialPathname = '/', initialSearch = '', missing, documentScripts } = {}) {
   const listeners = {};
   // The document's own listeners (visibilitychange), and whether it's hidden (its browser inactive).
   const docListeners = {};
@@ -120,8 +120,11 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     pushState(st, _title, url) { this.state = st; applyState(url); },
     replaceState(st, _title, url) { this.state = st; applyState(url); },
   };
+  // The scripts the page adds to its head (one that failed, when it's there: vitroAddScript).
+  const scripts = [];
   const sandbox = {
-    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError,
+    vitroMissingScripts: missing,
+    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError, Event,
     setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
     location: loc,
     history,
@@ -139,6 +142,8 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     },
     document: {
       dir,
+      head: { appendChild(el) { scripts.push(el); } },
+      get scripts() { return documentScripts; },
       get visibilityState() { return docHidden ? 'hidden' : 'visible'; },
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
       removeEventListener(type, fn) { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
@@ -163,7 +168,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
   vm.createContext(sandbox);
   const ws = () => sockets[sockets.length - 1];
   const page = {
-    sandbox, sockets, ws, listeners, card: () => cardEl, define: () => define(),
+    sandbox, sockets, ws, listeners, scripts, card: () => cardEl, define: () => define(),
     hass: () => sandbox.__vitroHass,
     sent: (type) => sockets.flatMap((s) => s.sent).filter((m) => !type || m.type === type),
     // An error the page's handlers hear, as a browser reports an uncaught one.
@@ -722,6 +727,12 @@ test('formatEntityState writes a duration as HA does, at the entity\'s display p
   page.ws().push({ type: 'registries', registries: { entities: { 'sensor.dishwasher_left': { entity_id: 'sensor.dishwasher_left', display_precision: 1 } } } });
   await settle();
   assert.equal(page.hass().formatEntityState(duration('sensor.dishwasher_left', '1.999', 'h')), '2h');
+  const fractional = duration('sensor.run_time', '1.15', 'h');
+  assert.equal(page.hass().formatEntityState(fractional), '1h 8m');
+  page.ws().push({ type: 'config', config: { version: '2027.1.0b1' }, splitDuration: true });
+  await settle();
+  assert.equal(page.hass().formatEntityState(fractional), '1h 9m');
+  assert.equal(page.hass().formatEntityState(duration('sensor.dishwasher_left', '1.999', 'h')), '1h 59m');
 });
 
 test('formatEntityState asks for the registries once, for the integration\'s label', async () => {
@@ -1062,6 +1073,131 @@ test('a card whose script is late shows HA\'s error while the page waits, and is
   assert.equal(page.card().got[0].states['light.lounge'].state, 'on');
 });
 
+// The page's scripts, for the shims' note of the ones that didn't load: a document that hears their errors.
+const FULL = 'http://127.0.0.1:5';
+const noScripts = () => ({ files: new Map(), loaded: new Set(), ended: new WeakSet(), changed: null });
+function scriptsPage() {
+  const heard = [];
+  const sandbox = {
+    Map, console,
+    customElements: { get: () => function () {}, define() {}, whenDefined: () => new Promise(() => {}) },
+    HTMLElement: class {},
+    document: { addEventListener: (type, fn, capture) => heard.push([type, fn, capture]) },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  // Only the note at the top of the shims: the elements below it have tests of their own.
+  vm.runInContext(SHIMS.slice(SHIMS.indexOf('window.vitroMissingScripts'), SHIMS.indexOf('// Minimal HA custom-element shims')), sandbox);
+  return {
+    missing: sandbox.vitroMissingScripts,
+    // What the browser says about a script element.
+    script: (src, type = 'module') => ({ localName: 'script', type, src: src && new URL(src, FULL).href, getAttribute: (k) => (k === 'src' ? src : null) }),
+    says(what, target) { for (const [type, fn, capture] of heard) if (type === what) { assert.equal(capture, true, 'it doesn\'t bubble'); fn({ target }); } },
+    fails(src, type) { this.says('error', this.script(src, type)); },
+  };
+}
+
+test('the page notes the script files that failed to load, and nothing else', () => {
+  const page = scriptsPage();
+  page.fails('/cap/hacsfiles/acme/acme-card.js');
+  page.fails('/cap/local/old.js', 'text/javascript');
+  page.says('error', { localName: 'img', getAttribute: () => '/cap/local/none.png' });
+  page.says('error', page.script(null));
+  page.says('error', undefined);
+  page.says('load', page.script('/cap/hacsfiles/fine.js'));
+  assert.deepEqual([...page.missing.files.values()].map((f) => [f.src, f.type]), [['/cap/hacsfiles/acme/acme-card.js', 'module'], ['/cap/local/old.js', 'text/javascript']]);
+});
+
+test('a missing script file that another script on the page loads later is missing no more', () => {
+  const page = scriptsPage();
+  const heard = [];
+  page.missing.changed = () => heard.push([...page.missing.files.values()].map((f) => f.src));
+  page.fails('/cap/local/old.js', '');
+  page.fails('/cap/hacsfiles/acme/acme-card.js');
+  // Whatever its address is written like.
+  page.says('load', page.script(FULL + '/cap/local/old.js', ''));
+  assert.deepEqual(heard, [['/cap/local/old.js'], ['/cap/local/old.js', '/cap/hacsfiles/acme/acme-card.js'], ['/cap/hacsfiles/acme/acme-card.js']]);
+  // It ran. A later failure for the same address doesn't put it back.
+  page.fails('/cap/local/old.js', '');
+  assert.equal(page.missing.files.size, 1);
+  assert.equal(heard.length, 3);
+});
+
+test('a script file that has loaded, or that another script is loading, is never added', async () => {
+  const OLD = '/local/old.js';
+  const missing = noScripts();
+  const lack = () => missing.files.set(FULL + OLD, { src: OLD, type: '' });
+  const elements = [];
+  const page = await openPage({ card: plainCard, missing, documentScripts: elements });
+  const push = () => page.ws().push({ type: 'addScript', file: OLD });
+  const failed = { src: FULL + OLD }, loading = { src: FULL + OLD };
+  missing.ended.add(failed);
+  elements.push(failed, loading);
+  lack(); push();
+  assert.equal(page.scripts.length, 0, 'another one is on its way');
+  missing.ended.add(loading); // and failed as well
+  lack(); push();
+  assert.equal(page.scripts.length, 1, 'both ended: it is added');
+  // The panel's word comes late: the file has run by then.
+  lack(); missing.loaded.add(FULL + OLD); push();
+  assert.equal(page.scripts.length, 1);
+  // Nothing is missing any more: the panel hears that.
+  missing.files.clear(); missing.changed();
+  assert.deepEqual(page.ws().sent.filter((m) => m.type === 'scriptsMissing').at(-1), { type: 'scriptsMissing', files: [], again: [] });
+});
+
+test('a script file that failed is reported, and added again once, as it was, when the panel says it is there', async () => {
+  const HACS = '/hacsfiles/acme/acme-card.js?hacstag=1';
+  const missing = noScripts();
+  missing.files.set(FULL + HACS, { src: HACS, type: 'module' });
+  missing.files.set(FULL + '/local/old.js', { src: '/local/old.js', type: '' });
+  const page = await openPage({ card: plainCard, defineLater: true, missing });
+  const said = () => page.ws().sent.filter((m) => m.type === 'scriptsMissing');
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS, '/local/old.js'], again: [] }], 'what failed before the bridge opened');
+  assert.deepEqual(page.scripts, [], 'nothing is added until the panel says so');
+
+  page.ws().push({ type: 'addScript', file: HACS });
+  page.ws().push({ type: 'addScript', file: HACS });
+  page.ws().push({ type: 'addScript', file: '/hacsfiles/never/asked.js' });
+  assert.deepEqual(page.scripts.map((s) => [s.attributes.src, s.type]), [[HACS, 'module']], 'once, whatever is said twice; never one that did not fail');
+  page.ws().push({ type: 'addScript', file: '/local/old.js' });
+  assert.deepEqual(page.scripts.map((s) => [s.attributes.src, s.type]), [[HACS, 'module'], ['/local/old.js', undefined]], 'a classic script stays one');
+  page.define();
+  await settle();
+  assert.ok(page.card(), 'the card is made in the page it waited in');
+
+  // A new bridge (a hand-over): nothing misses any more, so nothing is said.
+  await reconnect(page);
+  assert.equal(page.sockets.length, 2);
+  assert.deepEqual(said(), []);
+
+  // One that fails once more is said as such, and again on the next bridge.
+  missing.files.set(FULL + HACS, { src: HACS, type: 'module' });
+  missing.changed();
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: [HACS] }]);
+  await reconnect(page);
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: [HACS] }]);
+});
+
+test('the last missing script file that comes while the bridge is down is told on the next one', async () => {
+  const OLD = '/local/old.js';
+  const missing = noScripts();
+  missing.files.set(FULL + OLD, { src: OLD, type: '' });
+  const page = await openPage({ card: plainCard, missing });
+  const said = () => page.ws().sent.filter((m) => m.type === 'scriptsMissing');
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [OLD], again: [] }]);
+  page.ws().drop();
+  missing.files.clear(); missing.changed(); // another script on the page loaded it
+  for (let i = 0; i < 500 && !(page.sockets.length === 2 && page.ws().readyState === 1); i++) await tick(10);
+  await settle();
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [], again: [] }]);
+});
+
+test('a page whose scripts all loaded says nothing about them', async () => {
+  const page = await openPage({ card: plainCard, missing: noScripts() });
+  assert.deepEqual(page.sent('scriptsMissing'), []);
+});
+
 test('a url action opens as a native card\'s does, never in the card\'s own page', async () => {
   const page = await openPage({ card: plainCard });
   let opened = null;
@@ -1070,6 +1206,527 @@ test('a url action opens as a native card\'s does, never in the card\'s own page
   for (const fn of page.listeners['hass-action'] || []) fn({ detail: { config: { entity: 'light.lounge', tap_action: action }, action: 'tap' } });
   assert.equal(opened, null, 'no window.open: it would load the site into the island');
   assert.deepEqual(page.sent('action'), [{ type: 'action', action, entity: 'light.lounge' }]);
+});
+
+function hassAction(page, config, gesture, node) {
+  for (const fn of page.listeners['hass-action']) {
+    fn({ detail: { config, action: gesture }, composedPath: () => [node], target: page.card() });
+  }
+}
+
+test('a disconnected island never replays service calls or gestures after a later Lock', async () => {
+  const page = await openPage({ card: plainCard });
+  const hass = page.hass();
+  const target = { entity_id: 'lock.front_door' };
+  const unlock = { type: 'call_service', domain: 'lock', service: 'unlock', target };
+  page.ws().drop();
+  const read = hass.callWS({ type: 'get_states' });
+  const failures = [
+    hass.callService('lock', 'unlock', {}, target),
+    hass.callWS(unlock),
+    hass.connection.sendMessagePromise(unlock),
+  ].map((p) => p.then(() => false, (err) => err.message));
+  hass.sendWS(unlock);
+  hass.connection.sendMessage(unlock);
+  for (const action of [
+    { action: 'perform-action', perform_action: 'lock.unlock', target },
+    { action: 'call-service', service: 'lock.unlock', target },
+    { action: 'toggle' },
+  ]) {
+    for (const confirmation of [false, true]) {
+      hassAction(page, { entity: target.entity_id, tap_action: { ...action, confirmation } }, 'tap');
+    }
+  }
+  // A native Lock could have run before this island got its socket back.
+  await tick(80);
+  await settle();
+  assert.equal(page.sockets.length, 2);
+  const sent = page.sent('callWs');
+  assert.deepEqual(sent.map((m) => m.msg.type), ['get_states']);
+  assert.deepEqual(page.sent('action'), []);
+  page.ws().push({ type: 'wsReply', id: sent[0].id, ok: true, result: [] });
+  assert.deepEqual(await read, []);
+  assert.deepEqual(await Promise.all(failures), Array(3).fill('Not connected'));
+
+  const tap_action = { action: 'perform-action', perform_action: 'lock.lock', target };
+  hassAction(page, { tap_action }, 'tap');
+  assert.deepEqual(page.sent('callWs').at(-1).msg, {
+    type: 'call_service', domain: 'lock', service: 'lock', service_data: {}, target,
+  });
+});
+
+test('a toggle always uses the card entity, even with confirmation and a different action entity', async () => {
+  const page = await openPage({ card: plainCard });
+  for (const [gesture, confirmation] of [['tap', true], ['hold', false], ['double_tap', { text: 'Open?' }]]) {
+    const action = { action: 'toggle', entity: 'lock.other', confirmation };
+    hassAction(page, { entity: 'lock.front', [gesture + '_action']: action }, gesture);
+    assert.deepEqual(page.sent('action').at(-1), {
+      type: 'action', action: { action: 'toggle', confirmation }, entity: 'lock.front',
+    });
+  }
+  hassAction(page, { tap_action: { action: 'toggle', entity: 'lock.other', confirmation: true } }, 'tap');
+  assert.equal(page.sent('action').length, 3);
+  assert.deepEqual(page.sent('callWs'), []);
+  hassAction(page, { entity: 'lock.front', tap_action: { action: 'more-info', entity: 'lock.other' } }, 'tap');
+  assert.deepEqual(page.sent('moreInfo'), [{ type: 'moreInfo', entity_id: 'lock.other' }]);
+});
+
+test('a button-card with a label template uses the domain toggle handler even without confirmation', async () => {
+  const page = await openPage({ card: plainCard });
+  for (const entity of ['light.desk', 'button.bell']) {
+    const action = { action: 'toggle' };
+    hassAction(page, { entity, name: '[[[ return entity.attributes.friendly_name ]]]', tap_action: action }, 'tap');
+    assert.deepEqual(page.sent('action').at(-1), { type: 'action', action, entity });
+  }
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+async function protectedPage() {
+  const page = await openPage({ card: plainCard });
+  vm.runInContext(SHIMS.slice(SHIMS.indexOf('window.loadCardHelpers =')), page.sandbox);
+  page.helpers = await page.sandbox.loadCardHelpers();
+  return page;
+}
+
+// button-card 7.1.1 _buildActionConfig / _protectedConfirmedCallback: the card checks the answer and
+// synchronously emits a notification before it removes protect and dispatches the normalized action.
+function askButton(page, value, key = 'password', node = { localName: 'button-card', isConnected: true }) {
+  const protect = { [key]: value, success_message: 'Accepted', failure_message: 'Try again' };
+  const action = { action: 'toggle', protect };
+  const config = { tap_action: action, entity: 'light.desk' };
+  node._protectedAction = config;
+  function answer(answered) {
+    const ok = answered === protect[key];
+    const message = ok ? protect.success_message : protect.failure_message;
+    if (message) for (const fn of page.listeners['hass-notification']) fn({ detail: { message }, target: node });
+    if (ok) {
+      delete action.protect;
+      hassAction(page, config, 'tap', node);
+    }
+    node._protectedAction = undefined;
+  }
+  const cancel = () => { node._protectedAction = undefined; };
+  const result = key === 'pin' ? page.helpers.showEnterCodeDialog(node, { submit: answer, cancel, codeFormat: 'number' })
+    : page.helpers.showPromptDialog(node, { confirm: answer, cancel, inputType: 'password' });
+  return { node, result, request: page.sent('code').at(-1) };
+}
+
+test('protected button calls its own callback once and delays its notification until the service answer', async () => {
+  const page = await protectedPage();
+  for (const [key, value] of [['password', 'fictional pass'], ['pin', 321]]) {
+    const { request, result } = askButton(page, value, key);
+    assert.equal(request.kind, key);
+    assert.ok(request.expected === String(value));
+    const count = page.sent('action').length;
+    const reply = (id) => page.ws().push({ type: 'codeResult', id, result: 'approved' });
+    reply(request.id + 99);
+    assert.equal(page.sent('action').length, count);
+    reply(request.id);
+    reply(request.id);
+    await result;
+    assert.equal(page.sent('action').length, count + 1);
+    assert.deepEqual(page.sent('toast'), []);
+    assert.equal(page.sent('action').at(-1).protectedId, request.id);
+    assert.equal(page.sent('action').at(-1).success, 'Accepted');
+    assert.ok(!JSON.stringify(page.sent('action')).includes(String(value)));
+  }
+});
+
+test('protected button waits for its custom action and the calls it makes', async () => {
+  const page = await protectedPage();
+  const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true, _config: { protect: {} } });
+  node.addEventListener('ll-custom', ev => ev.detail.buttonCardCustomAction.callback(ev));
+  const run = async (type, callback) => {
+    const { request, result } = askButton(page, 'invented', 'password', node);
+    const action = node._protectedAction.tap_action;
+    Object.assign(action, { action: 'fire-dom-event', buttonCardCustomAction: { type, callback } });
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    await tick();
+  };
+  await run('javascript', () => { page.hass().callService('light', 'turn_off', { entity_id: 'light.desk' }); });
+  assert.equal(page.sent('toast').length, 0);
+  const [service] = page.sent('callWs');
+  page.ws().push({ type: 'wsReply', id: service.id, ok: true });
+  await tick();
+  assert.equal(page.sent('toast').length, 1);
+  for (const ok of [false, true]) {
+    await run('multi-actions', async () => {
+      await Promise.resolve();
+      // button-card deletes protect on normalized children of the approved sequence.
+      hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle' } }, 'tap', node);
+    });
+    const toggle = page.sent('action').at(-1);
+    assert.ok(toggle.receipt);
+    assert.equal(page.sent('toast').length, 1);
+    page.ws().push({ type: 'wsReply', id: toggle.receipt, ok });
+    await tick();
+    assert.equal(page.sent('toast').length, ok ? 2 : 1);
+  }
+  await run('toast', () => {});
+  assert.equal(page.sent('toast').length, 3);
+});
+
+test('protected button fails closed for missing values, a mismatch and a superseded callback', async () => {
+  const page = await protectedPage();
+  for (const value of [null, '', false, {}, [], undefined, NaN]) await askButton(page, value).result;
+  assert.equal(page.sent('code').length, 0);
+  const original = askButton(page, 'invented');
+  const next = askButton(page, 'second', 'password', original.node);
+  page.ws().push({ type: 'codeResult', id: original.request.id, result: 'approved' });
+  page.ws().push({ type: 'codeResult', id: next.request.id, result: 'mismatch' });
+  await Promise.all([original.result, next.result]);
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Try again' }]);
+  assert.deepEqual(page.sent('action'), []);
+  const node = { localName: 'button-card', isConnected: true };
+  for (const protect of [{ pin: '1234' }, { password: 'invented' }, { password: [] }, { get pin() { throw new Error(); } }]) {
+    hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle', protect } }, 'tap', node);
+  }
+  assert.equal(page.sent('action').length, 0);
+});
+
+test('button-card exemptions follow the evaluated credentials for each press', async () => {
+  const page = await protectedPage();
+  const node = { localName: 'button-card', isConnected: true };
+  for (const protect of [{ pin: '' }, { password: undefined }, {}]) {
+    // The last case is the empty object produced when the top-level template returns nothing.
+    node._config = Object.keys(protect).length ? {} : { protect: '[[[ return undefined; ]]]' };
+    const count = page.sent('action').length;
+    hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle', protect } }, 'tap', node);
+    assert.equal(page.sent('action').length, count + 1);
+    const { request, result } = askButton(page, '1234', 'pin', node);
+    assert.equal(page.sent('action').length, count + 1);
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    assert.equal(page.sent('action').length, count + 2);
+  }
+});
+
+async function approvedEvent(page, node, callback) {
+  const { request, result } = askButton(page, 'invented', 'password', node);
+  const action = node._protectedAction.tap_action;
+  action.action = 'fire-dom-event';
+  if (callback) action.buttonCardCustomAction = { type: 'multi-actions', callback };
+  page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+  await result;
+  await tick();
+}
+
+for (const leave of [false, true]) {
+  test('a new approved sequence replaces an unfinished one' + (leave ? ' after a kept page returns' : ''), async () => {
+    const page = await protectedPage();
+    const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true });
+    node.addEventListener('ll-custom', ev => ev.detail.buttonCardCustomAction.callback(ev));
+    const toggle = () => hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle' } }, 'tap', node);
+    let release, resume;
+    await approvedEvent(page, node, async () => {
+      toggle();
+      await new Promise(resolve => { release = resolve; });
+    });
+    const first = page.sent('action')[0].receipt;
+    if (leave) page.ws().push({ type: 'discardActions' });
+    await approvedEvent(page, node, async () => {
+      toggle();
+      await new Promise(resolve => { resume = resolve; });
+      toggle();
+    });
+    assert.equal(page.sent('action').length, 2);
+    const answer = id => page.ws().push({ type: 'wsReply', id, ok: true });
+    answer(first);
+    release();
+    await tick();
+    assert.equal(page.sent('toast').length, 0);
+    answer(page.sent('action')[1].receipt);
+    resume();
+    await tick();
+    assert.equal(page.sent('toast').length, 0);
+    const last = page.sent('action')[2].receipt;
+    assert.ok(last);
+    answer(last);
+    await tick();
+    assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Accepted' }]);
+  });
+}
+
+test('a protected plain custom event shows success only after dispatch on the same visit', async () => {
+  const page = await protectedPage();
+  const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true });
+  let notices;
+  node.addEventListener('ll-custom', () => { notices = page.sent('toast').length; });
+  await approvedEvent(page, node);
+  assert.equal(notices, 0);
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Accepted' }]);
+  node.addEventListener('ll-custom', () => page.ws().push({ type: 'discardActions' }));
+  await approvedEvent(page, node);
+  node.dispatchEvent = () => { throw new Error(); };
+  await approvedEvent(page, node);
+  assert.equal(page.sent('toast').length, 1);
+});
+
+test('protected button drops late decisions after detach, disconnect, cancellation and account change', async () => {
+  const page = await protectedPage();
+  for (const change of [
+    () => page.ws().push({ type: 'discardActions' }),
+    () => page.ws().push({ type: 'auth', token: '', user: { id: 'new' } }),
+    () => page.ws().push({ type: 'conn', connected: true, epoch: 2 }),
+    () => page.ws().push({ type: 'conn', connected: false, epoch: 2 }),
+  ]) {
+    const { request, result } = askButton(page, 'fake');
+    change();
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    assert.equal(await result, null);
+  }
+  const count = page.sent('code').length;
+  await askButton(page, 'fake').result;
+  assert.equal(page.sent('code').length, count);
+  assert.deepEqual(page.sent('action'), []);
+});
+
+test('a changed or unreadable button credential cannot approve a different press', async () => {
+  const page = await protectedPage();
+  for (const change of [
+    (node) => { node.isConnected = false; },
+    (node) => { node._protectedAction.tap_action.protect.password = 'different'; },
+    (node) => { Object.defineProperty(node._protectedAction.tap_action.protect, 'password', { get() { throw new Error(); } }); },
+    () => page.listeners.pagehide.forEach(fn => fn()),
+  ]) {
+    const { node, request, result } = askButton(page, 'invented');
+    change(node);
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    assert.equal(node._protectedAction, undefined);
+  }
+  assert.deepEqual(page.sent('action'), []);
+  assert.deepEqual(page.sent('toast'), []);
+});
+
+test('Mushroom protected alarm sends only the requested operation and waits for HA', async () => {
+  const page = await protectedPage();
+  const entity_id = 'alarm_control_panel.example';
+  const node = { localName: 'mushroom-alarm-control-panel-card', isConnected: true, _config: { entity: entity_id } };
+  const code = await page.helpers.showEnterCodeDialog(node, { codeFormat: 'number' });
+  let done = false;
+  const request = page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code }).then(() => { done = true; });
+  const [msg] = page.sent('code');
+  assert.deepEqual(msg, { type: 'code', kind: 'alarm', epoch: 1, id: msg.id, entity: entity_id, service: 'alarm_disarm' });
+  await tick();
+  assert.equal(done, false);
+  page.ws().push({ type: 'codeResult', id: msg.id, result: 'accepted' });
+  await request;
+  assert.equal(done, true);
+  await assert.rejects(page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code }));
+  assert.equal(page.sent('code').length, 1);
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+test('a cancelled or obsolete alarm request is never retried', async () => {
+  const page = await protectedPage();
+  const entity_id = 'alarm_control_panel.example';
+  const node = { localName: 'mushroom-alarm-control-panel-card', isConnected: true, _config: { entity: entity_id } };
+  const ask = () => page.helpers.showEnterCodeDialog(node, { codeFormat: 'text' });
+  const call = code => page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code });
+  const stale = await ask();
+  page.ws().push({ type: 'discardActions' });
+  await assert.rejects(call(stale));
+  const request = call(await ask());
+  const [msg] = page.sent('code');
+  page.ws().push({ type: 'codeResult', id: msg.id, result: 'cancelled' });
+  await assert.rejects(request);
+  assert.equal(page.sent('code').length, 1);
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+test('Mushroom Menu and Back use panel controls and never queue a navigation on reconnect', async () => {
+  const page = await openPage({ card: plainCard });
+  const menu = () => page.listeners['hass-toggle-menu'].forEach((fn) => fn({}));
+  menu();
+  page.sandbox.history.back();
+  page.ws().readyState = 3;
+  menu();
+  page.sandbox.history.back();
+  assert.deepEqual(page.sent('pageControl'), [
+    { type: 'pageControl', control: 'menu' }, { type: 'pageControl', control: 'back' },
+  ]);
+  assert.deepEqual(page.sent('navigate'), []);
+});
+
+test('button-card toast reaches the panel only after confirmation and keeps the callback local', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  node.addEventListener('ll-custom', (ev) => ev.detail.buttonCardCustomAction.callback());
+  const detail = { message: 'Light on', duration: 5000, dismissable: true };
+  const callback = () => page.listeners['hass-notification']?.forEach((fn) => fn({ detail }));
+  const action = { action: 'fire-dom-event', confirmation: true, buttonCardCustomAction: { type: 'toast', callback } };
+  hassAction(page, { tap_action: action }, 'tap', node);
+  const [{ id }] = page.sent('action');
+  assert.deepEqual(page.sent('toast'), []);
+  page.ws().push({ type: 'domConfirmation', id, ok: true });
+  page.ws().push({ type: 'domConfirmation', id, ok: true });
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', ...detail }]);
+});
+
+test('a toast button stays in the island and fires once when pressed on the panel', async () => {
+  const page = await openPage({ card: plainCard });
+  const target = new EventTarget();
+  let tapped = 0;
+  const detail = { message: 'Light on', action: { text: 'Undo', action: () => tapped++ } };
+  for (const fn of page.listeners['hass-notification']) fn({ target, detail });
+  const [toast] = page.sent('toast');
+  assert.deepEqual(toast, { type: 'toast', message: 'Light on', id: toast.id, button: 'Undo' });
+  assert.equal(tapped, 0);
+  for (let i = 0; i < 2; i++) page.ws().push({ type: 'domConfirmation', id: toast.id, ok: true });
+  assert.equal(tapped, 1);
+});
+
+test('custom confirmations die when a kept island leaves the panel or page', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  let fired = 0;
+  node.addEventListener('ll-custom', () => fired++);
+  for (const leave of [
+    () => page.ws().push({ type: 'discardActions' }),
+    () => page.listeners.pagehide.forEach((fn) => fn({ persisted: true })),
+  ]) {
+    hassAction(page, { tap_action: { action: 'fire-dom-event', confirmation: true } }, 'tap', node);
+    const { id } = page.sent('action').at(-1);
+    leave();
+    page.ws().push({ type: 'domConfirmation', id, ok: true });
+    assert.equal(fired, 0);
+  }
+});
+
+for (const type of ['javascript', 'multi-actions']) {
+  test(`button-card ${type} reaches the original node as ll-custom with the callback intact`, async () => {
+    const page = await openPage({ card: plainCard });
+    const node = new EventTarget();
+    const events = [];
+    node.addEventListener('ll-custom', (ev) => ev.detail.buttonCardCustomAction.callback(ev));
+    // button-card normalizes even a hold to a tap before firing hass-action.
+    const action = { action: 'fire-dom-event', buttonCardCustomAction: { type, callback: (ev) => events.push(ev) } };
+    hassAction(page, { tap_action: action }, 'tap', node);
+    assert.equal(events.length, 1);
+    const ev = events.pop();
+    assert.equal(ev.detail, action);
+    assert.ok(ev.bubbles && ev.composed && !ev.cancelable);
+    assert.deepEqual(page.sent('action'), []);
+    assert.deepEqual(page.sent('callWs'), []);
+  });
+}
+
+test('only an affirmative reply to this custom action fires it, once, on the original page', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail));
+  const confirmation = { text: 'Continue?', exemptions: [{ user: 'wall' }] };
+  const action = { action: 'fire-dom-event', confirmation, buttonCardCustomAction: { callback() {} } };
+  const hold = () => hassAction(page, { hold_action: action }, 'hold', node);
+  const reply = (id, ok) => page.ws().push({ type: 'domConfirmation', id, ok });
+  hold();
+  const first = page.sent('action')[0];
+  assert.deepEqual(first.action, { action: 'fire-dom-event', confirmation });
+  assert.ok(Number.isInteger(first.id));
+  assert.deepEqual(events, []);
+  reply(first.id, false);
+  hold();
+  const next = page.sent('action')[1];
+  reply(first.id, true);
+  assert.deepEqual(events, []);
+  reply(next.id, true);
+  reply(next.id, true);
+  assert.equal(events.length, 1);
+  assert.equal(events[0], action);
+  hold();
+  const last = page.sent('action')[2];
+  page.ws().drop();
+  reply(last.id, true);
+  assert.equal(events.length, 1);
+});
+
+async function customConfirmations() {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail.name));
+  const ask = (name) => {
+    const action = { action: 'fire-dom-event', confirmation: true, name };
+    hassAction(page, { tap_action: action }, 'tap', node);
+  };
+  const reply = (index, ok) => {
+    const { id } = page.sent('action')[index];
+    page.ws().push({ type: 'domConfirmation', id, ok });
+  };
+  return { page, events, ask, reply };
+}
+
+test('an unanswered custom confirmation does not block the next tap on a reused page', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('old');
+  // Native teardown can close a dialog without sending a reply to the kept island.
+  ask('new');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, true);
+  reply(1, true);
+  assert.deepEqual(events, ['new']);
+});
+
+test('a refused second custom confirmation leaves the first callback intact', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('first');
+  ask('second');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, false);
+  reply(0, true);
+  reply(0, true);
+  assert.deepEqual(events, ['first']);
+});
+
+test('a kept page drops the oldest unanswered custom confirmation after four requests', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  for (let i = 0; i < 5; i++) ask(i);
+  assert.equal(page.sent('action').length, 5);
+  reply(0, true);
+  reply(1, true);
+  reply(4, true);
+  assert.deepEqual(events, [1, 4]);
+});
+
+test('a custom confirmation cannot follow a change of account, connection or card', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const action = { action: 'fire-dom-event', confirmation: true };
+  let fired = false;
+  node.addEventListener('ll-custom', () => { fired = true; });
+  for (const change of [
+    () => page.ws().push({ type: 'auth', token: '', user: { id: 'other' } }),
+    () => page.ws().push({ type: 'conn', connected: true, epoch: 2 }),
+    () => { node.isConnected = false; },
+  ]) {
+    hassAction(page, { double_tap_action: action }, 'double_tap', node);
+    const { id } = page.sent('action').at(-1);
+    assert.ok(Number.isInteger(id));
+    change();
+    page.ws().push({ type: 'domConfirmation', id, ok: true });
+    assert.equal(fired, false);
+  }
+  assert.equal(page.sent('action').length, 3);
+});
+
+test('unknown gestures and actions never run the tap or interpret a service or callback', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  let fired = false;
+  node.addEventListener('ll-custom', () => { fired = true; });
+  const tap = { action: 'toggle' };
+  for (const gesture of [undefined, '', 'other']) {
+    hassAction(page, { entity: 'lock.front', tap_action: tap, other_action: tap }, gesture, node);
+  }
+  for (const action of ['javascript', 'multi-actions', 'none', 'unrecognized', undefined, ['toggle']]) {
+    hassAction(page, { entity: 'lock.front', tap_action: { action, confirmation: true, service: 'lock.unlock' } }, 'tap', node);
+  }
+  assert.deepEqual(page.sent('action'), []);
+  assert.deepEqual(page.sent('callWs'), []);
+  assert.equal(fired, false);
 });
 
 test('an assist action opens Vitro\'s Assist, on a tap, a hold and a double tap', async () => {

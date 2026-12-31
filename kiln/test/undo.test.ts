@@ -1,8 +1,8 @@
 // "Keep the panel's settings": the apps go back (Glassworks removed) only for a backup undo can restore.
 import { describe, expect, it } from 'vitest';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
-import { BackupRefused, type BackupPlan } from '@glassworks/kiln-core';
-import { GIVE_BACK_STEP, appsBackNote, giveBackApps } from '../src/app/undo';
+import { BackupIntegrityError, BackupRefused, type BackupMeta, type BackupPlan } from '@glassworks/kiln-core';
+import { GIVE_BACK_STEP, appsBackNote, giveBackApps, newestIntact } from '../src/app/undo';
 
 describe('giving the apps back before an undo', () => {
   it('refuses an S1 backup without the splash before the apps go back', async () => {
@@ -28,6 +28,37 @@ describe('giving the apps back before an undo', () => {
     const files = new Map(s1Plus.backup.restore.map((p) => [p, new Uint8Array(16)]));
     await giveBackApps(plan, files, async () => { gaveBack++; });
     expect(gaveBack).toBe(1);
+  });
+});
+
+describe('the backup saved in this browser', () => {
+  const meta = (id: string): BackupMeta => ({ id, created: '2026-12-20T00:00:00Z', bootWasPatched: false, files: [] });
+  const store = (bad: string[]) => {
+    const read: string[] = [];
+    return {
+      read,
+      files: async (m: BackupMeta) => {
+        read.push(m.id);
+        if (bad.includes(m.id)) throw new BackupIntegrityError(`backup ${m.id} is damaged`);
+        return [{ part: 'boot', data: new Uint8Array(1), crc: 0, sha256: m.id }];
+      },
+    };
+  };
+
+  it('is the newest one, and an older one only when the newest is damaged', async () => {
+    const saved = [meta('newest'), meta('middle'), meta('oldest')];
+    const fine = store([]);
+    expect((await newestIntact(fine, saved))?.meta.id).toBe('newest');
+    expect(fine.read).toEqual(['newest']);
+    const damaged = store(['newest']);
+    const found = await newestIntact(damaged, saved);
+    expect(found?.meta.id).toBe('middle');
+    expect(found?.files[0]?.sha256).toBe('middle');
+    expect(damaged.read).toEqual(['newest', 'middle']);
+  });
+
+  it('is none when every one is damaged', async () => {
+    expect(await newestIntact(store(['a', 'b']), [meta('a'), meta('b')])).toBeUndefined();
   });
 });
 

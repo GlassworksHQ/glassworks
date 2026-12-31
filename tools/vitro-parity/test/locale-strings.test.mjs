@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_KEYS } from '../lib/localekeys.mjs';
 import { FRAGMENTS, TEST_LANGUAGES, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
+import { newerKeys } from '../lib/newerkeys.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
@@ -40,6 +41,11 @@ test('a template gone makes every key it built stale, and a source file gone too
   const none = usedKeys({}).stale;
   assert.equal(none.length, BUILT_KEYS.length);
   assert.ok(none.every((s) => s.includes('(no dev/glassworks/')), none.join('\n'));
+});
+
+test('a key of a later release is listed until the pinned frontend has it', () => {
+  const newer = { '2027.1': { 'ui.a.heat': 'Heat', 'ui.a.gas': 'Gas', 'ui.a.gone': 'Gone' } };
+  assert.deepEqual(newerKeys(newer, ['ui.a.heat', 'ui.a.gas', 'ui.a.typo'], ['ui.a.heat', 'ui.a.typo']), { missing: ['ui.a.typo'], stale: ['ui.a.gas', 'ui.a.gone'] });
 });
 
 test('the keys are sorted and each once', () => {

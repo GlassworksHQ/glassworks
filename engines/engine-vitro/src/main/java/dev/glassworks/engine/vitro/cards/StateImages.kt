@@ -6,10 +6,21 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+
+/** hui-picture-glance-card keeps its configured image when image_entity has no URL. */
+internal fun glanceImage(s: EntityState?, image: String?, store: EntityStore): String? {
+    when (s?.domain) {
+        "image" -> PictureCardView.imageEntityProxyUrl(s.entityId, s)?.let { return it }
+        "person" -> s.entityPicture?.takeIf { it.isNotEmpty() }?.let { return it }
+    }
+    val id = MediaSourceResolver.imageEntityId(image) ?: return image
+    return MediaSourceResolver.imageEntityUrl(id, store[id]) ?: image.takeUnless { store.isMissing(id) }
+}
 
 /** What hui-image shows with a `state_image`: [url], [listed] for the state or else the card's own image. */
 internal class StateImage(val url: String?, val listed: Boolean)

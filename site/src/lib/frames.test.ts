@@ -1,6 +1,6 @@
 import type { FrameDesign } from "@glassworks/frame-card";
 import { describe, expect, it } from "vitest";
-import { hardwareTier, ratingText, tierLabel } from "./frameText";
+import { frameSeo, hardwareTier, ratingText, tierLabel } from "./frameText";
 import { textFor } from "../i18n/text";
 import { downloadLink, frameById, frames, heroPanel, installLink } from "./frames";
 
@@ -29,7 +29,7 @@ describe("heroPanel", () => {
 describe("installLink", () => {
   it("keeps the NXP Mirror 1.1 installer separate from the original Qualcomm Mirror installer", () => {
     const nxp = frameById("lululemon-mirror-1.1")!;
-    expect(nxp.status).toBe("alpha");
+    expect(nxp.status).toBe("beta");
     expect(installLink(nxp)?.href).toBe("https://kiln.glassworks.dev/lululemon-mirror-1.1");
     expect(downloadLink(nxp)).toBeUndefined();
     expect(installLink(frameById("lululemon-mirror")!)?.href).toBe("https://kiln.glassworks.dev/lululemon-mirror");
@@ -82,5 +82,14 @@ describe("frame install copy and specs", () => {
     const shelly = frameById("shelly-wall-display-xl")!;
     const buttons = shelly.specs.find((sp) => sp.label === "Buttons");
     expect(buttons?.value).toMatch(/4 physical bezel buttons.*LEDs/i);
+  });
+
+  it("gives the Mirror 1.1 page a plain-language search description and points Gen 1 owners to Mirror 1.1", () => {
+    const nxp = frameById("lululemon-mirror-1.1")!;
+    const seo = frameSeo(t, "en", nxp);
+    expect(seo.description).toMatch(/Android 10.*no Raspberry Pi needed/i);
+    expect(seo.description.indexOf("no Raspberry Pi needed.") + "no Raspberry Pi needed.".length).toBeLessThanOrEqual(160);
+    expect(t("device.mirror.notice")).toMatch(/Mirror 1\.1/i);
+    expect(t("device.mirror.notice")).not.toMatch(/Only the original Qualcomm MSM8916 model is supported/i);
   });
 });

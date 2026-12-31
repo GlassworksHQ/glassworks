@@ -101,7 +101,7 @@ class VoiceRunScreenTest {
             override fun post(block: () -> Unit) { main.post(block) }
         })
         val root = FrameLayout(activity)
-        overlays.forEach { root.addView(it.view, it.layoutParams) }
+        overlays.forEach { o -> o.view?.let { root.addView(it, o.layoutParams) } }
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         activity.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         runtime.screen.start(app)
@@ -120,7 +120,7 @@ class VoiceRunScreenTest {
         try {
             panel(runtime = noMic)
             advance(5_000)
-            val views = overlays.map { it.view }
+            val views = overlays.mapNotNull { it.view }
             val timer = views.filterIsInstance<TimerOverlay>().single()
             val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
             assertEquals(0, views.filterIsInstance<VoiceOverlay>().single().lampBytes)
@@ -179,6 +179,35 @@ class VoiceRunScreenTest {
         timer.refresh()
         advance(1_100)
         assertTrue("the same done screen updated", menu.isShowing)
+    }
+
+    /** #5333: the wake word closes the done screen from the microphone's thread, and the idle time starts over from there, as after a tap. */
+    @Test fun theWakeWordClosesAFinishedTimerAndTheIdleTimeStartsOver() {
+        panel()
+        val timer = overlays.map { it.view }.filterIsInstance<TimerOverlay>().single()
+        val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
+        runtime.screen.onStateChanged = { timer.refresh() }
+        val identity = dev.glassworks.esphome.DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0)
+        val ctx = dev.glassworks.pane.PaneContext(app, PanePrefs(app)::paneFile, identity, runtime.build, {}, {}, {}, { _, _ -> })
+        val pane = dev.glassworks.timers.TimersPane(ctx, runtime.screen, { _, _ -> java.util.concurrent.CompletableFuture<Unit>() }, { 0 }, {})
+        try {
+            pane.start()
+            pane.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Tea"))
+            advance(20_000)
+            assertTrue(done.showing)
+            var taken = false
+            Thread { taken = pane.dismissByWakeWord() }.apply { start(); join(5_000) }
+            assertTrue(taken)
+            advance(500)
+            assertFalse(done.showing)
+            advance(IDLE_S * 1000L - 3_000)
+            assertEquals("on for a whole idle timeout after the wake word", 0, idleSleeps())
+            advance(5_000)
+            assertEquals("then off", 1, idleSleeps())
+        } finally {
+            pane.stop()
+            runtime.screen.onStateChanged = null
+        }
     }
 
     @Test fun assistClosesSettingsOnceAndTakesTheTap() {

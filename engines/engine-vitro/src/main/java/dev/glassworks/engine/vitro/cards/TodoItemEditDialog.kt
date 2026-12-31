@@ -58,6 +58,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.min
 
+/** Patch of only the fields edited in [TodoItemEditDialog], merged onto the live item after HA confirms. */
+internal class TodoItemPatch(val uid: String, val apply: (TodoItem) -> TodoItem)
+
 /**
  * HA's to-do item editor (`dialog-todo-item-editor`, frontend 20261125.1): opens when an item is tapped under the
  * default `item_tap_action: edit`. Edits completion status, summary, optional description (`SET_DESCRIPTION_ON_ITEM`),
@@ -68,24 +71,28 @@ import kotlin.math.min
 internal class TodoItemEditDialog(
     ctx: VitroCardContext,
     private val entityId: String,
-    private val item: TodoItem,
+    item: TodoItem?,
     private val features: Int,
-    private val onSaved: (TodoItem) -> Unit,
+    private val onSaved: (TodoItemPatch) -> Unit,
     private val onDeleted: (TodoItem) -> Unit,
     private val onClosed: () -> Unit = {},
+    private val onCreated: () -> Unit = {},
 ) {
     private val ctx = ctx.forDialog()
     private val zone: ZoneId = ZoneId.of(HaLocale.timeZone().id)
-    private val canUpdate = features and UPDATE != 0
-    private val canDelete = features and DELETE != 0
+    private val creating = item == null
+    private val entry = item ?: TodoItem("", "", false)
+    private val editorTitle = HaText.ui(if (creating) "ui.components.todo.item.add" else "ui.components.todo.item.edit")
+    private val canUpdate = features and (if (creating) TodoFeature.CREATE else UPDATE) != 0
+    private val canDelete = !creating && features and DELETE != 0
     private val canSetDueDate = features and SET_DUE_DATE != 0
     private val canSetDueDateTime = features and SET_DUE_DATETIME != 0
     private val canSetDescription = features and SET_DESCRIPTION != 0
 
-    private val initialChecked = item.completed
-    private val initialSummary = item.summary
-    private val initialDescription = item.description.orEmpty()
-    private val initialHasTime = item.due?.contains('T') == true
+    private val initialChecked = entry.completed
+    private val initialSummary = entry.summary
+    private val initialDescription = entry.description.orEmpty()
+    private val initialHasTime = entry.due?.contains('T') == true
     private val initialDueDate: LocalDate?
     private val initialDueTime: String?
 
@@ -104,7 +111,7 @@ internal class TodoItemEditDialog(
         private set
 
     init {
-        val parsed = parseInitialDue(item.due, zone)
+        val parsed = parseInitialDue(entry.due, zone)
         initialDueDate = parsed.first
         initialDueTime = parsed.second
         dueDate = initialDueDate
@@ -126,7 +133,7 @@ internal class TodoItemEditDialog(
         val v = EditorView()
         d.setContentView(v)
         // What TalkBack says it's for, with its title gone too.
-        d.setTitle(HaText.ui("ui.components.todo.item.edit"))
+        d.setTitle(editorTitle)
         d.setCancelable(false)
         d.setCanceledOnTouchOutside(false)
         d.window?.let { w ->
@@ -187,7 +194,7 @@ internal class TodoItemEditDialog(
         v.render()
         val useDateTime = canSetDueDateTime && (hasTime || !canSetDueDate)
         val dueWire: String? = if (!dueChanged) {
-            item.due
+            entry.due
         } else {
             dueDate?.let { d ->
                 if (useDateTime) formatDueInstantUtc(d, dueTime ?: "00:00:00", zone)
@@ -195,12 +202,20 @@ internal class TodoItemEditDialog(
                 else null
             }
         }
+        if (creating) {
+            val data = JSONObject().put("entity_id", entityId).put("item", summary)
+            if (canSetDescription && description.isNotEmpty()) data.put("description", description)
+            if (dueWire != null) data.put(if (useDateTime) "due_datetime" else "due_date", dueWire)
+            submit("add_item", data, onCreated)
+            return
+        }
+        val sendStatus = statusChanged || entry.noStatus
         val data = JSONObject()
             .put("entity_id", entityId)
-            .put("item", item.uid)
+            .put("item", entry.uid)
         if (summaryChanged) data.put("rename", summary)
         // HA sends the status with every save, so an item without one becomes active or done.
-        if (statusChanged || item.noStatus) data.put("status", if (checked) "completed" else "needs_action")
+        if (sendStatus) data.put("status", if (checked) "completed" else "needs_action")
         if (descriptionChanged) {
             data.put("description", if (description.isNotEmpty()) description else JSONObject.NULL)
         }
@@ -213,18 +228,27 @@ internal class TodoItemEditDialog(
                 data.put("due_datetime", JSONObject.NULL)
             }
         }
-        val updated = item.copy(
-            summary = if (summaryChanged) summary else item.summary,
-            completed = if (statusChanged) checked else item.completed,
-            noStatus = false,
-            description = if (descriptionChanged) description.ifEmpty { null } else item.description,
-            due = dueWire,
-        )
-        callTodo("update_item", data) { ok, err ->
+        val nextSummary = summary
+        val nextChecked = checked
+        val nextDescription = description.ifEmpty { null }
+        val patch = TodoItemPatch(entry.uid) { current ->
+            current.copy(
+                summary = if (summaryChanged) nextSummary else current.summary,
+                completed = if (sendStatus) nextChecked else current.completed,
+                noStatus = if (sendStatus) false else current.noStatus,
+                description = if (descriptionChanged) nextDescription else current.description,
+                due = if (dueChanged) dueWire else current.due,
+            )
+        }
+        submit("update_item", data) { onSaved(patch) }
+    }
+
+    private fun submit(service: String, data: JSONObject, saved: () -> Unit) {
+        callTodo(service, data) { ok, err ->
             if (dialog == null) return@callTodo
             submitting = false
             if (ok) {
-                onSaved(updated)
+                saved()
                 close()
             } else {
                 error = err
@@ -251,12 +275,12 @@ internal class TodoItemEditDialog(
                 if (dialog == null) return@ask
                 val data = JSONObject()
                     .put("entity_id", entityId)
-                    .put("item", JSONArray().put(item.uid))
+                    .put("item", JSONArray().put(entry.uid))
                 callTodo("remove_item", data) { ok, err ->
                     if (dialog == null) return@callTodo
                     submitting = false
                     if (ok) {
-                        onDeleted(item)
+                        onDeleted(entry)
                         close()
                     } else {
                         error = err
@@ -313,13 +337,13 @@ internal class TodoItemEditDialog(
         }
 
         internal val errorBox = MirrorLinearLayout(ctx.context)
-        internal val errorText = cssText(ctx, 14f, theme.color("ha-color-on-danger-normal"))
+        internal val errorText = cssText(ctx, ctx.pageSize(PageSize.M), theme.color("ha-color-on-danger-normal"))
         internal val checkboxSlot = FrameLayout(ctx.context)
         internal val summaryField = HaInputField(ctx, rejectUnknown = false)
         internal val descriptionField: HaInputField? = if (canSetDescription) HaInputField(ctx, multiline = true, rejectUnknown = false) else null
         internal val dateField: HaInputField? = if (canSetDueDate || canSetDueDateTime) HaInputField(ctx, icon = "mdi:calendar") else null
         internal val timeField: HaTimeField? = if (canSetDueDateTime) HaTimeField(ctx) else null
-        internal val saveButton = HaButton(ctx, accent = true).apply { setFooterLabel(HaText.ui("ui.components.todo.item.save")) }
+        internal val saveButton = HaButton(ctx, accent = true).apply { setFooterLabel(if (creating) editorTitle else HaText.ui("ui.components.todo.item.save")) }
         internal val deleteButton: HaButton? = if (canDelete) {
             HaButton(ctx, accent = false, variant = HaButton.Variant.DANGER).apply { setFooterLabel(HaText.ui("ui.components.todo.item.delete")) }
         } else {
@@ -349,7 +373,7 @@ internal class TodoItemEditDialog(
                     cornerRadius = radius
                 }
                 clipToOutline = true
-                contentDescription = HaText.ui("ui.components.todo.item.edit")
+                contentDescription = editorTitle
             }
 
             closeButton = pickerButton(ctx, "mdi:close", HaText.ui("ui.common.close"), ::close)
@@ -415,21 +439,21 @@ internal class TodoItemEditDialog(
             val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             addView(LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                addView(cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
                     (this as? GeckoCutText)?.pageParagraph = true
-                    text = HaText.ui("ui.components.todo.item.edit")
+                    text = editorTitle
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = start
-                    lineBox(ctx, this, 20f, 1.2f, gecko = true)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(cssText(ctx, 14f, theme.secondaryTextColor).apply {
+                addView(cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
                     (this as? GeckoCutText)?.pageParagraph = true
                     text = subtitle
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = start
-                    lineBox(ctx, this, 14f, 1.4f, gecko = true)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.4f, gecko = true)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
         }
@@ -458,7 +482,7 @@ internal class TodoItemEditDialog(
                 isEnabled = canUpdate
                 VitroAccess.role(this, A11yRole.CHECKBOX, HaText.ui("ui.components.todo.item.completed")) { checked }
                 setGuardedClickListener {
-                    if (!canUpdate || submitting) return@setGuardedClickListener
+                    if (creating || !canUpdate || submitting) return@setGuardedClickListener
                     checked = !checked
                     render()
                 }
@@ -477,9 +501,9 @@ internal class TodoItemEditDialog(
         }
 
         private fun completedTimeLine(): View? {
-            val raw = item.completedTime ?: return null
+            val raw = entry.completedTime ?: return null
             val ms = jsDateMs(raw) ?: return null
-            return cssText(ctx, 14f, theme.secondaryTextColor).apply {
+            return cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
                 setTypeface(typeface, Typeface.ITALIC)
                 cssWrap()
                 text = HaText.ui("ui.components.todo.item.completed_time", "datetime" to HaFormat.formatDateTime(ms))
@@ -488,7 +512,7 @@ internal class TodoItemEditDialog(
 
         private fun dueSection(): View = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            val dueLabel = cssText(ctx, 12f, theme.secondaryTextColor, Inter.MEDIUM).apply {
+            val dueLabel = cssText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor, Inter.MEDIUM).apply {
                 text = "${HaText.ui("ui.components.todo.item.due")}:"
                 gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                 VitroAccess.notAControl(this)
@@ -577,7 +601,7 @@ internal class TodoItemEditDialog(
         fun render() {
             errorBox.visibility = if (error != null) VISIBLE else GONE
             errorText.text = error.orEmpty()
-            val boxEnabled = canUpdate && !submitting
+            val boxEnabled = !creating && canUpdate && !submitting
             if (renderedChecked != checked || renderedBoxEnabled != boxEnabled) {
                 renderedChecked = checked
                 renderedBoxEnabled = boxEnabled

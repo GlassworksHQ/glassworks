@@ -103,7 +103,7 @@ class SaverTapsTest {
         return shown!!
     }
 
-    private fun calls() = server.commands("call_service").map { it.optString("domain") + "." + it.optString("service") }
+    private fun calls() = server.callsSent(main) { later(20) }.map { it.optString("domain") + "." + it.optString("service") }
 
     /** The middle of [v], in the window. */
     private fun at(v: View): Pair<Float, Float> = IntArray(2).also(v::getLocationInWindow).let { it[0] + v.width / 2f to it[1] + v.height / 2f }
@@ -125,7 +125,7 @@ class SaverTapsTest {
         later(40)
         send(MotionEvent.ACTION_UP, to)
         later(1_000)
-        awaitCondition("sent", tick = { later(20) }) { wakes > 0 || calls().isNotEmpty() }
+        awaitCondition("sent", tick = { later(20) }) { wakes > 0 || server.commands("call_service").isNotEmpty() }
     }
 
     private fun tile(entity: String, action: String = """{"action": "toggle"}""") = """{"type": "tile", "entity": "$entity", "tap_action": $action, "icon_tap_action": $action}"""
@@ -206,7 +206,7 @@ class SaverTapsTest {
         later(3_000)
         assertEquals("it waits for the answer", 0, wakes)
         server.release("get_services")
-        awaitCondition("run", tick = { later(20) }) { calls().isNotEmpty() || wakes > 0 }
+        awaitCondition("run", tick = { later(20) }) { server.commands("call_service").isNotEmpty() || wakes > 0 }
         later(1_000)
         assertEquals(listOf("script.turn_on"), calls())
         assertEquals(0, wakes)
@@ -285,6 +285,69 @@ class SaverTapsTest {
         assertEquals(emptyList<String>(), calls())
     }
 
+    private fun month(): dev.glassworks.engine.vitro.cards.CalendarWeeksView {
+        entity("calendar.family", "off", """{"friendly_name": "Family", "supported_features": 7}""")
+        val today = java.time.LocalDate.now()
+        server.calendarEvents = JSONArray().apply {
+            for (i in 0L..5L) put(JSONObject().put("summary", "Bins $i").put("start", "$today").put("end", "${today.plusDays(1)}"))
+        }
+        val card = card<dev.glassworks.engine.vitro.cards.CalendarCardView>("""{"type": "calendar", "entities": ["calendar.family"]}""")
+        awaitCondition("events", tick = { later(50) }) { all(card).any { it.isClickable && it.contentDescription == "Bins 0" } }
+        return all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.CalendarWeeksView>().single()
+    }
+
+    private fun quiet(what: String, wakes: Int) {
+        assertEquals(what, wakes, this.wakes)
+        assertEquals(what, emptyList<String>(), calls())
+        assertFalse(what, org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
+        assertEquals("$what opens no popover", null, shadowOf(activity.application).latestPopupWindow?.takeIf { it.isShowing })
+        assertEquals("$what opens nothing under it", null, main.openSheet)
+    }
+
+    /** An event asks for its details and a day for its own view: both are the dashboard's. A finger that slides scrolls nothing. */
+    @Test
+    fun aCalendarsMonthClosesTheScreensaverAndChangesNothing() {
+        var weeks = month()
+        assertEquals("as tall as its events, so nothing to scroll", null, weeks.scroll)
+        tap(at(all(weeks).first { it.isClickable && it.contentDescription == "Bins 0" }))
+        quiet("an event", 1)
+
+        weeks = month()
+        val event = at(all(weeks).first { it.isClickable && it.contentDescription == "Bins 0" })
+        val top = weeks.getChildAt(0).top
+        tap(event, event.first to event.second - 80)
+        quiet("a drag from an event", 1)
+        assertEquals(top, weeks.getChildAt(0).top)
+
+        // The room of a day: no card takes it, so the panel closes the screensaver at once.
+        val corner = IntArray(2).also(weeks::getLocationInWindow).let { it[0] + 4f to it[1] + weeks.height - 4f }
+        assertFalse("a day", takes(corner))
+
+        // And if a finger got to the weeks all the same: a tap turns to the day, a drag does nothing.
+        fun finger(vararg ys: Float) {
+            val now = android.os.SystemClock.uptimeMillis()
+            ys.forEachIndexed { i, y ->
+                val action = if (i == 0) MotionEvent.ACTION_DOWN else if (i == ys.lastIndex) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
+                MotionEvent.obtain(now, now + i * 20L, action, 4f, y, 0).let { weeks.dispatchTouchEvent(it); it.recycle() }
+            }
+        }
+        weeks = month()
+        finger(weeks.height - 4f, weeks.height - 60f, weeks.height - 120f)
+        later(1_000)
+        quiet("a drag on the weeks", 0)
+        assertTrue("still the month", weeks.isAttachedToWindow)
+        // The month stays until Home Assistant has sent the day's events, so a slow answer may not look like a lost tap (#5487).
+        server.answerDelayMs = { if (it == "calendar/event/subscribe") 150L else 0L }
+        val asked = server.commands("calendar/event/subscribe").size
+        finger(weeks.height - 4f, weeks.height - 4f)
+        awaitCondition("the day", tick = { later(20) }) { !weeks.isAttachedToWindow }
+        val day = server.commands("calendar/event/subscribe").drop(asked).single()
+        val hours = Duration.between(java.time.Instant.parse(day.getString("start")), java.time.Instant.parse(day.getString("end"))).toHours()
+        assertTrue("one day, not $hours h", hours in 23..25) // The clocks may change on it.
+        later(1_000)
+        quiet("a tap on the weeks", 0)
+    }
+
     /** Any view of a card that takes a finger by itself says what it does there, or is known to change nothing in Home Assistant. */
     @Test
     fun everyControlThatTakesAFingerSaysSo() {
@@ -294,7 +357,8 @@ class SaverTapsTest {
             "EarlyTouches.kt", // a dialog's
             "ControlSwitchGestures.kt", // a toggle: the frame round the cards ends a finger that slides
             "BubbleMediaPlayer.kt", // the room between its parts
-            "CalendarMonthTap.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
+            "BubbleAlarmKeypad.kt", // only the gaps between keys in a popup that cannot open over the screensaver
+            "CalendarWeeksView.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
             "CameraPlayerOverlay.kt", "CameraStreamBadge.kt", "CameraStreamInfo.kt", // no live camera there
         )
         val cards = java.io.File(RepoFiles.root, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards")

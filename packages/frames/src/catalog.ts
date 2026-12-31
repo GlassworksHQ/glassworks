@@ -4,6 +4,9 @@
 import { enginePublished, type FrameDesign } from '@glassworks/frame-card';
 import { gradeSummary, type Rubric, type Summary } from '../../../tools/perf/grade';
 import rubricJson from '../../../tools/perf/page/rubric.json';
+import amazonFireTablet from '../../../frames/amazon-fire-tablet/design/frame.json';
+import amazonFireTabletInstaller from '../../../frames/amazon-fire-tablet/design/installer.json';
+import amazonFireTabletRender from '../../../frames/amazon-fire-tablet/design/render.webp';
 import apolosignCalendar from '../../../frames/apolosign-calendar/design/frame.json';
 import apolosignCalendarInstaller from '../../../frames/apolosign-calendar/design/installer.json';
 import apolosignCalendarRender from '../../../frames/apolosign-calendar/design/render.webp';
@@ -55,7 +58,7 @@ import skylightCalendar from '../../../frames/skylight-calendar/design/frame.jso
 import skylightCalendarInstaller from '../../../frames/skylight-calendar/design/installer.json';
 import skylightCalendarRender from '../../../frames/skylight-calendar/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar, dahuaVth5341g, skylightCalendar] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar, amazonFireTablet, dahuaVth5341g, skylightCalendar] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -85,6 +88,7 @@ export const RENDERS: Record<string, string> = {
   [nspanelPro120.id]: url(nspanelPro120Render),
   [nspanelProGen2.id]: url(nspanelProGen2Render),
   [apolosignCalendar.id]: url(apolosignCalendarRender),
+  [amazonFireTablet.id]: url(amazonFireTabletRender),
   [dahuaVth5341g.id]: url(dahuaVth5341gRender),
   [skylightCalendar.id]: url(skylightCalendarRender),
 };
@@ -189,7 +193,7 @@ export type FlowEngine = (typeof FLOW_ENGINES)[number];
 export type WayBack = { how: 'restore-blocks'; restore: string } | { how: string; [k: string]: unknown };
 
 /** A flow step as installer.json declares it (docs/design/kiln/frames-as-data.md). `transport` is one of FLOW_TRANSPORTS. */
-export interface FlowStep { id: string; route?: string; title?: string; transport?: string }
+export interface FlowStep { id: string; route?: string; title?: string; transport?: string; downloads?: readonly string[] }
 
 /** A flow of installer.json. `engine`: which engine flow runs it; `wayBack`: its own, in place of the frame's. */
 export interface Flow { steps: FlowStep[]; engine?: FlowEngine; wayBack?: WayBack }
@@ -253,12 +257,13 @@ export const INSTALLERS: Record<string, Installer> = {
   [nspanelPro120.id]: installer(nspanelPro120Installer),
   [nspanelProGen2.id]: installer(nspanelProGen2Installer),
   [apolosignCalendar.id]: installer(apolosignCalendarInstaller),
+  [amazonFireTablet.id]: installer(amazonFireTabletInstaller),
   [dahuaVth5341g.id]: installer(dahuaVth5341gInstaller),
   [skylightCalendar.id]: installer(skylightCalendarInstaller),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, dahuaVth5341g.id, skylightCalendar.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, amazonFireTablet.id, dahuaVth5341g.id, skylightCalendar.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));

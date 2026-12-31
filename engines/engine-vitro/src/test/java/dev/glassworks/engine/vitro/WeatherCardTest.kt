@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -24,11 +25,15 @@ import dev.glassworks.engine.vitro.cards.WeatherIconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.dashboardContext
+import kotlin.math.roundToInt
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,7 +78,7 @@ class WeatherCardTest {
         config: String = """{"type": "weather-forecast", "entity": "weather.home"}""",
         state: String = "sunny",
         now: () -> Long = System::currentTimeMillis,
-        haVersion: String? = null,
+        haVersion: String? = "2026.12.0",
     ): WeatherCardView {
         val store = EntityStore()
         store.putLocal(EntityState("weather.home", state, mapOf("temperature" to 12.2, "temperature_unit" to "°C", "humidity" to 76) + attributes))
@@ -206,6 +211,66 @@ class WeatherCardTest {
     }
 
     @Test
+    fun januaryOmitsOnlyTheDefaultLineAlreadyShownInTodaysDailySlot() {
+        fun shown(type: String = "daily", day: Int = 0, high: Double? = 0.0, explicit: Boolean = false, version: String = "2027.1.0"): List<String> {
+            val config = JSONObject().put("type", "weather-forecast").put("entity", "weather.home").put("forecast_type", type)
+            if (explicit) config.put("secondary_info_attribute", "humidity")
+            val (card, sub) = cardWithSub(config, haVersion = version)
+            // HA accepts a forecast only once there are at least three entries.
+            sub.second!!(List(3) { parseFc(isoAt(day + it, 12), "cloudy", high) })
+            ShadowLooper.idleMainLooper()
+            return texts(card)
+        }
+        val january = shown()
+        assertTrue(january.toString(), "0°" in january && "82%" !in january && january.none { "°C /" in it })
+        assertTrue("0\u00A0°C / 0\u00A0°C" in shown(version = "2026.12.0"))
+        assertTrue("82%" in shown(day = 1))
+        assertTrue("82%" in shown(high = null))
+        assertTrue("82%" in shown(explicit = true))
+        assertTrue("0\u00A0°C / 0\u00A0°C" in shown(type = "hourly"))
+    }
+
+    @Test
+    fun januaryComparesTheFirstSlotWithThePanelsDayEvenWhenLabelsFollowTheServer() {
+        val savedZone = HaLocale.deviceTimeZone
+        val savedServer = HaLocale.serverTimeZone
+        val savedLocale = HaLocale.current
+        try {
+            HaLocale.deviceTimeZone = { TimeZone.getTimeZone("America/Los_Angeles") }
+            HaLocale.set(savedLocale.copy(timeZone = "server"), notify = false)
+            HaLocale.applyConfig(JSONObject().put("time_zone", "Asia/Tokyo"))
+            fun shown(now: String, first: String): List<String> {
+                val config = JSONObject("""{"type":"weather-forecast","entity":"weather.home","forecast_type":"daily"}""")
+                val (card, sub) = cardWithSub(config, now = { WeatherForecastHelpers.parseIsoMs(now)!! }, haVersion = "2027.1.0")
+                sub.second!!(listOf(first, "2027-01-03T15:01:00Z", "2027-01-04T15:01:00Z").map { parseFc(it, "sunny", 14.0, 8.0) })
+                ShadowLooper.idleMainLooper()
+                return texts(card)
+            }
+            // Across midnight in Los Angeles, still January 2 in Tokyo. Tomorrow's slot leaves humidity in the header.
+            val tomorrow = shown("2027-01-02T07:59:00Z", "2027-01-02T08:01:00Z")
+            assertTrue(tomorrow.toString(), "82%" in tomorrow && "14°" in tomorrow)
+            // Across midnight in Tokyo, still January 2 in Los Angeles. The first slot already has today's temperatures.
+            val today = shown("2027-01-02T14:59:00Z", "2027-01-02T15:01:00Z")
+            assertTrue(today.toString(), "14°" in today && "82%" !in today && today.none { "°C /" in it })
+        } finally {
+            HaLocale.deviceTimeZone = savedZone
+            HaLocale.reset()
+            savedServer?.let { HaLocale.applyConfig(JSONObject().put("time_zone", it)) }
+            HaLocale.set(savedLocale, notify = false)
+        }
+    }
+
+    @Test
+    fun januaryCentersTheUnavailableWarningInTheWholeSlot() {
+        val card = card(mapOf("friendly_name" to "Home"), state = "unavailable", haVersion = "2027.1.0")
+        ShadowLooper.idleMainLooper()
+        measureAndLayout(card, 500, 248)
+        val warning = allViews(card).filterIsInstance<TextView>().single { it.parent === card }
+        assertEquals(card.height, warning.top + warning.bottom)
+        assertFalse(card.background is android.graphics.drawable.InsetDrawable)
+    }
+
+    @Test
     fun anUnavailableForecastCardShowsHasWarningInA100pxCard() {
         HaText.install("en", mapOf("ui.panel.lovelace.warning.entity_unavailable" to "Entity is currently unavailable: {entity}"))
         try {
@@ -310,6 +375,8 @@ class WeatherCardTest {
         attributes: Map<String, Any?> = emptyMap(),
         now: () -> Long = { FIXED_NOW },
         fontScale: Float = 1f,
+        haVersion: String = "2026.12.0",
+        context: Context = activity,
     ): Pair<WeatherCardView, Pair<MutableList<String>, ((List<ForecastDay>) -> Unit)?>> {
         val store = EntityStore()
         store.putLocal(
@@ -336,15 +403,27 @@ class WeatherCardTest {
         val subscribedTypes = ArrayList<String>()
         var push: ((List<ForecastDay>) -> Unit)? = null
         val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
+            context = context, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
+            haConfig = { JSONObject().put("version", haVersion) },
             subscribeForecast = { _, type, onForecast -> subscribedTypes += type; push = onForecast; {} },
+            // January's card hears of a refusal and an empty answer too.
+            subscribeWs = { msg, onEvent, _ ->
+                if (msg.optString("type") == "weather/subscribe_forecast") {
+                    subscribedTypes += msg.getString("forecast_type")
+                    push = { days -> onEvent(JSONObject().put("type", msg.getString("forecast_type")).put("forecast", JSONArray(days.map(::json)))) }
+                }
+                {}
+            },
         )
         val card = WeatherCardView(ctx, LovelaceParser.parseCard(configJson))
         return card to (subscribedTypes to push)
     }
+
+    private fun json(day: ForecastDay) = JSONObject().put("datetime", day.datetime).put("condition", day.condition)
+        .put("temperature", day.temperature).put("templow", day.templow)
 
     private fun isoAt(daysFromNow: Int, hour: Int, from: Long = FIXED_NOW): String {
         val c = Calendar.getInstance(TimeZone.getDefault()).apply {
@@ -365,6 +444,31 @@ class WeatherCardTest {
         if (isDaytime != null) o.put("is_daytime", isDaytime)
         return ForecastDay.parse(o)
     }
+
+    /** 172 CSS px inside its border: 16, a 48 px icon, 12, then 12, 4, 40, 4, 16 and 4 for an hour, and 16. Cut one by one they were 4 px short at 2.625x. */
+    private fun anHourlyCardsSizesAddUp() {
+        val page = dashboardContext(activity, null)
+        val dp = page.resources.displayMetrics.density
+        val (card, sub) = cardWithSub(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "hourly"}"""), context = page)
+        sub.second!!((13..17).map { parseFc(isoAt(0, it), "sunny", 15.4) })
+        ShadowLooper.idleMainLooper()
+        val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        card.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).roundToInt(), View.MeasureSpec.EXACTLY), free)
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        assertEquals("$dp", (172 * dp).roundToInt() + card.paddingTop + card.paddingBottom, card.height)
+        // The hours end where the card's padding starts, and nothing in them is cut.
+        val hour = forecastRowOf(card).getChildAt(0) as ViewGroup
+        val top = GeckoSnap.topIn(hour, card)
+        assertEquals("$dp, an hour's top", card.paddingTop + 76 * dp, top.toFloat(), 1f)
+        assertEquals("$dp, an hour's icon", card.paddingTop + 96 * dp, top + hour.getChildAt(1).top.toFloat(), 1f)
+        assertEquals("$dp, its temperature", card.paddingTop + 136 * dp, top + hour.getChildAt(2).top.toFloat(), 1f)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-mdpi") fun anHourlyCardsSizesAddUpAtOne() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-tvdpi") fun anHourlyCardsSizesAddUpAtOneAndAThird() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-hdpi") fun anHourlyCardsSizesAddUpAtOneAndAHalf() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun anHourlyCardsSizesAddUpAtTwo() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-420dpi") fun anHourlyCardsSizesAddUpAtTwoAndFiveEighths() = anHourlyCardsSizesAddUp()
 
     @Test
     fun hourlyForecastUsesNormalSpaceTimeLabelsNightIconsAndOmitsMissingLow() {

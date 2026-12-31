@@ -123,7 +123,7 @@ def reasons(node, path=""):
     """Walk the definitions once, leaving @references at their defining paths."""
     if isinstance(node, dict):
         for key, value in node.items():
-            if key in ("why", "gap"):
+            if key in ("why", "gap") and not path.endswith(".keys") and isinstance(value, str):
                 reason = value.replace("|", r"\|")
                 yield f"| `{path}.{key}` | {reason} |"
             else:

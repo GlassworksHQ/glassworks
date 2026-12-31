@@ -71,7 +71,7 @@
   "auth.thread.joining": "Verbinden met {network}",
   "auth.thread.joining.yours": "Verbinden met je Thread-netwerk",
   "auth.thread.joining.body": "Het paneel heeft de netwerkinstellingen en doet nu mee als router. Je kunt deze pagina sluiten.",
-  "auth.thread.not_revoked": "Het paneel kon deze aanmelding niet verwijderen: verwijder hem in je Home Assistant-profiel → Beveiliging → Vernieuwingstokens.",
+  "auth.thread.not_revoked": "Het paneel kon deze aanmelding niet verwijderen: verwijder hem in je Home Assistant-profiel → Beveiliging → Refresh-tokens.",
   "auth.thread.failed": "Verbinden mislukt",
   "auth.thread.admin_needed": "Er is een beheerder nodig",
   "auth.thread.admin_needed.body": "Alleen Home Assistant-beheerders kunnen de instellingen van het Thread-netwerk lezen. Scan de code opnieuw en meld je aan als beheerder.",

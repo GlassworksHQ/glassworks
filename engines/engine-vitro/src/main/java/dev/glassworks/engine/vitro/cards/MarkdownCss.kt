@@ -33,6 +33,7 @@ class MdStyle {
     var textAlign = "start"
     internal var forceLtr = false
     var color = 0xFFFFFFFF.toInt()
+    var textShadow = dev.glassworks.engine.vitro.theme.CssTextShadow.NONE
     var opacity = 1f
     var underline = false
     var strike = false
@@ -452,6 +453,8 @@ object MdCascade {
         """
         ha-markdown-element, div, p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, center, hr, address, article,
         aside, footer, header, nav, section, figure, figcaption, details, summary, dl, dt, dd, ha-alert, picture { display: block }
+        ul { list-style-type: disc }
+        ol { list-style-type: decimal }
         li { display: list-item }
         table { display: table; border-spacing: 2px; border-collapse: separate }
         thead, tbody, tfoot { display: table-row-group; vertical-align: middle }
@@ -469,6 +472,7 @@ object MdCascade {
         ul, ol { margin: 1em 0; padding-inline-start: 40px }
         ul ul, ol ul, ul ol, ol ol { margin: 0 }
         dd { margin-inline-start: 40px }
+        input[type="checkbox"] { margin: 3px; margin-inline-start: 4px }
         blockquote { margin: 1em 40px }
         pre { white-space: pre; font-family: monospace; margin: 1em 0 }
         code, kbd, tt, samp { font-family: monospace }
@@ -497,6 +501,8 @@ object MdCascade {
         img { background-color: var(--markdown-image-background-color); border-radius: var(--markdown-image-border-radius); max-width: 100% }
         p:first-child > img:first-child { vertical-align: top }
         p:first-child > img:last-child { vertical-align: top }
+        li:has(input[type="checkbox"]) { list-style: none }
+        li:has(input[type="checkbox"]) > input[type="checkbox"] { margin-left: 0 }
         ha-markdown-element > :is(ol, ul) { padding-inline-start: var(--markdown-list-indent, revert) }
         code, pre { background-color: var(--markdown-code-background-color, none); border-radius: var(--ha-border-radius-sm); color: var(--markdown-code-text-color, inherit) }
         code { font-size: var(--ha-font-size-s); padding: 0.2em 0.4em }
@@ -635,7 +641,12 @@ object MdCascade {
         for (d in decls) {
             if (d.name.startsWith("--")) continue
             // A failed substitution makes the declaration `unset`, for each longhand of a shorthand too.
-            val v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
+            var v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
+            // Invalid literals never enter the cascade. A var() that turns invalid has already won.
+            if (invalidBoxLength(d.name, v)) {
+                if (!CssVarCalls.contains(d.value)) continue
+                v = "unset"
+            }
             expand(d.name, v, ctx.rtl && !parent.forceLtr).forEach { (n, value) ->
                 if (d.origin == 0) browser[n] = value
                 specified[n] = if (d.origin > 0 && value.trim().equals("revert", ignoreCase = true)) browser[n] ?: "unset" else value
@@ -664,7 +675,7 @@ object MdCascade {
         s.textTransform = p.textTransform
         s.textAlign = p.textAlign
         s.forceLtr = p.forceLtr
-        s.color = p.color
+        s.color = p.color; s.textShadow = p.textShadow
         s.whiteSpacePre = p.whiteSpacePre
         s.noWrap = p.noWrap
         s.borderSpacingH = p.borderSpacingH
@@ -679,7 +690,7 @@ object MdCascade {
 
     private val INHERITED = setOf(
         "font-size", "font-weight", "font-style", "font-family", "line-height", "letter-spacing", "text-transform",
-        "text-align", "color", "white-space", "border-spacing", "border-collapse", "visibility", "list-style-type",
+        "text-align", "color", "white-space", "border-spacing", "border-collapse", "visibility", "list-style-type", "text-shadow",
     )
 
     private fun applySpecified(s: MdStyle, p: MdStyle, sp: Map<String, String>) {
@@ -761,6 +772,7 @@ object MdCascade {
                     initialKw -> 0xFF000000.toInt()
                     else -> MarkdownInline.parseCssColor(v) ?: s.color
                 }
+                "text-shadow" -> s.textShadow = dev.glassworks.engine.vitro.theme.CssTextShadow.read(lower, s.fontSize) ?: p.textShadow
                 "opacity" -> s.opacity = if (initialKw || inheritKw) 1f else MarkdownInline.parseOpacity(lower) ?: 1f
                 "text-decoration-line" -> {
                     if (lower == "none" || initialKw) { s.underline = false; s.strike = false }
@@ -819,7 +831,11 @@ object MdCascade {
                 "max-width" -> s.maxWidth = if (lower == "none" || initialKw) null else cssLen(lower, s.fontSize)
                 "background-color" -> s.background = if (initialKw || lower == "none" || lower == "transparent") null
                 else MarkdownInline.parseCssColor(v) ?: COLOR_TOKEN.find(v)?.value?.let { MarkdownInline.parseCssColor(it) }
-                "border-radius" -> s.borderRadius = if (initialKw) 0f else length(v.trim().substringBefore(' ').substringBefore('/'), s.fontSize, 0f)?.coerceAtLeast(0f) ?: 0f
+                "border-radius" -> {
+                    val horizontal = CssSelector.splitTopLevel(lower, '/').first()
+                    val first = CssSelector.splitTopLevel(horizontal, ' ').first()
+                    s.borderRadius = if (initialKw) 0f else length(first, s.fontSize, 0f)?.coerceAtLeast(0f) ?: 0f
+                }
                 "border-spacing" -> {
                     if (inheritKw) { s.borderSpacingH = p.borderSpacingH; s.borderSpacingV = p.borderSpacingV }
                     else {
@@ -1049,7 +1065,7 @@ object MdCascade {
         }
     }
 
-    private val LEN = Regex("""^([+-]?(?:\d+\.?\d*|\.\d+))(px|em|rem|%|pt|vw|vh)?$""")
+    private val LEN = Regex("""^(""" + MD_CSS_NUMBER + """)(px|em|rem|%|pt|vw|vh)?$""")
 
     private fun cssLen(v: String, em: Float): CssLen? {
         val t = v.trim()

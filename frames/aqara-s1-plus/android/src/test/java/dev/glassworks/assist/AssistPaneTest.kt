@@ -47,7 +47,7 @@ class AssistPaneTest {
     private var playerStops = 0
     private val speaker = FakeSpeaker()
     private val input = FakeInput()
-    private var created: Triple<VoiceConfig, String, (String) -> Unit>? = null
+    private var created: Triple<VoiceConfig, List<String>, (List<String>) -> Unit>? = null
 
     private fun pane(onVoiceEvent: (VoiceEvent) -> Unit = { heard += it }) = AssistPane(
         ctx = PaneContext(
@@ -67,8 +67,19 @@ class AssistPaneTest {
         resolveUrl = { it },
         wakeChime = { chimes++; wakeSounds += it },
         onVoiceEvent = onVoiceEvent,
-        createInput = { cfg, model, onModel -> created = Triple(cfg, model, onModel); input },
+        createInput = { cfg, words, onWords -> created = Triple(cfg, words, onWords); input },
+        maxWakeWords = maxWakeWords,
+        homeAssistant = link,
     )
+    private var maxWakeWords = 2
+
+    /** Whose state the replies follow in Home Assistant. */
+    private class Link : dev.glassworks.device.HomeAssistantLink by dev.glassworks.device.HomeAssistantLink.None {
+        override var listener: dev.glassworks.device.HomeAssistantLink.Listener? = null
+        @Volatile var followed = ""
+        override fun follow(ids: Set<dev.glassworks.esphome.HomeAssistantStateId>) { followed = ids.map { it.entityId }.distinct().joinToString() }
+    }
+    private val link = Link()
 
     private var reconnects = 0
     private val panes = ArrayList<AssistPane>()
@@ -233,6 +244,44 @@ class AssistPaneTest {
         assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
     }
 
+    /** #5423: nothing runs while a question waits for a tap, so the music goes on meanwhile. */
+    @Test
+    fun aQuestionThatWaitsLetsTheMusicGoOn() {
+        speaker.playing = true
+        val p = pane()
+        p.dispatch(VoiceEvent.Listening)
+        p.dispatch(VoiceEvent.Speaking)
+        p.dispatch(VoiceEvent.Question)
+        assertEquals(1, speaker.resumes)
+        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals("Idle", p.satellite)
+        assertEquals(VoiceEvent.Question, heard.last())
+    }
+
+    @Test
+    fun repliesGoWhereHomeAssistantsTextEntitySays() {
+        val p = pane()
+        val e = p.entities().single { it.objectId == "reply_speaker" }
+        assertEquals("", prefs.replySpeaker)
+        p.start()
+        /** Sets the text, and tells the pane as the device does. The replies' own thread follows. */
+        fun say(id: String, follows: String) {
+            e.command(ProtoMessage(ProtoWriter().string(2, id).toByteArray()))
+            p.onEvent(PanelEvent.SettingChanged(VoicePrefs.KEY_REPLY_SPEAKER))
+            val until = System.currentTimeMillis() + 5_000
+            while (link.followed != follows && System.currentTimeMillis() < until) Thread.sleep(5)
+            assertEquals(id, follows, link.followed)
+        }
+        say(" media_player.kitchen ", follows = "media_player.kitchen")
+        assertEquals("media_player.kitchen", prefs.replySpeaker)
+        say("light.kitchen", follows = "media_player.kitchen") // not a media player: nothing changes
+        say("media_player.den", follows = "media_player.den")
+        say("", follows = "")
+        assertEquals("", prefs.replySpeaker)
+        p.stop()
+        p.close()
+    }
+
     @Test
     fun anErrorLetsTheMusicGoOnToo() {
         speaker.playing = true
@@ -312,6 +361,7 @@ class AssistPaneTest {
         val begun = ArrayList<Int>()
         val output = object : AudioOutput {
             override fun begin(rate: Int, width: Int, channels: Int) { begun += rate }
+            override fun heard(onHeard: () -> Unit) = onHeard()
             override fun write(pcm: ByteArray) {}
             override fun end(onDone: () -> Unit) {}
             override fun cancel() {}
@@ -319,10 +369,14 @@ class AssistPaneTest {
         val p = pane()
         assertEquals("no sound of its own to wait for", 0L, p.timerChime(output))
         assertEquals("the built-in chime, with no sound added", listOf(Chimes.RATE), begun)
+        var heard = 0
+        p.timerChime(output) { heard++ }
+        assertEquals(1, heard)
         prefs.timerSound = false
-        p.timerChime(output)
+        p.timerChime(output) { heard++ }
         prefs.timerSound = true
-        assertEquals(1, begun.size)
+        assertEquals(2, begun.size)
+        assertEquals("nobody hears a sound that is off", 1, heard)
     }
 
     @Test
@@ -412,6 +466,63 @@ class AssistPaneTest {
         assertTrue(input.muted.isEmpty() && input.gains.isEmpty() && input.active.isEmpty())
     }
 
+    // ---- two wake words (#5422)
+
+    @Test
+    fun anUpdatedPanelReportsItsOneWordAndStoresNothingNew() {
+        prefs.wakeWord = "alexa"
+        prefs.wakeCutoff = 0.7f
+        val before = app.getSharedPreferences("kiosk", 0).all.toMap()
+        val p = started()
+        assertEquals(listOf("alexa", ""), created!!.second)
+        assertEquals(2, created!!.first.maxActiveWords)
+        assertEquals("nothing written, nothing asked of Home Assistant", before to 0, app.getSharedPreferences("kiosk", 0).all.toMap() to reconnects)
+        assertEquals("Listening for “Alexa”", AssistDefinition.status(false, p.wakeWords[0], null, p.wakeWords[1]))
+    }
+
+    @Test
+    fun aSecondWordFromHomeAssistantIsStoredAndTheFirstKeepsItsThreshold() {
+        val p = started()
+        prefs.wakeCutoff = 0.8f
+        created!!.third(listOf("hey_jarvis", "okay_nabu"))
+        assertEquals(listOf("hey_jarvis", "okay_nabu"), p.wakeWords)
+        assertEquals(0.8f, prefs.threshold)
+        p.onEvent(PanelEvent.SettingChanged("wake_word_2"))
+        assertEquals(listOf("hey_jarvis", "okay_nabu"), input.active.last())
+        p.stop()
+        started()
+        assertEquals("and it's there after a restart", listOf("hey_jarvis", "okay_nabu"), created!!.second)
+        created!!.third(listOf("", "okay_nabu"))
+        p.onEvent(PanelEvent.SettingChanged("wake_word"))
+        assertEquals(listOf("", "okay_nabu"), p.wakeWords)
+        created!!.third(listOf("hey_jarvis", ""))
+        assertFalse("none leaves no trace", app.getSharedPreferences("kiosk", 0).contains("wake_word_2"))
+    }
+
+    @Test
+    fun aPanelThatListensForOneNeverGivesTheEngineTwo() {
+        maxWakeWords = 1
+        prefs.setWakeWords("hey_jarvis", "okay_nabu") // settings from a panel that can
+        val p = started()
+        assertEquals(1, created!!.first.maxActiveWords)
+        assertEquals(listOf("hey_jarvis", ""), created!!.second)
+        p.onEvent(PanelEvent.SettingChanged("wake_word"))
+        assertEquals(listOf("hey_jarvis"), input.active.last())
+    }
+
+    @Test
+    fun oneWordThatMayBeEitherSelectsReachesTheEngineAsItWasStored() {
+        for (max in listOf(1, 2)) {
+            maxWakeWords = max
+            val p = started()
+            created!!.third(listOf("alexa", "alexa"))
+            assertEquals(listOf("alexa", ""), p.wakeWords)
+            p.stop()
+            started().stop()
+            assertEquals(listOf("alexa", "alexa"), created!!.second)
+        }
+    }
+
     // ---- lifecycle
 
     @Test
@@ -424,7 +535,7 @@ class AssistPaneTest {
         val (cfg, word, _) = created!!
         assertEquals(1.5f, cfg.micGain)
         assertEquals(0.85f, cfg.threshold)
-        assertEquals("alexa", word)
+        assertEquals(listOf("alexa", ""), word)
         assertEquals(listOf(true), input.starts)
         assertNotNull(input.controller)
     }
@@ -432,7 +543,7 @@ class AssistPaneTest {
     @Test
     fun thePickedWakeWordIsStored() {
         started()
-        created!!.third("okay_nabu")
+        created!!.third(listOf("okay_nabu", ""))
         assertEquals("okay_nabu", prefs.wakeWord)
     }
 
@@ -456,7 +567,7 @@ class AssistPaneTest {
             savedBy04(saved, 0.6f)
             created = null
             started()
-            assertEquals(saved, id, created!!.second)
+            assertEquals(saved, listOf(id, ""), created!!.second)
             assertEquals("the 0.4 threshold was on openWakeWord's scale", cutoff, created!!.first.threshold)
             assertEquals(saved, saved, app.getSharedPreferences("kiosk", 0).getString("wake_model", null))
         }
@@ -465,7 +576,7 @@ class AssistPaneTest {
     @Test
     fun aNewPanelListensForHeyJarvis() {
         started()
-        assertEquals("hey_jarvis", created!!.second)
+        assertEquals(listOf("hey_jarvis", ""), created!!.second)
         assertEquals(0.97f, created!!.first.threshold)
     }
 
@@ -473,7 +584,7 @@ class AssistPaneTest {
     fun aCustomOpenWakeWordModelSavedBy04StaysOnOpenWakeWord() {
         savedBy04("my_word_v2.tflite", 0.6f)
         started()
-        assertEquals("my_word_v2", created!!.second)
+        assertEquals(listOf("my_word_v2", ""), created!!.second)
         assertEquals(0.6f, created!!.first.threshold)
     }
 
@@ -481,7 +592,7 @@ class AssistPaneTest {
     fun noWakeWordSavedBy04StaysOff() {
         savedBy04("", null)
         started()
-        assertEquals("", created!!.second)
+        assertEquals(listOf("", ""), created!!.second)
     }
 
     @Test
@@ -528,6 +639,57 @@ class AssistPaneTest {
 
                 assertEquals("the music plays again", 1, speaker.resumes)
                 assertEquals(PanelEvent.SpeakerClaimed(false), events.last { it is PanelEvent.SpeakerClaimed })
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * #5333: a finished timer shows and the wake word is heard. No chime, no overlay, no music paused, no Listening, nothing
+     * sent to Home Assistant; then the next one runs.
+     */
+    @Test
+    fun aWakeWordThatDismissedATimerIsNotHeardAnywhere() {
+        val p = started()
+        var timer = true
+        p.wakeWordTaken = { timer.also { timer = false } }
+        val sent = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val server = ApiServer(0, { identity }, emptyList(), null as dev.glassworks.esphome.NoiseKeys?, java.net.InetAddress.getLoopbackAddress())
+        p.bind(server)
+        server.start()
+        try {
+            java.net.Socket(java.net.InetAddress.getLoopbackAddress(), server.localPort).use { s ->
+                val out = s.getOutputStream()
+                out.write(frame(dev.glassworks.esphome.Msg.HELLO_REQUEST, ProtoWriter().string(1, "Home Assistant 2026.12.0").uint32(2, 1).uint32(3, 10).toByteArray()))
+                out.write(frame(dev.glassworks.esphome.Msg.SUBSCRIBE_VOICE_ASSISTANT_REQUEST, ProtoWriter().bool(1, true).toByteArray()))
+                out.flush()
+                val c = input.controller!!
+                val end = System.currentTimeMillis() + 5_000
+                while (!c.isSubscribed && System.currentTimeMillis() < end) Thread.sleep(10)
+                assertTrue("Home Assistant subscribed", c.isSubscribed)
+                speaker.playing = true
+                val reader = Thread {
+                    val i = s.getInputStream()
+                    fun varint(): Int { var r = 0; var n = 0; while (true) { val b = i.read(); if (b < 0) throw java.io.EOFException(); r = r or ((b and 0x7F) shl n); if (b < 0x80) return r; n += 7 } }
+                    runCatching { while (i.read() == 0) { val size = varint(); sent += varint(); repeat(size) { i.read() } } }
+                }.apply { isDaemon = true; start() }
+
+                assertFalse(c.onWakeWord("hey jarvis"))
+                assertEquals(emptyList<VoiceEvent>(), heard)
+                assertEquals(emptyList<PanelEvent>(), events)
+                assertEquals(0, chimes)
+                assertEquals(0, speaker.pauses)
+                assertEquals("Idle", p.satellite)
+
+                assertTrue("the next one runs", c.onWakeWord("hey jarvis"))
+                assertEquals(1, chimes)
+                assertEquals("Listening", p.satellite)
+                val until = System.currentTimeMillis() + 5_000
+                while (dev.glassworks.esphome.Msg.VOICE_ASSISTANT_REQUEST !in sent && System.currentTimeMillis() < until) Thread.sleep(10)
+                assertEquals("one run asked for: $sent", 1, sent.count { it == dev.glassworks.esphome.Msg.VOICE_ASSISTANT_REQUEST })
+                s.close()
+                reader.join(5_000)
             }
         } finally {
             server.stop()
@@ -599,7 +761,7 @@ class AssistPaneTest {
         val p = pane().also { panes += it }
         assertNull(created)
         assertEquals(
-            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url"),
+            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker"),
             p.entities().map { it.objectId },
         )
         prefs.micMuted = true
@@ -663,7 +825,7 @@ class AssistPaneTest {
         assertEquals(
             listOf<PanelEvent>(
                 PanelEvent.TimersChanged(listOf(PanelTimer("t1", "Pasta", 600, 600, true))),
-                PanelEvent.TimerFinished("Pasta"),
+                PanelEvent.TimerFinished("Pasta", "t1"),
                 PanelEvent.TimersChanged(emptyList()),
             ),
             events,

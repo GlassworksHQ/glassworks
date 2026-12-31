@@ -62,10 +62,9 @@ internal fun TileCardView.buildMediaPlayerVolumeButtonsFeature(cfg: JSONObject?,
         }, ::resync)
     }
 
-    val buttons = ControlNumberButtons(ctx) { sign ->
+    val buttons = ControlNumberButtons(ctx) { next ->
         val s = ctx.store[entityId]?.takeIf { it.state != "unavailable" && shown(it) } ?: return@ControlNumberButtons
-        val next = Math.round(((target ?: 0.0) + sign * step) / step) * step
-        send(s, ClimateTargets.roundToStep(next, step).coerceIn(0.0, 100.0))
+        send(s, next)
     }
     val mute = ButtonGroup(ctx, absorbDisabled = true, guardTap = true)
     val bar = MirrorLinearLayout(ctx.context).apply {
@@ -88,6 +87,7 @@ internal fun TileCardView.buildMediaPlayerVolumeButtonsFeature(cfg: JSONObject?,
                 0.0,
                 100.0,
                 unavailable,
+                step,
             )
             val muted = s.attributes["is_volume_muted"] == true
             mute.visibility = if (showMute && supports(s, MEDIA_VOLUME_MUTE)) VISIBLE else GONE

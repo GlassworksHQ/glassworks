@@ -17,11 +17,16 @@ import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HaStateActive
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.cards.applyCardRipple
 import dev.glassworks.engine.vitro.cards.cardRipple
 import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.cssVarFontSize
+import dev.glassworks.engine.vitro.cards.cssVarLine
+import dev.glassworks.engine.vitro.cards.cssVarSize
 import dev.glassworks.engine.vitro.cards.evenCorners
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
@@ -63,27 +68,39 @@ internal object ViewBadge {
  * HA's `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into them and 8 px before the text,
  * which is the [name] (10 px on a 10 px line) over the [state] (12 px on 14.4), either alone, or neither.
  */
-internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth {
+internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth, WaitsWithPage {
+    @Volatile final override var waits = false
+        private set
+
+    override fun setPageHidden(hidden: Boolean) {
+        waits = hidden
+        onVisibility?.invoke()
+        if (!hidden) TimestampText.resume(this)
+    }
+
     final override var widthRest = 0f
         private set
     private val theme = ctx.theme
     private val dp = ctx.dp
     val icon = MdiIconView(context)
-    /** Its corners, px: half its 36 of CSS where the theme sets none. */
-    val corners = (theme.evenCorners("ha-badge-border-radius") ?: 18f) * dp
+    private val pillSize = ctx.cssVarSize("ha-badge-size") ?: 36f
+    protected val pillSizePx = ctx.px(pillSize)
+    private val iconPx = ctx.px(ctx.cssVarSize("ha-badge-icon-size") ?: 18f)
+    private val stateSize = ctx.cssVarFontSize("ha-badge-font-size") ?: ctx.pageSize(PageSize.S)
+    val corners = (theme.evenCorners("ha-badge-border-radius") ?: pillSize / 2) * dp
     /** Its border, an ha-card's, px. */
     private val border = theme.drawnBorderPx(dp)
     /** What's left over when its icon is centered in whole px: at 1.5, 18 of its 36 px leave 27 of 54. */
-    private val half = (ctx.px(36f) - ctx.px(18f)) % 2
+    private val half = (pillSizePx - iconPx).coerceAtLeast(0) % 2
 
     // The badge sets no `direction`: its text takes the page's.
     private fun line(size: Float, color: Int) = cssText(ctx, size, color, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = 1
-        setCssLetterSpacing(0.1f / size)
+        if (size > 0f) setCssLetterSpacing(0.1f / size)
         transformationMethod = PageParagraph
     }
-    val name = line(10f, theme.secondaryTextColor)
-    val state = line(12f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_VERTICAL }
+    val name = line(ctx.pageSize(PageSize.XS), theme.secondaryTextColor)
+    val state = line(stateSize, theme.primaryTextColor).apply { gravity = Gravity.CENTER_VERTICAL }
     private val texts = object : LinearLayout(context) {
         /** As wide as its longer line to the nearest px, as GeckoView draws the badge around it: a text view's own width is the next one. */
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -100,7 +117,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         // The name's letters are taller than its line: the tails of a "g" run into the state's line, as in a browser.
         name.setPadding(0, 0, 0, ctx.px(2f))
         addView(name, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = -ctx.px(2f) })
-        addView(state, LayoutParams(WRAP_CONTENT, (14.4f * dp * theme.fontScale).roundToInt()))
+        val line = ctx.cssVarLine("ha-line-height-condensed", stateSize) ?: (stateSize * 1.2f)
+        addView(state, LayoutParams(WRAP_CONTENT, (ctx.scaledSp(line) * dp).roundToInt()))
     }
 
     init {
@@ -116,11 +134,16 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
             if (border > 0) setStroke(border, theme.cardBorderColor)
         }
         background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, corners), pill))
-        minimumHeight = ctx.px(36f)
-        minimumWidth = ctx.px(36f)
+        minimumHeight = pillSizePx
+        minimumWidth = pillSizePx
         // GeckoView centers it on the px after a half, and the row on the one before.
-        addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)).apply { topMargin = half })
+        addView(icon, LayoutParams(iconPx, iconPx).apply { topMargin = half })
         addView(texts, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    }
+
+    // CSS height is fixed even when the label or icon is taller than the badge.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(minimumHeight, MeasureSpec.EXACTLY))
     }
 
     fun place(iconShown: Boolean, textShown: Boolean) {
@@ -136,10 +159,17 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         }
     }
 
+    internal var onVisibility: (() -> Unit)? = null
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        onVisibility?.invoke()
+    }
+
     fun nameLine(text: String?) {
         name.visibility = if (text == null) GONE else VISIBLE
         name.text = text.orEmpty()
-        if (text != null) lineBox(ctx, name, 10f, 1f, gecko = true)
+        if (text != null) lineBox(ctx, name, 10f / theme.fontScale, 1f, gecko = true)
     }
 }
 
@@ -154,12 +184,20 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     val theme = ctx.theme
     val showIcon = badge.raw.defaultOn("show_icon")
     val color = badge.raw.text("color")?.ifEmpty { null }
-    val pill = BadgePill(ctx).apply { isClickable = true }
+    val pill = BadgePill(ctx)
     val icon = pill.icon
     val state = pill.state
     val ticking: (EntityState, Long) -> String? = { s, now -> ViewBadge.state(badge, s, now, ctx.haConfig())?.takeIf { it.tickMs != null }?.text }
+    val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
+    val hold = ActionConfig.parse(badge.raw.actionOf("hold_action"), "none")
+    val doubleTap = ActionConfig.doubleTap(badge.raw)
+    val actionable = tap.action != "none" || hold.action != "none" || doubleTap != null
     fun render(s: EntityState?) {
-        if (s == null && ctx.store.isMissing(eid)) {
+        val missing = s == null && ctx.store.isMissing(eid)
+        pill.isEnabled = !missing
+        pill.isClickable = !missing && actionable
+        pill.isLongClickable = !missing && hold.action != "none"
+        if (missing) {
             pill.place(iconShown = true, textShown = true)
             icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: theme.color("red-color"))
             pill.nameLine(eid)
@@ -172,23 +210,22 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
         // The name is over the state, or in its place without one.
         pill.nameLine(label.takeIf { value != null })
         ctx.showRelativeOr(state, s.takeIf { value != null }, value ?: label.orEmpty(), ticking)
-        // An icon-only badge is still a button: named after its entity for TalkBack.
-        pill.contentDescription = if (label == null && value == null) s?.displayName ?: eid else null
+        // An icon-only button badge is named by its formatted configured name (or entity) for TalkBack.
+        pill.contentDescription = if (label == null && value == null && actionable) {
+            badge.name(s)?.ifEmpty { null } ?: s?.displayName ?: eid
+        } else null
         if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), s?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor)
     }
     // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
     var rendered = store[eid]
     var renderedDisplay = store.displayGeneration
     var renderedMissing = store.isMissing(eid)
+    pill.setGuardedClickListener { if (pill.isEnabled) ctx.performAction(tap, eid) }
+    pill.bindHoldAction(ctx, hold, eid) { pill.isEnabled }
+    pill.bindDoubleTapAction(ctx, doubleTap, eid) { pill.isEnabled }
     render(rendered)
-    val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
-    val hold = ActionConfig.parse(badge.raw.actionOf("hold_action"), "none")
-    val doubleTap = ActionConfig.doubleTap(badge.raw)
-    pill.setGuardedClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, hold, eid)
-    pill.bindDoubleTapAction(ctx, doubleTap, eid)
     // `<ha-ripple .disabled=${this.type !== "button"}>`: a badge that does nothing shows no press.
-    if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+    if (actionable) {
         applyCardRipple(pill, pill.corners, theme.dark) { cardRipple(store[eid]?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor) }
     }
     fun redraw() {
@@ -198,28 +235,27 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
         render(rendered)
     }
     fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
-    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
+    // Listening from the build, ended by hiding, detach or a drop before any attach ([wrapConditions] says why).
     var unsub: (() -> Unit)? = subscribe()
-    pill.endOnDrop {
+    fun stop() {
         unsub?.invoke()
         unsub = null
     }
-    object : OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, HA's
-            // names and icons for the same state (a renotify that came while it heard nothing), or HA's word that it has
-            // no such entity.
+    fun follow() {
+        if (pill.isAttachedToWindow && pill.isShown && !pill.waits) {
             if (unsub == null) unsub = subscribe()
             if (store[eid] !== rendered || store.displayGeneration != renderedDisplay || store.isMissing(eid) != renderedMissing) redraw()
-        }
-        override fun onViewDetachedFromWindow(v: View) {
-            unsub?.invoke()
-            unsub = null
-        }
+        } else stop()
+    }
+    pill.endOnDrop(::stop)
+    pill.onVisibility = { if (pill.isAttachedToWindow) follow() }
+    object : OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = follow()
+        override fun onViewDetachedFromWindow(v: View) = stop()
     }.let { l ->
         pill.addOnAttachStateChangeListener(l)
-        // Already in the window (wrapped where it stands): it listens now.
-        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
+        // Already in the window (wrapped where it stands): it listens now if visible.
+        if (pill.isAttachedToWindow) follow()
     }
     return pill
 }

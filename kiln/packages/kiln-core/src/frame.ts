@@ -7,6 +7,7 @@ import type { AskKind } from './flow';
 import type { Devices } from './flow';
 import type { LoaderDevice, Recipe, StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
+import type { UsbUndoLeft } from './usb';
 
 /** Done's Silent updates block for one state: a word in the grants list's colours (y on, n neutral, w attention), and one line. */
 export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string }
@@ -19,11 +20,13 @@ export interface RecoveryMethod {
   title: string;
   detail: string;
   steps: string[];
-  note?: { title: string; body: string; link?: { text: string; href: string } };
+  note?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
   /** Whether to show the frame's animated recovery diagram beside `steps` (defaults to false when methods are used). */
   showRecovery?: boolean;
   /** Optional browser-assisted action before Connect (`adb-loader` calls `Panel.rebootToLoader()` over WebUSB ADB). */
   action?: 'adb-loader';
+  /** 0-based index of the first step in `steps` that requires Kiln to be open (used to place the browser handoff before it). */
+  kilnFromStep?: number;
 }
 
 /** What Kiln's screens say for a frame: its installer.json `words`. */
@@ -40,13 +43,14 @@ export interface FrameWords {
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
   drivers: { win: string; winHelp?: string; linux: string };
-  help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
+  help: { recovery: string; undo: string; undoCli?: string; drivers: string; learn: string; pendingReset?: string };
   /**
    * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
    * apps over adb. `lede`: what the Remove screen tells the person; `giving`: while it runs; `back`: when it's done;
    * `stillOn`: when the maker's apps are back on but our app is still active.
    */
   undo: {
+    controllerSkipped?: { verified: string; next: string };
     factory: { title: string; detail: string; restored: string };
     keep: { title: string; detail: string; restored: string };
     giveBack: { lede: string; giving: string; back: string; stillOn: string };
@@ -63,8 +67,14 @@ export interface FrameWords {
    * beside the drawing, to tick off. Without them, the drawing's chips alone.
    */
   recoverySteps?: string[];
-  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
-  recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
+  /** 0-based index of the first step in `recoverySteps` that requires Kiln to be open (used to place the browser handoff before it). */
+  kilnFromStep?: number;
+  /** Number of leading steps in `recoverySteps` needed to physically reach an internal USB port (shown before ADB Undo steps). */
+  usbAccessSteps?: number;
+  /** Step appended after `usbAccessSteps` on Undo step 2 to plug the internal USB cable in and let the panel boot normally. */
+  usbConnectStep?: string;
+  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement or mains warning). */
+  recoveryNote?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
   /** Optional troubleshooting note shown on the error screen only after Connect fails (e.g. Android "No command"). */
   recoveryHelp?: { title: string; body: string };
   /**
@@ -90,8 +100,26 @@ export interface AppSettings { locale?: string; timezone?: string; clock24: bool
 /**
  * What the frame's setUp tells the wizard back. `switched.wifi` lost: the Wi-Fi step asks for it again.
  * `otherLaunchers`: apps left on the device that may take the screen, by package; Done names them.
+ * `keptNewer`: the device already had this newer version of the app, which stayed; Done says so.
  */
-export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[] }
+export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[]; keptNewer?: string }
+
+export interface GiveBackResult {
+  app: 'removed' | 'disabled' | 'running';
+  note: string;
+  inRecovery?: boolean;
+  /** A separate launcher enable step can fail or lose USB after the app is already gone. */
+  launcher?: 'enabled' | 'unconfirmed' | 'not-tried';
+  adminRetained?: boolean;
+  /** Settings of the device's own that couldn't be confirmed as put back. They never stop Undo; Done names them. */
+  left?: UsbUndoLeft[];
+}
+
+export class LauncherError extends Error {
+  constructor(readonly app: 'removed' | 'disabled', cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
 
 /** The steps of the frame's real install only code can say, from its installer package (kiln.ts). */
 export interface FrameCode {
@@ -106,6 +134,11 @@ export interface FrameCode {
   appId: AppId;
   /** False when the frame uses its existing keyboard and ships no keyboard APK. */
   offersKeyboard?: boolean;
+  /**
+   * Read-only Android system properties carrying the maker's firmware version text (checked in order, with
+   * `ro.build.display.id` as fallback). Never device-unique (no serial or MAC).
+   */
+  firmwareProps?: readonly string[];
   /** The recipe's setUp options from the person's settings. `confirm` asks the person; `onPhase` reports progress. */
   appOptions(s: AppSettings, confirm: (question: string) => boolean, onPhase: (p: AppPhase) => void): unknown;
   /** The Wi-Fi network the device is on, read-only. */
@@ -114,16 +147,30 @@ export interface FrameCode {
   updates(p: PanelShell, signal?: AbortSignal): Promise<{ state: string; log: string }>;
   /** Every state `updates` can give: each needs its `words.silent`. */
   updateStates: readonly string[];
+  /** Skipping Android also skips restoring the firmware of a separate controller. */
+  restoresControllerFirmwareOnRemoval?: boolean;
+  /**
+   * The maker's name, on a frame whose first start turns the maker's own launcher off before Glassworks is on: only
+   * giveBack turns it back on, so without it the restored device may have no home app. The step says when to skip it, and Done how to get the launcher back.
+   */
+  launcherOffIfSkipped?: string;
+  /** Display name when the recipe reports launcher enablement separately. */
+  undoLauncher?: string;
+  /** True when `giveBack()` automatically restarts the panel into recovery mode (`inRecovery: true`). */
+  rebootsToRecoveryOnRemoval?: boolean;
   /**
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
    */
-  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; inRecovery?: boolean }>;
+  giveBack(p: PanelShell, on: GiveBackProgress): Promise<GiveBackResult>;
 }
+
+/** Report controller recovery separately because app removal can still fail afterward. */
+export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored') => void;
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {
-  requestLoader(): Promise<LoaderDevice>;
+  requestLoader(beforeOpen?: () => Promise<void>): Promise<LoaderDevice>;
   knownInstaller: Devices['knownFastboot'];
   requestInstaller: Devices['requestFastboot'];
 }
@@ -238,10 +285,13 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   for (const k of ['fastboot', 'adb', 'connect'] satisfies AskKind[]) need(o.asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
   need(o.drivers, 'drivers.', ['win', 'linux']);
   if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
-  need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
+  need(o.help, 'help.', ['recovery', 'undo', 'drivers', 'learn']);
+  if (o.help.undoCli !== undefined) need(o.help, 'help.', ['undoCli']); // none on a frame without tested steps by hand
+  if (o.help.pendingReset !== undefined) need(o.help, 'help.', ['pendingReset']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
   need(o.undo?.giveBack, 'undo.giveBack.', ['lede', 'giving', 'back', 'stillOn']);
+  if (o.undo.controllerSkipped) need(o.undo.controllerSkipped, 'undo.controllerSkipped.', ['verified', 'next']);
   for (const k of silent) if (!o.silent?.[k]) throw new Error(`installer.json words.silent.${k}: missing`);
   for (const [k, s] of Object.entries(o.silent ?? {})) {
     need(s, `silent.${k}.`, ['word', 'line']);
@@ -254,8 +304,25 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.recoverySteps !== undefined && (!Array.isArray(o.recoverySteps) || !o.recoverySteps.length || o.recoverySteps.some((x) => typeof x !== 'string' || !x))) {
     throw new Error('installer.json words.recoverySteps: one non-empty line per step');
   }
+  if (o.kilnFromStep !== undefined) {
+    if (!Number.isInteger(o.kilnFromStep) || o.kilnFromStep < 0 || !o.recoverySteps || o.kilnFromStep >= o.recoverySteps.length) {
+      throw new Error('installer.json words.kilnFromStep: must be a valid index into recoverySteps');
+    }
+  }
+  if (o.usbAccessSteps !== undefined) {
+    if (!Number.isInteger(o.usbAccessSteps) || o.usbAccessSteps < 1 || !o.recoverySteps || o.usbAccessSteps > o.recoverySteps.length) {
+      throw new Error('installer.json words.usbAccessSteps: must be a valid prefix length of recoverySteps');
+    }
+  }
+  if (o.usbConnectStep !== undefined && (typeof o.usbConnectStep !== 'string' || !o.usbConnectStep)) {
+    throw new Error('installer.json words.usbConnectStep: must be a non-empty string');
+  }
   if (o.recoveryNote !== undefined) {
     need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
+    const scope: unknown = o.recoveryNote.scope;
+    if (scope !== undefined && scope !== 'power' && scope !== 'cable' && scope !== 'recovery') {
+      throw new Error(`installer.json words.recoveryNote.scope: unknown scope ${String(scope)}`);
+    }
     if (o.recoveryNote.link !== undefined) need(o.recoveryNote.link, 'recoveryNote.link.', ['text', 'href']);
   }
   if (o.recoveryHelp !== undefined) {
@@ -285,6 +352,10 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
       const action: unknown = m.action;
       if (action !== undefined && action !== 'adb-loader') {
         throw new Error(`installer.json words.${p}action: unknown action ${String(action)}`);
+      }
+      const kilnFromStep: unknown = m.kilnFromStep;
+      if (kilnFromStep !== undefined && (typeof kilnFromStep !== 'number' || !Number.isInteger(kilnFromStep) || kilnFromStep < 0 || kilnFromStep >= m.steps.length)) {
+        throw new Error(`installer.json words.${p}kilnFromStep: must be a valid index into steps`);
       }
     }
   }

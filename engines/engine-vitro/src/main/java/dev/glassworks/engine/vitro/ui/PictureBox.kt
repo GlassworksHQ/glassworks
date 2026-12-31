@@ -18,16 +18,33 @@ import kotlin.math.sqrt
  * times that across a tablet. [height] 0: the picture's own shape makes it. [fills]: the picture covers the box (`cover`), else it
  * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past. [across]: [width] to a
  * fraction of a px, where the card knows it: an SVG's height comes from that. [small]: one that's drawn small ([SmallPicture]), read at the
- * half, quarter, … that's just no smaller, in full color, and cached as the usual ones are.
+ * half, quarter, … that's just no smaller, in full color, and cached as the usual ones are. [jpegHeight] is the view's
+ * current height for a JPEG that fills its own shape, null for other boxes.
  */
 data class PictureBox(
     val width: Int, val height: Int, val fills: Boolean, val most: Int, val across: Float = width.toFloat(), val small: Boolean = false,
-    val filterPng: Boolean = false, val maxPixels: Int = 0,
+    val filterPng: Boolean = false, val maxPixels: Int = 0, val oversample: Boolean = false, val jpegHeight: Int? = null,
 ) {
+    /** A natural-height JPEG shown pixel for pixel. Keep the old sample and caps, skip the second scale from the 64 px bucket. */
+    fun jpegSize(w: Int, h: Int): Pair<Int, Int>? {
+        if (jpegHeight == null || height != 0 || width !in 1 until w || h <= 0 || small || maxPixels > 0) return null
+        // Layout can move the bottom edge one pixel. A different shape belongs to the last photo or placeholder.
+        val own = (across / (w.toFloat() / h)).roundToInt().coerceAtLeast(1)
+        val high = if (jpegHeight > 0 && abs(jpegHeight - own) <= 1) jpegHeight else own
+        val side = max(width, high)
+        val source = max(w, h)
+        val usual = source / ImageBody.sampleOf(source, VitroCardContext.MAX_IMAGE_DIM)
+        return if (side > usual && side <= longSide(w, h)) width to high else null
+    }
+
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
-        val scale = max(width.toDouble() / w, height.toDouble() / h)
-        return ImageBody.sampleOf(max(w, h), min(VitroCardContext.MAX_IMAGE_DIM, max(1, ceil(2 * max(w, h) * scale).toInt() - 1)))
+        val across = width.toDouble() / w
+        val scale = if (fills || height <= 0) max(across, height.toDouble() / h) else min(across, height.toDouble() / h)
+        // Tiled backgrounds need a sample above an exact fit. Android skips pixels before
+        // the final filtered half, which otherwise turns fine alternating lines solid.
+        val limit = ceil(2 * max(w, h) * scale).toInt() - if (oversample) 0 else 1
+        return ImageBody.sampleOf(max(w, h), limit.coerceIn(1, VitroCardContext.MAX_IMAGE_DIM))
     }
 
     /**
@@ -93,13 +110,17 @@ internal class ShapeFirst(private val ctx: VitroCardContext, private val url: St
     private val key = InFlight.Key(VitroImageCache.generation, "$address#shape")
 
     /** True when another card's load of it is on its way: [again] runs once that's over, or [none] when it brought nothing. */
-    fun waits(again: () -> Unit, none: (LoadedPicture) -> Unit): Boolean {
+    fun waits(again: (ByteArray?) -> Unit, none: (LoadedPicture) -> Unit, full: Boolean = false): Boolean {
         if (VitroImageCache.knowsShape(url)) return false
         val load = ImageLoads.start("image", name)
         var first = false
         first = VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got ->
             ctx.main.post {
-                if (!first) { if (got?.bitmap != null) again() else none(got ?: LoadedPicture(null)) }
+                if (!first) {
+                    if (key.generation != VitroImageCache.generation) none(LoadedPicture(null))
+                    else if (got?.bitmap != null || got?.stopped == true || got?.failedDepth == !full) again(got.body)
+                    else none(got ?: LoadedPicture(null))
+                }
                 ImageLoads.end(load)
             }
         }

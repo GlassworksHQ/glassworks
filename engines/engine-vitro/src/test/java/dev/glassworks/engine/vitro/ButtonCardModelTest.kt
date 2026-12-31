@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.cards.ButtonCardStates
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.cards.CssGridSpec
 import dev.glassworks.engine.vitro.compat.CardRoute
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -66,6 +67,49 @@ class ButtonCardModelTest {
         assertFalse(missing.compat.reasons.single(), "missing" in missing.compat.reasons.single())
         // The dashboard object itself is left alone.
         assertTrue(dashboard.getJSONArray("views").getJSONObject(0).getJSONArray("cards").getJSONObject(0).has("template"))
+    }
+
+    @Test
+    fun templateFromTemplatesUrlNamesTheOption() {
+        for (urlJson in listOf("\"/local/templates.yaml\"", "[\"/local/a.yaml\", \"/local/b.yaml\"]")) {
+            val raw = JSONObject("""{
+                "button_card_templates_url": $urlJson,
+                "button_card_templates": {"local": {"color_type": "card"}},
+                "views": [{"cards": [
+                    {"type": "custom:button-card", "template": "from_url", "entity": "light.a"},
+                    {"type": "vertical-stack", "cards": [{"type": "custom:button-card", "template": "nested_url", "entity": "light.a"}]},
+                    {"type": "custom:button-card", "template": "local", "entity": "light.a"},
+                    {"type": "custom:button-card", "entity": "light.a"}
+                ]}]
+            }""")
+            val cards = LovelaceParser.parseDashboard(raw).views[0].cards
+            for (c in listOf(cards[0], cards[1].childCards[0])) {
+                assertEquals(CardRoute.ISLAND, c.compat.route)
+                val why = c.compat.reasons.single()
+                assertTrue(why, "button_card_templates_url" in why)
+                // Never leaks the template name or URL.
+                assertFalse(why, "from_url" in why || "nested_url" in why || ".yaml" in why)
+            }
+            assertEquals(CardRoute.NATIVE, cards[2].compat.route)
+            assertEquals(CardRoute.NATIVE, cards[3].compat.route)
+            // On a picture-elements card too, in a conditional or not, where the whole view goes to Home Assistant's page.
+            val element = """{"type": "custom:button-card", "template": "from_url", "style": {"left": "50%", "top": "50%", "width": "20%"}}"""
+            for (el in listOf(element, """{"type": "conditional", "conditions": [], "elements": [$element]}""")) {
+                raw.put("views", JSONArray("""[{"cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [$el]}]}]"""))
+                val view = WebFallback.viewReason(LovelaceParser.parseDashboard(raw).views[0]).orEmpty()
+                assertTrue(view, view.startsWith("a `custom:button-card` on a picture-elements card (change this and Vitro draws it: ") && "button_card_templates_url" in view)
+            }
+        }
+        // Blank or empty button_card_templates_url doesn't claim templates come from a URL.
+        for (emptyUrl in listOf("\"\"", "[]", "[\"\"]")) {
+            val raw = JSONObject("""{
+                "button_card_templates_url": $emptyUrl,
+                "views": [{"cards": [{"type": "custom:button-card", "template": "missing", "entity": "light.a"}]}]
+            }""")
+            val why = LovelaceParser.parseDashboard(raw).views[0].cards[0].compat.reasons.single()
+            assertTrue(why, "button_card_templates" in why)
+            assertFalse(why, "button_card_templates_url" in why)
+        }
     }
 
     // ---- Template loops: button-card merges a card's templates, then each nested card merges its own. A nested card
@@ -210,6 +254,17 @@ class ButtonCardModelTest {
         assertEquals("[1,2,3,4]", out.getJSONArray("a").toString())
         assertEquals(1, out.getJSONObject("o").getInt("x"))
         assertEquals(2, out.getJSONObject("o").getInt("y"))
+    }
+
+    @Test
+    fun aDisabledHoldStillReadsTimingButNotItsPayload() {
+        val paths = ButtonCardJs.paths(JSONObject("""{
+            "triggers_update": "[[[ return 'all' ]]]",
+            "hold_action": {"action":"none", "repeat":"[[[ return 300 ]]]", "data":{"value":"[[[ return 1 ]]]"}},
+            "icon_hold_action": {"action":"none", "repeat_limit":"[[[ return 2 ]]]"},
+            "tap_action": {"action":"call-service", "data":{"triggers_update":"[[[ return 1 ]]]"}}
+        }"""))
+        assertEquals(listOf("hold_action.repeat", "icon_hold_action.repeat_limit", "tap_action.data.triggers_update"), paths)
     }
 
     @Test

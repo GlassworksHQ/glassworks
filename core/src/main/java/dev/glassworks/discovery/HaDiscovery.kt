@@ -13,10 +13,12 @@ import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HttpPoster
 import dev.glassworks.pocket.setup.TypedAddress
+import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
-import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -80,8 +82,11 @@ class HaDiscovery(
      * took 211-228 ms of the S1's cold start (2026-11-28) while NsdService started the mdnssd daemon.
      */
     private val nsd: NsdManager? by lazy { ctx.getSystemService(Context.NSD_SERVICE) as? NsdManager }
-    private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ha-discovery").apply { isDaemon = true } }
+    private val exec = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "ha-discovery").apply { isDaemon = true } }.apply { removeOnCancelPolicy = true }
     private var browse: NsdManager.DiscoveryListener? = null
+
+    /** The end of [browse]'s minute. Called off with it: it would keep the thread, and end the next browse too soon. */
+    private var ends: ScheduledFuture<*>? = null
     @Volatile private var esphomeTried = false
 
     /** Browses for [BROWSE_MS]. KioskService calls it once the first dashboard frame is up ([dev.glassworks.AfterFirstFrame]). */
@@ -131,7 +136,7 @@ class HaDiscovery(
 
     /** Manual entry from the sign-in screen (main thread); probed off-thread, [done] on that thread. */
     fun setManual(raw: String, done: (ok: Boolean, url: String?) -> Unit) {
-        val url = HaUrls.normalize(raw)
+        val url = if (TypedAddress.serverPart(raw) == null) HaUrls.normalize(raw) else null
         if (url == null) { done(false, null); return }
         exec.execute {
             val ok = probe(url)
@@ -141,31 +146,52 @@ class HaDiscovery(
     }
 
     /** How an address somebody typed did. */
-    enum class Typed { NOT_ONE, SILENT, NOT_SAVED, FOUND }
+    enum class Typed { NOT_ONE, NOT_THERE, NOT_SAVED, FOUND }
 
-    /** As [setManual], for whoever types it on the panel: every form of it is tried ([TypedAddress.candidates]). [done] on this object's thread. */
-    fun type(raw: String, done: (Typed, url: String?) -> Unit) {
-        val urls = TypedAddress.candidates(raw)
-        if (urls.isEmpty()) return done(Typed.NOT_ONE, null)
-        check(urls) { url ->
+    /**
+     * As [setManual], for whoever types it on the panel: every form of it is tried ([TypedAddress.candidates]). [done] gets
+     * why with [Typed.NOT_THERE], on this object's thread.
+     */
+    fun type(raw: String, done: (Typed, url: String?, why: NoHome?) -> Unit) {
+        val urls = TypedAddress.serverCandidates(raw)
+        if (urls.isEmpty()) return done(Typed.NOT_ONE, null, null)
+        check(urls) { url, why ->
             when {
-                url == null -> done(Typed.SILENT, null)
-                !prefs.setHaUrl(url, SOURCE_MANUAL) -> done(Typed.NOT_SAVED, null)
-                else -> done(Typed.FOUND, url)
+                url == null -> done(Typed.NOT_THERE, null, why)
+                !prefs.setHaUrl(url, SOURCE_MANUAL) -> done(Typed.NOT_SAVED, null, null)
+                else -> done(Typed.FOUND, url, null)
             }
         }
     }
 
-    /** The first of [urls] where Home Assistant answers, or null, on this object's thread. Nothing is stored. */
-    fun check(urls: List<String>, done: (String?) -> Unit) {
-        if (!exec.isShutdown) runCatching { exec.execute { done(urls.firstOrNull(::probe)) } }
+    /** The first of [urls] where Home Assistant answers, or null and what says most about why, on this object's thread. Nothing is stored. */
+    fun check(urls: List<String>, done: (url: String?, why: NoHome?) -> Unit) {
+        if (!exec.isShutdown) runCatching {
+            exec.execute {
+                var why: NoHome? = null
+                for (url in urls) {
+                    val no = ask(url) ?: return@execute done(url, null)
+                    why = maxOf(no, why ?: no)
+                }
+                done(null, why)
+            }
+        }
     }
 
-    private fun probe(url: String): Boolean {
-        val (status, body) = http.get("$url/manifest.json", 32 * 1024)
-        val ok = HaUrls.looksLikeHaManifest(status, body)
-        Log.i(TAG, "probe ${if (found == null) "$url/manifest.json " else ""}-> $status ${if (ok) "(Home Assistant)" else ""}")
-        return ok
+    private fun probe(url: String): Boolean = ask(url) == null
+
+    /** Null when Home Assistant answers at [url], else why it doesn't. */
+    private fun ask(url: String): NoHome? {
+        var status = -1
+        val why = try {
+            val (code, body) = http.getOrThrow("$url/manifest.json", 32 * 1024)
+            status = code
+            if (HaUrls.looksLikeHaManifest(code, body)) null else NoHome.OTHER
+        } catch (e: IOException) {
+            NoHome.of(e)
+        }
+        Log.i(TAG, "probe ${if (found == null) "$url/manifest.json " else ""}-> $status ${why ?: "(Home Assistant)"}")
+        return why
     }
 
     /** As [probe], asked again after a moment: one miss doesn't move the panel. */
@@ -264,7 +290,7 @@ class HaDiscovery(
             override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
-                later { browse = null }
+                later { over() }
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
@@ -281,15 +307,21 @@ class HaDiscovery(
         try {
             nsd.discoverServices(HaUrls.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, l)
             browse = l
-            exec.schedule({ stopBrowse() }, BROWSE_MS, TimeUnit.MILLISECONDS)
+            ends = exec.schedule({ stopBrowse() }, BROWSE_MS, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
             Log.w(TAG, "discoverServices threw", e)
         }
     }
 
+    private fun over() {
+        browse = null
+        ends?.cancel(false)
+        ends = null
+    }
+
     private fun stopBrowse() {
         val l = browse ?: return
-        browse = null
+        over()
         try { nsd?.stopServiceDiscovery(l) } catch (_: Exception) {}
     }
 

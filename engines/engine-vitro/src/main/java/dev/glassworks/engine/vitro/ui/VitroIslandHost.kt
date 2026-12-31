@@ -9,7 +9,6 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
-import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.IslandLoad
@@ -18,17 +17,13 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
-import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
-import dev.glassworks.engine.vitro.icons.IconSets
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.i18n.Catalog
-
-private val T = Catalog("vitro")
+import dev.glassworks.engine.vitro.model.ownIconColors
 
 /**
  * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
@@ -60,78 +55,50 @@ internal fun VitroView.fallbackReason(view: ViewConfig, opening: Boolean = true)
 
 /**
  * [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]).
- * [icons]: false for one that's only built again while it's open, which an icon set found missing meanwhile doesn't either.
+ * [iconRoute] is shared by the budget check and the build. In place, keep the current tree's islands.
  */
-internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true, icons: Boolean = opening): WebFallback.Decision? =
-    panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
-        ?: view.webFallback
-        ?: NewerCards.decision(view, session?.haConfig?.invoke())
-        ?: iconThemeDecision(view)
-        ?: (if (icons) iconSetReason(view.namedIcons(IslandScripts.of(resourcesList))) else null)?.let { WebFallback.Decision(it) }
-        ?: analogFaceThemeDecision(view)
-        ?: layoutGridDecision(view)
-        ?: entityReason(view)?.let { WebFallback.Decision(it) }
+internal fun VitroView.fallbackDecision(
+    view: ViewConfig,
+    opening: Boolean = true,
+    iconRoute: IconSetRoute? = if (opening) iconSetRoute(view, IslandScripts.of(resourcesList)) else null,
+    builtIcons: List<IconWebCard> = iconRoute?.islands.orEmpty(),
+): WebFallback.Decision? {
+    val scripts = IslandScripts.of(resourcesList)
+    // An open panel can learn about a new meter on reconnect, after the original panel read.
+    val energy = session?.energyResources
+    if (energy != null) {
+        if (header.isEnergyPanel) return WebFallback.Decision(HaText.ui("panel.energy"))
+        popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
+    }
+    return view.webFallback
+        ?: viewChecks().decision(view, iconRoute?.fallback)
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
-        ?: (if (view.hasAutoEntities) WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get) else null)
-            ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
+        ?: (if (view.hasAutoEntities) matchedDecision(view, scripts) else null)
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
-            webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
+            val themed = bubbleWebCards(view, v.bubbles)
+            val iconIslands = builtIcons.count { ic -> themed.none { it.card === ic.card } }
+            webCardReason(v.islands, themed.size, v.scripts, iconIslands)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
-
-/** [NewerCards], for a view that isn't open yet. */
-internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
-
-/** One of the icons [names] is of a set that isn't there or that Vitro can't read ([IconSets.unread]): Home Assistant's page may show it. */
-internal fun VitroView.iconSetReason(names: Set<String>): String? =
-    if (names.isEmpty()) null else IconSets.unread(names, resourcesList.map { it.url })?.let { T("vitro.fallback.iconSet", "set" to it) }
-
-/** Check theme-dependent options here, outside the view's cached config verdict. */
-private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (view.iconColors.isEmpty()) return null
-    for ((around, colors) in view.iconColors) {
-        var theme = viewTheme(view)
-        var outer = emptyMap<String, String>()
-        var parent: CardConfig? = null
-        for (card in around) {
-            val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
-            if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
-            val built = card.asRefused() ?: card
-            val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
-                val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
-                ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
-            } else null
-            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
-            theme = next
-            parent = card
-        }
-        if (theme.themeDeclared.isEmpty() && outer.isEmpty()) continue
-        // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
-        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
-            return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
-        }
-    }
-    return null
 }
 
-/**
- * Sends the view to HA's frontend when an analog clock's effective theme or ancestor `custom:mod-card` paints the
- * face with an unsupported background (including `var(--x, url(...))` whose fallback wins on the effective theme).
- */
-private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    val clocks = WebFallback.analogClockCards(view)
-    if (clocks.isEmpty()) return null
-    for ((override, card, inheritedCss) in clocks) {
-        val parent = viewTheme(view)
-        val theme = override?.let { themes().card(parent, it) } ?: parent
-        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
-            return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
-        }
+/** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
+private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
+    val checks = viewChecks()
+    val suspect = view.iconColors.generated.any {
+        // A template can be incomplete until it has its rows. asRefused would strip the card_mod
+        // of an entities card with no entities yet. Check that style on the actual matches instead.
+        it.cards.any { card -> CardRouter.generatesCards(card) } ||
+            it.cards.last().asRefused() != null || checks.iconColor(view, it.cards, it.colors) != null
     }
-    return null
+    val inspect: ((List<CardConfig>) -> WebFallback.Decision?)? = if (!suspect) null else { path ->
+        val colors = path.last().ownIconColors()
+        if (colors.isEmpty()) null else checks.iconColor(view, path, colors)
+    }
+    return WebFallback.matchedRowsDecision(view, scripts, store.ordered(), store::get, inspect)
 }
 
 /** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */
@@ -146,7 +113,7 @@ internal fun VitroView.svgNeedsFrontend(url: String, reason: String) = islands.s
 
 /** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
 internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
-    !(v.type == "panel" && v.cards.isNotEmpty()) && !v.isSectionsLayout &&
+    v.type != "panel" && !v.isSectionsLayout &&
         v.type != "sidebar" && v.layoutCardType == null
 
 /** True when [card], or a card inside it, has the config [raw]. */
@@ -214,10 +181,18 @@ internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
 internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
+    scheduler.forgetStateRebuild(index)
     viewCache.staleViews -= index
+    viewCache.preparedNative.remove(index)
+    viewCache.preparedViews -= index
+    viewCache.preparedBytes.remove(index)
+    viewCache.viewGates.remove(index)
+    viewCache.unfinished.remove(index)
+    if (viewCache.preparedFontWaiters.remove(index)) viewCache.lostFontWaiter = true
     val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
     trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
+    viewCache.builtIconWeb.remove(index)
     viewCache.builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
     return trees
@@ -248,18 +223,33 @@ internal fun VitroView.coverLiveIslandsForRebuild(): Boolean {
 }
 
 /** Drops every built view and the pinned cards. */
-internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean = false) {
     scheduler.cancelDeferredRebuild()
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
+    idlePreparer.stop()
+    idlePreparer.forgetSizes()
     scheduler.cancelBuild(dropPartial = false)
+    scheduler.forgetStateRebuilds()
     viewCache.staleViews.clear()
+    viewCache.preparedNative.clear()
+    viewCache.preparedViews.clear()
+    viewCache.preparedBytes.clear()
+    viewCache.viewGates.clear()
+    viewCache.unfinished.clear()
+    viewCache.preparedFontWaiters.clear()
+    viewCache.lostFontWaiter = false
+    viewCache.shownWaitsForFont = false
+    viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
     viewCache.values.forEach { retireIslands(it, keepIslands) }
     viewCache.overlayFrames.values.forEach { retireIslands(it, keepIslands) }
     val dropped = viewCache.values + viewCache.overlayFrames.values
     viewCache.clear()
     clarity?.keepCards(viewCache.keys)
     viewCache.builtScripts.clear()
+    val keep = if (rebuilding) viewCache.builtIconWeb[currentViewIndex] else null
+    viewCache.builtIconWeb.clear()
+    if (keep != null) viewCache.builtIconWeb[currentViewIndex] = keep
     viewCache.builtReports.clear()
     contentHost.removeAllViews()
     clearOverlay()
@@ -278,11 +268,13 @@ internal fun VitroView.closePooledIslands() = islands.closePooled()
 internal fun VitroView.updateIslandsShown() {
     val onScreen = dashboardShown && activityShown
     for ((index, root) in viewCache) {
+        if (index in viewCache.preparedNative) continue
         val shown = onScreen && index == currentViewIndex && root.visibility == VISIBLE
         // A card its visibility conditions hide (GONE inside the view) pauses too.
         islandsIn(root).forEach { it.setShown(shown && visibleWithin(it as View, root)) }
     }
     for ((index, frame) in viewCache.overlayFrames) {
+        if (index in viewCache.preparedNative) continue
         val shown = onScreen && index == currentViewIndex && frame.visibility == VISIBLE
         // A pinned island hidden in its frame (its tab's box) pauses too.
         islandsIn(frame).forEach { it.setShown(shown && visibleWithin(it as View, frame)) }
@@ -303,13 +295,22 @@ internal fun VitroView.updateCardsHidden() {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
         viewCache.cardsHidden[root] = hidden
-        forEachCard(root) { it.setViewHidden(hidden) }
+        setWaiting(root, hidden)
         layerPool.follow(root, hidden)
     }
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
     popUps.content?.let(::follow)
     OpenWindows.follow(this)
+    followWaitingLayouts()
+}
+
+/** Cards that wait for their layout get it while someone can see their page: nothing covers it and the screen is on ([ViewportCull.follow]). */
+internal fun VitroView.followWaitingLayouts() {
+    val seen = nativeShown && !cover.hides
+    for (root in viewCache.values + listOfNotNull(popUps.content)) {
+        (((root as? SubviewFrame)?.scroll ?: root) as? ViewportCull.Scroller)?.cull?.follow(!seen || root.visibility != VISIBLE)
+    }
 }
 
 /**
@@ -318,7 +319,7 @@ internal fun VitroView.updateCardsHidden() {
  * shows, while the dashboard is on screen: a hidden card opens no stream, as in HA.
  */
 internal fun VitroView.startCamerasEarly(card: View) {
-    if (!dashboardShown || !activityShown || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
+    if (!dashboardShown || !activityShown || cover.mediaAsleep || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
     forEachCard(card) { c -> if (c is PictureCardView && visibleWithin(c, card)) c.startEarly() }
 }
 
@@ -374,7 +375,22 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
         hit.retainAll(viewCache.keys)
         if (currentLeaves) hit -= currentViewIndex
     }
-    for (index in hit) {
+    buildAgain(hit)
+}
+
+/** The views (and the open pop-up's) that hold one of [cards] are built again: their other islands are handed over alive. */
+internal fun VitroView.buildAgainWith(cards: Collection<View>) {
+    val hit = HashSet<Int>()
+    fun holds(root: View?) = root != null && islandsIn(root).any { island -> cards.any { it === island } }
+    for ((index, root) in viewCache) if (holds(root) || holds(viewCache.overlayFrames[index])) hit += index
+    if (holds(popUps.content)) popUps.over?.let { hit += it }
+    buildAgain(hit)
+}
+
+private fun VitroView.buildAgain(views: Set<Int>) {
+    for (index in views) {
+        // It comes back scrolled as it is, with the text typed in it, now or when it's shown.
+        keptViews.remember(index)
         if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
         // A hidden view keeps its tree, live islands and all, and is built again when it's shown: they're handed
         // over then, and only the dead card opens a new page.

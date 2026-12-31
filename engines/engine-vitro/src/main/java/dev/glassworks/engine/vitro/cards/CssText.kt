@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CastingText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
@@ -31,7 +32,6 @@ import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import kotlin.math.roundToInt
 
 internal fun cssText(
@@ -41,7 +41,7 @@ internal fun cssText(
     this.exactEllipsis = exactEllipsis
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
+    pageFont(ctx, weight)
     includeFontPadding = false
     // A panel's own style can space every text's lines out, on top of the height they're given (the Aqara S1's by 1.1).
     setLineSpacing(0f, 1f)
@@ -69,16 +69,17 @@ internal fun String.orNoLine(): String = if (collapses()) "" else this
  * each line's baseline goes where GeckoView snaps it: the device px nearest its exact top plus GeckoView's split
  * ([CssLineBoxSpan.geckoAbove]). A text that [collapses] has none: the view is as tall as its paddings.
  */
-internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false) {
+internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false, origin: Float = 0f) {
     val fm = tv.paint.fontMetrics
-    val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
+    // A text of 0 px has a line of 0, also where [lineHeight] is a height over that 0.
+    val total = if (sizeCss > 0f) lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale else 0f
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
     val baseline = if (gecko) CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, total) else Float.NaN
     val none = tv.text.isNotEmpty() && tv.hasNoLine
     // One line of no height: Android starts another at a line feed.
     val text = android.text.SpannableString(if (none) " " else tv.text)
     val box = if (none) CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, 0f, 0f))
-        else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline)
+        else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline).also { it.origin = origin }
     text.setSpan(box, 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }
@@ -187,7 +188,7 @@ internal fun Char.isBidiControl(): Boolean =
 internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR): TextView = CssBlockText(ctx.context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
+    pageFont(ctx, weight)
     includeFontPadding = false
     // Lines that fit fill as CSS's do, not balanced as Android's default breaker leaves them.
     cssWrap()
@@ -219,7 +220,7 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * panel, where Android lays every view out left to right, a Hebrew dashboard's page is right to left all the same: there
  * an English title is a right-to-left paragraph, as HA's is (#2828).
  */
-internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures, ShowsInkPastLine {
+internal open class CssBlockText(context: Context) : CastingText(context), dev.glassworks.engine.vitro.ui.PicksLigatures, ShowsInkPastLine {
     /** Its optional ligatures, picked by its text (VitroFonts.kt, cssLigatures). */
     override var ligatureRule: dev.glassworks.engine.vitro.ui.CssLigatureRule? = null
 

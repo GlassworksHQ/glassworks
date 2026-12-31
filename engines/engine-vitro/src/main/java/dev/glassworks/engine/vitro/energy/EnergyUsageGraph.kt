@@ -102,7 +102,7 @@ object EnergyUsageGraph {
         val sorted = series.sortedBy { it.first }.map { it.second }
         input.dates.fill(sorted, input.dates.buckets(sorted, input.start, input.end, input.period))
         return EnergyGraph(
-            sorted, input.start, input.end, data.compared, legend(sorted), used.usedTotal.takeIf { it > 0 }, netCost(data), "kWh",
+            sorted, input.start, input.end, data.compared, legend(sorted), used.usedTotal.takeIf { it > 0 }, EnergyCosts(data).total("electricity"), "kWh",
         )
     }
 
@@ -111,24 +111,6 @@ object EnergyUsageGraph {
         val byId = series.associateBy { it.id }
         return series.filter { !it.compare && (it.points.isNotEmpty() || byId["compare-" + it.id]?.points?.isNotEmpty() == true) }
             .map { s -> EnergyGraph.Entry(s.id, listOfNotNull(byId["compare-" + s.id]?.id), s.name) }
-    }
-
-    /** `calculateGridNetCost`: what the grid's energy cost less what it paid for, or null for a home without prices. */
-    private fun netCost(data: EnergyData): Double? {
-        var total: Double? = null
-        fun growth(id: String) = EnergySums.sumGrowth(data.stats, listOf(id))
-        fun add(energy: String?, cost: String?, sign: Int) {
-            if (energy.isNullOrEmpty()) return
-            val id = cost?.ifEmpty { null } ?: data.info.costSensor(energy)?.ifEmpty { null } ?: return
-            val spent = growth(id)
-            if (growth(energy) == null && (spent == null || spent == 0.0)) return
-            total = (total ?: 0.0) + sign * (spent ?: 0.0)
-        }
-        for (source in data.prefs.sources.filter { it.type == "grid" }) {
-            add(source.stat("stat_energy_from"), source.stat("stat_cost"), 1)
-            add(source.stat("stat_energy_to"), source.stat("stat_compensation"), -1)
-        }
-        return total
     }
 
     private fun bars(

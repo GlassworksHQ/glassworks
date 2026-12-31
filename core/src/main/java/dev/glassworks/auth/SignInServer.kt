@@ -6,10 +6,12 @@ package dev.glassworks.auth
 
 import dev.glassworks.SignInNotStored
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
+import dev.glassworks.web.PageIcon
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import java.io.BufferedInputStream
@@ -102,6 +104,8 @@ class SignInServer(
      * protection, and `/signin` without it signs in just the same.
      */
     private val onScreen: () -> String? = { null },
+    /** The pages' icons by file name ([PageIcon]), or null when this build has none. */
+    private val icons: (String) -> ByteArray? = { null },
 ) {
     /** A sign-in from the panel's QR code, as the panel hears of it. That it worked is [onSignedIn]'s to say. */
     enum class Phone {
@@ -187,6 +191,7 @@ class SignInServer(
 
     /** Routes one request. Public for tests. */
     fun handle(req: Request): Response {
+        PageIcon.answer(req.method, req.path, icons)?.let { return Response(it.status, it.headers, it.body) }
         if (req.path == PanelApproval.PATH) return approval?.handle(req) ?: PanelPage.closed()
         if (req.method != "GET" && req.method != "HEAD") return page(405, T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
         return when (req.path) {
@@ -201,7 +206,6 @@ class SignInServer(
             ThreadJoin.PATH -> threadLanding()
             THREAD_CONTINUE -> threadStart(req)
             ThreadJoin.CALLBACK -> threadCallback(req)
-            "/favicon.ico" -> Response(404, mapOf("Content-Type" to "text/plain"), ByteArray(0))
             else -> page(404, T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         }
     }
@@ -524,9 +528,7 @@ class SignInServer(
 
         fun esc(s: String) = PageShell.esc(s)
 
-        private fun host(base: String) = base.substringAfter("://").substringBefore("/").substringBefore(":")
-
-        fun haTile(base: String, dot: Boolean = false) = """<div class="tile"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11.5 12 4.5l8 7V20h-5.5v-5.5h-5V20H4z"/></svg></span><div><small>Home Assistant</small>${esc(host(base))}</div>${if (dot) "<i class=\"ok\"></i>" else ""}</div>"""
+        fun haTile(base: String, dot: Boolean = false) = """<div class="tile"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11.5 12 4.5l8 7V20h-5.5v-5.5h-5V20H4z"/></svg></span><div><small>Home Assistant</small>${esc(TypedAddress.shown(base))}</div>${if (dot) "<i class=\"ok\"></i>" else ""}</div>"""
 
         fun infoTile(html: String) = """<div class="tile info"><span class="ii">i</span><div class="txt">$html</div></div>"""
 

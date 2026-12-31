@@ -44,7 +44,7 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         internal val isCut: Boolean get() = !heightPx.isNaN() && heightPx != heightPx.toInt().toFloat()
     }
 
-    private var lostTopPx = 0f
+    protected var lostTopPx = 0f
     protected var lostBottomPx = 0f
     private var lostAroundPx = 0f
     private var shiftPx = 0f
@@ -79,6 +79,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         lostBottomPx = bottomCss * ctx.dp - ctx.px(bottomCss)
         setPadding(left, ctx.px(topCss), right, ctx.px(bottomCss))
     }
+
+    /** Its padding above before it's cut, device px. */
+    val uncutTopPx: Float get() = paddingTop + lostTopPx
 
     /** Its paddings above and below before they're cut, device px. */
     val uncutPaddingsPx: Float get() = paddingTop + paddingBottom + lostTopPx + lostBottomPx
@@ -145,12 +148,28 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         ownWidth = measuredWidth
     }
 
+    /**
+     * How much too low Android puts rows in the middle of a column [height] px high: it halves what their whole px leave, which is more than
+     * they do by all they lost. NaN in a height that isn't theirs, where less than a px over and under them cancels out.
+     */
+    private fun tooLowPx(height: Int): Double {
+        var whole = paddingTop + paddingBottom
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility != View.GONE) whole += c.measuredHeight + (c.layoutParams as LayoutParams).run { topMargin + bottomMargin }
+        }
+        val android = ((height - whole) / 2).toDouble()
+        if (!stretched) return android
+        val lost = lostPx()
+        return if (abs(lost) < 1) Double.NaN else android - (height - whole - lost) / 2
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // Rows in the middle of a height that isn't theirs: what the sizes over and under them lost cancels out.
-        if (stretched && centred) return
+        val low = if (centred) tooLowPx(b - t) else 0.0
+        if (low.isNaN()) return
         // The top still shifts when the bottom cancels its rounding error in the total height.
-        var lost = lostTopPx.toDouble() + shiftPx
+        var lost = lostTopPx.toDouble() + shiftPx - low
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == View.GONE) continue

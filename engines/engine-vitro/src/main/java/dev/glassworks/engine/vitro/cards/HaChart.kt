@@ -27,8 +27,7 @@ import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.platform.Platform
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Calendar
@@ -337,11 +336,14 @@ object HaChartFormat {
     fun yFractionDigits(min: Double, max: Double, includeZero: Boolean = false): Int {
         val lo = if (includeZero) min(min, 0.0) else min
         val hi = if (includeZero) max(max, 0.0) else max
-        val range = hi - lo
-        if (!range.isFinite() || range <= 0) return 1
-        val magnitude = max(abs(lo), abs(hi))
-        if (range <= magnitude * 1e-10) return 1
-        return ECharts.precision(ECharts.nice(range / 5, true))
+        if (isNegligibleRange(lo, hi)) return 1
+        return ECharts.precision(ECharts.nice((hi - lo) / 5, true))
+    }
+
+    /** Nothing, or only the rounding noise of summed or averaged readings (`isNegligibleRange`). */
+    fun isNegligibleRange(min: Double, max: Double): Boolean {
+        val range = max - min
+        return !range.isFinite() || range <= 0 || range <= max(abs(min), abs(max)) * 1e-10
     }
 }
 
@@ -351,15 +353,16 @@ object HaChartFormat {
  */
 class HaYBounds(val fixMin: Double?, val fixMax: Double?, val fractionDigits: Int) {
     companion object {
-        fun of(dataMin: Double, dataMax: Double, unit: String?, includeZero: Boolean, cfgMin: Double?, cfgMax: Double?): HaYBounds {
+        fun of(dataMin: Double, dataMax: Double, unit: String?, includeZero: Boolean, cfgMin: Double?, cfgMax: Double?, noiseIsFlat: Boolean): HaYBounds {
             val naturalMax = if (unit == "%") 100.0 else null
             var min = cfgMin
             var max = cfgMax
             var gap = 0.0
             if (!includeZero && dataMin.isFinite() && dataMax.isFinite()) {
-                if (dataMin == dataMax) {
-                    var lo = dataMin
-                    var hi = dataMax
+                // Before 2027.1 only one value is flat: HA zooms in on the noise and writes one number on every tick.
+                if (if (noiseIsFlat) HaChartFormat.isNegligibleRange(dataMin, dataMax) else dataMin == dataMax) {
+                    var lo = dataMin + (dataMax - dataMin) / 2
+                    var hi = lo
                     if (lo != 0.0) {
                         val e = abs(lo)
                         if (cfgMax == null) { hi += e / 2; lo -= e / 2 } else lo -= e / 2
@@ -437,7 +440,22 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     /** What a tap put over the chart ([ChartTips]), or null. */
     internal var over: ChartScene? = null
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (field === v) return
+            field = v
+            if (v == null) clearBaseCache()
+            invalidate()
+        }
+
+    /** Cached GPU compositing layer of the static base scene while [over] is active (API 29+). */
+    internal var baseCache: Any? = null
+        private set
+
+    private fun clearBaseCache() {
+        val c = baseCache ?: return
+        baseCache = null
+        if (Platform.hasRenderNode) (c as ChartBaseCache).release()
+    }
 
     /** The scene last built for this chart's size, or null before its first layout (tests). */
     internal val builtScene: ChartScene? get() = scene
@@ -450,6 +468,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     private var labels: ChartLabels? = null
     private var detached = false
     private var canvasLeft = 0f
+
+    /** The chart's box is laid out from the left in every language (`.chart-container.has-axis-legend { direction: ltr }`). */
+    internal var fromLeft = false
+        set(v) { if (field != v) { field = v; ensureScene() } }
     private var shownWidth = 0f
     private var shownHeight = 0f
     private var sx = 1f
@@ -461,6 +483,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     /** Filtered: a label lands on whole device px at the identity, but a matrix a float off it shouldn't snap it sharp. */
     private val labelPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Repaint an unzoomed chart with the same data and size, including blank axes. */
+    internal fun redraw() { build?.let(::setSizedScene) }
 
     fun setScene(builder: (widthCss: Float) -> ChartScene) = setSizedScene { w, _ -> builder(w) }
 
@@ -489,6 +514,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val boxW = boxWidthCss()
         val changed = builtWidth != w || builtBoxWidth != boxW || builtHeight != hCss
         if (changed) {
+            clearBaseCache()
             val sc = b(w, h)
             scene = sc
             builtWidth = w
@@ -499,7 +525,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val current = scene ?: return
         // The canvas begins at the inline start. In RTL the right edge stays put and the rounded clientWidth
         // is subtracted before snapping the left edge. At w498 this leaves columns 1..696 in a 697 px box.
-        val rtl = pageRtl(this)
+        val rtl = !fromLeft && pageRtl(this)
         val prevLeft = canvasLeft
         val prevShownW = shownWidth
         val prevShownH = shownHeight
@@ -559,7 +585,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
             val p = v.parent as? View ?: return own
             val lp = v.layoutParams
             if (lp is dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams && !lp.exactWidthCss.isNaN()) {
-                val exact = lp.exactWidthCss - (v.width - width) / density
+                // The grid measures CSS pixels at page density. An Energy canvas can have its own scale.
+                val pageDp = p.resources.displayMetrics.density
+                val cell = lp.exactWidthCss * (pageDp / density)
+                val exact = cell - (v.width - width) / density
                 // The cell's own rounding, never another layout: within a device px of the view's.
                 return if (kotlin.math.abs(exact - own) * density < 1f) exact else own
             }
@@ -593,19 +622,38 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     override fun onDraw(canvas: Canvas) {
         if (canvas.isHardwareAccelerated) widestLayer = canvas.maximumBitmapWidth
         val s = scene ?: return
+        val active = over
+        val frame = labels?.forFrame
+        val items = if (active != null && drawWithBaseCache(canvas, s, active, frame)) active.order else active?.over(s) ?: s.order
+        if (items.isEmpty()) return
         canvas.save()
         if (canvasLeft != 0f) canvas.translate(canvasLeft, 0f)
         canvas.clipRect(0f, 0f, shownWidth, shownHeight)
         canvas.scale(density * sx, density * sy)
-        val frame = labels?.forFrame
-        for (item in over?.over(s) ?: s.order) when (item) {
+        drawItems(canvas, items, frame, active)
+        canvas.restore()
+    }
+
+    private fun drawWithBaseCache(canvas: Canvas, s: ChartScene, active: ChartScene, frame: Map<ChartScene.Text, StretchedLabel>?): Boolean {
+        if (!Platform.hasRenderNode || !canvas.isHardwareAccelerated || canvasLeft < 0f) return false
+        val nodeW = max(width, ceil(canvasLeft + shownWidth).toInt())
+        val nodeH = max(height, ceil(shownHeight).toInt())
+        if (nodeW <= 0 || nodeH <= 0 || nodeW > widestLayer || nodeH > widestLayer || nodeW.toLong() * nodeH > MAX_BASE_CACHE_PIXELS) return false
+        val cache = (baseCache as? ChartBaseCache) ?: ChartBaseCache().also { baseCache = it }
+        cache.draw(canvas, s, active, frame, nodeW, nodeH, canvasLeft, shownWidth, shownHeight, density * sx, density * sy) { c ->
+            drawItems(c, active.baseOver(s), frame, active)
+        }
+        return true
+    }
+
+    private fun drawItems(canvas: Canvas, items: List<Any>, frame: Map<ChartScene.Text, StretchedLabel>?, active: ChartScene?) {
+        for (item in items) when (item) {
             is ChartScene.Text -> {
                 val label = frame?.get(item)
                 if (label == null) drawText(canvas, item) else drawStretchedText(canvas, label)
             }
-            else -> ChartScene.paint(canvas, item, paint, over)
+            else -> ChartScene.paint(canvas, item, paint, active)
         }
-        canvas.restore()
     }
 
     /** A text of the chart as it stands in this view, px: where its line begins, how wide it is, and its middle. */
@@ -619,8 +667,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val ky = density * sy
         val measure = Paint(textPaint)
         return (s.texts + over?.texts.orEmpty()).filter { it.border == 0f && it.text.isNotEmpty() }.map { t ->
-            measure.cssTypeface = VitroFonts.system(if (t.bold) 700 else 400)
-            measure.textSize = t.size
+            measure.setLabel(t)
             val wide = measure.measureText(t.drawn)
             val start = when (t.align) { Paint.Align.CENTER -> t.x - wide / 2f; Paint.Align.RIGHT -> t.x - wide; else -> t.x }
             Label(t.text, canvasLeft + start * kx, wide * kx, t.cy * ky, t.size * kx, t.bold, t.color)
@@ -629,6 +676,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     override fun onDetachedFromWindow() {
         detached = true
+        clearBaseCache()
         labels?.cancel()
         labels = null
         super.onDetachedFromWindow()
@@ -662,6 +710,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     }
 
     companion object {
+        private const val MAX_BASE_CACHE_PIXELS = 2_073_600L
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         /**
@@ -704,12 +753,29 @@ class ChartView(context: Context, private val density: Float) : View(context) {
          * The width of [text] in its chart font as ECharts lays it out, unrounded (CSS px): what the browser's canvas
          * `measureText` gives, Roboto's linear advances. Measured at 12 px, Android's advances come out in whole
          * pixels ("1,020" is 30 px where HA's canvas measures 29.31), which moved the history graph's grid a CSS
-         * pixel right of HA's (#1038). Measured at the font's em and scaled, they're exact.
+         * pixel right of HA's (#1038). Measured at the font's em and scaled, they're exact; with [density] (> 0),
+         * each glyph's CSS advance is rounded to GeckoView's app units per device px (`round(60 / density)`), matching
+         * Gecko's `CanvasRenderingContext2D::MeasureText` (#4908: 1x "4:00 AM" is 2667/60 = 44.45 vs 1.5x 1777/40 = 44.425).
          */
-        fun width(text: String, size: Float = 12f, bold: Boolean = false): Float {
-            measurePaint.cssTypeface = VitroFonts.system(if (bold) 700 else 400)
+        fun width(text: String, size: Float = 12f, bold: Boolean = false, density: Float = 0f): Float {
+            if (text.isEmpty()) return 0f
+            measurePaint.chartFont(text, bold)
             measurePaint.textSize = MEASURE_SIZE
-            return measurePaint.measureText(text) * size / MEASURE_SIZE
+            if (density <= 0f) return measurePaint.measureText(text) * size / MEASURE_SIZE
+            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+            val scale = size.toDouble() / MEASURE_SIZE
+            val widths = FloatArray(text.length)
+            // Gecko shapes each word and space separately, without kerning across a space.
+            var sum = 0
+            var start = 0
+            while (start < text.length) {
+                var end = start + 1
+                if (!text[start].isWhitespace()) while (end < text.length && !text[end].isWhitespace()) end++
+                val count = measurePaint.getTextWidths(text, start, end, widths)
+                for (i in 0 until count) sum += floor(widths[i].toDouble() * scale * au + 0.5).toInt()
+                start = end
+            }
+            return sum.toFloat() / au
         }
     }
 }

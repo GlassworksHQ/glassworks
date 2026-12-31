@@ -76,6 +76,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     }
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
+    private var preparation: StreamScheduler.Cancellable? = null
     private var started = false
     private var closed = false
     private var active = true
@@ -219,17 +220,15 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             WebRtcRuntime.rendererUnavailable?.let { why ->
                 return@post report { it.onError(HaError(HaWebRtcStream.START_FAILED, "renderer: $why")) }
             }
-            // The stream starts first: its first step is HA's client configuration, a round trip over the network,
-            // and libwebrtc's parts and the renderer are made on this thread meanwhile. The answer is taken on this
-            // thread too, after this task, so the peer it makes finds both ready ([runtime]). Either failing closes
-            // the stream before anything else is sent. The stream's wait for video ([HaWebRtcStream.Options.connectTimeoutMs])
-            // counts from here, that setup included, as its KDoc says.
+            // Ask HA immediately. Setup runs in parallel, so a blocked Android audio service
+            // cannot hold this queue, its timeout, a microphone stop or teardown.
+            val scheduler = HandlerScheduler(w)
             val s = HaWebRtcStream(channel, entityId, { config, audio, events ->
                 val made = checkNotNull(runtime) { "libwebrtc isn't ready" }
-                LibWebRtcPeer(made.factory, config, audio, video, events, muted = silent, onSound = ::heardFrom).also { peer = it }
-            }, HandlerScheduler(w), options.stream)
+                LibWebRtcPeer(made.factory, config, audio, video, events, scheduler, muted = silent, onSound = ::heardFrom).also { peer = it }
+            }, scheduler, options.stream)
             s.microphonePeers = WebRtcPeer.Factory { config, audio, events ->
-                LibWebRtcPeer(checkNotNull(runtime).factory, config, audio, video, events, sendAudio = true, muted = silent, onSound = ::heardFrom).also { peer = it }
+                LibWebRtcPeer(checkNotNull(runtime).factory, config, audio, video, events, scheduler, sendAudio = true, muted = silent, onSound = ::heardFrom).also { peer = it }
             }
             s.onMicrophone = { state ->
                 main.post { if (!closed) onMicrophone?.invoke(state) }
@@ -241,31 +240,40 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             s.steadyFrames = steady
             stream = s
             s.setActive(startActive)
+            s.preparing = true
             s.start()
-            val rt = try {
-                WebRtcRuntime.acquire(appContext)
-            } catch (e: RuntimeException) {
-                return@post failStart(s, "libwebrtc: ${e.message}")
-            } catch (e: LinkageError) {
-                return@post failStart(s, "libwebrtc: ${e.message}")
-            }
-            // The render thread's EGL context can fail too (no EGL config, a lost display): give the runtime back and
-            // report it, as for the runtime itself, so the caller closes the player. The check, the start and the
-            // record of a failure are one step across every player, so after one failure no other player tries.
-            val rendererFailed = synchronized(WebRtcRuntime.rendererLock) {
-                WebRtcRuntime.rendererUnavailable ?: try {
-                    video.init(rt.egl)
-                    null
-                } catch (e: RuntimeException) {
-                    (e.message ?: e.javaClass.simpleName).also { WebRtcRuntime.rendererUnavailable = it }
-                }
-            }
-            if (rendererFailed != null) {
-                WebRtcRuntime.release()
-                return@post failStart(s, "renderer: $rendererFailed")
-            }
-            runtime = rt
         }
+        preparation = WebRtcRuntime.prepare(appContext) { result ->
+            if (!w.post { prepared(result) }) result.onSuccess { WebRtcRuntime.release() }
+        }
+    }
+
+    private fun prepared(result: Result<WebRtcRuntime.Handle>) {
+        val s = stream
+        if (s == null || s.ended) {
+            result.onSuccess { WebRtcRuntime.release() }
+            return
+        }
+        val rt = result.getOrElse {
+            return failStart(s, "libwebrtc: ${it.message}")
+        }
+        // The render thread's EGL context can fail too (no EGL config, a lost display): give the runtime back and
+        // report it, as for the runtime itself, so the caller closes the player. The check, the start and the
+        // record of a failure are one step across every player, so after one failure no other player tries.
+        val rendererFailed = synchronized(WebRtcRuntime.rendererLock) {
+            WebRtcRuntime.rendererUnavailable ?: try {
+                video.init(rt.egl)
+                null
+            } catch (e: RuntimeException) {
+                (e.message ?: e.javaClass.simpleName).also { WebRtcRuntime.rendererUnavailable = it }
+            }
+        }
+        if (rendererFailed != null) {
+            WebRtcRuntime.release()
+            return failStart(s, "renderer: $rendererFailed")
+        }
+        runtime = rt
+        s.preparing = false
     }
 
     /**
@@ -319,14 +327,35 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
 
     /** Ends playback and frees everything. Idempotent. Main thread. */
     @MainThread
-    public fun close() {
-        if (closed) return
+    public fun close(): Unit = end(null)
+
+    /**
+     * [close], and [done] runs once the connection and its decoders are really free, which is a moment after this
+     * returns: for an app that is about to end its process. Once for each call, also when the player is closed already
+     * or never started, on any thread, this one included. It also runs when nothing more can be freed, because the
+     * player's own thread has ended. Main thread.
+     */
+    @MainThread
+    public fun close(done: Runnable): Unit = end(done)
+
+    private fun end(done: Runnable?) {
+        val w = worker
+        if (closed) {
+            // Behind a teardown that still runs; at once after it, when the thread takes nothing any more.
+            if (done != null && (w == null || !w.post(done))) done.run()
+            return
+        }
         closed = true
+        preparation?.cancel()
+        preparation = null
         listener = null
         onMicrophone = null
         onMicrophoneLevel = null
         onSound = null
-        val w = worker ?: return
+        if (w == null) {
+            done?.run()
+            return
+        }
         val t = thread
         val queued = w.post {
             // Every step runs, whatever an earlier one throws (a channel's unsubscribe, say).
@@ -345,11 +374,15 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
                         t?.quitSafely()
                         // Until teardown finishes, a stop must still queue behind it.
                         main.post { worker = null }
+                        done?.run()
                     }
                 }
             }
         }
-        if (!queued) worker = null
+        if (!queued) {
+            worker = null
+            done?.run()
+        }
     }
 
     /** What every player shares: libwebrtc's parts, made ahead of one with [prewarm]. */
@@ -363,6 +396,21 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         public fun prewarm(context: Context) {
             val app = context.applicationContext ?: context
             WebRtcRuntime.prewarm(app)
+        }
+
+        /**
+         * While shared setup is pending, notify [ready] on the main thread when it finishes,
+         * even if this player is closed to make room for another stream. Null if already idle.
+         */
+        @MainThread
+        public fun whenPreparing(ready: Runnable): StreamScheduler.Cancellable? {
+            val main = Handler(Looper.getMainLooper())
+            var cancelled = false
+            val waiting = WebRtcRuntime.whenPreparing { main.post { if (!cancelled) ready.run() } } ?: return null
+            return StreamScheduler.Cancellable {
+                cancelled = true
+                waiting.cancel()
+            }
         }
     }
 
@@ -432,7 +480,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         override fun onError(error: HaError) = report { it.onError(error) }
     }
 
-    private class HandlerScheduler(private val handler: Handler) : StreamScheduler {
+    internal class HandlerScheduler(private val handler: Handler) : StreamScheduler {
         override fun post(task: Runnable) {
             handler.post(task)
         }

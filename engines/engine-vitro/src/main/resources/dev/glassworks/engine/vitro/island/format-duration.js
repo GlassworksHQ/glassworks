@@ -6,7 +6,7 @@
 //
 // HA's computeStateDisplay formats the state of a numeric entity whose device class is `duration` and whose unit is
 // `min`, `h` or `d` with formatDuration (common/datetime/format_duration.ts, frontend 20261125.1): the value, rounded
-// to the entity's display precision, is split into that unit and the next smaller one and written by
+// according to the server release, is split into that unit and the next smaller one and written by
 // Intl.DurationFormat in its narrow style, the larger unit always shown. Where the browser has no
 // Intl.DurationFormat (older Gecko), HA's own fallback writes the same thing with Intl.NumberFormat's units and
 // Intl.ListFormat; this is that fallback, unchanged. A value DurationFormat refuses (not a number) throws, and the
@@ -73,34 +73,29 @@ function vitroCreateDurationFormat(language, options, intl) {
 
 const vitroDurationFormats = new Map();
 
-// HA's formatDuration: [duration] (a state string) in [unit] (`min`, `h` or `d`), rounded to [precision] when the
-// entity has one, for [locale] (HA's FrontendLocaleData; only its language counts).
-function vitroFormatDuration(locale, duration, unit, precision, intl) {
+// January counts whole sub-units first. Earlier releases round to the display precision and split the remainder.
+function vitroFormatDuration(locale, duration, unit, precision, intl, split = false) {
   const raw = parseFloat(duration);
-  const value = precision !== undefined && precision !== null ? Math.round(raw * 10 ** precision) / 10 ** precision : raw;
-  let input;
-  let display;
+  const radix = unit === 'd' ? 24 : 60;
+  let whole, rest;
+  if (split) {
+    const value = precision === 0 ? Math.round(raw) : raw;
+    const total = Math.floor(Math.round(Math.abs(value) * radix * 1e6) / 1e6);
+    const sign = value < 0 ? -1 : 1;
+    const magnitude = Math.floor(total / radix);
+    whole = sign * magnitude;
+    rest = sign * (total - magnitude * radix);
+  } else {
+    const value = precision != null ? Math.round(raw * 10 ** precision) / 10 ** precision : raw;
+    whole = Math.floor(value);
+    rest = Math.floor((value - whole) * radix);
+  }
+  let input, display;
   switch (unit) {
-    case 'd': {
-      const days = Math.floor(value);
-      input = { days, hours: Math.floor((value - days) * 24) };
-      display = 'daysDisplay';
-      break;
-    }
-    case 'h': {
-      const hours = Math.floor(value);
-      input = { hours, minutes: Math.floor((value - hours) * 60) };
-      display = 'hoursDisplay';
-      break;
-    }
-    case 'min': {
-      const minutes = Math.floor(value);
-      input = { minutes, seconds: Math.floor((value - minutes) * 60) };
-      display = 'minutesDisplay';
-      break;
-    }
-    default:
-      throw new Error('Invalid duration unit');
+    case 'd': input = { days: whole, hours: rest }; display = 'daysDisplay'; break;
+    case 'h': input = { hours: whole, minutes: rest }; display = 'hoursDisplay'; break;
+    case 'min': input = { minutes: whole, seconds: rest }; display = 'minutesDisplay'; break;
+    default: throw new Error('Invalid duration unit');
   }
   const language = (locale && locale.language) || 'en';
   // One formatter per language and unit, as HA memoizes one per locale.

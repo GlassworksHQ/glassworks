@@ -13,6 +13,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
@@ -62,6 +63,12 @@ class HaCodeDialogTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = ArrayList<Triple<String, String, JSONObject?>>()
+    private var epoch = 0L
+    private var connected = true
+    private val connections = mutableListOf<Long>()
+    private val messages = mutableListOf<String>()
+    private val watchers = mutableSetOf<(Boolean) -> Unit>()
+    private var serviceAnswer: ((Boolean) -> Unit)? = null
     private val ws = ArrayList<JSONObject>()
     private var wsAnswer: (JSONObject) -> Any? = { null }
 
@@ -75,6 +82,15 @@ class HaCodeDialogTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
+        callServiceThen = { d, s, data, _, done ->
+            calls += Triple(d, s, data)
+            connections += epoch
+            serviceAnswer = done
+        },
+        haConnected = { connected },
+        haConnectionEpoch = { epoch },
+        watchConnection = { watch -> watchers.add(watch); { watchers.remove(watch) } },
+        showToast = { messages += it.message },
         callWs = { msg, done -> ws += msg; done(true, wsAnswer(msg), null) },
         navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -611,6 +627,294 @@ class HaCodeDialogTest {
         return sheet
     }
 
+    private fun protectedDisarm(): MoreInfoSheet {
+        alarm("armed_away", "code_format" to "number", "code_arm_required" to false)
+        val sheet = sheet()
+        all(sheet).filterIsInstance<AlarmModesSelect>().single().options.getValue("disarmed").performClick()
+        return sheet
+    }
+
+    @Test fun lateDisarmLookupCannotOvertakeArming() {
+        wsAnswer = { JSONObject("""{"options":{"alarm_control_panel":{"default_code":"configured"}}}""") }
+        val select = all(protectedDisarm()).filterIsInstance<AlarmModesSelect>().single()
+        select.options.getValue("armed_home").performClick()
+        idle()
+        val (domain, service, data) = calls.single()
+        assertEquals("alarm_control_panel" to "alarm_arm_home", domain to service)
+        assertEquals("alarm_control_panel.house", data!!.getString("entity_id"))
+        assertFalse(data.has("code"))
+        assertNull(HaCodeDialog.lastShown)
+    }
+
+    @Test fun keepingTheCurrentModeCancelsAPendingDisarm() {
+        val select = all(protectedDisarm()).filterIsInstance<AlarmModesSelect>().single()
+        select.options.getValue("armed_away").performClick()
+        idle()
+        assertTrue(calls.isEmpty())
+        assertNull(HaCodeDialog.lastShown)
+    }
+
+    @Test fun aDisarmLookupBelongsToOneOpeningAndAnAvailableAlarm() {
+        val first = protectedDisarm()
+        first.show("alarm_control_panel.house")
+        idle()
+        assertNull(HaCodeDialog.lastShown)
+        assertTrue(messages.isEmpty())
+        protectedDisarm()
+        alarm("unavailable")
+        idle()
+        assertNull(HaCodeDialog.lastShown)
+        assertTrue(messages.single().contains("alarm_control_panel/alarm_disarm"))
+        protectedDisarm().dismiss()
+        idle()
+        assertNull(HaCodeDialog.lastShown)
+        assertEquals(1, messages.size)
+        assertTrue(calls.isEmpty())
+    }
+
+    private fun connect(up: Boolean) {
+        connected = up
+        if (up) epoch++
+        watchers.toList().forEach { it(up) }
+        idle()
+    }
+
+    private fun enterDisarmCode(from: String = "armed_away"): Pair<MoreInfoSheet, EnterCodeView> {
+        alarm(from, "code_format" to "number")
+        val sheet = sheet()
+        if (from in listOf("pending", "arming", "triggered")) {
+            all(sheet).single { it is TextView && it.text == "Disarm" && shown(it, sheet) }.performClick()
+        } else {
+            all(sheet).filterIsInstance<AlarmModesSelect>().single().options.getValue("disarmed").performClick()
+        }
+        idle()
+        val dialog = HaCodeDialog.lastView!!
+        dialog.keys.getValue("2").performClick()
+        return sheet to dialog
+    }
+
+    private fun submitDisarm(dialog: EnterCodeView) {
+        assertTrue(HaCodeDialog.lastShown!!.isShowing)
+        val typed = dialog.code
+        assertTrue(typed.isNotEmpty())
+        dialog.keys.getValue("submit").performClick()
+        idle()
+        assertTrue(dialog.code.isEmpty())
+        assertEquals(1, calls.size)
+        val (domain, service, data) = calls.single()
+        assertEquals("alarm_control_panel" to "alarm_disarm", domain to service)
+        assertEquals("alarm_control_panel.house", data!!.getString("entity_id"))
+        assertTrue(typed == data.optString("code"))
+    }
+
+    @Test fun anUnknownAlarmAcceptsDisarmButUnavailableDoesNot() {
+        val (sheet, dialog) = enterDisarmCode("unknown")
+        submitDisarm(dialog)
+        alarm("unavailable")
+        idle()
+        assertFalse(all(sheet).filterIsInstance<AlarmModesSelect>().single().options.getValue("disarmed").isEnabled)
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun anUnknownAlarmRetiresThePromptWhenDisarmedAndExplainsAnInterruption() {
+        for (state in listOf("disarmed", "unavailable")) {
+            val (sheet, dialog) = enterDisarmCode("unknown")
+            alarm(state)
+            idle()
+            assertFalse(HaCodeDialog.lastShown!!.isShowing)
+            assertTrue(dialog.code.isEmpty() && calls.isEmpty())
+            assertEquals(if (state == "unavailable") 1 else 0, messages.size)
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun aRemovedAlarmCannotReceiveAnEntryBeforeItsViewUpdates() {
+        val (_, dialog) = enterDisarmCode("unknown")
+        store.applyCompressedEvent(JSONObject("""{"r":["alarm_control_panel.house"]}"""))
+        dialog.keys.getValue("submit").performClick()
+        idle()
+        assertTrue(calls.isEmpty() && dialog.code.isEmpty())
+        assertTrue(messages.single().contains("alarm_control_panel/alarm_disarm"))
+    }
+
+    @Test fun disarmWhilePendingStillWorksAfterTheAlarmTriggers() {
+        val (_, dialog) = enterDisarmCode("pending")
+        alarm("triggered", "code_format" to "number")
+        idle()
+        submitDisarm(dialog)
+    }
+
+    @Test fun disarmWhileArmingStillWorksAfterArmingFinishes() {
+        val (_, dialog) = enterDisarmCode("arming")
+        alarm("armed_away", "code_format" to "number")
+        idle()
+        submitDisarm(dialog)
+    }
+
+    @Test fun aChangeToTheCodeRequirementDoesNotDiscardAnEnteredCode() {
+        val (_, dialog) = enterDisarmCode()
+        alarm("armed_home")
+        idle()
+        submitDisarm(dialog)
+    }
+
+    @Test fun submitUsesTheCurrentConnectionWithoutReplayingTheCode() {
+        val (sheet, dialog) = enterDisarmCode()
+        connect(false)
+        connect(true)
+        sheet.reconnected()
+        submitDisarm(dialog)
+        assertEquals(listOf(epoch), connections)
+        assertEquals(1, ws.size)
+    }
+
+    @Test fun submittingOfflineReportsFailureAndForgetsTheCode() {
+        val (sheet, dialog) = enterDisarmCode()
+        connect(false)
+        assertTrue(HaCodeDialog.lastShown!!.isShowing)
+        dialog.keys.getValue("submit").performClick()
+        idle()
+        assertTrue(dialog.code.isEmpty())
+        assertFalse(HaCodeDialog.lastShown!!.isShowing)
+        assertEquals(dev.glassworks.engine.vitro.data.ServiceCallFailure.message("alarm_control_panel", "alarm_disarm", null, null), messages.single())
+        connect(true)
+        sheet.reconnected()
+        idle()
+        assertTrue(calls.isEmpty())
+        assertEquals(1, ws.size)
+    }
+
+    @Test fun onlyTheRegistryReadIsRepeatedOnceAfterAReconnect() {
+        wsAnswer = { if (ws.size == 1) JSONObject("""{"options":{"alarm_control_panel":{"default_code":"configured"}}}""") else null }
+        val sheet = protectedDisarm()
+        epoch++
+        idle()
+        sheet.reconnected()
+        idle()
+        assertEquals(2, ws.size)
+        assertTrue(calls.isEmpty())
+        assertTrue(HaCodeDialog.lastShown!!.isShowing)
+        HaCodeDialog.lastView!!.closeButton.performClick()
+    }
+
+    @Test fun losingTwoLookupsDoesNotStartAThirdOne() {
+        val sheet = protectedDisarm()
+        connect(false)
+        assertNull(HaCodeDialog.lastShown)
+        connect(true)
+        sheet.reconnected()
+        epoch++
+        idle()
+        sheet.reconnected()
+        idle()
+        assertEquals(2, ws.size)
+        assertEquals(1, messages.size)
+        assertTrue(calls.isEmpty())
+        assertNull(HaCodeDialog.lastShown)
+    }
+
+    @Test fun aSecondDisarmDoesNotWaitForTheFirstServiceReply() {
+        alarm("armed_home")
+        val select = all(sheet()).filterIsInstance<AlarmModesSelect>().single()
+        repeat(2) { select.options.getValue("disarmed").performClick() }
+        assertEquals(listOf("alarm_disarm", "alarm_disarm"), calls.map { it.second })
+    }
+
+    @Test fun anInvalidChoiceClosesThePromptAndErasesTheCodeAtOnce() {
+        fun check(cancel: (MoreInfoSheet) -> Unit) {
+            val (sheet, dialog) = enterDisarmCode()
+            val window = HaCodeDialog.lastShown!!
+            cancel(sheet)
+            idle()
+            assertFalse(window.isShowing)
+            assertTrue(dialog.code.isEmpty())
+            assertTrue(calls.isEmpty())
+        }
+        check { it.dismiss() }
+        check { it.show("alarm_control_panel.house") }
+        check { alarm("unavailable") }
+        check { alarm("disarmed") }
+        check { store.applyCompressedEvent(JSONObject("""{"r":["alarm_control_panel.house"]}""")) }
+    }
+
+    @Test fun anUnsupportedArmModeClosesThePromptButAnOrdinaryStateChangeDoesNot() {
+        alarm("disarmed", "code_format" to "number", "code_arm_required" to true)
+        val select = all(sheet()).filterIsInstance<AlarmModesSelect>().single()
+        select.options.getValue("armed_home").performClick()
+        idle()
+        val window = HaCodeDialog.lastShown!!
+        alarm("armed_away", "code_format" to "number", "code_arm_required" to true)
+        idle()
+        assertTrue(window.isShowing)
+        alarm("armed_away", "supported_features" to 2)
+        idle()
+        assertFalse(window.isShowing)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun aRevealedCodeIsStillPrivateToTalkBack() {
+        protectedDisarm()
+        idle()
+        val dialog = HaCodeDialog.lastView!!
+        all(dialog).single { it.contentDescription == "Show password" }.performClick()
+        dialog.keys.getValue("2").performClick()
+        val node = dialog.codeInput.createAccessibilityNodeInfo()
+        assertTrue(node.isPassword)
+        assertTrue(node.text.isNullOrEmpty())
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+        dialog.codeInput.dispatchPopulateAccessibilityEvent(event)
+        assertTrue(event.text.isEmpty())
+        dialog.closeButton.performClick()
+    }
+
+    @Test fun refusingACodedArmDoesNotResendOrReuseTheCode() {
+        alarm("disarmed", "code_format" to "number", "code_arm_required" to true)
+        val select = all(sheet()).filterIsInstance<AlarmModesSelect>().single()
+        val away = select.options.getValue("armed_away")
+        away.performClick()
+        idle()
+        val dialog = HaCodeDialog.lastView!!
+        dialog.keys.getValue("2").performClick()
+        dialog.keys.getValue("submit").performClick()
+        serviceAnswer?.invoke(false)
+        idle()
+        assertTrue(dialog.code.isEmpty())
+        assertEquals(1, calls.size)
+        assertNull(away.background)
+        away.performClick()
+        idle()
+        assertEquals(2, ws.size)
+        assertTrue(HaCodeDialog.lastView!!.code.isEmpty())
+        assertEquals(1, calls.size)
+        HaCodeDialog.lastView!!.closeButton.performClick()
+    }
+
+    @Test fun onlyReportedAlarmModesAreSelectedEvenAfterAServiceReply() {
+        alarm("disarmed")
+        val select = all(sheet()).filterIsInstance<AlarmModesSelect>().single()
+        val away = select.options.getValue("armed_away")
+        val disarmed = select.options.getValue("disarmed")
+        away.performClick()
+        assertNull(away.background)
+        assertFalse(away.createAccessibilityNodeInfo().isChecked)
+        assertTrue(disarmed.createAccessibilityNodeInfo().isChecked)
+        away.performClick()
+        assertEquals(1, calls.size)
+        serviceAnswer!!(false)
+        idle()
+        assertNull(away.background)
+        assertNotNull(disarmed.background)
+        away.performClick()
+        assertEquals(listOf("alarm_arm_away", "alarm_arm_away"), calls.map { it.second })
+        serviceAnswer!!(true)
+        idle()
+        assertNull(away.background)
+        alarm("armed_away")
+        idle()
+        assertNotNull(away.background)
+        assertTrue(away.createAccessibilityNodeInfo().isChecked)
+    }
+
     @Test fun moreInfoOffersTheModesAndAsksForTheCodeBeforeArming() {
         alarm("disarmed", "code_format" to "number", "code_arm_required" to true)
         val s = sheet()
@@ -672,7 +976,7 @@ class HaCodeDialogTest {
         try {
             HaLocale.set(FrontendLocale(language = language), notify = false)
             HaText.install(language, mapOf("ui.card.alarm_control_panel.modes.armed_home" to text))
-            val select = AlarmModesSelect(ctx()) { _, _ -> }
+            val select = AlarmModesSelect(ctx()) { }
             select.bind(EntityState("alarm_control_panel.house", "disarmed", mapOf("supported_features" to 1)), Color.BLUE, Color.GRAY)
             select.measure(View.MeasureSpec.makeMeasureSpec(195, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
             select.layout(0, 0, 195, 300)

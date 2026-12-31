@@ -18,6 +18,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.SidebarNow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -124,6 +126,29 @@ class LayoutCardColumnsTest {
         is Block -> listOf("${view.title} $x-${x + view.width} $y")
         is ViewGroup -> (0 until view.childCount).flatMap { i -> view.getChildAt(i).let { placed(it, x + it.left, y + it.top) } }
         else -> emptyList()
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h1280dp-mdpi")
+    fun omittedAndNullLayoutTypesKeepOctobersColumnsInsideTheCard() {
+        val cards = "ABC".map { """{"type":"entities","title":"$it","entities":["light.a"]}""" }
+        for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+            val page = VitroView(ctx.context, ctx.store, 0)
+            val session = page.useTestSession(haConfig = { JSONObject().put("version", version) })
+            val parent = testContext(ctx.context, ctx.store, session = session)
+            for (field in listOf("", """"layout_type":null,""")) {
+                val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:layout-card",$field"cards":$cards}"""))
+                val host = page.buildCard(config, parent, fillViewport = false) as ViewGroup
+                layOut(host, 460)
+                val card = host.getChildAt(0) as MasonryLayoutCard
+                val row = card.getChildAt(0) as ViewGroup
+                val columns = (0 until row.childCount).map { i ->
+                    val column = row.getChildAt(i) as ViewGroup
+                    column.left to column.childCount
+                }
+                assertEquals("$version $field", listOf(4 to 2, 230 to 1), columns)
+            }
+        }
     }
 
     @Test

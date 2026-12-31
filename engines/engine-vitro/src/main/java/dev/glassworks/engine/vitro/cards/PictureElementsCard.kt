@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ConditionsError
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
@@ -35,6 +36,8 @@ import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -126,7 +129,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
     private val sized = SizedPicture(ctx, imageView) {
         val across = ExactOrigin.exactWidthOf(imageView, imageView.width) ?: imageView.width.toFloat()
-        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx, across = across, filterPng = true)
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx, across = across, filterPng = true,
+            jpegHeight = imageView.height.takeIf { fixedRatio == null })
     }
 
     /** The picture's shape in the cell's exact width, plus ha-card's header exact height when `title` is set (#3469, #3994). */
@@ -164,6 +168,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
     private val timedChecks = ArrayList<() -> Unit>()
+    private val stateBadges = ArrayList<PictureStateBadge>()
 
     /** Those whose conditions read the window's width (HA's media query listener): checked as it changes. */
     private val screenChecks = ArrayList<() -> Unit>()
@@ -194,6 +199,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        for (badge in stateBadges) badge.waits = paused
         if (timedChecks.isEmpty()) return
         ctx.main.removeCallbacks(timedTick)
         if (!paused && isAttachedToWindow) {
@@ -311,6 +317,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val explicitSize = widthSize != null || heightSize != null || stretched
         val labelText = if (el.type == "state-label") ElementTextStyle(elementCtx(el), style) else null
         val boxStyle = labelText?.let { ElementBoxStyle.parse(style, it.color, it.size, ctx.dp) }
+        val ownCard = el.type == ButtonCardTemplates.TYPE
         val built: View = when (el.type) {
             "state-icon" -> stateIcon(el, bindOwnActions = !explicitSize)
             "state-label" -> stateLabel(el, labelText!!, bindOwnActions = true)
@@ -318,13 +325,14 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             "icon" -> plainIcon(el, bindOwnActions = !explicitSize)
             // createHuiElement turns `action-button` into `service-button`.
             "service-button", "action-button" -> serviceButton(el)
+            ButtonCardTemplates.TYPE -> buttonCard(el)
             "image" -> PictureImageElement(ctx, el.raw, ::observe) { v ->
                 bindActions(v, el, "more-info", warnWhenMissing = false, passThroughWhenNone = true)
             }
             else -> return
         }
         val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
-        val view: View = if ((explicitSize || boxStyle?.needsBox == true) && el.type != "image") {
+        val view: View = if ((explicitSize || boxStyle?.needsBox == true) && el.type != "image" && !ownCard) {
             ElementBox(
                 ctx.context, built,
                 spillTouch = ownActions && boxStyle?.clipsOverflow != true,
@@ -350,26 +358,27 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 built.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
         }
-        el.title?.let(::setDescription)
+        if (!ownCard) el.title?.let(::setDescription)
         // HA's tooltip (computeTooltip) when the element has no title: "Window light: Off", what TalkBack reads.
         val eid = el.entity ?: el.raw.text("camera_image") ?: el.raw.text("image_entity")
         // An `icon`'s is read as Home Assistant has it, with the entity's name: its state shows nowhere there.
         fun tooltip(name: String = "") = if (el.raw.has("title") && el.raw.isNull("title")) "" else PictureTooltip.of(el.raw, name)
-        if (el.title == null && eid != null && el.type == "icon") {
+        if (ownCard) {
+            // The card says what it is by itself.
+        } else if (el.title == null && eid != null && el.type == "icon") {
             observe(eid) { s -> setDescription(tooltip(s?.displayName ?: eid)) }
         } else if (el.title == null && eid != null && el.type != "state-label") {
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
-        elementAlpha(style)?.let { view.alpha = it }
         if (boxStyle?.needsSurface != true) {
             ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.cardInk)?.let(view::setBackgroundColor)
         }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
-        if (el.title == null && eid == null && el.type != "state-label") setDescription(tooltip())
+        if (!ownCard && el.title == null && eid == null && el.type != "state-label") setDescription(tooltip())
         floorplan.addView(
             view,
             FloorplanLayout.Params(
-                offsets = el.offsets,
+                offsets = el.offsets, opacity = elementAlpha(style),
                 widthSize = widthSize, heightSize = heightSize, transform = transform,
                 layer = elementLayer(style), takesTouch = style?.text("pointer-events")?.trim() != "none",
             ),
@@ -468,6 +477,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         view.bindHoldAction(ctx, hold, entityFor(hold)) { !missing() }
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
+        if (el.type == "state-icon" && el.entity != null && (tap.action != "none" || hold.action != "none")) {
+            VitroAccess.role(view, A11yRole.BUTTON, actionLabel = { longClick ->
+                ctx.store[el.entity]?.let { PictureTooltip.actionLabel(el.raw, it.displayName, longClick) }
+            })
+        }
     }
 
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
@@ -500,7 +514,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 else HaStateColor.badge(ink, s, stateColor) { rowBadgeTint(ink, s) }
             ink.onColors(icon) { icon.tintColor = tint(ctx.store[eid]) }
             val picCfg = EntityRowConfig(entity = eid, icon = el.icon)
-            val corners = EntityRowSupport.badgeCorners(ctx, eid)
+            val corners = StateBadgeImage.badgeCorners(ctx, eid)
             observe(eid) { s ->
                 // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: an
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
@@ -569,7 +583,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun stateBadge(el: PictureElement, bindOwnActions: Boolean = true): View {
         // HA's label badge with its name under it ([PictureStateBadge], #3331). A tap on the label hanging under a
         // badge without a name misses it, as in HA: the element's box (its host's rect) doesn't reach the overflow.
-        val badge = PictureStateBadge(elementCtx(el), el.raw)
+        val badge = PictureStateBadge(elementCtx(el), el.raw).also { it.waits = paused }
+        stateBadges += badge
         if (bindOwnActions) bindActions(badge, el, "more-info")
         val eid = el.entity ?: return badge
         observe(eid) { s -> badge.bind(s, warnsMissing(eid, s)) }
@@ -599,7 +614,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
      * tap hits, as HA's hit test takes the host's rect.
      */
     private fun iconLineMetrics(side: Int): Pair<Float, Int> {
-        val probe = extLabel(ctx, 14f, 0)
+        val probe = extLabel(ctx, ctx.pageCssPx(PageSize.M), 0)
         val fm = probe.paint.fontMetrics
         val size = probe.textSize
         val line = size * 1.6f
@@ -617,6 +632,16 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             addView(icon, LayoutParams(side, side).apply { topMargin = (top - side).roundToInt() })
             layoutParams = LayoutParams(side, totalH)
         }
+    }
+
+    /**
+     * A custom element is its card itself (`_customCreate`), here a button-card as wide as its `style` says, in a box of its own: the
+     * conditions round the element hide the box, the card's `hidden` the card.
+     */
+    private fun buttonCard(el: PictureElement): View = FrameLayout(ctx.context).apply {
+        clipChildren = false
+        clipToPadding = false
+        addView(CustomButtonCardView(ctx, LovelaceParser.parseCard(el.raw)), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     private fun serviceButton(el: PictureElement): View = PictureServiceButton(elementCtx(el), el.raw)

@@ -139,12 +139,14 @@ class IdleBlockTest {
         (page.view.parent as ViewGroup).addView(block)
         assertTrue(texts(block).toString(), texts(block).any { "8.5" in it })
         assertTrue("the page keeps its dashboard", main.dashboard === before && main.dashboardShown)
+        assertTrue("and the rebuilds for a template's text sizes (#5488)", main.session!!.cardModSizes.page === main)
         main.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.garden", "9.5", mapOf("friendly_name" to "Garden", "unit_of_measurement" to "°C")))
         later(500)
         assertTrue(texts(block).toString(), texts(block).any { "9.5" in it })
         (block.parent as ViewGroup).removeView(block)
         a.handle.close()
         a.handle.close()
+        assertTrue(main.session!!.cardModSizes.page === main)
         awaitCondition("its entity is let go", tick = { later(50) }) { main.store["sensor.garden"] == null }
     }
 
@@ -156,6 +158,44 @@ class IdleBlockTest {
             val block = open(view, dashboard = "others").view!!
             block.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST))
             assertTrue("$view: ${block.measuredHeight}", block.measuredHeight in 1..200)
+        }
+    }
+
+    /** A read Home Assistant refuses ends the block's wait at once since 2027.1, not after the 1.5 s a late one gets. */
+    @Test
+    fun anEntityThatCannotBeReadDoesNotHoldTheBlock() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.refuseEntityIds = setOf("sensor.garden")
+        ready()
+        val a = ask("glance")
+        val from = android.os.SystemClock.uptimeMillis()
+        awaitCondition("an answer", tick = { later(50) }) { a.times > 0 }
+        assertNull(a.problem)
+        assertTrue(a.view != null && !main.store.isMissing("sensor.garden"))
+        assertTrue("it waited ${android.os.SystemClock.uptimeMillis() - from} ms", android.os.SystemClock.uptimeMillis() - from < 1_000)
+        a.handle.close()
+    }
+
+    /** 2027.1's Energy settings can hold what Vitro doesn't total: the block goes when they come, as a page's view does. */
+    @Test
+    fun aTableThatCannotReadTheEnergySettingsLeavesWithThem() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.energyPrefs = januaryWithAnUnknownSource()
+        server.dashboardConfigs = server.dashboardConfigs + ("energy-idle" to JSONObject("""{"views": [
+            {"title": "Table", "path": "table", "cards": [{"type": "energy-sources-table"}]},
+            {"title": "Use", "path": "use", "cards": [{"type": "energy-date-selection"}]}]}"""))
+        server.dashboards.put(JSONObject().put("url_path", "energy-idle").put("title", "Energy").put("require_admin", false))
+        ready()
+        for ((view, problem) in listOf("table" to ViewProblem.NEEDS_WEB, "use" to null)) {
+            val a = ask(view, dashboard = "energy-idle")
+            awaitCondition("an answer", tick = { later(50) }) { a.times > 0 }
+            // Its card reads the settings once it's on screen.
+            a.view?.let { (page.view.parent as ViewGroup).addView(it) }
+            awaitCondition("$view: ${a.problem}", tick = { later(100) }) { a.problem == problem && main.session!!.energyResources != null }
+            a.view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            a.handle.close()
         }
     }
 
@@ -257,7 +297,7 @@ class IdleBlockTest {
         val details = dev.glassworks.engine.vitro.cards.LogbookDetails(ctx)
         details.show(dev.glassworks.engine.vitro.cards.LogbookEntry("light.desk", "Desk", null, "on", 1_794_499_680.0), dev.glassworks.engine.vitro.cards.HaLogbook.Users.NONE)
         later(1_000)
-        assertEquals(emptyList<JSONObject>(), server.commands("call_service"))
+        assertEquals(emptyList<JSONObject>(), server.callsSent(main) { later(20) })
         assertEquals("told it didn't happen", listOf(false, false), answers)
         assertNull(main.openSheet)
         assertNull("no window of its own", details.shown)

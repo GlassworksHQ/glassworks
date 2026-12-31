@@ -11,11 +11,13 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHaActions
@@ -113,7 +115,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             bindHaActions(ctx, config.raw, config.entity, defaultTap = "none", defaultHold = "none")
             isClickable = true
             isFocusable = true
-            applyCardRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(ctx.theme.secondaryTextColor) }
+            applyCardRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(ctx.secondaryInk) }
             VitroAccess.role(this, A11yRole.BUTTON)
         }
 
@@ -128,6 +130,16 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             } else {
                 markdownCss = css
                 markdownSheet = MdSheet.parse(css)
+            }
+        }
+        if (ctx.scope.colors != null) {
+            var inherited = ctx.markdownVars()
+            ctx.onColors(host) {
+                val now = ctx.markdownVars()
+                if (inherited != now) {
+                    inherited = now
+                    rerender()
+                }
             }
         }
         val rawContent = config.raw.optString("content", "")
@@ -253,6 +265,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         // the card's content): the cascade's background for ha-card fills the card.
         cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null
         cascadeFill?.let { fillFromCascade(it) }
+        header?.let { TextCast.set(it, haCard.style!!.textShadow.takeIf { s -> s != CssTextShadow.NONE }, ctx.dp) }
         val ms = haMarkdown.style!!
         hostInsetsPx = (ms.padding[0] + ms.padding[2]) * ctx.dp
         host.setPadding(
@@ -298,6 +311,12 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             """.trimIndent(),
         )
     }
+}
+
+/** A live answer replaces the build-time variables, including when it withdraws one. */
+internal fun VitroCardContext.markdownVars(): Map<String, String?> {
+    scope.colors?.let { return buildMap { it.current().copyLocalInto(this) } }
+    return if (cardVars.isEmpty()) emptyMap() else cardVars.mapValues { (_, v) -> v.takeUnless { it.equals("initial", true) } }
 }
 
 internal object MarkdownCardSpec : CardSpec(

@@ -6,6 +6,7 @@ package dev.glassworks.settings
 
 import android.graphics.Rect
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -17,12 +18,18 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import dev.glassworks.i18n.Language
+import dev.glassworks.manage.SettingsNav
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassSlider
 import dev.glassworks.ui.PaneIcon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +50,7 @@ class PageStageTest {
     private var level = 40f
     private var lit = true
 
-    private val dial = LampDial(SettingsItem.Slider("Volume", { level }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done -> level = v; done(null) }, { if (lit) "Volume" else "Muted" }, { lit })
+    private val dial = LampDial(SettingsItem.Slider("Volume", { level }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done -> level = v; done(null) }, "Muted", { !lit }, { lit })
 
     private fun stage(name: String = "Sound", narrow: Boolean = false) = PageStage(context, g, title.also { (it.parent as? ViewGroup)?.removeView(it) }, FrameLayout(context)).apply {
         title.text = name
@@ -225,6 +232,121 @@ class PageStageTest {
         for (t in listOf("Volume", "40", "−", "+")) assertFalse("$t: ${at(label(o, t))} on ${at(title)}", Rect.intersects(at(label(o, t)), at(title)))
     }
 
+    @Test fun anUnlitPageFitsTheSecondLineBelowATallCornerAndKeepsOneLineInPlace() {
+        val corner = FrameLayout(context).apply { minimumWidth = g.px(80f); minimumHeight = g.px(48f) }
+        val page = PageStage(context, g, title, corner).apply {
+            shape = PageStage.Shape.of(900f, 0f, narrow = true)
+        }
+        title.text = "Notices: what ships, versions, sources"
+        page.lay(440)
+        assertFalse(page.lit)
+        assertEquals(2, title.lineCount)
+        assertTrue(corner.height > title.lineHeight)
+        assertTrue("title ends at ${title.bottom} in ${page.height}", title.bottom <= page.height)
+
+        title.text = "Sound"
+        page.lay(440)
+        assertEquals(1, title.lineCount)
+        assertEquals(g.px(48f), page.height)
+        assertEquals((corner.height - title.lineHeight) / 2, title.top)
+    }
+
+    private fun dense(check: (Glass) -> Unit) {
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        val original = Inter.load
+        val app = context.applicationInfo
+        val flags = app.flags
+        try {
+            app.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            Inter.load = { font.readBytes() }
+            for (scale in listOf(1f, 1.3f)) {
+                RuntimeEnvironment.setFontScale(scale)
+                check(Glass(context, SETTINGS_COLORS))
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+            app.flags = flags
+            Inter.load = original
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi")
+    fun denseTitlesKeepTheirWordsAndTheirPlace() = dense { glass ->
+        val w = glass.px(320f - 2 * 16f)
+        for (name in listOf("Netzwerk", "Bildschirm", "Benachrichtigungen")) {
+            for (dir in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                val heading = glass.heading(35f).apply { text = name; ellipsize = android.text.TextUtils.TruncateAt.END }
+                val page = PageStage(context, glass, heading, FrameLayout(context)).apply {
+                    shape = PageStage.Shape.of(320f, 8f, narrow = true)
+                    layoutDirection = dir
+                }
+                fun checkPage(): Pair<Rect, Int> {
+                    page.lay(w)
+                    val why = "$name at ${context.resources.configuration.fontScale}, $dir"
+                    assertEquals(why, 1, heading.lineCount)
+                    assertEquals(why, dir, page.layoutDirection)
+                    assertEquals(why, if (dir == View.LAYOUT_DIRECTION_RTL) w - heading.width else 0, heading.left)
+                    val slit = page.height - glass.px(LitPage.FOOT_DP)
+                    for (v in views(page).filter { it is TextView || it is PaneIcon.IconView }) {
+                        assertTrue("$why: ${at(v)}", v.left >= 0 && v.right <= w && v.top >= 0 && v.bottom < slit)
+                        if (v !== heading) assertFalse("$why: ${at(heading)} and ${at(v)}", Rect.intersects(at(heading), at(v)))
+                        if (v is TextView) {
+                            val l = v.layout
+                            assertEquals("$why: ${v.text}", v.text.length, l.getLineEnd(l.lineCount - 1))
+                            assertEquals("$why: ${v.text}", 0, l.getEllipsisCount(0))
+                            assertTrue(why, l.height <= v.height)
+                        }
+                    }
+                    return at(heading) to slit
+                }
+                page.say(LampSays.Said("Example Wi-Fi · −52 dBm", "Stark"))
+                val word = checkPage()
+                for ((label, value) in listOf("Wi-Fi" to "Gut", "Example Wi-Fi · −100 dBm" to "Nicht verbunden")) {
+                    page.say(LampSays.Said(label, value))
+                    assertEquals(word, checkPage())
+                }
+                var byRoom = false
+                level = 9f
+                page.dial(LampDial(dial.slider, "Set by the room", { byRoom }))
+                val dialPlace = checkPage()
+                byRoom = true
+                level = 100f
+                page.follow()
+                assertEquals(dialPlace, checkPage())
+                page.icon(PaneIcon.of("assist"), on = true)
+                checkPage()
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi")
+    fun denseTilesShowTheWholeNameAndShareTheirRowsHeight() = dense { glass ->
+        try {
+            val page = SettingsListPage(context)
+            for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(language)
+                val items = listOf("dashboard", "screen").map { SettingsNav.Item(it, settingsText("settings.$it.title")) }
+                page.bind(SettingsNav(items, emptyList(), emptyList(), emptyList()), null)
+                val size = glass.px(320f)
+                val spec = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+                page.measure(spec, spec)
+                page.layout(0, 0, size, size)
+                val heights = items.map { item ->
+                    val v = label(page, item.title)
+                    val l = v.layout
+                    val tile = v.parent as View
+                    assertEquals(item.title, item.title.length, l.getLineEnd(l.lineCount - 1))
+                    assertTrue(item.title, (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 })
+                    assertTrue(item.title, l.height <= v.height && v.bottom <= tile.height)
+                    tile.height
+                }
+                assertEquals(language, heights.first(), heights.last())
+            }
+        } finally {
+            Language.reset()
+        }
+    }
+
     /** A page about neither has no lamp and is as high as its name; the number is gone, not hidden. */
     @Test fun withoutEitherThereIsOnlyTheName() {
         val o = stage().apply { dial(dial) }.lay()
@@ -315,5 +437,66 @@ class PageStageTest {
         o.dial(dial)
         assertTrue("a number takes its place", views(o).any { it is GlassSlider })
         assertTrue(views(o).filterIsInstance<TextView>().none { it.text.toString() == "Nicht verbunden" })
+    }
+
+    @Test fun fitMemoizesAndMatchesLinearSearchAcrossNamesAndWidths() {
+        for ((narrow, w) in listOf(false to 692, false to 320, true to 440, true to 200)) {
+            for (name in listOf("Sound", "Home Assistant", "Benachrichtigungen", "Zigbee / Thread radio", "Supercalifragilisticexpialidocious")) {
+                val o = stage(name, narrow).apply { icon(PaneIcon.of("assist"), on = true) }.lay(w)
+                val firstSize = title.textSize
+                val firstLines = title.layout.lineCount
+                // Second measure at identical geometry hits memoized fast path with identical result.
+                o.lay(w)
+                assertEquals("$name @$w size", firstSize, title.textSize, 0f)
+                assertEquals("$name @$w lines", firstLines, title.layout.lineCount)
+                assertTrue("$name @$w >= 20sp", title.textSize >= android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 20f, context.resources.displayMetrics) - 0.5f)
+            }
+        }
+    }
+
+    @Test fun fitRefitsWhenDisplayScaleChangesAtTheSameWidth() {
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        val original = Inter.load
+        try {
+            Inter.load = { font.readBytes() }
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-mdpi")
+            val o = stage("Notifications", narrow = false).lay(250)
+            val spAt1 = title.textSize
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-hdpi")
+            val stalePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, spAt1, context.resources.displayMetrics)
+            assertTrue("hdpi raises px ($stalePx > $spAt1)", stalePx > spAt1)
+            o.requestLayout()
+            o.lay(250)
+            assertTrue("refit shrinks below stale cached sp (${title.textSize} < $stalePx)", title.textSize < stalePx)
+            assertTrue("heading fits within width (${title.measuredWidth} <= 250)", title.measuredWidth <= 250)
+            assertEquals("single unbroken line", 1, title.layout.lineCount)
+            assertEquals("no ellipsis", 0, title.layout.getEllipsisCount(0))
+        } finally {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-mdpi")
+            Inter.load = original
+        }
+    }
+
+    @Test fun fitReplacesFallbackTypefaceOnceInterLoads() {
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        val original = Inter.load
+        try {
+            Inter.load = { throw java.io.IOException("storage error") }
+            val o = stage("Sound", narrow = false).apply { icon(PaneIcon.of("assist"), on = true) }.lay(692)
+            val fallback = title.typeface
+            Inter.load = { font.readBytes() }
+            o.requestLayout()
+            o.lay(692)
+            val sp = TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, title.textSize, context.resources.displayMetrics)
+            val loaded = Inter.typeface(context, Inter.LIGHT, sp)
+            assertNotSame("fallback typeface replaced once Inter loads", fallback, title.typeface)
+            assertSame("title uses loaded Inter typeface", loaded, title.typeface)
+        } finally {
+            Inter.load = original
+        }
+    }
+
+    @Test fun paneIconViewReportsNonOverlappingRendering() {
+        assertFalse(PaneIcon.IconView(context, PaneIcon.of("assist"), dev.glassworks.ui.Glass.TX).hasOverlappingRendering())
     }
 }

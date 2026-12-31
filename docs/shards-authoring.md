@@ -4,10 +4,9 @@
 > and panels install yours from the Manage page. The SDK, plugin, and package format are live on Maven Central (`0.1.0`)
 > and still in beta.
 
-**Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
-The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It
-carries the official Photos, Intercom and Gestures shards built in instead, which its Shards page turns on and off. Your own
-shards run on the GitHub and Kiln versions.
+**Where shards run.** Use a GitHub or Kiln build with shard support to test or install your own shard.
+The Google Play version includes Photos, Intercom, Gestures, Now Playing and MCP Server. Turn them on or off
+under **Shards**. That version can’t install community packages.
 
 A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
 doesn't have. Think of a SIP intercom, a photo screensaver or a doorbell overlay. The [design](design/shards/README.md)
@@ -306,6 +305,14 @@ app stops.
   when the owner may need to fix something ("Couldn't reach Immich"). Use your own words (`context.words`). One line,
   at most 80 characters; the panel shows at most one change a second, and clears the line when your shard stops.
   `clear()` takes it away.
+- **Room light** (`apiVersion` 2, in this checkout). Read `val light = context.panel.roomLight` for a snapshot without starting
+  a listener. A panel without a sensor returns `null`. Until the sensor reports, both `light.lux` and `light.ageMillis`
+  are null. Zero lux means the room is dark. The age counts milliseconds since the panel received the reading,
+  including sleep. A sensor that reports only changes can stay quiet for hours in steady light.
+  A direct call needs `apiVersion = 2` and an SDK that includes the getter. For an optional reading on older panels, see how
+  [Photos](../shards/photos/src/main/kotlin/dev/glassworks/shard/photos/RoomLight.kt) checks `context.apiVersion`,
+  looks up the public getters at run time and falls back to Android's light sensor. A version check alone still
+  leaves a direct reference in the package that `checkShard` will flag.
 - **The panel's own UI.** `context.panel.listen(setOf(PanelEventKind.VIEW))` asks for the panel's own events of those
   kinds: `SCREEN` (`ScreenChanged`), `PRESENCE` (`PresenceChanged`, on a panel with a presence sensor), `VOICE`
   (`VoiceChanged`: idle, listening, thinking, speaking), `KEYS` (`KeyPressed`, on a panel with keys; the panel still
@@ -362,11 +369,23 @@ app stops.
 On the main thread, use `context.overlays.showText(title, message, OverlayOptions(timeoutMs = 5_000))` for a
 short message. For a custom view, such as live video with Answer and Hang up buttons, use the same host.
 
+Ordinary views and every `showText` message appear at the top right, 16 dp from the edges. The card is
+360 dp wide with 324 dp for your view, or narrower if the screen needs it. On panels up to 520 dp in
+both directions, it leaves 12 dp on each side and 14 dp of padding inside (428 dp for your view on a
+480 dp square). Use `MATCH_PARENT` width and let text wrap. Core sizes default theme titles and body
+text to 18 and 14 sp on cards and keeps your custom sizes. Tall content scrolls. A wider fixed-width
+Android view, even inside a wrapper, makes the card scroll sideways. Handle overflow inside Compose
+yourself because Core sees only the Compose root. Updating with a new view starts at the top left.
+Updating the same view keeps its scroll position.
+
+The card makes room for timers and live activities. It sits below a notification, to its left if
+there’s more room there, or waits behind it until it leaves. A tap beside the card reaches the
+dashboard. Swipe right, use the × or choose Dismiss with a screen reader to close it.
+
 With `urgent = true`, `show(view, options)` fills the screen and takes all touches. Core keeps the shard name
 and gives your view a centered column up to 520 dp wide. Set the view’s layout height to `MATCH_PARENT` to
 use all the available space, for example to put video beside the controls. Allow for the header and margins.
-Older panels still show a card, so check that the controls fit at card width too. Ordinary overlays and
-`showText` messages, even urgent ones, stay on cards.
+Older panels still show a card, so check that the controls fit at card width too.
 
 The light at the bottom can show a level, such as call volume. Give a determinate Android `ProgressBar`
 the ID `android.R.id.progress` and a positive maximum. Core reads `progress / max` when the view lays out,
@@ -389,9 +408,9 @@ decline.setOnClickListener { call.dismiss() }
 ```
 
 Set `ownDismiss = true` only when the view has a visible action that calls `dismiss()`. Core then hides
-Close. Back still dismisses the top overlay. The timeout still applies. When you call
+its close control. Back still dismisses the top overlay. The timeout still applies. When you call
 `call.update(connectedView, options)`, give that view its own Hang up button too, or pass fresh options
-with `ownDismiss = false` to bring Close back. `showText` always includes Close.
+with `ownDismiss = false` to bring it back. On touch panels, `showText` always includes the ×.
 See [Hello’s greeting](../shards/hello/src/main/kotlin/dev/glassworks/shard/hello/GreetingCard.kt) for a timed example.
 
 Core accepts six overlays per shard in any minute, including urgent ones. A new one replaces the previous one.
@@ -487,11 +506,11 @@ What owners see after that:
 it, installs it, turns it on, restarts the app and waits until the shard says it started. Don't use a panel your household
 relies on. A release build takes a shard only on its Manage page.
 
-By hand, it's these steps. `<package>` is the app's id (`dev.glassworks.generic_android` for the generic app):
+To install by hand, replace `<package>` in each command with the app’s ID (`dev.glassworks.generic_android` for the generic app):
 
 ```sh
 adb push build/outputs/shard/hello-1.0.0.gwp /data/local/tmp/
-adb shell run-as <package> sh -c 'mkdir -p files/shard-drop && cp /data/local/tmp/hello-1.0.0.gwp files/shard-drop/'
+adb shell "run-as <package> sh -c 'mkdir -p files/shard-drop && cp /data/local/tmp/hello-1.0.0.gwp files/shard-drop/'"
 adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a dev.glassworks.debug.SHARD \
     --es op install --es file hello-1.0.0.gwp
 adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a dev.glassworks.debug.SHARD \
@@ -523,7 +542,8 @@ link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 2 today: 1 came with Glassworks 1.2, and 2 adds touch gestures, full screens and media players. In a running shard,
+The SDK's **`apiVersion`** started at 1 with Glassworks 1.2. Version 2 adds touch gestures, full screens, media
+players, structured diagnostics and room light. In a running shard,
 `context.apiVersion` is the panel's (and so is `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the
 one your shard needs: `shard { apiVersion }`, by default the newest the plugin knows. A shard made with
 `npx @glassworks/shard new` starts at 1, and `checkShard` tells you when it uses something newer.

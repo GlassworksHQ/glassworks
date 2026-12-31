@@ -119,7 +119,8 @@ class ManageApi(
 
         // Unauthenticated public endpoints.
         if (req.path == HELLO && req.method == "GET") {
-            return json(req, 200, JSONObject().put("api", VERSION).put("glassworks", true).put("model", host.model))
+            val hi = JSONObject().put("api", VERSION).put("glassworks", true).put("model", host.model)
+            return json(req, 200, if (requiredService(req) == ClientStore.DEFAULT_SERVICE) hi.put("enroll", EnrollGuide.json()) else hi)
         }
         if (req.path == CLIENTS_ENROLL) {
             if (req.method != "POST") return methodNotAllowed(req)
@@ -221,27 +222,24 @@ class ManageApi(
         val service = requiredService(req)
             ?: return AuthResult.Denied(error(req, 403, "service_mismatch", manageText("manage.api.serviceMismatch")))
         val token = HaTokenCheck.bearer(req.headers["authorization"])
+        if (token.isNullOrEmpty()) return AuthResult.Denied(askForToken(req, service, "unauthorized", UNAUTHORIZED))
         if (ClientStore.isClientToken(token)) {
             return when (val r = clients.lookup(token, haBase(), requiredService = service)) {
                 is ClientStore.Lookup.Ok -> AuthResult.Ok(Caller.Client(r.client))
                 ClientStore.Lookup.Expired -> AuthResult.Denied(
-                    error(req, 401, "token_expired", manageText("manage.api.tokenExpired"), BEARER_HEADER),
+                    askForToken(req, service, "token_expired", manageText("manage.api.tokenExpired")),
                 )
                 ClientStore.Lookup.Revoked -> AuthResult.Denied(
-                    error(req, 401, "token_revoked", manageText("manage.api.tokenRevoked"), BEARER_HEADER),
+                    askForToken(req, service, "token_revoked", manageText("manage.api.tokenRevoked")),
                 )
                 ClientStore.Lookup.AddressChanged -> {
                     enrollments.clear()
-                    AuthResult.Denied(
-                        error(req, 401, "ha_address_changed", ADDRESS_CHANGED, BEARER_HEADER),
-                    )
+                    AuthResult.Denied(askForToken(req, service, "ha_address_changed", ADDRESS_CHANGED))
                 }
                 is ClientStore.Lookup.ServiceMismatch -> AuthResult.Denied(
                     error(req, 403, "service_mismatch", manageText("manage.api.serviceMismatch")),
                 )
-                ClientStore.Lookup.Unknown -> AuthResult.Denied(
-                    error(req, 401, "token_refused", REFUSED, BEARER_HEADER),
-                )
+                ClientStore.Lookup.Unknown -> AuthResult.Denied(askForToken(req, service, "token_refused", UNAUTHORIZED))
             }
         }
         // Loopback shard services (e.g. MCP) only accept scoped per-panel gwc_ tokens, never HA admin tokens.
@@ -251,7 +249,7 @@ class ManageApi(
         return when (val r = check.check(token, fresh = freshHa)) {
             // Bound to the address that confirmed the user, as the handoff is (CodeRabbit on #487): if it changed since, start again.
             is HaTokenCheck.Result.Ok -> if (r.haBase == haBase()?.trim()?.trimEnd('/')) {
-                AuthResult.Ok(Caller.HaAdmin(r.user, r.haBase, SessionStore.hash(token!!)))
+                AuthResult.Ok(Caller.HaAdmin(r.user, r.haBase, SessionStore.hash(token)))
             } else {
                 AuthResult.Denied(error(req, 401, "ha_address_changed", ADDRESS_CHANGED, BEARER_HEADER))
             }
@@ -268,6 +266,17 @@ class ManageApi(
                 error(req, 503, "ha_busy", BUSY, mapOf("Retry-After" to "2")),
             )
         }
+    }
+
+    /**
+     * 401 for a request with no token, or with a client token that doesn't work here (any more), and how to ask the
+     * owner for one ([EnrollGuide]). Another service's caller gets no guide: MCP clients sign in with OAuth, and its
+     * token would be the wrong one for them ([requiredService]).
+     */
+    private fun askForToken(req: HttpRequest, service: String, code: String, problem: String): HttpResponse {
+        val body = JSONObject().put("code", code).put("problem", problem)
+        if (service == ClientStore.DEFAULT_SERVICE) body.put("enroll", EnrollGuide.json())
+        return json(req, 401, body, BEARER_HEADER)
     }
 
     /**
@@ -306,6 +315,7 @@ class ManageApi(
                         .put("api", VERSION)
                         .put("schema_version", SCHEMA_VERSION)
                         .put("auth", caller.authJson())
+                        .put("model", host.model)
                         .put("operations", operationsMatrix(caller)),
                 )
                 "DELETE" -> revokeClient(req, caller, by, "self")
@@ -432,7 +442,7 @@ class ManageApi(
             )
             PendingEnrollments.PollResult.Denied -> error(req, 403, "enrollment_denied", manageText("manage.api.enrollmentDenied"))
             PendingEnrollments.PollResult.Expired -> error(req, 410, "enrollment_expired", manageText("manage.api.enrollmentExpired"))
-            PendingEnrollments.PollResult.Unauthorized -> error(req, 401, "unauthorized", REFUSED)
+            PendingEnrollments.PollResult.Unauthorized -> error(req, 401, "unauthorized", manageText("manage.api.invalidRequest"))
         }
     }
 
@@ -623,7 +633,7 @@ class ManageApi(
         val logEntries = if (logLimit == 0) emptyList() else readLogs(logLevel, logSource, logQuery, logLimit, sinceMs = null)
 
         val panelDiag = JSONObject()
-            .put("name", status.name)
+            .put("name", host.name) // not the name people gave the panel: diagnostics end up in public issues
             .put("frame", status.frame)
             .put("model", host.model)
             .put("version", status.version)
@@ -1197,6 +1207,7 @@ class ManageApi(
         }
 
         val REFUSED: String get() = manageText("manage.api.refused")
+        val UNAUTHORIZED: String get() = manageText("manage.api.unauthorized")
         val NO_HA: String get() = manageText("manage.api.address")
         val PER_PANEL: String get() = manageText("manage.api.perPanel")
         val ADDRESS_CHANGED: String get() = manageText("manage.api.changed")
@@ -1251,12 +1262,19 @@ class ManageApi(
         // API v1 matches settings by section id AND key across versions. Only the wire format
         // keeps Vitro under "labs". Both sections use the dashboard's current display title.
         internal fun copySections(status: PanelStatus): List<SettingsSection> = status.sections.flatMap { section ->
-            if (section.id != "dashboard") return@flatMap listOf(section)
+            if (section.id != "dashboard") return@flatMap listOf(status.apiRows[section.id]?.let { withApiRows(section, it) } ?: section)
             val (vitro, others) = section.items.partition { it.copyKey == CoreSettings.VITRO_KEY }
             if (vitro.isEmpty()) listOf(section) else listOf(
                 SettingsSection(section.id, section.title, others),
                 SettingsSection("labs", section.title, vitro),
             )
+        }
+
+        /** [section] with [rows], each in place of the page's own with its key, or after the others. */
+        private fun withApiRows(section: SettingsSection, rows: List<SettingsItem>): SettingsSection {
+            val byKey = rows.associateBy { it.copyKey }
+            val here = section.items.mapNotNull { it.copyKey }.toSet()
+            return SettingsSection(section.id, section.title, section.items.map { i -> i.copyKey?.let(byKey::get) ?: i } + rows.filter { it.copyKey !in here })
         }
 
         private fun isPerPanel(i: SettingsItem): Boolean =

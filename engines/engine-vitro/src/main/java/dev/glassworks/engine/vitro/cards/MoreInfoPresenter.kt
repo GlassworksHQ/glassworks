@@ -84,6 +84,12 @@ internal fun interface MoreInfoBinding {
     fun release() {}
 }
 
+/**
+ * A binding whose first non-null state supplies everything a fresh mount would. Other dialogs need that state
+ * at mount time, e.g. for the default dialog's Activity section or the legacy cover's choice of buttons.
+ */
+internal fun interface LateStateBinding : MoreInfoBinding
+
 /** What a [MoreInfoPresenter] gets from the sheet: its context, sizes and body, and what it can do to the sheet. */
 internal interface MoreInfoHost {
     /**
@@ -193,6 +199,9 @@ internal interface MoreInfoHost {
 
     /** HA's `close-child-view`: back to the dialog from the child view showing, if any. */
     fun closeChild() {}
+
+    /** A control inside the dialog started or finished a continuous drag; isolates static sheet chrome on a hardware layer. */
+    fun setControlDragging(dragging: Boolean) {}
 }
 
 /**
@@ -243,6 +252,24 @@ internal data class MoreInfoControlShape(
     }
 }
 
+/** ha-more-info-dialog keeps the chosen width across views. A camera can change its
+ * preferred width while enlarged, so keep that width for the next tap on the title. */
+internal class MoreInfoWidth(private val ctx: VitroCardContext) {
+    var preferred = MEDIUM
+    var enlarged = false
+
+    fun exact(viewportDp: Float): Float {
+        val full = viewportDp * ctx.dp * 0.95f
+        return if (enlarged) full else minOf(full, preferred * ctx.dp)
+    }
+
+    fun pixels(viewportDp: Float): Int = centeredWidthPx(ctx.px(viewportDp), exact(viewportDp))
+
+    companion object {
+        const val MEDIUM = 580f
+    }
+}
+
 /**
  * A [width] px box centered in [viewport] px, as the browser draws it: each edge snapped to its nearest pixel, not the
  * width cut down. The camera's 500 px tall Talk dialog is 888.89 CSS px wide, 1333.33 at 1.5x: HA's spans
@@ -252,3 +279,6 @@ internal fun centeredWidthPx(viewport: Int, width: Float): Int {
     val start = (viewport - width) / 2f
     return Math.round(start + width) - Math.round(start)
 }
+
+/** How long a dialog's quiet parts keep their layers once a finger lifts ([MoreInfoHost.setControlDragging]): the next drag often follows. */
+internal const val CONTROL_DRAG_COOLDOWN_MS = 2_500L

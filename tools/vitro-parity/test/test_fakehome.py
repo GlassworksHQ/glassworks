@@ -120,6 +120,33 @@ class Home(unittest.TestCase):
         self.case({"energy_prefs": {"energy_sources": []}})
         self.assertEqual(H.panels()["energy"]["url_path"], "energy")
 
+    def test_calendar_panel_is_listed_only_when_requested(self):
+        self.assertNotIn("calendar", H.panels())
+        self.case({"panels": ["calendar"]})
+        self.assertEqual("calendar", H.panels()["calendar"]["component_name"])
+        self.assertFalse(H.panels()["calendar"]["require_admin"])
+
+    def test_todo_panel_is_listed_only_when_the_fixture_requests_it(self):
+        self.assertNotIn("todo", H.panels())
+        self.case({"panels": ["todo"]})
+        self.assertEqual("todo", H.panels()["todo"]["component_name"])
+        self.assertFalse(H.panels()["todo"]["require_admin"])
+
+    def test_a_player_is_browsed_folder_by_folder(self):
+        self.assertNotIn("media-browser", H.panels())
+        self.case({"panels": ["media-browser"], "media": {"media_player.a": {"": {"title": "Root"}, "x/y": {"title": "In"}, "z": "Not now"}}})
+        self.assertEqual("media-browser", H.panels()["media-browser"]["component_name"])
+        said = []
+
+        class Client:
+            def result(self, _id, result, success=True, error=None):
+                said.append(result if success else error)
+        for ask in ({"entity_id": "media_player.a"}, {"entity_id": "media_player.a", "media_content_id": "x/y"},
+                    {"entity_id": "media_player.a", "media_content_id": "z"}, {"entity_id": "media_player.b"}):
+            H.HANDLERS["media_player/browse_media"](Client(), {"id": 1, **ask})
+        self.assertEqual([{"title": "Root"}, {"title": "In"}, {"code": "unknown_error", "message": "Not now"},
+                          {"code": "entity_not_found", "message": "Entity not found"}], said)
+
     def test_logbook_panel_streams_the_whole_home_or_only_the_picked_entities(self):
         self.assertEqual(H.panels()["logbook"]["component_name"], "logbook")
         self.case({"logbook": [{"entity_id": "light.a", "when": "-30m"}, {"entity_id": "light.b", "when": "-1h"}]})
@@ -570,6 +597,26 @@ class Home(unittest.TestCase):
         self.assertEqual(full["cover.a"]["options"], {"cover": {"favorite_positions": [10, 50]}})
         self.assertEqual(full["cover.b"]["options"], {})
 
+    def test_one_entry_and_several_name_their_device_classes_as_home_assistant_does(self):
+        # Core's extended_dict (`get`, `get_entries`) has them, as_partial_dict (`list`) doesn't. A vacuum's More Info asks
+        # which of its device's sensors are batteries, and then for those states alone.
+        self.case({"entities": [{"ei": "vacuum.robot", "pl": "roborock"}, {"ei": "sensor.battery", "pl": "roborock"},
+                                {"ei": "sensor.own", "pl": "roborock", "original_device_class": "power", "device_class": "energy"},
+                                {"ei": "sensor.stateless", "pl": "roborock"}],
+                   "states": {"vacuum.robot": {"state": "docked"},
+                              "sensor.battery": {"state": "87", "attributes": {"device_class": "battery"}},
+                              "sensor.own": {"state": "3", "attributes": {"device_class": "energy"}}}})
+        want = {"vacuum.robot": (None, None), "sensor.battery": (None, "battery"), "sensor.own": ("energy", "power"),
+                "sensor.stateless": (None, None)}
+        several = call({"type": "config/entity_registry/get_entries", "entity_ids": [*want, "sensor.gone"]})[0]["result"]
+        self.assertIsNone(several.pop("sensor.gone"))
+        self.assertEqual({eid: (e["device_class"], e["original_device_class"]) for eid, e in several.items()}, want)
+        for eid in want:
+            self.assertEqual(call({"type": "config/entity_registry/get", "entity_id": eid})[0]["result"], several[eid])
+        self.assertFalse(call({"type": "config/entity_registry/get", "entity_id": "sensor.gone"})[0]["success"])
+        for entry in call({"type": "config/entity_registry/list"})[0]["result"]:
+            self.assertFalse({"device_class", "original_device_class"} & entry.keys())
+
     def test_rest_history_as_mini_graph_reads_it(self):
         self.case({"states": {"sensor.t": {"state": "21.5", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}}},
                    "history": {"sensor.t": {"steps": [["-2d", "20.0"], ["-3h", "21.0"], ["-5m", "21.5"]]}}})
@@ -739,7 +786,7 @@ class Conditions(unittest.TestCase):
     class Conn(Conn):
         def __init__(self, hub):
             super().__init__()
-            self.hub, self.entity_subs, self.event_subs, self.webrtc = hub, [], {}, {}
+            self.hub, self.entity_subs, self.event_subs, self.webrtc = hub, {}, {}, {}
             hub.conns.add(self)
 
     def setUp(self):
@@ -766,10 +813,34 @@ class Conditions(unittest.TestCase):
         self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
         self.assertEqual(self.conditions(), [(1, {"result": False})])
 
+    def test_transition_filters_additions_and_removals_for_each_subscription(self):
+        import fakeha
+        subscribe = fakeha.HANDLERS["subscribe_entities"]
+        subscribe(self.c, {"id": 3, "entity_ids": ["light.lamp", "switch.new"]})
+        subscribe(self.c, {"id": 4, "entity_ids": ["sensor.temp"]})
+        subscribe(self.c, {"id": 5})
+        subscribe(self.c, {"id": 6, "entity_ids": []})
+
+        def events():
+            sent = [(o["id"], list(o["event"].get("a", {})), o["event"].get("r", []))
+                    for o in self.c.out if o["type"] == "event"]
+            self.c.out.clear()
+            return sent
+
+        self.assertEqual(events(), [(3, ["light.lamp"], []), (4, ["sensor.temp"], []),
+                                    (5, ["light.lamp", "sensor.temp"], []), (6, ["light.lamp", "sensor.temp"], [])])
+        H.transition({"light.lamp": None, "switch.new": {"state": "on"}, "sensor.temp": {"state": "22"}}, self.hub)
+        self.assertEqual(events(), [(3, ["switch.new"], ["light.lamp"]), (4, ["sensor.temp"], []),
+                                    (5, ["switch.new", "sensor.temp"], ["light.lamp"]),
+                                    (6, ["switch.new", "sensor.temp"], ["light.lamp"])])
+        H.HANDLERS["unsubscribe_events"](self.c, {"id": 7, "subscription": 3})
+        H.transition({"switch.new": None}, self.hub)
+        self.assertEqual(events(), [(5, [], ["switch.new"]), (6, [], ["switch.new"])])
+
     def test_a_transition_that_flips_the_condition_sends_the_new_answer(self):
         self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
         self.subscribe(2, {"condition": "numeric_state", "entity_id": "sensor.temp", "above": 20})
-        self.c.entity_subs.append(9)
+        self.c.entity_subs[9] = frozenset()
         H.transition({"light.lamp": {"state": "off"}, "sensor.temp": {"state": "unavailable"}}, self.hub)
         self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True}),
                                              (1, {"result": False}), (2, {"result": False})])
@@ -783,10 +854,74 @@ class Conditions(unittest.TestCase):
         H.transition({"light.lamp": {"state": "on", "attributes": {"brightness": 50}}, "sensor.temp": {"state": "25"}}, self.hub)
         self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True})])
 
-    def test_a_removed_entity_fails_its_condition(self):
-        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+    def test_state_not_hides_a_removed_entity_until_it_returns(self):
+        state = {"condition": "state", "entity_id": "light.lamp", "state": "unavailable"}
+        self.subscribe(1, {"condition": "not", "conditions": [state]})
         H.transition({"light.lamp": None}, self.hub)
-        self.assertEqual(self.conditions(), [(1, {"result": True}), (1, {"result": False})])
+        H.transition({"light.lamp": {"state": "on"}}, self.hub)
+        first, missing, back = self.conditions()
+        self.assertEqual(first, (1, {"result": True}))
+        self.assertIn("unknown entity light.lamp", missing[1]["error"])
+        self.assertEqual(back, first)
+
+    def test_disabled_checks_are_skipped_even_inside_not(self):
+        disabled = {"condition": "state", "entity_id": "light.gone", "state": "on", "enabled": False}
+        self.subscribe(1, {"condition": "not", "conditions": [disabled]})
+        self.subscribe(2, {"condition": "or", "conditions": [disabled]})
+        H.transition({"light.gone": {"state": "on"}}, self.hub)
+        self.subscribe(1, {"condition": "and", "conditions": [disabled]})
+        self.subscribe(2, disabled)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": False}),
+                                             (1, {"result": True}), (2, {"result": None})])
+
+    def test_a_group_reports_each_change_to_its_missing_entities(self):
+        checks = [{"condition": "state", "entity_id": name, "state": "on"} for name in ("light.a", "light.b")]
+        self.subscribe(1, {"condition": "and", "conditions": checks})
+        H.transition({"light.a": {"state": "on"}}, self.hub)
+        H.transition({"light.lamp": {"state": "off"}}, self.hub)
+        H.transition({"light.b": {"state": "on"}}, self.hub)
+        both, remaining, done = self.conditions()
+        self.assertIn("unknown entity light.a", both[1]["error"])
+        self.assertIn("unknown entity light.b", both[1]["error"])
+        self.assertNotIn("light.a", remaining[1]["error"])
+        self.assertIn("unknown entity light.b", remaining[1]["error"])
+        self.assertEqual(done, (1, {"result": True}))
+
+    def test_missing_entity_in_a_group_only_matters_if_no_other_check_decides_it(self):
+        missing = {"condition": "numeric_state", "entity_id": "sensor.gone", "above": 20}
+        yes = {"condition": "state", "entity_id": "light.lamp", "state": "on"}
+        no = {**yes, "state": "off"}
+
+        def group(kind, sibling, index):
+            checks = [sibling]
+            checks.insert(index, missing)
+            return {"condition": kind, "conditions": checks}
+
+        for kind, decisive, other, result in (("and", no, yes, False), ("or", yes, no, True), ("not", yes, no, False)):
+            for index in (0, 1):
+                with self.subTest(kind=kind, missing_index=index):
+                    self.subscribe(1, group(kind, decisive, index))
+                    self.subscribe(2, {"condition": "not", "conditions": [group(kind, other, index)]})
+                    decided, unresolved = self.conditions()[-2:]
+                    self.assertEqual(decided, (1, {"result": result}))
+                    self.assertIn("unknown entity sensor.gone", unresolved[1]["error"])
+
+    def test_missing_entity_in_a_state_check_is_an_error_unless_all_is_already_false(self):
+        state = {"condition": "state", "entity_id": ["light.gone", "light.lamp"]}
+        self.subscribe(1, {**state, "state": "off"})
+        self.subscribe(2, {**state, "match": "any", "state": "on"})
+        decided, unresolved = self.conditions()
+        self.assertEqual(decided, (1, {"result": False}))
+        self.assertIn("unknown entity light.gone", unresolved[1]["error"])
+
+    def test_any_match_does_not_hide_other_missing_entities(self):
+        self.subscribe(1, {"condition": "state", "entity_id": ["light.lamp", "light.a", "light.b"],
+                           "match": "any", "state": "on"})
+        H.transition({"light.a": {"state": "off"}, "light.b": {"state": "on"}}, self.hub)
+        missing, back = self.conditions()
+        self.assertIn("unknown entity light.a", missing[1]["error"])
+        self.assertIn("unknown entity light.b", missing[1]["error"])
+        self.assertEqual(back, (1, {"result": True}))
 
     def test_an_unsubscribed_condition_is_not_checked_again(self):
         self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})

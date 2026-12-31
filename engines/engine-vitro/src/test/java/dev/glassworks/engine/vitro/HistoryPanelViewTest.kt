@@ -16,9 +16,11 @@ import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
@@ -44,6 +46,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HistoryPanelViewTest {
+    /** Its client never goes to the network for HA's frontend files. */
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val nowMs = 1_765_382_400_000L // 2025-12-10T16:00:00Z
     private val door = "binary_sensor.front_door"
 
@@ -114,12 +119,12 @@ class HistoryPanelViewTest {
     }
 
     private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false,
-        types: List<String> = emptyList(), reroute: (String) -> String? = { null }): HistoryPanelView {
+        types: List<String> = emptyList(), reroute: (String) -> String? = { null }, client: HaDashboardClient? = null): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(
             store = store,
             now = { nowMs },
-            subscribeWsFresh = { message, onEvent, onError ->
+            subscribeWsFresh = client?.let { it::subscribeWsFresh } ?: { message, onEvent, onError ->
                 val sub = Sub(message(), onEvent, onError)
                 subs += sub
                 ({ sub.closed = true })
@@ -219,6 +224,45 @@ class HistoryPanelViewTest {
         // `_subscribed.catch`: an empty history; the statistics failed too: HA's "nothing found" state.
         assertTrue(texts(view).toString(), HaText.ui("ui.panel.history.no_results_title") in texts(view))
         assertTrue(charts(view).isEmpty())
+    }
+
+    /**
+     * Home Assistant restarts under the open page, and the panel is back before `history` is loaded (`unknown_command`):
+     * the charts stay, as in HA, whose `subscribeHistoryStream` swallows a failure to subscribe again (data/history.ts).
+     */
+    @Test
+    fun aRestartThatHasntLoadedHistoryYetLeavesTheCharts() {
+        putDoor()
+        val server = FakeHaServer()
+        server.historyStream = doorStream("off" to nowMs - 7_200_000, "on" to nowMs - 3_600_000)
+        val client = HaDashboardClient(haBase = FakeHaServer.BASE, tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(), connect = server::connect, listener = object : HaDashboardClient.Listener {})
+        try {
+            client.start(null)
+            awaitThat("connected") { server.commands("get_config").isNotEmpty() }
+            val view = panel(client = client)
+            answerStats()
+            awaitThat("the chart") { charts(view).size == 1 }
+            fun starts(state: String) { server.haConfig = JSONObject(server.haConfig.toString()).put("state", state) }
+            starts("NOT_RUNNING")
+            server.notLoaded = setOf("history/stream")
+            server.dropConnection()
+            awaitThat("asked too early") { server.commands("history/stream").size == 2 }
+            repeat(100) { idle(); Thread.sleep(2) }
+            assertEquals(texts(view).toString(), 1, charts(view).size)
+            fun words() = layout(view).let { charts(view).single().builtScene!!.texts.map { it.text }.toSet() }
+            val before = words()
+            server.notLoaded = emptySet()
+            server.historyStream = doorStream("off" to nowMs - 7_200_000)
+            starts("RUNNING")
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            awaitThat("asked again once it runs") { server.commands("history/stream").size == 3 }
+            awaitThat("the new answer drawn, without the opening: $before") { charts(view).size == 1 && words() != before }
+            assertEquals("$before, ${words()}", 1 to emptySet<String>(), (before - words()).size to words() - before)
+        } finally {
+            client.close()
+            server.shutdown()
+        }
     }
 
     @Test
@@ -403,6 +447,28 @@ class HistoryPanelViewTest {
         // Followed once: a later state doesn't ask again.
         putDoor()
         assertEquals(listOf(door), watched)
+    }
+
+    /** The sources list every picked entity: one a filter leaves out of the charts needs its state for its name and icon too. */
+    @Test
+    fun aPickedTargetTheFiltersLeaveOutIsAskedOfHaAndNamedInTheSources() {
+        pickerAsked = ArrayList()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, types = listOf("binary_sensor"))
+        assertEquals("only the door is queried", listOf(door), subs.single().let { s -> s.msg.getJSONArray("entity_ids").let { a -> (0 until a.length()).map(a::getString) } })
+        assertEquals("both are asked for", setOf(door, temp), watched.toSet())
+        layout(view)
+        assertTrue("${texts(view)}", temp in texts(view))
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(temp, "21.3", mapOf("friendly_name" to "Office Temperature", "device_class" to "temperature")))
+        idle()
+        layout(view)
+        assertTrue("${texts(view)}", "Office Temperature" in texts(view) && temp !in texts(view))
+    }
+
+    @Test
+    fun filtersThatLeaveNothingToQueryStillAskForThePickedTargets() {
+        panel("/history?entity_id=$door%2C$temp&$range", types = listOf("light"))
+        assertTrue("nothing is queried", subs.isEmpty())
+        assertEquals(setOf(door, temp), watched.toSet())
     }
 
     private fun awaitThat(what: String, there: () -> Boolean) {
@@ -1764,13 +1830,7 @@ class HistoryPanelViewTest {
         assertEquals("over, the roomier", 16 to 314, place(600, 330, 370, 16, 1f))
     }
 
-    @Test
-    fun backClosesThePickerAndStaysOnThePanel() {
-        pickerAsked = ArrayList()
-        putDoor()
-        val view = panel(wide = true)
-        settle()
-        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+    private fun backClosesOnlyThePicker(view: HistoryPanelView) {
         val picker = view.shownPicker!!
         assertTrue("the picker has focus", picker.hasFocus())
         // Through the window, as the Back key comes: the picker takes it, so the activity's Back never runs.
@@ -1779,8 +1839,19 @@ class HistoryPanelViewTest {
         assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)))
         idle()
         assertEquals(null, view.shownPicker)
+        assertTrue(view.isAttachedToWindow && view.paneShown)
         assertEquals(0, backs)
         assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun backClosesThePickerAndStaysOnThePanel() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        backClosesOnlyThePicker(view)
         // With the search field focused (typing), Back still closes the picker first.
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         val again = view.shownPicker!!
@@ -1789,6 +1860,49 @@ class HistoryPanelViewTest {
         again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
         idle()
         assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun backClosesThePickerAfterFilteringOutTheSelectedRowAndAfterTappingASection() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // ListView owns keyboard focus for its selected row. Remove that row without refocusing Search.
+        val list = picker.rowList
+        assertTrue(list.requestFocusFromTouch())
+        list.setSelection(picker.shownRows.indexOfFirst { item(it)?.target == kitchen })
+        idle()
+        assertTrue(list.isFocused)
+        assertEquals(kitchen, item(picker.shownRows[list.selectedItemPosition])?.target)
+        picker.type("office temp")
+        idle()
+        assertTrue(picker.shownRows.none { item(it)?.target == kitchen })
+        assertEquals("Office Temperature", shownItems(view).first())
+        backClosesOnlyThePicker(view)
+
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        tap(view.shownPicker!!, HaText.ui("ui.components.target-picker.type.devices"))
+        assertEquals(listOf("Ceiling Lamp"), shownItems(view))
+        backClosesOnlyThePicker(view)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-finger-keyshidden-nokeys")
+    fun openingThePickerOnATouchPanelFocusesSearchWithoutShowingTheKeyboard() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        val keyboard = shadowOf(view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+        assertFalse(keyboard.isSoftInputVisible)
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        val search = all(picker.searchField).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(search.isFocused)
+        assertFalse(keyboard.isSoftInputVisible)
     }
 
     @Test

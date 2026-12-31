@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Drop all open MCP sessions immediately. Clients must re-initialize with a valid token.",
   "mcp.disconnect.label": "Disconnect all",
   "mcp.disconnect.done": "Disconnected all MCP sessions.",
-  "mcp.securityHint": "Enroll, inspect, or revoke MCP client tokens in Manage → Security.",
+  "mcp.securityHint": "Apps sign in through your browser. See and revoke them in Manage → Security.",
   "mcp.status.listening": "Listening on port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 active session} other {Port {port} · # active sessions}}",
   "mcp.status.portReserved": "Port 8099 is reserved for Manage. Choose another port.",

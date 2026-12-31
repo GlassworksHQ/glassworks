@@ -153,12 +153,15 @@
     },
     "recoveryNote": {
       "title": "Keep mains power disconnected",
-      "body": "Leave the rear power box disconnected while the case is open. Power the panel only through the internal micro-USB cable from this computer."
+      "body": "Leave the rear power box disconnected while the case is open. Power the panel only through the internal micro-USB cable from this computer.",
+      "scope": "power"
     },
     "recoveryHelp": {
       "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
       "body": "The panel either missed the UBOOT–GND bridge or didn't see a USB data connection from this computer. With the rear power box detached, unplug USB, try another micro-USB data cable or computer port, and bridge UBOOT and GND while plugging back in."
     },
+    "usbAccessSteps": 3,
+    "usbConnectStep": "**Plug a micro-USB data cable** from this computer into the internal socket at the bottom of the board (keep the rear power box disconnected) and **wait for the panel to start**.",
     "recoverySteps": [
       "**Disconnect all power**, including USB.",
       "**Remove the four screws** from the back cover.",
@@ -176,7 +179,7 @@
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#troubleshooting",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#sonoff-nspanel-pro-120",
       "undoCli": "rkdeveloptool wl 139264 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md"
@@ -193,7 +196,7 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen. Your data and settings were kept. If the boot logo stays on screen for more than two minutes, unplug the micro-USB cable and plug it back in."
       },
       "giveBack": {
-        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and lets eWeLink take the home screen back before restoring your backup.",
+        "lede": "Keep your panel on and connected so Kiln can restore the Zigbee radio and return the home screen to eWeLink. If you skip this step, Kiln restores only the boot software. Kiln makes no further changes to Glassworks or the radio. An earlier attempt may already have removed the app or restored the radio.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and eWeLink is back on",
         "stillOn": "eWeLink is back on, but Glassworks is still active"

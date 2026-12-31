@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.styleVars
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
 import java.util.Locale
@@ -41,6 +42,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
     private val body = Body()
     private var current: EntityState? = null
     private var sun: EntityState? = null
+    private var iconLoad: (() -> Unit)? = null
 
     init {
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -50,6 +52,22 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         observe("sun.sun") { s -> sun = s; body.update() }
         observe(entityId) { s -> current = s; body.update() }
+    }
+
+    private fun stopIcon() {
+        iconLoad?.invoke()
+        iconLoad = null
+        body.onDetached()
+    }
+
+    override fun onCardFailed() {
+        stopIcon()
+        super.onCardFailed()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopIcon()
+        super.onDetachedFromWindow()
     }
 
     override fun clearDefaultInnerPadding() = Unit
@@ -110,12 +128,16 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         }
 
         private fun size(v: TextView, px: Float, weight: Int = 300) {
-            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
+            v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(px))
             v.cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
         }
 
         private val showCurrent get() = raw.opt("current") != false
         private val showDetails get() = raw.opt("details") != false
+
+        fun onDetached() {
+            if (icon.svg == null) iconUrl = null
+        }
 
         fun update() {
             val s = current
@@ -136,7 +158,12 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
                 if (url != iconUrl) {
                     iconUrl = url
                     icon.svg = null
-                    url?.let { u -> ctx.loadSvg(u) { svg -> if (iconUrl == u) icon.svg = svg } }
+                    iconLoad?.invoke()
+                    iconLoad = url?.let { u ->
+                        ctx.whileShown.eachTime {
+                            if (iconUrl == u && icon.svg == null) ctx.loadSvg(u) { svg -> if (iconUrl == u) icon.svg = svg }
+                        }
+                    }
                 }
             }
             if (showDetails) {

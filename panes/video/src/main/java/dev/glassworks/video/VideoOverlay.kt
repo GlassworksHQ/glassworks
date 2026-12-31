@@ -48,8 +48,8 @@ interface VideoVolume {
 
 /**
  * The video pane's layer over the dashboard (the approved mockup): the picture full screen with one glass dock at the
- * bottom, or, for a link with no picture, the audio halo (the core's [AudioHalo]): the bottom edge glows, a peek says
- * what plays, and a tab pulls up the controls, while the dashboard stays usable.
+ * bottom, or, for a link with no picture, the audio halo (the core's [AudioHalo]): a pill shows the track,
+ * and a tap opens the controls, while the dashboard stays usable.
  *
  * - Touch frames: a tap shows or hides the controls, which hide by themselves 4 s after the last touch while it plays.
  *   A double tap on the left or right third skips 10 s. Close stops playback, and the sender hears it.
@@ -96,10 +96,10 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     private var surface: SurfaceView? = null
     private val controls = Controls(context)
 
-    /** The audio halo, for a link with no picture. Its light goes in the shared edge layer ([lights]). */
+    /** The audio halo, for a link with no picture. */
     val halo = AudioHalo(context, HALO_OWNER)
 
-    /** The shared edge layer the halo's light goes in. */
+    /** The shared layer that reports the timer dock and Assist. */
     var lights: EdgeLights?
         get() = halo.lights
         set(v) { halo.lights = v }
@@ -115,7 +115,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         addView(halo, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         halo.theme = theme
         halo.now = now
-        halo.level = { hub.level() }
+        halo.onArtwork = { needed -> controls.loadCover(if (needed) state.item?.artwork else null) }
+        halo.onShown = { if (mode(state) != Mode.FULL) visibility = if (it) VISIBLE else GONE }
         halo.onRaised = { relayer() }
         halo.controls = object : AudioHalo.Controls {
             override fun playPause() { hub.controls?.toggle() }
@@ -152,9 +153,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             key = "${s.generation}|${item.url}" + if (error) "|error" else "",
             title = if (error) ERROR_TITLE else item.title.ifEmpty { item.source.label },
             subtitle = if (error) s.displayError.orEmpty() else item.subtitle.ifEmpty { item.source.label.takeIf { item.title.isNotEmpty() }.orEmpty() },
-            cover = controls.cover,
+            artworkKey = item.artwork,
             source = item.source.label,
-            icon = AudioHalo.Icon.HOME,
             playing = s.phase == Phase.PLAYING || s.phase == Phase.LOADING,
             loading = s.phase == Phase.LOADING || s.stalled,
             error = error,
@@ -165,6 +165,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 if (seekable) { add(AudioHalo.Control.SKIP); add(AudioHalo.Control.SEEK) }
             },
             controlledFrom = item.source.label,
+            keepHandle = true,
         ))
         relayer()
     }
@@ -182,7 +183,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         if (p != palette) { palette = p; look = VideoLook(p) }
         animate = readAnimate()
         val mode = mode(s)
-        visibility = if (mode == Mode.NONE) GONE else VISIBLE
+        visibility = if (mode == Mode.FULL || halo.visibility == VISIBLE) VISIBLE else GONE
         setBackgroundColor(if (mode == Mode.FULL) Color.BLACK else Color.TRANSPARENT)
         val shown = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
         // Made only when a picture shows: an audio-only link (its halo) or a failed one never needs a surface.
@@ -193,6 +194,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         controls.changed(before, s)
         controls.invalidate()
         syncHalo()
+        if (force && mode == Mode.CARD) halo.refresh()
     }
 
     /** The picture's surface, under the controls and the halo. */
@@ -321,8 +323,6 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         private var downX = 0f
         private var downY = 0f
         private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-        var cover: Bitmap? = null
-            private set
         private var coverUrl: String? = null
 
         // Where each control is, from the last draw.
@@ -349,13 +349,15 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             if (s.phase == Phase.PAUSED && before.phase != Phase.PAUSED) show(true)
             if (s.phase == Phase.PLAYING && before.phase != Phase.PLAYING) lastTouch = t
             if (!s.phase.shown || mode(s) != Mode.FULL || s.phase == Phase.ERROR) { popover = Popover.NONE; scrubbing = false; volumeDrag = false }
-            val art = s.item?.artwork
+            tick()
+        }
+
+        fun loadCover(art: String?) {
             if (art != coverUrl) {
                 coverUrl = art
-                cover = null
-                if (art != null) artwork(art) { bmp -> post { if (coverUrl == art) { cover = bmp; invalidate(); syncHalo() } } }
+                halo.cover = null
+                if (art != null) artwork(art) { bmp -> post { if (coverUrl == art) halo.cover = bmp } }
             }
-            tick()
         }
 
         fun back(): Boolean {

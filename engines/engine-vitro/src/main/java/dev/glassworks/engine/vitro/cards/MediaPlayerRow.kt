@@ -111,17 +111,17 @@ internal object MediaPlayerRow {
     }
 
     /** An `ha-icon-button`: a 24 px icon in the middle of a round 48 px one. */
-    class RoundButton(ctx: VitroCardContext) : FrameLayout(ctx.context) {
-        private val color = ctx.theme.primaryTextColor
+    class RoundButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
         private val glyph = MdiIconView(ctx.context)
 
         init {
+            ctx.onColors(glyph) { glyph.tintColor = ctx.cardInk }
             addView(glyph, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             applyHaRipple(this, 24f * ctx.dp, ctx.theme.dark)
         }
 
         fun show(icon: String, label: String, onClick: () -> Unit) {
-            glyph.setIcon(icon, color)
+            glyph.setIcon(icon, ctx.cardInk)
             VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.card.media_player.$label"))
             setGuardedClickListener { onClick() }
         }
@@ -134,7 +134,7 @@ internal object MediaPlayerRow {
     @SuppressLint("ViewConstructor")
     class ButtonRun(private val ctx: VitroCardContext, private val buttons: () -> List<MediaRowButton>, private val call: (String) -> Unit) : ViewGroup(ctx.context) {
         // Not `measureText`, which rounds it up to a whole px.
-        private val space = Layout.getDesiredWidth(" ", cssText(ctx, 14f, 0).paint)
+        private val space = Layout.getDesiredWidth(" ", cssText(ctx, ctx.pageSize(PageSize.M), 0).paint)
         internal var shown: List<MediaRowButton> = emptyList()
             private set
 

@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 
 /**
  * One client's warm start ([WarmDashboardCache]): what the page draws from the last start's answers before Home
@@ -28,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * - The cache is read once, at the client's first token ([signedIn]), on the cache's thread.
  * - The kept look (themes, the user's theme choice, resources) goes on [view] at once, unless the live answer came
- *   first.
+ *   first. A live dashboard that's here before it waits for it, shortly ([afterLook]).
  * - Home waits for the live user, role, release and panel before reading a saved layout, even on a redirect.
  * - A saved Lovelace config routes its cards and picks the entities to follow at once ([follow]), and goes on
  *   screen ([show]) only once Home Assistant has said who the user is and which panels they have
@@ -63,7 +64,7 @@ internal class WarmStart(
     private val askedHome = AtomicBoolean(false)
     @Volatile private var liveHome = false
 
-    private fun stillSignedIn(): Boolean {
+    internal fun stillSignedIn(): Boolean {
         if (invalidated) return false
         val expected = boundSignIn ?: return true
         val now = currentSignIn?.invoke() ?: return true
@@ -91,6 +92,7 @@ internal class WarmStart(
         val k = WarmDashboardCache.Key.of(origin, VitroCardContext.tokenSignIn(token))
         key = k
         if (k == null || !asked.compareAndSet(false, true)) return
+        reading = true
         cache.load(k, firstPath, ::loaded)
     }
 
@@ -184,6 +186,16 @@ internal class WarmStart(
         keep { putResources(it, resources) }
     }
 
+    /** The last start kept the version the home was set up with, which is on its way to Home's welcome: nobody has to ask for it. */
+    @Volatile var homeVersionKept = false
+        private set
+
+    /** What Home's welcome needs to know before Home Assistant answers ([dev.glassworks.engine.vitro.ui.HomeWelcome]). */
+    fun homeWelcome(known: JSONObject) = keep { putHomeWelcome(it, known) }
+
+    /** Home Assistant's root opens the panel at [path] ([RootPanel]). */
+    fun rootPanel(path: String) = keep { putRoot(it, RootPanel.name(origin), path) }
+
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
     fun liveConfig(urlPath: String?) {
         if (urlPath == firstPath) liveConfigIn = true
@@ -220,9 +232,14 @@ internal class WarmStart(
 
     /** The cache's thread: the kept look goes on screen; the kept config waits for HA's access check ([take]). */
     private fun loaded(bundle: WarmDashboardCache.Bundle) {
-        if (bundle.isEmpty || !current() || !stillSignedIn()) return
-        bundle.resources?.extraModules?.takeIf { it.isNotEmpty() }?.let { client()?.seedExtraModules(it) }
-        post { if (stillSignedIn()) applyLook(bundle) }
+        val usable = !bundle.isEmpty && current() && stillSignedIn()
+        homeVersionKept = usable && bundle.homeWelcome?.has("core") == true
+        if (usable) bundle.resources?.extraModules?.takeIf { it.isNotEmpty() }?.let { client()?.seedExtraModules(it) }
+        post {
+            if (usable && stillSignedIn()) applyLook(bundle)
+            lookIn()
+        }
+        if (!usable) return
         val kept = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
         if (liveConfigIn || !stillSignedIn()) return
         CompatWarmup.start(kept, viewPath())
@@ -232,11 +249,40 @@ internal class WarmStart(
         if (client()?.accessKnown() == true) take()
     }
 
+    /** The last start's answers are on their way from the disk. */
+    @Volatile private var reading = false
+
+    /** What waits for them ([afterLook]). Main thread. */
+    private val waiting = ArrayList<() -> Unit>()
+    internal val held: Int get() = waiting.size
+
+    /** Not through [post]: a client that's gone lets go of them too. Each block looks for itself whether it's still meant. */
+    private val limit = Runnable { lookIn() }
+
+    /**
+     * Runs [block], which builds the view, once the kept look is on the page: a view built before it would be built again as it
+     * lands. In order, and after [LOOK_WAIT_MS] without it. Main thread.
+     */
+    fun afterLook(block: () -> Unit) {
+        if (!reading) return block()
+        if (waiting.isEmpty()) view.mainHandler.postDelayed(limit, LOOK_WAIT_MS)
+        waiting += block
+    }
+
+    private fun lookIn() {
+        reading = false
+        view.mainHandler.removeCallbacks(limit)
+        val next = waiting.toList()
+        waiting.clear()
+        next.forEach { it() }
+    }
+
     /** Main thread: the kept themes, theme choice and resources, unless the live ones came first. */
     private fun applyLook(bundle: WarmDashboardCache.Bundle) {
         if (!liveThemes) bundle.themes?.let { view.setThemes(it) }
         if (!liveUserTheme) bundle.userTheme?.let(view::setUserTheme)
         if (!liveResources && !view.resourcesKnown) bundle.resources?.let { view.resourcesList = it }
+        bundle.homeWelcome?.let(view.header.welcome::kept)
         view.showThemeBackdrop()
     }
 
@@ -256,6 +302,11 @@ internal class WarmStart(
     private fun keep(block: WarmDashboardCache.(WarmDashboardCache.Key) -> Unit) {
         val k = key ?: return
         if (current() && stillSignedIn()) cache?.block(k)
+    }
+
+    private companion object {
+        /** The disk answers within milliseconds. This only ends the wait for one that doesn't. */
+        const val LOOK_WAIT_MS = 300L
     }
 }
 

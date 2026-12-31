@@ -1,0 +1,90 @@
+{
+ "title": "Bubble inline slider in a light's pop-up header (#3544)",
+ "frames": [],
+ "dark": false,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "entity": "light.desk",
+    "sub_button": [
+     {
+      "entity": "input_number.gain",
+      "sub_button_type": "slider",
+      "always_visible": true
+     }
+    ],
+    "styles": ":host { --bubble-sub-slider-background-color: #f00 } .bubble-pop-up { --bubble-sub-slider-background-color: #99ccee }",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "In the pop-up"
+     },
+     {
+      "type": "markdown",
+      "content": "Kitchen notes"
+     }
+    ],
+    "button_type": "switch"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 127,
+     "hs_color": [
+      120,
+      80
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   },
+   "input_number.gain": {
+    "state": "37",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   }
+  }
+ }
+}

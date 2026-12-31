@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -114,11 +115,6 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private fun stopAsking() {
         asking?.forEach { runCatching { it() } }
         asking = null
-        if (kind == Kind.UPDATES && updatesSub != null) {
-            updatesSub = null
-            count = null
-            render()
-        }
     }
 
     /**
@@ -131,7 +127,11 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private fun askHa() {
         if (!admin) return stopAsking()
         if (asking != null || !isAttachedToWindow) return
-        asking = when (kind) {
+        asking = listOf(ctx.whileShown.hold(::startAsking))
+    }
+
+    private fun startAsking(): () -> Unit {
+        val stops = when (kind) {
             Kind.REPAIRS -> {
                 fetchRepairs()
                 listOf(
@@ -157,13 +157,24 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             Kind.UPDATES -> {
                 val mine = Any()
                 updatesSub = mine
-                listOf(
-                    ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE).put("report_errors", true),
-                        { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (updatesSub === mine) { count = n; render() } } },
-                        { ctx.main.post { if (updatesSub === mine) { count = null; render() } } }),
+                val stop = ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE).put("report_errors", true),
+                    { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (updatesSub === mine) { count = n; render() } } },
+                    { ctx.main.post { if (updatesSub === mine) { count = null; render() } } },
                 )
+                return {
+                    try {
+                        if (updatesSub === mine) {
+                            updatesSub = null
+                            count = null
+                            render()
+                        }
+                    } finally {
+                        stop()
+                    }
+                }
             }
         }
+        return { stops.forEach { runCatching { it() } } }
     }
 
     override fun onAttachedToWindow() {

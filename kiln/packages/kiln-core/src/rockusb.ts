@@ -11,9 +11,11 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  CommandRefused, MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, UnexpectedAnswer, UsbTimeoutError, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  runsAndroid,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
+import { openingUsb, rememberUsb } from '../../usbContext';
 import type { FrameUsb } from './frame';
 import type { InstallerLink, LoaderDevice } from './recipe';
 
@@ -57,6 +59,62 @@ export interface LoaderRead {
   temporary: Uint8Array;
   state: CopyAState;
 }
+
+/**
+ * Why the connect step couldn't read a panel, before it wrote anything. `android`: it was picked while it still runs
+ * Android; `silent`: no answer in time; `garbled`: not the answer to what was asked;
+ * `refused`: the Loader said no; `lost`: the connection broke.
+ */
+export type LoaderStopWhy = 'android' | 'silent' | 'garbled' | 'refused' | 'lost';
+
+/** The connect step's reads stopped. The message is the USB error's own, which is `cause`. */
+export class LoaderStopped extends Error {
+  override name = 'LoaderStopped';
+  /** The descriptor suggested MaskROM and we never got a successful chip reply. */
+  readonly maskromHint: boolean;
+  constructor(readonly why: LoaderStopWhy, message: string, options?: ErrorOptions & { maskromHint?: boolean }) {
+    super(message, options);
+    this.maskromHint = options?.maskromHint === true;
+  }
+
+  get possibleMaskrom(): boolean {
+    return this.maskromHint && (this.why === 'silent' || this.why === 'lost');
+  }
+}
+
+/** The panel came back after its restart and runs another loader than the one it should: nothing is read or written with it. */
+export class LoaderNotStarted extends Error {
+  override name = 'LoaderNotStarted';
+}
+
+function stoppedBy(e: unknown): LoaderStopWhy | undefined {
+  if (e instanceof UsbTimeoutError) return 'silent';
+  if (e instanceof CommandRefused) return 'refused';
+  if (e instanceof UnexpectedAnswer) return 'garbled';
+  if (e instanceof DOMException || (e instanceof Error && /^USB (?:read|write) failed/.test(e.message))) return 'lost';
+  return undefined;
+}
+
+/**
+ * Runs the connect step's reads and says why USB stopped them. What Kiln itself refuses (another chip, another layout)
+ * stays as it is. The descriptor is a hint only for the initial chip query, never the reason for a failure.
+ */
+async function reading<T>(read: () => Promise<T>, maskromHint = false): Promise<T> {
+  try { return await read(); } catch (e) {
+    const why = stoppedBy(e);
+    if (!why) throw e;
+    throw new LoaderStopped(why, e instanceof Error ? e.message : String(e), { cause: e, maskromHint });
+  }
+}
+
+/** The browser lists every Rockchip device, a panel in Android too. Refused before it is opened: its adb would get the reads. */
+function inLoader(d: USBDevice): USBDevice {
+  if (runsAndroid(d)) throw rememberUsb(new LoaderStopped('android', `the panel still runs Android (USB ID 2207:${d.productId.toString(16).padStart(4, '0')})`), d, 'pick');
+  return d;
+}
+const pickLoader = async () => inLoader(await navigator.usb.requestDevice({ filters: rockUsbFilters() }));
+/** The Loader this browser may already open, past any other panel that runs Android. */
+const knownLoader = async () => (await navigator.usb.getDevices()).find((d) => isRockchip(d) && !runsAndroid(d));
 
 /** The name the installer link gives Copy A of the loader partition: `<loader>_a`. */
 export const copyAName = (l: RockUsbLayout) => `${l.loader.part}_a`;
@@ -109,11 +167,17 @@ export class RockUsbLoader implements LoaderDevice {
   /** What `read` found; the write uses it, so the two can't disagree. */
   found?: LoaderRead;
 
-  constructor(transport: RockUsbTransport) { this.dev = new RockUsbDevice(transport); }
+  /** True when Copy A already held Kiln's temporary loader (or a partial unlock) on arrival. */
+  get hadTemporaryLoader(): boolean {
+    return this.found !== undefined && this.found.state !== 'stock';
+  }
+
+  constructor(private readonly transport: RockUsbTransport) { this.dev = new RockUsbDevice(transport); }
 
   /** Read-only: the chip, the GPT and its layout, the whole loader partition, and Copy A's state. */
   async read(l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
-    this.found = await readLoader(this.dev, l, make);
+    const { chip } = await reading(() => firstChipInfo(this.dev, this.log), this.transport.isMaskrom);
+    this.found = await reading(() => readLoader(this.dev, l, make, chip));
     return this.found;
   }
 
@@ -152,8 +216,11 @@ export class RockUsbLoader implements LoaderDevice {
   }
 }
 
-async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
-  const { chip } = await dev.readChipInfo();
+/** The connect step's first command: a try that stopped before may have left its answers in the Loader. */
+const firstChipInfo = (dev: RockUsbDevice, log: (line: string) => void) =>
+  dev.readChipInfoFirst((bytes) => { log(`read away ${bytes} bytes of an earlier answer`); });
+
+async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader, chip: string): Promise<LoaderRead> {
   if (!l.chips.includes(chip)) throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
   const gptBytes = await dev.readLba(0, l.gptSectors);
   let gpt: Gpt;
@@ -189,6 +256,18 @@ async function writeChanged(dev: RockUsbDevice, lba: number, have: Uint8Array, w
   }
 }
 
+// writeLbaAndVerify reports the final acknowledged write at exactly half of its total sectors.
+// The first read may fail before reporting any bytes, so announce that transition here.
+function partitionProgress(report: Parameters<InstallerLink['flashVerified']>[2]) {
+  if (!report) return undefined;
+  return (done: number, total: number) => {
+    const sectors = total / 2;
+    const bytes = sectors * SECTOR_SIZE;
+    if (done <= sectors) report('write', done * SECTOR_SIZE, bytes);
+    if (done >= sectors) report('verify', (done - sectors) * SECTOR_SIZE, bytes);
+  };
+}
+
 /**
  * The install step's link: the device back in the temporary loader, answering fastboot's calls. Partitions by their GPT
  * name, plus `gpt` (the table, read-only), the loader partition (read-only: the stock loader, both copies, as Copy B
@@ -206,13 +285,13 @@ export class RockUsbInstaller implements InstallerLink {
    */
   static async open(transport: RockUsbTransport, l: RockUsbLayout, make: MakeLoader): Promise<RockUsbInstaller> {
     const dev = new RockUsbDevice(transport);
-    const found = await readLoader(dev, l, make);
+    const found = await readLoader(dev, l, make, (await dev.readChipInfo()).chip);
     if (found.state !== 'temporary') {
-      throw new Error(`the device didn't start Kiln's temporary loader (Copy A is ${found.state === 'stock' ? 'stock' : 'only partly written'}). Connect it again: the connect step writes it again.`);
+      throw new LoaderNotStarted(`the device didn't start Kiln's temporary loader (Copy A is ${found.state === 'stock' ? 'stock' : 'only partly written'}). Connect it again: the connect step writes it again.`);
     }
     const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
     if (probe.every((x) => x === l.readWall.fill)) {
-      throw new Error(`reads past LBA ${l.readWall.lba} still come back filled (0x${l.readWall.fill.toString(16)}): the temporary loader isn't running. Nothing was read or written; connect it again.`);
+      throw new LoaderNotStarted(`reads past LBA ${l.readWall.lba} still come back filled (0x${l.readWall.fill.toString(16)}): the temporary loader isn't running. Nothing was read or written; connect it again.`);
     }
     return new RockUsbInstaller(dev, l, found);
   }
@@ -263,10 +342,7 @@ export class RockUsbInstaller implements InstallerLink {
     // the whole partition, so the read-back covers every byte of it
     const whole = new Uint8Array(p.bytes);
     whole.set(data);
-    await this.dev.writeLbaAndVerify(p.startLba, whole, onProgress && ((d, t) => {
-      const half = t / 2;
-      if (d <= half) onProgress('write', d * SECTOR_SIZE, p.bytes); else onProgress('verify', (d - half) * SECTOR_SIZE, p.bytes);
-    }));
+    await this.dev.writeLbaAndVerify(p.startLba, whole, partitionProgress(onProgress));
   }
 
   /** Copy A back to stock: only bytes equal to Copy B, the changed sectors written, Copy A and Copy B read back whole. */
@@ -276,6 +352,7 @@ export class RockUsbInstaller implements InstallerLink {
     const sectors = this.l.loader.copyBytes / SECTOR_SIZE;
     const now = await this.dev.readLba(f.loaderLba, sectors);
     await writeChanged(this.dev, f.loaderLba, now, data, (x) => onProgress?.('write', x * data.length, data.length));
+    onProgress?.('verify', 0, data.length);
     const a = await this.dev.readLba(f.loaderLba, sectors);
     if (!equal(a, data)) throw new Error(`Copy A read back differs from the stock loader at byte 0x${firstDiff(a, data).toString(16)}. Copy B is still stock: Try again.`);
     const b = await this.dev.readLba(f.loaderLba + sectors, sectors);
@@ -292,6 +369,10 @@ export class RockUsbInstaller implements InstallerLink {
       await this.dev.close().catch(() => {});
     }
   }
+
+  close(): Promise<void> {
+    return this.dev.close();
+  }
 }
 
 /**
@@ -299,20 +380,21 @@ export class RockUsbInstaller implements InstallerLink {
  * after its restart into the temporary loader, found again without a click when this browser may already open it.
  */
 export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
-  const installer = async (d: USBDevice) => {
+  const installer = (d: USBDevice) => openingUsb(d, async () => {
     const t = await openWebUsbRockUsb(d);
     try { return await RockUsbInstaller.open(t, l, make); } catch (e) { await t.close().catch(() => {}); throw e; }
-  };
+  });
   return {
-    async requestLoader() {
-      const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
-      return new RockUsbLoader(await openWebUsbRockUsb(d));
+    async requestLoader(beforeOpen?: () => Promise<void>) {
+      const d = await pickLoader();
+      await beforeOpen?.();
+      return openingUsb(d, async () => new RockUsbLoader(await openWebUsbRockUsb(d)));
     },
     async knownInstaller() {
-      const d = (await navigator.usb.getDevices()).find(isRockchip);
+      const d = await knownLoader();
       return d ? installer(d) : undefined;
     },
-    requestInstaller: async () => installer(await navigator.usb.requestDevice({ filters: rockUsbFilters() })),
+    requestInstaller: async () => installer(await pickLoader()),
   };
 }
 
@@ -379,7 +461,11 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     if (this.inMaskrom) {
       return 'Rockchip MaskROM ready (will load unmodified RAM usbplug and restart into stock U-Boot Loader; zero flash writes)';
     }
-    const { chip } = await this.dev.readChipInfo();
+    return reading(() => this.checkLoader(l));
+  }
+
+  private async checkLoader(l: RockUsbDirectLayout): Promise<string> {
+    const { chip } = await firstChipInfo(this.dev, this.log);
     if (!l.chips.includes(chip)) {
       throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
     }
@@ -434,7 +520,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
 
   static async open(transport: RockUsbTransport, l: RockUsbDirectLayout): Promise<RockUsbDirectInstaller> {
     if (transport.isMaskrom) {
-      throw new Error('the panel is still in MaskROM instead of stock U-Boot Loader. Release the recovery bridge and connect again.');
+      throw new LoaderNotStarted('the panel is still in MaskROM instead of stock U-Boot Loader. Release the recovery bridge and connect again.');
     }
     const dev = new RockUsbDevice(transport);
     const { chip } = await dev.readChipInfo();
@@ -449,7 +535,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
     checkRockUsbDirectLayout(gpt, l);
     const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
     if (probe.every((x) => x === l.readWall.fill)) {
-      throw new Error(`reads past LBA ${l.readWall.lba} came back filled (0x${l.readWall.fill.toString(16)}): stock U-Boot Loader is not running. Nothing was read or written.`);
+      throw new LoaderNotStarted(`reads past LBA ${l.readWall.lba} came back filled (0x${l.readWall.fill.toString(16)}): stock U-Boot Loader is not running. Nothing was read or written.`);
     }
     return new RockUsbDirectInstaller(dev, l, chip, gpt, gptBytes);
   }
@@ -486,10 +572,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
     if (data.length > p.bytes) throw new Error(`${name} is ${data.length} bytes, more than its ${p.bytes}-byte partition. Nothing was written.`);
     const whole = new Uint8Array(p.bytes);
     whole.set(data);
-    await this.dev.writeLbaAndVerify(p.startLba, whole, onProgress && ((d, t) => {
-      const half = t / 2;
-      if (d <= half) onProgress('write', d * SECTOR_SIZE, p.bytes); else onProgress('verify', (d - half) * SECTOR_SIZE, p.bytes);
-    }));
+    await this.dev.writeLbaAndVerify(p.startLba, whole, partitionProgress(onProgress));
   }
 
   async reboot(): Promise<void> {
@@ -499,22 +582,27 @@ export class RockUsbDirectInstaller implements InstallerLink {
       await this.dev.close().catch(() => {});
     }
   }
+
+  close(): Promise<void> {
+    return this.dev.close();
+  }
 }
 
 export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
-  const installer = async (d: USBDevice) => {
+  const installer = (d: USBDevice) => openingUsb(d, async () => {
     const t = await openWebUsbRockUsb(d);
     try { return await RockUsbDirectInstaller.open(t, l); } catch (e) { await t.close().catch(() => {}); throw e; }
-  };
+  });
   return {
-    async requestLoader() {
-      const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
-      return new RockUsbMaskromLoader(await openWebUsbRockUsb(d));
+    async requestLoader(beforeOpen?: () => Promise<void>) {
+      const d = await pickLoader();
+      await beforeOpen?.();
+      return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d)));
     },
     async knownInstaller() {
-      const d = (await navigator.usb.getDevices()).find(isRockchip);
+      const d = await knownLoader();
       return d ? installer(d) : undefined;
     },
-    requestInstaller: async () => installer(await navigator.usb.requestDevice({ filters: rockUsbFilters() })),
+    requestInstaller: async () => installer(await pickLoader()),
   };
 }

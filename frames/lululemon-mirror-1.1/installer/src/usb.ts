@@ -4,23 +4,28 @@
 // Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super byte-exact stock. Writes ONLY:
 //   - boot_b (64 MiB), read back and verified byte-for-byte before touching uboot_env
 //   - uboot_env (4 KiB at 0x400000 / LBA 0x2000), read back and verified byte-for-byte
-//   - userdata (mke2fs -O encrypt) once when installing a patched boot image (software Keymaster)
+//   - the first 4 MiB of userdata, zeroed so Android sets its app storage up fresh: by the install right after boot_b
+//     (Glassworks starts Android with the software key store), and by Undo before anything else (eraseStorage)
 import { Panel, loadOrCreateAdbKey, type PanelShell } from '@glassworks/adb';
 import { isMagiskPatched } from '@glassworks/bootpatch';
 import { Fastboot } from '@glassworks/fastboot';
-import { Assets, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
+import { Assets, StorageNotErased, toHex, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
 import {
+  BOOT_A_LBA,
   DTBO_A_LBA,
-  LOAD_ADDRS,
   UBOOT_ENV_LBA,
   UBOOT_ENV_SECTORS,
   UBOOT_ENV_SIZE,
   VBMETA_A_LBA,
-  buildBootargsChunks,
+  parseBootHeader,
   parseMdHexDump,
+  parseMmcPartStartLba,
   parseVbmetaInfo,
+  planConcatenatedRamdiskBoot,
+  type BootHeaderInfo,
   type VbmetaInfo,
 } from './layout';
+import { buildMirror11RamHelperArchive } from './ramhelper';
 import { parseMmcPartNames, type Mirror11Loader } from './recipe';
 
 // Minimal WebSerial ambient types (Chrome/Edge desktop) so tsconfig needs no extra @types package.
@@ -41,6 +46,8 @@ const NXP_FASTBOOT_FILTERS: USBDeviceFilter[] = [
   { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 },
 ];
 
+/** How much of userdata Undo reads, keeps and erases: what the install empties too. */
+const STORAGE_START = 4 * 1024 * 1024;
 const ADB_STALL_MS = 30_000;
 const ADB_CMD_MS = 15_000;
 
@@ -66,6 +73,8 @@ export class WebSerialUbootLoader implements Mirror11Loader {
   private rxBuf = '';
   private reading = false;
   private cachedVbmeta: VbmetaInfo | null = null;
+  private cachedBootHeader: BootHeaderInfo | null = null;
+  private cachedLbas: { bootA: number; dtboA: number; vbmetaA: number } | null = null;
 
   constructor(private readonly port: SerialPortLike) {}
 
@@ -173,35 +182,61 @@ export class WebSerialUbootLoader implements Mirror11Loader {
     await this.ensurePrompt();
     await this.cmd('mmc dev 2');
     const partOut = await this.cmd('mmc part');
+    const bootALba = parseMmcPartStartLba(partOut, 'boot_a') ?? BOOT_A_LBA;
+    const dtboALba = parseMmcPartStartLba(partOut, 'dtbo_a') ?? DTBO_A_LBA;
+    const vbmetaALba = parseMmcPartStartLba(partOut, 'vbmeta_a') ?? VBMETA_A_LBA;
+    this.cachedLbas = { bootA: bootALba, dtboA: dtboALba, vbmetaA: vbmetaALba };
+
     await this.cmd(`mmc read 0x45001000 0x${UBOOT_ENV_LBA.toString(16)} ${UBOOT_ENV_SECTORS}`);
     const envHex = await this.cmd('md.b 0x45001000 0x40');
-    await this.cmd(`mmc read 0x45002000 0x${VBMETA_A_LBA.toString(16)} 8`);
+    await this.cmd(`mmc read 0x45002000 0x${vbmetaALba.toString(16)} 8`);
     const vbOut = await this.cmd('md.b 0x45002000 0x1000', 30_000);
     const vbBytes = parseMdHexDump(vbOut, '45002000');
     this.cachedVbmeta = await parseVbmetaInfo(vbBytes);
     this.log(`vbmeta_a AVB0 verified in memory (${this.cachedVbmeta.size} bytes)`);
+
+    await this.cmd(`mmc read 0x45003000 0x${bootALba.toString(16)} 1`);
+    const bootHdrOut = await this.cmd('md.b 0x45003000 0x40');
+    const bootHdrBytes = parseMdHexDump(bootHdrOut, '45003000');
+    this.cachedBootHeader = parseBootHeader(bootHdrBytes);
+    this.log(
+      `boot_a header v${this.cachedBootHeader.headerVersion} verified ` +
+      `(kernel ${this.cachedBootHeader.kernelSize} B, ramdisk ${this.cachedBootHeader.ramdiskSize} B, page ${this.cachedBootHeader.pageSize} B)`,
+    );
+
     return { partitions: parseMmcPartNames(partOut), envHex };
   }
 
   async bootRamHelper(
     onProgress: (x: number) => void,
-    ramdisk?: Uint8Array,
+    magiskApk?: Uint8Array,
     ask?: <T>(kind: 'fastboot' | 'adb' | 'connect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>,
   ): Promise<void> {
     try {
-      if (!ramdisk?.byteLength) {
-        // Load locally staged RAM helper through kiln-core Assets (progress-renewed stall watchdog + SHA-256 check).
-        const assets = new Assets<'mirror11-ram-helper'>('/assets/');
-        if (await assets.has('mirror11-ram-helper')) {
-          ramdisk = await assets.get('mirror11-ram-helper');
+      if (!magiskApk?.byteLength) {
+        const assets = new Assets<'magisk'>('/assets/');
+        if (await assets.has('magisk')) {
+          magiskApk = await assets.get('magisk');
         }
       }
-      if (!ramdisk?.byteLength) {
-        throw new Error('Mirror 1.1 RAM helper ("mirror11-ram-helper") is not present in /assets/manifest.json on this Kiln instance yet.');
+      if (!magiskApk?.byteLength) {
+        throw new Error('Magisk APK ("magisk") is missing from /assets/manifest.json.');
       }
       if (!this.cachedVbmeta) throw new Error('vbmeta_a was not read during checkChip');
+      if (!this.cachedBootHeader) throw new Error('boot_a header was not read during checkChip');
 
-      onProgress(0.1);
+      onProgress(0.05);
+      this.log('Building RAM-only Magisk helper overlay archive in memory (zero stock bytes shipped)…');
+      const overlayArchive = await buildMirror11RamHelperArchive(magiskApk);
+      const plan = planConcatenatedRamdiskBoot({
+        bootHeader: this.cachedBootHeader,
+        vbmeta: this.cachedVbmeta,
+        overlayBytes: overlayArchive.byteLength,
+        bootALba: this.cachedLbas?.bootA,
+        dtboALba: this.cachedLbas?.dtboA,
+      });
+
+      onProgress(0.15);
       this.log('Entering U-Boot fastboot usb 0 (RAM staging only)…');
       await this.cmd('fastboot usb 0', 3000, '');
       await sleep(800);
@@ -218,34 +253,25 @@ export class WebSerialUbootLoader implements Mirror11Loader {
       }
 
       onProgress(0.35);
-      this.log(`Staging RAM-only backup helper (${ramdisk.byteLength} bytes) to 0x44800000…`);
+      this.log(`Staging RAM-only Magisk overlay archive (${overlayArchive.byteLength} bytes) to 0x44800000…`);
       try {
-        await fb.download(ramdisk, (done, total) => onProgress(0.35 + 0.35 * (done / Math.max(1, total))));
+        await fb.download(overlayArchive, (done, total) => onProgress(0.35 + 0.35 * (done / Math.max(1, total))));
       } finally {
         try { await fb.close(); } catch {}
       }
 
       onProgress(0.75);
-      this.log('Loading stock kernel + dtbo_a into RAM and booting RAM helper via booti…');
-      const chunks = buildBootargsChunks({
-        vbmeta: this.cachedVbmeta,
-        cma: 'cma=256M@0x400M-0xb80M',
-        extra: 'ramdisk_size=786432',
-      });
-      await this.cmd('\x03', 10_000);
-      await this.cmd('mmc dev 2');
-      await this.cmd(`mmc read 0x${LOAD_ADDRS.dtbo.toString(16)} 0x${DTBO_A_LBA.toString(16)} 0x80`);
-      await this.cmd(`fdt addr 0x${LOAD_ADDRS.fdt.toString(16)}`);
-      await this.cmd('fdt resize 0x4000');
-      for (const [k, v] of chunks) await this.cmd(`setenv ${k} "${v}"`);
-      await this.cmd('fdt set /chosen bootargs "$a1 $a2 $a3 $a4"');
-      await this.cmd(`mmc read 0x${LOAD_ADDRS.kernel.toString(16)} 0x8004 0xf300`, 30_000);
-      const hexLen = ramdisk.byteLength.toString(16);
-      await this.cmd(
-        `booti 0x${LOAD_ADDRS.kernel.toString(16)} 0x${LOAD_ADDRS.ramdisk.toString(16)}:0x${hexLen} 0x${LOAD_ADDRS.fdt.toString(16)}`,
-        5000,
-        '',
+      this.log(
+        `Loading stock kernel + boot_a ramdisk at 0x${plan.stockAddr.toString(16)} ` +
+        `(+${plan.padBytes} B NUL pad + ${overlayArchive.byteLength} B overlay) and booting via booti…`,
       );
+      await this.cmd('\x03', 10_000);
+      for (let i = 0; i < plan.commands.length; i++) {
+        const line = plan.commands[i]!;
+        const isBooti = i === plan.commands.length - 1;
+        const isMmcRead = line.startsWith('mmc read ');
+        await this.cmd(line, isBooti ? 5000 : isMmcRead ? 30_000 : 20_000, isBooti ? '' : 'u-boot=>');
+      }
       onProgress(1);
       this.log('RAM-only helper booting (~50 s); waiting for WebUSB ADB…');
     } finally {
@@ -350,7 +376,8 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     return data;
   }
 
-  private async runRamOp(op: string, timeoutMs = 120_000): Promise<void> {
+  /** Runs one of the helper's steps and returns its answer after `ok`. */
+  private async runRamOp(op: string, timeoutMs = 120_000): Promise<string> {
     const deadline = Date.now() + timeoutMs;
     await this.runWithTimeout(
       `rm -f /data/local/tmp/kiln/op.done; printf '%s\\n' '${op}' > /data/local/tmp/kiln/op.req`,
@@ -364,7 +391,7 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
         Math.min(ADB_CMD_MS, remaining),
       );
       const txt = r.out.trim();
-      if (txt.startsWith('ok')) return;
+      if (txt.startsWith('ok')) return txt.slice(2).trim();
       if (txt.startsWith('err')) throw new RamOpError(`RAM helper op "${op}" failed: ${txt}`);
       await sleep(Math.min(500, Math.max(0, deadline - Date.now())));
     }
@@ -411,6 +438,37 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
       this.log('Formatting userdata for stock software Keymaster (boot_a stays untouched)…');
       await this.runRamOp('format-userdata');
     }
+  }
+
+  /** What Undo is about to erase: the first 4 MiB of userdata, against the SHA-256 the helper took of them. Only a read. */
+  async readStorage(): Promise<Uint8Array> {
+    this.log('Reading the app storage Undo will erase…');
+    const want = await this.runRamOp('read-userdata');
+    const start = await this.pullWithStall('/data/local/tmp/kiln/userdata_start.img');
+    if (start.byteLength !== STORAGE_START || toHex(await crypto.subtle.digest('SHA-256', start as BufferSource)) !== want) {
+      throw new Error('the copy of the app storage did not arrive whole');
+    }
+    return start;
+  }
+
+  /**
+   * Undo's first write: the start of userdata zeroed, flushed and read back by the helper (its erase-userdata), so the
+   * stock system sets its app storage up fresh. A helper that answers `not started` wrote nothing; any other end may have.
+   */
+  async eraseStorage(): Promise<void> {
+    this.log('Erasing the app storage and reading it back…');
+    try {
+      const cache = await this.runRamOp('erase-userdata');
+      this.log(`app storage flushed to the eMMC (its cache: ${cache || 'not said'})`);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      throw new StorageNotErased(why, !why.includes('err: not started:'), why.includes('err: not started: dd can\'t flush') ? 'flush' : undefined);
+    }
+  }
+
+  /** After each of Undo's restores: the eMMC keeps it before the next write (the helper's flush-emmc). The install doesn't call this. */
+  async flushWrites(): Promise<void> {
+    await this.runRamOp('flush-emmc');
   }
 
   async reboot(): Promise<void> {

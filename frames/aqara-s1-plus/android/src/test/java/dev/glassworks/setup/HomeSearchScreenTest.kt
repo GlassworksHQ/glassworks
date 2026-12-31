@@ -101,6 +101,22 @@ class HomeSearchScreenTest {
         assertFalse("which has none before it", s.back())
     }
 
+    @Test fun aDashboardPasteOffersJustTheServerWithoutConnecting() {
+        val server = "https://homeassistant.local"
+        tap(s, "Type the address instead")
+        field!!.setText("$server/lovelace/0")
+        if (Mockup.dir != null) Mockup.save("server-paste", s)
+        tap(s, "Connect")
+        assertTrue(typed.isEmpty())
+        assertEquals("$server/lovelace/0", field!!.text.toString())
+        if (Mockup.dir != null) Mockup.save("server-hint", s)
+        tap(s, server)
+        assertEquals(server, field!!.text.toString())
+        assertTrue(typed.isEmpty())
+        tap(s, "Connect")
+        assertEquals(listOf(server), typed)
+    }
+
     @Test fun aTypedAddressIsAskedAndSaysWhatWasWrong() {
         tap(s, "Type the address instead")
         tap(s, "Connect")
@@ -133,6 +149,19 @@ class HomeSearchScreenTest {
         tap(s, "Type the address instead")
         render(model(house.url, listOf(house)))
         assertTrue(texts(s).toString(), sees(s, "There it is"))
+    }
+
+    @Test fun whatWasWrongWithAnAddressIsntSaidOfAHomeThatWasFound() {
+        tap(s, "Type the address instead")
+        field!!.setText("home.example")
+        tap(s, "Connect")
+        s.manualResult(dev.glassworks.discovery.NoHome.SILENT.text)
+        render(s.model!!)
+        assertTrue(texts(s).toString(), sees(s, dev.glassworks.discovery.NoHome.SILENT.text))
+        field!!.setText("")
+        render(model(house.url, listOf(house)))
+        assertTrue(texts(s).toString(), sees(s, "There it is"))
+        assertFalse(texts(s).toString(), sees(s, dev.glassworks.discovery.NoHome.SILENT.text))
     }
 
     @Test fun anotherHomeHeardAfterLookingAgainIsOfferedAlongsideTheStoredOne() {

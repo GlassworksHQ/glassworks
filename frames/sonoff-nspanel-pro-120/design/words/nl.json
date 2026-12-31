@@ -61,15 +61,15 @@
       "factory": {
         "title": "Originele software terugzetten (alleen herstelmodus)",
         "detail": "Zet de originele boot-image en U-Boot van SONOFF direct in de Loader terug. Gebruik dit als Android niet start. Je gegevens en instellingen blijven zoals ze zijn.",
-        "restored": "Je paneel start opnieuw op met de originele software van SONOFF. Je gegevens en instellingen zijn gebleven zoals ze waren."
+        "restored": "Je paneel start opnieuw op met de originele software van SONOFF. Je gegevens en instellingen zijn gebleven zoals ze waren. Blijft het opstartlogo langer dan twee minuten staan? Haal dan de micro-USB-kabel los en sluit hem weer aan."
       },
       "keep": {
         "title": "Mijn instellingen bewaren",
         "detail": "Geeft eWeLink via ADB het startscherm terug, verwijdert Glassworks en zet dan de originele boot-image en U-Boot van SONOFF terug uit je back-up.",
-        "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard."
+        "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard. Blijft het opstartlogo langer dan twee minuten staan? Haal dan de micro-USB-kabel los en sluit hem weer aan."
       },
       "giveBack": {
-        "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks en geeft eWeLink het startscherm terug voordat je back-up wordt teruggezet.",
+        "lede": "Laat je paneel aan en aangesloten zodat Kiln de Zigbee-radio kan herstellen en het startscherm kan teruggeven aan eWeLink. Sla je deze stap over, dan herstelt Kiln alleen de opstartsoftware. Kiln verandert verder niets aan Glassworks of de radio. Bij een eerdere poging is de app misschien al verwijderd of de radio al hersteld.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en eWeLink is weer actief",
         "stillOn": "eWeLink is weer actief, maar Glassworks is nog actief"
@@ -88,7 +88,8 @@
         "word": "Niet bevestigd",
         "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
       }
-    }
+    },
+    "usbConnectStep": "**Sluit een micro-USB-datakabel** vanaf deze computer aan op de interne aansluiting onderaan de printplaat (laat de achterste voedingsdoos losgekoppeld) en **wacht tot het paneel is opgestart**."
   },
   "picker": {
     "needs": [

@@ -10,11 +10,7 @@ import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.cards.CssMinContent
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid
-import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.AreaPlacement
-import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.AreaRect
-import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.ItemSpec
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.parseAreas
-import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.placeItems
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardView.GridItem
 import dev.glassworks.engine.vitro.cards.LayoutCardView.Track
@@ -26,6 +22,9 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.GridPlaces
+import dev.glassworks.engine.vitro.model.GridPlaces.Cells
+import dev.glassworks.engine.vitro.model.GridPlaces.Line
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -44,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /**
  * Native `custom:grid-layout` with `grid-template-areas`, `grid-template-rows`, `view_layout.grid-area`,
@@ -82,6 +82,8 @@ class LayoutCardAreaGridTest {
             setMeasuredDimension(w, h)
         }
     }
+
+    private fun area(text: String) = GridPlaces.of(JSONObject().put("grid-area", text))
 
     private fun layOut(v: View, widthPx: Int) {
         v.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
@@ -152,22 +154,54 @@ class LayoutCardAreaGridTest {
         assertArrayEquals(intArrayOf(114, 80, 192, 44), relRect(boxes["light.auto"]!!, view))
     }
 
+    @Test fun hugeCoordinatesMeasureAtGeckosLastTrackOnBothAxes() {
+        val raw = "2147483647 / 2147483647"
+        // Fail before measuring if unbounded input could reach the allocator.
+        assertEquals(GridPlaces.Place(rowStart = Line.At(10000), columnStart = Line.At(10000)), area(raw))
+        val metrics = RuntimeEnvironment.getApplication().resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val c = ctx()
+                val grid = LayoutCardAreaGrid(c, "1fr", "", "", 0f, 1f, 16f, FloatArray(4)) { true }
+                val box = StubBox(c.context, 30, minW = 40)
+                grid.addEntry(box, area(raw))
+                layOut(grid, 480)
+                assertArrayEquals(intArrayOf(440, (9998 * dp.toDouble()).roundToInt(), 40, 30), relRect(box, grid))
+                assertEquals(box.bottom, grid.height)
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    @Test fun oversizedEndsSpansAndNegativeLinesAreClampedBeforePlacement() {
+        val far = area("9998 / 9999 / span 2147483647 / 99999999999999999999")
+        val before = area("-2147483648 / -99999999999999999999 / 1 / 1")
+        assertEquals(GridPlaces.Place(Line.At(9998), Line.Span(10000), Line.At(9999), Line.At(10000)), far)
+        assertEquals(GridPlaces.Place(Line.At(-10000), Line.At(1), Line.At(-10000), Line.At(1)), before)
+        assertEquals(Cells(9997, 9998, 9999, 9999), GridPlaces.place(null, 2, 2, listOf(far)).cells.single())
+        val shifted = GridPlaces.place(null, 2, 2, listOf(before, area("2 / 1 / 3 / -1")))
+        assertEquals(Cells(0, 0, 9997, 9997), shifted.cells[0])
+        assertEquals(Cells(9998, 9997, 9999, 9999), shifted.cells[1])
+    }
+
+    @Test fun aFullGridClampsAutoItemsAndReversedLinesStillSpanToTheEdge() {
+        val placed = GridPlaces.place(null, 1, 0, listOf(area("10001 / 2 / 1 / 1"), GridPlaces.Place(), GridPlaces.Place(columnStart = Line.At(1))))
+        assertEquals(Cells(0, 0, 9999, 1), placed.cells.first())
+        assertEquals(9999, placed.rows)
+        assertEquals(listOf(Cells(9998, 0, 9999, 1), Cells(9998, 0, 9999, 1)), placed.cells.drop(1))
+    }
+
     @Test fun unknownGridAreaCreatesImplicitTrackMatchingChromium() {
         // Matches Chromium probe u1/u3: explicit 2 cols x 2 rows -> unknown `gap` goes to row 3, col 3 (0-indexed).
         val areas = parseAreas("\"a b\"\n\"c d\"")
-        val placement = placeItems(
-            areas = areas,
-            explicitCols = 2,
-            explicitRows = 2,
-            items = listOf(
-                ItemSpec(AreaPlacement.Named("a")),
-                ItemSpec(AreaPlacement.Named("gap")),
-            ),
-        )
-        assertEquals(4, placement.totalRows)
-        assertEquals(4, placement.totalCols)
-        assertEquals(AreaRect(0, 0, 1, 1), placement.rects[0])
-        assertEquals(AreaRect(3, 3, 4, 4), placement.rects[1])
+        val placement = GridPlaces.place(areas, 2, 2, listOf(area("a"), area("gap")))
+        assertEquals(4, placement.rows)
+        assertEquals(4, placement.columns)
+        assertEquals(Cells(0, 0, 1, 1), placement.cells[0])
+        assertEquals(Cells(3, 3, 4, 4), placement.cells[1])
     }
 
     @Test fun twoCardsInSameAreaOverlapAndStretchToTallest() {
@@ -535,6 +569,24 @@ class LayoutCardAreaGridTest {
         assertEquals(48, short.measuredHeight)
     }
 
+    @Test
+    fun upperCaseGridUnitsKeepTheirTrackSizes() {
+        assertEquals(List(2) { LayoutCardView.Track(0f, 100f) },
+            LayoutCardView.parseColumns("REPEAT(2, 100PX)", 400))
+        assertEquals(LayoutCardView.parseColumns("minmax(2em, 3fr) 25% 2fr", 400),
+            LayoutCardView.parseColumns("MINMAX(2EM, 3FR) 25% 2Fr", 400))
+        assertEquals(LayoutCardAreaGrid.parseRowTracks("repeat(2, 15px 1em)", 14f),
+            LayoutCardAreaGrid.parseRowTracks("REPEAT(2, 15PX 1EM)", 14f))
+    }
+
+    @Test
+    fun gridFunctionsIgnoreCaseInBothAxes() {
+        assertEquals(LayoutCardView.parseColumns("repeat(2, minmax(100px, 1fr))", 400),
+            LayoutCardView.parseColumns("REPEAT(2, MinMax(100px, 1fr))", 400))
+        assertEquals(LayoutCardAreaGrid.parseRowTracks("repeat(2, 32px)", 14f),
+            LayoutCardAreaGrid.parseRowTracks("Repeat(2, 32px)", 14f))
+    }
+
     @Test fun minmaxWithAutoMaxGrowsAndStretches() {
         val tracks = LayoutCardView.parseColumns("minmax(100px, auto) 100px", 400)
         assertArrayEquals(
@@ -551,39 +603,21 @@ class LayoutCardAreaGridTest {
     }
 
     @Test fun negativeLinesAndUnknownAreaWithNoExplicitTracksMatchChromium() {
-        // -5 in a 2-col explicit grid adds 2 implicit pre-tracks before col 1 (colShift = 2).
-        val neg5 = placeItems(
-            areas = null,
-            explicitCols = 2,
-            explicitRows = 0,
-            items = listOf(
-                ItemSpec(LayoutCardAreaGrid.parseGridArea("1 / -5")),
-                ItemSpec(LayoutCardAreaGrid.parseGridArea("1 / 1")),
-            ),
-        )
-        assertEquals(4, neg5.totalCols)
-        assertEquals(2, neg5.colShift)
-        assertEquals(AreaRect(0, 0, 1, 1), neg5.rects[0])
-        assertEquals(AreaRect(0, 2, 1, 3), neg5.rects[1])
+        // -5 in a 2-col explicit grid adds 2 implicit pre-tracks before col 1.
+        val neg5 = GridPlaces.place(null, 2, 0, listOf(area("1 / -5"), area("1 / 1")))
+        assertEquals(4, neg5.columns)
+        assertEquals(2, neg5.columnShift)
+        assertEquals(listOf(Cells(0, 0, 1, 1), Cells(0, 2, 1, 3)), neg5.cells)
 
         // -1 row start with 0 explicit rows resolves to row 0 (beside 1 / 2).
-        val rowNeg1 = placeItems(
-            areas = null,
-            explicitCols = 2,
-            explicitRows = 0,
-            items = listOf(
-                ItemSpec(LayoutCardAreaGrid.parseGridArea("-1 / 1")),
-                ItemSpec(LayoutCardAreaGrid.parseGridArea("1 / 2")),
-            ),
-        )
-        assertEquals(1, rowNeg1.totalRows)
-        assertEquals(AreaRect(0, 0, 1, 1), rowNeg1.rects[0])
-        assertEquals(AreaRect(0, 1, 1, 2), rowNeg1.rects[1])
+        val rowNeg1 = GridPlaces.place(null, 2, 0, listOf(area("-1 / 1"), area("1 / 2")))
+        assertEquals(1, rowNeg1.rows)
+        assertEquals(listOf(Cells(0, 0, 1, 1), Cells(0, 1, 1, 2)), rowNeg1.cells)
 
         // Unknown area name with no explicit columns or areas creates 2 cols (0 implicit + 1 unknown), not 3.
-        val unk = placeItems(areas = null, explicitCols = 0, explicitRows = 0, items = listOf(ItemSpec(AreaPlacement.Named("missing"))))
-        assertEquals(2, unk.totalRows)
-        assertEquals(2, unk.totalCols)
-        assertEquals(AreaRect(1, 1, 2, 2), unk.rects[0])
+        val unknown = GridPlaces.place(null, 0, 0, listOf(area("missing")))
+        assertEquals(2, unknown.rows)
+        assertEquals(2, unknown.columns)
+        assertEquals(Cells(1, 1, 2, 2), unknown.cells.single())
     }
 }

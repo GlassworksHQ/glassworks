@@ -49,6 +49,7 @@ class StatisticsBarChart(
     private val fitYData: Boolean = false,
     /** The grid's width ECharts samples for, device px; 0 for all the bars. */
     private val gridPx: Float = 0f,
+    private val noiseIsFlat: Boolean = false,
 ) {
     /** A series' bars: their times, values (NaN: none there) and colors, and whether LTTB samples them or `minmax`. */
     class Bars(val xs: DoubleArray, val ys: DoubleArray, val fill: Int, val border: Int, private val lttb: Boolean = false) {
@@ -127,7 +128,7 @@ class StatisticsBarChart(
         if (minYAxis != null || maxYAxis != null) {
             val lines = series.map { ChartLine(it.xs, it.ys, it.fill) }
             // Only the numbers are wanted here: the labels are measured when the chart is drawn.
-            val axis = HaLineChart.yAxis(LineChartSpec(lines, axisMin, axisMax, unit, 0f, true, minYAxis, maxYAxis, fitYData = fitYData)) { 0f }
+            val axis = HaLineChart.yAxis(LineChartSpec(lines, axisMin, axisMax, unit, 0f, true, minYAxis, maxYAxis, fitYData = fitYData, noiseIsFlat = noiseIsFlat)) { 0f }
             return axis.first to axis.second
         }
         var low = Double.POSITIVE_INFINITY
@@ -137,7 +138,7 @@ class StatisticsBarChart(
             if (v > high) high = v
         }
         if (low > high) return ECharts.ValueScale(0.0, 1.0, emptyList()) to emptyList()
-        val digits = HaYBounds.of(low, high, unit, true, null, null).fractionDigits
+        val digits = HaYBounds.of(low, high, unit, true, null, null, noiseIsFlat).fractionDigits
         val scale = ECharts.valueScale(min(0.0, low), max(0.0, high), null, null, 0.0)
         return scale to scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
     }
@@ -147,8 +148,8 @@ class StatisticsBarChart(
         val s = ChartScene()
         s.straight = pan != null
         val (scale, labels) = pan?.axis ?: axis.also { pan?.axis = it }
-        val divider = ctx.theme.dividerColor
-        val color = ctx.theme.primaryTextColor
+        val divider = ctx.liveColor("divider-color")
+        val color = ctx.primaryInk
         fun share(ms: Double) = (ms - first) / span
         fun raw(ms: Long) = EDGE + share(ms.toDouble()) * (widthCss - 2 * EDGE)
         val period = if (monthly) "month" else null
@@ -158,9 +159,12 @@ class StatisticsBarChart(
 
         // The grid as configured, 15/1/1/0, less the labels it holds; a time label past it takes it in by its overflow
         // over its share of the axis.
-        var left = EDGE + (labels.maxOfOrNull { ChartView.width(it) + ChartText.LABEL_PAD_X + LABEL_GAP } ?: 0f)
+        var left = EDGE + (labels.maxOfOrNull { ChartView.width(it, density = ctx.dp) + ChartText.LABEL_PAD_X + LABEL_GAP } ?: 0f)
         var right = EDGE
-        for (l in timeLabelLayout(ticks, ::raw, shownMinutes, period = period)) {
+        // Measure once at the canvas density. Even a fraction of a pixel can change
+        // which labels overlap in the estimate and hence which survive the final pass.
+        val timeLabels = timeLabelsOf(ticks, shownMinutes, period, ctx.dp)
+        for (l in placeTimeLabels(timeLabels, ::raw)) {
             val p = share(l.tick.value.toDouble())
             val over = EDGE - l.left
             val past = l.right - (widthCss - EDGE)
@@ -184,7 +188,7 @@ class StatisticsBarChart(
         val last = scale.ticks.size - 1
         fun close(a: Int, b: Int) = abs(y(scale.ticks[a]) - y(scale.ticks[b])) < ChartText.LABEL_H - 0.2
         val shown = scale.ticks.indices.filter { i -> last < 1 || !(i == 0 && close(0, 1) || i == last && close(last, last - 1)) }
-        val times = timeLabelLayout(ticks, { x(it.toDouble()) }, shownMinutes, ::raw, period)
+        val times = placeTimeLabels(timeLabels, { x(it.toDouble()) }, ::raw)
         val marks = Path()
         for (i in shown) snap(y(scale.ticks[i])).let { marks.moveTo(grid.left - MARK, it); marks.lineTo(grid.left, it) }
         for (l in times) snap(x(l.tick.value.toDouble())).let { marks.moveTo(it, grid.bottom); marks.lineTo(it, grid.bottom + MARK) }
@@ -285,7 +289,7 @@ class StatisticsBarChart(
         fun of(input: StatisticsChartData.Input, built: StatisticsChartData.Built, gridPx: Float): StatisticsBarChart {
             val minutes = floor(((input.picked?.end ?: input.nowMs) - built.minX) / 60_000.0)
             val series = built.series.map { Bars(it.xs, it.ys, it.areaColor, it.color, it.lttb) }
-            return StatisticsBarChart(series, built.minX, built.maxX, input.unit, minutes, input.period == "month", input.minYAxis, input.maxYAxis, input.fitYData, gridPx)
+            return StatisticsBarChart(series, built.minX, built.maxX, input.unit, minutes, input.period == "month", input.minYAxis, input.maxYAxis, input.fitYData, gridPx, input.noiseIsFlat)
         }
 
         /**

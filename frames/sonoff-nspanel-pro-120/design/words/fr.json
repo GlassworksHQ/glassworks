@@ -65,15 +65,15 @@
       "factory": {
         "title": "Restaurer le logiciel d’origine (récupération uniquement)",
         "detail": "Restaure l’image de démarrage et l’U-Boot d’origine de SONOFF directement dans le Loader. Utilise-le si Android ne démarre pas. Tes données et réglages restent tels quels.",
-        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF. Tes données et réglages sont restés tels quels."
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF. Tes données et réglages sont restés tels quels. Si le logo de démarrage reste affiché plus de deux minutes, débranche le câble micro-USB, puis rebranche-le."
       },
       "keep": {
         "title": "Conserver tes paramètres",
         "detail": "Rend l’écran d’accueil à eWeLink via ADB, supprime Glassworks, puis restaure l’image de démarrage et l’U-Boot d’origine de SONOFF depuis ta sauvegarde.",
-        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF et eWeLink comme écran d’accueil. Tes données et réglages ont été conservés."
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF et eWeLink comme écran d’accueil. Tes données et réglages ont été conservés. Si le logo de démarrage reste affiché plus de deux minutes, débranche le câble micro-USB, puis rebranche-le."
       },
       "giveBack": {
-        "lede": "Laisse ton panneau allumé et branché. Kiln supprime Glassworks et redonne l’écran d’accueil à eWeLink avant de restaurer ta sauvegarde.",
+        "lede": "Laisse ton panneau allumé et branché pour que Kiln puisse restaurer la radio Zigbee et redonner l’écran d’accueil à eWeLink. Si tu passes cette étape, Kiln restaure uniquement le logiciel de démarrage. Kiln ne touche plus à Glassworks ni à la radio. Une tentative précédente a peut-être déjà supprimé l’appli ou restauré la radio.",
         "giving": "Suppression de Glassworks",
         "back": "Glassworks est supprimé et eWeLink est de retour",
         "stillOn": "eWeLink est de retour, mais Glassworks est toujours actif"
@@ -92,7 +92,8 @@
         "word": "Non confirmées",
         "line": "Kiln n’a pas pu vérifier cela tout seul — regarde dans Paramètres → Appareil sur ton panneau."
       }
-    }
+    },
+    "usbConnectStep": "**Branche un câble de données micro-USB** depuis cet ordinateur sur la prise interne au bas de la carte (laisse le boîtier d’alimentation arrière débranché) et **attends que le panneau démarre**."
   },
   "picker": {
     "needs": [

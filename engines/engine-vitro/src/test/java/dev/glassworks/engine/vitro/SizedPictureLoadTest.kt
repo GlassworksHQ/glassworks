@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.CardRead
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.ImagePool
@@ -32,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroSession
+import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,6 +47,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
@@ -59,6 +62,7 @@ import java.util.zip.CRC32
 class SizedPictureLoadTest {
     private val asked = CopyOnWriteArrayList<String>()
     private val files = HashMap<String, ByteArray>()
+    private val lifetimes = HashMap<String, String>()
 
     /** Files the server gives only once these are open. */
     private val held = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
@@ -71,8 +75,11 @@ class SizedPictureLoadTest {
             createContext("/") { ex ->
                 asked += ex.requestURI.path
                 held[ex.requestURI.path]?.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                lifetimes[ex.requestURI.path]?.let { ex.responseHeaders.add("Cache-Control", it) }
+                if (ex.requestURI.path == "/local/varies") ex.responseHeaders.add("Vary", "*")
+                if (ex.requestURI.path == "/local/aged") ex.responseHeaders.add("Age", "40")
                 val body = files[ex.requestURI.path]
-                if (body == null) ex.sendResponseHeaders(404, -1) else { ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
+                if (body == null) ex.sendResponseHeaders(404, -1) else { ex.sendResponseHeaders(200, if (ex.requestURI.path == "/chunked") 0L else body.size.toLong()); ex.responseBody.use { it.write(body) } }
                 ex.close()
             }
             start()
@@ -98,13 +105,14 @@ class SizedPictureLoadTest {
     }
 
     /** The long sides that cards [widths] px wide show of [path], in one row. */
-    private fun shown(path: String, widths: List<Int>): List<Int> = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+    private fun shown(path: String, widths: List<Int>, room: Long? = null): List<Int> = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val store = EntityStore()
         val session = VitroSession(
             haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
             openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { msg: JSONObject, done -> if (msg.optString("type") == "media_source/resolve_media") done(true, JSONObject().put("url", "/" + msg.getString("media_content_id").substringAfterLast('/')), null) else done(false, null, null) },
         )
         val ctx = testContext(a.get(), store, session = session)
+        room?.let { session.big = BigPictures(it) }
         val row = LinearLayout(a.get())
         val seen = IntArray(widths.size)
         val cards = widths.map { w -> View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(w, 100)) } }
@@ -140,6 +148,235 @@ class SizedPictureLoadTest {
         assertEquals(listOf("/png", "/svg"), taps)
     }
 
+    private fun gradient(format: Bitmap.CompressFormat): ByteArray {
+        val bitmap = Bitmap.createBitmap(2200, 1238, Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint().apply {
+            shader = android.graphics.LinearGradient(0f, 0f, 2200f, 1238f, 0xFF183058.toInt(), 0xFF88C0F0.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        }
+        android.graphics.Canvas(bitmap).drawPaint(paint)
+        return ByteArrayOutputStream().also { bitmap.compress(format, 85, it) }.toByteArray()
+    }
+
+    @Test fun oneDecodeAtFinalDepthForJpegPngAndChunked() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val session = testSession(haBase = "http://127.0.0.1:${server.address.port}")
+        val ctx = testContext(a.get(), session.store, session = session)
+        session.big = BigPictures(8L shl 20)
+        val host = LinearLayout(a.get())
+        a.get().setContentView(host)
+        for (path in listOf("/image.jpg", "/image.png", "/chunked")) {
+            val bytes = gradient(if (path.endsWith("png")) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG)
+            files[path] = bytes
+            lifetimes[path] = "no-store"
+            val v = View(a.get())
+            host.addView(v, LinearLayout.LayoutParams(648, 364))
+            ShadowLooper.idleMainLooper()
+            val owner = SizedPicture(ctx, v) { PictureBox(648, 364, true, 1440, maxPixels = BigPictures.MAX_CARD_PIXELS) }
+            val replies = ArrayList<Pair<Int, Bitmap.Config?>>()
+            val before = VitroCardContext.pendingImageLoads.get()
+            owner.load(path) { if (it != null) replies += it.width to it.config }
+            awaitImageLoads(before)
+            assertEquals(path, listOf(704 to Bitmap.Config.ARGB_8888), replies)
+            assertEquals(path, 1, asked.count { it == path })
+            owner.clear()
+            host.removeView(v)
+        }
+    }
+
+    @Test fun heavyScrollKeepsWarmThumbnailsAvailable() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val session = testSession(haBase = "http://127.0.0.1:${server.address.port}")
+        val ctx = testContext(a.get(), session.store, session = session)
+        session.big = BigPictures(8L shl 20)
+        val paths = List(8) { "/local/md-0${it + 1}.jpg" }
+        val image = gradient(Bitmap.CompressFormat.JPEG)
+        val column = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
+        val rows = paths.map { url ->
+            files[url] = image
+            lifetimes[url] = "public, max-age=2678400"
+            View(a.get()).also { column.addView(it, LinearLayout.LayoutParams(700, 393)) }
+        }
+        val scroll = android.widget.ScrollView(a.get()).apply { addView(column) }
+        a.get().setContentView(scroll)
+        ShadowLooper.idleMainLooper()
+        val before = VitroCardContext.pendingImageLoads.get()
+        val shown = arrayOfNulls<Bitmap>(paths.size)
+        for ((i, v) in rows.withIndex()) {
+            SizedPicture(ctx, v) { PictureBox(700, 393, true, 1440) }.load(paths[i]) { shown[i] = it }
+        }
+        awaitImageLoads(before)
+        val thumbnails = paths.filterIndexed { i, _ -> shown[i]?.width == 550 }
+        assertEquals("offscreen thumbnails were loaded", 4, thumbnails.size)
+        var hits = 0
+        for (y in listOf(786, 1572, 2358, 1572, 786, 0)) {
+            scroll.scrollTo(0, y)
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+            awaitImageLoads(before)
+            hits += thumbnails.count { path ->
+                val key = VitroImageCache.accessKey(ctx.absoluteUrl(path)!!, false)
+                VitroImageCache.getBitmap(key)?.width == 550
+            }
+        }
+        assertEquals("every warm thumbnail is still available after each scroll", thumbnails.size * 6, hits)
+    }
+
+    @Test fun compressedPhotosGiveWayToThePagesThumbnails() {
+        val url = "/local/large"
+        lifetimes[url] = "max-age=600"
+        files[url] = gradient(Bitmap.CompressFormat.JPEG)
+        val key = VitroImageCache.accessKey("http://127.0.0.1:${server.address.port}$url", false)
+        fun thumbnail(i: Int) = VitroImageCache.putBitmap("photo$i", Bitmap.createBitmap(1024, 512, Bitmap.Config.RGB_565), VitroImageCache.generation)
+        repeat(11, ::thumbnail)
+        shown(url, listOf(768))
+        assertTrue(VitroImageCache.encoded(key) != null)
+        thumbnail(11) // A plain LRU would drop photo0 instead of the newer compressed body.
+        assertEquals(null, VitroImageCache.encoded(key))
+        shown(url, listOf(896))
+        assertEquals(12, (0..11).count { VitroImageCache.getBitmap("photo$it") != null })
+        assertEquals(12288, VitroImageCache.bitmapSizeKb())
+    }
+
+    @Test fun compressedPhotosExpireOnTrimOrNewAccount() {
+        val url = "/local/same"
+        val key = VitroImageCache.accessKey("http://127.0.0.1:${server.address.port}$url", false)
+        files[url] = gradient(Bitmap.CompressFormat.JPEG)
+        lifetimes[url] = "public, max-age=60"
+        VitroImageCache.noteToken("account-one")
+        shown(url, listOf(768))
+        assertTrue(VitroImageCache.encoded(key) != null)
+        assertEquals(null, VitroImageCache.encoded(key.replaceFirst("signed|", "public|")))
+        VitroImageCache.noteToken("account-two")
+        assertEquals(null, VitroImageCache.encoded(key))
+        shown(url, listOf(768))
+        assertTrue(VitroImageCache.encoded(key) != null)
+        VitroCardContext.clearImageCache() // sign-out
+        assertEquals(null, VitroImageCache.encoded(key))
+        shown(url, listOf(768))
+        assertTrue(VitroImageCache.encoded(key) != null)
+        VitroImageCache.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(null, VitroImageCache.encoded(key))
+    }
+
+    @Test fun aBodyOverOneMiBDoesNotPushOutThumbnails() {
+        val path = "/large.png"
+        lifetimes[path] = "max-age=60"
+        files[path] = padded(image(2200, 1238, Bitmap.CompressFormat.PNG), 1024 * 1024)
+        val thumbnail = Bitmap.createBitmap(320, 180, Bitmap.Config.RGB_565)
+        VitroImageCache.putBitmap("thumbnail", thumbnail, VitroImageCache.generation)
+        shown(path, listOf(648))
+        assertEquals(null, VitroImageCache.encoded(VitroImageCache.accessKey("http://127.0.0.1:${server.address.port}$path", false)))
+        shown(path, listOf(750))
+        assertEquals(2, asked.size)
+        assertTrue(VitroImageCache.getBitmap("thumbnail") === thumbnail)
+    }
+
+    @Test fun cacheablePhotosPayForOneResponseAcrossSizesAndVisits() {
+        for ((path, policy) in listOf("/api/media_player_proxy/player" to "max-age=3600", "/local/photo" to "public, max-age=2678400")) {
+            files[path] = image(2200, 1238, Bitmap.CompressFormat.JPEG)
+            lifetimes[path] = policy
+            assertEquals(listOf(704), shown(path, listOf(648), 8L shl 20))
+            assertEquals(listOf(768), shown(path, listOf(750), 8L shl 20))
+            assertEquals(1, asked.count { it == path })
+            VitroImageCache.clear()
+            assertEquals(listOf(704), shown(path, listOf(648), 8L shl 20))
+            assertEquals(2, asked.count { it == path })
+        }
+    }
+
+    @Test fun aRetryStartsWithoutThePreviousExpiryOrBody() {
+        val read = CardRead(false, null)
+        fun respond(path: String, policy: String) {
+            lifetimes[path] = policy
+            files[path] = byteArrayOf(1)
+            val conn = java.net.URL("http://127.0.0.1:${server.address.port}$path").openConnection() as java.net.HttpURLConnection
+            try { read.response(conn) } finally { conn.disconnect() }
+        }
+        respond("/first", "public, max-age=60")
+        assertTrue(read.expires > 0L)
+        read.bytes = byteArrayOf(1)
+        respond("/retry", "no-store")
+        assertEquals(0L, read.expires)
+        assertEquals(null, read.bytes)
+    }
+
+    @Test fun varyStarPreventsReuseEvenWithAFreshLifetime() {
+        val path = "/local/varies"
+        files[path] = image(2200, 1238, Bitmap.CompressFormat.JPEG)
+        lifetimes[path] = "public, max-age=600"
+        shown(path, listOf(648))
+        shown(path, listOf(750))
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun aResponseAlreadyOlderThanMaxAgeIsNotKept() {
+        val path = "/local/aged"
+        files[path] = image(2200, 1238, Bitmap.CompressFormat.JPEG)
+        lifetimes[path] = "private, max-age=30"
+        shown(path, listOf(648))
+        shown(path, listOf(750))
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun anExpiredBodyIsNotUsedForAnotherSize() {
+        val path = "/local/expiry"
+        files[path] = image(2200, 1238, Bitmap.CompressFormat.JPEG)
+        lifetimes[path] = "private, max-age=30"
+        shown(path, listOf(648))
+        shown(path, listOf(750))
+        assertEquals(1, asked.size)
+        ShadowLooper.idleMainLooper(31, TimeUnit.SECONDS)
+        shown(path, listOf(841))
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun onlyFreshBodiesCanBeUsedAcrossVisits() {
+        for (policy in listOf("no-store", "no-cache, max-age=600", "private", "public, max-age=0")) {
+            val path = "/local/uncached" + asked.size
+            files[path] = image(2200, 1238, Bitmap.CompressFormat.JPEG)
+            lifetimes[path] = policy
+            assertEquals(listOf(704), shown(path, listOf(648), 8L shl 20))
+            assertEquals(listOf(768), shown(path, listOf(750), 8L shl 20))
+            assertEquals(policy, 2, asked.count { it == path })
+        }
+    }
+
+    @Test fun aSharpPhotoThatCannotFitStillShowsItsOrdinaryCopy() {
+        files["/wide.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        assertEquals(listOf(480), shown("/wide.jpg", listOf(1008), room = 1024L * 1024))
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun oversizedAlbumAtFourWidthsWithLittleRoomLeft() {
+        val path = "/album.oversized.png"
+        val png = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/images/album.png").readBytes()
+        files[path] = padded(png, 13 shl 20)
+        // Enough room for the first 1008 × 567 estimate alone in the original loader.
+        val widths = listOf(1008, 486, 747, 225)
+        assertEquals(listOf(300, 300, 300, 300), shown(path, widths, room = 4_700_000L))
+        assertEquals("one file spool for all four widths", 1, asked.size)
+    }
+
+    @Test fun oversizedAlbumNeedsOneSpoolEvenWhenOnlyTheFirstCardReservesColor() {
+        val path = "/album.oversized.png"
+        val png = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/images/album.png").readBytes()
+        files[path] = padded(png, 13 shl 20)
+        Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+            val session = testSession(haBase = "http://127.0.0.1:${server.address.port}")
+            val ctx = testContext(a.get(), session.store, session = session)
+            // Draw 14, batch 1088. All four widths can use the original 300 px square.
+            val widths = listOf(1008, 486, 747, 225)
+            val seen = arrayOfNulls<Bitmap>(widths.size)
+            widths.forEachIndexed { i, w ->
+                val box = PictureBox(w, 0, fills = true, most = 8100, filterPng = true)
+                ctx.loadImage(path, fullColor = i == 0, box = box) { seen[i] = it }
+            }
+            val end = System.currentTimeMillis() + 20_000
+            while (seen.any { it == null } && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+            assertEquals(listOf(300, 300, 300, 300), seen.map { it?.width })
+            assertEquals("another download can block on the one file spool", 1, asked.size)
+            assertTrue(seen.all { it === seen[0] })
+        }
+    }
+
     @Test fun aPictureTooLargeForMemoryReachesEveryCard() {
         files["/big.png"] = padded(image(300, 300, Bitmap.CompressFormat.PNG), 13 shl 20)
         assertEquals(listOf(300, 300, 300, 300), shown("/big.png", listOf(150, 324, 400, 500)))
@@ -173,10 +410,89 @@ class SizedPictureLoadTest {
         assertEquals("each size fetched only once", 2, asked.size)
     }
 
-    @Test fun cardsOfOneSizeShareAFetchAndOthersGetTheirOwn() {
+    @Test fun bothDepthsWaitForReconnectAfterAPartialJpeg() = retryBothDepths(200)
+
+    @Test fun bothDepthsWaitForReconnectAfterProxyOrSignInFailure() {
+        for (code in listOf(401, 502, 503, 504)) retryBothDepths(code)
+    }
+
+    private fun retryBothDepths(code: Int) = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val path = "/retry-$code.jpg"
+        val body = gradient(Bitmap.CompressFormat.JPEG)
+        server.createContext(path) { ex ->
+            asked += path
+            val first = asked.count { it == path } == 1
+            if (first && code != 200) {
+                ex.sendResponseHeaders(code, -1)
+            } else {
+                ex.responseHeaders.add("Cache-Control", "max-age=60")
+                ex.responseHeaders.add("Connection", "close")
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.write(body, 0, if (first) body.size / 2 else body.size)
+                ex.responseBody.flush()
+            }
+            ex.close()
+        }
+        val listeners = mutableListOf<(Boolean) -> Unit>()
+        val session = testSession(haBase = "http://127.0.0.1:${server.address.port}", watchConnection = { heard ->
+            listeners += heard
+            { listeners -= heard }
+        })
+        val ctx = testContext(a.get(), session.store, session = session)
+        val key = VitroImageCache.accessKey(ctx.absoluteUrl(path)!!, false)
+        val row = LinearLayout(a.get())
+        a.get().setContentView(row)
+        val owners = List(2) { View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(700, 394)) } }
+        ShadowLooper.idleMainLooper()
+        val replies = List(2) { mutableListOf<Int?>() }
+        var refused = 0
+        val before = VitroCardContext.pendingImageLoads.get()
+        owners.forEachIndexed { i, view ->
+            ctx.loadImage(path, view, fullColor = i == 0, box = PictureBox(700, 394, true, 1440), refused = { refused++ }) {
+                replies[i] += it?.width
+            }
+        }
+        awaitImageLoads(before)
+        assertEquals(1, asked.count { it == path })
+        assertEquals(listOf(listOf(null), listOf(null)), replies)
+        assertEquals(0, refused)
+        assertEquals(null, VitroImageCache.encoded(key))
+        assertTrue(!VitroImageCache.knowsShape(key))
+        assertEquals(0, VitroImageCache.bitmapSizeKb())
+        listeners.single()(true)
+        ShadowLooper.idleMainLooper()
+        awaitImageLoads(before)
+        assertEquals(listOf(listOf(null, 704), listOf(null, 704)), replies)
+        assertEquals(0, refused)
+        assertTrue(listeners.isEmpty())
+        VitroImageCache.clear()
+    }
+
+    @Test fun anotherDepthGetsOneTurnAfterAnUndecodable200() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val path = "/broken-first"
+        val body = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        server.createContext(path) { ex ->
+            asked += path
+            val bytes = if (asked.size == 1) ByteArray(200) else body
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        val session = testSession(haBase = "http://127.0.0.1:${server.address.port}")
+        val ctx = testContext(a.get(), session.store, session = session)
+        val before = VitroCardContext.pendingImageLoads.get()
+        val replies = ArrayList<Int?>()
+        repeat(4) { i ->
+            ctx.loadImage(path, fullColor = i == 0, box = PictureBox(700, 0, true, 1440)) { replies += it?.width }
+        }
+        awaitImageLoads(before)
+        assertEquals("one retry shared by all three low-depth waiters", 2, asked.size)
+        assertEquals(listOf(null, 704, 704, 704), replies)
+    }
+
+    @Test fun cardsOfDifferentSizesShareOneResponse() {
         files["/photo.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
         assertEquals(listOf(640, 640, 480), shown("/photo.jpg", listOf(600, 620, 200)))
-        assertTrue("once for the two large ones, once for the small: $asked", asked.size == 2)
+        assertEquals("one body for both sizes", 1, asked.size)
     }
 
     /** Home Assistant's media, too, whose address is asked for first (#4500). */
@@ -235,7 +551,7 @@ class SizedPictureLoadTest {
     }
 
     /** A picture-entity card of [width] px whose gate has a picture for each state, as high as they are, or [height] px. */
-    private inner class Gate(a: Activity, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
+    private inner class Gate(a: Activity, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, photo: ByteArray? = null) {
         private val store = EntityStore()
         private val session = VitroSession(
             haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
@@ -246,7 +562,7 @@ class SizedPictureLoadTest {
         val size get() = (ParityViews.all(card).filterIsInstance<ImageView>().first().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
 
         init {
-            files["/open.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+            files["/open.jpg"] = photo ?: image(1920, 1080, Bitmap.CompressFormat.JPEG)
             files["/closed.jpg"] = image(1280, 1280, Bitmap.CompressFormat.JPEG)
             files["/bad.jpg"] = ByteArray(200) // not a picture
             session.big = BigPictures(64L shl 20)
@@ -270,27 +586,79 @@ class SizedPictureLoadTest {
         }
     }
 
+    @Test fun twoNearbyPhotoWidthsShareTheSamePageLimit() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        files["/same.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
+        val store = EntityStore()
+        val session = testSession(store, haBase = "http://localhost:${server.address.port}")
+        val limit = 1_300_000L // Room for two dithered copies or one full-color image, including graphics memory.
+        val budget = BigPictures(limit)
+        session.big = budget
+        val ctx = testContext(a.get(), store, session = session)
+        val row = LinearLayout(a.get()).also { a.get().setContentView(it) }
+        val seen = arrayOfNulls<Bitmap>(2)
+        for ((i, width) in listOf(496, 499).withIndex()) {
+            val view = View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(width, 100)) }
+            SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, jpegHeight = 0) }.load("/same.jpg") { seen[i] = it }
+            awaitCondition("photo $i", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { seen[i] != null }
+        }
+        // The first card gives up full color on the picture thread. Its old pixels count through the next frame.
+        assertTrue(seen.filterNotNull().count { it.config == Bitmap.Config.ARGB_8888 } < 2)
+        awaitCondition("both reduced copies displayed", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) {
+            seen.all { it?.config == Bitmap.Config.RGB_565 } && !budget.releasing
+        }
+        assertEquals(listOf(496, 499), seen.map { it?.width })
+        assertTrue("page holds ${budget.used} bytes", budget.used in 1..limit)
+    }
+
+    /** #5032: the browser scales this JPEG once. A second filter blurs the window grids and sun. */
+    @Test fun thePhotographIsDrawnOneToOneAfterTheSidebarSettles() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val gate = Gate(a.get(), 498, photo = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes())
+        val image = ParityViews.all(gate.card).filterIsInstance<ImageView>().first()
+        fun settle() {
+            gate.until { gate.size != null && gate.size == (image.width to image.height) }
+            assertEquals("one bitmap pixel per view pixel", image.width to image.height, gate.size)
+            assertEquals(ImageView.ScaleType.FIT_XY, image.scaleType)
+            assertTrue(image.imageMatrix.isIdentity)
+        }
+        settle()
+        fun slide(width: Int) {
+            val start = gate.card.width
+            val before = asked.size
+            val shown = gate.size
+            for (i in 1..12) {
+                gate.card.layoutParams = gate.card.layoutParams.apply { this.width = start + (width - start) * i / 12 }
+                ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+                assertEquals("keep the last picture during the slide", shown, gate.size)
+            }
+            settle()
+            assertEquals(width, gate.card.width)
+            assertTrue("at most one read at the settled width", asked.size - before <= 1)
+        }
+        slide(754)
+        slide(498)
+    }
+
     /** The pictures of a `state_image` are as sharp as a card's own (#4500), and each is read by its own shape: a square one before it made the card higher. */
     @Test fun aStatesPictureIsReadByItsOwnShape() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
-        gate.await("open", 640 to 360)
+        gate.await("open", 598 to 336)
         val door = java.util.concurrent.CountDownLatch(1)
         held["/closed.jpg"] = door
         try {
             gate.turns("closed")
             gate.until { "/closed.jpg" in asked }
             assertTrue("/closed.jpg" in asked)
-            assertEquals("the last one stays till it's there", 640 to 360, gate.size)
+            assertEquals("the last one stays till it's there", 598 to 336, gate.size)
         } finally {
             door.countDown()
         }
         gate.await("closed", 640 to 640)
         gate.turns("open")
-        gate.await("open again, no larger", 640 to 360)
+        gate.await("open again, no larger", 598 to 336)
         gate.turns("stuck")
         gate.until { "/bad.jpg" in asked }
         gate.turns("open")
-        gate.await("and after a broken one", 640 to 360)
+        gate.await("and after a broken one", 598 to 336)
     }
 
     /** In a card that's as high as its place, the picture covers that, whatever was there before. */
@@ -306,16 +674,16 @@ class SizedPictureLoadTest {
     /** A state that comes back before the other one's picture is there: the card goes on with the one it shows, which gets sharper as the card grows. */
     @Test fun aStateThatComesBackAtOnceKeepsItsPicture() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
-        gate.await("open", 640 to 360)
+        gate.await("open", 598 to 336)
         val door = java.util.concurrent.CountDownLatch(1)
         held["/closed.jpg"] = door
         gate.turns("closed")
         gate.until { "/closed.jpg" in asked }
         gate.turns("open")
         door.countDown()
-        gate.await("still open", 640 to 360)
+        gate.await("still open", 598 to 336)
         gate.card.layoutParams = gate.card.layoutParams.apply { width = 1200 }
-        gate.await("sharper in a wider card", 1216 to 684)
+        gate.await("sharper in a wider card", 1198 to 674)
     }
 
     private inner class Plans(activity: Activity) {

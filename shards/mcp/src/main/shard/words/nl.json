@@ -1,0 +1,15 @@
+{
+  "mcp.port.title": "Poort",
+  "mcp.port.detail": "Lokale HTTP-poort voor Streamable HTTP (/mcp). Poort 8099 is gereserveerd voor de beheerpagina.",
+  "mcp.endpoint": "Eindpunt: {url}",
+  "mcp.sessions": "{count, plural, =0 {Geen actieve MCP-sessies} one {1 actieve MCP-sessie} other {# actieve MCP-sessies}}",
+  "mcp.disconnect.title": "Actieve sessies",
+  "mcp.disconnect.detail": "Beëindigt alle MCP-sessies direct. Clients moeten opnieuw verbinding maken met een geldig token.",
+  "mcp.disconnect.label": "Alles beëindigen",
+  "mcp.disconnect.done": "Alle MCP-sessies zijn beëindigd.",
+  "mcp.securityHint": "Apps melden zich aan via je browser. Bekijk en trek ze in via Beheer → Beveiliging.",
+  "mcp.status.listening": "Luistert op poort {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Poort {port} · 1 actieve sessie} other {Poort {port} · # actieve sessies}}",
+  "mcp.status.portReserved": "Poort 8099 is gereserveerd voor de beheerpagina. Kies een andere poort.",
+  "mcp.status.bindFailed": "Kan poort {port} niet openen"
+}

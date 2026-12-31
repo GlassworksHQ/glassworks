@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "9ba2be01d449e9da90b0c85a63d5635a1a0688d744437d75d7cee8ff44b004e9",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -263,7 +264,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "illuminance",
     "original_icon": null
    }
   },

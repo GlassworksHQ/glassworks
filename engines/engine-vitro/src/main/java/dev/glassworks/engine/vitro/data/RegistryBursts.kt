@@ -33,6 +33,15 @@ internal class RegistryBursts(
      */
     private val registryBursts = HashMap<Pair<HassRegistries.Kind, Int>, RegistryBurst>()
 
+    // A burst blocks reuse from its first event. Once it ends, only a reply to the new read can confirm the list.
+    private val revisions = LongArray(HassRegistries.Kind.values().size)
+
+    fun revision(kind: HassRegistries.Kind): Long = burstLock.locked { revisions[kind.ordinal] }
+
+    fun settled(gen: Int, confirmed: LongArray): Boolean = burstLock.locked {
+        registryBursts.keys.none { it.second == gen } && revisions.contentEquals(confirmed)
+    }
+
     /** Guards [registryBursts]: a leaf, taken alone or inside `registryLock`, with nothing taken or called inside it. */
     private val burstLock = OrderedLock(OrderedLock.LEAF, "burstLock", leaf = true)
 
@@ -59,6 +68,7 @@ internal class RegistryBursts(
     private fun settleRegistry(due: Pair<HassRegistries.Kind, Int>, burst: RegistryBurst, over: (RegistryBurst) -> Boolean) {
         burstLock.locked {
             if (registryBursts[due] !== burst || !over(burst)) return
+            if (due.second == transport.generation) revisions[due.first.ordinal]++
             dropBurst(due)
         }
         val (kind, gen) = due

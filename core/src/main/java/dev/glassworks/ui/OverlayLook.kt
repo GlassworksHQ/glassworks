@@ -4,7 +4,9 @@
 
 package dev.glassworks.ui
 
+import android.content.Context
 import android.graphics.Color
+import dev.glassworks.KioskPrefs
 import dev.glassworks.theme.Themes
 
 /**
@@ -72,6 +74,9 @@ open class OverlayLook(val palette: Themes.Palette) {
     companion object {
         const val AMBER = 0xfffbbf24.toInt()
         private const val ROSE = 0xfffb7185.toInt()
+
+        /** The overlays' theme now. A pane asks for it here, because pane code doesn't read the core's settings. */
+        fun now(context: Context) = OverlayLook(KioskPrefs(context).overlayPick.palette)
 
         fun withAlpha(c: Int, a: Float) = (c and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
 

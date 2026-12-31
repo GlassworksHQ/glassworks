@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,7 +30,8 @@ internal data class SidebarPanel(
         private val builtIn = listOf("energy", "map", "logbook", "history")
 
         fun of(path: String, panel: JSONObject): SidebarPanel? {
-            if (path in fixed || path.isBlank() || path.any { it in "/\\?#" }) return null
+            if (path in fixed || path.isBlank() || path.any { it in "\\?#" }) return null
+            if ('/' in path && (path.split('/').any { it.isBlank() } || !VitroIslandServer.safePath("/$path"))) return null
             val icon = (panel.opt("icon") as? String)?.takeIf { it.isNotEmpty() } ?: stock[path]?.let { "mdi:$it" }
             return SidebarPanel(path, panel.opt("title") as? String ?: "", icon, panel.opt("component_name") == "lovelace",
                 panel.optBoolean("require_admin"), panel.opt("show_in_sidebar") != false,
@@ -47,6 +49,11 @@ internal data class SidebarPanel(
                 .thenBy { !it.dashboard }.thenBy { if (it.dashboard) 0 else rank(it.path, builtIn) }
                 .thenComparator { a, b -> names.compare(a.title, b.title) })
         }
+
+        /** getSelectedPanelUrlPath: match whole segments among the listed panels, then fall back to the first segment. */
+        fun selected(path: String, nested: List<String>): String = nested.fold(path.substringBefore('/')) { best, candidate ->
+            if (candidate.length > best.length && (path == candidate || path.startsWith("$candidate/"))) candidate else best
+        }
     }
 }
 
@@ -58,8 +65,8 @@ internal data class SidebarPreferences(val order: List<String>, val hidden: List
                     ?: return emptyList()
                 return (0 until array.length()).mapNotNull { array.opt(it) as? String }
             }
-            val home = listOf(user, system, storage?.optString("defaultPanel")?.trim('"')).firstOrNull { !it.isNullOrBlank() }
-            return SidebarPreferences(list("panelOrder", "sidebarPanelOrder"), list("hiddenPanels", "sidebarHiddenPanels"), home ?: "home")
+            val home = DefaultPanel.chosen(user, system) { storage?.optString("defaultPanel") }
+            return SidebarPreferences(list("panelOrder", "sidebarPanelOrder"), list("hiddenPanels", "sidebarHiddenPanels"), home)
         }
     }
 }

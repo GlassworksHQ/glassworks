@@ -61,15 +61,15 @@
       "factory": {
         "title": "Återställ originalprogramvaran (endast återställningsläge)",
         "detail": "Återställer SONOFFs ursprungliga startavbild och U-Boot direkt i Loader. Använd detta om Android inte startar. Dina data och inställningar lämnas som de är.",
-        "restored": "Din panel startar om med SONOFFs ursprungliga programvara. Dina data och inställningar lämnades som de var."
+        "restored": "Din panel startar om med SONOFFs ursprungliga programvara. Dina data och inställningar lämnades som de var. Om startlogotypen visas i mer än två minuter drar du ur mikro-USB-kabeln och sätter i den igen."
       },
       "keep": {
         "title": "Behåll mina inställningar",
         "detail": "Ger eWeLink hemskärmen tillbaka via ADB, tar bort Glassworks och återställer sedan SONOFFs ursprungliga startavbild och U-Boot från din säkerhetskopia.",
-        "restored": "Din panel startar om med SONOFFs ursprungliga programvara och eWeLink som hemskärm. Dina data och inställningar har behållits."
+        "restored": "Din panel startar om med SONOFFs ursprungliga programvara och eWeLink som hemskärm. Dina data och inställningar har behållits. Om startlogotypen visas i mer än två minuter drar du ur mikro-USB-kabeln och sätter i den igen."
       },
       "giveBack": {
-        "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks och låter eWeLink ta tillbaka startskärmen innan din säkerhetskopia återställs.",
+        "lede": "Låt panelen vara på och inkopplad så att Kiln kan återställa Zigbee-radion och ge tillbaka startskärmen till eWeLink. Om du hoppar över det här steget återställer Kiln bara startprogramvaran. Kiln gör inga fler ändringar i Glassworks eller radion. Ett tidigare försök kan redan ha tagit bort appen eller återställt radion.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och eWeLink är tillbaka",
         "stillOn": "eWeLink är tillbaka, men Glassworks är fortfarande aktivt"
@@ -88,7 +88,8 @@
         "word": "Inte bekräftat",
         "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
       }
-    }
+    },
+    "usbConnectStep": "**Anslut en micro-USB-datakabel** från den här datorn till det interna uttaget längst ned på kretskortet (låt den bakre strömlådan vara bortkopplad) och **vänta tills panelen har startat**."
   },
   "picker": {
     "needs": [

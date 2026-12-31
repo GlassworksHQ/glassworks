@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +20,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
@@ -47,6 +50,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -96,7 +100,7 @@ internal object SpecialRows {
     ): TextView =
         view.apply {
             val sp = ctx.scaledSp(cssPx)
-            textSize = sp
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
@@ -329,6 +333,7 @@ internal object SpecialRows {
     /** `ha-icon { padding: 8px; color: var(--state-icon-color) }` and the 16 px margin of what follows it. */
     private fun addIcon(ctx: VitroCardContext, parent: LinearLayout): MdiIconView {
         val icon = MdiIconView(ctx.context)
+        ctx.onColors(icon) { icon.tintColor = ctx.iconInk }
         parent.addView(icon, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply {
             marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, 72f)
         })
@@ -369,13 +374,14 @@ internal object SpecialRows {
         // `.flex div`: cut at its own box, without a lone ellipsis, as GeckoView draws it ([CutNameText]). `.flex`
         // spaces the name and the button with `justify-content: space-between` and no margin, so the name's box
         // runs to the button's edge.
-        val name = text(ctx, 14f, ctx.cardInk, view = CutNameText(ctx.context).apply { pageParagraph = true })
+        val body = ctx.pageSize(PageSize.M)
+        val name = text(ctx, body, ctx.cardInk, view = CutNameText(ctx.context).apply { pageParagraph = true })
         ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
         val label = row.raw?.truthyText("action_name") ?: haUi("ui.card.service.run", "Run")
-        val button = text(ctx, 14f, onPrimary(ctx), ctx.pageWeight(PageWeight.MEDIUM)).apply {
+        val button = text(ctx, body, onPrimary(ctx), ctx.pageWeight(PageWeight.MEDIUM)).apply {
             text = label
             gravity = Gravity.CENTER
             // Web Awesome's `.button` (frontend 20261125.1, hui-button-row.ts:77-90, ha-button.ts:98-105): 12 px in
@@ -393,6 +399,10 @@ internal object SpecialRows {
             isClickable = true
             applyHaRipple(this, 999f, ctx.theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON)
+        }
+        ctx.onColors(button) {
+            button.setTextColor(onPrimary(ctx))
+            (button.background as GradientDrawable).setColor(fillPrimary(ctx))
         }
         layout.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         val entity = row.entity.ifEmpty { null }
@@ -422,7 +432,7 @@ internal object SpecialRows {
                 showIcon(ctx, layout, icon, it, ctx.px(32f))
             }
             icon.visibility = if (boxed && iconName != null) View.VISIBLE else View.INVISIBLE
-            if (boxed) iconName?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+            if (boxed) iconName?.let { icon.setIcon(it, ctx.iconInk) }
             button.contentDescription = "$label ${name.text}".trim()
             if (answered) drawn = true
         }
@@ -451,20 +461,21 @@ internal object SpecialRows {
     private fun textRow(ctx: VitroCardContext, row: EntityRowConfig): View {
         val layout = rowLayout(ctx)
         val icon = addIcon(ctx, layout)
-        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
-        // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
-        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        row.icon?.let { icon.setIcon(it, ctx.iconInk) }
+        val body = ctx.pageSize(PageSize.M)
+        // Without an icon the row is the text's line box: --ha-font-size-m on HA's 1.6 line height.
+        showIcon(ctx, layout, icon, row.icon != null, (ctx.pageCssPx(PageSize.M) * 1.6f * ctx.dp).roundToInt())
         // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut by Android's
         // own ellipsis ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px box at
         // 324 px by a fraction where Android's fit it, so HA shows "Bins go out tonig…" and Vitro the whole sentence
         // (s-row-text-icon-mdi-lamp), within the device gate's slack.
         val name = GeckoCutText(ctx.context)
-        text(ctx, 14f, ctx.cardInk, view = name).text = row.name
+        text(ctx, body, ctx.cardInk, view = name).text = row.name
         ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         val value = EndText(ctx)
-        text(ctx, 14f, ctx.cardInk, view = value).apply {
+        text(ctx, body, ctx.cardInk, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END
         }
@@ -488,14 +499,16 @@ internal object SpecialRows {
         val icon = addIcon(ctx, layout)
         // No icon only for a key left empty (`icon:`), which replaces HA's default ([EntityRowConfig]'s weblink): an
         // empty ha-icon, and the row as tall as its text's line box, as hui-text-row's (s-row-weblink-icon-null).
-        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
-        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        row.icon?.let { icon.setIcon(it, ctx.iconInk) }
+        showIcon(ctx, layout, icon, row.icon != null, (ctx.pageCssPx(PageSize.M) * 1.6f * ctx.dp).roundToInt())
         // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
-        val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true; transformationMethod = PageParagraph }).apply {
+        fun linkInk() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+        val name = text(ctx, ctx.pageSize(PageSize.M), linkInk(), view = GeckoUnderlineText(ctx.context).apply { underlineAll = true; transformationMethod = PageParagraph }).apply {
             text = row.name
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
+        ctx.onColors(name) { name.setTextColor(linkInk()) }
         val url = row.raw?.optString("url", "").orEmpty()
         val download = row.raw?.opt("download") == true
         layout.setGuardedClickListener {
@@ -517,19 +530,20 @@ internal object SpecialRows {
         if (truthy(row.raw?.opt("hide_if_unavailable"))) return FrameLayout(ctx.context)
         val layout = rowLayout(ctx)
         val icon = addIcon(ctx, layout)
-        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
-        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        row.icon?.let { icon.setIcon(it, ctx.iconInk) }
+        val body = ctx.pageSize(PageSize.M)
+        val line = ctx.pageCssPx(PageSize.M) * 1.6f * ctx.dp
+        showIcon(ctx, layout, icon, row.icon != null, line.roundToInt())
         val name = GeckoCutText(ctx.context).apply { pageParagraph = true }
-        text(ctx, 14f, ctx.cardInk, view = name).text = row.name
+        text(ctx, body, ctx.cardInk, view = name).text = row.name
         ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT))
         layout.strut = name
-        val why = text(ctx, 14f, ctx.cardInk).apply {
+        val why = text(ctx, body, ctx.cardInk).apply {
             maxLines = Int.MAX_VALUE
             ellipsize = null
             gravity = if (rtlByHand(layout)) Gravity.RIGHT else Gravity.LEFT
             // Two lines where the row is narrow, 1.6 em apart as the card's text is.
-            val line = 14f * 1.6f * ctx.dp * ctx.theme.fontScale
             val above = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, textSize, line) }
             text = android.text.SpannableString(castMessage(ctx.haBase)).apply {
                 setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, snapsBaselines = true), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
@@ -567,11 +581,46 @@ internal object SpecialRows {
         side: Float,
         top: Float,
         bottom: Float,
-    ): View {
-        val oneLine = ctx.viewport.phoneSized
-        val chips = buttons.map { chip(ctx, it, observe) }
-        val lines = if (oneLine) ChipLines(ctx, chips, wraps = false) else ChipLines(ctx, chips, wraps = true, side, top, bottom)
-        val box: ViewGroup = if (oneLine) {
+    ): View = ChipsRow(ctx, buttons.map { chip(ctx, it, observe) }, side, top, bottom)
+
+    /**
+     * The buttons row in the card's column ([FractionalColumn]): its top is where the rows above it leave it, unrounded,
+     * and so is its height. A line that scrolls has its paddings, [top] and [bottom] CSS px, round the scroller. Each
+     * chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from there ([GeckoSnap]): the
+     * device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels' baselines at 503.5, drawn
+     * at 504, where Android's centering in the chip put them on 503.
+     */
+    private class ChipsRow(
+        private val ctx: VitroCardContext, private val chips: List<ButtonChip>, private val side: Float,
+        private val top: Float, private val bottom: Float,
+    ) : FrameLayout(ctx.context), FractionalHeight, FollowsViewport {
+        private val lines = ChipLines(ctx, chips, !ctx.viewport.phoneSized, side, top, bottom)
+
+        init {
+            mount()
+        }
+
+        override fun viewportChanged() {
+            val wrap = !ctx.viewport.phoneSized
+            if (wrap == lines.wraps) return
+            (lines.parent as ViewGroup).removeView(lines)
+            removeAllViews()
+            lines.wraps = wrap
+            mount()
+        }
+
+        private fun mount() {
+            val box = if (lines.wraps) {
+                setPadding(0, 0, 0, 0)
+                lines
+            } else {
+                setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
+                scroller()
+            }
+            addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+
+        private fun scroller() =
             HorizontalScrollView(ctx.context).apply {
                 isHorizontalScrollBarEnabled = false
                 // It starts at its right end in a right-to-left page.
@@ -587,27 +636,11 @@ internal object SpecialRows {
                 }
                 addView(lines, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
-        } else {
-            lines
-        }
-        return ChipsRow(ctx, chips, lines, if (oneLine) top else 0f, if (oneLine) bottom else 0f).apply {
-            if (oneLine) setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
-            addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-    }
 
-    /**
-     * The buttons row in the card's column ([FractionalColumn]): its top is where the rows above it leave it, unrounded,
-     * and so is its height. A line that scrolls has its paddings, [top] and [bottom] CSS px, round the scroller. Each
-     * chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from there ([GeckoSnap]): the
-     * device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels' baselines at 503.5, drawn
-     * at 504, where Android's centering in the chip put them on 503.
-     */
-    private class ChipsRow(
-        private val ctx: VitroCardContext, private val chips: List<ButtonChip>, private val lines: ChipLines,
-        private val top: Float, private val bottom: Float,
-    ) : FrameLayout(ctx.context), FractionalHeight {
-        override fun fractionalHeight(): Float = (lines.exactHeightPx + (top + bottom) * ctx.dp).toFloat()
+        private val insetTop get() = if (lines.wraps) 0f else top
+
+        override fun fractionalHeight(): Float =
+            (lines.exactHeightPx + if (lines.wraps) 0f else (top + bottom) * ctx.dp).toFloat()
 
         // As tall as its rows, whatever the card has room for.
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
@@ -620,7 +653,7 @@ internal object SpecialRows {
                 if (label.visibility != VISIBLE || chip.height == 0) continue
                 // `.label`'s line: 1.25rem for its 0.875rem text.
                 val line = Math.round(label.paint.textSize * (17.5f / 12.25f) * GeckoSnap.perPx(dp))
-                val chipTop = exactTop + this.top * dp + chip.exactTopPx.toFloat()
+                val chipTop = exactTop + insetTop * dp + chip.exactTopPx.toFloat()
                 val baseline = GeckoSnap.centeredBaseline(GeckoSnap.au(chipTop, dp), GeckoSnap.au(32f * dp, dp), line, label.paint, dp)
                 label.baselineAt(baseline - top - GeckoSnap.topIn(chip, this))
             }
@@ -631,34 +664,30 @@ internal object SpecialRows {
         val entity = conf.optString("entity", "").ifEmpty { null }
         val showIcon = conf.opt("show_icon") != false
         val icon = MdiIconView(ctx.context)
-        // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
-        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
+        // `.label`: 0.875rem (ha-chip-base.ts:408; fixed rem, ignores --ha-font-size-m / -scale) on a 1.25rem line.
+        val modern = HaRelease.has(HaChange.ASSIST_CHIP_LABEL_COLOR, ctx.haConfig())
+        fun labelInk() = if (modern) ctx.componentInk("ha-assist-chip-label-text-color") ?: ctx.primaryInk
+            else ctx.componentInk("md-assist-chip-label-text-color") ?: ctx.componentInk("md-sys-color-on-surface") ?: ctx.primaryInk
+        fun fill() = ctx.componentInk("ha-assist-chip-filled-container-color") ?: ctx.theme.primaryTextColor.let {
+            // The default fill is computed at the root from --rgb-primary-text-color.
+            Color.argb((0.15f * 255).roundToInt(), Color.red(it), Color.green(it), Color.blue(it))
+        }
+        val label = text(ctx, ctx.fixedTextSize(12.25f), labelInk(), view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
+        val surface = GradientDrawable().apply { cornerRadius = 16f * ctx.dp; setColor(fill()) }
         val chip = ButtonChip(ctx, icon.takeIf { showIcon }, label).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                val c = ctx.theme.primaryTextColor
-                setColor(Color.argb((0.15f * 255).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)))
-            }
+            background = surface
             isClickable = true
             applyHaRipple(this, 16f * ctx.dp, ctx.theme.dark)
         }
         chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)
+        val overrideIcon = (conf.opt("icon") as? String)?.ifEmpty { null }
+        val overrideImage = (conf.opt("image") as? String)?.ifEmpty { null }
         val nameSpec = conf.opt("name")
         val showName = conf.opt("show_name")
-        fun render(s: EntityState?) {
-            val configName = if (HaEntityName.isStructured(nameSpec)) HaEntityName.format(nameSpec, entity, s?.friendlyName)
-                else conf.optString("name", "").ifEmpty { null }
-            // `(show_name && stateObj) || (name && show_name !== false)`: HA's entity name, else the configured name.
-            val named = (showName == true && s != null) || (configName != null && showName != false)
-            val text = if (!named) "" else s?.let { configName ?: it.displayName } ?: configName.orEmpty()
-            // The label's span is there with no text too: the chip's 8 px icon-label gap stays (an icon-only chip is
-            // 8 + 18 + 8 + 16 px wide, parity cases s-row-buttons-*, #1051).
-            label.text = text
-            chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
+        fun drawIcon(s: EntityState?) {
             // state-badge with neither a state nor an override icon or image: `.missing`, `mdi:alert` in #fce588.
-            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && conf.optString("icon", "").isEmpty() &&
-                conf.optString("image", "").isEmpty()) {
+            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && overrideIcon == null && overrideImage == null) {
                 icon.setIcon("mdi:alert", MISSING_BADGE)
                 return
             }
@@ -666,24 +695,57 @@ internal object SpecialRows {
                 // state-badge with `stateColor`: `stateColorCss`, then `rgb_color`, then the climate's `hvac_action`,
                 // under the brightness filter (a dimmed light's icon is darker); where the state gives no color
                 // (`--state-inactive-color: initial`), the `--secondary-text-color` hui-buttons-base sets on the badge.
-                val color = stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true, iconColor = ctx.theme.secondaryTextColor))
-                icon.setIcon(MdiIcons.resolveIconName(conf.optString("icon", "").ifEmpty { null }, s), color)
+                val color = stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true, iconColor = ctx.secondaryInk))
+                icon.setIcon(MdiIcons.resolveIconName(overrideIcon, s), color)
             }
+        }
+        fun render(s: EntityState?) {
+            val structured = HaEntityName.isStructured(nameSpec)
+            val explicitEmpty = nameSpec is String && nameSpec.isEmpty() && HaRelease.has(HaChange.DEFAULT_NAME_FROM_REGISTRY, ctx.haConfig())
+            val configName = when {
+                structured -> HaEntityName.format(nameSpec, entity, s?.friendlyName)
+                explicitEmpty -> ""
+                else -> conf.optString("name", "").ifEmpty { null }
+            }
+            // `(show_name && stateObj) || (name && show_name !== false)`: HA's entity name, else the configured name.
+            // In JS `""` is falsy in the condition, while `formatEntityName(stateObj, "")` returns `""` from 2026.11.
+            val named = (showName == true && s != null) || (!configName.isNullOrEmpty() && showName != false)
+            val text = if (!named) "" else s?.let { configName ?: it.displayName } ?: configName.orEmpty()
+            // The label's span is there with no text too: the chip's 8 px icon-label gap stays (an icon-only chip is
+            // 8 + 18 + 8 + 16 px wide, parity cases s-row-buttons-*, #1051).
+            label.text = text
+            chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
+            if (showIcon && entity != null) {
+                // state-badge.ts needs a state even for an explicit image. An empty image suppresses the portrait.
+                val picture = when {
+                    s == null -> null
+                    conf.has("image") -> overrideImage
+                    overrideIcon != null -> null
+                    else -> StateBadgeImage.badgePictureUrl(s)
+                }
+                chip.setPicture(picture, entity)
+            }
+            drawIcon(s)
+        }
+        ctx.onColors(chip) {
+            label.setTextColor(labelInk())
+            surface.setColor(fill())
+            drawIcon(entity?.let { ctx.store[it] })
         }
         if (entity != null) observe(entity, ::render) else render(null)
         return chip
     }
 
     /** state-badge's `.missing` color. */
-    private const val MISSING_BADGE = 0xFFFCE588.toInt()
+    const val MISSING_BADGE = 0xFFFCE588.toInt()
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =
-        ctx.theme.color("ha-color-fill-primary-normal-resting")
+        ctx.colorOverride("ha-color-fill-primary-normal-resting") ?: ctx.theme.color("ha-color-fill-primary-normal-resting")
 
     /** `--ha-color-on-primary-normal`: a filled button's label. */
     private fun onPrimary(ctx: VitroCardContext): Int =
-        ctx.theme.color("ha-color-on-primary-normal")
+        ctx.colorOverride("ha-color-on-primary-normal") ?: ctx.theme.color("ha-color-on-primary-normal")
 }
 
 /**

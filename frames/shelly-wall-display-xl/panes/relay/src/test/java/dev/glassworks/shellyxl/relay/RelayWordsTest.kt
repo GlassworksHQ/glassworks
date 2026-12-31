@@ -22,7 +22,7 @@ class RelayWordsTest {
     @Test fun theModesAreTranslatedOnThePanelOnly() {
         Language.setProfile("de")
         assertEquals(listOf("button" to "Taste", "switch" to "Schalter", "relay" to "Relais"), ButtonMode.OPTIONS)
-        assertEquals("Kurzer Druck schaltet ihre LED um", ButtonMode.SWITCH.shownSummary)
+        assertEquals("Kurzes Drücken schaltet die LED um", ButtonMode.SWITCH.shownSummary)
         assertEquals("Home Assistant's Button N mode options", listOf("Button", "Switch", "Relay"), ButtonMode.LABELS)
         assertEquals(ButtonMode.RELAY, ButtonMode.fromLabel("Relay"))
         assertEquals("Relais", RelayDefinition.TITLE)

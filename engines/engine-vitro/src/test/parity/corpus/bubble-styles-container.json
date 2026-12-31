@@ -1,0 +1,41 @@
+{
+ "title": "Bubble Card styles: .bubble-container alias and cursor (#3545)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Container alias",
+    "styles": ".bubble-button-card-container { background: #b71c1c } .bubble-container { background: #1565c0; border: 2px solid #90caf9; border-radius: 12px; cursor: pointer }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Separator large",
+    "icon": "mdi:sofa",
+    "styles": ".bubble-container { background: #263238; border: 1px solid #607d8b; border-radius: 10px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Separator !important",
+    "icon": "mdi:sofa",
+    "styles": ".bubble-container { background: #263238; border: 1px solid #607d8b; border-radius: 10px !important }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

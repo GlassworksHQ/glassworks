@@ -13,7 +13,7 @@
   },
   "words": {
     "the": "de Mirror",
-    "photoAlt": "lululemon Studio Mirror 1.1 met Glassworks op zijn staande scherm van 1080×1920.",
+    "photoAlt": "Close-up van de printplaat van de lululemon Studio Mirror 1.1 met de 1,8 V A53_UART-header naast M4_UART, met GND, RX, TX en het ongebruikte vierkante 1,8 V-pad gelabeld.",
     "asks": {
       "fastboot": {
         "title": "Kies het USB-apparaat van de Mirror",
@@ -25,7 +25,7 @@
       },
       "connect": {
         "title": "Verbind met je Mirror",
-        "body": "Sluit de Mirror 1.1 via USB aan op deze computer terwijl Glassworks draait."
+        "body": "Sluit hem aan op deze computer en laat hem aan staan."
       }
     },
     "time": {
@@ -38,7 +38,7 @@
     "recoverySteps": [
       "**Open de achterkap** en sluit een **1,8 V USB-TTL-adapter** (115200 8N1) aan op `A53_UART` (TX, RX, GND).",
       "**Sluit de USB-datakabel aan** van de USB-poort van de Mirror op deze computer.",
-      "**Klik hieronder op Verbinden** en kies je seriële USB-TTL-poort.",
+      "**Klik op Verbinden** en kies je seriële USB-TTL-poort.",
       "**Zet de Mirror aan**: Kiln stuurt Enter om de autoboot te onderbreken en `u-boot=>` op te vangen. (Start hij voorbij U-Boot, zet hem dan nog eens uit en aan, of vang `u-boot=>` op in een terminal en sluit die voordat je op Verbinden klikt.)"
     ],
     "drivers": {
@@ -48,13 +48,13 @@
     "undo": {
       "factory": {
         "title": "Oorspronkelijke boot van de Mirror terugzetten",
-        "detail": "Zet de opstartsoftware uit je back-up terug zodat de Mirror weer op zijn eigen systeem opstart. Je app-gegevens blijven staan tenzij je handmatig een volledige eMMC-back-up terugzet.",
-        "restored": "Je Mirror start opnieuw op in zijn eigen systeem."
+        "detail": "Verwijdert Glassworks met alle instellingen, wist de app-opslag van de Mirror met alles wat erin staat en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem. De app-opslag is gewist, dus de apps beginnen opnieuw. Start hij niet opnieuw, trek dan de stekker eruit en steek hem er weer in."
       },
       "keep": {
-        "title": "Mirror-apps weer inschakelen en boot terugzetten",
-        "detail": "Zet de eigen apps van de Mirror weer aan, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug.",
-        "restored": "Je Mirror start opnieuw op in zijn eigen systeem met zijn apps ingeschakeld."
+        "title": "Oorspronkelijke boot van de Mirror terugzetten",
+        "detail": "Verwijdert Glassworks met alle instellingen, wist de app-opslag van de Mirror met alles wat erin staat en zet de opstartsoftware uit je back-up terug. De eigen apps van de Mirror beginnen daarna opnieuw, zonder je wifi. Bij elke keer ongedaan maken wordt de opslag opnieuw gewist.",
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem. De app-opslag is gewist, dus de apps beginnen opnieuw. Start hij niet opnieuw, trek dan de stekker eruit en steek hem er weer in."
       },
       "giveBack": {
         "lede": "Laat je spiegel aan staan en aangesloten via USB. Kiln verwijdert Glassworks en zet de eigen apps van de Mirror weer aan voordat je back-up wordt teruggezet.",

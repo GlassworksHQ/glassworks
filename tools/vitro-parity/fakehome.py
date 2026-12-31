@@ -221,7 +221,7 @@ def states():
 
 def transition(changes, hub):
     """A transition case's change (its `transition.states`): each entity id to its new state as a fixture writes
-    one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
+    one, or None to remove it. Applied to the served states and pushed to matching subscribe_entities subscribers as HA
     does: a changed or added entity in full (`a`), a removed one by id (`r`); then each open subscribe_condition is
     checked again and told when its answer changed."""
     import fakeha
@@ -240,17 +240,20 @@ def transition(changes, hub):
             added[eid] = fakeha.compressed(hub.states[eid])
         conns = list(hub.conns)
         after = {e: dict(s) for e, s in hub.states.items()}
-    event = {}
-    if added:
-        event["a"] = added
-    if removed:
-        event["r"] = removed
-    for c in conns:
-        for mid in list(c.entity_subs):
-            try:
-                c.event(mid, event)
-            except OSError:
-                pass
+        for c in conns:
+            for mid, wanted in c.entity_subs.items():
+                additions = fakeha.selected_entities(added, wanted)
+                removals = [eid for eid in removed if not wanted or eid in wanted]
+                event = {}
+                if additions:
+                    event["a"] = additions
+                if removals:
+                    event["r"] = removals
+                if event:
+                    try:
+                        c.event(mid, event)
+                    except OSError:
+                        pass
     # Core re-checks every subscribed condition on the change (handle_subscribe_condition), after the state event.
     recheck_conditions(conns, after)
     return {"added": sorted(added), "removed": removed}
@@ -336,6 +339,25 @@ def panels():
     if fixture().get("energy_prefs") is not None:
         out["energy"] = {"component_name": "energy", "icon": "mdi:lightning-bolt", "title": "energy", "config": None,
                          "url_path": "energy", "require_admin": False, "config_panel_domain": None}
+    extra_panels = {
+        "calendar": {"component_name": "calendar", "icon": "mdi:calendar", "title": "calendar", "config": None,
+                     "url_path": "calendar", "require_admin": False, "config_panel_domain": None},
+        "todo": {"component_name": "todo", "icon": "mdi:clipboard-list", "title": "todo", "config": None,
+                 "url_path": "todo", "require_admin": False, "config_panel_domain": None},
+        "media-browser": {"component_name": "media-browser", "icon": "mdi:play-box-multiple", "title": "media_browser",
+                          "config": None, "url_path": "media-browser", "require_admin": False, "config_panel_domain": None},
+        "light": {"component_name": "light", "icon": "mdi:lamps", "title": "light", "config": None,
+                  "url_path": "light", "require_admin": False, "config_panel_domain": None},
+        "climate": {"component_name": "climate", "icon": "mdi:home-thermometer", "title": "climate", "config": None,
+                    "url_path": "climate", "require_admin": False, "config_panel_domain": None},
+        "maintenance": {"component_name": "maintenance", "icon": "mdi:wrench", "title": "maintenance", "config": None,
+                        "url_path": "maintenance", "require_admin": False, "config_panel_domain": None},
+        "security": {"component_name": "security", "icon": "mdi:security", "title": "security", "config": None,
+                     "url_path": "security", "require_admin": False, "config_panel_domain": None},
+    }
+    for name in fixture().get("panels") or ():
+        if name in extra_panels:
+            out[name] = dict(extra_panels[name])
     return out
 
 
@@ -391,6 +413,23 @@ def registry_full():
                     "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
                     "translation_key": e.get("tk"), "unique_id": eid.removeprefix("script.")})
     return out
+
+
+def registry_extended():
+    """The entries as `config/entity_registry/get` and `get_entries` answer them (core's RegistryEntry.extended_dict), by
+    entity: registry_full()'s, which is also all that `list` has (as_partial_dict), and what only these two add. An
+    integration registers its entity's device class, so `original_device_class` is the fixture entry's own, else the
+    state's `device_class`; `device_class` is one the user set, which only a fixture entry can name."""
+    given = {e["ei"]: e for e in fixture().get("entities") or []}
+    states = fixture().get("states") or {}
+
+    def original(eid):
+        if "original_device_class" in given[eid]:
+            return given[eid]["original_device_class"]
+        return ((states.get(eid) or {}).get("attributes") or {}).get("device_class")
+
+    return {e["entity_id"]: dict(e, aliases=[], capabilities=None, device_class=given[e["entity_id"]].get("device_class"),
+                                 original_device_class=original(e["entity_id"]), original_icon=None) for e in registry_full()}
 
 
 def devices():
@@ -1044,6 +1083,16 @@ def _todo(c, m):
     _sub(c, m, {"items": resolve(items)})
 
 
+def _browse_media(c, m):
+    """media_player/browse_media: the case's `media` folders of the player, by content id ("" is the root). A folder
+    given as a string is what Home Assistant answers when the player can't open it."""
+    folder = ((fixture().get("media") or {}).get(m.get("entity_id")) or {}).get(m.get("media_content_id") or "")
+    if not isinstance(folder, dict):
+        return c.result(m["id"], None, success=False, error={"code": "unknown_error" if folder else "entity_not_found",
+                                                             "message": folder or "Entity not found"})
+    c.result(m["id"], folder)
+
+
 def _forecast(c, m):
     fc = ((fixture().get("forecast") or {}).get(m.get("entity_id")) or {}).get(m.get("forecast_type"))
     if fc is None:
@@ -1067,16 +1116,43 @@ def _calendar(c, m):
     _sub(c, m, {"events": out})
 
 
+class _MissingEntity(ValueError):
+    """A condition Core can't evaluate. Negating it mustn't make it true."""
+
+
+def _condition_group(kind, items, check):
+    """As helpers/condition/conditions.py: a decisive sibling wins, otherwise propagate the error."""
+    missing = []
+    matched = False
+    for item in items:
+        try:
+            result = check(item)
+        except _MissingEntity as error:
+            missing.append(str(error))
+            continue
+        if kind == "and" and result is False:
+            return False
+        if kind in ("or", "not") and result:
+            return kind == "or"
+        if kind == "any" and result:
+            # Core's state match:any checks every entity for errors even after a match.
+            matched = True
+    if missing:
+        raise _MissingEntity("\n".join(missing))
+    return matched if kind == "any" else kind != "or"
+
+
 def check_condition(cond, sts=None):
-    """HA's condition check (helpers/condition.py): state, numeric_state, template, and, or, not. On the states given
+    """HA's condition check (helpers/condition): state, numeric_state, template, and, or, not. On the states given
     (the served ones, after a transition), else the fixture's."""
     sts = states() if sts is None else sts
     if isinstance(cond, list):
-        return all(check_condition(c, sts) for c in cond)
+        cond = {"condition": "and", "conditions": cond}
+    if cond.get("enabled") is False:
+        return None  # Core's DisabledConditionChecker decides neither an AND nor an OR/NOT.
     kind = cond.get("condition")
     if kind in ("and", "or", "not"):
-        results = [check_condition(c, sts) for c in cond.get("conditions") or []]
-        return all(results) if kind == "and" else any(results) if kind == "or" else not any(results)
+        return _condition_group(kind, cond.get("conditions") or [], lambda c: check_condition(c, sts))
     if kind == "template":
         return render_template(cond.get("value_template", "")) in (True, "True", "true")
     ids = cond.get("entity_id")
@@ -1085,7 +1161,7 @@ def check_condition(cond, sts=None):
     def one(eid):
         st = sts.get(eid)
         if st is None:
-            return False
+            raise _MissingEntity(f"{kind}: unknown entity {eid}")
         value = st["attributes"].get(cond["attribute"]) if cond.get("attribute") else st["state"]
         if kind == "state":
             want = cond.get("state")
@@ -1098,7 +1174,8 @@ def check_condition(cond, sts=None):
             above, below = cond.get("above"), cond.get("below")
             return (above is None or v > float(above)) and (below is None or v < float(below))
         raise ValueError(f"condition {kind} isn't in the fake")
-    return (all if cond.get("match", "all") == "all" else any)(one(e) for e in ids)
+    match_any = kind == "state" and cond.get("match") == "any"
+    return _condition_group("any" if match_any else "and", ids, one)
 
 
 def _served(c):
@@ -1185,13 +1262,13 @@ HANDLERS = {
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
     # Some entries at once, by entity: none for an id the registry doesn't have (Vitro's calendar card reads its colors).
-    "config/entity_registry/get_entries": lambda c, m: c.result(m["id"], {
-        eid: next((e for e in registry_full() if e["entity_id"] == eid), None) for eid in m.get("entity_ids") or []}),
+    # A vacuum's More Info finds its battery by their device classes.
+    "config/entity_registry/get_entries": lambda c, m: (lambda all_: c.result(m["id"], {
+        eid: all_.get(eid) for eid in m.get("entity_ids") or []}))(registry_extended()),
     # The more-info dialog and some cards ask for one entry; the fixture's, or HA's answer for an entity without one.
     "config/entity_registry/get": lambda c, m: (lambda hit: c.result(m["id"], hit) if hit else c.result(
         m["id"], None, success=False, error={"code": "not_found", "message": "Entity not found"}))(
-        next((dict(e, aliases=[], capabilities=None, device_class=None, original_device_class=None, original_icon=None)
-              for e in registry_full() if e["entity_id"] == m.get("entity_id")), None)),
+        registry_extended().get(m.get("entity_id"))),
     # An admin's page reads HA's HTTP settings (a banner about a proxy); the fake has no proxy and no pending change.
     "http/config": _const(lambda: {"config": {}, "pending_config": None}),
     "config/device_registry/list": _const(devices),
@@ -1248,6 +1325,7 @@ HANDLERS = {
     # in its new shape with the entity's messages (none in the corpus).
     "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),
     "todo/item/subscribe": _todo,
+    "media_player/browse_media": _browse_media,
     # The sidebar's notification count: a case's `notifications` (notification_id -> HA's notification), sent as HA's
     # first event (`type: current`), else none (#2999).
     "persistent_notification/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], {

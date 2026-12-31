@@ -13,6 +13,7 @@ import dev.glassworks.Glassworks
 import dev.glassworks.InstallerGlue
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.dashboard.HomeScreen
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovDone
@@ -108,10 +109,13 @@ object SetupChannelServer {
 
         init { HaAuth.init(ctx) }
 
-        override fun state(): ChannelState {
+        override fun state() = snapshot(null)
+        override fun state(firstDashboard: Int) = snapshot(firstDashboard)
+
+        private fun snapshot(firstDashboard: Int?): ChannelState {
             val ip = dev.glassworks.platform.PanelAddress.now(ctx)
             val haUrl = prefs.haBase.orEmpty()
-            val choices = dashboard.choices(check = paired())
+            val choices = dashboard.choices(check = paired(), firstDashboard = firstDashboard)
             return ChannelState(
                 ip = ip,
                 online = dev.glassworks.platform.NetworkUp.now(ctx),
@@ -125,6 +129,7 @@ object SetupChannelServer {
                     dashboard = choices?.dashboard,
                     engine = choices?.engine,
                     compatibility = choices?.compatibility.orEmpty(),
+                    previews = choices?.takeIf { it.outlines.isNotEmpty() }?.let { DashboardPreviews(it.outlines, it.home?.look, HomeScreen.of(ctx, prefs.zoom), it.sidebar) },
                 ),
                 shards = extensions?.offers(ctx).orEmpty(),
             )

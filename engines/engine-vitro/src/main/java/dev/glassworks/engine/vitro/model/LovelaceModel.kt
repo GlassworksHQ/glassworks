@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
@@ -76,21 +77,23 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    val namedViewsOnly: Boolean = false,
     /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
     val homeAccess: HomeAccess? = null,
+    /** Stable non-translated identity for generated pathless panels (e.g. "security", "light", "default"). */
+    val strategyPanel: String? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
 
     /**
-     * The view a path opens, as HA's router picks it: none (or blank) is the first view, then a view's own `path`,
-     * then an index; anything else the first view. The renderer and the compat warm-up both read it.
+     * HA's hui-root takes the first matching path or index. Energy accepts only named paths.
+     * The renderer and the compat warm-up both default to the first view.
      */
     fun viewIndex(path: String?): Int {
         if (views.isEmpty() || path.isNullOrBlank()) return 0
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        val index = if (namedViewsOnly) Double.NaN else HaFormat.jsNumberOrNaN(path)
+        return views.indices.firstOrNull { views[it].path == path || it.toDouble() == index } ?: 0
     }
 
     /**
@@ -120,7 +123,7 @@ data class ViewConfig(
     val backPath: String? = null,
     /** Saved as a `strategy:`: HA's frontend generates the cards, so the config has none ([WebFallback]). */
     val strategy: Boolean = false,
-    /** The view's config as HA stores it: a layout-card view's `layout:` and the like. */
+    /** The view's config, including the dashboard background when the view inherits it. */
     val raw: JSONObject = JSONObject(),
     /** A sections view's `sidebar` ([ViewSidebar]), or null. */
     val sidebar: ViewSidebar? = null,
@@ -134,12 +137,8 @@ data class ViewConfig(
     /** Whether a card in it has an `@media` ([dev.glassworks.engine.vitro.ui.ViewMedia]): asked once per config, so a view without one pays nothing more. */
     internal val asksMedia: Boolean by lazy { (CardRouter.viewRoots(this).map { it.card } + badges).any { CssMedia.asks(it.raw) } }
 
-    /**
-     * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
-     * card, a footer card, or badges (which HA's sections view draws in its header, laid out by `header` and checked
-     * against its columns).
-     */
-    val isSectionsLayout: Boolean get() = type == "sections" && (sections.isNotEmpty() || sidebar != null || header.card != null || footer.card != null || badges.isNotEmpty())
+    /** hui-sections-view shows imported top-level cards only in edit mode, even when the grid is empty. */
+    val isSectionsLayout: Boolean get() = type == "sections"
 
     /** The view's sections, then its sidebar's: every section it draws. */
     val allSections: List<SectionConfig> get() = sections + sidebar?.sections.orEmpty()
@@ -155,7 +154,7 @@ data class ViewConfig(
     internal val layoutGrids: List<LayoutGrid> by lazy { layoutGridsOf(this) }
 
     /** Its Bubble Card pop-ups by hash ([BubblePopUps.of]): a tap asks for them several times, and their cards are parsed here once (#3596). */
-    internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card) }.associateBy { it.hash } }
+    internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card, inGridSection = it.section != null) }.associateBy { it.hash } }
 
     /**
      * True when a card the view builds is (or holds) `custom:auto-entities`, whose matches are checked at run time
@@ -176,35 +175,8 @@ data class ViewConfig(
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
 
-    /**
-     * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
-     * config is fixed. The theme can change at runtime.
-     */
-    internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
-        val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
-        fun walk(around: List<CardConfig>, parent: CardConfig? = null) {
-            val card = around.last()
-            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
-                val colors = mutableMapOf<String, String>()
-                val default = EntityRowConfig.explicitStateColor(card.raw)
-                fun record(override: RowStateColor?) {
-                    val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.putIfAbsent(color.value, card.type)
-                }
-                fun record(row: EntityRowConfig) { record(row.stateColor); row.inner?.let(::record) }
-                // A later match can add an icon without rebuilding the view. Include every possible row template.
-                if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
-                    parent.entities().forEach(::record)
-                    val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
-                    if (rules != null) for (i in 0 until rules.length()) record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
-                } else card.entities().forEach(::record)
-                if (colors.isNotEmpty()) out += around to colors
-            }
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value, card) }
-        }
-        CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
-        out
-    }
+    /** Paths through auto-entities are candidates only. Check the rows it actually produced before falling back. */
+    internal val iconColors by lazy { IconColorPaths(this) }
 
     /**
      * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
@@ -305,6 +277,8 @@ data class ActionConfig(
     val replace: Boolean = false,
     /** A `fire-dom-event`'s `home_panel.type`, the Home panel's own event ([HomeDashboardStrategy.eventPath]), or null. */
     val homePanelEvent: String? = null,
+    /** Its `home_panel.device_id`, the device an `assign_area` is about. */
+    val homePanelDevice: String? = null,
     /** `handle-action.ts` opens Assist silently on the last used pipeline unless the action says otherwise. */
     val startListening: Boolean = false,
     val pipelineId: String = "last_used",
@@ -378,6 +352,7 @@ data class ActionConfig(
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),
                 homePanelEvent = raw.optJSONObject("home_panel")?.text("type"),
+                homePanelDevice = raw.optJSONObject("home_panel")?.text("device_id"),
                 startListening = raw.optBoolean("start_listening", false),
                 pipelineId = raw.text("pipeline_id") ?: "last_used",
             )
@@ -393,6 +368,8 @@ data class CardConfig(
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
+    /** True when the enclosing dashboard sets `button_card_templates_url` (Vitro doesn't load external template files). */
+    val hasButtonCardTemplatesUrl: Boolean = false,
 ) {
     val entity: String? get() = raw.text("entity")
     val title: String? get() = raw.text("title")
@@ -466,6 +443,8 @@ object CardRouter {
     /** Built-in cards with a native renderer; defined in [VitroSupport.CORE_CARD_TYPES]. */
     val NATIVE_CORE_TYPES: Set<String> get() = VitroSupport.CORE_CARD_TYPES
 
+    /** The cards whose setConfig calls HA's createHeaderFooterElement (hui-entities-, -entity- and -statistic-card.ts), and for which keys. */
+    private val HEADER_FOOTER_KEYS = mapOf("entities" to listOf("header", "footer"), "entity" to listOf("footer"), "statistic" to listOf("footer"))
     /** Keys besides `entity` / `entities` where core cards name an entity id. */
     private val EXTRA_ENTITY_KEYS = listOf("temperature_entity", "humidity_entity", "camera_image", "image_entity")
 
@@ -508,7 +487,7 @@ object CardRouter {
             CardTier.WEB_ISLAND to 0,
         )
         fun walk(c: CardConfig) {
-            if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts)) {
+            if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts) && web.none { it === c }) {
                 builtChildren(c).forEach { walk(it.value) }
             } else {
                 val t = if (web.any { it === c }) CardTier.WEB_ISLAND else tier(c, scripts)
@@ -593,7 +572,7 @@ object CardRouter {
      * first card, a sections view's section cards, or else the view's own cards (masonry).
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
-        view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
+        view.type == "panel" -> listOfNotNull(view.cards.firstOrNull()?.let { ViewRoot(null, 0, it) })
         // The grid's sections, then the sidebar's (each numbered within its part), then the header's and footer's cards.
         view.isSectionsLayout ->
             view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +
@@ -657,7 +636,7 @@ object CardRouter {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             val el = arr.optJSONObject(i) ?: continue
-            el.optString("entity", "").takeIf { isEntityId(it) }?.let { out += it }
+            for (key in ELEMENT_ENTITY_KEYS) (el.opt(key) as? String)?.takeIf { isEntityId(it) }?.let { out += it }
             addMediaImageEntity(el.opt("image"), out)
             addMediaImageEntity(el.opt("dark_mode_image"), out)
             el.stateImages().forEach { addMediaImageEntity(it, out) }
@@ -666,7 +645,8 @@ object CardRouter {
         }
     }
 
-    private val ACTION_KEYS = listOf("tap_action", "hold_action", "double_tap_action")
+    /** hui-image-element.ts reads all three; the first an element has is also the one its More Info opens (handle-action.ts). */
+    private val ELEMENT_ENTITY_KEYS = listOf("entity", "camera_image", "image_entity")
 
     /**
      * Every `entity_id` referenced anywhere in [view]: the view's own, which its first build waits for, and with every
@@ -685,51 +665,32 @@ object CardRouter {
         return out
     }
 
-    internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
+    /**
+     * The walk behind [referencedEntities]. The `entity` of a card in [primaryOf] (compared by identity) isn't counted: what's left
+     * is every other use of an entity in [view], in those cards too.
+     */
+    internal fun scanReferencedEntities(view: ViewConfig, primaryOf: Set<CardConfig> = emptySet()): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
         view.backgroundObject?.let { bg -> addMediaImageEntity(bg.opt("image"), out) }
         fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
-        // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
-        // More Info sheet it opens reads that entity from the store.
-        // Trimmed as ActionConfig.parse reads it, so " light.hall " subscribes the entity the tap opens.
-        fun actionTargets(raw: JSONObject?) {
-            if (raw == null) return
-            for (key in ACTION_KEYS) {
-                (raw.optJSONObject(key)?.opt("entity") as? String)?.trim()?.takeIf { isEntityId(it) }?.let { out += it }
-            }
-        }
-        // A row's actions, and those of the rows inside it: a conditional row's `row`, a buttons row's `entities`.
-        fun rowTargets(row: JSONObject?, depth: Int = 0) {
-            if (row == null || depth > 8) return
-            actionTargets(row)
-            rowTargets(row.optJSONObject("row"), depth + 1)
-            if (row.optString("type", "") == "buttons") {
-                row.optJSONArray("entities")?.let { arr -> for (i in 0 until arr.length()) rowTargets(arr.optJSONObject(i), depth + 1) }
-            }
-        }
         fun walkCard(c: CardConfig) {
-            c.entity?.let { out += it }
+            if (c !in primaryOf) c.entity?.let { out += it }
             c.entities().forEach { it.referencedEntities(out) }
-            actionTargets(c.raw)
+            ConfigEntities.actionTargets(c.raw, out)
             addMediaImageEntity(c.raw.opt("image"), out)
             c.raw.stateImages().forEach { addMediaImageEntity(it, out) }
-            c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
-            // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
-            // chips' entities and actions.
-            if (c.type == "entities") for (key in listOf("header", "footer")) {
+            // An entities card's `header` and `footer`, an entity or statistic card's `footer`: a graph's entity and
+            // the buttons' chips'. Their actions' entities are the card's own above.
+            for (key in HEADER_FOOTER_KEYS[c.type].orEmpty()) {
                 val hf = c.raw.optJSONObject(key) ?: continue
                 if (hf.optString("type") == "graph") hf.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
-                if (hf.optString("type") == "picture") actionTargets(hf)
                 if (hf.optString("type") != "buttons") continue
                 val arr = hf.optJSONArray("entities") ?: continue
                 for (i in 0 until arr.length()) {
                     when (val e = arr.opt(i)) {
                         is String -> e.trim().takeIf { isEntityId(it) }?.let { out += it }
-                        is JSONObject -> {
-                            e.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
-                            actionTargets(e)
-                        }
+                        is JSONObject -> e.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
                     }
                 }
             }
@@ -747,8 +708,10 @@ object CardRouter {
             // Deep-scan custom cards (e.g. room arrays, sleep/outside/camera objects) so the entity
             // subscription captures every entity without knowing each card's schema.
             if (c.type.startsWith("custom:")) scanJson(c.raw)
-            // weather-card reads `sun.sun` for its night icons and the sunrise and sunset, whatever its config says.
-            if (c.type == "custom:weather-card") out += "sun.sun"
+            // Whatever its config says: weather-card's night icons, sunrise and sunset, and when horizon-card draws again.
+            if (c.type == "custom:weather-card" || c.type == "custom:horizon-card") out += "sun.sun"
+            // clock-weather-card's `sun_entity ?? 'sun.sun'`, as ClockWeatherCardModel reads it (one it names is scanned above).
+            if (c.type == "custom:clock-weather-card" && (c.raw.opt("sun_entity") as? String).isNullOrEmpty()) out += "sun.sun"
             for (key in EXTRA_ENTITY_KEYS) {
                 c.raw.optString(key, "").takeIf { isEntityId(it) }?.let { out += it }
             }
@@ -780,26 +743,34 @@ object LovelaceParser {
     internal fun parseDashboard(dashboard: JSONObject, encoded: String?): DashboardConfig {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
+        val hasTemplateUrls = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.hasTemplateUrls(dashboard)
         val title = raw.optString("title", "").ifEmpty { null }
         val viewsArr = raw.optJSONArray("views") ?: JSONArray()
         val views = ArrayList<ViewConfig>(viewsArr.length())
+        val background = raw.opt("background")?.takeIf(::jsTruthy)
         for (i in 0 until viewsArr.length()) {
             val v = viewsArr.optJSONObject(i) ?: continue
-            views += parseView(i, v)
+            // hui-root uses view.background || config.background. Fallback checks read the effective view too.
+            // Copy only its top level so the saved dashboard and warm-start source stay unchanged.
+            val effective = if (background == null || jsTruthy(v.opt("background"))) v else JSONObject().apply {
+                for (key in v.keys()) put(key, v.get(key))
+                put("background", background)
+            }
+            views += parseView(i, effective, hasTemplateUrls)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
         val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
         return DashboardConfig(title, views, source, hasStrategy(raw), asSent = if (raw === dashboard) null else encoded ?: dashboard.toString())
     }
 
-    fun parseView(index: Int, raw: JSONObject): ViewConfig {
+    fun parseView(index: Int, raw: JSONObject, hasTemplateUrls: Boolean = false): ViewConfig {
         val sectionsArr = raw.optJSONArray("sections")
         val sections = if (sectionsArr != null) {
-            (0 until sectionsArr.length()).mapNotNull { sectionsArr.optJSONObject(it)?.let { s -> parseSection(s) } }
+            (0 until sectionsArr.length()).mapNotNull { sectionsArr.optJSONObject(it)?.let { s -> parseSection(s, hasTemplateUrls = hasTemplateUrls) } }
         } else {
             emptyList()
         }
-        val cards = parseCards(raw.optJSONArray("cards"))
+        val cards = parseCards(raw.optJSONArray("cards"), hasTemplateUrls)
         val badges = parseBadges(raw.optJSONArray("badges"))
         val explicitType = raw.optString("type", "").ifEmpty { null }
         // HA's getViewType: `type`, else `panel: true`, else sections when the view has `sections`, else masonry when
@@ -807,8 +778,9 @@ object LovelaceParser {
         val inferredType = when {
             explicitType != null -> explicitType
             raw.optBoolean("panel", false) -> "panel"
-            raw.has("sections") && !raw.isNull("sections") -> "sections"
-            else -> "masonry"
+            jsTruthy(raw.opt("sections")) -> "sections"
+            jsTruthy(raw.opt("cards")) -> "masonry"
+            else -> "sections"
         }
         val backgroundObj = raw.optJSONObject("background")
         return ViewConfig(
@@ -824,12 +796,12 @@ object LovelaceParser {
             cards = cards,
             badges = badges,
             subview = raw.optBoolean("subview", false),
-            backPath = raw.optString("back_path", "").ifEmpty { null },
+            backPath = raw.text("back_path"),
             strategy = hasStrategy(raw),
             raw = raw,
-            sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar"), ::parseSection),
-            header = ViewHeader.parse(raw.optJSONObject("header"), ::parseCard),
-            footer = ViewFooter.parse(raw.optJSONObject("footer"), ::parseCard),
+            sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar")) { parseSection(it, hasTemplateUrls = hasTemplateUrls) },
+            header = ViewHeader.parse(raw.optJSONObject("header")) { parseCard(it, hasTemplateUrls = hasTemplateUrls) },
+            footer = ViewFooter.parse(raw.optJSONObject("footer")) { parseCard(it, hasTemplateUrls = hasTemplateUrls) },
             backgroundObject = backgroundObj,
         )
     }
@@ -838,11 +810,11 @@ object LovelaceParser {
     private fun hasStrategy(raw: JSONObject): Boolean = raw.has("strategy") && !raw.isNull("strategy")
 
     // HA moves a title into a heading card and deletes it: the section draws no title of its own then.
-    private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw)): SectionConfig = SectionConfig(
+    private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw), hasTemplateUrls: Boolean = false): SectionConfig = SectionConfig(
         type = raw.optString("type", "grid"),
         title = if (titleCard != null) null else raw.text("title"),
         columnSpan = raw.optInt("column_span", 1).coerceAtLeast(1),
-        cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
+        cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards"), hasTemplateUrls) } ?: parseCards(raw.optJSONArray("cards"), hasTemplateUrls),
         visibility = visibilityOf(raw),
         strategy = hasStrategy(raw),
         background = SectionBackground.parse(raw),
@@ -865,11 +837,11 @@ object LovelaceParser {
         return if (truthy) parseCard(JSONObject().put("type", "heading").put("heading", title)) else null
     }
 
-    fun parseCards(arr: JSONArray?): List<CardConfig> {
+    fun parseCards(arr: JSONArray?, hasTemplateUrls: Boolean = false): List<CardConfig> {
         if (arr == null) return emptyList()
         val out = ArrayList<CardConfig>(arr.length())
         for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.let(::parseCard)?.let { out += it }
+            arr.optJSONObject(i)?.let { parseCard(it, hasTemplateUrls = hasTemplateUrls) }?.let { out += it }
         }
         return out
     }
@@ -880,27 +852,29 @@ object LovelaceParser {
         "custom:swipe-card",
     )
 
-    fun parseCard(json: JSONObject, strip: Boolean = true): CardConfig {
+    fun parseCard(json: JSONObject, strip: Boolean = true, hasTemplateUrls: Boolean = false): CardConfig {
         val type = json.optString("type", "entities").ifEmpty { "entities" }
         // A built-in card's keys HA never reads aren't the card's: HA ignores them, and so does Vitro's native card.
         val raw = if (strip) NativeOptions.withoutUnread(type, json) else json
         val children = when (type) {
-            in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
-            "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
-            "entities" -> rowCards(raw.optJSONArray("entities"))
+            in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"), hasTemplateUrls)
+            "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let { parseCard(it, hasTemplateUrls = hasTemplateUrls) })
+            "entities" -> rowCards(raw.optJSONArray("entities"), hasTemplateUrls)
             else -> emptyList()
         }
-        return CardConfig(type = type, raw = raw, childCards = children, source = json)
+        return CardConfig(type = type, raw = raw, childCards = children, source = json, hasButtonCardTemplatesUrl = hasTemplateUrls)
     }
 
     /** The cards among an entities card's rows ([EntityRowConfig.CARD_ROWS]), a conditional row's included. */
-    private fun rowCards(rows: JSONArray?): List<CardConfig> {
+    private fun rowCards(rows: JSONArray?, hasTemplateUrls: Boolean = false): List<CardConfig> {
         if (rows == null) return emptyList()
         val out = ArrayList<CardConfig>()
         for (i in 0 until rows.length()) {
             var row = rows.optJSONObject(i)
             while (row != null && row.text("type") == "conditional") row = row.optJSONObject("row")
-            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) EntityRowConfig.parse(row)?.card()?.let { out += it }
+            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) {
+                EntityRowConfig.parse(row)?.card()?.let { out += if (hasTemplateUrls) it.copy(hasButtonCardTemplatesUrl = true) else it }
+            }
         }
         return out
     }
@@ -943,7 +917,7 @@ object LovelaceParser {
         val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
-        if (first in NON_DASHBOARD_PREFIXES || (first == EnergyPanel.PANEL && !StrategyPanels.historyBack(url))) return false
+        if (first in NON_DASHBOARD_PREFIXES) return false
         // hui-root renders this special YAML route outside the dashboard's configured views.
         if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))

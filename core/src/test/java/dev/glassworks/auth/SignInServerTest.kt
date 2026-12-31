@@ -5,6 +5,8 @@
 package dev.glassworks.auth
 
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.PageIcon
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -103,6 +105,13 @@ class SignInServerTest {
         val code = c.responseCode
         val body = (if (code >= 400) c.errorStream else c.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
         return Triple(code, c.getHeaderField("Location"), body)
+    }
+
+    @Test fun signInTileKeepsTheWholeHostAndOmitsThePort() {
+        haBase = "http://[2001:db8::1]:8123"
+        val (_, _, page) = get("/signin")
+        assertTrue(page.contains(">[2001:db8::1]<"))
+        assertTrue(SignInServer.haTile("https://homeassistant.local").contains(">homeassistant.local<"))
     }
 
     @Test
@@ -465,11 +474,12 @@ class SignInServerTest {
         assertTrue(html.contains("<svg")) // the mark is inline
         assertTrue(html.contains("Glassworks Panel"))
         assertTrue("in Inter", html.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
-        for (external in listOf("<script", "<link", "src=", "@import", "url(http")) assertTrue(external, !html.contains(external))
+        assertTrue("the tab's icon", html.contains(PageIcon.HEAD))
+        for (external in listOf("<script", "<link", "src=", "@import", "url(http")) assertTrue(external, !html.replace(PageIcon.HEAD, "").contains(external))
         // ... and the browser enforces it, through the shell every page shares: only the page's own inline
-        // style and the panel's font, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.
+        // style and the panel's font and icon, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.
         val shell = dev.glassworks.web.PageShell.securityHeaders(formAction = "'none'")
-        assertEquals("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        assertEquals("default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             r.headers["Content-Security-Policy"])
         for ((h, v) in shell) assertEquals(h, v, r.headers[h])
         // same-origin, not no-referrer: with no-referrer Chromium sends "Origin: null" on the Manage page's own forms.
@@ -478,6 +488,22 @@ class SignInServerTest {
         val landing = server.handle(SignInServer.Request("GET", "/", emptyMap(), emptyMap()))
         assertEquals(200, landing.status)
         for (h in listOf("Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy")) assertEquals(h, r.headers[h], landing.headers[h])
+    }
+
+    /** This server answers alone when the Manage page can't load, so it serves the tab's icon itself, from the same files. */
+    @Test
+    fun itServesTheTabsIconToAnyone() {
+        val asset = { name: String -> RepoFiles.file("core/src/main/assets/manage/$name").readBytes() }
+        val s = SignInServer(0, { null }, HaTokenClient(UrlConnectionPoster()), { _, _ -> }, signedIn = { true }, icons = asset)
+        for ((name, type) in mapOf("favicon.svg" to "image/svg+xml", "favicon.ico" to "image/x-icon", "apple-touch-icon.png" to "image/png")) {
+            val r = s.get("/$name")
+            assertEquals(name, 200, r.status)
+            assertEquals(type, r.headers["Content-Type"])
+            assertEquals("public,max-age=86400", r.headers["Cache-Control"])
+            assertNull(name, r.headers["Set-Cookie"])
+            assertTrue(name, asset(name).contentEquals(r.body))
+        }
+        assertEquals("a build without them", 404, server.handle(SignInServer.Request("GET", "/favicon.ico", emptyMap(), emptyMap())).status)
     }
 
     // ------------------------------------------------------------------ the setup page's sign-in (#453)

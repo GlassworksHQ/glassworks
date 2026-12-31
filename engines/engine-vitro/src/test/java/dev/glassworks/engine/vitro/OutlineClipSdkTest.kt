@@ -60,6 +60,7 @@ class OutlineClipSdkTest {
     private val store = EntityStore()
 
     @After fun reset() {
+        VitroClock.reset()
         ScrollPath.cull = true
         ScrollPath.contentClip = true
     }
@@ -104,6 +105,22 @@ class OutlineClipSdkTest {
         assertNull(corner.failure)
         assertNotNull(OutlineClip.needsClip(corner))
         assertTrue(corner.clipToOutline)
+    }
+
+    @Test
+    fun aChildCanMoveIntoACornerWithoutAnotherLayout() {
+        ScrollPath.contentClip = true
+        val card = object : CardSurface(ctx()) {}
+        val child = View(activity).apply { setBackgroundColor(0xFF00FF00.toInt()) }
+        card.addView(child, FrameLayout.LayoutParams(100, 40).apply { setMargins(16, 16, 16, 16) })
+        show(card)
+        assertFalse(card.clipToOutline)
+
+        child.translationX = -16f
+        child.translationY = -16f
+        assertNotNull(OutlineClip.needsClip(card))
+        card.draw(Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)))
+        assertTrue(card.clipToOutline)
     }
 
     @Test
@@ -154,7 +171,10 @@ class OutlineClipSdkTest {
         root.addView(card, FrameLayout.LayoutParams(card.width, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
         idle()
         // Attaching a clock renders the wall clock's time again: put its digits back to the instant the test drew them at.
-        (card as? ClockCardView)?.renderAt(java.util.Date(CLOCK_AT_MS))
+        if (card is ClockCardView) {
+            VitroClock.freeze(CLOCK_AT_MS)
+            card.renderAt(java.util.Date(CLOCK_AT_MS))
+        }
         idle()
         val bmp = Bitmap.createBitmap(card.width + 2 * side, card.height, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bmp))
@@ -177,6 +197,7 @@ class OutlineClipSdkTest {
         show(clock, 225)
         // At one instant, not the wall clock's: how much ink the last digit puts past the card's end depends on the digit
         // (a "1" has none: the box spills, the glyph doesn't reach), so the check below failed at some minutes of the day.
+        VitroClock.freeze(CLOCK_AT_MS)
         clock.renderAt(java.util.Date(CLOCK_AT_MS))
         idle()
         assertNull("drew without failing", clock.failure)

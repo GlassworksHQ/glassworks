@@ -395,18 +395,17 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(stageText()).toContain('Your original');
     cleanup();
 
-    // XL temporary loader write (overall = 0.02, phase = 'flash', no checkpoint in recipe):
-    // must NOT claim backup is saved or mention a loader checkpoint
+    // XL temporary loader write (overall = 0.02, phase = 'flash', with checkpoint in recipe, #5179):
+    // must mention the startup software checkpoint and never claim full backup is saved
     await show('install-loader', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
-    expect(document.body.textContent).toContain('Kiln is starting the temporary installer. Your full backup comes next');
+    expect(document.body.textContent).toContain("First, Kiln saves and checks a copy of your panel's startup software. Your full backup comes next");
     expect(document.body.textContent).not.toContain('Your backup is saved');
-    expect(document.body.textContent).not.toContain('loader backup');
     cleanup();
 
     // XL at 7% (temporary loader written, first backup partition reading):
     // loader-aware safety line and live announcement never claim "Backed up and verified" or "before it writes anything"
     await show('install-backup', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
-    expect(document.body.textContent).toContain('The temporary installer is running. Kiln is saving your full backup now');
+    expect(document.body.textContent).toContain("Kiln saved and checked a copy of your startup software. Now it's saving your full backup");
     expect(document.body.textContent).not.toContain('before writing anything');
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Saving and checking your backup.');
     cleanup();
@@ -550,9 +549,9 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
   });
 
   it('Round 6: XL Connect explains loader-first, Mirror 1.1 Connect and Install avoid "original", and Mirror 1.1 Undo denied uses serial advice', async () => {
-    // XL Connect lede mentions temporary installer before backup
+    // XL Connect lede explains checkpoint-first (#5179) before full backup
     await show('connect', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
-    expect(document.body.textContent).toContain('starts a temporary installer on your panel');
+    expect(document.body.textContent).toContain("First, Kiln saves and checks a copy of your panel's startup software. Then it saves a full backup");
     expect(document.body.textContent).not.toContain('Nothing changes yet. First, Kiln saves a backup of your panel\'s original software.');
     cleanup();
 
@@ -591,14 +590,14 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     cleanup();
 
-    // Locked Undo BackupRefused: Restore by hand is the ember action, never reopens the locked choice
-    const lockedSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    // Undo BackupRefused even after appsBack: Choose another backup (ember) first + Restore by hand (ghost) second
+    const appsBackSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
     await act(async () => {
-      lockedSess.store.dispatch({ type: 'undo', patch: { locked: true, ready: true } });
+      appsBackSess.store.dispatch({ type: 'undo', patch: { appsBack: true, ready: true } });
     });
-    const guideEmber = screen.getByRole('button', { name: 'Restore by hand' });
-    expect(guideEmber.className).toContain('ember');
-    expect(screen.queryByRole('button', { name: 'Choose another backup' })).toBeNull();
+    const chooseEmber = screen.getByRole('button', { name: 'Choose another backup' });
+    expect(chooseEmber.className).toContain('ember');
+    expect(screen.getByRole('button', { name: 'Restore by hand' }).className).toContain('ghost');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     cleanup();
 
@@ -808,7 +807,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     expect(screen.getByRole('heading', { name: 'How would you like to set up the Mirror?' })).toBeTruthy();
     expect(document.body.textContent).toContain('Saves a restore point before it changes lululemon’s system.');
-    expect(document.body.textContent).toContain('Can’t go back to lululemon’s software.');
+    expect(document.body.textContent).toContain('Loses hardware video decoding, and can’t go back to lululemon’s software.');
     expect(document.body.textContent).toContain('Your original');
     expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
 
@@ -852,11 +851,13 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     expect(document.body.textContent).toContain('An earlier try already changed your panel.');
     cleanup();
 
-    // Locked without appsBack: eyebrow is "Restore from backup" (NOT "App step done") and lede says started switching
+    // After apps changed without appsBack: eyebrow is "Restore from backup" (NOT "App step done"), backup stays selectable, and lede never says "Nothing changes yet"
     const lockedSess = await show('undo-locked');
     expect(document.body.textContent).toContain('Restore from backup');
     expect(document.body.textContent).not.toContain('App step done');
-    expect(document.body.textContent).toContain('Kiln already started switching apps back on the panel using this backup, so this restore stays with the same backup.');
+    expect(document.body.textContent).toContain('Choose how you\'d like to go back and which backup to use.');
+    expect(document.body.textContent).not.toContain('Nothing changes on');
+    expect(screen.getByRole('button', { name: 'Choose file' })).toBeTruthy();
     await act(async () => {
       lockedSess.store.dispatch({ type: 'undo', patch: { appsBack: true } });
     });
@@ -883,14 +884,15 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.getByRole('heading', { name: 'Go back to your saved backup' })).toBeTruthy();
-    expect(document.body.textContent).toContain('Turns the Mirror\'s own apps back on, removes Glassworks, and puts the start-up software from your backup back.');
+    expect(document.body.textContent).toContain('Removes Glassworks and all its settings, erases the Mirror\'s app storage with everything in it, and puts the start-up software from your backup back.');
     expect(document.body.textContent).not.toContain('0x400000');
     expect(document.body.textContent).not.toContain('boot_b');
     expect(document.body.textContent).not.toContain('Your original');
     cleanup();
 
     await show('undo-locked', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain('Kiln already started switching apps back on the mirror using this backup, so this restore stays with the same backup.');
+    expect(document.body.textContent).toContain('Restore from backup');
+    expect(document.body.textContent).not.toContain('Nothing changes on');
     cleanup();
 
     await show('restore', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
@@ -901,7 +903,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     await show('undo-done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.getByRole('heading', { name: 'Your backup is restored' })).toBeTruthy();
-    expect(document.body.textContent).toContain('Your mirror is restarting into its own system with its apps enabled.');
+    expect(document.body.textContent).toContain('Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh.');
     expect(document.body.textContent).not.toMatch(/stock Mirror OS|boot_a/i);
     expect(document.body.textContent).toContain('Every part checked');
     expect(document.body.textContent).not.toContain('Your original software is back');

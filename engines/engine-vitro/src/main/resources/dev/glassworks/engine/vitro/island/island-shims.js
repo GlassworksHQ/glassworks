@@ -2,6 +2,26 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+// The page's script files that couldn't be loaded, by address, with their type: the bridge reports them and adds them
+// again when the panel says they're there (#5450). Only a file that can't be fetched, or that imports one that can't,
+// has an `error`. One that ran has a `load`, also when it threw halfway or doesn't parse, so none here ran at all.
+// `ended` holds the script elements that had either. Another script on the page may load a missing file later: then it isn't
+// missing any more, and `loaded` keeps its address, so that nobody adds it a second time.
+window.vitroMissingScripts = { files: new Map(), loaded: new Set(), ended: new WeakSet(), changed: null };
+for (const type of ['error', 'load']) document.addEventListener(type, (e) => {
+  const s = e.target;
+  const src = s && s.localName === 'script' && s.getAttribute('src');
+  if (!src) return;
+  const all = window.vitroMissingScripts;
+  all.ended.add(s);
+  if (type === 'load') {
+    all.loaded.add(s.src);
+    if (!all.files.delete(s.src)) return;
+  } else if (all.loaded.has(s.src)) return;
+  else all.files.set(s.src, { src, type: s.type });
+  if (all.changed) all.changed();
+}, true);
+
 // Minimal HA custom-element shims for GeckoView Micro-Islands (zero HA SPA).
 // ha-card as HA's is (frontend 20261125.1, ha-card.ts): its look in its own shadow root (:host), so it holds wherever
 // the card puts it, in the card's shadow root too, where a rule in this page never reaches (it used to have no
@@ -946,6 +966,8 @@ function vitroCreateCardElement(c, kind) {
   return el;
 }
 window.loadCardHelpers = () => Promise.resolve({
+  showEnterCodeDialog: (node, params) => window.__vitroCode?.(node, params, 'pin') ?? Promise.resolve(null),
+  showPromptDialog: (node, params) => window.__vitroCode?.(node, params, 'password') ?? Promise.resolve(null),
   createCardElement: (c) => vitroCreateCardElement(c, 'card'),
   createHuiElement: (c) => vitroCreateCardElement(c, 'element'),
   importMoreInfoControl: () => Promise.resolve(),

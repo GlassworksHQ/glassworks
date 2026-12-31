@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
+import { BackupIntegrityError, readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
 import { FAKE_SERIAL, buildFakeGwsbBundle } from '@glassworks/lululemon-mirror-installer/fakes';
 import { kilnSim } from '@glassworks/lululemon-mirror-installer/sim';
 import type { PanelShell } from '@glassworks/adb';
@@ -20,7 +20,8 @@ import { ImageFlow, inPlaceStep, installRoutes } from '../src/device/DevicePage'
 import { imageRail } from '../src/device/ImageScreens';
 import { imageDemo } from '../src/device/imageDemo';
 import { ImageSession, type DeviceProgress, type ImageDeps, type ProgressMark } from '../src/device/imageSession';
-import { memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
+import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
+import { idbInPlaceStore, memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
 import { routesOf } from '../src/app/[frame]/frames';
 import { withAppStreams } from '../src/wizard/demo';
 import { handTo, mirrorEntry, mirrorFrame } from './mirror-frame';
@@ -675,6 +676,105 @@ describe('the way back (restore-blocks)', () => {
     return { r, zip };
   }
 
+  function captureStats() {
+    const rows: Record<string, unknown>[] = [];
+    vi.stubGlobal('location', { origin: 'http://127.0.0.1:5174', search: '' });
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      rows.push(JSON.parse(String(init.body)));
+      throw Error('stats unavailable');
+    });
+    return rows;
+  }
+
+  it('redacts a restore key and serial from a storage error after reloading Undo', async () => {
+    const rows = captureStats();
+    try {
+      const store = memoryInPlaceStore();
+      const progress = tab();
+      const key = { serial: FAKE_SERIAL, digest: 'ab'.repeat(32) };
+      progress.set({ at: 'undo', image: RECIPE.id, restore: key, serial: key.serial, digest: key.digest });
+      store.getRestore = async (s, d) => { throw new BackupIntegrityError('backup ' + s + '-' + d + ' lost boot for ' + s); };
+      rig({ store, progress });
+      await vi.waitFor(() => expect(rows.length).toBe(1));
+      expect(rows[0]!.detail).toBe('BackupIntegrityError: backup <backup> lost boot for <serial>');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('redacts the id of a broken restore point found in this browser', async () => {
+    const rows = captureStats();
+    const { fake, restore } = installFakeIdb();
+    try {
+      const store = idbInPlaceStore('test');
+      await store.putBundle('fixture', 'older-digest', Uint8Array.of(2));
+      await store.putRestore(FAKE_SERIAL, 'fixture-digest', [{ filename: 'system', data: Uint8Array.of(1) }]);
+      fake.rawStore('test', 'files').clear();
+      await rig({ store }).image.startUndo();
+      expect(rows[0]!.detail).toBe('BackupIntegrityError: backup <backup> lost restore/system');
+    } finally { restore(); vi.unstubAllGlobals(); }
+  });
+
+  it.each(['fails', 'answers'])('a browser backup that %s late changes nothing once a zip was picked', async how => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const kept = (await r.store.latestRestore())!;
+      const zip = await restorePointZip(RECIPE.id, kept.files);
+      let late!: () => void;
+      const store: InPlaceStore = { ...r.store, latestRestore: () => new Promise((done, failed) => {
+        late = () => how === 'fails' ? failed(new BackupIntegrityError('backup lost boot')) : done(kept);
+      }) };
+      const { image } = rig({ dev: r.dev, store, progress: r.progress });
+      const opening = image.startUndo();
+      await image.pickRestoreZip(new NodeBlob([await bytesOf(zip.blob) as Uint8Array<ArrayBuffer>]) as unknown as Blob, 'mine.zip');
+      const picked = image.state.undo;
+      expect(picked).toEqual({ at: 'start', source: 'file', fileName: 'mine.zip' });
+      late();
+      await opening;
+      expect(image.state.undo).toBe(picked);
+      expect(rows).toEqual([]);
+      image.undoStats.leave(); // or the next test's pagehide counts this attempt too
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it.each(['confirmed', 'left', 'closed', 'retry'])('counts a failed reboot only once when %s', async action => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const { image } = rig({ dev: r.dev, store: r.store, progress: r.progress, fail: (what, n) => what === 'reboot' && n === 0 });
+      await image.startUndo();
+      image.undoByHand();
+      await image.undoFlash();
+      expect(image.state.undo?.at).toBe('restart-error');
+      expect(rows.length).toBe(0);
+      if (action === 'confirmed') image.confirmUndoStartup();
+      if (action === 'closed') window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      if (action === 'retry') await image.undoFlash();
+      image.undoStats.leave();
+      await Promise.resolve();
+      expect(rows).toHaveLength(1);
+      if (action === 'confirmed') expect(rows[0]).toMatchObject({ result: 'success', startup: 'confirmed' });
+      else if (action === 'retry') expect(rows[0]).toMatchObject({ result: 'abandoned', last: 'written' });
+      else expect(rows[0]).toMatchObject({ result: 'failure', last: 'written', detail: 'Error: the bootloader stopped answering (reboot)' });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('counts the fastboot way back only after the original start screen is confirmed', async () => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      await r.image.startUndo();
+      r.image.undoByHand();
+      await r.image.undoFlash();
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(rows).toEqual([]);
+      r.image.confirmUndoStartup();
+      await Promise.resolve();
+      expect(rows).toEqual([expect.objectContaining({ flow: 'undo', source: 'browser', result: 'success',
+        skippedRemove: true, check: 'accepted', startup: 'confirmed', choice: 'factory' })]);
+      expect(r.image.state.undo?.at).toBe('done');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('writes this browser\'s restore point over the blocks it changed, then a fresh userdata, so nothing the app set stays', async () => {
     const { r } = await installed();
     const device = () => r.dev.adb() as unknown as { installed?: number; owner?: string };
@@ -685,6 +785,9 @@ describe('the way back (restore-blocks)', () => {
     expect(r.image.state.undo).toMatchObject({ at: 'fastboot', restarted: true });
     const before = r.flashed.length;
     await r.image.undoFlash();
+    expect(r.image.state.undo?.at).toBe('startup');
+    expect(r.image.state.log.join('\n')).toContain('waiting for the original start screen');
+    r.image.confirmUndoStartup();
     expect(r.image.state.undo?.at).toBe('done');
     expect(r.flashed.slice(before)).toEqual(['system', 'userdata']);
     expect(r.image.state.log.join('\n')).toContain('as after a factory reset');
@@ -709,6 +812,7 @@ describe('the way back (restore-blocks)', () => {
     b.image.undoByHand();
     await b.image.undoFlash();
     expect(b.flashed).toEqual(['system']);
+    b.image.confirmUndoStartup();
     expect(b.image.state.undo?.at).toBe('error');
     expect(b.closes()).toBe(1); // a failed write lets go of fastboot: Try again opens it fresh
     expect(progress.mark).toMatchObject({ at: 'undo', wrote: ['system'] });
@@ -718,7 +822,7 @@ describe('the way back (restore-blocks)', () => {
     await vi.waitFor(() => expect(c.image.state.undo?.source).toBe('browser'));
     c.image.undoByHand();
     await c.image.undoFlash();
-    expect(c.image.state.undo?.at).toBe('done');
+    expect(c.image.state.undo?.at).toBe('startup');
     expect(c.flashed).toEqual(['userdata']);
     expect(c.image.state.log.join('\n')).toContain('already written by an earlier try');
     expect(progress.mark).toBeUndefined();
@@ -730,11 +834,13 @@ describe('the way back (restore-blocks)', () => {
     await b.image.startUndo();
     b.image.undoByHand();
     await b.image.undoFlash();
-    expect(b.image.state.undo?.at).toBe('error');
+    expect(b.image.state.undo?.at).toBe('restart-error');
+    expect(b.image.state.log).toContain('Restart unconfirmed after fastboot accepted every write');
+    expect(b.closes()).toBe(1);
+    expect(r.progress.mark).toMatchObject({ at: 'undo', wrote: ['system', 'userdata'] });
     expect(b.flashed).toEqual(['system', 'userdata']);
-    b.image.undoByHand();
     await b.image.undoFlash();
-    expect(b.image.state.undo?.at).toBe('done');
+    expect(b.image.state.undo?.at).toBe('startup');
     expect(b.flashed).toEqual(['system', 'userdata']);
   });
 
@@ -818,7 +924,7 @@ describe('the way back (restore-blocks)', () => {
     expect(fresh.image.state.undo).toMatchObject({ source: 'file', fileName: zip.name });
     fresh.image.undoByHand();
     await fresh.image.undoFlash();
-    expect(fresh.image.state.undo?.at).toBe('done');
+    expect(fresh.image.state.undo?.at).toBe('startup');
     expect(fresh.flashed).toEqual(['system', 'userdata']);
   });
 });
@@ -850,7 +956,7 @@ describe('the way back checks everything it can before it writes', () => {
     await r.image.startUndo();
     await r.image.undoRestart();
     await r.image.undoFlash();
-    expect(r.image.state.undo?.at).toBe('done');
+    expect(r.image.state.undo?.at).toBe('startup');
     const l = log(r);
     expect(l).toContain('services.jar on the Mirror is what the install wrote: the restore point fits');
     expect(l).toContain('restore point: each of its 2 files has the size and SHA-256 recorded when it was saved');
@@ -868,7 +974,7 @@ describe('the way back checks everything it can before it writes', () => {
     await r.image.startUndo();
     r.image.undoByHand();
     await r.image.undoFlash();
-    expect(r.image.state.undo?.at).toBe('done');
+    expect(r.image.state.undo?.at).toBe('startup');
     expect(log(r)).toContain('not checked: the Mirror\'s files as they are now (Kiln didn\'t reach it over adb before this restart)');
     expect(log(r)).toContain('restore image: writes no block outside those files');
   });
@@ -950,7 +1056,7 @@ describe('the way back checks everything it can before it writes', () => {
     await r.image.startUndo();
     r.image.undoByHand();
     await r.image.undoFlash();
-    expect(r.image.state.undo?.at).toBe('done');
+    expect(r.image.state.undo?.at).toBe('startup');
     expect(log(r)).toMatch(/made before Kiln recorded each file's SHA-256/);
   });
 
@@ -977,7 +1083,7 @@ describe('the way back checks everything it can before it writes', () => {
     expect(unread.image.state.undo).toMatchObject({ at: 'fastboot', restarted: true });
     expect(log(unread)).toContain('not checked: services.jar (Kiln couldn\'t read it: Permission denied)');
     await unread.image.undoFlash();
-    expect(unread.image.state.undo?.at).toBe('done');
+    expect(unread.image.state.undo?.at).toBe('startup');
     expect(log(unread)).toContain('not checked: the Mirror\'s files as they are now');
   });
 
@@ -993,7 +1099,7 @@ describe('the way back checks everything it can before it writes', () => {
     await r.image.undoRestart();
     expect(log(r)).toContain('services.jar on the Mirror is still the original: the restore writes the same bytes back');
     await r.image.undoFlash();
-    expect(r.image.state.undo?.at).toBe('done');
+    expect(r.image.state.undo?.at).toBe('startup');
   });
 });
 
@@ -1057,7 +1163,7 @@ describe('a stop in the second fastboot session', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore the original system' }));
     expect(r.image.state).toMatchObject({ screen: 'undo', undo: { at: 'fastboot', source: 'browser' } });
     await act(async () => { await r.image.undoFlash(); });
-    expect(r.image.state.undo?.at).toBe('done');
+    expect(r.image.state.undo?.at).toBe('startup');
     expect(r.flashed).toEqual(['userdata', 'system', 'system', 'userdata']);
   });
 });
@@ -1114,7 +1220,7 @@ describe('the way back after the review\'s second round', () => {
     await vi.waitFor(() => expect(b.image.state).toMatchObject({ screen: 'undo', undo: { at: 'start', source: 'browser' } }));
     await b.image.undoRestart();
     await b.image.undoFlash();
-    expect(b.image.state.undo?.at).toBe('done'); // this Mirror's own: the other one would have been refused
+    expect(b.image.state.undo?.at).toBe('startup'); // this Mirror's own: the other one would have been refused
   });
 
   it('a way back from a picked zip that stops goes on with that zip after a reload, and only on the device it began', async () => {
@@ -1146,7 +1252,7 @@ describe('the way back after the review\'s second round', () => {
     expect(c.flashed).toEqual(['system', 'userdata']);
     b.image.undoByHand();
     await b.image.undoFlash();
-    expect(b.image.state.undo?.at).toBe('done');
+    expect(b.image.state.undo?.at).toBe('startup');
     expect(b.flashed).toEqual(['userdata']);
   });
 });
@@ -1314,7 +1420,7 @@ describe('the system write, read back after the restart', () => {
     await r.image.startUndo();
     await r.image.undoRestart();
     await r.image.undoFlash();
-    expect(r.image.state.undo?.at).toBe('done');
+    expect(r.image.state.undo?.at).toBe('startup');
     expect(await jar()).toBe(stock);
   });
 });
@@ -1347,6 +1453,21 @@ describe('routes and screens', () => {
     expect(document.body.textContent).not.toContain(FAKE_SERIAL);
     expect(document.body.textContent).not.toContain('Check every part'); // the restore isn't read back, so no screen says it is
   }, 20_000);
+
+  it.each(['place-undo-startup', 'place-undo-restart-error'] as const)('%s waits for the owner to confirm startup', async (name) => {
+    const { image, app } = await imageDemo(mirrorEntry, name, true);
+    render(<ImageFlow image={image} app={app} />);
+    const failed = name === 'place-undo-restart-error';
+    expect(screen.getByRole('heading', { name: failed ? 'Restart unconfirmed' : 'Check the start screen' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' }) !== null).toBe(failed);
+    expect(document.body.textContent).toContain('The Mirror accepted everything Kiln wrote.');
+    expect(document.body.textContent).not.toContain('The restore stopped');
+    expect(screen.queryByText('Startup confirmed')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'I see the original start screen' }));
+    expect(image.state.undo?.at).toBe('done');
+    expect(screen.getByRole('heading', { name: 'Startup confirmed' })).toBeTruthy();
+    expect(image.state.log.join('\n')).toContain('owner confirmed the original start screen');
+  });
 
   it('place-undo-refused stops on the refusal, with nothing written and the way out', async () => {
     const { image, app } = await imageDemo(mirrorEntry, 'place-undo-refused', true);
@@ -1416,11 +1537,13 @@ describe('routes and screens', () => {
   }, 20_000);
 
   it('the way back has its own rail, not the install\'s', () => {
-    const at = (undo: { at: 'start' | 'fastboot' | 'working' | 'error' | 'done' }) =>
+    const at = (undo: { at: 'start' | 'fastboot' | 'working' | 'error' | 'startup' | 'restart-error' | 'done' }) =>
       imageRail({ screen: 'undo', undo, picked: RECIPE.id, files: [], wifi: { ssid: '', password: '' }, understood: false, log: [] } as never, mirrorFrame, false, true);
     expect(at({ at: 'start' }).map((x) => x.name)).toEqual(['Restore point', 'Fastboot', 'Restore', 'Done']);
     expect(at({ at: 'working' }).map((x) => x.mark)).toEqual(['done', 'done', 'now', 'todo']);
     expect(at({ at: 'error' })[2]!.mark).toBe('bad');
+    expect(at({ at: 'startup' }).map((x) => x.mark)).toEqual(['done', 'done', 'done', 'now']);
+    expect(at({ at: 'restart-error' }).map((x) => x.mark)).toEqual(['done', 'done', 'done', 'bad']);
     expect(at({ at: 'done' }).every((x) => x.mark === 'done')).toBe(true);
   });
 

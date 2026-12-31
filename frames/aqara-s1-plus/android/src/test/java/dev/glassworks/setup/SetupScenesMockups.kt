@@ -48,6 +48,17 @@ class SetupScenesMockups {
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun addSquare() = shape(480, 480, "480x480") { TestFrames.tablet(it) }.approval()
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun addUpright() = shape(800, 1280, "800x1280") { TestFrames.tablet(it) }.approval()
 
+    /** Finding Home Assistant alone, with every reason a typed address can fail for: English, then the longest. */
+    private fun find(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) {
+        shape(w, h, prefix, frame).run { find(); found() }
+        dev.glassworks.i18n.Language.setProfile("de")
+        try { shape(w, h, "$prefix-de", frame).find() } finally { dev.glassworks.i18n.Language.setProfile(null) }
+    }
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun findS1() = find(1440, 720, "s1") { TestFrames.s1() }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun findSquare() = find(480, 480, "480x480") { TestFrames.tablet(it) }
+    @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun findPhone() = find(720, 1600, "phone") { TestFrames.phone(it) }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun findTablet() = find(1280, 800, "1280x800") { TestFrames.tablet(it) }
+
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1() = shape(1440, 720, "s1") { TestFrames.s1() }.all()
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = shape(1280, 800, "1280x800") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun small() = shape(1024, 600, "1024x600") { TestFrames.tablet(it) }.all()
@@ -110,7 +121,7 @@ class SetupScenesMockups {
                 File(Mockup.dir!!, "home-$name-$what.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             save("1-you", SetupStage.Scene(plates = 2, camera = SetupStage.Camera.BIG))
-            save("2-dashboard", SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", 0, listOf("wg", "22o", "do")), "Home")))
+            save("2-dashboard", SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", MadeUp.TABLET), "Home")))
             save("3-all", SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END))
         }
     }
@@ -159,9 +170,9 @@ class SetupScenesMockups {
         stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.PLAY, dev.glassworks.ui.LineIcon.BLUETOOTH))
         stage.turnOn(booleanArrayOf(true, true, false))
         play("move-5-tiles", SetupStage.Scene(plates = 2, names = names), 900)
-        val home = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", 0), "Home")
+        val home = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", MadeUp.TABLET), "Home")
         play("move-6-dashboard", SetupStage.Scene(plates = 2, names = names, held = home), 600, 1_800)
-        play("move-7-another", SetupStage.Scene(plates = 2, names = names, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Kitchen", 1), "Kitchen")), 150, 300, 450, 700)
+        play("move-7-another", SetupStage.Scene(plates = 2, names = names, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Kitchen", MadeUp.TABLET), "Kitchen")), 150, 300, 450, 700)
         play("move-8-all", SetupStage.Scene(plates = 3, names = names, camera = SetupStage.Camera.END), 300, 600, 900, 1_200, 2_600)
         stage.previewUnfold(shot)
         var was = 0

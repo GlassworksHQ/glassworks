@@ -23,7 +23,8 @@ import java.util.concurrent.Executors
  * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
  *    panels and the History panel's filters, keep only the words Vitro draws ([KEPT_CONFIG_KEYS]).
  *
- * 4. The History and Activity panels use the advertised `history` and `logbook` fragments with the same language hash.
+ * 4. The History and Activity panels use the advertised `history` and `logbook` fragments with the same language hash,
+ *    and Home its `home` fragment for the welcome.
  *
  * These files are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
  * frontend version and language, and a panel that can't reach HA starts from the last ones it read. [HaText] serves
@@ -57,18 +58,18 @@ object HaFrontend {
      */
     private val lock = Any()
 
-    /** The (origin, language) last installed into [HaText], the one being fetched, and the one asked for last. */
-    private var installed: Pair<String, String>? = null
-    private var wanted: Pair<String, String>? = null
-    private var latest: Pair<String, String>? = null
+    /** Reconnects can replace a queued request in place, up to the moment the worker takes it under [lock]. */
+    private class Read(val key: Pair<String, String>, var epoch: Long, var done: () -> Unit) {
+        var started = false
 
-    /**
-     * Counts every read [ensure] queues; [wantedRead] is the one [wanted] waits for. A read that ends clears [wanted]
-     * only when it is that one: an older read of the same key ending first would leave [wanted] empty while the newer
-     * one is still queued, and the next [ensure] would queue a third.
-     */
-    private var reads = 0L
-    private var wantedRead = 0L
+        /** Who waits for this read, told whether Home Assistant gave all the words ([ensure]). Under [lock]. */
+        val waiting = ArrayList<(Boolean) -> Unit>()
+    }
+
+    /** The (origin, language) last installed into [HaText], the outstanding read, and the key asked for last. */
+    private var installed: Pair<String, String>? = null
+    private var wanted: Read? = null
+    private var latest: Pair<String, String>? = null
 
     /**
      * The client whose requests may install strings ([claim]): a retired client's download, finishing late, leaves
@@ -112,6 +113,20 @@ object HaFrontend {
         }
     }
 
+    /** Drop the page and its bound module callback, keeping the installed words for a restart on the same HA. */
+    internal fun release(requester: Any) {
+        synchronized(lock) {
+            if (owner === requester) clearOwner()
+        }
+    }
+
+    private fun clearOwner() {
+        owner = null
+        extraModulesListener = null
+        wanted = null
+        latest = null
+    }
+
     /**
      * One language's strings as read, with the frontend's metadata, before they are installed. [source] names what they
      * were read from (the frontend build and the language file's hash): the same source holds the same strings.
@@ -121,8 +136,12 @@ object HaFrontend {
     /**
      * The strings for [language] from HA at [origin] (`http(s)://host:port`), fetched off the caller's thread;
      * [done] runs after they are installed. Asking again for what is installed or on its way does nothing, unless
-     * [revalidate] (a reconnect: HA may have been upgraded) has HA's index read again; an unchanged frontend reuses
-     * its cached files.
+     * [revalidate] requests a fresh index after a reconnect. Keep at most one follow-up for the same language
+     * behind a slow read. The newest epoch supplies its callback and receives the start-page result.
+     *
+     * [settled], with [revalidate], runs once Home Assistant's files have been read for it, after the install: true when they were all there, false
+     * when they couldn't be read (what [HaText] holds then is from before) or nobody asks for them any more. One read serves all
+     * who wait on the same connection.
      */
     fun ensure(
         requester: Any,
@@ -130,33 +149,57 @@ object HaFrontend {
         language: String,
         revalidate: Boolean = false,
         readEpoch: Long = 0L,
+        settled: ((Boolean) -> Unit)? = null,
         done: () -> Unit,
     ) {
         val key = origin to language
-        val mine = synchronized(lock) {
-            if (owner !== requester) return
+        synchronized(lock) {
+            if (owner !== requester) return@synchronized
             latest = key
-            if (!revalidate && (installed == key || wanted == key)) return
-            wanted = key
-            wantedRead = ++reads
-            wantedRead
-        }
-        executor.execute {
-            // A read no one waits for any more (another client claimed the requests, or another language was asked
-            // for since) reads nothing: a slow or unreachable Home Assistant would hold every later read behind it,
-            // up to its timeouts for each file.
-            val stale = synchronized(lock) {
-                (owner !== requester || latest != key).also { if (it && wanted == key && wantedRead == mine) wanted = null }
+            val pending = wanted
+            if (settled != null && pending != null && pending.key == key && pending.epoch == readEpoch) {
+                pending.waiting += settled
+                return
             }
-            if (stale) return@execute
-            val r = runCatching { read(requester, origin, language, readEpoch) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
-            synchronized(lock) { if (wanted == key && wantedRead == mine) wanted = null }
-            if (r != null && install(requester, key, r)) done()
+            if (!revalidate && (installed == key || pending?.key == key)) return
+            if (pending != null && pending.key == key && !pending.started) {
+                // A reconnect replaces the queued read in place, with those who wait for it.
+                if (readEpoch >= pending.epoch) {
+                    pending.epoch = readEpoch
+                    pending.done = done
+                }
+                settled?.let(pending.waiting::add)
+                return
+            }
+            val mine = Read(key, readEpoch, done)
+            settled?.let(mine.waiting::add)
+            wanted = mine
+            executor.execute { runCatching { run(mine, requester, origin, language) }.getOrDefault(false).let { ok -> mine.settle(ok) } }
+            return
         }
+        settled?.invoke(false)
     }
 
-    /** Run after the queued language fetch, even if it failed or installed the same table. */
-    internal fun afterRead(ready: () -> Unit) = executor.execute(ready)
+    /** Reads and installs [mine]'s words. True when Home Assistant gave them all. */
+    private fun run(mine: Read, requester: Any, origin: String, language: String): Boolean {
+        synchronized(lock) {
+            if (wanted !== mine) return false
+            if (owner !== requester || latest != mine.key) {
+                wanted = null
+                return false
+            }
+            mine.started = true
+        }
+        val fresh = runCatching { read(requester, origin, language, mine.epoch) }.getOrNull()
+        val r = fresh ?: runCatching { readCached(origin, language) }.getOrNull()
+        synchronized(lock) { if (wanted === mine) wanted = null }
+        if (r != null && install(requester, mine.key, r)) mine.done()
+        // Words of a language nobody asks for any more weren't installed.
+        return fresh?.complete == true && synchronized(lock) { owner === requester && latest == mine.key }
+    }
+
+    /** Once it's no longer [wanted], nobody joins it any more. */
+    private fun Read.settle(ok: Boolean) = synchronized(lock) { waiting.toList().also { waiting.clear() } }.forEach { it(ok) }
 
     /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
@@ -217,10 +260,7 @@ object HaFrontend {
     fun reset() {
         synchronized(lock) {
             installed = null
-            wanted = null
-            latest = null
-            owner = null
-            extraModulesListener = null
+            clearOwner()
             applied = null
             partial = null
             knownLanguages = null
@@ -389,12 +429,12 @@ object HaFrontend {
     private const val MAX_REDIRECTS = 5
     private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
-    /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel. */
-    private const val STRINGS = "strings-v6"
-    private val OLDER_STRINGS = listOf("strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
+    /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel, v7 Home's welcome. */
+    private const val STRINGS = "strings-v7"
+    private val OLDER_STRINGS = listOf("strings-v6", "strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */
-    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy")
+    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy", "home")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

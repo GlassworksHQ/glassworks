@@ -103,6 +103,8 @@ class HaLayoutAnswersTest {
     }
 
     @Test fun everyCardAnswersAsHaDoes() {
+        // The recorded answers come from the December page, including its older getCardSize formulas.
+        val release = JSONObject().put("version", "2026.12.0")
         val cards = answers.getJSONArray("cards")
         assertTrue("layout.json has no cards: run tools/vitro-parity/layout-probe.mjs --all", cards.length() > 100)
         val stores = HashMap<String, Pair<EntityStore, Long>>()
@@ -120,12 +122,12 @@ class HaLayoutAnswersTest {
             val key = "$case $type" + if (n > 1) "#$n" else ""
             val what = ArrayList<String>()
             (a.opt("size") as? Number)?.toDouble()?.let { haSize ->
-                val mine = HaCardSize.of(card, { true }, CardStates(store, now = { now }))
+                val mine = HaCardSize.of(card, { true }, CardStates(store, haConfig = release, now = { now }))
                 if (Math.abs(mine - haSize) > 1e-9) what += "getCardSize $mine, HA $haSize"
             }
             a.optJSONObject("grid")?.let { g ->
                 val (haCols, haRows) = computeCardGridSize(g)
-                val mine = HaGridSize.of(card, card.entity?.let { store[it] })
+                val mine = HaGridSize.of(card, card.entity?.let { store[it] }, haConfig = release)
                 val cols = mine.columns?.toString() ?: "full"
                 val rows = if (mine.rowSize == 0.0) "0" else mine.rows?.toString() ?: "auto"
                 if (cols != haCols || rows != haRows) what += "grid $cols x $rows, HA $haCols x $haRows"

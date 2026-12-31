@@ -3,25 +3,33 @@ package dev.glassworks.speaker
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import dev.glassworks.frame.Input
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.halo.AudioHalo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** The real music halo layer: it shows only when asked, lets the dashboard have every touch around its tab, and closes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class MusicOverlayTest {
+    @get:Rule val frames = FreshFrames()
+
     private var now = MusicNow(MusicNow.Source.SENDSPIN, playing = true, title = "Harbour Lights", artist = "The Example Trio",
         positionMs = 30_000, durationMs = 200_000, atMs = 0)
     private var clock = 1_000L
@@ -62,7 +70,7 @@ class MusicOverlayTest {
 
     private fun draw(o: View) = o.draw(Canvas(Bitmap.createBitmap(o.width, o.height, Bitmap.Config.ARGB_8888)))
 
-    private fun tabY(o: View) = o.height - 12 * o.resources.displayMetrics.density
+    private fun tabY(o: View) = o.height - 36 * o.resources.displayMetrics.density
 
     private fun down(v: View, x: Float, y: Float): Boolean {
         val t = SystemClock.uptimeMillis()
@@ -191,12 +199,153 @@ class MusicOverlayTest {
         draw(o)
         val close = o.halo.rect(AudioHalo.Part.CLOSE)!!
         tap(o, close.centerX(), close.centerY())
+        tap(o, close.centerX(), close.centerY())
+        Mockup.idle()
         assertEquals(View.GONE, o.visibility)
         clock += 1_000
         o.refresh()
         assertEquals("the same track: still closed", View.GONE, o.visibility)
         now = now.copy(title = "Low Tide")
         o.refresh()
+        assertEquals(View.VISIBLE, o.visibility)
+    }
+
+    private fun advance(ms: Long) {
+        clock += ms
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    }
+
+    private fun coverOpenPausedCard(): MusicOverlay {
+        val o = overlay()
+        openSheet(o)
+        now = now.copy(playing = false)
+        o.refresh()
+        o.covered(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(o.halo.isOpen)
+        assertEquals(View.GONE, o.visibility)
+        return o
+    }
+
+    @Test fun aLongVideoOutlastsThePausedCardItClosed() {
+        val o = coverOpenPausedCard()
+        advance(7_000)
+        o.covered(false)
+        assertEquals(View.GONE, o.visibility)
+    }
+
+    @Test fun aShortVideoUsesUpPartOfThePausedCardsLinger() {
+        val o = coverOpenPausedCard()
+        advance(2_000)
+        o.covered(false)
+        advance(3_999)
+        assertEquals(View.VISIBLE, o.visibility)
+        advance(1)
+        assertEquals(View.GONE, o.visibility)
+    }
+
+    @Test fun stoppedMusicLeavesTheMirrorAfterSixSeconds() {
+        val o = overlay(Input.NONE)
+        now = now.copy(playing = false)
+        o.refresh()
+        advance(5_999)
+        assertTrue(o.halo.peeking)
+        assertNull(o.halo.accessibilityNodeProvider)
+        advance(1)
+        assertEquals(View.GONE, o.visibility)
+    }
+
+    @Test fun reattachingResumesOnlyTheRemainingLingerAndReadsTheCurrentTrack() {
+        val o = overlay()
+        val parent = o.parent as ViewGroup
+        now = now.copy(playing = false)
+        o.refresh()
+        parent.removeView(o)
+        advance(4_000)
+        parent.addView(o)
+        assertEquals(View.VISIBLE, o.visibility)
+        advance(2_000)
+        assertEquals(View.GONE, o.visibility)
+        parent.removeView(o)
+        now = now.copy(playing = true, title = "Low Tide")
+        parent.addView(o)
+        Mockup.layout(o)
+        assertTrue(o.halo.contentDescription.toString().contains("Low Tide"))
+    }
+
+    @Test fun mountingAnAlreadyUpdatedLayerKeepsTheOriginalPeekDeadline() {
+        val hub = MusicHub().apply { attach { now } }
+        val o = MusicOverlay(Mockup.activity(), hub).apply {
+            enabled = { true }
+            halo.motion = { false }
+            halo.now = { this@MusicOverlayTest.clock }
+        }
+        o.refresh()
+        clock += 1_000
+        Mockup.show(o)
+        Mockup.layout(o)
+        assertTrue(o.halo.peeking)
+        assertTrue(o.halo.contentDescription.toString().contains("Harbour Lights"))
+        advance(AudioHalo.PEEK_MS - 1_000)
+        assertFalse(o.halo.peeking)
+        assertNull(o.halo.contentDescription)
+    }
+
+    @Test fun theNextSongOnTheSameAlbumKeepsTheCoverThroughTheTrackChange() {
+        val o = overlay()
+        val cover = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        var fetches = 0
+        o.fetch = { _, done -> fetches++; done(cover) }
+        now = now.copy(album = "Night Swims", cover = Cover.Link("https://example.com/album.jpg"))
+        o.refresh()
+        advance(AudioHalo.PEEK_MS)
+        assertEquals(cover, o.halo.cover)
+        now = now.copy(title = "Low Tide")
+        o.refresh()
+        assertTrue(o.halo.peeking)
+        assertTrue(o.halo.contentDescription.toString().contains("Low Tide"))
+        assertEquals(cover, o.halo.cover)
+        assertEquals(1, fetches)
+    }
+
+    @Test fun openingTheSameTrackReusesItsCoverAndChangingOrHidingItReleasesIt() {
+        val o = overlay()
+        var fetches = 0
+        val cover = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        o.fetch = { _, done -> fetches++; done(cover) }
+        now = now.copy(cover = Cover.Link("https://example.com/cover.jpg"))
+        o.refresh()
+        advance(AudioHalo.PEEK_MS)
+        assertEquals(cover, o.halo.cover)
+        repeat(2) {
+            openSheet(o)
+            assertEquals(cover, o.halo.cover)
+            o.back()
+        }
+        assertEquals(1, fetches)
+        now = now.copy(title = "Low Tide", cover = null)
+        o.refresh()
+        assertNull(o.halo.cover)
+        now = now.copy(cover = Cover.Link("https://example.com/next.jpg"))
+        o.refresh()
+        advance(1)
+        assertEquals(2, fetches)
+        assertEquals(cover, o.halo.cover)
+        o.covered(true)
+        assertNull(o.halo.cover)
+    }
+
+    @Test fun talkBackDismissWaitsForANewStartEvenWithTheSameTitle() {
+        val o = overlay()
+        val nodes = o.halo.accessibilityNodeProvider!!
+        assertTrue(nodes.performAction(AudioHalo.Part.OPEN.ordinal, android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS, null))
+        o.refresh()
+        assertEquals(View.GONE, o.visibility)
+        now = now.copy(playing = false)
+        o.refresh()
+        now = now.copy(playing = true)
+        o.refresh()
+        assertTrue(o.halo.peeking)
         assertEquals(View.VISIBLE, o.visibility)
     }
 

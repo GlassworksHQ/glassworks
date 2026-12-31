@@ -103,14 +103,13 @@ sealed class VisibilityCondition {
         private val bounds = above != null || below != null || aboveEntity != null || belowEntity != null
 
         /** `checkStateNumericCondition`. */
-        internal fun byPage(lookup: (String) -> EntityState?): Boolean {
-            val obj = lookup(entity)
-            // HA's `Number(state)`: true is 1, null and "" are 0, a missing entity or attribute isn't a number.
-            val v = when {
-                obj == null -> null
-                attribute != null -> if (obj.attributes.containsKey(attribute)) jsToNumber(obj.attributes[attribute]) else null
-                else -> jsToNumber(obj.state)
-            } ?: return false
+        internal fun byPage(lookup: (String) -> EntityState?, rejectBlank: Boolean): Boolean {
+            val obj = lookup(entity) ?: return false
+            if (attribute != null && !obj.attributes.containsKey(attribute)) return false
+            val raw = if (attribute == null) obj.state else obj.attributes[attribute]
+            // January checks the reading before Number() can turn null and blank text into zero.
+            if (rejectBlank && (raw == null || raw is String && raw.isBlank())) return false
+            val v = jsToNumber(raw) ?: return false
             // An entity bound reads that entity's state; a bound that isn't a number (yet) is ignored, as in HA.
             val lo = above ?: aboveEntity?.let { lookup(it)?.state?.let(::jsToNumber) }
             val hi = below ?: belowEntity?.let { lookup(it)?.state?.let(::jsToNumber) }
@@ -161,7 +160,7 @@ sealed class VisibilityCondition {
     }
     /**
      * An `and`, `or` or `not` ([name]) with `conditions: null`, a key with nothing after it in YAML. The page's own check lets it
-     * pass; `translate.ts` sends core the group with an empty list, where only an `and` holds.
+     * pass; `translate.ts` sends core the group with an empty list, where an `and` holds, and from January so does a `not`.
      */
     data class NoConditions(val name: String) : VisibilityCondition() {
         override val cores get() = true
@@ -235,11 +234,12 @@ sealed class VisibilityCondition {
     /** What a check reads besides the condition: the states, the window in CSS px, the user, the time and the view. */
     private class Now(
         val lookup: (String) -> EntityState?,
-        val widthDp: Int,
-        val heightDp: Int?,
+        val widthDp: Float,
+        val heightDp: Float?,
         val userId: String?,
         val viewColumns: Int?,
         val by: By,
+        val january: Boolean,
         clock: () -> Pair<Int, Int>,
     ) {
         /** The seconds from midnight and the weekday, read once and only for a `time` condition. */
@@ -261,7 +261,8 @@ sealed class VisibilityCondition {
         viewColumns: Int? = null,
         heightDp: Int? = null,
         by: By = By.PAGE,
-    ): Boolean = holds(this, Now(lookup, widthDp, heightDp, userId, viewColumns, by) {
+        january: Boolean = false,
+    ): Boolean = holds(this, Now(lookup, widthDp.toFloat(), heightDp?.toFloat(), userId, viewColumns, by, january && by != By.BUBBLE) {
         val now = calendarAt(VitroClock.now())
         (nowSeconds ?: secondsOf(now)) to (weekday ?: now.get(Calendar.DAY_OF_WEEK))
     }, anErrorHides = false)
@@ -276,7 +277,7 @@ sealed class VisibilityCondition {
         now.by == By.CORE && cores -> byCore(now, listOf(this), any = false)
         else -> when (this) {
             is State -> if (now.by == By.BUBBLE) byBubble(now.lookup) else byPage(now.lookup)
-            is NumericState -> byPage(now.lookup)
+            is NumericState -> byPage(now.lookup, now.january)
             is Screen -> evaluateMediaQuery(mediaQuery, now.widthDp, now.heightDp)
             // Bubble Card never lays out a view's columns, so there it always holds.
             is ViewColumns -> now.by == By.BUBBLE || now.viewColumns == null || now.viewColumns == 0 ||
@@ -297,32 +298,33 @@ sealed class VisibilityCondition {
         if (now.by == By.CORE && children.pages.isEmpty()) return byCore(now, listOf(this), any = false)
         val sent = if (now.by == By.CORE) children.cores else emptyList()
         val results = (if (now.by == By.CORE) children.pages else children.all).map { it.evaluate3(now) } +
-            if (sent.isEmpty()) emptyList() else listOf(byCore(now, sent, any = this is Or))
-        return when {
-            this is Or -> or3(results)
-            this is Not && now.by == By.BUBBLE -> or3(results)?.not()
-            // HA negates the conjunction of the children (`!checkConditionsMet(conditions)`).
-            this is Not -> and3(results)?.not()
-            else -> and3(results)
-        }
+            if (sent.isEmpty()) emptyList() else listOf(byCore(now, sent, any = anyChild(now)))
+        return combine(now, results)
+    }
+
+    // split.ts groups server siblings using the same operator as the local children. December wrapped
+    // the children of a not in an and. January and Bubble negate an or. A pending result stays pending.
+    private fun anyChild(now: Now) = this is Or || this is Not && (now.january || now.by == By.BUBBLE)
+
+    private fun combine(now: Now, results: List<Boolean?>): Boolean? {
+        val value = if (anyChild(now)) or3(results) else and3(results)
+        return if (this is Not) value?.not() else value
     }
 
     /** One `subscribe_condition` with [conditions] in it: null when core turns it down or can't answer it. */
     private fun byCore(now: Now, conditions: List<VisibilityCondition>, any: Boolean): Boolean? {
-        val result = if (conditions.all { it.accepted }) conditions.map { it.inCore(now.lookup) }.let { if (any) or3(it) else and3(it) } else null
+        val result = if (conditions.all { it.accepted }) conditions.map { it.inCore(now) }.let { if (any) or3(it) else and3(it) } else null
         if (result == null) now.failed = true
         return result
     }
 
     /** Core's `and`, `or` and `not` leave an error out when another branch settles them, as [and3] and [or3] do. */
-    private fun inCore(lookup: (String) -> EntityState?): Boolean? = when (this) {
-        is State -> byCore(lookup)
-        is NumericState -> byCore(lookup)
-        is NoConditions -> name == "and"
+    private fun inCore(now: Now): Boolean? = when (this) {
+        is State -> byCore(now.lookup)
+        is NumericState -> byCore(now.lookup)
+        is NoConditions -> name == "and" || now.january && name == "not"
         is Never -> false
-        is Or -> or3(conditions.map { it.inCore(lookup) })
-        is Not -> and3(conditions.map { it.inCore(lookup) })?.not()
-        is And -> and3(conditions.map { it.inCore(lookup) })
+        is Or, is Not, is And -> combine(now, children!!.all.map { it.inCore(now) })
         else -> null
     }
 
@@ -352,6 +354,9 @@ sealed class VisibilityCondition {
     fun dependsOnTime(): Boolean = anyLeaf { it is Time }
     fun dependsOnUser(): Boolean = anyLeaf { it is User }
     fun dependsOnScreen(): Boolean = anyLeaf { it is Screen }
+
+    /** Only a page laid out anew can answer it otherwise. */
+    fun dependsOnColumnsAlone(): Boolean = !anyLeaf { it !is ViewColumns }
 
     fun referencedEntities(out: MutableSet<String>) {
         when (this) {
@@ -466,18 +471,19 @@ sealed class VisibilityCondition {
             conditions: List<VisibilityCondition>,
             nowMs: Long,
             lookup: (String) -> EntityState?,
-            widthDp: Int,
-            heightDp: Int,
+            widthDp: Float,
+            heightDp: Float,
             userId: String?,
             viewColumns: Int? = null,
             by: By = By.CORE,
             anErrorHides: Boolean = false,
             aStrayHides: Boolean = false,
+            january: Boolean = false,
         ): Boolean {
             val strays = conditions.any { it.strays }
             if (strays && aStrayHides) return false
 
-            val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
+            val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by, january && by != By.BUBBLE) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
             return (if (strays) conditions.mapNotNull { it.withoutStrays() } else conditions).all { holds(it, now, anErrorHides) }
         }
 
@@ -533,13 +539,13 @@ sealed class VisibilityCondition {
          * tell, and the card stays hidden; `native-options.json`'s `mediaQuery` sends such a card to HA's own page. An
          * empty query is false, as in HA.
          */
-        internal fun evaluateMediaQuery(q: String, widthDp: Int, heightDp: Int?): Boolean? {
+        internal fun evaluateMediaQuery(q: String, widthDp: Float, heightDp: Float?): Boolean? {
             if (q.isEmpty()) return false
             val each = q.lowercase(Locale.ROOT).split(',').map { evaluateOneQuery(it.trim(), widthDp, heightDp) }
             return if (null in each) null else true in each
         }
 
-        private fun evaluateOneQuery(query: String, widthDp: Int, heightDp: Int?): Boolean? {
+        private fun evaluateOneQuery(query: String, widthDp: Float, heightDp: Float?): Boolean? {
             val parts = query.split(MEDIA_AND).toMutableList()
             if (parts.first() == "screen" || parts.first() == "all") parts.removeAt(0)
             if (parts.isEmpty()) return null
@@ -548,8 +554,8 @@ sealed class VisibilityCondition {
                 val size = SIZE_FEATURE.matchEntire(part)
                 ok = ok and if (size != null) {
                     val (side, axis, px) = size.destructured
-                    val at = (if (axis == "width") widthDp else heightDp ?: return null).toDouble()
-                    if (side == "min") at >= px.toDouble() else at <= px.toDouble()
+                    val at = if (axis == "width") widthDp else heightDp ?: return null
+                    if (side == "min") at >= px.toFloat() else at <= px.toFloat()
                 } else {
                     val wanted = ORIENTATION_FEATURE.matchEntire(part)?.groupValues?.get(1) ?: return null
                     wanted == if ((heightDp ?: return null) >= widthDp) "portrait" else "landscape"

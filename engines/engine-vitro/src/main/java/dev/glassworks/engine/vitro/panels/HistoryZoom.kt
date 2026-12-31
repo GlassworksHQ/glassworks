@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.cards.ChartTaps
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
@@ -41,7 +43,7 @@ import dev.glassworks.engine.vitro.ui.ownPaddingBottom
 @SuppressLint("ViewConstructor")
 internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll: View, private val wide: Boolean) : FrameLayout(ctx.context) {
     /** A chart, and how it's drawn for a window with the value labels' shared width. */
-    private class Drawn(val chart: ChartView, val draw: (ChartZoom, Float) -> Unit, var shown: Pair<ChartZoom, Float>)
+    private class Drawn(val chart: ChartView, val words: ZoomedWords, val draw: (ChartZoom, Float) -> Unit, var shown: Pair<ChartZoom, Float>)
 
     private val hasBar = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
     private val barHides = HaRelease.has(HaChange.HISTORY_ZOOM_BAR_HIDES, ctx.haConfig())
@@ -49,12 +51,12 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     private val button = if (hasBar) null else HaButton(ctx, accent = true).apply {
         setLabel(HaText.ui("ui.components.history_charts.zoom_reset"))
         // `size="l"`: `--ha-font-size-l`.
-        (labelView as TextView).setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f * ctx.dp)
+        (labelView as TextView).setTextSize(TypedValue.COMPLEX_UNIT_PX, ctx.pageCssPx(PageSize.L) * ctx.dp)
         setStartIcon("mdi:restart")
         setState(enabled = true, loading = false)
         setOnClickListener { reset() }
     }
-    private val buttonShadow = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f)
+    private val buttonShadow = floatingButtonShadow(ctx)
     private val charts = ArrayList<Drawn>()
     private var measureLabels: (ChartZoom) -> Float = { 0f }
 
@@ -156,8 +158,9 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     fun add(chart: ChartView, of: String, words: (ChartZoom) -> ChartTapWords, draw: (ChartZoom, Float) -> Unit) {
         val now = zoom to labelWidth(zoom)
         draw(now.first, now.second)
-        charts += Drawn(chart, draw, now)
-        tips.add(chart, of, ZoomedWords({ zoom }, words), touches = false)
+        val zoomedWords = ZoomedWords({ zoom }, words)
+        charts += Drawn(chart, zoomedWords, draw, now)
+        tips.add(chart, of, zoomedWords, touches = false)
         val touch = ChartZoomTouch(chart, pansNow = { !hasBar }, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
@@ -281,7 +284,10 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     fun redraw() {
         measured = null
         val now = zoom to labelWidth(zoom)
-        for (d in charts) draw(d, now, anew = true)
+        for (d in charts) {
+            d.words.reset()
+            draw(d, now, anew = true)
+        }
     }
 
     private fun draw(d: Drawn, now: Pair<ChartZoom, Float>, anew: Boolean = false) {
@@ -299,3 +305,6 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         return at[1] < top + scroll.height && at[1] + v.height > top
     }
 }
+
+/** `--ha-box-shadow-l` under a panel's floating 48 px `ha-button`, a pill: Reset zoom here, Add item over a to-do list. */
+internal fun floatingButtonShadow(ctx: VitroCardContext) = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f)

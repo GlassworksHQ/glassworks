@@ -117,7 +117,7 @@
       },
       "connect": {
         "title": "Connect to your panel",
-        "body": "Plug it into this computer with Glassworks running.",
+        "body": "Plug it into this computer and leave it switched on.",
         "pick": "PX30_Android11 (2207:0006)"
       }
     },
@@ -127,12 +127,15 @@
     },
     "recoveryNote": {
       "title": "Keep mains power disconnected",
-      "body": "Detach the display from its rear mains relay base before opening the cover. Power the panel only through the internal USB-C cable from this computer."
+      "body": "Detach the display from its rear mains relay base before opening the cover. Power the panel only through the internal USB-C cable from this computer.",
+      "scope": "power"
     },
     "recoveryHelp": {
       "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
       "body": "The panel either missed the UBOOT button or didn't see a USB data connection from this computer. With the rear relay base detached, unplug USB-C, try another USB-C data cable or computer port, and hold UBOOT while plugging back in."
     },
+    "usbAccessSteps": 3,
+    "usbConnectStep": "**Plug a USB-C data cable** from this computer into the lower-right internal port (keep the rear relay base disconnected) and **wait for the panel to start**.",
     "recoverySteps": [
       "**Disconnect all power** and detach the display from the rear relay base.",
       "**Remove the 4 corner screws** and lift off the back plate.",
@@ -148,7 +151,7 @@
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#troubleshooting",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#sonoff-nspanel-pro-gen2",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md"
@@ -165,10 +168,10 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your Wi-Fi and settings were kept."
       },
       "giveBack": {
-        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
+        "lede": "Keep your panel on and connected so Kiln can restore the Zigbee radio and return the home screen to eWeLink. If you skip this step, Kiln restores only the boot software. Kiln makes no further changes to Glassworks or the radio. An earlier attempt may already have removed the app or restored the radio.",
         "giving": "Removing Glassworks",
-        "back": "Glassworks is removed and eWeLink is back on",
-        "stillOn": "eWeLink is back on, but Glassworks is still active"
+        "back": "Glassworks is removed or turned off",
+        "stillOn": "Glassworks is still active"
       }
     },
     "silent": {

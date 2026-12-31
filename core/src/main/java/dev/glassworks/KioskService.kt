@@ -32,6 +32,7 @@ import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.setup.CaptivePortal
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.PortalAddresses
@@ -123,8 +124,8 @@ open class KioskService : Service() {
         glassworks.panelCode.display = { shown ->
             main.post {
                 if (codeOverlay == null) return@post
-                glassworks.screen.stayOn(PANEL_CODE_STAY_ON, shown != null)
-                if (shown != null) glassworks.screen.wake("panel code")
+                glassworks.screen.stayReadable(ScreenReason.PANEL_CODE_SHOWN, shown != null)
+                if (shown != null) glassworks.screen.wake(ScreenReason.PANEL_CODE)
                 codeOverlay?.show(shown)
                 // Off the screen when it runs out (expire() leaves a newer code alone), so it doesn't keep the screen on.
                 if (shown != null) main.postDelayed({ glassworks.panelCode.expire() }, (shown.untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 500)
@@ -288,6 +289,7 @@ open class KioskService : Service() {
         ImprovSerialServer.stop()
         ImprovController.shutdown()
         runtime.device = null
+        glassworks.screen.intercom.stop()
         device?.stop()
         device = null
         discovery?.stop()
@@ -297,7 +299,7 @@ open class KioskService : Service() {
         glassworks.lanSetup = null
         glassworks.panelCode.display = {}
         glassworks.panelCode.canDisplay = { false }
-        glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)
+        glassworks.screen.stayReadable(ScreenReason.PANEL_CODE_SHOWN, false)
         codeOverlay?.show(null)
         codeOverlay = null
         runtime.panelScreen.show = null
@@ -391,7 +393,6 @@ open class KioskService : Service() {
     companion object {
         private const val HOTSPOT_TAG = "Glassworks.Hotspot"
         private const val WIFI_TAG = "Glassworks.Wifi"
-        private const val PANEL_CODE_STAY_ON = "panel_code"
         private const val CHANNEL = "kiosk"
         private const val NOTIFICATION_ID = 1
         private const val REQ_KIOSK_SETTINGS = 10  // distinct PendingIntent request codes

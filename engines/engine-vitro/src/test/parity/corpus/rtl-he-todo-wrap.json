@@ -3,6 +3,7 @@
  "frames": [
   "s1"
  ],
+ "route": "native",
  "card": {
   "type": "todo-list",
   "entity": "todo.chores",

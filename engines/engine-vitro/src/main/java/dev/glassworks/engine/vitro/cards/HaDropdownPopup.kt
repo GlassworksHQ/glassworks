@@ -26,6 +26,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         open?.dismiss()
     }
 
+    /** Replace the list in place. Null returns to the same choices. */
+    fun replaceOptions(content: View?) {
+        (open?.contentView as? HaDropdown)?.replaceOptions(content)
+    }
+
     /** Marks option [index] of the open list as the selected one. */
     fun mark(index: Int) {
         (open?.contentView as? HaDropdown)?.mark(index)
@@ -37,10 +42,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     /** Keep the service value separate from the displayed label, including a mini-media-player null source. */
     fun <T> options(
         anchor: View, theme: ResolvedTheme, options: List<Pair<T, String>>, selected: T?,
-        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, pick: (T) -> Unit,
+        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, keepOpen: Boolean = false, pick: (T) -> Unit,
     ) = show(anchor, theme, placement, closed) { menu, window ->
         for ((value, label) in options) {
-            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor) { pick(value) }
+            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor, { pick(value) }, keepOpen)
         }
     }
 
@@ -49,18 +54,29 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             menu.addItem(icon, label, danger = false).onPick(window, anchor, action)
         }
 
+    /** A multi-select menu stays up while the user checks several rows. */
+    fun checks(anchor: View, theme: ResolvedTheme, rows: List<View>, footer: Action?) =
+        show(anchor, theme, Placement.Select) { menu, window ->
+            rows.forEach(menu::addCheck)
+            if (footer != null) {
+                menu.addDivider()
+                menu.addItem(footer.icon, footer.label).onPick(window, anchor, footer.run)
+            }
+        }
+
     fun dangerAction(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
         show(anchor, theme, Placement.End) { menu, window ->
             menu.addItem(icon, label, danger = true).onPick(window, anchor, action)
         }
 
-    /** One `ha-dropdown-item` of an `ha-icon-button`'s menu; a disabled one is drawn faded and takes no tap. */
-    class Action(val icon: String, val label: String, val enabled: Boolean = true, val run: () -> Unit)
+    /** One `ha-dropdown-item` of an `ha-icon-button`'s menu; a disabled one is drawn faded and takes no tap, a selected one in the primary color. */
+    class Action(val icon: String, val label: String, val enabled: Boolean = true, val selected: Boolean = false, val run: () -> Unit)
 
     /** An `ha-dropdown` under an icon button, its default `bottom-start`. */
     fun actions(anchor: View, theme: ResolvedTheme, actions: List<Action>) = show(anchor, theme, Placement.Start) { menu, window ->
         for (a in actions) {
             val item = menu.addItem(a.icon, a.label)
+            if (a.selected) menu.markItem(item)
             if (a.enabled) item.onPick(window, anchor, a.run) else {
                 item.isEnabled = false
                 item.alpha = DISABLED_OPACITY
@@ -70,10 +86,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         menu.selectTrigger(theme.primaryTextColor)
     }
 
-    private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit) = setOnClickListener {
+    private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit, keepOpen: Boolean = false) = setOnClickListener {
         // A stale click from a dismissed sheet must never act on a newly opened list.
         if (!window.isShowing) return@setOnClickListener
-        window.dismiss()
+        if (!keepOpen) window.dismiss()
         // The popup is in a different window from the card or sheet that owns this callback.
         anchor.sheetGuarded("menu") { action() }
     }
@@ -105,7 +121,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
         if (!menu.triggerSelected) when (placement) {
             Placement.Start -> menu.selectTrigger(theme.secondaryTextColor) // Media source and sound mode
-            Placement.End -> menu.selectTrigger(theme.primaryTextColor) // Completed items
+            Placement.End, Placement.Above -> menu.selectTrigger(theme.primaryTextColor) // Completed items
             else -> Unit
         }
         menu.focusFirstRow()

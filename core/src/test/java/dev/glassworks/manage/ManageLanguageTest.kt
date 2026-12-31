@@ -48,7 +48,7 @@ class ManageLanguageTest {
         val other = pages.log(status, viewer, listOf(LogEntry(0L, LogEntry.Level.INFO, "Gecko", "x")), LogEntry.Level.INFO, "")
         assertTrue(other, other.contains("""<b lang="en">Gecko</b>"""))
         assertTrue(pages.log(status, viewer, emptyList(), LogEntry.Level.INFO, "").contains("Noch keine Einträge."))
-        assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten kann"))
+        assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten darf und welche Sicherheitsaktionen es gibt."))
         assertTrue(pages.about(status, viewer).contains("Dieses Panel und seine Software."))
     }
 
@@ -67,6 +67,13 @@ class ManageLanguageTest {
         Language.setProfile(null)
         assertEquals("an English panel doesn't match the German word", emptyList<String>(), log.read(search = "Bildschirm").map { it.text })
         dir.deleteRecursively()
+    }
+
+    @Test fun signedInOverviewShowsTheHostWithoutItsPort() {
+        fun detail(base: String) = AppManage.haTile(base, connected = true, seen = true, signInMissing = false).detail
+        assertEquals("[2001:db8::1]", detail("https://[2001:db8::1]"))
+        assertEquals("[2001:db8::1]", detail("http://[2001:db8::1]:8123"))
+        assertEquals("homeassistant.local", detail("http://homeassistant.local:8123"))
     }
 
     @Test fun overviewTilesFollowThePanelLanguageAndNumberFormat() {

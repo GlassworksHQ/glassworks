@@ -1,0 +1,18 @@
+{
+ "title": "Markdown: one blurred `text-shadow` on ha-card, which all text inherits (#5427)",
+ "frames": [],
+ "card": {
+  "type": "markdown",
+  "title": "Evening",
+  "content": "## Good evening\n\nPlain, **bold**, *italic*, `code` and [a link](/lovelace/0).\n\n<ha-icon icon='mdi:lamp'></ha-icon> Lamp\n\n- One\n- Two\n\n| Room | Now |\n|---|---|\n| Hall | 21.4 |\n\n> A quote",
+  "card_mod": {
+   "style": {
+    ".": "ha-card { background: #4f7a63; color: #fff; --primary-text-color: #fff; text-shadow: 0 0 4px #000; }"
+   }
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

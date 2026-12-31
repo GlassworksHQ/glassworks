@@ -19,7 +19,8 @@ import java.io.File
  * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder);
  * - the icons it read out of that Home Assistant's icon sets ([ICONS_CACHE], in the cache folder);
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
- *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
+ *   configs of the last few dashboards, and per Home Assistant the default dashboard, never entity states or tokens
+ *   ([WARM_CACHE], in the cache folder);
  * - what was chosen on Vitro's energy cards ([ENERGY_PREFS]);
  * - the aspect ratios of camera streams ([CAMERA_PREFS]);
  * - the legacy History targets record ([PANEL_PREFS]).
@@ -57,8 +58,8 @@ object HaPageData {
 
     /**
      * What the open home's page storage, choices and caches are kept under (dev.glassworks.pocket.Home.space), so that two
-     * homes at one address never read each other's. "", the app's own place, on every wall panel and for Pocket's first
-     * home. [dev.glassworks.auth.HaAuth] sets it as it opens a home, before the home's page. The warm start needs none: its
+     * homes at one address never read each other's. A panel uses its Pocket home's space, or the app's own place ("")
+     * if it never had one. [dev.glassworks.auth.HaAuth] sets it before opening the page. The warm start needs none: its
      * key has the sign-in in it. [FRONTEND_CACHE] is shared, as it holds only Home Assistant's own public files.
      */
     @Volatile var space: String = ""

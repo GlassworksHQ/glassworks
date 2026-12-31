@@ -72,6 +72,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         set(v) { field = v; requestLayout() }
 
     private val dp = ctx.dp
+    // Only the outside padding disappears in a group. The 16px gaps between rows remain (style.js:49-61).
+    private val inset = if (mg.group) 0f else 16f
     private val fs = mg.fontSize.toFloat()
     private val fh = mg.fontSizeHeader.toFloat()
 
@@ -96,7 +98,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /** A text in the header's own font, only read for its metrics: the icon's line is made of them. */
     private val headerFont by lazy(LazyThreadSafetyMode.NONE) {
         // Upstream's size is a plain `font-size` in px, whatever the theme's font scale.
-        text(fh, 0, Inter.REGULAR, 1.6f).apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, fh) }
+        cssText(ctx, fh / ctx.theme.fontScale, 0)
     }
 
     /**
@@ -203,21 +205,20 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         val w = wPx / dp
         rtl = pageRtl(this)
         cardCss = w
-        var y = 16f
+        var y = inset
         header?.let { h -> y += measureHeader(h, w, y) + 16f }
         primary?.let { p ->
             // `.states`: the state's line box is the value's 1.2em of 2.4em (style.js:197-202).
             val rowH = 2.88f * fs
-            var x = 16f
-            if (p.indicator != null && p.indicator.visibility != GONE) x += 10f
-            val stateW = measureStates(p, secondary, x - 16f, y, w, rowH)
+            val indicator = if (p.indicator != null && p.indicator.visibility != GONE) 10f else 0f
+            val stateW = measureStates(p, secondary, indicator, y, w, rowH)
             p.under?.takeIf { it.visibility != GONE }?.let { t ->
                 // `bottom: -1.1rem; left: 0` of the state's box, on one line of its .95rem; the page's rem is 14 px.
                 natural(t)
                 val lh = 1.6f * UNDER
                 val top = y + rowH + 1.1f * 14f - lh
                 // From the state's left edge on either page, so a long one runs out of a right-to-left card.
-                place(t, if (rtl) 16f + stateW - widthCss(t) else 16f, top)
+                place(t, if (rtl) inset + stateW - widthCss(t) else inset, top)
                 baselines[t] = baselineFrom(t, top * dp, 1.6f)
             }
             y += max(rowH, secondary.size * smallRow + (secondary.size - 1) * SMALL_GAP) + 16f
@@ -258,12 +259,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         val rowH = max(if (h.name != null) nameH else 0f, if (h.icon != null) lineH else 0f)
         val iconBox = max(24f, 1.7f * fh)
         h.name?.let { n ->
-            measureText(n, w - 32f - (if (h.icon != null) iconBox else 0f))
-            place(n, 16f, y + (rowH - nameH) / 2)
+            measureText(n, w - 2 * inset - (if (h.icon != null) iconBox else 0f))
+            place(n, inset, y + (rowH - nameH) / 2)
         }
         h.icon?.let { ic ->
             ic.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
-            val boxX = if (h.name != null) w - 16f - iconBox else 16f
+            val boxX = if (h.name != null) w - inset - iconBox else inset
             place(ic, boxX + (iconBox - 24f) / 2, y + lineAbove - iconAbove, 24f, 24f)
         }
         return rowH
@@ -294,7 +295,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
      * `.6rem` between them, each ending at the row's end, and their dots 1.6em left of them, on either page.
      */
     private fun measureStates(p: StateRow, s: List<StateRow>, indicator: Float, y: Float, w: Float, rowH: Float): Float {
-        val avail = w - 32f
+        val avail = w - 2 * inset
         val pv = natural(p.value)
         val pu = natural(p.uom)
         val pBasis = indicator + pv + 3.5f + pu
@@ -312,7 +313,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
                 sw = sBasis - over * sBasis / (pBasis + sBasis)
             }
             sw = sw.coerceAtLeast(0f)
-            val end = w - 16f - (if (rtl) 1.4f * fs else 0f)
+            val end = w - inset - (if (rtl) 1.4f * fs else 0f)
             s.forEachIndexed { k, row ->
                 val own = minOf(basis[k], sw)
                 val small = s.size > 1
@@ -332,7 +333,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
                 row.hit?.let { measureBox(it, right - left, h); place(it, left, top, right - left, h) }
             }
         }
-        return pw.coerceAtLeast(0f).also { layoutState(p, 16f, y, it, indicator, pv, rowH) }
+        return pw.coerceAtLeast(0f).also { layoutState(p, inset, y, it, indicator, pv, rowH) }
     }
 
     /**
@@ -352,7 +353,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         measureExactly(row.uom, x + indicator + vw + 3.5f, uw)
         // Its .25rem is on its right: between it and the card's edge in a right-to-left page.
         place(row.value, x + indicator + (if (rtl) 3.5f else 0f), y, vw)
-        baselines[row.value] = baselineFrom(row.value, y * dp, 1.2f)
+        // The grouped graph's state sits directly under the header. Blink splits its line in whole CSS px
+        // before scaling (31 px above the baseline at the default size). At 420 dpi splitting after costs 2 px.
+        baselines[row.value] = if (mg.group) {
+            val fm = row.value.paint.fontMetrics
+            y * dp + CssLineBoxSpan.above(-fm.ascent, fm.descent, 1.2f * row.value.textSize, dp)
+        } else baselineFrom(row.value, y * dp, 1.2f)
         place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * scale * fs, uw)
         baselines[row.uom] = baselineFrom(row.uom, (y + rowH - 2.24f * scale * fs) * dp, 1.6f)
     }
@@ -368,7 +374,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
      * card shows "19.98" over "°C".
      */
     private fun measureInfo(w: Float, y: Float): Float {
-        val avail = w - 32f
+        val avail = w - 2 * inset
         val n = info.size
         val basis = FloatArray(n)
         val minContent = FloatArray(n)
@@ -402,7 +408,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             }
         }
         val gap = if (n > 1) ((avail - width.sum()) / (n - 1)).coerceAtLeast(0f) else 0f
-        var x = 16f
+        var x = inset
         var height = 0f
         info.forEachIndexed { k, it ->
             val first = k == 0
@@ -433,7 +439,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     private fun measureLegend(w: Float, y: Float): Float {
         val m = 0.4f * fs
         val lh = 1.6f * fs
-        val avail = w - 32f
+        val avail = w - 2 * inset
         val itemH = max(lh, 10f)
         val outer = FloatArray(legend.size)
         legend.forEachIndexed { k, it ->
@@ -448,7 +454,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             var sum = 0f
             while (end < legend.size && (end == k || sum + outer[end] <= avail)) { sum += outer[end]; end++ }
             val gap = ((avail - sum) / (end - k + 1)).coerceAtLeast(0f)
-            var x = 16f + gap
+            var x = inset + gap
             for (i in k until end) {
                 val it = legend[i]
                 place(it.dot, x + m, rowY + m + (itemH - 10f) / 2, 10f, 10f)

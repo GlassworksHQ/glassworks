@@ -6,6 +6,9 @@
   ".bubble-line { background: var(--ha-card-background, var(--card-background-color, #1c1c1c)); opacity: 0.7; height: 2px }",
   ".bubble-button-card-container { border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: none; background: rgba(var(--color-background-black),0.4); border-radius: 10px }",
   ".bubble-button-background { background: none; opacity: 0 }",
+  ".bubble-sub-button-icon { color: red }",
+  ".bubble-container { color: #ffcf50 } .bubble-icon-container { --mdc-icon-size: 26px }",
+  ".bubble-sub-button { width: 46px; height: 38px } .bubble-sub-button-icon { --mdc-icon-size: inherit }",
   ".bubble-icon-container { background: transparent; border-radius: 50% }",
   "ha-card { --bubble-main-background-color: rgb(1 2 3 / 40%); --bubble-border-radius: 0 }",
   ":host { --bubble-icon-color: hsl(20deg 50% 50%) }",
@@ -18,7 +21,12 @@
   ".bubble-icon { --mdc-icon-size: 38px }",
   ".bubble-/**/icon { co/**/lor: r/**/ed }",
   ".bubble-icon { opacity: 1.0 } .bubble-name { opacity: 0 } .bubble-state { opacity: .25 }",
-  ".bubble-icon { color: red ! IMPORTANT }"
+  ".bubble-icon { color: red ! IMPORTANT }",
+  ".bubble-container { background: #112233; border: 1px solid #fff; border-radius: 12px; box-shadow: none; cursor: pointer }",
+  ".bubble-range-fill { background: #2196f3 !important; opacity: 0.85; border-radius: 10px; cursor: ew-resize }",
+  ".bubble-sub-button { background: rgba(0, 0, 0, 0.2); color: #fff; border: 1px solid #ccc; border-radius: 50%; font-size: 13px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.9; box-shadow: none; cursor: pointer }",
+  ".bubble-sub-button-1 { background: #e91e63; border-radius: 8px } .bubble-sub-button-12 { color: var(--primary-text-color) }",
+  "ha-card { --bubble-sub-button-background-color: #333; --bubble-sub-button-border-radius: 10px; --bubble-sub-button-light-text-color: #fff; --bubble-sub-button-dark-text-color: #111; cursor: default }"
  ],
  "no": [
   {
@@ -252,6 +260,77 @@
   {
    "css": ".bubble-name { letter-spacing: 1px }",
    "why": "a value of the property `letter-spacing`"
+  },
+  {
+   "css": ".bubble-sub-button-* { background: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-sub-button-0 { background: red }",
+   "why": "the selector `.bubble-sub-button-0`"
+  },
+  {
+   "css": ".bubble-sub-button-01 { background: red }",
+   "why": "the selector `.bubble-sub-button-01`"
+  },
+  {
+   "css": ".bubble-sub-button-icon { --mdc-icon-size: 11vw }",
+   "why": "a value of the property `--mdc-icon-size`"
+  },
+  {
+   "css": ".bubble-pop-up { background: red }",
+   "why": "the selector `.bubble-pop-up`"
+  },
+  {
+   "css": ".bubble-container { cursor: url(/local/a.cur), auto }",
+   "why": "a value of the property `cursor`"
+  }
+ ],
+ "popUpOk": [
+  ":host { --bubble-pop-up-main-background-color: #1b2230; --bubble-pop-up-border-radius: 24px; --bubble-pop-up-gap: 10px; --bubble-backdrop-background-color: rgba(0, 0, 0, 0.65); cursor: default }",
+  ".bubble-pop-up { background: #101520; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 20px; opacity: 0.95; box-shadow: none; --bubble-pop-up-background-color: #182030 !important; --bubble-accent-color: #ff9800 }",
+  ".bubble-pop-up-background { background: rgba(20, 26, 38, 0.92); border: 2px solid #334; border-radius: 18px; opacity: 0.9; --bubble-pop-up-background-color: #202838 }",
+  ".bubble-pop-up-container { background: transparent; gap: 8px; opacity: 0.98; --bubble-pop-up-gap: 12px }",
+  ".bubble-close-button { background: #263238; border: 1px solid #455a64; border-radius: 50%; opacity: 0.9; box-shadow: none; cursor: pointer } .bubble-close-icon { color: #ffab40; opacity: 0.85 }",
+  ".bubble-backdrop { background: rgba(10, 12, 16, 0.75); opacity: 0.8; --bubble-backdrop-background-color: #000 }",
+  ".bubble-container { background: #222; border-radius: 14px } .bubble-icon { color: #ff9800 !important } .bubble-name { font-size: 16px } .bubble-sub-button-1 { background: #37474f }"
+ ],
+ "popUpNo": [
+  {
+   "css": "ha-card { --bubble-pop-up-main-background-color: #222 }",
+   "why": "the selector `ha-card`"
+  },
+  {
+   "css": ".bubble-header { background: red }",
+   "why": "the selector `.bubble-header`"
+  },
+  {
+   "css": ".bubble-pop-up { backdrop-filter: blur(10px) }",
+   "why": "the property `backdrop-filter`"
+  },
+  {
+   "css": ".bubble-pop-up { height: 500px }",
+   "why": "the property `height`"
+  },
+  {
+   "css": ".bubble-pop-up { --desktop-width: 600px }",
+   "why": "the property `--desktop-width`"
+  },
+  {
+   "css": ".bubble-pop-up { --bubble-backdrop-background-color: red }",
+   "why": "the property `--bubble-backdrop-background-color`"
+  },
+  {
+   "css": ".bubble-backdrop { backdrop-filter: blur(8px) }",
+   "why": "the property `backdrop-filter`"
+  },
+  {
+   "css": ".bubble-close-button { color: red }",
+   "why": "the property `color`"
+  },
+  {
+   "css": ".bubble-line { background: red }",
+   "why": "the selector `.bubble-line`"
   }
  ]
 }

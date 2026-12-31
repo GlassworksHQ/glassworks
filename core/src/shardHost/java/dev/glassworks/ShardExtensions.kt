@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.device.HomeAssistantLink
@@ -13,6 +14,7 @@ import dev.glassworks.pane.DoNotDisturb
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.VoiceMicrophone
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.shards.FullScreens
 import dev.glassworks.shards.HaArtwork
 import dev.glassworks.shards.HaMediaPlayers
@@ -27,6 +29,7 @@ import dev.glassworks.shards.ShardServices
 import dev.glassworks.shards.ShardVolume
 import dev.glassworks.shards.TouchGestures
 import dev.glassworks.shards.WakeTouch
+import dev.glassworks.shards.roomLight
 
 /**
  * What every build that runs shards gives the panel, wherever their code comes from: the panes, the overlays above the
@@ -35,7 +38,7 @@ import dev.glassworks.shards.WakeTouch
  * (src/play, #2483). Each says how its Shards page, factory reset and Manage page go.
  */
 internal abstract class ShardExtensions(protected val runtime: Glassworks) : PanelExtensions {
-    protected val overlays = ShardOverlays()
+    protected val overlays = ShardOverlays { runtime.screen.intercom.show(it) }
     private val fullScreens = FullScreens()
     @Volatile protected var active: List<ShardPane> = emptyList()
     @Volatile private var microphone: ShardMicrophone? = null
@@ -54,11 +57,12 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 screen = object : ShardPanel.Screen {
                     override val on get() = screen.screenOn
                     override val near get() = screen.near
+                    override val roomLight get() = screen.roomLight
                     override val hasPresence get() = runtime.frame.presence != null
                     override fun addListener(l: () -> Unit) = screen.addListener(l)
                     override fun removeListener(l: () -> Unit) = screen.removeListener(l)
-                    override fun wakeFor(reason: String) = screen.wakeFor(reason)
-                    override fun endWake(reason: String) = screen.endWake(reason)
+                    override fun wakeFor(reason: String) = screen.wakeFor(ScreenReason.shard(reason))
+                    override fun endWake(reason: String) = screen.endWake(ScreenReason.shard(reason))
                 },
                 voiceState = { runtime.voiceState },
                 ownHomeAssistant = homeAssistant,
@@ -71,7 +75,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 urgentFromAnother = { id -> overlays.urgentShowing(id) },
                 urgentShowing = { overlays.urgentShowing() },
                 fullScreenShowing = { fullScreens.showing },
-                cardAt = { x, y -> overlays.cardAt(x, y) },
+                cardAt = { x, y -> overlays.cardAt(x, y) || overlays.guards(x, y) },
             ).also { panel = it }
         }
     }
@@ -164,6 +168,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         )
     }
 
+    override fun keepClear(column: RectF?, dock: RectF?, live: RectF?) = overlays.keepClear(column, dock, live)
+
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
 
@@ -192,9 +198,10 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         init {
             elevation = 8f * resources.displayMetrics.density
             root.addView(this, LayoutParams(-1, -1))
+            overlays.input = runtime.frame.input
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") }, { hideMenu(); shardPanel.cameInFront() })
+            }, { runtime.screen.wake(ScreenReason.SHARD) }, { hideMenu(); shardPanel.cameInFront() })
             shardPanel.page = page
             shardPanel.covered = covered
             fullScreens.attach(root) {
@@ -206,6 +213,13 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 }
                 cover()
             }
+        }
+
+        private var guarded = false
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) guarded = overlays.guards(event.x, event.y)
+            return guarded || super.dispatchTouchEvent(event)
         }
 
         override val screensaverShowing: Boolean get() = display?.showing == true

@@ -83,7 +83,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
     /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
-    private class Moved(val url: String, val where: Where, val plain: Boolean)
+    private class Moved(val url: String, val where: Where, val plain: Boolean, val replace: String?)
     @Volatile private var movedTo: Moved? = null
 
     /** The Home Assistant whose login page may be up. */
@@ -101,8 +101,8 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     }
 
     /** [loginPage] at [url], [where], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
-    fun loginPageAt(url: String, where: Where, plain: Boolean): String {
-        movedTo = Moved(url, where, plain)
+    fun loginPageAt(url: String, where: Where, plain: Boolean, replace: String? = null): String {
+        movedTo = Moved(url, where, plain, replace)
         return startLogin(url)
     }
 
@@ -163,7 +163,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                     when {
                         homes == null || home == null -> { HaAuth.storeSignIn(o.auth, how); null }
                         movedTo == null -> { HaAuth.storeSignIn(o.auth, how, home, on); null }
-                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on, notify = true) -> null
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on, notify = true, replace = movedTo.replace) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {

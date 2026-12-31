@@ -13,11 +13,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.min
@@ -66,8 +69,8 @@ class SidebarTabsView internal constructor(
     private fun option(label: String, sidebar: Boolean) = TextView(ctx.context).apply {
         text = label
         contentDescription = label
-        textSize = ctx.scaledSp(14f)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(ctx.pageSize(PageSize.M)))
         includeFontPadding = false
         gravity = Gravity.CENTER
         maxLines = 2
@@ -124,6 +127,8 @@ class SidebarTabsView internal constructor(
             o.layout(left, pad.roundToInt(), left + o.measuredWidth, pad.roundToInt() + o.measuredHeight)
             x += o.measuredWidth + pad
         }
+        // ha-control-select's `display: flex` row: from the right in a right-to-left page.
+        mirrorChildren(this)
     }
 
     override fun onAttachedToWindow() {

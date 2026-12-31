@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.ui.followPageParagraph
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -433,13 +435,16 @@ internal class ConfirmView(
     private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp)
     private var fade: android.animation.ValueAnimator? = null
 
-    val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+    val titleView: TextView = cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
+        followPageParagraph()
         text = words.title
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    val textView: TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
-        text = words.text
+    val textView: TextView = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
+        followPageParagraph()
+        // The plain confirmation is one HTML paragraph with normal whitespace.
+        text = GeckoWrap.collapse(words.text, preLine = false)
         cssWrap()
     }
     val dismissButton = HaButton(ctx, accent = false).apply { setFooterLabel(words.dismiss) }
@@ -485,11 +490,11 @@ internal class ConfirmView(
             }
             clipToOutline = true
         }
-        lineBox(ctx, titleView, 20f, 1.2f, gecko = true)
+        lineBox(ctx, titleView, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
         // dialog-box.ts sets only margin and color on <p>. Use the browser's normal line height.
         val fm = textView.paint.fontMetrics
         val normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textView.textSize)[0]
-        lineBox(ctx, textView, 14f, normal / textView.textSize, gecko = true)
+        lineBox(ctx, textView, ctx.pageSize(PageSize.M), normal / textView.textSize, gecko = true)
 
         // ha-dialog-header: `.header-bar` (4 px sides, 8 on a window at least 450 × 500), the empty navigation slot and
         // action items (8 px each), `.header-content` (10 px × 4 px, at least 48 px tall) and the alert title's own
@@ -497,7 +502,7 @@ internal class ConfirmView(
         val header = FrameLayout(ctx.context).apply {
             dialogHeader(ctx, ctx.span(0f, 24f))
             addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
-                topMargin = ctx.dialogTitleInset()
+                topMargin = ctx.dialogTitleInset(titleView)
             })
         }
         headerChromeView = header

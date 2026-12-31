@@ -43,7 +43,11 @@ internal class HistoryPanelView(
     ctx: VitroCardContext, query: HistoryQuery, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit,
     onBack: () -> Unit, wide: Boolean = false, reroute: (String) -> String? = { null },
     worker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
+    restored: Restored? = null,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker, restored) {
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = snapshotForLocale()?.let {
+        withSavedSources(HistoryPanelView(ctx, rebuiltQuery(), onFrontend, onNavigate, onBack, wide, reroute, worker, it))
+    }
     private var unsubscribe: (() -> Unit)? = null
 
     /** The stream, and all it has answered; joined on the graph thread once that's long ([read]). */
@@ -202,6 +206,8 @@ internal class HistoryPanelView(
     override fun load() {
         val gen = generation
         val ids = sourceIds
+        // The sources list every picked entity by its name and icon, also one the filters leave out of the query.
+        (query.entityIds - ids.toSet()).filterNot(HaHistory::isExternal).forEach(ctx::watchEntity)
         if (ids.isEmpty()) return showEmpty(hasTargets = query.targetCount > 0)
         val entities = ids.filterNot(HaHistory::isExternal)
         followTargets(entities)
@@ -386,6 +392,7 @@ internal class HistoryPanelView(
             results.addView(historyEntry(ctx, box, timeline = false, first = index++ == 0))
         }
         zoom.drawn()
+        applyHistoryScroll()
     }
 
     private fun newest(h: HistoryResult): Long = max(

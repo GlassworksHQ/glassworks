@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.IslandCardError
 import dev.glassworks.engine.vitro.cards.IslandGrid
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -155,6 +156,36 @@ class IslandHandOffReportsTest {
         assertSame("the next build took the page", pages.single(), pages.last())
         assertErrorCard(next)
         assertTrue("the failed card's page closed", pages.single().closed)
+    }
+
+    /** The card that gave its page up is released as it leaves the window (#5450): that's no word to the page any more. */
+    @Test
+    fun theOldCardsReleaseLeavesThePageToTheCardThatTookIt() {
+        for (release in listOf<(WebIslandCardView) -> Unit>({ activity.setContentView(it) }, { it.release() })) {
+            pages.clear()
+            val first = shownCard()
+            val id = first.islandSlotId!!
+            val island = first.handOff()
+            assertNotNull(island)
+            assertNull("nothing of the page is left with it", WebIslandCardView::class.java.getDeclaredField("loading").apply { isAccessible = true }.get(first))
+            val next = card(adopted = island)
+            // On screen beside the next build, then off it: the old card goes last.
+            activity.setContentView(first)
+            idle()
+            activity.setContentView(next)
+            idle()
+            release(first)
+            activity.setContentView(next)
+            idle()
+            val page = pages.single()
+            assertFalse(page.closed)
+            assertSame("the next card shows the page", next, page.view.parent)
+            assertEquals(id, next.islandSlotId)
+            assertNotNull("and its load is still that card's", IslandLoad.of(page.view))
+            reconnect(id)
+            assertNull(next.failure)
+            next.release()
+        }
     }
 
     @Test

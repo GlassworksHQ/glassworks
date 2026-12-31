@@ -17,6 +17,18 @@ import java.io.File
 /** The device run's gate (device-known.json) and its short-run weight tolerance, on made-up cards: no device. */
 class DeviceKnownTest {
     @Test
+    fun aFlatFillSurvivesSlotAggregationAndAnAlignmentRetry() {
+        val clean = Gates(0.0, 0.0, 0.0, 1.0, null, null, null, null, emptyList(), 0.0)
+        val dark = FlatArea.Fill(0xff111111.toInt(), 0xff1c1c1c.toInt(), 64)
+        val combined = DeviceParityReportTest.worse(clean.copy(fill = dark), clean.copy(region = 0.04))
+        assertEquals(setOf("region"), combined.checks(clear = true))
+        assertEquals(dark.score, combined.json().getDouble("region"), 0.0)
+        assertTrue(combined.failures().single().contains("4096 CSS px²"))
+        assertTrue(!combined.clearlyPasses("region"))
+        assertEquals(setOf("region"), combined.copy(region = 0.0).checks())
+    }
+
+    @Test
     fun oneWrongColorIsOneCheck() {
         fun gates(region: Double, stray: Double) = Gates(0.0, 0.0, region, 1.0, null, null, null, null, emptyList(), 0.0, stray = stray)
         assertEquals(setOf("stray"), gates(0.02, 0.12).checks())

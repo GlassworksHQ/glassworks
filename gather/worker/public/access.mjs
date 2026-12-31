@@ -1,0 +1,98 @@
+import { part, themeControl } from './uplight.mjs';
+import { digest } from './kiln-report.mjs';
+
+const find = (id) => document.getElementById(id);
+themeControl(find('theme'));
+const state = find('state'),
+  approval = find('access'),
+  current = find('current');
+const pending = location.hash.slice(1);
+history.replaceState(null, '', '/access');
+const code = (id) => id.slice(0, 6).toUpperCase() + ' · ' + id.slice(-6).toUpperCase();
+
+async function update(body) {
+  const response = await fetch('/maintainer-access', {
+    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { 'X-Gather': 'access', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (response.status === 401) {
+    const sign = part('a', 'Sign in to Gather');
+    sign.href = '/auth/login';
+    sign.onclick = () => {
+      if (digest(pending)) sessionStorage.setItem('gather.approval', pending);
+    };
+    state.replaceChildren('This action needs maintainer access. ', sign);
+    return;
+  }
+  if (!response.ok) throw Error();
+  return response.json();
+}
+function control(text, action, cls = 'strong', keepAsk = false) {
+  const b = part('button', text, cls);
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const result = await update(action);
+      if (result) show(result, keepAsk);
+    } catch {
+      state.textContent = 'Approval expired or unavailable. Check your agent and try again.';
+    } finally {
+      b.disabled = false;
+    }
+  };
+  return b;
+}
+function show(data, ask) {
+  approval.replaceChildren();
+  current.replaceChildren();
+  approval.hidden = true;
+  current.hidden = true;
+  if (!data) return;
+  const agents = Array.isArray(data.agents) ? data.agents : data.active ? [data.active] : [];
+  state.textContent = data.revoked && !agents.length ? 'Agent access revoked.' : 'Signed in as ' + data.login;
+  if (agents.length) {
+    current.hidden = false;
+    current.append(
+      part('h2', agents.length === 1 ? 'Authorized agent' : `Authorized agents (${agents.length})`),
+      part('p', 'Threads sharing a local Gather state directory use the same permission. Up to 10 agents can stay authorized at once.'),
+    );
+    const list = part('div', '', 'stack');
+    for (const id of agents) {
+      const row = part('div', '', 'row');
+      row.append(part('pre', code(id)), control('Revoke', { op: 'revoke', id }, 'ghost', ask));
+      list.append(row);
+    }
+    current.append(list);
+    if (agents.length > 1) {
+      current.append(control('Revoke all agents', { op: 'revoke' }, 'strong', ask));
+    }
+  }
+  if (ask && digest(pending) && !agents.includes(pending)) {
+    approval.hidden = false;
+    approval.append(
+      part('h2', 'Authorize this coding agent?'),
+      part('pre', code(pending)),
+      part(
+        'p',
+        'Compare this code with the one in your agent. Only continue if you requested access and the codes match.',
+      ),
+      part(
+        'p',
+        agents.length >= 10
+          ? 'You already have 10 authorized agents. Authorizing this one will revoke the oldest agent below.'
+          : 'You can keep up to 10 coding agents authorized across different machines or environments. The request expires in five minutes.',
+      ),
+      control('Authorize as maintainer', { op: 'authorize', id: pending }),
+    );
+  } else if (!agents.length && !data.revoked) {
+    state.append(part('p', 'No agent is connected to this login. Use gather_access to start from your coding agent.'));
+  }
+}
+update()
+  .then((data) => show(data, true))
+  .catch(() => {
+    state.textContent = 'Couldn’t verify your login. Refresh to try again.';
+  });

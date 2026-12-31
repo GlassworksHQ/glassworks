@@ -49,6 +49,8 @@ data class TextCheck(
     val haMid: Double? = null,
     /** Offset of the aligned edge or inline gap when font advances explain part of [dx]. */
     val anchorDx: Double? = null,
+    /** Position and gap error after laying out the reference's labels with the native advances. */
+    val reflowDelta: Double? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -86,8 +88,8 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
-    internal val reflow by lazy { reflowedRows() }
-    private fun displacement(run: TextCheck) = max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
+    internal val reflow by lazy { reflowedRows().filter { it.reflowDelta == null }.toSet() }
+    private fun displacement(run: TextCheck) = run.reflowDelta ?: max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
     private val worstPosition by lazy { texts.filterNot { it in reflow }.maxByOrNull(::displacement) }
     val placementDelta: Double get() = worstPosition?.let(::displacement) ?: 0.0
 
@@ -245,6 +247,7 @@ object ParityCompare {
         val canvas = CanvasTexts(describedTexts)
         val overlays = HostTextColor.shownOverlays(render.root)
         val colorEntries = ArrayList<HostTextColor.Entry>()
+        val legends = LegendPositions(ref.json.optJSONObject("viewport")?.optBoolean("touch", false) ?: (case.device != null))
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
@@ -287,7 +290,7 @@ object ParityCompare {
             // #3013: a one-line text HA cuts across is compared where an ellipsis cuts it, on both sides, as a clamp's last
             // line is: HA cutting a name at "Living Room Tem…" and Vitro at "Living Ro…" passed while only noted.
             val wrap = if (!haCut) wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
-                else if (t.breaks == null && t.shown == null && ref.textRev >= ParityReference.TEXT_REV_ONE_LINE_CUT) ellipsisDiff(vt, idx, needle, 1, t.cut)
+                else if (t.breaks == null && t.shown == null && ref.textRev >= ParityReference.TEXT_REV_ONE_LINE_CUT) ellipsisDiff(vt, idx, needle, 1, t.cut, render.density)
                 else null
             // HA's box is its whole text's. Where Vitro elides a clamp HA makes too, its range ends at the clamp: HA's
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
@@ -301,12 +304,15 @@ object ParityCompare {
             } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
                 nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
+            if (rawDx != null && abs(slotAt.h - haSlots[t.slot].h) > POSITION_LIMIT) {
+                legends.record(render, vt, start, endOffset, texts.last(), t.box)
+            }
             HostTextColor.entry(ref, references, t, needle, vt, start, endOffset, render, overlays)?.let { colorEntries += it }
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
         val extra = if (capped) emptyList() else vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
-        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped, textColorEntries = colorEntries)
+        return legends.judge(ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped, textColorEntries = colorEntries))
     }
 
     /**
@@ -338,7 +344,7 @@ object ParityCompare {
             val breaks = t.breaks.orEmpty()
             val visible = t.shown != null || ref.textRev >= ParityReference.TEXT_REV_SHOWN
             return wrapDiff(vt, idx, needle, t.shown?.let { breaks.take(it - 1) } ?: breaks, showsLine.takeIf { visible })
-                ?: if (t.shown != null && ref.textRev >= ParityReference.TEXT_REV_CUT) ellipsisDiff(vt, idx, needle, t.shown, t.cut) else null
+                ?: if (t.shown != null && ref.textRev >= ParityReference.TEXT_REV_CUT) ellipsisDiff(vt, idx, needle, t.shown, t.cut, density) else null
         }
         return if (lines == vitroLines) null
         else "“${needle.take(40)}”: $lines line(s) in HA (text height ${num(t.box.h)} px), $vitroLines in Vitro"
@@ -412,9 +418,11 @@ object ParityCompare {
      * #2997: where an ellipsis cuts line [shown] of the matched text (its last that shows, where HA's lines and Vitro's
      * agree) on each side: HA's record ([ha], [RefText.cut]) against Vitro's layout (`getEllipsisStart` on that line),
      * mapped into the same whitespace-collapsed text in UTF-16 units, as the capture counts. Null when they agree to
-     * [CUT_TOLERANCE] characters, or neither has one; else what each side's ellipsis follows.
+     * [CUT_TOLERANCE] characters, or neither has one; else what each side's ellipsis follows. Where the panel's engine
+     * draws none for want of room ([PanelEllipsis.tooNarrow]) and HA's keeps at most the first character, Vitro has to
+     * draw none either.
      */
-    fun ellipsisDiff(vt: VitroText, idx: Int, needle: String, shown: Int, ha: Int?): String? {
+    fun ellipsisDiff(vt: VitroText, idx: Int, needle: String, shown: Int, ha: Int?, density: Float = 1f): String? {
         val layout = vt.layout ?: return null
         val end = vt.endOf(idx, needle)
         val line = layout.getLineForOffset(vt.offsets[idx]) + shown - 1
@@ -425,11 +433,14 @@ object ParityCompare {
             k - idx
         } else if (ha != null && idx == 0 && vt.normalized.endsWith('…')) {
             vt.normalized.length - 1
-        } else ownCut(vt, layout)?.let { at ->
+        } else PanelEllipsis.ownCut(vt, layout)?.let { at ->
             // A GeckoCutText that places the "…" itself: its layout has it as text, and no ellipsis of Android's.
             var k = idx
             while (k < end && vt.offsets[k] < at) k++
-            (k - idx).takeIf { it < needle.length }
+            (k - idx).takeIf { it < needle.length || at == vt.text.length }
+        }
+        if (ha != null && ha in 0..1 && idx == 0 && layout.lineCount == 1 && PanelEllipsis.tooNarrow(vt, density)) {
+            return if (vitro == null) null else "“${needle.take(40)}”: line $shown has an ellipsis in Vitro, and no room for one on a panel"
         }
         if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
         // A reference written wrong: a cut past its text fails the case with that, never the run.
@@ -441,13 +452,6 @@ object ParityCompare {
             else -> "${follows(ha)} in HA, ${follows(vitro)} in Vitro"
         }
         return "“${needle.take(40)}”: line $shown's ellipsis follows $side"
-    }
-
-    /** How many of [vt]'s chars its [layout] shows before a "…" that isn't in the text, on one line; null with none. */
-    private fun ownCut(vt: VitroText, layout: android.text.Layout): Int? {
-        val shown = layout.text.toString().trimStart('\u200e', '\u200f')
-        val at = shown.length - 1
-        return at.takeIf { layout.lineCount == 1 && shown.endsWith('…') && it < vt.text.length && vt.text.startsWith(shown.substring(0, it)) }
     }
 
     /**
@@ -779,6 +783,7 @@ object ParityReportWriter {
                     put("text", t.text); put("sizeHa", t.sizeHa); put("sizeVitro", t.sizeVitro ?: JSONObject.NULL)
                     put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
                     if (t in m.reflow) put("position", REFLOWED)
+                    t.reflowDelta?.let { put("reflowDelta", it) }
                     t.anchorDx?.let { put("anchorDx", it) }
                     t.nativeInputDx?.let { put("nativeInputDx", it) }
                     if (t.described) put("described", true)

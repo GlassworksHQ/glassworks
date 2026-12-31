@@ -57,6 +57,7 @@ class MoreInfoLightTest {
     private val store = EntityStore()
     private val services = ArrayList<String>()
     private var admin = false
+    private var version: String? = null
     private var entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject())
 
     @After fun tearDown() = HaDisplay.reset()
@@ -68,6 +69,7 @@ class MoreInfoLightTest {
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
         haUser = { JSONObject().put("is_admin", admin) },
+        haConfig = { JSONObject().put("version", version) },
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -168,6 +170,25 @@ class MoreInfoLightTest {
         ShadowLooper.idleMainLooper()
         val input = ShadowAlertDialog.getLatestAlertDialog().window!!.decorView
         assertMarkerOverTheTopEdge("the color input", input, all(input).filterIsInstance<RgbColorWheelView>().single())
+    }
+
+    @Test
+    fun aLateFontKeepsAnUnfinishedColorEditOpen() {
+        val button = colorButton("rgb")
+        val sheet = generateSequence(button) { it.parent as? View }.filterIsInstance<MoreInfoSheet>().single()
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val field = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+        field.setText("#00")
+        sheet.rebuildForFonts()
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(dialog.isShowing)
+        assertEquals("#00", field.text.toString())
+        assertTrue(services.isEmpty())
+        field.append("00FF")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
     }
 
     @Test
@@ -325,6 +346,7 @@ class MoreInfoLightTest {
     }
 
     @Test fun aLowBrightnessThatRoundsToZeroRetainsThePeakAndScalesEachChannel() {
+        version = "2027.1.0"
         val wheel = wheel("on", "rgb", listOf(64, 0, 0), brightness = 2)
         wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
         wheel.touch(MotionEvent.ACTION_UP, 13f, 50f)
@@ -341,6 +363,79 @@ class MoreInfoLightTest {
         assertEquals(green, services.last())
         assertEquals(listOf(green, green), services)
         assertEquals(128, store[ID]!!.attributes["brightness"])
+    }
+
+    @Test fun januaryKeepsThePickedRgbAndExistingWhitesAndUsesHueAndSaturationOtherwise() {
+        version = "2027.1.0"
+        for ((mode, expected) in listOf(
+            "rgb" to listOf(16, 24, 32),
+            "rgbw" to listOf(16, 24, 32, 17),
+            "rgbww" to listOf(16, 24, 32, 17, 53),
+            "hs" to listOf(210, 50),
+            "xy" to listOf(210, 50),
+        )) {
+            services.clear()
+            val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
+                "rgb_color" to listOf(32, 0, 0), "brightness" to 1,
+                "rgbw_color" to listOf(32, 0, 0, 17).takeIf { mode == "rgbw" },
+                "rgbww_color" to listOf(32, 0, 0, 17, 53).takeIf { mode == "rgbww" })
+            named(sheet, "Color").first().performClick()
+            val icon = all(sheet).filterIsInstance<MdiIconView>().single { it.isShown && it.icon == "mdi:eyedropper" }
+            (icon.parent as View).performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("#101820")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            ShadowLooper.idleMainLooper()
+            val key = if (mode == "xy") "hs_color" else "${mode}_color"
+            assertEquals(mode, """light.turn_on {"entity_id":"$ID","$key":${JSONArray(expected)}}""", services.single())
+            assertEquals("on", store[ID]!!.state)
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun aDimWheelPickKeepsItsFullColorFromJanuary() {
+        // At 30 degrees the middle channel is 127.5. Before January the picker also scales it up.
+        for (release in listOf("2026.10.5", "2026.11.2", "2026.12.0", "2027.1.0b1")) {
+            version = release
+            services.clear()
+            val wheel = wheel("on", "rgb", listOf(50, 0, 0))
+            wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+            wheel.touch(MotionEvent.ACTION_UP, 187f, 150f)
+            val january = release == "2027.1.0b1"
+            val expected = if (january) "[255,127.5,0]" else "[255,255,0]"
+            assertEquals(release, """light.turn_on {"entity_id":"$ID","rgb_color":$expected,"brightness_pct":20}""", services.single())
+            assertEquals(listOf(255, if (january) 128 else 255, 0), store[ID]!!.attributes["rgb_color"])
+            assertEquals("on", store[ID]!!.state)
+        }
+    }
+
+    @Test fun januarySendsFractionalChannelsAndOnlyRoundsWhenRestoringAnUnrepresentablePeak() {
+        version = "2027.1.0"
+        for ((peak, expected) in listOf(255 to "[255,12.75,12.75]", 10 to "[10,1,1]")) {
+            services.clear()
+            val wheel = wheel("on", "rgb", listOf(peak, 0, 0), brightness = 1)
+            wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+            wheel.touch(MotionEvent.ACTION_UP, 195f, 100f)
+            assertEquals("""light.turn_on {"entity_id":"$ID","rgb_color":$expected}""", services.single())
+            assertEquals(1, store[ID]!!.attributes["brightness"])
+            assertEquals("on", store[ID]!!.state)
+        }
+    }
+
+    @Test fun aLateReportChangesTheBrightnessButNotTheHueOfTheFinalPick() {
+        version = "2027.1.0"
+        val wheel = wheel("on", "rgb", listOf(128, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 187f, 150f)
+        val before = store[ID]!!
+        store.putLocal(before.copy(attributes = before.attributes + ("rgb_color" to listOf(0, 64, 0))))
+        ShadowLooper.idleMainLooper()
+        wheel.touch(MotionEvent.ACTION_UP, 187f, 150f)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(
+            """light.turn_on {"entity_id":"$ID","rgb_color":[255,127.5,0],"brightness_pct":50}""",
+            """light.turn_on {"entity_id":"$ID","rgb_color":[255,127.5,0],"brightness_pct":25}""",
+        ), services)
     }
 
     @Test fun wheelDragSendsTheLatestPreviewEveryHalfSecondAndReleasesOnce() {
@@ -616,7 +711,7 @@ class MoreInfoLightTest {
         assertTrue(hold("unavailable").isEmpty())
         assertTrue(services.isEmpty())
         admin = true
-        assertEquals(listOf("$ID info favorites (edit mode)"), hold())
+        assertEquals(listOf("$ID edit_colors favorites (edit mode)"), hold())
         assertTrue(services.isEmpty())
         assertTrue(hold("unavailable").isEmpty())
         assertTrue(services.isEmpty())
@@ -911,5 +1006,75 @@ class MoreInfoLightTest {
             Math.round(209f + botT * (255f - 209f)),
             255,
         )
+    }
+
+    @Test
+    fun haMotionSnapsUnderLayeredShell() {
+        val vitro = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF111111.toInt())
+        val inShell = View(activity)
+        val inOverlay = View(activity)
+        vitro.shell.addView(inShell)
+        vitro.addView(inOverlay)
+        activity.setContentView(vitro)
+
+        vitro.shell.setLayerType(View.LAYER_TYPE_NONE, null)
+        val animUnlayered = dev.glassworks.engine.vitro.cards.HaMotion.run(inShell, 160L) {}
+        assertTrue("animates when shell is unlayered", animUnlayered != null)
+        animUnlayered?.cancel()
+
+        vitro.shell.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        var snapped = -1f
+        val animLayered = dev.glassworks.engine.vitro.cards.HaMotion.run(inShell, 160L) { snapped = it }
+        assertEquals("snaps instead of animating under layered shell", null, animLayered)
+        assertEquals(1f, snapped, 0f)
+
+        val animOverlay = dev.glassworks.engine.vitro.cards.HaMotion.run(inOverlay, 160L) {}
+        assertTrue("overlay sibling still animates normally", animOverlay != null)
+        animOverlay?.cancel()
+    }
+
+    /** The dialog goes to another light under a finger: the drag it ends there leaves the next one's layers alone. */
+    @Test
+    fun aDragEndedByAnotherLightLeavesTheNextOnesLayers() {
+        val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
+            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        fun View.down() = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, width / 2f, height / 2f, 0).let { dispatchTouchEvent(it); it.recycle() }
+        all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
+            .first { it.isShown && it.contentDescription == dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
+        ShadowLooper.idleMainLooper()
+        all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.ColorTempSliderView>().single { it.isShown }.down()
+
+        store.putLocal(EntityState("light.next", "on", mapOf("friendly_name" to "Next", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 200)))
+        sheet.show("light.next")
+        ShadowLooper.idleMainLooper()
+        all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }.down()
+        val header = all(sheet).single { v ->
+            v.layerType == View.LAYER_TYPE_HARDWARE && generateSequence(v.parent as? View) { it.parent as? View }.none { it is dev.glassworks.engine.vitro.cards.MoreInfoLightView }
+        }
+        ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.cards.CONTROL_DRAG_COOLDOWN_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("the finger is still down", View.LAYER_TYPE_HARDWARE, header.layerType)
+    }
+
+    @Test
+    fun sliderDragLayersMoreInfoChrome() {
+        val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 200)
+        val slider = all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+        slider.layout(0, 0, 120, 260)
+        val lightHeader = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoStateHeader>().single()
+        lightHeader.layout(0, 0, 200, 60)
+        assertEquals(View.LAYER_TYPE_NONE, lightHeader.layerType)
+
+        val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 60f, 120f, 0)
+        slider.onTouchEvent(down)
+        down.recycle()
+        assertEquals("chrome layered during slider drag", View.LAYER_TYPE_HARDWARE, lightHeader.layerType)
+        val up = MotionEvent.obtain(0L, 16L, MotionEvent.ACTION_UP, 60f, 160f, 0)
+        slider.onTouchEvent(up)
+        up.recycle()
+        ShadowLooper.idleMainLooper(
+            dev.glassworks.engine.vitro.cards.CONTROL_DRAG_COOLDOWN_MS + 100,
+            java.util.concurrent.TimeUnit.MILLISECONDS,
+        )
+        assertEquals("chrome layer released after cooldown", View.LAYER_TYPE_NONE, lightHeader.layerType)
     }
 }

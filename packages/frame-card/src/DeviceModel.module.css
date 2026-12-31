@@ -100,6 +100,49 @@
     inset 0 1px 0 color-mix(in srgb, white 14%, transparent);
 }
 
+/* a picture frame's moulding (frame.json model.mat): a border, so its corners are mitred, each side taking the
+   light its own way. Inside it, on the mat: the open channel or the raised lip, and the shade it casts */
+.rim {
+  position: absolute;
+  inset: 0;
+  border: calc(var(--u) * var(--mat-rim)) solid;
+  border-color:
+    color-mix(in srgb, var(--mat-color) 92%, white)
+    color-mix(in srgb, var(--mat-color) 95%, black)
+    color-mix(in srgb, var(--mat-color) 88%, black)
+    var(--mat-color);
+  border-radius: var(--rad);
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 calc(var(--u) * var(--mat-groove)) var(--mat-groove-color, transparent),
+    inset calc(var(--u) * 0.1) calc(var(--u) * 0.2) calc(var(--u) * 0.5) calc(var(--u) * var(--mat-groove)) color-mix(in srgb, black 26%, transparent),
+    inset 0 0 0 calc(var(--u) * var(--mat-lip)) color-mix(in srgb, var(--dev-face, var(--dev-glass)) 55%, white),
+    inset 0 0 calc(var(--u) * 0.12) calc(var(--u) * var(--mat-lip) * 1.08) color-mix(in srgb, black 24%, transparent);
+}
+
+/* a finish whose dark look is plain has a grain on a light page only */
+.rim[data-grain] {
+  --grain-lo: color-mix(in srgb, black 11%, transparent);
+  --grain-hi: color-mix(in srgb, white 11%, transparent);
+}
+
+.rim[data-grain="light"] {
+  --grain-lo: light-dark(color-mix(in srgb, black 11%, transparent), transparent);
+  --grain-hi: light-dark(color-mix(in srgb, white 11%, transparent), transparent);
+}
+
+/* its wood grain runs one way across the whole frame, as the printed foil does */
+.rim[data-grain]::before {
+  content: "";
+  position: absolute;
+  --r: calc(var(--u) * var(--mat-rim));
+  inset: calc(var(--r) * -1);
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--r) var(--r), calc(100% - var(--r)) var(--r), calc(100% - var(--r)) calc(100% - var(--r)), var(--r) calc(100% - var(--r)), var(--r) var(--r));
+  background:
+    repeating-linear-gradient(0.4deg, transparent 0 calc(var(--u) * 0.11), var(--grain-lo) calc(var(--u) * 0.16), transparent calc(var(--u) * 0.24) calc(var(--u) * 0.37)),
+    repeating-linear-gradient(-0.5deg, transparent 0 calc(var(--u) * 0.3), var(--grain-hi) calc(var(--u) * 0.42), transparent calc(var(--u) * 0.6) calc(var(--u) * 0.83));
+}
+
 .screen {
   container-type: inline-size;
   /* placed on the face from the model: the face minus the bezel, or a
@@ -365,6 +408,10 @@
     0 0 0 0.5px color-mix(in srgb, black 45%, transparent);
 }
 
+.button[data-ring] {
+  border: max(0.75px, calc(var(--u) * 0.18)) solid;
+}
+
 .buttonDot {
   position: absolute;
   width: max(1.5px, calc(var(--u) * 0.28));
@@ -372,4 +419,54 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
   background: color-mix(in srgb, black 42%, transparent);
+}
+
+/* matte finish: diffused satin surface and low-glare anti-reflective screen (e.g. Apolosign, Meta Portal) */
+.model[data-finish="matte"] .glare {
+  background: linear-gradient(
+    130deg,
+    color-mix(in srgb, white 4%, transparent) 0%,
+    transparent 42%,
+    color-mix(in srgb, black 5%, transparent) 100%
+  );
+  background-size: 100% 100%;
+}
+
+/* recessed screen inside a picture-frame mat: ::after paints above the screen image */
+.model[data-recess] .screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 calc(var(--u) * 0.42) calc(var(--u) * 0.85) color-mix(in srgb, black 42%, transparent),
+    inset calc(var(--u) * 0.25) 0 calc(var(--u) * 0.55) color-mix(in srgb, black 24%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, black 28%, transparent);
+}
+
+/* front-bezel circular camera lens (frame.json model.parts kind: "lens") */
+.lens {
+  position: absolute;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: max(0.75px, calc(var(--u) * 0.14)) solid color-mix(in srgb, black 35%, transparent);
+  background-image: radial-gradient(
+    circle at 35% 32%,
+    color-mix(in srgb, white 35%, transparent) 0%,
+    transparent 45%
+  );
+  box-shadow: inset 0 0.5px 1px color-mix(in srgb, black 55%, transparent);
+}
+
+/* 3D edge-mounted pods (e.g. top camera/shutter module), layered above the front glass in the body's slab */
+.podLayer {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  position: relative;
+  z-index: 2;
 }

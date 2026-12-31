@@ -119,6 +119,49 @@ Rules that tests guard:
 - **No literal colours.** Colours come from `@glassworks/brand` (`test/no-hex.test.ts`). Ember is
   Kiln's; green, amber and rose mean status only.
 
+## Diagnosing a stopped install
+
+The shared installer records the operation that failed and, if it had to put the loader back, whether
+that succeeded. A parser refusal or download check can be more specific than the operation. For example,
+the app download can fail while the progress bar still says Kiln is preparing the new software.
+
+For a new failure, record the check where it runs in [the flow](../../packages/kiln-core/src/flow.ts).
+Give it a next step in [diagnosis.ts](src/wizard/diagnosis.ts). Ask the owner a question only if the
+answer changes the advice. Keep recovery first whenever a write may have started. Test the same failure
+with an earlier write and with an interrupted recovery.
+
+**Review check details** produces a local text preview. Copying it does not open a support connection
+or file a public issue. The preview uses fixed check descriptions, published frame and download names,
+and bounded facts from this attempt. Never build it from logs, exception messages or a backup listing.
+Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
+
+On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
+The owner reviews the fields before sending anything. The report and follow-ups expire 24 hours after
+the first receipt. Reopen it from **Your private Gather reports** in the same browser. Only the public
+receipt id appears in a bookmark. Clearing site storage removes local access. A temporary copy can be
+checked in the original tab only. A verified original can be reopened from its exact browser backup
+after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
+
+On a stopped install, **Review log excerpt** offers up to 12 filtered technical log lines. Remove any
+personal details before checking **Include these lines with this private report**. The excerpt is off
+by default, expires with the report and never goes into the public issue form or install statistics.
+
+The private form accepts an optional GitHub username, email address or Discord name. Leave it blank
+to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
+
+**Share anonymous install and Undo stats, including errors** is on by default in hosted Kiln. Uncheck it on the device
+picker, Android landing page or installer to stop sharing in this browser, including any result still pending.
+Clearing Kiln site data restores the default. Each eligible install attempt sends at most one outcome
+(completed, failed or abandoned when canceled or left mid-flow); clicking an APK download button sends an
+anonymous download count with the build line and ABI. On success Kiln records the elapsed range through
+installation of the app, before optional dashboard setup. Submissions include a recognized OS build, firmware
+version or Generic Android major version when available. A stop can include the original error message, related errors and USB details
+(up to 600 characters). Kiln removes known serials, addresses, network and user names, passwords and tokens.
+Undo shares the same error details and uses separate counts for its steps, backup source, reset choice,
+skipped removal and verification. Kiln reports whether it restored the radio, skipped the step or
+couldn’t confirm the result. No backup name, date, digest or contents are sent.
+Gather groups matching results for four calendar weeks. Private support and anonymous counting have separate controls, endpoints and storage.
+
 ## Commands
 
 From the repo root, the npm workspace root:
@@ -136,10 +179,11 @@ InstallFlow. Other `?demo=` names jump to one screen (`src/wizard/demo.ts`), for
 `app` and `app-update` (settings before a first install and an update), `app-installing` and
 `app-keyboard` (the install's steps), `wifi` (the panel on Wi-Fi already) and `wifi-new` (it isn't),
 `radio-thread` and `radio-thread-old` (a Thread router on a Glassworks that gets the network from
-Home Assistant, and on 0.4.3, which can't), `done-launchers` (Done when another kiosk app was left on the panel), and `done-old-boot` (Done on a boot image without the root update service,
+Home Assistant, and on 0.4.3, which can't), `done-launchers` (Done when another kiosk app was left on the panel), `done-kept-newer` (Done when the panel already had a newer Glassworks), and `done-old-boot` (Done on a boot image without the root update service,
 so its Silent updates block says each update asks for a tap). The error screen has one name per failure Kiln tells apart
 (`src/wizard/explain.ts`): `error` (it disconnected), `error-written` (after a verified write), `error-no-recovery`,
 `error-secure-boot`, `error-not-this-panel`, `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,
+`error-loader-put-back` (unexpected boot data), `error-splash-logo`, `error-backup-verify`, `error-loader-unconfirmed`,
 `error-backup-refused`, `error-nothing-picked`, `error-earlier` (an earlier try may have written), `error-unknown` and
 `error-unknown-written`. The Mirror's test page has its own. The choice and Lemon Glass Panes: `?demo=image-choose` (the page's first screen), `image-choose-open`, `image-choose-panes`, `image-link`
 (`?image=glass-panes`), `image-download`, `image-download-done`, `image-download-error` (Refract couldn't serve it), `image-download-bad` (a wrong SHA-256),
@@ -269,9 +313,11 @@ already on Wi-Fi can be set up from a laptop with no cable, and one on no networ
 panel's own setup Wi-Fi (#197): then the page starts with the Wi-Fi step. The steps are the wizard's own
 (`src/setup/`: `ChannelSetup` and `steps.tsx`); the page adds pairing with the code on the panel's
 screen (`src/lan/`). It runs the setup channel over the panel's `/setup/channel` WebSocket.
-The page is the panel's own, so it has the panel's look (#63), not Kiln's: `lan/lan.css` sets the tokens
-Kiln's steps read to the panel's colours (always night, one white button, sky to violet for "on"), and
-`src/lan/PanelStack.tsx` draws the Glassworks stack. Kiln's wizard loads neither, so it doesn't change.
+The page has Kiln's Uplight layout (#5425; steps along the top, words left, the panel right, one column on a
+phone) in the panel's colours, not Kiln's: `lan/lan.css` sets the tokens Kiln's steps read (sky to violet for
+"on" and the lamp, one white button, ink by day) and follows the device's light or dark setting.
+`src/lan/PanelStack.tsx` draws the panel on its lamp, which rises with each step, and the Glassworks stack on
+its glass. Kiln's wizard loads neither, so it doesn't change.
 
 ```sh
 npm run build:lan -w @glassworks/kiln-app          # writes core/src/main/assets/setup (committed)

@@ -13,6 +13,7 @@ import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -25,12 +26,19 @@ import kotlin.math.roundToInt
 /** hui-image shows the same unavailable camera in area and picture cards. */
 internal fun cameraPlaceholder(ctx: VitroCardContext): FrameLayout? {
     if (!HaRelease.has(HaChange.CAMERA_PLACEHOLDER, ctx.haConfig())) return null
-    return FrameLayout(ctx.context).apply {
-        visibility = View.GONE
-        setBackgroundColor(ctx.theme.color("ha-color-fill-neutral-normal-resting"))
-        addView(MdiIconView(ctx.context).apply { setIcon("mdi:video-off-outline", ctx.theme.secondaryTextColor) },
-            FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
+    return picturePlaceholder(ctx, "mdi:video-off-outline")
+}
+
+internal fun picturePlaceholder(ctx: VitroCardContext, iconName: String) = FrameLayout(ctx.context).apply {
+    visibility = View.GONE
+    val icon = MdiIconView(ctx.context)
+    addView(icon, FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
+    fun paint() {
+        setBackgroundColor(ctx.localFill("ha-color-fill-neutral-normal-resting", ctx.theme.color("ha-color-fill-neutral-normal-resting")))
+        icon.setIcon(iconName, ctx.secondaryInk)
     }
+    paint()
+    ctx.onColors(this) { paint() }
 }
 
 /** The area's hui-image. Only the picture needs to intersect the viewport, independently of the tile below. */
@@ -65,6 +73,8 @@ internal class AreaCamera(
     }
 
     private var coveredBySheet = false
+
+    private val media = DashboardCover.Media(::updatePlayback)
 
     override fun setCoveredBySheet(covered: Boolean) {
         coveredBySheet = covered
@@ -139,7 +149,9 @@ internal class AreaCamera(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        coveredBySheet = findVitroView()?.isCoveredByOverlay(this) == true
+        val owner = findVitroView()
+        media.attach(owner)
+        coveredBySheet = owner?.isCoveredByOverlay(this) == true
         feed?.setCovered(coveredBySheet)
         viewTreeObserver.addOnScrollChangedListener(scroll)
         viewTreeObserver.addOnGlobalLayoutListener(layout)
@@ -148,6 +160,7 @@ internal class AreaCamera(
     }
 
     override fun onDetachedFromWindow() {
+        media.detach()
         viewTreeObserver.removeOnScrollChangedListener(scroll)
         viewTreeObserver.removeOnGlobalLayoutListener(layout)
         windowVisible = false
@@ -170,8 +183,8 @@ internal class AreaCamera(
         val camera = feed ?: return
         card.guardedCallback("camera") {
             val opening = openingPopUp()
-            val inView = if (opening != null) onScreenAfterPopUpSlide(opening, rootView.height) else getGlobalVisibleRect(rect)
-            val visible = !paused && windowVisible && isShown && inView
+            val inView = if (opening != null) onScreenAfterPopUpSlide(opening, rootView.height) else cameraVisible(rect)
+            val visible = !paused && !media.asleep && windowVisible && isShown && inView
             if (visible) camera.start()
             // setActive also stops the snapshot timer when the header scrolls out of view.
             camera.setActive(visible)

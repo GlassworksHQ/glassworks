@@ -46,7 +46,8 @@ the panel's ESPHome device.
 ## What it does
 
 - **Rings and answers.** An incoming call wakes the screen and shows who's calling with **Answer** and **Decline**, even
-  with Do not disturb on. It rings like a phone's ringtone, so Do not disturb can silence the ring but not the card. An
+  with Do not disturb on. It rings like a phone's ringtone, so Do not disturb can silence the ring but not the card. You
+  choose [the ringtone and how loud it is](#the-ringtone-and-its-volume). An
   unanswered call stops ringing after 2 minutes, or sooner if the caller hangs up. During a call you get a timer, the
   volume (**−** and **+**, the panel's own volume), **Mute mic** and **Hang up**. Closing the card declines or hangs up.
 - **Shows video both ways.** You see the other side as soon as they send video, on any panel. For them to see you, the
@@ -193,6 +194,24 @@ Add an extension for the panel (in FreePBX, a PJSIP extension) and use its numbe
 account, with the PBX's address as the server. Allow the `opus`, `ulaw` and `alaw` codecs for it. If the panel and the
 PBX are on different networks, turn on NAT support for the extension (in Asterisk: `rtp_symmetric`, `force_rport` and
 `rewrite_contact`).
+
+### The ringtone and its volume
+
+Under **Settings › Intercom** (or on the panel's Manage page):
+
+- **Ring volume**: how loud calls ring. It's separate from the panel's volume, so a panel with its music down can still
+  ring loudly. Until you set it, the ring is as loud as Android has it. It's also a Home Assistant entity, off until you
+  enable it: use it to ring more quietly at night.
+- **Ringtone**: the panel's own ringtone, any other ringtone that's on the panel, or **Your own sound**.
+- **Try the ring**: plays it for a few seconds.
+
+For **Your own sound**, type the address of an MP3, OGG, WAV or FLAC file, up to 10 MB. The panel downloads it once and
+keeps it, so it rings without the network too. To serve one from Home Assistant, put it in the `www` folder of your
+configuration: `www/ring.mp3` is then at `http://192.0.2.10:8123/local/ring.mp3`, with Home Assistant's own IP address
+(panels before Android 12 can't use `homeassistant.local` here). Anyone on your network can open files
+in that folder.
+
+Android's Do not disturb, silent mode and vibrate mode still silence the ring, at any volume.
 
 ## Good to know
 

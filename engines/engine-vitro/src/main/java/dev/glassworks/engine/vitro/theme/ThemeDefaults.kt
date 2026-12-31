@@ -139,7 +139,8 @@ internal object ThemeDefaults {
     )
 
     /**
-     * Names HA's page doesn't declare: the card's own CSS defaults, and the active color of a sensor. And its YAML editor's, of
+     * Names HA's page doesn't declare: the card's own CSS defaults, and the active color of a sensor. And 2027.1's color of heat, until the
+     * pinned frontend has it. And its YAML editor's, of
      * which it declares the dark ones alone (color.globals.ts; [HaRootVars] leaves them out): light has codemirror.ts's own.
      */
     private val OWN: Map<String, Pair<String, String>> = linkedMapOf(
@@ -147,6 +148,7 @@ internal object ThemeDefaults {
         "ha-card-border-width" to ("1px" to "1px"),
         "ha-card-border-radius" to ("12px" to "12px"),
         "state-sensor-active-color" to ("#2196f3" to "#2196f3"),
+        "energy-heat-color" to ("#e65100" to "#e65100"),
         "codemirror-property" to ("#990055" to "#c792ea"),
         "codemirror-def" to ("#8da6ce" to "#82aaff"),
         "codemirror-string" to ("#0077aa" to "#c3e88d"),

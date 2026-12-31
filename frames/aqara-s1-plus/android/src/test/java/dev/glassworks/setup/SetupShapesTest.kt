@@ -8,7 +8,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ScrollView
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.frame.Frame
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Languages
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
@@ -63,7 +66,7 @@ class SetupShapesTest {
     }
 
     /** The scenes that go on by themselves, or by something on a row or on a phone. */
-    private val byThemselves = setOf("02a", "02b", "02d", "02e", "02f", "02g", "02i", "02m", "03", "03b", "03f", "05", "05b", "05c", "05d", "05e", "05f", "06", "07", "14")
+    private val byThemselves = setOf("02a", "02b", "02d", "02e", "02f", "02g", "02i", "02m", "03", "03b", "03f", "03g", "05", "05b", "05c", "05d", "05e", "05f", "06", "07", "14")
 
     /** Only a list, or tiles, may be longer than the screen; everything else is there at once, at the usual size of letters. */
     private fun nothingCut(at: String, s: View, w: Int, h: Int) {
@@ -120,7 +123,7 @@ class SetupShapesTest {
         val arrow = SetupEyes.views(s).firstOrNull { it.isShown && it is ImageView && it.isClickable } ?: return
         val r = android.graphics.RectF(SetupEyes.box(s, arrow))
         val tiles = SetupEyes.stage(s).around
-        if (at.startsWith("10-") && s.resources.configuration.fontScale == 1f) assertEquals("$at: what the radio reaches", 5, tiles.size)
+        if (at.startsWith("10-") && s.resources.configuration.fontScale == 1f) assertEquals("$at: what the radio reaches", if (w < h * 1.2f) 4 else 5, tiles.size)
         for ((i, t) in tiles.withIndex()) {
             assertTrue("$at: a tile ($t) is on the back arrow ($r)", !android.graphics.RectF.intersects(t, r))
             for (o in tiles.drop(i + 1)) assertTrue("$at: two tiles lie over each other", !android.graphics.RectF.intersects(t, o))
@@ -196,12 +199,33 @@ class SetupShapesTest {
             s.covered = 0
             Mockup.layout(s, w, h); Mockup.idle()
         }.all()
-        assertEquals(listOf("02h", "02j", "03d", "03e"), seen)
+        assertEquals(listOf("02h", "02j", "03d") + List(NoHome.values().size + 1) { "03e" }, seen)
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theKeyboardOnTheS1() = typing(1440, 720, 379) { TestFrames.s1() }
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theKeyboardOnTheS1InGerman() = german { typing(1440, 720, 379) { TestFrames.s1() } }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun theKeyboardOnASquare() = typing(480, 480, 240)
+
+    /** Why an address didn't work is whole beside the address, with the way on, in every language: without a scroll. */
+    private fun reasons(w: Int, h: Int, keyboard: Int = 0) {
+        val wrong = ArrayList<String>()
+        try {
+            for (language in Languages.tags) {
+                Language.setProfile(language)
+                SetupScenes(w, h, { TestFrames.tablet(it) }) { name, s ->
+                    if (!name.startsWith("03e")) return@SetupScenes
+                    if (keyboard > 0) { (s as SetupOverlay).covered = keyboard; Mockup.layout(s, w, h); Mockup.idle(); Mockup.layout(s, w, h) }
+                    for (check in listOf(::whole, ::wayOn, ::nothingCut, ::wrongIsSeen)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += "$language ${e.message}" }
+                    if (keyboard > 0) { (s as SetupOverlay).covered = 0; Mockup.layout(s, w, h); Mockup.idle() }
+                }.find()
+            }
+        } finally { Language.setProfile(null) }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun reasonsOnASquare() = reasons(480, 480)
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun reasonsOnASquareWithAndroidsBar() = reasons(480, 408)
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun reasonsOverTheKeyboardOnASquare() = reasons(480, 480, keyboard = 240)
 
     /** A slow panel keeps no picture of the step that goes, and has the new light at once. What it holds up comes without its way there. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")

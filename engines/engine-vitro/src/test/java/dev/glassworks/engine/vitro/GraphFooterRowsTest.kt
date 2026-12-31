@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GraphFooterView
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -61,6 +60,7 @@ class GraphFooterRowsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp: Float get() = activity.resources.displayMetrics.density
     private val nowMs = 1_800_000_000_000L
+    private val left = graphWorkLeft()
 
     /** The card's CSS width at each of the run's widths, as Gecko lays it out (the 498 px section is 497.8). */
     private val cssWidths = listOf(150.0, 324.0, 497.8, 672.0)
@@ -86,7 +86,11 @@ class GraphFooterRowsTest {
         return Settled(top, (bottom - top).toInt(), w, vbW)
     }
 
-    private fun ctx(deliver: (((JSONObject) -> Unit)) -> Unit): VitroCardContext {
+    private fun ctx(
+        config: JSONObject = JSONObject(),
+        watch: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
+        deliver: (((JSONObject) -> Unit)) -> Unit,
+    ): VitroCardContext {
         val store = EntityStore()
         store.putLocal(EntityState("sensor.attic_temperature", "22.8", mapOf("friendly_name" to "Attic", "unit_of_measurement" to "°C", "device_class" to "temperature")))
         return VitroCardContext(
@@ -95,7 +99,32 @@ class GraphFooterRowsTest {
             callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { _, ev, _ -> deliver(ev); {} }, now = { nowMs },
+            haConfig = { config }, watchConfig = watch,
         ).apply { cardLayout = "grid" }
+    }
+
+    @Test fun waitForHistoryBeforeSubscribingAndStopWatchingAfterDetach() {
+        val config = JSONObject().put("components", JSONArray().put("sensor"))
+        var changed: ((JSONObject) -> Unit)? = null
+        var requests = 0
+        val context = ctx(config, { listener -> changed = listener; { changed = null } }) { requests++ }
+        val card = EntityCardView(context, LovelaceParser.parseCard(JSONObject(
+            """{"type":"sensor","entity":"sensor.attic_temperature","graph":"line"}""",
+        )))
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(card)
+        assertEquals(0, requests)
+        root.removeView(card)
+        assertEquals(null, changed)
+        root.addView(card)
+        config.getJSONArray("components").put("history")
+        changed!!.invoke(config)
+        changed?.invoke(config)
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, requests)
+        root.removeView(card)
+        assertEquals(null, changed)
     }
 
     private fun all(v: View): List<View> =
@@ -116,12 +145,7 @@ class GraphFooterRowsTest {
         send!!(JSONObject().put("states", JSONObject().put("sensor.attic_temperature", states)))
         ShadowLooper.idleMainLooper()
         // The stream is merged and the path built on the graph thread, then the card is laid out again for its width.
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            ShadowLooper.idleMainLooper()
-            if (GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
+        awaitGraphWork(left)
         ShadowLooper.idleMainLooper()
         card.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((cardCssHeight * dp).roundToInt(), MeasureSpec.EXACTLY))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)

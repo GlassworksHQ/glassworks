@@ -13,8 +13,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.DrawnText
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
-import dev.glassworks.engine.vitro.cards.EntityRowView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -104,7 +104,7 @@ class CanvasTextsTest {
                 canvas.translate(10f, 100f)
                 name.draw(canvas)
             }
-            override fun drawnTexts() = listOf(EntityRowView.DrawnText(name.text, name, 10, 100, paint, 200, 60))
+            override fun drawnTexts() = listOf(DrawnText(name.text, name, 10, 100, paint, 200, 60))
         }
         for (said in listOf("Black ink", "Sensor 21", "Black ink\nof the 21 printers")) {
             val badge = Badge(said).apply { contentDescription = "$said: 21%" }

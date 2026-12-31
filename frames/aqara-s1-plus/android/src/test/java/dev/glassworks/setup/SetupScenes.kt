@@ -8,6 +8,7 @@ import dev.glassworks.camera.CameraDefinition
 import dev.glassworks.frame.Frame
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.pane.PaneChoice
@@ -44,7 +45,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         SetupPane(camera.setupChoice!!, camera.setupSteps, "camera"),
         SetupPane(radio.setupChoice, radio.setupSteps, "radio"),
     )
-    private val dashboards = DashboardStep({ DashboardChoices("browser", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0), mapOf("Home" to listOf("w2g", "2oo", "do"), "Kitchen" to listOf("mo", "2e"), "Energy" to listOf("gg", "d2"))) }, { false }, {}) { _, _ -> null }
+    private val dashboards = DashboardStep({ DashboardChoices("browser", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0), mapOf("Home" to MadeUp.TABLET, "Kitchen" to MadeUp.MUSIC, "Energy" to MadeUp.ENERGY)) }, { false }, {}) { _, _ -> null }
     private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
     private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
     private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", listOf("network")), PanelExtensions.Offer("intercom", "Intercom", "", listOf("network", "microphone", "speaker")),
@@ -123,10 +124,25 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("03c-find-nothing", m)
         SetupEyes.tap(s, words("onboarding.find.type"))
         save("03d-find-address")
-        s.manualResult(dev.glassworks.i18n.Catalog("panel")("panel.find.none"))
-        save("03e-find-silent")
+        reasons()
         check(s.back())
         show("03f-find-which", at(SetupFlow.SIGNIN).copy(homes = homes))
+    }
+
+    /** The only one there is. */
+    fun found() = show("04-found", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
+
+    /** The address that was typed, and each reason it can have for not being the one. [find] goes on from here. */
+    private fun reasons() {
+        SetupEyes.views(s).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("homeassistant.local")
+        SetupEyes.tap(s, words("onboarding.find.connect"))
+        save("03g-find-connecting")
+        s.manualResult(words("onboarding.address.none"))
+        save("03e-find-none")
+        for (why in NoHome.values()) {
+            s.manualResult(why.text)
+            save("03e-find-${why.name.lowercase()}")
+        }
     }
 
     fun approval() {
@@ -149,7 +165,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("02-wifi-joining", at(SetupFlow.WIFI, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTING, "Maple Street"), haUrl = null))
         wifiHere()
         find()
-        show("04-found", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
+        found()
         SetupEyes.tap(s, words("onboarding.found.go"))
         save("05-signin")
         for ((n, did) in listOf("05b-signin-phone" to SignInServer.Phone.OPENED, "05c-signin-expired" to SignInServer.Phone.RAN_OUT, "05d-signin-failed" to SignInServer.Phone.FAILED))
@@ -191,6 +207,6 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     companion object {
         /** How many scenes [all] has. */
-        const val COUNT = 40
+        const val COUNT = 49
     }
 }

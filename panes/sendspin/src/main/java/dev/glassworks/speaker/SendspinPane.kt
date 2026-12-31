@@ -4,8 +4,6 @@
 
 package dev.glassworks.speaker
 
-import dev.glassworks.audio.Loudness
-import dev.glassworks.syncedaudio.AudioTrackSink
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -32,11 +30,15 @@ private const val MUSIC_PLAYER = "music"
  * The newest source has the speaker: while both play, the one that started last is heard, and the other goes quiet
  * locally and keeps its timeline, as both do for voice ([arbitrate]).
  *
- * While it runs, [hub] has what plays, for the audio halo ([MusicOverlay]) when "Show what's playing" is on, and how
- * loud AirPlay plays, for the halo's breathing.
+ * While it runs, [hub] has what plays, for the audio halo ([MusicOverlay]) when "Show what's playing" is on.
  */
 class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: MusicHub = MusicHub()) : Pane {
     override val id = "sendspin"
+
+    // A metadata message can arrive ahead of playback. Wake the views once at that boundary
+    // instead of asking for the track every second while only the handle shows.
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val trackDue = Runnable { if (running) hub.changed() }
 
     private val prefs = SendspinPrefs(ctx.prefs(id))
     private val publishStates = ctx.publishStates
@@ -64,18 +66,16 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         prefs, haBase, { ctx.publishStates(); arbitrate() },
     )
 
-    /** How loud AirPlay and Music Assistant play: their outputs feed these, the halo reads them. */
-    private val airplayLoudness = Loudness()
-    private val sendspinLoudness = Loudness()
-
     /** The AirPlay receiver (libs/raop), under the panel's name in the AirPlay menu. Public for tests. */
     val airplay: AirPlaySpeaker = AirPlaySpeaker(
         ctx.context, { ctx.device.friendlyName }, prefs::airplayId,
         onPlaying = { arbitrate() },
         onChanged = ctx.publishStates,
         onNowPlaying = hub::changed,
-        newSink = { MeteredSink(AudioTrackSink(), airplayLoudness) },
     )
+
+    /** What this panel's players are called elsewhere, next to its MAC: Music Assistant's ID for it, and AirPlay's. */
+    val playerIds: Set<String> get() = setOf(player.clientId, prefs.airplayId().joinToString("") { "%02x".format(it) })
 
     /**
      * Music Assistant's volume for this player, which the halo's slider moves while Music Assistant plays. A drag sends
@@ -98,9 +98,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     }
 
     init {
-        player.outputTap = sendspinLoudness::feed
         hub.volume = { source -> if (source == MusicNow.Source.SENDSPIN) sendspinVolume else null }
-        hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else sendspinLoudness.take() }
         // The halo's buttons, off the main thread: a send writes Music Assistant's socket, or asks the AirPlay sender.
         hub.command = { source, c ->
             when (source) {
@@ -210,6 +208,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     // client/goodbye's reason: the person turned the player off, or the panel is stopping.
     override fun stop() = onWork {
         running = false
+        main.removeCallbacks(trackDue)
         dev.glassworks.pane.PanelSignals.removePlayer(MUSIC_PLAYER, musicPlaying)
         hub.removeListener(signalPlayers)
         hub.detach(nowPlaying)
@@ -227,6 +226,10 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         val quiet = arbiter.decide(claimed, airplay = airplay.playing, sendspin = player.status.phase == SendspinPlayer.Phase.PLAYING)
         player.setDucked(quiet.sendspin)
         airplay.setDucked(quiet.airplay)
+        main.removeCallbacks(trackDue)
+        if (running) player.nextTrackAtNanos?.let { at ->
+            main.postDelayed(trackDue, (at - System.nanoTime()).coerceAtLeast(0) / 1_000_000 + 1)
+        }
         hub.changed()
     }
 

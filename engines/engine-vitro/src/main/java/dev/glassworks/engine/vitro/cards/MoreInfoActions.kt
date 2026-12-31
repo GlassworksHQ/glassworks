@@ -4,8 +4,11 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.cards.MoreInfoRows.Row
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.HaToast
@@ -20,6 +23,7 @@ import org.json.JSONObject
 internal class MoreInfoActions(
     private val ctx: VitroCardContext,
     private val header: MoreInfoSheetHeader,
+    private val unavailable: UnavailableDialog,
     private val inFrontend: () -> ((entityId: String, view: String, reason: String) -> Unit)?,
     private val leave: () -> Unit,
     private val details: () -> Unit,
@@ -30,12 +34,16 @@ internal class MoreInfoActions(
     private val menu = MoreInfoMenu(ctx)
     private var id: String? = null
     private var uniqueId: String? = null
+    private var askedForId = false
 
     /** How often an entity was opened: an answer for the one before is nobody's. */
     private var opened = 0
 
     init {
         header.onSettings = { hand("settings", HaText.ui("ui.dialogs.more_info_control.settings")) }
+        header.onRelated = {
+            if (now()?.second?.settings == true) hand("related", HaText.ui("ui.dialogs.more_info_control.related"))
+        }
         header.onMenu = { anchor -> now()?.let { (about, rows) -> menu.show(anchor, rows.groups.map { g -> g.map { item(it, about) } }) } }
     }
 
@@ -43,8 +51,12 @@ internal class MoreInfoActions(
         close()
         id = entityId
         refresh()
-        // A script's page is by its registry's unique id, which the dashboard's own registry list leaves out.
-        if (entityId.startsWith("script.") && now()?.second?.settings == true) {
+    }
+
+    // The user can arrive after open. Ask once, only if the script editor is within reach.
+    private fun requestScriptId(entityId: String) {
+        if (!askedForId && entityId.startsWith("script.") && !unavailableInfo(ctx, entityId, ctx.store[entityId])) {
+            askedForId = true
             val asked = opened
             ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
                 ctx.main.post {
@@ -59,14 +71,21 @@ internal class MoreInfoActions(
         opened++
         id = null
         uniqueId = null
+        askedForId = false
         menu.close()
         header.offer(settings = false, menu = false)
+    }
+
+    // Pocket can regain its map handler on resume without an entity or user update.
+    fun visible() {
+        if (id != null && directionsHandler() != null) refresh()
     }
 
     /** The entity's state, the user or the registry may have changed what there is. */
     fun refresh() {
         header.applyBreadcrumbStyle()
         val rows = now()?.second
+        if (rows?.settings == true) id?.let(::requestScriptId)
         header.offer(settings = rows?.settings == true, menu = rows != null && rows.groups.isNotEmpty())
         menu.disable(if (id?.let { ctx.store[it] }?.state == "unavailable") setOf(Row.SNAPSHOT) else emptySet())
     }
@@ -79,7 +98,12 @@ internal class MoreInfoActions(
             domain = id.substringBefore('.'),
             favorites = entry != null && s != null && MoreInfoRows.hasFavorites(s),
             device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
-            edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
+            edit = s?.let {
+                val scriptId = if (unavailableInfo(ctx, id, s)) unavailable.entry?.scriptId else uniqueId
+                MoreInfoRows.editPath(it, scriptId)
+            },
+            snapshot = id.startsWith("camera.") && HaRelease.has(HaChange.MORE_INFO_CAMERA_SNAPSHOT, ctx.haConfig()),
+            directions = directionsHandler() != null && location(s) != null,
         )
         // Without a way to Home Assistant's pages none of the rows that need one is there.
         val reach = sidebarInView && inFrontend() != null
@@ -90,14 +114,41 @@ internal class MoreInfoActions(
     private fun item(row: Row, about: MoreInfoRows.About): MoreInfoMenu.Item = when (row) {
         // The panel never asks for a snapshot, nor keeps one.
         Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) { ctx.showToast(HaToast.unsupported()) }
+        // January's dialog uses the map overview's localized Directions label.
+        Row.DIRECTIONS -> MoreInfoMenu.Item(row, "directions", HaText.ui("ui.panel.lovelace.cards.map.overview.directions"), ::directions)
         Row.ADD_TO -> view(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item"), "add_to")
-        Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) { hand("info", EDITS_FAVORITES) }
+        Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) {
+            // The user's role or the registry entry can change while the menu is open.
+            if (now()?.second?.groups?.any { row in it } == true) {
+                MoreInfoKind.editor(about.domain)?.let { hand(it.key, EDITS_FAVORITES) }
+            }
+        }
         Row.DEVICE, Row.SERVICE -> MoreInfoMenu.Item(row, if (row == Row.SERVICE) "transit-connection-variant" else "devices", deviceInfo(row == Row.SERVICE)) {
             id?.let { HaDisplay.registry[it]?.deviceId }?.let { go("/config/devices/device/$it") }
         }
         Row.EDIT -> MoreInfoMenu.Item(row, "pencil-outline", edit(about.domain)) { about.edit?.let(::go) }
         Row.RELATED -> view(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related"), "related")
         Row.DETAILS -> MoreInfoMenu.Item(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details"), details)
+    }
+
+    // A person's zone fallback is handled by HA's own person dialog. Keep the coordinates out of the menu.
+    private class Location(val latitude: Double, val longitude: Double)
+
+    private fun location(state: EntityState?): Location? {
+        val attrs = state?.attributes ?: return null
+        val latitude = (attrs["latitude"] as? Number)?.toDouble() ?: return null
+        val longitude = (attrs["longitude"] as? Number)?.toDouble() ?: return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        return Location(latitude, longitude)
+    }
+
+    private fun directionsHandler() =
+        if (HaRelease.hasReported(HaChange.MORE_INFO_DIRECTIONS, ctx.haConfig())) ctx.session.page?.openDirections else null
+
+    private fun directions() {
+        val open = directionsHandler() ?: return
+        val point = location(id?.let { ctx.store[it] })
+        if (point == null || !open(point.latitude, point.longitude)) ctx.showToast(HaToast.unsupported())
     }
 
     /** A row that opens Home Assistant's dialog on one of its views; its [label] says why in Settings, Labs. */

@@ -26,6 +26,9 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.camera.CameraStreamFactories
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.setup.SetupOverlay
 
 /**
@@ -94,6 +97,47 @@ class NotReadyStaysOnTest {
         }
     }
 
+    @Test fun aPinLockedPanelSleepsAfterTheOfflineGraceOnGecko() = checkOfflinePin(vitro = false)
+
+    @Test fun aPinLockedPanelSleepsAfterTheOfflineGraceOnVitro() {
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        try {
+            checkOfflinePin(vitro = true)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+            CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
+        }
+    }
+
+    private fun lockedPanel(vitro: Boolean = false, added: Boolean = true) = idle20s {
+        it.vitroEnabled = vitro
+        it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+        it.haSeen = added
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(null, app.glassworksRuntime.pinLock(app).set("2580"))
+    }
+
+    @Test fun aPinAloneDoesNotEndTheFirstSetupHold() {
+        offline()
+        lockedPanel(added = false).use { h ->
+            h.advance(65_000)
+            assertTrue(h.sleeps().isEmpty())
+        }
+    }
+
+    private fun checkOfflinePin(vitro: Boolean) {
+        offline()
+        lockedPanel(vitro).use { h ->
+            assertEquals(vitro, h.app.glassworksRuntime.engine is VitroEngine)
+            h.advance(35_000)
+            assertFalse("Wi-Fi setup stays locked", h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
+            assertTrue("still waiting for the dashboard", h.loading.isShowing)
+            assertTrue("the idle timeout starts after the grace period", h.sleeps().isEmpty())
+            h.advance(20_000)
+            assertEquals(listOf("sleep (idle 20s) admin=false"), h.sleeps())
+        }
+    }
+
     @Test fun aBlackedOutNoTouchMirrorWakesAndStaysOnWhenSetupAppears() {
         ShadowSystemProperties.override("ro.board.platform", "msm8916")
         ShadowSystemProperties.override("ro.bootimage.build.fingerprint", "mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR.S22Q401/2:user/test-keys")
@@ -105,6 +149,8 @@ class NotReadyStaysOnTest {
                 h.progress.onPageStart(h.session, dash)
                 h.progress.onPageStop(h.session, true)
                 h.send(h.connect(dash), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
+                h.app.glassworksRuntime.screen.setManualBrightness(0.05f)
+                assertEquals(0.05f, h.activity.window.attributes.screenBrightness, 0f)
                 h.advance(25_000)
                 assertFalse("asleep in blackout before Wi-Fi drops", h.app.glassworksRuntime.screen.screenOn)
                 assertTrue("Mirror sleeps via blackout", h.app.glassworksRuntime.screen.blackout)
@@ -117,6 +163,8 @@ class NotReadyStaysOnTest {
 
                 h.advance(60_000)
                 assertTrue("stays awake while setup is showing", h.app.glassworksRuntime.screen.screenOn)
+                assertEquals("setup stays readable", 0.1f, h.activity.window.attributes.screenBrightness, 0f)
+                assertEquals(0.05f, KioskPrefs(h.app).manualBrightness, 0f)
             }
         } finally {
             ShadowSystemProperties.reset()
@@ -128,7 +176,7 @@ class NotReadyStaysOnTest {
         idle20s { it.urlSetting = dash; it.haSeen = true }.use { h ->
             h.progress.onPageStart(h.session, dash)
             h.advance(120_000)
-            assertFalse("set up: no setup screen", h.setup().isShowing)
+            assertFalse("set up: no setup screen", h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
             assertTrue("still connecting", h.loading.isShowing)
             assertEquals(emptyList<String>(), h.sleeps())
 

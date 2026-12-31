@@ -52,7 +52,7 @@
     "the": "o Mirror",
     "connect": {
       "title": "Conecte-se ao seu Mirror",
-      "body": "Conecte-o a este computador via micro-USB, com o Glassworks em execução."
+      "body": "Conecte-o a este computador via micro-USB e deixe-o ligado."
     },
     "drivers": {
       "win": "Se Android não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB no ID USB 18d1:d00d uma vez, depois desconecte o Mirror e conecte de novo.",
@@ -75,7 +75,7 @@
       "fastboot.byHandSteps": "**Desligue o Mirror** com o interruptor basculante da borda inferior, desconecte o cabo de alimentação e coloque o Mirror com a tela virada para baixo.\n**Retire o suporte:** remova os 4 parafusos da borda inferior e retire o suporte.\n**Retire a tampa traseira:** remova os 14 parafusos de trás, incluindo 2 de cada lado do recuo perto dos pés, e levante a tampa para retirá-la (se o Mirror tiver uma pequena tampa de acesso na parte de trás, basta abri-la).\n**Reconecte o cabo de alimentação** à entrada nesse recuo, sem ligar o interruptor.\n**Conecte a porta micro-USB** próxima ao canto superior a este computador.\n**Mantenha VOL− (SW3) pressionado** na placa verde pequena da parte de cima. Dos dois botões, é o mais próximo da borda superior. Pressione só VOL−, pois VOL+ ou os dois botões juntos ativam outros modos.\n**Ligue o Mirror sem soltar o botão** e segure por mais uns 5 segundos. É normal a tela continuar apagada.",
       "fastboot.overUsb": "Já usa o Glassworks ou o Lemon Glass Panes? Reinicie por USB",
       "confirm.title": "O software da lululemon será substituído de forma permanente",
-      "confirm.lede": "O bootloader do Mirror não consegue ler o software original, então o Kiln não pode fazer um backup antes de substituí-lo. Você sempre pode reinstalar a imagem padrão do Lemon Glass Panes pelo Kiln.",
+      "confirm.lede": "Com esta imagem, o Mirror perde a decodificação de vídeo por hardware, e os vídeos usam a decodificação por software, que é mais lenta. O bootloader do Mirror não consegue ler o software original, então o Kiln não pode fazer um backup antes de substituí-lo. Você sempre pode reinstalar a imagem padrão do Lemon Glass Panes pelo Kiln.",
       "confirm.understand": "Entendo que o software original da lululemon não pode ser restaurado.",
       "image.wayBack": "É possível voltar à imagem da comunidade. O software da lululemon não poderá ser restaurado",
       "adb.firstStart": "A primeira inicialização leva alguns minutos, e a tela fica escura até o Mirror estar pronto. Clique em Conectar agora. O Kiln aguarda a inicialização e continua automaticamente.",
@@ -83,7 +83,7 @@
       "done.noHomeFix": "Instale via USB uma versão do Glassworks feita para Android 6.",
       "error.noFill": "Se a gravação parou no meio, tente o modo de compatibilidade abaixo — ele envia cerca de 200 MB a mais para contornar bootloaders mais antigos.",
       "keep.steps": "Conecte o cabo micro-USB do Mirror nesse computador com o Glassworks rodando.",
-      "community.ifVendor": "Se o Mirror ainda usa o software da lululemon, você não poderá restaurar esse software original depois.",
+      "community.ifVendor": "Se o Mirror ainda usa o software da lululemon, você não poderá restaurar esse software original depois. Com esta imagem, o Mirror perde a decodificação de vídeo por hardware, e os vídeos usam a decodificação por software, que é mais lenta.",
       "app.pick.release": "O Kiln instala a versão mais recente do Glassworks via USB e a define como única tela inicial do Mirror.",
       "app.pick.local": "Escolha a versão legada do Glassworks for Android. O Kiln definirá o Glassworks como única tela inicial do Mirror.",
       "app.connectHelp": "Conecte o Mirror a este computador, clique em Conectar e escolha-o na lista. Depois escolha **Permitir** no Mirror usando um mouse USB.",
@@ -96,12 +96,12 @@
       "inPlace.receive.ble": "Copiando via Bluetooth. Isso leva cerca de cinco minutos, então mantenha este computador perto do Mirror.",
       "inPlace.receive.file": "Abra a página de download do Mirror, salve o arquivo e selecione-o aqui.",
       "inPlace.restorePoint.lede": "Antes de fazer qualquer alteração no sistema, o Kiln copia diretamente do seu Mirror as partes exatas que vai alterar. Elas ficam salvas neste navegador e você também guarda uma cópia.",
-      "inPlace.confirm.lede": "O Kiln adiciona um pequeno assistente de configuração ao armazenamento dos apps do Mirror. O sistema da lululemon permanece intacto até você salvar um ponto de restauração.",
+      "inPlace.confirm.lede": "O Kiln apaga os dados dos apps do Mirror para instalar um pequeno assistente de configuração. Você vai salvar um ponto de restauração antes que o Kiln altere o sistema da lululemon.",
       "inPlace.appInstall.lede": "Então o Kiln instala o Glassworks, oculta os aplicativos da lululemon e permite que o Glassworks instale suas próprias atualizações.",
       "inPlace.wayBack": "O Kiln usa o ponto de restauração para regravar as partes que alterou e devolver o sistema da lululemon ao estado anterior. Em ambos os casos, os dados dos apps do Mirror são apagados.",
       "inPlace.fastboot.again": "**Desligue o Mirror** com o interruptor basculante.\n**Mantenha VOL− (SW3) pressionado** na placa verde pequena.\n**Ligue o Mirror sem soltar o botão** e segure por mais uns 5 segundos. A tela continua apagada.",
       "inPlace.coverNote": "Você precisará pressionar VOL− mais uma vez depois que o Kiln copiar os dados necessários. Deixe a tampa traseira removida até a instalação terminar.",
-      "inPlace.changes": "Os dados dos apps do Mirror serão apagados e o sistema da lululemon será mantido. Só as partes que o Kiln salvou no ponto de restauração serão alteradas, por isso você sempre poderá voltar ao estado anterior.",
+      "inPlace.changes": "Guarde o primeiro ponto de restauração. Ele contém os arquivos do sistema que o Kiln altera. Desfazer a instalação apaga de novo os dados dos apps do Mirror.",
       "inPlace.startOver": "O Kiln adiciona o assistente de configuração outra vez e os dados dos apps do Mirror são apagados novamente. O sistema da lululemon permanece como está."
     },
     "silent": {
@@ -167,6 +167,6 @@
       "Um cabo de dados micro-USB",
       "Na primeira instalação a partir do software da lululemon, uma chave de fenda para a tampa traseira"
     ],
-    "wayBack": "Duas formas de instalar. Uma mantém o sistema da lululemon e salva um ponto de restauração antes. A outra o substitui definitivamente."
+    "wayBack": "A instalação no sistema da lululemon apaga os dados dos apps e depois salva um ponto de restauração do sistema. A imagem completa substitui o sistema da lululemon de vez."
   }
 }

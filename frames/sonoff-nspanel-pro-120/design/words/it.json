@@ -68,15 +68,15 @@
       "factory": {
         "title": "Ripristina il software originale (solo in modalità di ripristino)",
         "detail": "Ripristina l’immagine di avvio e l’U-Boot originali di SONOFF direttamente nel Loader. Usalo se Android non si avvia. Dati e impostazioni restano come sono.",
-        "restored": "Il pannello si sta riavviando con il software originale di SONOFF. Dati e impostazioni sono rimasti com’erano."
+        "restored": "Il pannello si sta riavviando con il software originale di SONOFF. Dati e impostazioni sono rimasti com’erano. Se il logo di avvio rimane sullo schermo per più di due minuti, scollega e ricollega il cavo micro-USB."
       },
       "keep": {
         "title": "Mantieni le tue impostazioni",
         "detail": "Restituisce la schermata Home a eWeLink tramite ADB, rimuove Glassworks e poi ripristina dal backup l’immagine di avvio e l’U-Boot originali di SONOFF.",
-        "restored": "Il pannello si sta riavviando con il software originale di SONOFF ed eWeLink come schermata Home. Dati e impostazioni sono stati conservati."
+        "restored": "Il pannello si sta riavviando con il software originale di SONOFF ed eWeLink come schermata Home. Dati e impostazioni sono stati conservati. Se il logo di avvio rimane sullo schermo per più di due minuti, scollega e ricollega il cavo micro-USB."
       },
       "giveBack": {
-        "lede": "Tieni acceso e collegato il tuo pannello. Kiln rimuove Glassworks e restituisce la schermata iniziale a eWeLink prima di ripristinare il tuo backup.",
+        "lede": "Tieni il pannello acceso e collegato per consentire a Kiln di ripristinare la radio Zigbee e restituire la schermata iniziale a eWeLink. Se salti questo passaggio, Kiln ripristina solo il software di avvio. Kiln non apporta altre modifiche a Glassworks o alla radio. Un tentativo precedente potrebbe aver già rimosso l’app o ripristinato la radio.",
         "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato rimosso ed eWeLink è di nuovo attivo",
         "stillOn": "eWeLink è di nuovo attivo, ma Glassworks è ancora attivo"
@@ -95,7 +95,8 @@
         "word": "Non confermati",
         "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo pannello."
       }
-    }
+    },
+    "usbConnectStep": "**Collega un cavo dati micro-USB** da questo computer alla presa interna nella parte inferiore della scheda (lascia scollegata la scatola di alimentazione posteriore) e **attendi che il pannello si avvii**."
   },
   "picker": {
     "needs": [

@@ -117,19 +117,21 @@ private fun TileCardView.tileContentCssAndLaid(
     return (infoCss + featuresCss) to row.measuredHeight + featuresPx
 }
 
-/** The features under the info in [container], CSS px, and as laid out in whole px. Null when one isn't 42 px over a 12 px gap. */
+/** The features under the info in [container], CSS px, and as laid out in whole px. Null for nonstandard row heights. */
 internal fun featuresCssAndLaid(ctx: VitroCardContext, container: LinearLayout): Pair<Float, Int>? {
     var laidPx = 0
     var featuresCss = 0f
     if (container.childCount > 1) {
         val featH = ctx.px(FEATURE_HEIGHT_CSS)
-        val featGap = ctx.px(FEATURE_GAP_CSS)
+        val rowGap = (container as? FeatureColumn)?.rowGapCss ?: 12f
         // One that draws nothing leaves its gap, over the next one or at the end ([FeatureColumn.syncRows]).
         var gaps = 0
         for (i in 1 until container.childCount) {
             val c = container.getChildAt(i)
             val lp = c.layoutParams as? ViewGroup.MarginLayoutParams ?: return null
-            featuresCss += FEATURE_GAP_CSS
+            val bottom = if (i == container.childCount - 1) FEATURE_BOTTOM_PAD_CSS else rowGap
+            val featGap = ctx.px(bottom)
+            featuresCss += bottom
             if (c.visibility == View.GONE) {
                 gaps += featGap
                 continue
@@ -266,7 +268,7 @@ internal fun TileCardView.fitStateLine() {
 internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: Boolean): Int =
     if (fixedInfo) maxOf(primary.roundToInt(), ctx.px(32f)) else primary.roundToInt()
 
-private fun TileCardView.visibleTileLinesPx(ctx: VitroCardContext, title: View, state: View): Float {
+internal fun TileCardView.visibleTileLinesPx(ctx: VitroCardContext, title: View, state: View): Float {
     val (primary, secondary) = tileLinePx(ctx, infoStyle)
     return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
 }

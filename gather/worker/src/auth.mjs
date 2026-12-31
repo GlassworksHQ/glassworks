@@ -1,3 +1,4 @@
+import { mergeScripts } from '../../checks/frames.mjs';
 import { DurableObject } from 'cloudflare:workers';
 
 const appOrigin = 'https://gather.glassworks.dev';
@@ -35,6 +36,17 @@ function redirect(location, ...cookies) {
   return new Response(null, { status: 303, headers });
 }
 const authObject = (env, key) => env.LOGINS.get(env.LOGINS.idFromName(key));
+// A delegated request is constructed by the Worker after validating its private credential.
+// No request header on its own can select an account or provide a GitHub access token.
+const delegated = new WeakMap();
+export function withAgent(req, user) {
+  delegated.set(req, user);
+  return req;
+}
+export function browserLogin(req, env) {
+  const key = local(new URL(req.url), env) ? 'local-approval' : value(req, session);
+  if (key) return env.LOGINS.idFromName(key).toString();
+}
 export const hosted = (url, env) =>
   url.origin === appOrigin && env.LOCAL_DEMO !== '1' && !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
 export const local = (url, env) =>
@@ -122,12 +134,76 @@ export class Login extends DurableObject {
   async clear() {
     await this.ctx.storage.deleteAll();
   }
+  // Pending challenges live in their own objects, under a hash of the agent's secret.
+  // A grant refers to the browser Login object, never to its cookie or GitHub token.
+  async challenge() {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (await this.ctx.storage.get('delegation')) return false;
+      const expires = Date.now() + 5 * 60_000;
+      await this.ctx.storage.setAlarm(expires);
+      await this.ctx.storage.put('delegation', { expires });
+      return true;
+    });
+  }
+  async approve(parent) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const pending = await this.ctx.storage.get('delegation');
+      if (!pending || pending.parent || pending.expires <= Date.now()) return false;
+      const expires = Date.now() + lifetime * 1000;
+      await this.ctx.storage.setAlarm(expires);
+      await this.ctx.storage.put('delegation', { parent, expires });
+      return true;
+    });
+  }
+  async grant() {
+    const grant = await this.ctx.storage.get('delegation');
+    return grant?.expires > Date.now() ? grant : null;
+  }
+  async agents() {
+    const list = await this.ctx.storage.get('agents');
+    if (Array.isArray(list)) return list.filter((x) => typeof x === 'string');
+    const legacy = await this.ctx.storage.get('agent');
+    return typeof legacy === 'string' ? [legacy] : [];
+  }
+  async hasAgent(id) {
+    return (await this.agents()).includes(id);
+  }
+  async addAgent(id, max = 10) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const list = (await this.agents()).filter((x) => x !== id);
+      list.push(id);
+      const evicted = list.length > max ? list.splice(0, list.length - max) : [];
+      await this.ctx.storage.put('agents', list);
+      await this.ctx.storage.delete('agent');
+      return { agents: list, evicted };
+    });
+  }
+  async removeAgent(id) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const list = await this.agents();
+      if (!id) {
+        await this.ctx.storage.delete('agents');
+        await this.ctx.storage.delete('agent');
+        return { removed: list, agents: [] };
+      }
+      const next = list.filter((x) => x !== id);
+      if (next.length) await this.ctx.storage.put('agents', next);
+      else await this.ctx.storage.delete('agents');
+      await this.ctx.storage.delete('agent');
+      return { removed: list.includes(id) ? [id] : [], agents: next };
+    });
+  }
   alarm() {
     return this.clear();
   }
 }
 
 export async function principal(req, env, includeToken = false) {
+  const agent = delegated.get(req);
+  if (agent) {
+    const { token, ...user } = agent;
+    return includeToken ? agent : user;
+  }
   if (local(new URL(req.url), env)) return { id: 'demo', login: 'Local maintainer', until: Date.now() + 3600000 };
   const key = value(req, session);
   if (!key) return null;
@@ -196,6 +272,21 @@ export async function auth(req, env) {
 
 // Index the team's active sessions. No transcripts or owner credentials.
 export class Workspace extends DurableObject {
+  async frames() {
+    return [...(await this.ctx.storage.list({ prefix: 'frame:' })).values()];
+  }
+  async putFrame(frame) {
+    return this.ctx.storage.transaction(async (tx) => {
+      const key = 'frame:' + frame.id;
+      const prior = await tx.get(key);
+      if (!prior && (await tx.list({ prefix: 'frame:', limit: 100 })).size >= 100) return false;
+      const scripts = mergeScripts(prior?.scripts, frame.scripts);
+      if (scripts.length > 12) return false;
+      await tx.put(key, { ...prior, ...frame, scripts });
+      return true;
+    });
+  }
+
   async list() {
     const now = Date.now();
     return [...(await this.ctx.storage.list()).values()]

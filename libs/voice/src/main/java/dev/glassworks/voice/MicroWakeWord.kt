@@ -13,6 +13,15 @@ import java.nio.channels.FileChannel
 internal interface WakeDetector : Closeable {
     /** Feeds one microphone frame of 16 kHz mono audio; returns the wake score, 0..1. */
     fun process(frame: ShortArray): Float
+
+    /** Whether it listens to [MicroFeatures], which are computed once for every such model. */
+    val usesFeatures: Boolean get() = false
+
+    /** As [process], for a frame whose [features] are there already. One detector gets the one or the other, always. */
+    fun process(frame: ShortArray, features: MicroFeatures): Float = process(frame)
+
+    /** How many samples of the last frame had been heard when its score was reached; its size or more for the whole frame. */
+    val scoredAt: Int get() = Int.MAX_VALUE
 }
 
 /**
@@ -28,8 +37,47 @@ internal data class MicroTensors(
 )
 
 /**
+ * What [MicroFrontend] makes of the microphone, in 10 ms steps: the same for every microWakeWord model, so two words
+ * share one ([VoiceEngine]). Not thread-safe.
+ */
+internal class MicroFeatures {
+    private val frontend = MicroFrontend()
+    private val pending = ShortArray(MicroFrontend.STEP)
+    private var pendingCount = 0
+
+    /** The feature rows of the last [accept], oldest first. */
+    val rows = ArrayList<IntArray>()
+
+    /** For each of [rows], how many of the last [accept]'s samples had been heard. */
+    val ends = ArrayList<Int>()
+
+    /** How many samples the last [accept] got. */
+    var size = 0
+        private set
+
+    /** Takes any number of samples. */
+    fun accept(samples: ShortArray) {
+        rows.clear()
+        ends.clear()
+        size = samples.size
+        var i = 0
+        while (i < samples.size) {
+            val n = minOf(MicroFrontend.STEP - pendingCount, samples.size - i)
+            System.arraycopy(samples, i, pending, pendingCount, n)
+            pendingCount += n
+            i += n
+            if (pendingCount < MicroFrontend.STEP) break
+            pendingCount = 0
+            // Copied: the frontend writes the next row into the same array.
+            rows += (frontend.accept(pending) ?: continue).copyOf()
+            ends += i
+        }
+    }
+}
+
+/**
  * microWakeWord's streaming detection, as pymicro-wakeword and ESPHome run it: the audio goes
- * through [MicroFrontend] in 10 ms steps, every [MicroTensors.stride] feature rows are quantized and
+ * through [MicroFeatures] in 10 ms steps, every [MicroTensors.stride] feature rows are quantized and
  * fed to the model ([invoke]: int8 input -> raw uint8 output), and the score is the mean of the last
  * `window` probabilities (0 until the window is full).
  *
@@ -41,27 +89,29 @@ internal class MicroDetector(
     window: Int,
     private val invoke: (ByteArray) -> Int,
 ) {
-    private val frontend = MicroFrontend()
-    private val pending = ShortArray(MicroFrontend.STEP)
-    private var pendingCount = 0
+    private val own by lazy(LazyThreadSafetyMode.NONE) { MicroFeatures() }
     private val input = ByteArray(tensors.stride * MicroFrontend.CHANNELS)
     private var rows = 0
     private val probabilities = FloatArray(window)
     private var seen = 0
 
-    /** Feeds any number of samples; returns the highest score reached among them, 0 if none. */
+    /** How many samples of the last [accept] led to the score it returned; all of them for 0. */
+    var scoredAt = 0
+        private set
+
+    /** Feeds any number of samples; returns the highest score reached among them, 0 if none. For a detector on its own. */
     fun accept(samples: ShortArray): Float {
+        own.accept(samples)
+        return accept(own)
+    }
+
+    /** As above, with what the samples' [features] are. */
+    fun accept(features: MicroFeatures): Float {
         var best = 0f
-        var i = 0
-        while (i < samples.size) {
-            val n = minOf(MicroFrontend.STEP - pendingCount, samples.size - i)
-            System.arraycopy(samples, i, pending, pendingCount, n)
-            pendingCount += n
-            i += n
-            if (pendingCount < MicroFrontend.STEP) break
-            pendingCount = 0
-            val score = step(frontend.accept(pending) ?: continue)
-            if (score > best) best = score
+        scoredAt = features.size
+        for (k in features.rows.indices) {
+            val score = step(features.rows[k])
+            if (score > best) { best = score; scoredAt = features.ends[k] }
         }
         return best
     }
@@ -158,6 +208,12 @@ internal class MicroWakeWord private constructor(
     }
 
     override fun process(frame: ShortArray): Float = detector.accept(frame)
+
+    override val usesFeatures: Boolean get() = true
+
+    override fun process(frame: ShortArray, features: MicroFeatures): Float = detector.accept(features)
+
+    override val scoredAt: Int get() = detector.scoredAt
 
     override fun close() = interpreter.close()
 }

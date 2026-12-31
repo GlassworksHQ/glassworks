@@ -68,6 +68,7 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
   return {
     async open() {
       try {
+        // Main Kiln's /api/report holds credentials; same-origin beta previews call it directly.
         const j = await timed('/api/report', { cache: 'no-store' }, async (res) => (res.ok ? ((await res.json()) as { token?: unknown }) : {}), ms);
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }
@@ -277,20 +278,26 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
   );
 }
 
-/**
- * The optional "How can we reach you?", on both reports: free-form, so we can follow up. It shows on GitHub as typed, in
- * a code block (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
- * gives the private way: copy the report and email it.
- */
-export function ContactField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
+/** Both report paths accept free-form contact details. Explain the audience for the selected destination. */
+export function ContactField({ value, onChange, error, audience = 'public', disabled }: {
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+  error?: string;
+  audience?: 'public' | 'private';
+  disabled?: boolean;
+}) {
   const id = useId();
   const t = useKilnT();
   return (
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
       <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
-      <span id={`${id}-why`} className="small">{rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}</span>
+      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <span id={`${id}-why`} className="small">
+        {audience === 'private'
+          ? t('handoff.contactWhy')
+          : rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}
+      </span>
       {error && <span className="status err" role="alert">{error}</span>}
     </div>
   );

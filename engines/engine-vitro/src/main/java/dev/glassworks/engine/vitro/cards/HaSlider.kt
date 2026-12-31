@@ -14,11 +14,13 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cardMoves
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.platform.Platform
 import kotlin.math.roundToInt
@@ -168,7 +170,7 @@ internal class HaHorizontalSliderView(
     private var exact: Double? = null
 
     /** The scale's value the slider shows or is heading to; null without one. */
-    private fun scaleValue(): Double? = exact ?: scale?.takeIf { active }?.valueAt(shown(targetFraction))
+    private fun scaleValue(): Double? = if (dragging) scale?.valueAt(value) else exact
 
     /** Where the scale counts its steps from: [scaleValue], or the range's start. */
     private fun SliderScale.at(): Double = bounded(exact ?: valueAt(shown(targetFraction)))
@@ -244,13 +246,17 @@ internal class HaHorizontalSliderView(
         exact = null
         fractionAnimator?.cancel()
         fractionAnimator = null
-        fraction = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
-        targetFraction = fraction
-        active = fraction > 0f || keepBar
+        val next = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
+        val nextActive = next > 0f || keepBar
+        if (next == fraction && next == targetFraction && nextActive == active) return
+        fraction = next
+        targetFraction = next
+        active = nextActive
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
+        setCardMoving(false)
         fractionAnimator?.cancel()
         fractionAnimator = null
         colorAnimator?.cancel()
@@ -270,14 +276,14 @@ internal class HaHorizontalSliderView(
      * a drag is when it's let go (HA's `keyup`); TalkBack's steps are sent at once.
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { scale?.let { it.steps(it.at()) } ?: 100 }, step = { 1 },
+        min = { scale?.firstIndex ?: 0 }, max = { scale?.let { it.firstIndex + it.steps(it.at()) } ?: 100 }, step = { 1 },
         mirrored = { mirrored },
         scrollsByStep = { scale != null },
-        value = { scale?.let { it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
+        value = { scale?.let { it.firstIndex + it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            exact = scale?.moved(scaleValue(), v)
+            exact = scale?.let { it.moved(scaleValue(), v - it.firstIndex) }
             fraction = shown(exact?.let { scale?.fractionOf(it) } ?: (v / 100f))
             targetFraction = fraction
             active = fraction > 0f || keepBar
@@ -330,25 +336,41 @@ internal class HaHorizontalSliderView(
     /** How far across a finger goes before it slides, CSS px. */
     var slideAfter: () -> Float = { SliderTouch.PAN }
 
+    private var movingCard = false
+    private val pctText = IntUnitText("%")
+    private fun setCardMoving(moving: Boolean) {
+        if (movingCard == moving) return
+        movingCard = moving
+        cardMoves(this, moving)
+    }
+
     private val touch = SliderTouch(
         this, ctx.dp,
         slide = { x ->
+            setCardMoving(true)
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            if (haGeometry) {
+                val text = scale?.dragText(value) ?: pctText.of((value * 100f).roundToInt())
+                showValue(ctx, x, text, if (showHandle) SliderBubble.Track.START_HANDLE else SliderBubble.Track.START)
+            }
             onSliding?.invoke(shown(fraction))
         },
         drop = { x ->
+            setCardMoving(false)
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            exact = scale?.valueAt(value)
             onSliding?.invoke(null)
             onCommit(shown(fraction))
             // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
         // Nothing was sent: drop the preview and show the value Home Assistant reported.
-        cancel = { setValue(boundFraction, boundActive); invalidate(); onSliding?.invoke(null) },
+        cancel = { setCardMoving(false); setValue(boundFraction, boundActive); invalidate(); onSliding?.invoke(null) },
         threshold = { slideAfter() },
         tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
     )
     private val dragging: Boolean get() = touch.sliding
+    internal val bubble: SliderBubble? get() = touch.bubble
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -392,7 +414,8 @@ internal class HaHorizontalSliderView(
         // Right to left: everything below drawn mirrored ([mirrored]).
         if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
-        trackPaint.color = CardSurface.withAlpha(trackColor ?: if (active) accentColor else inactiveColor, 0.20f)
+        val track = trackColor ?: if (active) accentColor else inactiveColor
+        trackPaint.color = if (haGeometry) inkOpacity(track, 0.20f) else CardSurface.withAlpha(track, 0.20f)
         canvas.drawRect(bounds, trackPaint)
         if (haGeometry) {
             if (active) {
@@ -528,9 +551,9 @@ internal class HaColorTempBarView(
 
     /**
      * [kelvin] (null: no cursor) between the light's [minKelvin] and [maxKelvin]; [active] is HA's `stateActive`,
-     * [disabled] the light being unavailable.
+     * [disabled] the light being unavailable, [dimInactive] whether HA 2026.11+'s `.inactive` track dimming applies.
      */
-    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean) {
+    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean, dimInactive: Boolean = true) {
         isEnabled = !disabled
         val apply = {
             val before = if (hasValue) kelvinAt(fraction) else null
@@ -538,7 +561,7 @@ internal class HaColorTempBarView(
             maxK = maxKelvin.coerceAtLeast(minKelvin + 1)
             hasValue = kelvin != null
             if (kelvin != null) fraction = ((kelvin - minK).toFloat() / (maxK - minK)).coerceIn(0f, 1f)
-            inactive = !active && !disabled
+            inactive = dimInactive && !active && !disabled
             invalidate()
             // A new value from HA: TalkBack reads it, as it would a SeekBar's.
             if (hasValue && kelvinAt(fraction) != before) dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
@@ -626,7 +649,10 @@ internal class HaColorTempBarView(
 
     private val touch = SliderTouch(
         this, ctx.dp,
-        slide = ::dragTo,
+        slide = { x ->
+            dragTo(x)
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(kelvinAt(fraction), "K"), SliderBubble.Track.CURSOR)
+        },
         drop = { x ->
             dragTo(x)
             onCommit(kelvinAt(fraction))

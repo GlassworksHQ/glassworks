@@ -82,7 +82,7 @@ object HaIntl {
         fun unitAmount(n: Long, unit: String, style: String = "long"): String
 
         /** `Intl.NumberFormat(locale, {style: "unit", unit, unitDisplay: "narrow"}).format(n)` for an integer (day to second). */
-        fun unitNarrow(n: Long, unit: String): String = unitAmount(n, unit, "narrow")
+        fun unitNarrow(n: Long, unit: String, negative: Boolean = n < 0): String = unitAmount(n, unit, "narrow")
 
         /** `Intl.ListFormat(locale, {type: "unit", style: "narrow"}).format([first, second])`. */
         fun listUnitNarrow(first: String, second: String): String = "$first $second"
@@ -128,7 +128,7 @@ object HaIntl {
         /** The dates from [startMs] to [endMs] in a range's template: a field named ">…" is the end's, the others the start's. */
         fun formatRange(startMs: Long, endMs: Long, zone: TimeZone): String {
             val start = calendar(startMs, zone)
-            val end = calendar(endMs, zone)
+            val end = java.util.GregorianCalendar(zone).apply { timeInMillis = endMs }
             return tokens.joinToString("") { t ->
                 when (t) {
                     is Token.Literal -> t.text
@@ -155,7 +155,16 @@ object HaIntl {
         }
 
         // Gregorian whatever the panel's locale (a Thai one's default calendar is Buddhist): the table applies its
-        // own calendar to the Gregorian date.
-        private fun calendar(ms: Long, zone: TimeZone): Calendar = java.util.GregorianCalendar(zone).apply { timeInMillis = ms }
+        // own calendar to the Gregorian date. Reuse one calendar per thread to avoid per-format allocations.
+        private fun calendar(ms: Long, zone: TimeZone): Calendar {
+            val c = threadCalendar.get() ?: java.util.GregorianCalendar(zone).also(threadCalendar::set)
+            if (c.timeZone !== zone && c.timeZone != zone) c.timeZone = zone
+            c.timeInMillis = ms
+            return c
+        }
+
+        private companion object {
+            val threadCalendar = ThreadLocal<java.util.GregorianCalendar>()
+        }
     }
 }

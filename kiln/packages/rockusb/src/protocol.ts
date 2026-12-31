@@ -13,6 +13,8 @@
 // Nothing here touches the DOM or a USB API; it only builds and parses byte buffers, so it runs the
 // same in the browser and in Node tests.
 
+import { UnexpectedAnswer } from './errors.ts';
+
 /** CBW signature, "USBC" as a little-endian u32 (bytes 55 53 42 43). */
 export const CBW_SIGNATURE = 0x43425355;
 /** CSW signature, "USBS" as a little-endian u32 (bytes 55 53 42 53). */
@@ -76,9 +78,9 @@ export interface Csw {
 
 /** Parses and validates a 13-byte CSW: 0..3 signature, 4..7 tag (LE), 8..11 residue (LE), 12 status. */
 export function parseCsw(data: Uint8Array): Csw {
-  if (data.length !== CSW_LENGTH) throw new Error(`CSW must be ${CSW_LENGTH} bytes, got ${data.length}`);
+  if (data.length !== CSW_LENGTH) throw new UnexpectedAnswer(`CSW must be ${CSW_LENGTH} bytes, got ${data.length}`);
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (v.getUint32(0, true) !== CSW_SIGNATURE) throw new Error('CSW has a bad signature (not "USBS")');
+  if (v.getUint32(0, true) !== CSW_SIGNATURE) throw new UnexpectedAnswer('CSW has a bad signature (not "USBS")');
   return { tag: v.getUint32(4, true), residue: v.getUint32(8, true), status: data[12]! };
 }
 

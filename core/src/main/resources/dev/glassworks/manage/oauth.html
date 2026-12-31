@@ -1,0 +1,11 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<!--@form--><form method="post" action="/oauth/approve"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="request" value="{{request}}"><fieldset class="may"><legend>{{may}}</legend>{{scopes_html}}</fieldset><div class="two"><button class="btn" type="submit" name="answer" value="connect">{{connect}}</button><button class="lk" type="submit" name="answer" value="cancel">{{cancel}}</button></div></form>
+<!--@scope--><label class="sw"><input type="checkbox" name="{{name}}" value="1"{{checked_html}}> {{text}}</label>
+<!--@back--><a class="btn" href="{{to}}">{{text}}</a>
+<!--@card--><section class="card list pg" id="add-to-ha"><div class="lh hd"><h2>{{title}}</h2></div><div class="row static note"><span>{{text}}</span></div>{{rows_html}}</section>
+<!--@value--><div class="row static"><div><b>{{title}}</b><span style="user-select:all;-webkit-user-select:all;overflow-wrap:anywhere">{{value}}</span></div></div>
+<!--@open--><div class="row static"><div></div><a class="pill sm" href="{{to}}" target="_blank" rel="noopener">{{text}}</a></div>
+<!--@note--><div class="row static note"><span>{{text}}</span></div>
+<!--@go--><meta http-equiv="refresh" content="0;url={{to}}">

@@ -197,8 +197,8 @@ function world(k: Knobs): World {
       fetchAhead: assets.fetchAhead,
       backups: {
         save: async (meta, files) => { saved.push({ meta, files }); },
-        original: async () => saved[0]?.meta,
-        files: async () => saved[0]?.files ?? [],
+        original: async () => saved[saved.length - 1]?.meta,
+        files: async (meta) => saved.find((s) => s.meta.id === meta.id)?.files ?? [],
       },
       loadKey: async () => ({ publicKey: 'QAAAAcontract kiln@contract' }) as never,
       openTab: () => null,
@@ -224,6 +224,7 @@ function world(k: Knobs): World {
         if (s.screen === 'error') return { end: 'error' };
         if (s.screen === 'done') return { end: 'done', goal: goal() };
         if (s.ask && !s.ask.busy && !s.ask.error) return clicks.act(`ask ${asks}`, () => session.asks.click());
+        if (s.samePanel) return clicks.act('same panel', () => { session.answerSamePanel('same'); }); // after a reload, Kiln can't tell
         if (s.screen === 'connect' && s.flow === 'install') return clicks.act('connect', () => session.click('connect', () => session.connectFel()));
         if (s.screen === 'setup') {
           const st = s.setup;

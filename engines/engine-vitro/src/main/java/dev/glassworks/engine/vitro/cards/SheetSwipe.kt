@@ -131,6 +131,8 @@ internal class SheetDrag(
     dp: Float,
     private val dismiss: () -> Unit,
 ) {
+    /** Called only once the panel is at rest. Another drag cancels a pending snap-back. */
+    var onSettled: (() -> Unit)? = null
     private val swipe = SheetSwipeRecognizer(dp)
     private val touchSlop = android.view.ViewConfiguration.get(panel.context).scaledTouchSlop
 
@@ -206,6 +208,7 @@ internal class SheetDrag(
     private fun snapBack() {
         panel.animate().cancel()
         panel.animate().translationY(0f).setDuration(SheetSwipeRecognizer.SNAP_BACK_MS)
-            .setInterpolator(android.view.animation.PathInterpolator(0f, 0f, 0.58f, 1f)).start()
+            .setInterpolator(android.view.animation.PathInterpolator(0f, 0f, 0.58f, 1f))
+            .withEndAction { onSettled?.invoke() }.start()
     }
 }

@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -127,17 +126,17 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         )
     }
 
-    val labelView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+    val labelView = cutTextView(ctx, ctx.pageSize(PageSize.S), ctx.primaryInk, Inter.REGULAR).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.4f / 12f)
+        setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
-    val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+    val valueView = cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, Inter.REGULAR).apply {
+        pageTextSize(ctx, ctx.pageSize(PageSize.M))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+        setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
     val content = LinearLayout(ctx.context).apply {
@@ -147,12 +146,13 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, buttonLinePx(labelView)))
         addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, buttonLinePx(valueView)))
     }
-    val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+    val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.primaryInk) }
     val leading = slotIcon?.let { MdiIconView(ctx.context) }
     fun iconOf(mode: String): String? =
         if (slotIcon == null || own != null) null
         else ctx.store[entityId]?.let { HaDisplay.attributeIcon(it, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) }
-    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+    val fill = featureFill(ctx)
+    val box = object : HaSelectMenuBox(ctx.context, fill), ReadsTileOriginY {
         private val insets = FeatureIconInsets(ctx)
         override fun readOriginY(card: View) {
             insets.place(arrow, card, this)
@@ -198,15 +198,16 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             currentOptions = options
             currentValue = rawCurrent
 
-            val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
+            fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+            val fg = if (unavailable) ctx.featureDisabled else ctx.primaryInk
             val hasValue = selectedLabel != null
             labelView.setTextIfChanged(labelText)
             labelView.setTextColor(fg)
             // .select-no-value .label inherits <button class="select-anchor">'s UA font-size (13.3333px = 40/3 px)
             // and 0.25px letter-spacing when no matching option is selected.
-            val labelSizeCss = if (hasValue) 12f else 40f / 3f
-            labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
-            labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
+            val labelSizeCss = if (hasValue) ctx.pageSize(PageSize.S) else ctx.fixedTextSize(40f / 3f)
+            labelView.pageTextSize(ctx, labelSizeCss)
+            labelView.setCssLetterSpacing(ctx.spacingEm(if (hasValue) 0.4f else 0.25f, labelSizeCss))
             takeButtonLine(labelView)
             (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             (valueView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)

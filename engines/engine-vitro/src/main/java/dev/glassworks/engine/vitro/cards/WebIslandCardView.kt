@@ -234,13 +234,7 @@ class WebIslandCardView(
     override val bridgeGeneration get() = bridgeEpoch
     override val coverHostView get() = this
     private val waitingError get() = loading?.tile
-    /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
-    private var waitingMessage = ""
-    /** The wait for a late script ends: the card is HA's error card for good and its page closes. */
-    private val giveUpWaiting = Runnable {
-        if (waitingError == null || islandGone) return@Runnable
-        fail("island", IslandCardError(waitingMessage))
-    }
+    private val lateScripts = IslandLateScripts(this, ctx, { islandGone }) { msg -> synchronized(seedLock) { senders.forEach { it(msg) } } }
     /**
      * The card's slot in a sections grid as it is now ([IslandGrid]: its height in CSS px, what the page's `#mount` is
      * and the card's own `height: 100%` fills, and its row and column size). The slot follows what the card answers
@@ -441,7 +435,7 @@ class WebIslandCardView(
                             trimTold = true
                             send(trimMessage(trimCss))
                         }
-                        send(authMessage(currentToken(), currentUser()))
+                        send(currentAuthMessage())
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
                         // grid answer resized while this socket was down, takes it before the card draws.
                         gridNow?.let { send(gridMessage(it)) }
@@ -454,11 +448,12 @@ class WebIslandCardView(
                         send(connMessage(up, ctx.haConnectionEpoch()))
                         // HA's config as the panel has it now: a page made before it arrived has none.
                         val config = ctx.haConfig().takeIf { it.length() > 0 }
-                        if (config != null) send(configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
+                        if (config != null) send(WebIslandPage.configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
                         if (adopted != null) send(JSONObject().put("type", "popUpHashes").put("hashes", org.json.JSONArray(ctx.scope.popUpHashes.sorted())))
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
                         senders += send
+                        islandActions.codes.connected(send)
                         bridgeEpoch++
                         // Where the island sits on a view background the page paints, read on the main thread: posted
                         // only now that this socket is one of the senders. Posted before, it could run while this
@@ -477,7 +472,7 @@ class WebIslandCardView(
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
                     ctx.main.post {
-                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                        if (viewport.keepPaused) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
                     }
                 }
 
@@ -490,6 +485,7 @@ class WebIslandCardView(
                     // subscriptions end on HA's side too (the page asks for them again on its next socket).
                     val ended = synchronized(seedLock) {
                         senders -= send
+                        islandActions.codes.disconnected(send)
                         sentConnected -= send
                         pageSubs.remove(send)?.values?.toList().orEmpty()
                     }
@@ -498,7 +494,7 @@ class WebIslandCardView(
                 }
             }
             // The earlier build's page, if its slot is still there: the slot now answers to this card.
-            val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
+            val kept = adopted?.takeIf { it.page.canReuseDocument && server.replaceSlot(it.slotId, handler) }
             // What the page read while it waited for this card (its parked slot kept the ids): this card follows them.
             kept?.let { carryWatched(it.watchedEntities) }
             if (adopted != null && kept == null) adopted.close()
@@ -575,7 +571,7 @@ class WebIslandCardView(
                 synchronized(seedLock) { connectionChanged(ctx.haConnected()) }
                 configWatch = ctx.watchConfig { config ->
                     synchronized(seedLock) {
-                        val msg = configMessage(config)
+                        val msg = WebIslandPage.configMessage(config)
                         senders.forEach { it(msg) }
                         configSent = true
                     }
@@ -584,7 +580,7 @@ class WebIslandCardView(
                 // it goes now. A page told it already gets nothing more.
                 synchronized(seedLock) {
                     if (!configSent) ctx.haConfig().takeIf { it.length() > 0 }?.let { config ->
-                        val msg = configMessage(config)
+                        val msg = WebIslandPage.configMessage(config)
                         senders.filter { it in seededWithoutConfig }.forEach { it(msg) }
                     }
                     seededWithoutConfig.clear()
@@ -661,6 +657,7 @@ class WebIslandCardView(
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> report { scriptArrived() }
+            "scriptsMissing" -> report { lateScripts.missing(msg.optJSONArray("files"), msg.optJSONArray("again")) }
             "frame" -> report { loading?.frame(msg.optInt("id")) }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
@@ -671,8 +668,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
-                        // A new Gecko surface can show a page that is still scrolled away.
-                        if (viewport.pausedByScroll) islandPage?.setActive(false)
+                        // A new Gecko surface can show a page under blackout or still scrolled away.
+                        if (viewport.keepPaused) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }
@@ -759,7 +756,11 @@ class WebIslandCardView(
      * Shows or hides the island's page ([Page.setActive]): a page on a view that isn't on screen stops painting.
      * Main thread.
      */
-    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+    override fun setShown(shown: Boolean) {
+        islandActions.shown = shown
+        viewport.setShown(shown)
+        lateScripts.setShown(shown)
+    }
 
     private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
@@ -774,7 +775,7 @@ class WebIslandCardView(
 
     /** Park the slot until the next build takes it. The page repeats its reports on the new bridge. */
     override fun handOff(): Island? {
-        if (islandGone) return null
+        if (islandGone) return null.also { lateScripts.end() }
         // A failed or waiting page cannot tell the next build about its native tile.
         if (failure != null || waitingError != null) {
             release()
@@ -785,6 +786,7 @@ class WebIslandCardView(
         val server = ctx.islandServer ?: return null
         islandGone = true
         detached = true
+        lateScripts.end()
         ctx.main.removeCallbacks(showCheck)
         releaseRegistries()
         endPageSubs()
@@ -810,7 +812,7 @@ class WebIslandCardView(
     /** Closes the island for good: its slot goes and its page ([Page.close]) stops. Main thread; once. */
     override fun release() {
         ctx.main.removeCallbacks(releaseIfDetached)
-        ctx.main.removeCallbacks(giveUpWaiting)
+        lateScripts.end()
         loading?.leave(release = true)
         loading = null
         ctx.main.removeCallbacks(showCheck)
@@ -832,11 +834,10 @@ class WebIslandCardView(
     /** A failed card releases its page, slot and bridges immediately. */
     override fun onCardFailed() = release()
 
-    /** Stand in for a missing script until [scriptArrived] or [giveUpWaiting]. */
+    /** Stand in for a missing script until [scriptArrived], or for good after [SCRIPT_WAIT_MS] ([IslandLateScripts]). */
     internal fun showWaitingError(message: String) {
         if (failure != null || islandGone || waitingError != null) return
         android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
-        waitingMessage = message
         val error = filledErrorCard(ctx)
         // With no surface GeckoView 144 can miss the late definition. Keep the bridge on a one-pixel page.
         val view = islandPage?.view ?: return
@@ -844,14 +845,14 @@ class WebIslandCardView(
         loading?.waitForScript(error, pageHeight(view), small)
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         (background as? HaCardDrawable)?.borderHidden = true
-        ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
+        lateScripts.waitFor(message)
         tellRunsPast()
     }
 
     /** The late script defined the card: the error card goes, and the page's card takes its place. Main thread. */
     internal fun scriptArrived() {
         val error = waitingError ?: return
-        ctx.main.removeCallbacks(giveUpWaiting)
+        lateScripts.came()
         // Until the card reports its size, the page holds the error card's: no jump in the column.
         val h = loading?.resume(inline = !fillViewport) ?: return
         removeView(error)
@@ -948,10 +949,11 @@ class WebIslandCardView(
     internal val waitingForScript: Boolean get() = waitingError != null
 
     override fun onAttachedToWindow() {
+        islandActions.attached = !islandGone
         val wasDetached = attachedOnce
         attachedOnce = true
         // When returning from a detach, `markResyncPending()` (set on detach under `seedLock`) keeps both `catchUp`
-        // and any concurrent `onDisplay` quiet until the reseed + `noteDisplaySynced()` block below completes (#1771).
+        // and any concurrent `onDisplay` quiet until `resyncAfterDetach()` below (#1771).
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
         viewport.attach()
@@ -964,13 +966,8 @@ class WebIslandCardView(
         }
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
-        // Back from a move (the observer was off while detached): the page catches up on what changed meanwhile.
-        // The token watcher was off too: a token that arrived meanwhile goes first, then the states.
-        if (wasDetached && !islandGone) synchronized(seedLock) {
-            sendTokenIfChanged()
-            senders.forEach { seedInitialStates(it) }
-            noteDisplaySynced()
-        }
+        // Back from a move: send token if changed, and reseed only if states or order moved while detached (#1613).
+        if (wasDetached && !islandGone) resyncAfterDetach()
     }
 
     /** True once the card was first attached: a later attach is a return. */
@@ -978,6 +975,7 @@ class WebIslandCardView(
 
     override fun onDetachedFromWindow() {
         gestureAxis = AXIS_NONE
+        islandActions.attached = false
         loading?.detach()
         viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
@@ -989,7 +987,7 @@ class WebIslandCardView(
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
         // that moves its cards between columns detaches and attaches them at once): then it keeps its island.
-        if (!islandGone) ctx.main.post(releaseIfDetached)
+        ctx.main.post(releaseIfDetached)
     }
 
     /** The page draws its own border. Insetting it again would give the card a second outline. */
@@ -998,7 +996,7 @@ class WebIslandCardView(
     internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
     internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
     internal val viewportPage get() = fillViewport
-    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility() }
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility(); if (isShown) dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this) }
     override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); loading?.visibility() }
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) { if (isAttachedToWindow) loading?.surface() }
 

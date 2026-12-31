@@ -31,7 +31,16 @@ data class ViewBuildTag(
     val pageTheme: (() -> ResolvedTheme)? = null,
     /** Whether this view is currently shown by Home Assistant. Read on the main thread. */
     val onFrontend: () -> Boolean = { false },
-)
+    /** Custom cards routed to web islands for this build because their icon set cannot be read natively (#4356). */
+    val iconWebCards: List<dev.glassworks.engine.vitro.model.CardConfig> = emptyList(),
+    /** Resolve the themes on cards produced by auto-entities after this view opened. */
+    val cardTheme: ((ResolvedTheme, String, Map<String, String>) -> ResolvedTheme)? = null,
+    /** The view's own resolved theme (`hui-view-container`), which `hui-grid-section`'s `haStyle` inherits. */
+    val viewTheme: ResolvedTheme? = null,
+) {
+    /** Shared by sibling tiles only for the life of this build. Never holds a card or its context. */
+    internal var tileLines: dev.glassworks.engine.vitro.cards.TileInfoStyle.Lines? = null
+}
 
 /**
  * Where in the dashboard a card is being built: the Android [context] its views are made on (a [VitroFontContext]
@@ -144,6 +153,10 @@ data class CardScope(
     internal var fixedSlot = false
         private set
 
+    /** Whether the card sits inside `hui-grid-section` (not `header.card`/`footer.card`), which re-applies `haStyle`. */
+    internal var inGridSection = false
+        private set
+
     internal var colors: LiveColors? = null
     internal var ownColors = false
 
@@ -167,10 +180,18 @@ data class CardScope(
     }
 
     /** What a copy for the same card, or for one in it, takes along. */
-    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors; it.hostInk = this@CardScope.hostInk }
+    private fun CardScope.alike(): CardScope = also {
+        it.fixedSlot = this@CardScope.fixedSlot
+        it.inGridSection = this@CardScope.inGridSection
+        it.colors = this@CardScope.colors
+        it.hostInk = this@CardScope.hostInk
+    }
 
     /** This scope for a card with a height given to it. */
     fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.fixedSlot = true }
+
+    /** This scope for a card inside `hui-grid-section` (`hui-grid-section.ts:223`). */
+    fun inGridSection(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors; it.inGridSection = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -208,7 +229,9 @@ data class CardScope(
      * Home Assistant has no view beside the page ([Beside]): dialogs opened from one keep that view's theme.
      */
     fun forDialog(): CardScope {
-        val page = build.pageTheme?.takeIf { beside == null }?.invoke() ?: return this
+        if (beside != null) return this
+        // A dialog leaves its section even in a context with no page theme provider.
+        val page = build.pageTheme?.invoke() ?: return if (inGridSection) copy() else this
         return copy(theme = page, cardVars = emptyMap()).withFontFamily(VitroFonts.familyFor(page))
     }
 

@@ -271,7 +271,22 @@ describe('replaceBootSecond', () => {
     const v3 = bootImage({ version: 3, pageSize: 4096, kernel: pattern(100, 1), ramdisk: pattern(100, 2), id: 'sha1' });
     await expect(replaceBootSecond(v3, STOCK)).rejects.toThrow(/header v3 has no second block/);
     const trailer = bootImage({ version: 2, pageSize: 2048, kernel: pattern(100, 1), ramdisk: pattern(100, 2), second: STOCK, id: 'sha1', tail: pattern(64, 9) });
-    await expect(replaceBootSecond(trailer, STOCK)).rejects.toThrow(/data after its last block/);
+    const refused = replaceBootSecond(trailer, STOCK);
+    await expect(refused).rejects.toThrow(/data after its last block/);
+    await expect(refused).rejects.toMatchObject({ reason: { kind: 'resourceTail', version: 2, pageSize: 2048 } });
+  });
+});
+
+describe('replaceBootSecond past the last block', () => {
+  it('drops a page-aligned copy of the DTB there, as the boot patch does', async () => {
+    const img = boot(2, STOCK, { size: 0x40000 });
+    const at = 0x3f000;
+    img.set(DTB, at);
+    const out = await replaceBootSecond(img, STOCK);
+    expect(out.subarray(at, at + DTB.length).every((x) => x === 0)).toBe(true);
+    expect(blocksOf(out).blocks[4]).toEqual(DTB);
+    img[at + DTB.length + 1] = 1;
+    await expect(replaceBootSecond(img, STOCK)).rejects.toThrow(/data after its last block/);
   });
 });
 
@@ -291,7 +306,9 @@ describe('replaceBootRsceLogos', () => {
 
   it('refuses a boot image without the splash entries or without a resource image', async () => {
     const noLogo = boot(2, rsce([FILES[0]!, FILES[2]!]));
-    await expect(replaceBootRsceLogos(noLogo, STOCK_LOGO)).rejects.toThrow(/no logo_kernel.bmp to replace/);
+    const refused = replaceBootRsceLogos(noLogo, STOCK_LOGO);
+    await expect(refused).rejects.toThrow(/no logo_kernel.bmp to replace/);
+    await expect(refused).rejects.toMatchObject({ reason: { kind: 'missingKernelLogo' } });
     await expect(replaceBootRsceLogos(boot(2, new Uint8Array(0)), STOCK_LOGO)).rejects.toThrow(/no second block/);
     await expect(replaceBootRsceEntries(boot(2, pattern(4096, 1)), {})).rejects.toThrow(/not a Rockchip resource image/);
   });

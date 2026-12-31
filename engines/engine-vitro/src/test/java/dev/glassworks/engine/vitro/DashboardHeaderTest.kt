@@ -283,9 +283,204 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun strategyPanelBackUsesTheSameVerticalCenterWithFixedInsets() = dashboard(views("subview")) {
         drawnDashboard = { "light" }
+        useTestSession(testSession(store = store, pageUrl = { "http://192.0.2.10:8123/light?historyBack=1" }))
         navigateToView("home")
         measureAt(1080)
         assertButtonTops(label("Upstairs bedroom").parent as View, 1)
+    }
+
+    @Test
+    fun strategyPanelToolbarFollowsTopAppBarFixedAndMenuButtonInLtrAndRtl() {
+        fun check(rtl: Boolean) {
+            val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+            try {
+                dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale.copy(language = if (rtl) "he" else "en"))
+                var url = "http://192.0.2.10:8123/light"
+                dashboard("""{"title":"Home"},{"title":"Lights","path":"lights","subview":true}""") {
+                    drawnDashboard = { "light" }
+                    useTestSession(testSession(store = store, pageUrl = { url }))
+                    header.hideSidebar = false
+                    hideHeader = false
+                    navigateToView("lights")
+
+                    fun bar() = ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+                    fun xIn(v: View, root: View): Int {
+                        val a = IntArray(2).also { v.getLocationInWindow(it) }[0]
+                        val b = IntArray(2).also { root.getLocationInWindow(it) }[0]
+                        return a - b
+                    }
+                    fun startOf(v: View, root: View) = if (rtl) root.width - (xIn(v, root) + v.width) else xIn(v, root)
+
+                    // Narrow bare /light: menu button at 12 px, title at 12 + 48 + 8 = 68 px.
+                    header.dockedSidebarRendered = false
+                    measureAt(498)
+                    val toolbar = bar()
+                    val toggle = toolbar.sidebarToggle!!
+                    assertEquals(View.GONE, toolbar.backButton.visibility)
+                    assertEquals(View.VISIBLE, toggle.visibility)
+                    assertEquals(12, startOf(toggle, toolbar))
+                    assertEquals(68, startOf(toolbar.titleView, toolbar))
+
+                    // Wide bare /light with docked sidebar: no menu button, title at 12 + 24 = 36 px.
+                    header.dockedSidebarRendered = true
+                    measureAt(1080)
+                    assertEquals(View.GONE, toolbar.backButton.visibility)
+                    assertEquals(View.GONE, toggle.visibility)
+                    assertEquals(36, startOf(toolbar.titleView, toolbar))
+
+                    // Wide bare /light with always_hidden sidebar: menu button at 12 px, title at 12 + 48 + 24 = 84 px.
+                    header.dockedSidebarRendered = false
+                    measureAt(1080)
+                    assertEquals(View.VISIBLE, toggle.visibility)
+                    assertEquals(12, startOf(toggle, toolbar))
+                    assertEquals(84, startOf(toolbar.titleView, toolbar))
+
+                    // Switching to ?historyBack=1 flips to the back arrow (mdi:arrow-right in RTL) in place.
+                    url = "http://192.0.2.10:8123/light?historyBack=1"
+                    refreshHeader()
+                    measureAt(1080)
+                    assertEquals(View.VISIBLE, toolbar.backButton.visibility)
+                    assertEquals(View.GONE, toggle.visibility)
+                    assertEquals(if (rtl) "mdi:arrow-right" else "mdi:arrow-left", (toolbar.backButton as MdiIconView).icon)
+                    assertEquals(12, startOf(toolbar.backButton, toolbar))
+                    assertEquals(84, startOf(toolbar.titleView, toolbar))
+                }
+            } finally {
+                dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
+            }
+        }
+        check(rtl = false)
+        check(rtl = true)
+    }
+
+    @Test fun securityPencilAt1() = securityPencil(1f)
+    @Test @Config(qualifiers = "tvdpi") fun securityPencilAt133() = securityPencil(213 / 160f)
+    @Test @Config(qualifiers = "hdpi") fun securityPencilAt15() = securityPencil(1.5f)
+    @Test @Config(qualifiers = "xhdpi") fun securityPencilAt2() = securityPencil(2f)
+    @Test @Config(qualifiers = "420dpi") fun securityPencilAt2625() = securityPencil(2.625f)
+
+    /** ha-top-app-bar-fixed: 12 px, a 48 px button, 24 px to the title, in full screen too. From 480 px square to 1280 wide. */
+    private fun securityPencil(density: Float) {
+        val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+        val long = "Security and safety of the whole house, the garage and the garden shed"
+        try {
+            for (rtl in listOf(false, true)) for (admin in listOf(true, false)) for (fullScreen in listOf(true, false)) {
+                dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale.copy(language = if (rtl) "he" else "en"))
+                dashboard("""{"title":"Home"},{"title":"$long","path":"security","subview":true}""", admin = admin) {
+                    assertEquals(density, dp, 0.01f)
+                    drawnDashboard = { "security" }
+                    val user = JSONObject().put("id", "wall").put("is_admin", admin)
+                    useTestSession(testSession(store = store, haUser = { user }, pageUrl = { "http://192.0.2.10:8123/security?historyBack=1" }))
+                    hideHeader = fullScreen
+                    navigateToView("security")
+                    for (css in listOf(480, 800, 1280)) {
+                        measureAt((css * dp).roundToInt(), (480 * dp).roundToInt())
+                        val bar = ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+                        fun left(v: View) = IntArray(2).also(v::getLocationInWindow)[0] - IntArray(2).also(bar::getLocationInWindow)[0]
+                        fun end(v: View) = if (rtl) left(v) else bar.width - left(v) - v.width
+                        val pencil = ParityViews.all(bar).filterIsInstance<MdiIconView>().singleOrNull { it.icon == "mdi:pencil" }
+                        val case = "$css px, rtl $rtl, admin $admin, full screen $fullScreen"
+                        assertEquals(case, admin, pencil != null)
+                        if (pencil == null) {
+                            assertEquals(case, px(12f), end(bar.titleView))
+                            continue
+                        }
+                        assertEquals(case, listOf(px(48f), px(48f), px(12f)), listOf(pencil.width, pencil.height, end(pencil)))
+                        assertEquals("$case: the title gives way", px(12f) + px(48f) + px(24f), end(bar.titleView))
+                        assertTrue(case, pencil.isClickable && pencil.isFocusable && pencil.contentDescription == HeaderAction.EDIT_PANEL.label)
+                        val icons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown }.toList()
+                        assertEquals("$case: Back and the pencil only", 2, icons.size)
+                        assertEquals("$case: on one line", 1, icons.map { v -> IntArray(2).also(v::getLocationInWindow)[1] }.distinct().size)
+                    }
+                    user.put("is_admin", !admin)
+                    userChanged()
+                    measureAt((480 * dp).roundToInt(), (480 * dp).roundToInt())
+                    assertEquals("the pencil follows the role", !admin, ParityViews.all(this).any { (it as? MdiIconView)?.icon == "mdi:pencil" })
+                }
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
+        }
+    }
+
+    /** ha-home-summary-panel-base.ts: Security's pencil is older, the other three panels have one from 2027.1. */
+    @Test fun eachPanelsPencilComesWithItsReleaseForAdministratorsOnly() {
+        val releases = mapOf("2026.10.4" to false, "2026.12.2" to false, "2027.1.0b0" to true, "2027.1.0" to true, "" to false)
+        for (panel in listOf("light", "climate", "maintenance", "security")) for (admin in listOf(true, false)) for (fullScreen in listOf(true, false)) {
+            dashboard("""{"title":"Home"},{"title":"Panel","path":"panel","subview":true}""", admin = admin) {
+                drawnDashboard = { panel }
+                val config = JSONObject()
+                val user = JSONObject().put("id", "wall").put("is_admin", admin)
+                useTestSession(testSession(store = store, haConfig = { config }, haUser = { user }, pageUrl = { "http://192.0.2.10:8123/$panel?historyBack=1" }))
+                hideHeader = fullScreen
+                navigateToView("panel")
+                for ((version, january) in releases) {
+                    config.put("version", version)
+                    refreshHeader()
+                    measureAt(480, 480)
+                    val case = "$panel on '$version', admin $admin, full screen $fullScreen"
+                    val icons = ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+                        .let { ParityViews.all(it).filterIsInstance<MdiIconView>().filter { v -> v.isShown }.map { v -> v.icon }.toList() }
+                    assertEquals(case, listOfNotNull("mdi:arrow-left", "mdi:pencil".takeIf { admin && (january || panel == "security") }), icons)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun energyHeaderFollowsHistoryBackAndMirrorsInRtlWithoutSupportsRtl() {
+        val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale.copy(language = "he"))
+            var url = "http://192.0.2.10:8123/energy/electricity"
+            dashboard("""{"title":"Energy","path":"electricity"}""") {
+                drawnDashboard = { "energy" }
+                useTestSession(testSession(store = store, pageUrl = { url }))
+                header.hideSidebar = false
+                hideHeader = false
+                header.dockedSidebarRendered = false
+                setDashboard(dashboard!!, "electricity")
+                measureAt(498)
+                val toggle = header.navigationView!!
+                assertTrue(toggle is dev.glassworks.engine.vitro.ui.SidebarToggle)
+                // Narrow RTL without FLAG_SUPPORTS_RTL: menu button mirrored to right edge (498 - 4 - 48 = 446).
+                assertEquals(498 - 4 - 48, toggle.left)
+
+                url = "http://192.0.2.10:8123/energy/electricity?historyBack=1"
+                refreshHeader()
+                measureAt(498)
+                val back = header.navigationView as MdiIconView
+                assertEquals("mdi:arrow-right", back.icon)
+                assertEquals(498 - 4 - 48, back.left)
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
+        }
+    }
+
+    @Test
+    fun bareEnergyInFullKioskKeepsHeaderWithBackArrowOnlyWhenHistoryExists() = dashboard("""{"title":"Electricity","path":"electricity"}""") {
+        var canBack = false
+        var backed = 0
+        drawnDashboard = { "energy" }
+        hasPageBack = { canBack }
+        pageBack = { backed++; true }
+        useTestSession(testSession(store = store, pageUrl = { "http://192.0.2.10:8123/energy/electricity" }))
+        header.hideSidebar = true
+        hideHeader = true
+        setDashboard(dashboard!!, "electricity")
+        measureAt(960)
+        assertTrue("bare Energy keeps its header in full kiosk", header.isShown)
+        assertEquals("no dead menu button without history", View.GONE, header.navigationView?.visibility)
+        assertTrue(label("Electricity").isShown)
+
+        canBack = true
+        refreshHeader()
+        measureAt(960)
+        assertEquals(View.VISIBLE, header.navigationView?.visibility)
+        assertEquals("Back", header.navigationView?.contentDescription)
+        header.navigationView!!.performClick()
+        assertEquals(1, backed)
     }
 
     @Test
@@ -493,7 +688,14 @@ class DashboardHeaderTest {
     fun energyKeepsTheWayBackAndTitleWhenTheHeaderIsHidden() {
         val electricity = """{"title":"Electricity","path":"electricity"}"""
         for (admin in listOf(false, true)) dashboard("{}", admin = admin, conversation = true) {
+            val userId = if (admin) "owner" else "member"
             drawnDashboard = { "energy" }
+            useTestSession(testSession(
+                store = store,
+                haUser = { JSONObject().put("id", userId).put("is_admin", admin) },
+                haConfig = { JSONObject("""{"components":["conversation"]}""") },
+                pageUrl = { "http://192.0.2.10:8123/energy/electricity?historyBack=1" },
+            ))
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$electricity]}""")), "electricity")
             fun buttons() = ParityViews.all(header).filterIsInstance<MdiIconView>()
                 .filter { it.isClickable && it.isShown }.map { it.contentDescription }.toList()

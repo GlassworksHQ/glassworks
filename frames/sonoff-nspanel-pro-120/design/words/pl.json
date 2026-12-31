@@ -68,15 +68,15 @@
       "factory": {
         "title": "Przywróć oryginalne oprogramowanie (tylko tryb odzyskiwania)",
         "detail": "Przywraca oryginalny obraz rozruchowy i U-Boot SONOFF bezpośrednio w Loaderze. Użyj tego, jeśli Android się nie uruchamia. Twoje dane i ustawienia pozostają bez zmian.",
-        "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF. Dane i ustawienia pozostały bez zmian."
+        "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF. Dane i ustawienia pozostały bez zmian. Jeśli logo startowe nie zniknie po dwóch minutach, odłącz kabel micro-USB i podłącz go ponownie."
       },
       "keep": {
         "title": "Zachowaj moje ustawienia",
         "detail": "Oddaje ekran główny aplikacji eWeLink przez ADB, usuwa Glassworks, a potem przywraca z kopii zapasowej oryginalny obraz rozruchowy i U-Boot SONOFF.",
-        "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF i eWeLink jako ekranem głównym. Dane i ustawienia zostały zachowane."
+        "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF i eWeLink jako ekranem głównym. Dane i ustawienia zostały zachowane. Jeśli logo startowe nie zniknie po dwóch minutach, odłącz kabel micro-USB i podłącz go ponownie."
       },
       "giveBack": {
-        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i odda ekran główny eWeLink przed przywróceniem Twojej kopii zapasowej.",
+        "lede": "Zostaw panel włączony i podłączony, żeby Kiln mógł przywrócić radio Zigbee i oddać ekran główny aplikacji eWeLink. Jeśli pominiesz ten krok, Kiln przywróci tylko oprogramowanie rozruchowe. Kiln nie wprowadzi dalszych zmian w aplikacji Glassworks ani w radiu. Podczas wcześniejszej próby mogło już dojść do usunięcia aplikacji lub przywrócenia radia.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a eWeLink znów działa",
         "stillOn": "eWeLink znów działa, ale Glassworks nadal jest aktywny"
@@ -95,7 +95,8 @@
         "word": "Niepotwierdzone",
         "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
       }
-    }
+    },
+    "usbConnectStep": "**Podłącz kabel danych micro-USB** z tego komputera do wewnętrznego gniazda na dole płytki (zostaw tylny moduł zasilania odłączony) i **poczekaj, aż panel się uruchomi**."
   },
   "picker": {
     "needs": [

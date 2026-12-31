@@ -250,7 +250,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
 
         private fun chevron(forward: Boolean) = if (forward != pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left"
 
-        private fun line(color: Int, weight: Int): TextView = cssText(ctx, 20f, color, weight).apply {
+        private fun line(color: Int, weight: Int): TextView = cssText(ctx, ctx.pageSize(PageSize.XL), color, weight).apply {
             // `text-overflow` is on the box around it: it's cut with no "…".
             (this as? GeckoCutText)?.let { it.clip = true; it.pageParagraph = true }
             maxLines = 1
@@ -280,12 +280,12 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
         /** The text at the width's size: 20 px and 14, or 14 px and 12 when it's narrow. */
         private fun size() {
             fun write(v: TextView, px: Float) {
-                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, px * ctx.theme.fontScale)
+                v.pageTextSize(ctx, px)
                 v.text = v.text.toString()
                 lineBox(ctx, v, px, 1.2f, gecko = true)
             }
-            write(title, if (narrow) 14f else 20f)
-            write(years, if (narrow) 12f else 14f)
+            write(title, ctx.pageSize(if (narrow) PageSize.M else PageSize.XL))
+            write(years, ctx.pageSize(if (narrow) PageSize.S else PageSize.M))
         }
 
         fun spin(on: Boolean) {

@@ -1,0 +1,15 @@
+{
+  "mcp.port.title": "Port",
+  "mcp.port.detail": "Lokal HTTP-port för Streamable HTTP (/mcp). Port 8099 är reserverad för hanteringssidan.",
+  "mcp.endpoint": "Slutpunkt: {url}",
+  "mcp.sessions": "{count, plural, =0 {Inga aktiva MCP-sessioner} one {1 aktiv MCP-session} other {# aktiva MCP-sessioner}}",
+  "mcp.disconnect.title": "Aktiva sessioner",
+  "mcp.disconnect.detail": "Avslutar alla MCP-sessioner direkt. Klienterna måste ansluta på nytt med en giltig token.",
+  "mcp.disconnect.label": "Koppla från alla",
+  "mcp.disconnect.done": "Alla MCP-sessioner har avslutats.",
+  "mcp.securityHint": "Appar loggar in via webbläsaren. Se och återkalla dem under Säkerhet på hanteringssidan.",
+  "mcp.status.listening": "Lyssnar på port {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktiv session} other {Port {port} · # aktiva sessioner}}",
+  "mcp.status.portReserved": "Port 8099 är reserverad för hanteringssidan. Välj en annan port.",
+  "mcp.status.bindFailed": "Det gick inte att öppna port {port}"
+}

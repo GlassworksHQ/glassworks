@@ -3,7 +3,7 @@
 **Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. The Shard SDK libraries (`0.1.0`) are live on Maven Central. Authors start at [Writing a shard](../../shards-authoring.md).
 
 **Distribution.** The Google Play version of the Android app loads no shard package: Play's policy lets an app run
-only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom and Gestures, compiled
+only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom, Gestures, Now Playing and MCP Server, compiled
 in, and they arrive with each Play update (#2483). Its Shards page, on the panel and in Manage, lists them with an On
 switch, and nothing is installed, uploaded or removed there. Manage refuses installs before reading the upload. Core
 compiles the host that runs a shard (`src/shardHost`) into every build, and the loader, package store, link fetcher and
@@ -82,7 +82,7 @@ A shard can crash the panel app. Glassworks already guards Vitro this way ([`Vit
 
 ## The SDK
 
-`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned with an `apiVersion`, 1 from day one and 2 since touch gestures (#3919).
+`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. Its `apiVersion` started at 1. Version 2 adds touch gestures (#3919) and room light (#4710).
 
 ```kotlin
 interface Shard {
@@ -109,6 +109,7 @@ interface ShardContext {
     val overlays: OverlayHost          // below voice, timers and setup
     val fullScreen: FullScreenHost     // apiVersion 2: over the dashboard and the screensaver, below everything else
     val mediaPlayers: MediaPlayers     // apiVersion 2: what Home Assistant's media players play, and play, pause, skip, seek
+    val panel: PanelControls           // panel.roomLight gives the latest lux and its age from apiVersion 2
     val volume: PanelVolume            // the panel's master volume: level, set, stepUp, stepDown (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }
@@ -164,12 +165,18 @@ interface Overlay {
 The shard draws its own content, including live video and controls, or asks Core to draw text. Core owns
 placement, the shard name, dismissal and timing. A custom view can use the same type and controls as Core
 through `theme`. If it has a dismiss button, set `ownDismiss = true` and call `dismiss()` from that button.
-Core hides Close for that view. Back still dismisses the top overlay, and text-only cards always have Close.
+Core hides its close control for that view. Back still dismisses the top overlay. On touch panels, text-only
+cards always have a ×. Cards also support a right swipe and the screen reader’s Dismiss action.
 
 An urgent custom view takes the whole screen in the home’s colors. Core centers the content in a column up
 to 520 dp wide unless its height is `MATCH_PARENT`, which gives it the full space inside the margins and
 header. A determinate `ProgressBar` with ID `android.R.id.progress` can [set the light’s level](../../shards-authoring.md#show-an-overlay).
-Ordinary overlays and all `showText` messages stay on cards.
+Ordinary overlays and all `showText` messages sit at the top right with 16 dp margins. Cards are at most
+360 dp wide (324 dp of content). On screens up to 520 dp in both directions they span the width minus
+12 dp per side, with 14 dp of inner padding. They avoid timers and live activities and fit below the
+notification column, to its left, or behind it until it clears. Tall content scrolls vertically. Fixed-width Android
+children that exceed the available width can scroll sideways. Shards handle overflow inside Compose.
+The dashboard beside the card stays usable.
 
 Core admits six overlays per shard per rolling minute, one at a
 time. Ordinary overlays need a positive timeout, capped at five minutes. Non-urgent shard overlays wait while

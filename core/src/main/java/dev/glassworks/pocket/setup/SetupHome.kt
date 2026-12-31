@@ -98,7 +98,12 @@ internal class SetupHome(
             FirstRun.done(context)
             KioskPrefs(context).homesFile.noteFirstRun(null)
             val homes = KioskPrefs(context).homes
-            homes?.current?.let { now -> homes.change(now.id) { h -> h.copy(name = home.name.ifEmpty { h.name }, addresses = h.addresses.map { if (it.url == home.url) it.copy(plain = home.plain) else it }) } }
+            homes?.current?.let { now ->
+                homes.change(now.id) { h ->
+                    val address = h.address?.let { if (it.url == home.url) it.copy(plain = home.plain) else it }
+                    h.copy(name = home.name.ifEmpty { h.name }, address = address)
+                }
+            }
             homes?.current?.takeIf { it.used }?.let { HaAuth.signedInAt(it.id, home.url, home.on) }
             return true
         }
@@ -124,18 +129,20 @@ internal class SetupHome(
                 val next = home.auth ?: return false
                 try { HaAuth.storeSignIn(next, "setup-in", notify = false, target = prefs) } catch (_: SignInNotStored) { return false }
             }
-            if (!prefs.setHaUrl(home.url, home.source)) return false
+            if (!prefs.setHaUrl(home.url, home.source, chosen = home.source == HaDiscovery.SOURCE_MDNS)) return false // someone picked it: not one that was only found
             prefs.urlSetting = home.opensWith
             // First: a sign-in without it is good for nothing at home either, once the app was ended ([mayAsk]).
             if (home.auth != null && !prefs.homesFile.noteFirstRun(home.on?.takeIf { it.local }?.look to home.plain)) return false
             if (home.auth != null && (home.auth != before || replacedUnreadable)) {
-                try { HaAuth.storeSignIn(home.auth, "setup-in", target = prefs) } catch (_: SignInNotStored) { return false }
+                // Setup asks for dashboards over its checked connection. Until becomePocket, a refresh here would be the panel's.
+                try { HaAuth.storeSignIn(home.auth, "setup-in", notify = false, target = prefs) } catch (_: SignInNotStored) { return false }
             }
             return true
         }
 
-        /** What a setup that was left has kept so far, or null. */
+        /** What a setup that was left has kept so far, or null. An address the app only found by itself is nothing of it. */
         fun saved(context: Context): SetupHome? {
+            if (FirstRun.onlyFound(context)) return null
             val prefs = KioskPrefs(context)
             val url = prefs.haUrl.ifEmpty { return null }
             return SetupHome(url, prefs.haUrlSource.ifEmpty { HaDiscovery.SOURCE_MANUAL }, auth = prefs.auth?.takeIf { it.isFor(url) },
@@ -153,7 +160,7 @@ internal class SetupHome(
 
         private fun known(context: Context, home: SetupHome): Home? {
             home.id?.let { id -> return KioskPrefs(context).homes?.get(id)?.let(HomeReach::known) }
-            val made = Home("", addresses = listOf(HomeAddress(home.url, home.source, plain = home.plain)), used = true)
+            val made = Home("", address = HomeAddress(home.url, home.source, plain = home.plain), used = true)
             return HomeReach.known(home.on?.let { HomeReach.learnt(made, it) } ?: made)
         }
 

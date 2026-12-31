@@ -23,9 +23,11 @@ import dev.glassworks.AppParts
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.OpenDecoders
 import dev.glassworks.KioskService
 import dev.glassworks.MainActivity
 import dev.glassworks.OverlayHost
+import dev.glassworks.RestartActivity
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.HttpPoster
@@ -33,6 +35,8 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.engine.Drawing
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
@@ -50,9 +54,11 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.PocketParts
 import dev.glassworks.welcome.WelcomeSeen
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Uplight
+import dev.glassworks.setup.SetupTimes
 import dev.glassworks.update.ReleaseLine
 import dev.glassworks.update.UpdateInstallReceiver
 import org.json.JSONObject
@@ -61,8 +67,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -72,13 +80,17 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
+import java.io.IOException
 import java.net.URI
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 
 /** An app that can be Glassworks Pocket, with a browser that only notes what it's told to load. */
 class SetupFlowApp : Application(), GlassworksApp {
@@ -138,6 +150,7 @@ class SetupFlowApp : Application(), GlassworksApp {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = SetupFlowApp::class, qualifiers = "w360dp-h740dp-xhdpi")
 class SetupFlowTest {
+    @get:Rule val frames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication() as SetupFlowApp
     private val engine = SetupFlowApp.NotingEngine
     private val three = "http://192.168.1.20:8123"
@@ -148,7 +161,9 @@ class SetupFlowTest {
     private val realConnect = PocketSetupActivity.connect
     private lateinit var haAuth: HaAuthForATest
     private val realExit = PocketSetupActivity.exit
+    private val realPocketExit = PocketActivity.exit
     private val adder = PocketSetupActivity::class.java.getDeclaredField("adder").apply { isAccessible = true }
+    private val engineMade = PocketSetupActivity::class.java.getDeclaredField("engineMade").apply { isAccessible = true }
     private val declined = PocketSetupActivity::class.java.getDeclaredField("declined").apply { isAccessible = true }
     private var dashboard: ActivityController<PocketActivity>? = null
 
@@ -161,8 +176,18 @@ class SetupFlowTest {
     private lateinit var controller: ActivityController<PocketSetupActivity>
     private val activity get() = controller.get()
 
+    /** What goes wrong at every address, while it's set. */
+    @Volatile private var wrong: IOException? = null
+
+    /** An address that's asked answers once this is open. */
+    @Volatile private var asking = CountDownLatch(0)
+
     private val http = object : HttpPoster {
         override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
+        override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
+            asking.await(20, TimeUnit.SECONDS)
+            return wrong?.let { throw it } ?: get(url, maxBytes)
+        }
         override fun postForm(url: String, body: String): Pair<Int, String> = error("unbound setup request")
         override fun on(connection: HomeConnection) = object : HttpPoster {
             override fun get(url: String, maxBytes: Int) = error("no probe")
@@ -208,6 +233,7 @@ class SetupFlowTest {
         engine.started = null
         engine.takes = true
         adder.set(null, null)
+        engineMade.set(null, false) // on a device it ends with the process
         declined.set(null, null)
         PocketSetupActivity.exit = { ends++ }
         WelcomeSeen.seen(app) // but for the tests about it
@@ -222,6 +248,7 @@ class SetupFlowTest {
         }
         animated = false
         HomeNetwork.read = { net }
+        wifi(true)
     }
 
     /** The phone's network. */
@@ -235,11 +262,14 @@ class SetupFlowTest {
     @After fun tearDown() {
         exchange.countDown()
         animated = false
+        animatorScale(1f)
         HomeNetwork.read = realNetwork
         runCatching { controller.pause().stop().destroy() }
         closeDashboard()
         ShadowChoreographer.setPaused(false)
         PocketSetupActivity.exit = realExit
+        PocketActivity.exit = realPocketExit
+        OpenDecoders.forgetForTests()
         PocketSetupActivity.takeCurtain(app)
         PocketSetupActivity.http = realHttp
         PocketSetupActivity.connect = realConnect
@@ -282,13 +312,153 @@ class SetupFlowTest {
         controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
         controller.setup()
     }
+
+    /** To the field an address is typed in, from wherever the search is. */
+    private fun toAddress() {
+        fun field() = views(activity.window.decorView).filterIsInstance<EditText>().any { it.isShown }
+        val links = listOf("Type the address instead", "Type its address")
+        until("a way to type an address") { field() || links.any { it in texts() } }
+        if (!field()) tap(links.first { it in texts() })
+        until("the address field") { field() }
+    }
     private fun type(address: String) {
-        until("the address field", ms = 500) { "Where's your home?" in texts() }
-        views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText(address)
+        toAddress()
+        this.address.setText(address)
         val before = engine.loads.size
-        tap("Continue")
+        tap("Connect")
         until("the login page") { engine.loads.size > before }
     }
+    private val address get() = views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }
+    private val untrusted get() = SSLHandshakeException("no").apply { initCause(CertificateException("Trust anchor for certification path not found.")) }
+
+    @Test fun aPastedDashboardStaysEditableWithoutStartingLogin() {
+        open()
+        toAddress()
+        val paste = "https://homeassistant.local/lovelace/0"
+        address.setText(paste)
+        tap("Connect")
+        see(requireNotNull(TypedAddress.serverHint(paste)))
+        assertEquals(paste, address.text.toString())
+        assertTrue(engine.loads.isEmpty())
+    }
+
+    @Test fun anAddressThatDoesntWorkSaysWhyAndStaysToCorrect() {
+        open()
+        toAddress()
+        address.setText("home.example")
+        for ((e, says) in listOf(untrusted to NoHome.UNTRUSTED, UnknownHostException() to NoHome.NAME)) {
+            wrong = e
+            tap("Connect")
+            see(says.text)
+            assertEquals("there to correct", "home.example", address.text.toString())
+            assertTrue(engine.loads.isEmpty())
+        }
+        wrong = null
+        tap("Connect")
+        until("the login page") { engine.loads.isNotEmpty() }
+    }
+
+    /** Android asks for names in .local itself from 12 on. Before, that's what to say of one it can't find, and only then. */
+    @Test @Config(sdk = [30]) fun aLocalNameOnAnOldAndroid() {
+        open()
+        toAddress()
+        address.setText("homeassistant.local")
+        wrong = UnknownHostException()
+        tap("Connect")
+        see("This Android can't look up names that end in .local. Type the IP address, something like 192.168.1.20.")
+        wrong = untrusted
+        tap("Connect")
+        see(NoHome.UNTRUSTED.text)
+    }
+
+    // ---- "Use as a wall panel instead"
+
+    private val instead = "Use as a wall panel instead"
+    private val question = "How will you use Glassworks?"
+    private val leaves = "Start again as a wall panel?"
+
+    @Test fun theSearchAndTheAddressLeadBackToTheQuestion() {
+        wifi(true)
+        open()
+        see("Looking for your home")
+        tap(instead)
+        see(question)
+        assertFalse(FirstRun.pocketPicked(app))
+        tap("Glassworks Pocket")
+        tap("Type the address instead")
+        back()
+        tap(instead)
+        see(question)
+        tap("Wall panel")
+        assertTrue("nothing was typed: no second question", activity.isFinishing)
+        assertEquals(listOf(MainActivity::class.java.name), started())
+    }
+
+    @Test fun whatWasTypedIsStillThere() {
+        open()
+        toAddress()
+        address.setText("home.exam")
+        back()
+        tap(instead)
+        see(question)
+        tap("Wall panel")
+        see(leaves)
+        assertTrue("A wall panel has its own setup. The address from here isn't kept." in texts())
+        back()
+        see(question)
+        tap("Wall panel")
+        see(leaves)
+        tap("Stay with Glassworks Pocket")
+        assertTrue(FirstRun.pocketPicked(app))
+        toAddress()
+        assertEquals("home.exam", address.text.toString())
+    }
+
+    /** Signed in, and all the way back: Pocket goes on with it, and a wall panel first says that it goes. */
+    private fun signedInAndBack() {
+        open(); type(three); logIn(three)
+        see("Hi, Alex")
+        back()
+        see("Where's your home?")
+        assertEquals("there to correct", three, address.text.toString())
+        back()
+        tap(instead)
+        see(question)
+    }
+
+    @Test fun aSignInIsStillThere() {
+        signedInAndBack()
+        tap("Glassworks Pocket")
+        until("the dashboards") { "Hi, Alex" in texts() || "upstairs" in texts() }
+        assertTrue(ended.isEmpty())
+        assertEquals("one sign-in", 1, exchanged[three])
+    }
+
+    @Test fun alsoOnceAndroidEndedTheApp() {
+        signedInAndBack()
+        controller.pause().stop().destroy()
+        controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
+        controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        controller.setup()
+        see(question)
+        tap("Glassworks Pocket")
+        see("Hi, Alex")
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test fun aSignInDoesntGoWithoutAWord() {
+        signedInAndBack()
+        tap("Wall panel")
+        see(leaves)
+        assertTrue("A wall panel has its own setup. Your sign-in from here isn't kept, and you choose your Home Assistant again there." in texts())
+        assertTrue("not yet", ended.isEmpty() && KioskPrefs(app).hasAuth)
+        tap("Use as a wall panel")
+        assertFalse(KioskPrefs(app).hasAuth)
+        assertEquals(three, ended.poll(10, TimeUnit.SECONDS)?.haBase)
+        assertFalse(FirstRun.open(app))
+        assertEquals("in a new process: this one has made Pocket's engine", listOf(RestartActivity::class.java.name), started())
+    }
+
     private fun callback(at: String): String {
         val login = engine.loads.last { it.startsWith("$at/auth/authorize") }
         return "$at/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(URI(login).rawQuery).getValue("state"))}"
@@ -364,6 +534,7 @@ class SetupFlowTest {
         wifi(false)
         firstStart()
         tap("Glassworks Pocket")
+        toAddress()
         if (motion) idle(1_200)
         val field = views(activity.window.decorView).filterIsInstance<EditText>().single { it.isShown }
         assertTrue(field.requestFocus())
@@ -421,7 +592,7 @@ class SetupFlowTest {
 
     private val button get() = views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString() == "Get started" }
     private val scenes get() = views(activity.window.decorView).filterIsInstance<SetupScene>()
-    private val plates get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().first() // the welcome's come after them
+    private val plates get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
 
     /** "Get started" was tapped [ms] ago, on a phone whose animations run. */
     private fun leaving(ms: Long? = 200) {
@@ -444,7 +615,7 @@ class SetupFlowTest {
         assertEquals(title, scenes.single().accessibilityPaneTitle)
         assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, scenes.single().descendantFocusability)
         assertEquals(1f, plates.alpha, 0f)
-        assertTrue("its plates are lit", plates.plates.all { it.look.empty > 0f || it.look.glass > 0f })
+        assertEquals("its plates are there", 1f, plates.glassUp, 0f)
     }
 
     /** The welcome's screen as it begins, before a frame has been drawn or a clock has moved. */
@@ -534,7 +705,7 @@ class SetupFlowTest {
         leaving()
         val stage = scenes.single().parent as ViewGroup
         val order = (0 until stage.childCount).map { stage.getChildAt(it).javaClass.simpleName }
-        assertEquals(listOf("PlateStack", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
+        assertEquals(listOf("SetupStage", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
         assertEquals("TalkBack waits", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, scenes.single().importantForAccessibility)
         until("the question", ms = 50) { !welcomes() }
         idle(600)
@@ -578,9 +749,9 @@ class SetupFlowTest {
     @Test fun anotherScreenOnItsWay() {
         for (ms in listOf(200L, null)) {
             leaving(ms)
-            PocketSetupActivity::class.java.getDeclaredMethod("showLost", String::class.java).apply { isAccessible = true }.invoke(activity, null)
+            PocketSetupActivity::class.java.getDeclaredMethod("find").apply { isAccessible = true }.invoke(activity)
             idle(3_000)
-            onlyThe("Where's your home?")
+            onlyThe("Looking for your home")
             controller.pause().stop().destroy()
         }
     }
@@ -598,8 +769,8 @@ class SetupFlowTest {
         val scenes = views(activity.window.decorView).filterIsInstance<SetupScene>()
         assertEquals("one scene, the question", listOf("How will you use Glassworks?"), scenes.map { it.title })
         assertEquals(1f, scenes.single().alpha, 0f)
-        val plates = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().last { it.isShown }
         assertEquals(1f, plates.alpha, 0f)
+        assertEquals(1f, plates.glassUp, 0f)
     }
 
     /** "Get started" is about where the question has its last answer, which is for good. */
@@ -646,7 +817,7 @@ class SetupFlowTest {
         val lamp = stage.sky.lamp
         fun together() {
             assertEquals(1f, lamp.shows, 0f)
-            assertEquals(plates.plates.first().pose.v[4], lamp.x, 1f)
+            assertEquals(plates.now.run { left + 60 * unit }, lamp.x, 1f)
             assertTrue(lamp.y in 1f..stage.height.toFloat())
         }
         together()
@@ -678,13 +849,13 @@ class SetupFlowTest {
         decor.dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 60, 96, 0)).build())
         turnPhone(); idle(100)
         assertFalse(welcomes())
-        fun stand() = plates.plates.map { it.pose.v.toList() }
+        fun stand() = plates.now.run { listOf(left, top, unit) }
         val there = stand()
         val lamp = stage.sky.lamp
         assertEquals("the line is there on the turned phone", 1f, lamp.shows, 0f)
-        assertEquals("lamp stays with the turned stack", there.first()[4], lamp.x, 1f)
+        assertEquals("lamp stays with the turned stack", there[0] + 60 * there[2], lamp.x, 1f)
         assertTrue(lamp.y in 1f..stage.height.toFloat())
-        assertFalse("nothing moves", plates.plates.any { it.moving })
+        assertFalse("nothing moves", plates.running)
         idle(2_000)
         assertEquals(there, stand())
         onlyThe("How will you use Glassworks?")
@@ -830,6 +1001,33 @@ class SetupFlowTest {
         assertEquals("android.widget.Button", again.createAccessibilityNodeInfo().className)
     }
 
+    // ---- the app starts again
+
+    /** With a video that never says it's gone: the start is on its way first, and the process ends within the limit. */
+    @Test fun aRestartFromTheSetupOrFromPocketLetsVideosGoFirst() {
+        open()
+        val setup = activity
+        restartsOnce { PocketSetupActivity::class.java.getDeclaredMethod("restart", Class::class.java).apply { isAccessible = true }.invoke(setup, PocketActivity::class.java) }
+        type(one); logIn(one)
+        until("the dashboard") { FirstRun.open(app).not() }
+        val pocket = show(PocketActivity::class.java)
+        PocketActivity.exit = { ends++ }
+        restartsOnce { PocketActivity::class.java.getDeclaredMethod("restart").apply { isAccessible = true }.invoke(pocket) }
+    }
+
+    private fun restartsOnce(restart: () -> Unit) {
+        ends = 0
+        OpenDecoders.opened("camera") { }
+        started()
+        restart()
+        restart() // asked again meanwhile
+        assertEquals("on its way before the video is gone", listOf("dev.glassworks.RestartActivity"), started())
+        assertEquals("it waits for the video", 0, ends)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(OpenDecoders.LIMIT_MS))
+        assertEquals(1, ends)
+        OpenDecoders.forgetForTests()
+    }
+
     // ---- another home
 
     @Test fun aSecondHomeWithFewerDashboardsOpensItsOwn() {
@@ -863,6 +1061,81 @@ class SetupFlowTest {
         }
     }
 
+    // ---- the dashboard's way onto the stack and open, whatever becomes of the animations
+
+    private val stack get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
+    private val leaf get() = views(activity.window.decorView).filterIsInstance<DashboardLeaf>().singleOrNull()
+
+    /** Android ends the stack's frames, once. */
+    private fun framesEnd() = (dev.glassworks.setup.SetupStage::class.java.getDeclaredField("frames").apply { isAccessible = true }.get(stack) as android.animation.ValueAnimator).cancel()
+
+    /** What a battery saver may do to this process alone, whatever the setting says. */
+    private fun animatorScale(scale: Float) = android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, scale)
+
+    /** Up to where someone picks a dashboard. */
+    private fun toThePick() {
+        animated = true
+        open(); type(three); logIn(three)
+        until("the dashboards", ms = 100) { "Which one opens first?" in texts() }
+        idle(1_000)
+    }
+
+    /** Someone picks it, and it's halfway down to the stack, or halfway open. */
+    private fun halfway(opening: Boolean) {
+        toThePick()
+        tap("Open main")
+        until("the dashboard on its way", ms = 1) { leaf?.let { it.isShown && if (opening) it.arrive in .3f.. .6f else it.place != null } == true }
+        if (!opening) idle(300)
+        assertEquals("opening", opening, leaf!!.arrive < 1f)
+        assertEquals("still on its way", emptyList<String?>(), started())
+    }
+
+    /** Setup is over, and the dashboard was opened once. */
+    private fun opensOnce(within: Long = 6_000) {
+        idle(within)
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        assertFalse(FirstRun.open(app))
+        assertTrue(PocketMode.on(app))
+        assertEquals("$three/main", KioskPrefs(app).url)
+        idle(6_000)
+        assertEquals("once", emptyList<String?>(), started())
+    }
+
+    @Test fun itOpensAlsoWhenItsLandingLosesItsFrames() { halfway(opening = false); framesEnd(); opensOnce() }
+    @Test fun itOpensAlsoWhenItsOpeningLosesItsFrames() { halfway(opening = true); framesEnd(); opensOnce() }
+
+    @Test fun itOpensWithAnimationsOff() { toThePick(); animated = false; animatorScale(0f); tap("Open main"); opensOnce() }
+    @Test fun itOpensWithoutAnimatorsWhateverTheSettingSays() { toThePick(); animatorScale(0f); tap("Open main"); opensOnce() }
+    @Test fun itOpensWhenAnimationsGoOffAsItLands() { halfway(opening = false); animated = false; animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenAnimationsGoOffAsItOpens() { halfway(opening = true); animated = false; animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenABatterySaverComesAsItLands() { halfway(opening = false); animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenABatterySaverComesAsItOpens() { halfway(opening = true); animatorScale(0f); opensOnce() }
+
+    private fun screenOffAndOn(opening: Boolean) {
+        halfway(opening)
+        controller.pause().stop()
+        idle(20_000)
+        assertEquals("nobody looks", emptyList<String?>(), started())
+        assertTrue(FirstRun.open(app))
+        controller.restart().start().resume()
+        opensOnce()
+    }
+    @Test fun itWaitsForTheScreenAsItLands() = screenOffAndOn(opening = false)
+    @Test fun itWaitsForTheScreenAsItOpens() = screenOffAndOn(opening = true)
+
+    private fun destroyed(opening: Boolean, dark: Long) {
+        halfway(opening)
+        controller.pause().stop()
+        idle(dark)
+        controller.destroy()
+        idle(20_000)
+        assertEquals("it's gone", emptyList<String?>(), started())
+        assertTrue("nothing says it's done", FirstRun.open(app))
+    }
+    @Test fun endedAsItLandsItOpensNothing() = destroyed(opening = false, dark = 0)
+    @Test fun endedAsItOpensItOpensNothing() = destroyed(opening = true, dark = 0)
+    @Test fun endedInTheDarkItOpensNothing() = destroyed(opening = false, dark = 5_000)
+
     private fun leaveAnd(at: String, upTo: () -> Unit) {
         open(); type(at); logIn(at)
         upTo()
@@ -878,13 +1151,13 @@ class SetupFlowTest {
     }
 
     private val search = PocketSetupActivity::class.java.getDeclaredField("search").apply { isAccessible = true }
-    private val browse = dev.glassworks.discovery.HaDiscovery::class.java.getDeclaredField("browse").apply { isAccessible = true }
+    private val browse = HaDiscovery::class.java.getDeclaredField("browse").apply { isAccessible = true }
 
     /** Its minute is over. */
     private fun endTheSearch() {
-        val first = search.get(activity) as dev.glassworks.discovery.HaDiscovery
+        val first = search.get(activity) as HaDiscovery
         until("the search") { browse.get(first) != null }
-        dev.glassworks.discovery.HaDiscovery::class.java.getDeclaredMethod("stopBrowse").apply { isAccessible = true }.invoke(first)
+        HaDiscovery::class.java.getDeclaredMethod("stopBrowse").apply { isAccessible = true }.invoke(first)
         assertNull(browse.get(first))
     }
 
@@ -1081,9 +1354,9 @@ class SetupFlowTest {
         pocket()
         val first = homes.current!!.id
         fun typeSame() {
-            until("the address field", ms = 500) { "Where's your home?" in texts() }
+            toAddress()
             views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText(three)
-            tap("Continue")
+            tap("Connect")
             see("You have this address already")
         }
         add()
@@ -1109,9 +1382,9 @@ class SetupFlowTest {
         pocket()
         val second = homes.add(away, "manual", "Cabin", signIn = StoredAuth(away, "$away/glassworks/", "made-up-second"))!!
         add()
-        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        toAddress()
         views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText("cabin.example")
-        tap("Continue")
+        tap("Connect")
         see("You have this address already")
         tap("Cabin")
         assertEquals(second.id, homes.current!!.id)
@@ -1140,7 +1413,7 @@ class SetupFlowTest {
         back()
         assertTrue("Where's your home?" in texts())
         assertEquals("still signed in, should they go on", 2, homes.all.size)
-        back()
+        back(); back()
         assertEquals("nobody wants it", listOf(first), homes.all.map { it.id })
         until("its end") { revoked.isNotEmpty() }
         assertTrue(revoked.poll()!!.startsWith(away))
@@ -1157,7 +1430,7 @@ class SetupFlowTest {
         assertTrue(a.isFinishing)
         assertEquals(listOf(PocketSetupActivity::class.java.name), started())
         assertEquals("the login page is as it was", 1, engine.pages.size)
-        back(); back()
+        back(); back(); back()
         assertTrue("and not once it's over", adder.get(null) == null)
     }
 
@@ -1202,7 +1475,7 @@ class SetupFlowTest {
         see("Hi, Alex")
         killed()
         add()
-        back(); back()
+        back(); back(); back() // to its address, the search, and out
         assertEquals(listOf(first), homes.all.map { it.id })
         until("its end") { revoked.isNotEmpty() }
     }
@@ -1254,6 +1527,17 @@ class SetupFlowTest {
         back()
         assertEquals(second, homes.current!!.id)
         assertTrue(revoked.isEmpty())
+    }
+
+    /** The app is Pocket already: its own settings have the way back to a wall panel. */
+    @Test fun oneMoreHomeHasNoWallPanelInstead() {
+        pocket()
+        wifi(true)
+        add()
+        assertFalse(instead in texts())
+        idle(SetupTimes.FIND_NOTHING_MS + 100)
+        assertTrue("Look again" in texts())
+        assertFalse(instead in texts())
     }
 
     @Test fun addAHomeStartsFreshAndTheIconGoesOn() {
@@ -1329,9 +1613,9 @@ class SetupFlowTest {
         pocket()
         val second = homes.add(away, "manual", "Cabin", signIn = StoredAuth(away, "$away/glassworks/", "made-up-second"))!!
         add()
-        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        toAddress()
         views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText("cabin.example")
-        tap("Continue")
+        tap("Connect")
         see("You have this address already")
         assertTrue(HaAuth.removeHome(second.id))
         tap("Cabin")
@@ -1339,12 +1623,240 @@ class SetupFlowTest {
         assertEquals(emptyList<String?>(), started())
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun hears(name: String, url: String) {
-        (PocketSetupActivity::class.java.getDeclaredField("homes").apply { isAccessible = true }.get(activity) as MutableMap<String, dev.glassworks.discovery.HaDiscovery.Found>)[url] =
-            dev.glassworks.discovery.HaDiscovery.Found(name, url)
-        PocketSetupActivity::class.java.getDeclaredMethod("heard").apply { isAccessible = true }.invoke(activity)
-        idle(3_000)
+    private fun hears(name: String, url: String, wait: Long = 3_000) {
+        PocketSetupActivity::class.java.getDeclaredMethod("heard", HaDiscovery.Found::class.java).apply { isAccessible = true }.invoke(activity, HaDiscovery.Found(name, url))
+        idle(wait)
+    }
+
+    // ---- the search, step by step as a wall panel's
+
+    private val network get() = "There's no Home Assistant on this network. Check that it's on, and that it uses the same network as this device. If you're out, use the address that works from anywhere."
+
+    @Test fun itLooksAsLongAndSaysTheSameAsAWallPanel() {
+        open()
+        assertTrue(texts().toString(), "Looking for your home" in texts() && "Type the address instead" in texts() && instead in texts())
+        idle(SetupTimes.FIND_STILL_MS - 500)
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        idle(1_000)
+        assertTrue(texts().toString(), "Still looking" in texts() && "Home Assistant can take a moment to answer." in texts())
+        idle(SetupTimes.FIND_NOTHING_MS - SetupTimes.FIND_STILL_MS)
+        assertEquals(listOf("Where's your home?", network, "Look again", "Type its address", "Change Wi-Fi", instead), texts())
+        tap("Look again")
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        idle(SetupTimes.FIND_NOTHING_MS + 100)
+        assertTrue(texts().toString(), network in texts())
+    }
+
+    @Test fun aLateHomeComesByItself() {
+        open()
+        idle(SetupTimes.FIND_NOTHING_MS + 100)
+        hears("Cabin", one, wait = 50)
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts() && "192.168.1.21:8123" in texts())
+        tap("Use a different one")
+        hears("Cabin", one)
+        assertTrue("the one they didn't want doesn't come back", "Type the address you open Home Assistant with." in texts())
+        back()
+        assertTrue(texts().toString(), "There it is" in texts())
+    }
+
+    @Test fun anEmptyFieldGivesWayAndATypedOneStays() {
+        open(); toAddress()
+        hears("Cabin", one)
+        assertTrue(texts().toString(), "There it is" in texts())
+        tap("Use a different one")
+        address.setText("home.ex")
+        val field = address
+        assertTrue(field.requestFocus())
+        hears("Maple Street", three)
+        assertSame("the same field", field, address)
+        assertTrue(field.isFocused && field.text.toString() == "home.ex")
+        back()
+        assertTrue(texts().toString(), "Which one is yours?" in texts() && "Cabin" in texts() && "Maple Street" in texts())
+        tap("Maple Street")
+        until("the login page") { engine.loads.isNotEmpty() }
+        assertTrue(engine.loads.last().startsWith(three))
+        back()
+        assertTrue(texts().toString(), "Which one is yours?" in texts())
+    }
+
+    /** Two that answer in the same moment are one question. */
+    @Test fun aSecondHomeIsWaitedFor() {
+        open()
+        hears("Cabin", one, wait = 200)
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        hears("Maple Street", three, wait = 100)
+        assertFalse("There it is" in texts())
+        idle(400)
+        assertTrue(texts().toString(), "Which one is yours?" in texts())
+    }
+
+    @Test fun aHomeHeardDuringTheQuestionIsThereAtOnce() {
+        firstStart()
+        hears("Cabin", one)
+        tap("Glassworks Pocket")
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
+    }
+
+    @Test fun aTypedAddressIsAskedInItsOwnScene() {
+        open(); toAddress()
+        tap("Connect")
+        assertTrue("nothing typed, nothing asked", "Type the address you open Home Assistant with." in texts())
+        address.setText("192.168.1.21")
+        asking = CountDownLatch(1)
+        tap("Connect")
+        assertEquals("Connecting to 192.168.1.21", texts().first())
+        back()
+        assertEquals("called off", "192.168.1.21", address.text.toString())
+        asking.countDown()
+        repeat(20) { Thread.sleep(5); idle() }
+        assertTrue("its answer is nobody's", engine.loads.isEmpty())
+        asking = CountDownLatch(1)
+        tap("Connect")
+        controller.pause().stop().start().resume() // out of the app, whose question ends then
+        idle()
+        assertEquals("there to be asked again", "192.168.1.21", address.text.toString())
+        asking.countDown()
+        tap("Connect")
+        until("the login page") { engine.loads.isNotEmpty() }
+    }
+
+    /** A home answered, and while a second one is waited for someone asks for the address field: that's what they get. */
+    @Test fun whoeverChoseToTypeStaysThere() {
+        open()
+        hears("Cabin", one, wait = 200)
+        tap("Type the address instead")
+        assertTrue(address.requestFocus())
+        idle(1_000)
+        assertTrue(texts().toString(), "Type the address you open Home Assistant with." in texts())
+        assertTrue("with the cursor in it", address.isFocused)
+        back()
+        assertTrue("the home is one step back", "There it is" in texts() && "Cabin" in texts())
+    }
+
+    @Test fun aHomeHeardJustBeforeSomeoneLeftIsThereOnReturn() {
+        open()
+        hears("Cabin", one, wait = 100)
+        controller.pause().stop()
+        idle(1_000)
+        controller.start().resume()
+        idle()
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
+    }
+
+    /** The answer comes while the app is out of sight: it's dropped, as one that comes after someone is back. */
+    @Test fun anAddressIsntFollowedInTheBackground() {
+        open(); toAddress()
+        address.setText("192.168.1.21")
+        asking = CountDownLatch(1)
+        tap("Connect")
+        controller.pause().stop()
+        asking.countDown()
+        repeat(40) { Thread.sleep(5); idle() }
+        assertNull("nothing is kept", SetupHome.saved(app))
+        controller.start().resume()
+        repeat(20) { Thread.sleep(5); idle() }
+        assertTrue("no login page", engine.loads.isEmpty())
+        assertEquals("there to be asked again", "192.168.1.21", address.text.toString())
+        tap("Connect")
+        until("the login page") { engine.loads.isNotEmpty() }
+    }
+
+    private fun keyboard(height: Int) {
+        stage.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, height)).build())
+        idle()
+    }
+    private val keys get() = shadowOf(app.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+
+    @Test fun afterAWrongAddressTheCursorAndTheKeyboardAreBack() {
+        open(); toAddress()
+        address.setText("home.example")
+        wrong = untrusted
+        tap("Connect"); see(NoHome.UNTRUSTED.text)
+        assertFalse("nobody was typing", address.isFocused || keys.isSoftInputVisible)
+        assertTrue(address.requestFocus())
+        tap("Connect"); see(NoHome.UNTRUSTED.text); idle()
+        assertTrue("the cursor", address.isFocused)
+        assertFalse("there was no keyboard", keys.isSoftInputVisible)
+        keyboard(500)
+        tap("Connect"); see(NoHome.UNTRUSTED.text); idle()
+        assertTrue("and the keyboard", address.isFocused && keys.isSoftInputVisible)
+    }
+
+    @Test fun whatWasWrongWithAnAddressIsntSaidOfAHomeThatAnswers() {
+        open(); toAddress()
+        address.setText("home.example")
+        wrong = untrusted
+        tap("Connect"); see(NoHome.UNTRUSTED.text)
+        address.setText("")
+        wrong = null
+        hears("Cabin", one)
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
+        assertFalse(texts().toString(), NoHome.UNTRUSTED.text in texts())
+    }
+
+    /** The scene comes with it: a live region alone says only what changes in it later. */
+    @Test fun talkBackHearsWhatWasWrong() {
+        shadowOf(app.getSystemService(android.view.accessibility.AccessibilityManager::class.java)).setEnabled(true)
+        open(); toAddress()
+        val said = ArrayList<String>()
+        stage.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: android.view.accessibility.AccessibilityEvent): Boolean {
+                if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT) said += event.text.joinToString()
+                return super.onRequestSendAccessibilityEvent(host, child, event)
+            }
+        }
+        address.setText("home.example")
+        wrong = untrusted
+        tap("Connect"); see(NoHome.UNTRUSTED.text); idle(1_000)
+        assertEquals(listOf(NoHome.UNTRUSTED.text), said)
+    }
+
+    @Test fun oneSearchForEachLook() {
+        var made = 0
+        PocketSetupActivity.http = { ms -> if (ms == 4_000) made++; http }
+        open(); idle()
+        assertEquals(1, made)
+        controller.pause().stop().start().resume(); idle()
+        assertEquals("back", 2, made)
+        idle(SetupTimes.FIND_NOTHING_MS + 100)
+        tap("Look again")
+        assertEquals(3, made)
+        tap("Type the address instead")
+        address.setText("192.168.1.21")
+        tap("Connect")
+        until("the login page") { engine.loads.isNotEmpty() }
+        assertEquals("the address is asked by the one there is", 3, made)
+        back()
+        assertEquals("back from the login page", 4, made)
+    }
+
+    @Test fun wifiIsChangedInAndroidsSettingsAndTheSearchStartsAgain() {
+        wifi(false)
+        open()
+        assertTrue(texts().toString(), texts().any { it.startsWith("You're not on Wi-Fi.") } && instead in texts())
+        tap("Look again")
+        assertTrue("it's seen to look", "Looking for your home" in texts())
+        idle(SetupTimes.FIND_NO_USE_MS + 100)
+        assertTrue(texts().toString(), texts().any { it.startsWith("You're not on Wi-Fi.") })
+        tap("Change Wi-Fi")
+        assertEquals(Settings.ACTION_WIFI_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        controller.pause().stop()
+        wifi(true)
+        controller.start().resume()
+        idle()
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+    }
+
+    /** Wi-Fi comes on from the quick settings: the app never left the screen. */
+    @Test fun wifiThatComesOnIsNoticed() {
+        wifi(false)
+        open()
+        idle(SetupTimes.FIND_NOTHING_MS + 100)
+        assertTrue(texts().any { it.startsWith("You're not on Wi-Fi.") })
+        wifi(true)
+        idle(5_100)
+        assertTrue(texts().toString(), network in texts())
     }
 
     @Test fun theHomeSomeoneHasIsntFoundAgain() {
@@ -1355,13 +1867,12 @@ class SetupFlowTest {
         hears("Cabin", one)
         assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
         assertFalse("Maple Street" in texts())
-        lookAgain()
+        (PocketSetupActivity::class.java.getDeclaredField("homes").apply { isAccessible = true }.get(activity) as MutableMap<*, *>).clear() // as another look does
         hears("Harbour House", three) // another house's, at the same address
         assertTrue(texts().toString(), "Harbour House" in texts())
         tap("That's my home")
         assertTrue("You have this address already" in texts())
     }
-    private fun lookAgain() { tap("Use a different one"); tap("Look again") }
 
     @Test fun withNoHomeLeftItsTheWayToOne() {
         pocket()

@@ -18,6 +18,7 @@ export const code = {
   recipe: dahuaVth5341g,
   appId: VTH_APP,
   offersKeyboard: false,
+  firmwareProps: ['ro.product.lamy.version', 'ro.build.version.incremental'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
@@ -30,6 +31,7 @@ export const code = {
     };
   },
   updateStates: Object.keys(UPDATE_STATES),
+  rebootsToRecoveryOnRemoval: true,
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) =>
     unprovision(p, on, undefined, undefined, { rebootToLoader: true }),
 };

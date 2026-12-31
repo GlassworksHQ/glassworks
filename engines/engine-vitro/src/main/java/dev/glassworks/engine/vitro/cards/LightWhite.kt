@@ -70,13 +70,7 @@ internal data class LightTint(
     val maxKelvin: Double = DEFAULT_MAX_KELVIN,
 ) {
     /** The color at [hue] (degrees) and [sat] (0–1), tinted. The marker reads the whites at the default kelvins, as HA's does. */
-    fun at(hue: Double, sat: Double, marker: Boolean = false): Int {
-        val rgb = listOf(5, 3, 1).map { n ->
-            val k = (n + hue / 60) % 6
-            brightness - brightness * sat * maxOf(minOf(k, 4 - k, 1.0), 0.0)
-        }
-        return of(rgb, marker)
-    }
+    fun at(hue: Double, sat: Double, marker: Boolean = false): Int = of(hsvToRgb(hue, sat, brightness), marker)
 
     /** [rgb] with the white channels mixed in (`rgbw2rgb`, `rgbww2rgb`). */
     fun of(rgb: List<Double>, marker: Boolean = false): Int {
@@ -116,6 +110,12 @@ internal data class LightTint(
     companion object {
         const val DEFAULT_MIN_KELVIN = 2700.0
         const val DEFAULT_MAX_KELVIN = 6500.0
+
+        /** Home Assistant's hsv2rgb before white channels or display rounding. */
+        fun hsvToRgb(hue: Double, sat: Double, value: Double): List<Double> = listOf(5, 3, 1).map { n ->
+            val k = (n + hue / 60) % 6
+            value - value * sat * maxOf(minOf(k, 4 - k, 1.0), 0.0)
+        }
     }
 }
 
@@ -146,13 +146,13 @@ internal class LightWhiteSliders(private val ctx: VitroCardContext, private val 
         }
         captions.forEachIndexed { i, key ->
             var line = 0f
-            val title = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            val title = cssBlockText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
                 gravity = if (rtl) Gravity.RIGHT else Gravity.LEFT
                 text = HaText.ui(key) + " *"
                 // `.title` sets no line height: GeckoView's `normal` one.
                 val fm = paint.fontMetrics
                 line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
-                lineBox(ctx, this, 14f, line / (14f * ctx.dp * ctx.theme.fontScale), gecko = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), line / (ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale), gecko = true)
             }
             // A caption too long for its line wraps, and moves the rest down.
             addView(title, place(5f, line).also { it.height = WRAP_CONTENT })

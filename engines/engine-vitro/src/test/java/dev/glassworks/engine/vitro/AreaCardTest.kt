@@ -73,6 +73,7 @@ class AreaCardTest {
         fontScale: Float = 1f,
         dark: Boolean = true,
         vars: Map<String, String> = emptyMap(),
+        actions: MutableList<String> = mutableListOf(),
     ): AreaCardView {
         val base = ThemeResolver.resolve(ThemeCatalog(), dark)
         val ctx = VitroCardContext(
@@ -81,7 +82,7 @@ class AreaCardTest {
             // The warnings' words are for an administrator.
             haUser = { JSONObject().put("is_admin", true) },
             haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { actions += it }, openMoreInfo = { actions += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         ).apply { this.cardLayout = cardLayout }
         return AreaCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
@@ -249,6 +250,18 @@ class AreaCardTest {
     }
 
     @Test
+    fun powerTotalRequiresAUnitOrStateClassEvenWhenTheStateParses() {
+        kitchen()
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+            .put(JSONObject().put("ei", "sensor.raw").put("ai", "kitchen"))
+            .put(JSONObject().put("ei", "sensor.meter").put("ai", "kitchen"))))
+        store.putLocal(EntityState("sensor.raw", "20", mapOf("device_class" to "power")))
+        store.putLocal(EntityState("sensor.meter", "80", mapOf("device_class" to "power", "unit_of_measurement" to "W")))
+        val card = card("""{"type":"area","area":"kitchen","sensor_classes":["power"]}""")
+        assertEquals("80 W", shownTexts(card).last().replace('\u00A0', ' '))
+    }
+
+    @Test
     fun sensorClassesShowTheMedianOfTheAreasSensorsByTheirOwnOrTheirDevicesArea() {
         kitchen()
         HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "dev1").put("name", "Hygrometer").put("area_id", "kitchen")))
@@ -301,6 +314,27 @@ class AreaCardTest {
     /** The header's own button (`.picture`, role="button"). */
     private fun header(card: AreaCardView): View =
         AreaCardView::class.java.getDeclaredField("header").also { it.isAccessible = true }.get(card) as View
+
+    @Test
+    fun januaryImageTapsUseTheCardActionUnlessTheImageHasAnActionAndATarget() {
+        kitchen()
+        fun tap(image: String = "", version: String = "2027.1.0"): List<String> {
+            val actions = mutableListOf<String>()
+            val config = JSONObject().put("type", "area").put("area", "kitchen").put("display_type", "camera")
+                .put("tap_action", JSONObject().put("action", "more-info").put("entity", "light.kitchen"))
+            if (image.isNotEmpty()) config.put("image_tap_action", JSONObject(image))
+            header(card(config.toString(), haVersion = version, actions = actions)).performClick()
+            return actions
+        }
+        assertEquals(emptyList<String>(), tap(version = "2026.12.0"))
+        assertEquals(listOf("light.kitchen"), tap())
+        assertEquals(listOf("/kitchen"), tap("""{"action":"navigate","navigation_path":"/kitchen"}"""))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "camera.stove").put("ai", "kitchen"))))
+        store.putLocal(EntityState("camera.stove", "idle", emptyMap()))
+        assertEquals(listOf("camera.stove"), tap())
+        assertEquals(listOf("camera.porch"), tap("""{"action":"more-info","entity":"camera.porch"}"""))
+        assertEquals(listOf("light.kitchen"), tap("""{"action":"none"}"""))
+    }
 
     @Test
     fun theHeadersButtonIsReadByTheCameraItOpensElseTheArea() {

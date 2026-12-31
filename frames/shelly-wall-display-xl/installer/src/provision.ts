@@ -2,7 +2,7 @@
 // screen from Shelly's launcher (disabled for user 0, never uninstalled), make it the home activity so Android shows no
 // chooser, then the person's settings. Undo's "keep its settings" gives the screen back the same way, in reverse.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, otherLaunchers, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, otherLaunchers, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, VENDOR_ADMIN, VENDOR_APPS, XL_APP } from './app';
 
@@ -32,7 +32,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   const r = new Steps(p, onStep);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, XL_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }) });
   o.onPhase?.({ step: 'home' });
   r.step('Shelly\'s launcher');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -74,7 +74,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, XL_APP);
   await compileInBackground(r, XL_APP);
-  return others.length ? { otherLaunchers: others } : {};
+  return { ...(others.length ? { otherLaunchers: others } : {}), ...(keptNewer ? { keptNewer } : {}) };
 }
 
 /**
@@ -117,9 +117,8 @@ export async function unprovision(
   if (!(await dropAdmin(p, sleep, XL_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   let removed = /Success/.test(await r.try(`pm uninstall ${XL_APP.package}`));
   if (!removed) {
-    // A retry after an earlier partial Undo finds the package already uninstalled; treat an empty `pm path` as removed.
-    const pathOut = await r.try(`pm path ${XL_APP.package}`);
-    if (!pathOut.includes('package:')) {
+    // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+    if (!(await isInstalled(p, XL_APP.package))) {
       removed = true;
     } else {
       const disOut = await r.try(`pm disable-user --user 0 ${XL_APP.package}`);

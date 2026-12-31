@@ -1,0 +1,68 @@
+{
+ "title": "Now with gas and water rate badges alone and no charts, updating live on a rate change.",
+ "frames": [],
+ "device_viewports": ["phone", "wide"],
+ "route": "native",
+ "panel": "/energy/now?historyBack=1&backPath=/home",
+ "transition": {
+  "states": {
+   "sensor.water_meter_rate": {
+    "state": "14.2",
+    "last_changed": 0,
+    "attributes": {"state_class": "measurement", "unit_of_measurement": "L/min", "device_class": "volume_flow_rate", "friendly_name": "Water meter"}
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.gas_meter": {
+    "state": "825.10",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "m³", "device_class": "gas", "friendly_name": "Gas meter"}
+   },
+   "sensor.gas_meter_rate": {
+    "state": "2.4",
+    "last_changed": -60,
+    "attributes": {"state_class": "measurement", "unit_of_measurement": "m³/h", "device_class": "volume_flow_rate", "friendly_name": "Gas meter"}
+   },
+   "sensor.water_meter": {
+    "state": "1398.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Water meter"}
+   },
+   "sensor.water_meter_rate": {
+    "state": "8.5",
+    "last_changed": -60,
+    "attributes": {"state_class": "measurement", "unit_of_measurement": "L/min", "device_class": "volume_flow_rate", "friendly_name": "Water meter"}
+   }
+  },
+  "history": {
+   "sensor.gas_meter": {"points": [["-20h", "822.00"], ["-338m", "823.50"], ["-38m", "825.10"]]},
+   "sensor.water_meter": {"points": [["-20h", "1000.00"], ["-338m", "1218.90"], ["-38m", "1398.00"]]}
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_rate": "sensor.gas_meter_rate"
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.water_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_rate": "sensor.water_meter_rate"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  },
+  "components": ["energy", "frontend", "sensor", "recorder", "lovelace"]
+ }
+}

@@ -102,4 +102,20 @@ describe('LeaveGuard', () => {
     });
     expect(leave()).toBe(true);
   });
+
+  it('asks before leaving and keeps the screen awake during Undo boot comparison before flashing starts', async () => {
+    const release = vi.fn(async () => {});
+    const request = vi.fn(async () => ({ release }));
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+    const store = new Store(initial('undo'));
+    registry.set({ base: '/shelly-wall-display-x2i', name: 'Shelly Wall Display X2i', session: { store, close: () => {} } as never });
+    render(<LeaveGuard />);
+    act(() => {
+      store.dispatch({ type: 'start', flow: 'undo', now: 0 });
+      store.dispatch({ type: 'progress', p: { overall: 0.07, phase: 'boot', phasePct: 0.5, title: 'Checking that this backup fits your panel', sub: '' } });
+    });
+    expect(leave()).toBe(true);
+    await act(() => Promise.resolve());
+    expect(request).toHaveBeenCalledWith('screen');
+  });
 });

@@ -27,7 +27,7 @@ internal class ViewMedia(private val viewport: HostViewport) {
     fun answers(): List<Boolean> = queries.map(::holds)
 
     // One Vitro can't read isn't known to hold: its rules stay out.
-    private fun holds(query: String) = VisibilityCondition.evaluateMediaQuery(query, viewport.widthDp, viewport.heightDp) == true
+    private fun holds(query: String) = VisibilityCondition.evaluateMediaQuery(query, viewport.widthCss, viewport.heightCss) == true
 
     /** [view] as the page's size has it now; [view] itself when no sheet in it asks. */
     fun of(view: ViewConfig): ViewConfig {

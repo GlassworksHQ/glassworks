@@ -28,7 +28,7 @@
       },
       "connect": {
         "title": "Collegati al pannello",
-        "body": "Collegalo a questo computer con Glassworks in esecuzione."
+        "body": "Collegalo a questo computer e lascialo acceso."
       }
     },
     "time": {
@@ -46,8 +46,8 @@
       "**Rilascia dopo 2 secondi.** Uno schermo scuro è normale."
     ],
     "drivers": {
-      "win": "Se USB Device (1f3a:efe8) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e ricollegalo.",
-      "linux": "Se USB Device (1f3a:efe8) non compare o non si apre, aggiungi una regola udev una volta sola per 1f3a:efe8 / 1f3a:1010, poi scollega il pannello e ricollegalo."
+      "win": "Se USB Device (1f3a:efe8) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e rimettilo in modalità di ripristino.",
+      "linux": "Se USB Device (1f3a:efe8) non compare o non si apre, aggiungi una regola udev una volta sola per 1f3a:efe8 / 1f3a:1010, poi scollega il pannello e rimettilo in modalità di ripristino."
     },
     "undo": {
       "factory": {
@@ -58,7 +58,7 @@
       "keep": {
         "title": "Mantieni le tue impostazioni",
         "detail": "Ripristina il software e le app originali di Aqara e conserva le impostazioni Wi-Fi e del pannello.",
-        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara."
+        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara. Il debug USB è ancora attivo; quel ripristino disattiva anche questo."
       },
       "giveBack": {
         "lede": "Tieni acceso e collegato il tuo pannello. Kiln rimuove Glassworks e riattiva le app di Aqara prima di ripristinare il tuo backup.",

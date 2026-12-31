@@ -18,6 +18,13 @@ data class ProfileTheme(
         .put("primaryColor", primaryColor).put("accentColor", accentColor)
 
     companion object {
+        // themes-mixin.ts:101-113. These colors belong to the current server state, never the saved profile.
+        internal fun warning(config: JSONObject): ProfileTheme? = when {
+            config.optBoolean("recovery_mode") -> ProfileTheme("default", null, "#db4437", "#ffca28")
+            config.optBoolean("safe_mode") -> ProfileTheme("default", null, "#e48629", "#db4437")
+            else -> null
+        }
+
         fun parse(value: JSONObject): ProfileTheme {
             // Keep CSS alpha on the color itself. HA drops it only for the palette, tint and rgb-* values.
             fun color(key: String): String? {

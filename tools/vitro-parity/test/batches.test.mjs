@@ -834,6 +834,17 @@ test('chrome cases expand by device_viewports without a default canvas screen an
   assert.equal(tabsBatch.chrome_dashboard.views[1].title, 'Climate');
 });
 
+test('both engines draw a selected sidebar row docked and in the drawer in both themes (#2859)', () => {
+  const sidebar = loadCases(corpusDir).filter((c) => c.id.startsWith('chrome-sidebar-'));
+  const { screens } = devicePlan(corpusDir, sidebar);
+  const selected = screens.filter((b) => ['web', 'vitro'].every((engine) => fixtureForEngine(b, engine).show_in_sidebar === true));
+  for (const dark of [false, true]) {
+    const theme = selected.filter((b) => sidebar.find((c) => c.id === b.cases[0]).dark === dark);
+    assert.ok(theme.some((b) => b.viewport === 'wide' && b.chrome.sidebar === 'docked'), `docked dark=${dark}`);
+    assert.ok(theme.some((b) => b.viewport === 'narrow' && b.chrome.action === 'drawer'), `drawer dark=${dark}`);
+  }
+});
+
 test('chrome_dashboard preserves button_card_templates and batchManifest preserves chrome (#2211)', () => {
   const templated = {
     id: 'chrome-header-templated',
@@ -965,4 +976,20 @@ test('a case\'s own theme is its theme_vars over its named theme, for a card or 
   assert.deepEqual(caseTheme(viewCase, themes), { name: 'Parity case v', vars: rows });
   assert.equal(batchView('b0', [viewCase]).theme, 'Parity case v');
   assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card or view/);
+});
+
+test('panel cases with chrome skip chrome_dashboard while preserving panel and chrome', () => {
+  const energyDocked = {
+    id: 'energy-panel-sidebar-docked',
+    frames: [],
+    device_viewports: ['wide'],
+    panel: '/energy',
+    chrome: { sidebar: 'docked' },
+    fixture: { states: {} },
+  };
+  const [batch] = planBatches([energyDocked], { heightOf: () => 200, budget: 5400 });
+  assert.equal(batch.panel, '/energy');
+  assert.deepEqual(batch.chrome, { sidebar: 'docked' });
+  assert.equal(batch.chrome_dashboard, undefined);
+  assert.equal(batch.viewport, 'wide');
 });

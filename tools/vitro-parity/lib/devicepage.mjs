@@ -183,13 +183,23 @@ export async function pageProbe(opts, topLevelViewCards) {
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
     // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
     const seen = new Set();
+    const marqueeMs = opts.marqueeMs > 0 ? opts.marqueeMs : 0;
     for (const root of roots) {
       for (const a of root.getAnimations ? root.getAnimations() : []) {
         if (seen.has(a)) continue;
         seen.add(a);
         try {
           const t = a.effect && a.effect.getComputedTiming();
-          if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+          if (t && t.iterations === Infinity) {
+            if (marqueeMs > 0 && a.animationName === 'bubble-scroll') {
+              // Hold Bubble's marquee at the raw marqueeMs offset: Vitro matches Bubble Card v3.4.3's two-pass
+              // duration (`textWidth / 16` on first layout, `half / 16` after a resize or text change, #4025).
+              a.pause();
+              a.currentTime = marqueeMs;
+            } else {
+              a.cancel();
+            }
+          } else a.finish();
         } catch (e) { /* not ours to stop */ }
       }
     }
@@ -280,12 +290,14 @@ export async function pageProbe(opts, topLevelViewCards) {
   const chromeMode = !!(opts && opts.chrome);
   const toastMode = !!(opts && opts.toast);
   const popUpMode = !!(opts && opts.popup);
-  const loaded = panelMode
-    ? !!(opts.panelInfo && opts.panelInfo.el)
-    : chromeMode
-      ? !!(opts.chromeInfo && opts.chromeInfo.loaded)
-      : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
-        && !!e.shadowRoot && e.hasUpdated !== false);
+  const loaded = panelMode && chromeMode
+    ? !!(opts.panelInfo && opts.panelInfo.el && opts.chromeInfo && opts.chromeInfo.loaded)
+    : panelMode
+      ? !!(opts.panelInfo && opts.panelInfo.el)
+      : chromeMode
+        ? !!(opts.chromeInfo && opts.chromeInfo.loaded)
+        : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
+          && !!e.shadowRoot && e.hasUpdated !== false);
   const panelPending = panelMode ? (opts.panelInfo ? opts.panelInfo.pending : 1) : 0;
   // The run never takes such a page, however long it waited (DeviceParityRun).
   const panelZoomPending = panelMode && opts.panelAction === 'zoom' && opts.panelInfo?.zoomPending !== false;
@@ -475,8 +487,10 @@ export async function pageProbe(opts, topLevelViewCards) {
       return null;
     };
     const pill = find(badge);
-    if (!pill) return {};
-    const s = getComputedStyle(pill);
+    return pill ? { corners: radii(pill, r) } : {};
+  };
+  const radii = (surface, r) => {
+    const s = getComputedStyle(surface);
     // "6px", "50%", or both ways of an ellipse: "6px 8px".
     const both = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => {
       const [x, y] = String(s[`border${c}Radius`]).split(' ');
@@ -486,7 +500,20 @@ export async function pageProbe(opts, topLevelViewCards) {
     const [tl, tr, br, bl] = both;
     const fit = (room, sum) => (sum > room ? room / sum : 1);
     const f = Math.min(fit(r.width, tl[0] + tr[0]), fit(r.width, bl[0] + br[0]), fit(r.height, tl[1] + bl[1]), fit(r.height, tr[1] + br[1]));
-    return { corners: both.map(([x]) => Math.round(x * f * 100) / 100) };
+    return both.map(([x]) => Math.round(x * f * 100) / 100);
+  };
+  // The stack is one slot. Its children's faint outlines can disappear without tripping a color gate (#4541).
+  // Only after HA restores their shape, read the actual ha-card surfaces in the row's order, as VitroDump does.
+  const panelCorners = (card, inner) => {
+    if (card.layout !== 'panel' || inner?.localName !== 'hui-horizontal-stack-card' || !inner.hasAttribute('ispanel')) return {};
+    const corners = [];
+    for (const child of inner.shadowRoot.querySelectorAll('hui-card')) {
+      const surface = child.firstElementChild?.shadowRoot?.querySelector('ha-card');
+      if (!surface) continue;
+      const r = surface.getBoundingClientRect();
+      if (r.width && r.height) corners.push(...radii(surface, r));
+    }
+    return corners.length ? { corners } : {};
   };
   let alignedCards = 0;
   // The cells `align` has at a whole pixel, moved there or there already.
@@ -718,7 +745,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
   }
-  if (panelMode && opts.panelInfo && opts.panelInfo.el) {
+  if (panelMode && !chromeMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
     // Energy's sections scroll with the document. Compare the viewport including the sticky header and footer.
     if (pe.localName === 'ha-panel-energy' || (opts.panelAction && opts.panelInfo.pickerOpen)) {
@@ -810,7 +837,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       const r = card.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       owners.set(card, slots.length);
-      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...panelCorners(card, inner), ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
     }
   }
   if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
@@ -1150,8 +1177,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
     // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231). A pop-up scrolls
     // its cards the same way: what is past its bottom edge isn't read, as in Vitro's dump (#3362).
-    const sheet = popUpMode ? opts.popUpInfo?.el : opts?.moreInfo && opts.dialog?.el;
-    const clip = sheet ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    // The Media page's albums are cards in its list, under which its player's bar lies: they too are read as the
+    // page's clips leave them, up to the page.
+    const mediaPage = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-media-browser' && opts.panelInfo.el;
+    const sheet = popUpMode ? opts.popUpInfo?.el : (opts?.moreInfo && opts.dialog?.el) || mediaPage;
+    const energyPanel = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-energy';
+    const clip = sheet || energyPanel ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
@@ -1208,6 +1239,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if ((sheet ? e === sheet : e === outerCard) || topLayer(e) || es.position === 'fixed') break;
     }
+    // A 0 px wide or tall clip hides every glyph and any ellipsis: nothing of the text shows in the picture (#4206).
+    if (clip.r <= clip.l || clip.b <= clip.t) return;
     // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
     // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
     // page, 110.963 in Vitro, against a scroll port's edge at 111.0), so such a character reads either way. The same
@@ -1415,8 +1448,19 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       });
       if (ellipsized && !out.includes('…')) {
-        out = out.replace(/\s+$/, '') + '…';
-        if (cutLine >= 0) drawnLines.add(cutLine);
+        // A clamped line with 0 px content width draws no visible "…" on either side of the page (#4206).
+        if (!ell || ell.right > ell.left) {
+          out = out.replace(/\s+$/, '') + '…';
+          if (cutLine >= 0) drawnLines.add(cutLine);
+          if (!bx && cutLine >= 0) {
+            const firstOn = chars.find((c) => c.line === cutLine && c.r);
+            if (firstOn) {
+              const w = ell ? ell.width : ellipsisWidth(st);
+              const l = ell && ell.rtl ? Math.max(clip.l, ell.left) : Math.min(clip.r - w, ell ? ell.right - w : firstOn.r.left);
+              bx = { l, t: firstOn.r.top, r: l + w, b: firstOn.r.bottom };
+            }
+          }
+        }
       }
       // The characters read with the clip's edges moved out by `d` CSS px (in, when negative), as
       // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
@@ -1445,10 +1489,13 @@ export async function pageProbe(opts, topLevelViewCards) {
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
       // Whether something above or below cuts into the one line's glyphs, as a calendar's header does to the days its
-      // grid is scrolled behind (#4628). A fifth of the font's size at the box's top and bottom holds next to no ink.
+      // grid is scrolled behind (#4628), and by how much (CSS px, #4675). A fifth of the font's size at the box's top
+      // and bottom holds next to no ink.
       const blank = parseFloat(st.fontSize) / 5;
-      const cut = !!bx && drawnLines.size === 1 && (clip.t > bx.t + blank || clip.b < bx.b - blank);
-      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars, cut };
+      const cutTop = bx && drawnLines.size === 1 ? Math.max(0, clip.t - bx.t) : 0;
+      const cutBottom = bx && drawnLines.size === 1 ? Math.max(0, bx.b - clip.b) : 0;
+      const cut = cutTop > blank || cutBottom > blank;
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars, cut, cutTop, cutBottom };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -1492,7 +1539,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek, edgeChars, cut } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars, cut, cutTop, cutBottom } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const vis = out.replace(/\s+/g, ' ').trim();
@@ -1523,7 +1570,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
       ...edgeRun(edgeChars, out), ...(bx && faded(box, { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }) ? { faded: true } : {}),
-      ...(cut ? { cut: true } : {}),
+      ...(cut ? { cut: true } : {}), ...(cutTop > 0 ? { cutTop } : {}), ...(cutBottom > 0 ? { cutBottom } : {}),
     });
     holders.push(box);
   };
@@ -1564,6 +1611,50 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }));
   for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) { texts.splice(i, 1); holders.splice(i, 1); }
+  // Text that's there but can't be seen (HiddenText.kt has the same rule for Vitro): its whole box is inside one opaque
+  // rounded shape drawn above it, as the last week's numbers are under the Calendar page's floating button. In part, or
+  // under anything see-through, it's judged like any other.
+  const solidOver = (e, stop, b) => {
+    const st = getComputedStyle(e);
+    if (rgba(st.backgroundColor)?.a !== 1) return false;
+    // One plain box, filled to its edges: a line of text broken in two, a table's part, a fill that stops at the
+    // padding, a cut-out or another corner shape can leave the text in sight.
+    if (st.backgroundClip !== 'border-box' || (st.clip || 'auto') !== 'auto' || st.display.startsWith('table')) return false;
+    if ((st.cornerShape || 'round') !== 'round' || e.getClientRects().length !== 1) return false;
+    const r = e.getBoundingClientRect();
+    if (b.x < r.left || b.y < r.top || b.x + b.w > r.right || b.y + b.h > r.bottom) return false;
+    const radii = [st.borderTopLeftRadius, st.borderTopRightRadius, st.borderBottomLeftRadius, st.borderBottomRightRadius];
+    if (radii.some((v) => !/^[\d.]+px$/.test(v))) return false;
+    const k = Math.min(Math.max(...radii.map(parseFloat)), r.width / 2, r.height / 2);
+    for (const x of [b.x, b.x + b.w]) for (const y of [b.y, b.y + b.h]) {
+      const dx = Math.max(r.left + k - x, x - (r.right - k), 0);
+      const dy = Math.max(r.top + k - y, y - (r.bottom - k), 0);
+      if (Math.hypot(dx, dy) > k) return false;
+    }
+    for (let p = e; p && !stop.has(p); p = up(p)) {
+      if (p.nodeType !== 1) continue;
+      const s = getComputedStyle(p);
+      if (s.opacity !== '1' || s.transform !== 'none' || s.filter !== 'none' || s.mixBlendMode !== 'normal') return false;
+      if ([s.rotate, s.scale, s.translate, s.offsetPath].some((v) => (v || 'none') !== 'none')) return false;
+      if ((s.maskImage || 'none') !== 'none' || (s.clipPath || 'none') !== 'none') return false;
+    }
+    return true;
+  };
+  texts.forEach((t, i) => {
+    const b = t.box;
+    if (!b) return;
+    const own = new Set();
+    for (let e = holders[i]; e; e = up(e)) own.add(e);
+    // What lies on top at the middle and at each corner, up to where it and the text part ways.
+    let over = null;
+    for (const [x, y] of [[0.5, 0.5], [0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]]) {
+      const here = [];
+      for (let e = hit(b.x + b.w * x, b.y + b.h * y); e && !own.has(e); e = up(e)) if (e.nodeType === 1) here.push(e);
+      over = over ? over.filter((e) => here.includes(e)) : here;
+      if (!over.length) return;
+    }
+    if (over.some((e) => solidOver(e, own, b))) t.covered = true;
+  });
   // Whether HA's number formatters agree with its own locale. HA builds them asynchronously each time its locale
   // changes (its profile's language and number format arrive after the page starts), from the locale at that moment,
   // and a page can keep formatters built for the locale before (CI: "3.4 °C" in a German profile whose other texts
@@ -1734,7 +1825,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (!(w > 0 && ht > 0)) return null;
     return { x: hr.left + (hr.width - w) / 2, y: hr.top + (hr.height - ht) / 2, width: w, height: ht };
   };
-  if (panelMode && opts.panelInfo && opts.panelInfo.el) {
+  if (panelMode && !chromeMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
     if (opts.panelInfo.pickerOpen && opts.panelInfo.pickerEl) {
       const gp = opts.panelInfo.pickerEl;
@@ -1801,6 +1892,31 @@ export async function pageProbe(opts, topLevelViewCards) {
             return hl && hl.textContent.replace(/\s+/g, ' ').trim() === spec.row;
           });
           if (hit) emitRow(spec.name, hit);
+        }
+      }
+    } else if (pe.localName === 'ha-panel-energy') {
+      // Energy's sticky date bar (`hui-view-footer`) sits over scrolled cards below it (#4767): drop texts whose
+      // center lies behind it and mark 1-line texts straddling its top edge as cut from below.
+      const vf = findViewFooterCard();
+      let fr = vf ? vf.cell.getBoundingClientRect() : null;
+      if (vf && (!fr || fr.width < 1 || fr.height < 1) && vf.inner) fr = vf.inner.getBoundingClientRect();
+      if (vf && fr && fr.width >= 1 && fr.height >= 1) {
+        addReg('view-footer', fr, false);
+        const insideFooter = (el) => {
+          for (let cur = el; cur; cur = up(cur)) if (cur === vf.cell) return true;
+          return false;
+        };
+        for (let i = texts.length - 1; i >= 0; i--) {
+          const b = texts[i].box;
+          if (!b || insideFooter(holders[i])) continue;
+          const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+          if (cx >= fr.left && cx <= fr.right && cy >= fr.top && cy <= fr.bottom) {
+            texts.splice(i, 1); holders.splice(i, 1);
+          } else if (texts[i].lines === 1 && b.x < fr.right && b.x + b.w > fr.left && b.y < fr.top && b.y + b.h > fr.top) {
+            const cb = Math.max(texts[i].cutBottom || 0, b.y + b.h - fr.top);
+            texts[i].cutBottom = cb;
+            if (cb > (texts[i].size || 0) / 5) texts[i].cut = true;
+          }
         }
       }
     } else if (pe.shadowRoot) {
@@ -1920,7 +2036,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, ...(dialogSwitchProblem ? { dialogSwitchProblem } : {}), panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    ...(opts?.panelInfo?.missingStrategyText ? { missingStrategyText: true } : {}),
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, ...(dialogSwitchProblem ? { dialogSwitchProblem } : {}), panelPending, panelZoomPending, chromePending, ...(opts?.chromeInfo?.overflowReason ? { overflowReason: opts.chromeInfo.overflowReason } : {}), overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -2009,15 +2126,22 @@ export function moreInfoDialog(opts) {
     }
     if (!editor.shadowRoot || !editor.shadowRoot.querySelector('.cm-line')) return wait('no lines in the editor');
     // The editor colors plain values as it's made, from what it has parsed by then, and again only when its text or its
-    // window changes (codemirror.ts, `yamlScalarHighlighter`): on a slow device they stay black. A letter set to itself is a change.
-    if (![...editor.shadowRoot.querySelectorAll('.yaml-string')].length) {
-      const cm = editor.codemirror;
-      if (cm && !(nowMs() - at.colored < 1000)) {
-        at.colored = nowMs();
-        cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } });
-      }
-      return wait('the editor never colored its plain values');
+    // window changes (codemirror.ts, `yamlScalarHighlighter`). A letter set to itself is a change. CodeMirror gives its
+    // parser 20 ms a change by Date.now(), and the held clock moves 1 ms each time it's read (holdClock): 20 steps, on any
+    // device, and the next change starts it over. Only once the page had read the clock 999 times did it get to the end
+    // (#4977). So the clock stands still during the change, and the parser gets through the whole text in it.
+    const cm = editor.codemirror;
+    const plain = editor.shadowRoot.querySelectorAll('.yaml-string').length > 0;
+    if (cm && (at.editor !== editor || (!plain && nowMs() - at.colored >= 1000))) {
+      at.editor = editor;
+      at.colored = nowMs();
+      const read = Date.now;
+      const now = Date.now();
+      Date.now = () => now;
+      try { cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } }); } finally { Date.now = read; }
+      return wait('the editor was just colored');
     }
+    if (!plain) return wait('the editor never colored its plain values');
     for (const part of opts.editorOnly || []) {
       const root = part.host ? editor.shadowRoot.querySelector(part.host)?.shadowRoot : editor.shadowRoot;
       const found = root ? root.querySelectorAll(part.select).length : 0;
@@ -2242,10 +2366,11 @@ export function moreInfoDialog(opts) {
 }
 
 /**
- * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`), logbook detail (`dialog-logbook-detail`, #3989) or
+ * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`), logbook detail (`dialog-logbook-detail`, #3989), event
+ * detail (`dialog-calendar-event-detail`) or
  * media players (`dialog-join-media-players`, #4416) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, a media card's join button for `speakers`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, a calendar list's first event for `calendar-event`, a media card's join button for `speakers`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2269,7 +2394,7 @@ export function actionDialog(opts) {
     }
     return out;
   };
-  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail', speakers: 'dialog-join-media-players' }[kind] || 'dialog-enter-code';
+  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail', 'calendar-event': 'dialog-calendar-event-detail', speakers: 'dialog-join-media-players' }[kind] || 'dialog-enter-code';
   const hostEl = find(document, hostTag);
   if (hostEl && hostEl.shadowRoot) {
     for (const wrapper of ['wa-dialog', 'wa-drawer']) {
@@ -2314,6 +2439,10 @@ export function actionDialog(opts) {
     } else if (kind === 'logbook-detail') {
       const entry = find(document, 'ha-logbook-entry');
       target = (entry && entry.shadowRoot && entry.shadowRoot.querySelector('[role="button"]')) || null;
+    } else if (kind === 'calendar-event') {
+      // FullCalendar listens on the calendar itself: `ha-fc-event` is Home Assistant's class for an event, `fc-event` FullCalendar 6's.
+      const cal = find(document, 'ha-full-calendar');
+      target = (cal && cal.shadowRoot && cal.shadowRoot.querySelector('.ha-fc-event, .fc-event')) || null;
     } else if (kind === 'code-text') {
       const feat = find(document, 'hui-lock-commands-card-feature');
       const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];
@@ -2549,6 +2678,33 @@ export function panelState(opts) {
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
+  let missingStrategyText = false;
+  let emptyStrategy = false;
+  if (tag === 'ha-panel-light' || tag === 'ha-panel-climate' || tag === 'ha-panel-maintenance' || tag === 'ha-panel-security') {
+    const view = el._lovelace?.config?.views?.[0];
+    const cards = [];
+    const visit = (card) => {
+      if (!card) return;
+      cards.push(card);
+      card.cards?.forEach(visit);
+      if (card.card) visit(card.card);
+    };
+    for (const part of [view, view?.sidebar]) {
+      part?.cards?.forEach(visit);
+      part?.sections?.forEach((section) => section.cards?.forEach(visit));
+    }
+    // A generated view with no cards still mounts its sections layout. Wait for its first update.
+    emptyStrategy = Array.isArray(view?.sections) && !cards.length && !el.isUpdatePending
+      && inside.some((e) => e.localName === 'hui-sections-view' && e.hasUpdated && !e.isUpdatePending);
+    const blankStrategyText = cards.some((c) => (c.type === 'heading' && !c.heading)
+      || (Array.isArray(c.badges) && c.badges.some((b) => b.type === 'button' && !b.text)));
+    const blankHeadingDom = cards.some((c) => c.type === 'heading')
+      && inside.some((e) => e.localName === 'hui-heading-card' && !String(e.shadowRoot?.textContent || '').trim());
+    // The panel wait is bounded. A strategy generated before translations arrived can keep a blank heading.
+    missingStrategyText = blankStrategyText || blankHeadingDom;
+    if (!hasKey('ui.panel.lovelace.strategy.home.areas') || (!emptyStrategy && !inside.some((e) => e.localName === 'hui-card'))
+        || missingStrategyText || el.isUpdatePending) pending++;
+  }
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
   }
@@ -2898,7 +3054,7 @@ export function panelState(opts) {
       }
     }
   }
-  return { el, pending, pickerOpen, pickerEl, zoomPending };
+  return { el, pending, pickerOpen, pickerEl, zoomPending, missingStrategyText, emptyStrategy };
 }
 
 /**
@@ -2907,7 +3063,7 @@ export function panelState(opts) {
  * ready triggers `opts.chrome.action` (`overflow` or `drawer`) at most once without double-toggling.
  * Runs inside HA's page: self-contained, as [pageProbe].
  */
-export function chromeState(opts) {
+export function chromeState(opts, panelInfo) {
   if (!opts || !opts.chrome) return null;
   const find = (root, name) => {
     if (!root) return null;
@@ -2928,8 +3084,10 @@ export function chromeState(opts) {
   const hass = ha && ha.hass;
   const main = find(document, 'home-assistant-main');
   const hui = find(document, 'hui-root');
-  const headerEl = hui && hui.shadowRoot && hui.shadowRoot.querySelector('.header');
-  if (!main || !hui || !hui.shadowRoot || !shown(headerEl)) {
+  const topBar = hui ? null : find(document, 'ha-top-app-bar-fixed');
+  const headerRoot = hui ? hui.shadowRoot : topBar && topBar.shadowRoot;
+  const headerEl = headerRoot && headerRoot.querySelector(hui ? '.header' : '.top-app-bar');
+  if (!main || !headerRoot || !shown(headerEl)) {
     return { loaded: false, pending: 1, headerEl: null, toggleEl: null, actionsEl: null, dropdownEl: null, menuEl: null, menuOpen: false, sidebarEl: null, sidebarVisible: false };
   }
   let pending = 0;
@@ -2946,8 +3104,17 @@ export function chromeState(opts) {
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (!hasKey('ui.sidebar.sidebar_toggle')) pending++;
   // Wait for the underlying dashboard cards to lay out so chrome captures never race the view underneath (#2211).
-  const firstCard = find(hui.shadowRoot, 'hui-card');
-  if (!shown(firstCard)) pending++;
+  // Skip hidden cards (such as Energy's uncompared energy-compare card) by checking for any shown hui-card.
+  const hasShownCard = (root) => {
+    if (!root) return false;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'hui-card' && shown(e)) return true;
+      if (e.shadowRoot && hasShownCard(e.shadowRoot)) return true;
+    }
+    return false;
+  };
+  const viewRoot = hui ? hui.shadowRoot : find(document, 'hui-view');
+  if (!panelInfo?.emptyStrategy && !hasShownCard(viewRoot)) pending++;
 
   const wantDock = opts.chrome.sidebar || 'always_hidden';
   if (hass && hass.dockedSidebar && hass.dockedSidebar !== wantDock) {
@@ -2958,10 +3125,12 @@ export function chromeState(opts) {
     pending++;
   }
 
-  const menuBtn = hui.shadowRoot.querySelector('ha-menu-button');
-  const toggleBtn = (menuBtn && menuBtn.shadowRoot && menuBtn.shadowRoot.querySelector('ha-icon-button')) || menuBtn;
-  const toggleEl = shown(menuBtn) && shown(toggleBtn) ? toggleBtn : null;
-  const actionsEl = hui.shadowRoot.querySelector('.action-items');
+  const menuBtn = headerRoot.querySelector('ha-menu-button');
+  const backBtn = headerRoot.querySelector('ha-icon-button-arrow-prev');
+  const navHost = shown(menuBtn) ? menuBtn : shown(backBtn) ? backBtn : null;
+  const toggleBtn = (navHost && navHost.shadowRoot && navHost.shadowRoot.querySelector('ha-icon-button')) || navHost;
+  const toggleEl = navHost && shown(toggleBtn) ? toggleBtn : null;
+  const actionsEl = hui ? hui.shadowRoot.querySelector('.action-items') : null;
 
   const drawerEl = main.shadowRoot && main.shadowRoot.querySelector('ha-drawer');
   const sidebarEl = find(main.shadowRoot || document, 'ha-sidebar');
@@ -2991,14 +3160,37 @@ export function chromeState(opts) {
   let menuEl = null;
   let menuOpen = false;
   let overflowTap;
+  let overflowReason;
   if (opts.chrome.action === 'overflow') {
-    const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
+    const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
-    if (dropdownEl && dropdownEl.open && shown(menuEl)) {
+    // ha-dropdown.showMenu selects the trigger, but ha-icon-button paints its circle *behind*
+    // ha-button's .button. Its :active fill covers the circle until release and then fades (#5270).
+    const selectedProblem = () => {
+      if (!trigger.hasAttribute('selected')) return 'not selected';
+      const button = trigger.shadowRoot?.querySelector('ha-button');
+      const base = button?.shadowRoot?.querySelector('.button');
+      if (!base) return 'no button';
+      if (base.matches(':active')) return 'still :active';
+      const fill = getComputedStyle(base).backgroundColor;
+      if (fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent') return `fill not clear (${fill})`;
+      const circleOpacity = getComputedStyle(button, '::after').opacity;
+      if (circleOpacity !== '0.1') return `not selected (circle opacity ${circleOpacity})`;
+      return null;
+    };
+    const problem = !dropdownEl
+      ? 'no dropdown'
+      : !dropdownEl.open
+        ? 'menu closed'
+        : !shown(menuEl)
+          ? 'menu hidden'
+          : selectedProblem();
+    if (!problem) {
       menuOpen = true;
     } else {
       pending++;
+      overflowReason = problem;
       // Android taps the trigger once. Scripted showMenu() or click() leaves the first item :focus-visible.
       if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger)) {
         const r = trigger.getBoundingClientRect();
@@ -3007,7 +3199,7 @@ export function chromeState(opts) {
     }
   }
 
-  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, sidebarEl, sidebarVisible };
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, overflowReason, sidebarEl, sidebarVisible };
 }
 
 /**
@@ -3558,11 +3750,12 @@ export function probeSource(topLevelViewCards) {
     const panelLayout = (${panelLayoutSettle})();
     const h = (${hasSettle})();
     const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
+    const panelInfo = opts?.panel ? (${panelState})(opts) : null;
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
       ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
-      ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
-      ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
+      ...(panelInfo ? { panelInfo } : {}),
+      ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts, panelInfo) } : {}),
       ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
       ...(opts && opts.popup ? { popUpInfo: (${popUpState})(opts) } : {}),
     };
@@ -3590,6 +3783,7 @@ export function probeSource(topLevelViewCards) {
     if (opts?.cardZoom) r.cardZoomPending = (${cardZoomSettle})(!!opts.moreInfo);
     if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
+    if (window.__gwPanelRebuild) r.panelRebuild = window.__gwPanelRebuild;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
     r.masonryPending = m.pending;
@@ -3689,10 +3883,14 @@ export function panelLayoutSettle() {
         for (const card of (e.shadowRoot || e).querySelectorAll('hui-card')) {
           const el = card.firstElementChild;
           if (!card.layout || !el?.requestUpdate || !el.constructor.elementProperties?.has('layout')) continue;
-          if (el.__gwLaidOut !== card.layout) {
+          // HuiStackCard.update restores the children's shape only for changedProperties.has('layout').
+          // Assigning the same value and requesting an unnamed update doesn't take that branch (#4541).
+          const stack = ['hui-horizontal-stack-card', 'hui-vertical-stack-card', 'hui-grid-card'].includes(el.localName);
+          if (el.__gwLaidOut !== card.layout || (stack && !el.hasAttribute('ispanel'))) {
             el.__gwLaidOut = card.layout;
             el.layout = card.layout;
-            el.requestUpdate();
+            if (stack) el.requestUpdate('layout');
+            else el.requestUpdate();
             pending++;
           } else if (el.isUpdatePending) pending++;
         }

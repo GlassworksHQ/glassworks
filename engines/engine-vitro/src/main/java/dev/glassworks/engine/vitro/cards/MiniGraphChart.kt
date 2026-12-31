@@ -37,6 +37,7 @@ internal class MiniGraphChart(
     context: Context,
     /** `--primary-background-color`, the points' fill (`style.js:278`). */
     private val pointFill: Int,
+    private var svgHeight: Double = 100.0,
 ) : View(context) {
     /** One entity's drawing, in viewBox units. Null parts aren't drawn. */
     class Series(
@@ -90,7 +91,6 @@ internal class MiniGraphChart(
 
     /** Whether it has a graph yet: until its history is in, its place is there but nothing to touch. */
     val drawn: Boolean get() = series.isNotEmpty()
-    private var svgHeight = 100.0
     private var lineWidth = 5.0
     private var filled = true
     private var fade = false
@@ -303,7 +303,8 @@ internal class MiniGraphChart(
     private fun drawBars(canvas: Canvas, bars: MiniGraphGraph.Bars, colors: IntArray, touched: Int) {
         if (bars.width <= 0) return
         val s = width / MiniGraphGraph.SVG_WIDTH
-        val thin = bars.width * s < THIN_BAR
+        val widthPx = bars.width * s
+        val thin = widthPx >= MIN_SNAPPED_WIDTH && widthPx < THIN_BAR
         fun start(px: Double) = px.toFloat().let { if (thin) startOf(it) else it }
         fun end(px: Double) = px.toFloat().let { if (thin) endOf(it) else it }
         for (i in 0 until bars.size) {
@@ -332,12 +333,12 @@ internal class MiniGraphChart(
         const val FADE_BOTTOM = 0.15f
 
         /**
-         * Bars under 2 device px wide (96 of them in a 150 px card) are filled as WebRender fills a rect: the px whose
-         * middle is in it, each as far as it's covered, and none covered less than half. Their gaps, half a px wide, stay
-         * dark then, where blending both edges runs the bars together. GeckoView draws a chart's rects either that way or
-         * blended (its WebRenderCommandBuilder picks by the items around each); the wider bars of the device run are blended.
-         * The 2 px limit is measured from the device run's pictures; it isn't in GeckoView's source.
+         * WebRender can either blend both edges or drop pixels whose centers lie outside the bar, depending on
+         * nearby content. In the full device draw it drops them for 96 bars in a 150 CSS px card at 1.5x, keeping
+         * the gaps dark. At 1x it blends them. Below 1.5 device px, dropping a partial edge can leave less than
+         * one pixel of ink across a bar or erase a subpixel bar entirely. The upper limit comes from the device draw.
          */
+        const val MIN_SNAPPED_WIDTH = 1.5
         const val THIN_BAR = 2.0
 
         /** Where a thin bar's left or top edge at [px] starts to show. */

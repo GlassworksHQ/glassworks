@@ -49,7 +49,7 @@ internal object MoreInfoDetails {
     /** Where a long text is written and cut. Tests put their own. */
     internal var worker: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-details").apply { isDaemon = true } }
 
-    fun open(host: MoreInfoHost, entityId: String) {
+    fun open(host: MoreInfoHost, entityId: String, yamlMode: Boolean = false) {
         val ctx = host.ctx
         val view = MoreInfoDetailsView(ctx, entityId)
         val braces = FrameLayout(ctx.context).apply {
@@ -61,8 +61,10 @@ internal object MoreInfoDetails {
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.details"),
             content = view, headerAction = braces, bind = view::bind, release = view::release,
+            rebuild = { open(host, entityId, view.showingYaml) },
         ))
         host.rebind()
+        if (yamlMode) view.toggleYaml()
     }
 
     /** `new Date(seconds * 1000).toISOString()`, as Home Assistant's frontend keeps a state's times. */
@@ -149,15 +151,23 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         state = s
         when {
             s == null -> clear()
-            yaml != null -> write(s)
+            showingYaml -> {
+                if (yaml == null) {
+                    yaml = YamlView(ctx) { copy(yamlText, private = true) }.also { addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+                }
+                write(s)
+            }
             else -> lists(s)
         }
     }
 
+    // The choice belongs to Details even when the entity temporarily has no content to show.
+    internal var showingYaml = false
+        private set
+
     fun toggleYaml() {
-        val open = yaml == null
+        showingYaml = !showingYaml
         clear()
-        if (open) yaml = YamlView(ctx) { copy(yamlText, private = true) }.also { addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         bind(state)
     }
 
@@ -224,7 +234,7 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         heading(HaText.ui("ui.dialogs.more_info_control.attributes"), on = this, top = 24f, normal = true)
         list(frame().apply {
             if (names.isEmpty()) {
-                addView(text(14f, theme.secondaryTextColor, Inter.REGULAR, "").apply {
+                addView(text(ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.REGULAR, "").apply {
                     text = HaText.ui("ui.common.none")
                     normalLineBox(this)
                     gravity = Gravity.CENTER

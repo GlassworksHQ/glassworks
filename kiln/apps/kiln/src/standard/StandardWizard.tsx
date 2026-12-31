@@ -7,13 +7,15 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useInstallSupport } from '../components/browserSupport';
+import { SetupReadingGuide } from '../components/ReadingGuide';
 import { DevicePreviewStage, PanelStage, StackStage } from '../components/UplightStage';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { announce, benchOf } from '../wizard/Wizard';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
-import { Browser, Done, Failure, SetUp, Waiting, WrongFrameScreen, YourTurn } from '../wizard/screens';
+import { Browser, Done, Failure, SetUp, Waiting, SamePanelScreen, WrongFrameScreen, YourTurn } from '../wizard/screens';
 import { stackLevel, standardRail } from '../wizard/state';
 import { useRouteSync } from '../wizard/useRouteSync';
 import type { StandardSession } from './session';
@@ -33,7 +35,12 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
     document.title = s.ask ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name });
   }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
-  const unsupported = chip?.kind === 'bad';
+  const setupPath = `${base}/set-up`;
+  const support = useInstallSupport(f.id, setupPath);
+  const unsupported = chip?.kind === 'bad' || (support !== undefined && !support.canInstall);
+  if (unsupported) {
+    return <SetupReadingGuide frame={f} base={base} pathname={setupPath} support={support} />;
+  }
   const wifiSsid = s.screen === 'setup' && s.setup.phase === 'wifi'
     ? (s.setup.joining
         ? (s.setup.joining.step === 'ok' ? s.setup.joining.ssid : undefined)
@@ -45,9 +52,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
     s.backup &&
     !s.backup.checkpoint,
   );
-  const stage = unsupported
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-    : s.wrongFrame
+  const stage = s.wrongFrame
     ? <DevicePreviewStage frameId={s.wrongFrame.id} dim off label={s.wrongFrame.name} />
     : s.screen === 'error'
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasConfirmedErrorBackup ? 'kept' : 'none'} asideLabel={t('stage.yourBackup')} />
@@ -66,8 +71,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
       stage={stage}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}
     >
-      {unsupported ? <Browser />
-        : s.wrongFrame ? (
+      {s.wrongFrame ? (
           <WrongFrameScreen
             detected={s.wrongFrame}
             expectedName={f.name}
@@ -76,12 +80,13 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
             onHome={() => { session.dismissWrongFrame(); }}
           />
         )
+        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
         : s.screen === 'setup' ? <SetUp {...sp} />
         : s.screen === 'done' ? <Done {...sp}>{outcome}</Done>
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent, undefined, session.canUndo)}</p>
     </Shell>
   );
 }

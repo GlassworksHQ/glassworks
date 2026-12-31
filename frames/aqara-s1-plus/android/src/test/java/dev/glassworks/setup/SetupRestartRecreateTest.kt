@@ -53,9 +53,11 @@ class SetupRestartRecreateTest {
         advance(500)
     }
 
+    /** What the setup screen says, nothing while it is hidden. It has to be there. */
     private fun setupTexts(a: android.app.Activity): List<String> {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
-        val s = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SetupOverlay>().single()
+        val s = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SetupOverlay>().singleOrNull()
+            ?: throw AssertionError("no setup screen in the activity")
         return if (!s.isShowing) emptyList() else views(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
     }
 
@@ -94,6 +96,8 @@ class SetupRestartRecreateTest {
         val http = object : dev.glassworks.auth.HttpPoster {
             override fun postForm(url: String, body: String) = -1 to ""
             override fun get(url: String, maxBytes: Int) = if (url.startsWith(THERE)) 200 to """{"name":"Home Assistant"}""" else -1 to ""
+            override fun getOrThrow(url: String, maxBytes: Int) = if (url.startsWith(UNTRUSTED)) throw javax.net.ssl.SSLHandshakeException("no").apply { initCause(java.security.cert.CertificateException("no trust anchor")) }
+                else super.getOrThrow(url, maxBytes)
         }
         val d = dev.glassworks.discovery.HaDiscovery(h.app, http, againMs = 0) { _, _ -> }
         h.app.glassworks.discovery = d
@@ -110,7 +114,15 @@ class SetupRestartRecreateTest {
             SetupEyes.button(h.setup(), "Back").performClick()
             h.advance(500)
             assertTrue(h.setupTexts().toString(), h.setupTexts().any { it.startsWith("Home Assistant didn't answer there.") })
-            SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText(THERE) // an example address is none of a home, so its http:// has to be typed
+            fun address() = SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }
+            address().setText(UNTRUSTED)
+            SetupEyes.button(h.setup(), "Connect").performClick()
+            val why = dev.glassworks.discovery.NoHome.UNTRUSTED.text
+            val soon = System.nanoTime() + 10_000_000_000L
+            while (why !in h.setupTexts() && System.nanoTime() < soon) { Thread.sleep(10); h.advance(100) }
+            assertTrue("it says why: ${h.setupTexts()}", why in h.setupTexts())
+            assertEquals("and what was typed is there to correct", UNTRUSTED, address().text.toString())
+            address().setText(THERE) // an example address is none of a home, so its http:// has to be typed
             SetupEyes.button(h.setup(), "Connect").performClick()
             // Discovery saves the address on its own thread before posting the result to the screen.
             fun signingIn() = h.setupTexts().any { it == "Connecting to Home Assistant" || it == "Scan to sign in" }
@@ -225,13 +237,42 @@ class SetupRestartRecreateTest {
         saved.putInt("dev.glassworks.pid", android.os.Process.myPid() + 1)
         val restored = Robolectric.buildActivity(h.activity.javaClass).setup(saved)
         try {
-            h.advance(2_000)
-            assertFalse("restored in another process: ${setupTexts(restored.get())}", "Connecting to Home Assistant" in setupTexts(restored.get()))
+            // Set up as far as it knows: nothing to ask, until Home Assistant has had its time to say hello.
+            h.advance(125_000)
+            val texts = setupTexts(restored.get())
+            assertTrue("it asks for what is missing: $texts", texts.isNotEmpty())
+            assertFalse("restored in another process: $texts", "Connecting to Home Assistant" in texts)
         } finally {
             restored.pause().stop().destroy()
             h.controller.resume()
         }
     }
 
-    private companion object { const val THERE = "http://192.0.2.40:8123" }
+    /** A Wi-Fi change on its way when the activity goes: it arrives after onDestroy, and there's no screen left to set anything up on. */
+    @Test fun aWifiChangePostedBeforeTheActivityGoesBuildsNoSetupAfterIt() {
+        val h = GeckoPinHarness(prefs = { online(); it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true; it.haSetupSkipped = true })
+        val field = dev.glassworks.MainActivity::class.java.getDeclaredField("setupOverlay").apply { isAccessible = true }
+        val activity = h.activity
+        val cm = h.app.getSystemService(ConnectivityManager::class.java)
+        var open = true
+        try {
+            // Signed in, or Sign in would ask at once.
+            h.signIn("http://192.0.2.10:8123")
+            h.advance(100)
+            assertEquals("set up: no setup screen", null, field.get(activity))
+            dev.glassworks.KioskPrefs(h.app).urlSetting = "" // from here every look at setup wants the screen
+            shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(checkNotNull(cm.activeNetwork)) }
+            open = false
+            h.controller.pause().stop().destroy()
+            h.idle()
+            assertEquals("none on a destroyed activity", null, field.get(activity))
+        } finally {
+            if (open) h.close() else GeckoPinHarness.haAuthPrefs()?.auth = null
+        }
+    }
+
+    private companion object {
+        const val THERE = "http://192.0.2.40:8123"
+        const val UNTRUSTED = "https://192.0.2.50:8123"
+    }
 }

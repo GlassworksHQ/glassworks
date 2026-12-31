@@ -253,6 +253,7 @@ class ShardPane(
         synchronized(microphoneLock) {
             if (holding.version <= microphoneVersion) return
             microphoneVersion = holding.version
+            session.overlays.microphoneChanged()
             val held = holding.holder != null && holding.holder !== session.microphone
             if (held == microphoneHeld) return
             microphoneHeld = held
@@ -367,7 +368,10 @@ class ShardPane(
         override val theme = PanelShardTheme(services.context.applicationContext)
         override val screensaver = IdleHost(loaded.id, loaded.name, "network" in loaded.uses,
             starting = { starting }, guard = { block -> guard("screensaver", block) })
-        override val overlays = services.overlays.Host(loaded.id, loaded.name) { guard("onDismissed", it) }
+        override val microphone = services.microphone.Handle("microphone" in loaded.uses)
+        override val overlays = services.overlays.Host(loaded.id, loaded.name, microphone.takeIf { loaded.id == "intercom" }) {
+            guard("onDismissed", it)
+        }
         override val fullScreen = services.fullScreens.Host(loaded.id) { guard("fullScreen", it) }
         override val mediaPlayers = services.mediaPlayers.Host { guard("mediaPlayers", it) }
         override val apiVersion: Int get() = ShardSdk.API_VERSION
@@ -382,7 +386,6 @@ class ShardPane(
         override val speaker: Claim get() = this@ShardPane.speaker
         override val volume: PanelVolume get() = services.volume
         override val peers: dev.glassworks.shard.PeerDirectory = services.peers(loaded.id)
-        override val microphone = services.microphone.Handle("microphone" in loaded.uses)
         // Its analyzer is the shard's code, guarded like the rest; its frames stopping or coming back is a ClaimHeld to it.
         override val camera = services.camera.Handle(
             loaded.id, "camera" in loaded.uses,

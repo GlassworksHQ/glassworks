@@ -27,9 +27,11 @@ import dev.glassworks.engine.vitro.cards.DeviceBars
 import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyChart
+import dev.glassworks.engine.vitro.cards.EnergyInk
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.LiveColors
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaAlert
@@ -53,6 +55,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -95,6 +99,8 @@ class EnergyChartsTest {
     private var units = mapOf<String, String>()
     private var currency = "USD"
     private var forecast: JSONObject? = null
+    private var holdForecast = false
+    private var releaseForecast: (() -> Unit)? = null
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         calls += msg
@@ -103,7 +109,8 @@ class EnergyChartsTest {
                 done(true, JSONObject().put("energy_sources", it).put("device_consumption", devices).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
             } ?: done(false, null, JSONObject().put("code", "not_found"))
             "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
-            "energy/solar_forecast" -> done(forecast != null, forecast, null)
+            "energy/solar_forecast" -> if (holdForecast) releaseForecast = { done(forecast != null, forecast, null) }
+                else done(forecast != null, forecast, null)
             "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", units[it] ?: "kWh") }), null)
             "recorder/statistics_during_period" -> if (refuse(msg)) done(false, null, JSONObject().put("code", "unknown_error")) else done(true, statistics(msg), null)
             else -> done(false, null, JSONObject().put("code", "unknown_command"))
@@ -128,7 +135,7 @@ class EnergyChartsTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
+            haConfig = { JSONObject().put("version", "2026.12.4").put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
         )
@@ -488,6 +495,29 @@ class EnergyChartsTest {
     }
 
     @Test
+    fun aQuotedDeviceLimitLeavesOnlyTheLargestAndTheRestIsUntracked() {
+        withDevices()
+        val detail = show(card("energy-devices-detail-graph", ",max_devices:'1'"))
+        val first = at(detail, 0).orEmpty()
+        assertTrue(first, "Car: 1 kWh" in first && "Untracked consumption: 1.05 kWh" in first)
+        assertFalse(first, "Oven" in first || "TV" in first)
+        val summary = show(card("energy-devices-graph", ",max_devices:'1',modes:['bar']"))
+        assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+    }
+
+    @Test
+    fun aFractionalLimitComparesTheDeviceRankInDetailButTruncatesTheSummary() {
+        withDevices()
+        val detail = show(card("energy-devices-detail-graph", ",max_devices:1.5"))
+        val first = at(detail, 0).orEmpty()
+        assertTrue(first, "Oven: 0.5 kWh" in first && "TV" !in first)
+        val summary = show(card("energy-devices-graph", ",max_devices:1.5,modes:['bar']"))
+        assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+        val empty = show(card("energy-devices-graph", ",max_devices:0.5,modes:['bar']"))
+        assertTrue("splice(0.5) removes every bar", chart(empty).builtScene!!.fills.isEmpty())
+    }
+
+    @Test
     fun hiddenDevicesStayHiddenTheNextTime() {
         withDevices()
         val c = show(card("energy-devices-detail-graph"))
@@ -501,6 +531,18 @@ class EnergyChartsTest {
         // A name in its legend opens the device.
         all(again).filterIsInstance<TextView>().first { it.text.toString() == "Car" }.performClick()
         assertEquals(listOf("sensor.car"), opened)
+    }
+
+    @Test
+    fun aBarLabelOpensARecordedDeviceWithoutAStateButSkipsExternalStatistics() {
+        devices = JSONArray(listOf("sensor.old_pump", "meter:external").map { JSONObject().put("stat_consumption", it) })
+        growth = growth + mapOf("sensor.old_pump" to listOf(2.0), "meter:external" to listOf(1.0))
+        ctx.store.markSnapshot(setOf("sensor.old_pump"))
+        val bars = show(card("energy-devices-graph", ",modes:['bar']"))
+        assertTrue(chart(bars).contentDescription.toString().contains("sensor.old_pump"))
+        tap(bars, 12f, 24f)
+        tap(bars, 12f, 64f)
+        assertEquals(listOf("sensor.old_pump"), opened)
     }
 
     @Test
@@ -598,6 +640,21 @@ class EnergyChartsTest {
     // ------------------------------------------------------------------ the devices' bars and donut
 
     @Test
+    fun aCorrectionCountsInUseButTakesNoSliceWhenCompoundDevicesAreHidden() {
+        sources = JSONArray().put(sources!!.getJSONObject(0))
+        devices = JSONArray(listOf("sensor.car", "sensor.oven").map { JSONObject().put("stat_consumption", it) })
+        growth = mapOf("sensor.in" to listOf(10.0), "sensor.car" to listOf(5.0), "sensor.oven" to listOf(-1.0))
+        val pie = show(card("energy-devices-graph", ",modes:['pie'],hide_compound_stats:true"))
+        val said = chart(pie).contentDescription.toString().replace('\u00A0', ' ').replace('\u202F', ' ')
+        assertTrue(said, "Untracked consumption 6 kWh" in said)
+        assertFalse(names(480f, "Car" to 5.0, "Oven" to -1.0).contains("Oven"))
+        val bars = show(card("energy-devices-graph", ",modes:['bar'],hide_compound_stats:true"))
+        assertTrue(chart(bars).builtScene!!.texts.any { it.text.startsWith("-") })
+        val normal = show(card("energy-devices-graph", ",modes:['bar']"))
+        assertFalse(chart(normal).builtScene!!.texts.any { it.text.startsWith("-") })
+    }
+
+    @Test
     fun theDevicesChartRemembersItsShapeAndSaysADevicesShare() {
         withDevices()
         val c = show(card("energy-devices-graph"))
@@ -670,6 +727,21 @@ class EnergyChartsTest {
         assertEquals(listOf(2972.944707039902, 2381.845380638401, 2972.9447070399033, 2972.9447070399037, 2381.8453806384023, 2972.9447070399056), boxes(290, 200, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
         assertEquals(listOf(4259.834041252815, 4259.834041252816, 4259.834041252814, 4259.834041252813), boxes(464, 184, 1.0, 1.0, 1.0, 1.0))
         for ((mine, theirs) in boxes(116, 108, 3.1, 2.83, 2.35, 0.49, 0.38, 0.1) zip listOf(2181.7416724836658, 1569.906223820942, 1236.9647327276407, 247.48868967930673, 176.0497741849328, 59.87587427347534)) assertEquals(theirs, mine, 1e-9)
+    }
+
+    @Test
+    fun correctionsAloneDrawToTheLeftOfZero() {
+        val devices = listOf(DeviceSlice("Oven", 0, -5.0, null, null), DeviceSlice("Car", 0, 0.0, null, null))
+        val bars = DeviceBars.scene(devices, false, 480f, 200f, false, ctx)
+        val labels = bars.scene.texts
+        val ticks = labels.filter { it.text.toDoubleOrNull() != null }
+        assertEquals("-5", ticks.first().text)
+        assertEquals("0", ticks.last().text)
+        val zero = ticks.last().x
+        val y = labels.single { it.text == "Oven" }.cy
+        assertSame(devices.first(), bars.at(ticks.first().x + 1f, y)?.slice)
+        assertSame(devices.first(), bars.at(zero - 1f, y)?.slice)
+        assertNull(bars.at(zero + 1f, y))
     }
 
     /** ECharts makes room for the longest name as it's drawn, and 3 px, not for the width it may have at most. */
@@ -753,6 +825,45 @@ class EnergyChartsTest {
         idle()
         assertTrue("the new data is there: ${highest()}", highest() > 5)
         assertTrue("and the sun is hidden", "sun" !in at(c, 1).orEmpty().lowercase() && "solar" !in at(c, 1).orEmpty().lowercase())
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-213dpi")
+    fun energyPinchUsesTheAxisScaleAtFourThirds() = checkPinchScale(60f / 45)
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi")
+    fun energyPinchUsesTheAxisScaleAtTwoAndFiveEighths() = checkPinchScale(60f / 23)
+
+    private fun checkPinchScale(cssPx: Float) {
+        growth = growth.mapValues { (_, v) -> List(10) { v[it % 2] + it } }
+        val card = show(card("energy-usage-graph"), 800f)
+        val host = all(card).filterIsInstance<ZoomableChart>().single()
+        val gesture = ChartPinches(card, host, "usage", ::idle)
+        val w = host.width.toFloat()
+        gesture.move(0.4f * w to 0.6f * w, 0.2f * w to 0.8f * w)
+        try {
+            val layer = checkNotNull(gesture.layer)
+            assertTrue(layer.shows)
+            val plot = checkNotNull(host.chart.builtScene?.plot)
+            val (sx, sy) = host.chart.stretch()
+            val clip = checkNotNull(layer.clipBounds)
+            assertEquals(kotlin.math.ceil(plot.right * (cssPx * sx)).toInt(), clip.right)
+            assertEquals(kotlin.math.ceil((plot.bottom + 1f) * (cssPx * sy)).toInt(), clip.bottom)
+        } finally {
+            gesture.lift()
+        }
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi")
+    fun chartKeepsTheFractionOfAGridCellMeasuredInPagePixels() {
+        val chart = ChartView(activity, 60f / 23)
+        val cell = android.widget.FrameLayout(activity)
+        val params = dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1).apply { exactWidthCss = 400.25f }
+        android.widget.FrameLayout(activity).addView(cell)
+        cell.layoutParams = params
+        cell.addView(chart)
+        cell.layout(0, 0, 1050, 500)
+        chart.layout(29, 0, 1021, 500)
+        assertEquals((400.25f * ctx.dp - 58) / (60f / 23), chart.boxWidthCss(), 0.001f)
     }
 
     /** What was being made for a card that left the screen is dropped with it; back on screen it's asked for again. */
@@ -880,8 +991,8 @@ class EnergyChartsTest {
         growth = growth + ("sensor.in" to listOf(20.0, 1.0))
         val c = show(card("energy-usage-graph"))
         assertTrue("${top(c)}", top(c) >= 20)
-        // From a quarter to seven: the hour with 20 kWh is past the start.
-        host(c).show(28.0, 45.0)
+        // A quarter of the day, from a quarter to seven: the hour with 20 kWh is past the start.
+        host(c).show(28.0, 53.0)
         idle()
         assertTrue("3.5 kWh at most: ${top(c)}", top(c) < 5)
         assertEquals("still from zero", 0.0, chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.filter { it >= 0 }.min(), 0.0)
@@ -891,7 +1002,7 @@ class EnergyChartsTest {
         growth = growth + ("sensor.in" to listOf(20.0, 9.0))
         ctx.session.energyCollection("energy_lovelace").refresh()
         idle()
-        assertEquals(ChartZoom(28.0, 45.0), host(c).zoom)
+        assertEquals(ChartZoom(28.0, 53.0), host(c).zoom)
         assertTrue("${top(c)}", top(c) > 9)
     }
 
@@ -924,7 +1035,7 @@ class EnergyChartsTest {
     fun barsWithoutCornersAreDrawnAsTheirOwnShape() {
         val hour = 3_600_000L
         val bars = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false, (0..23).map { EnergyPoint(six + it * hour + hour / 2, 1.0 + it) })
-        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(chartTestContext(six + 24 * hour))
+        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(EnergyInk(chartTestContext(six + 24 * hour)))
         val path = scene.fills.single().path
         assertFalse(path.isEmpty)
         val simple = android.graphics.Path::class.java.getField("isSimplePath").getBoolean(path)
@@ -941,7 +1052,43 @@ class EnergyChartsTest {
         val l = EnergyChart(listOf(line), EnergyAxis(six, six + 24 * hour, null), "kW").at(ChartZoom(42.0, 60.0)).Layout(480f, 240f)
         // From ten past ten to twenty past two: the full hours from 11 to 14, and 10 and 15.
         assertEquals((10..15).map { six + it * hour }, l.times)
-        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx.theme).strokes.isNotEmpty() })
+        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx).strokes.isNotEmpty() })
+    }
+
+    @Test
+    fun powerAxesAndAnOpenTooltipTakeTheLastColorAnswer() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("power-sources-graph"))
+        val chart = chart(card)
+        chart.performClick()
+        val words = checkNotNull(tip())
+        fun fill(): Int {
+            val box = all(checkNotNull(ChartTips.placed).first).filterIsInstance<ChartTips.Box>().single()
+            return (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        }
+        val before = fill()
+        val busy = busy()
+        try {
+            live.answer(card, mapOf("primary-text-color" to "red"))
+            live.answer(card, mapOf("primary-text-color" to "black", "divider-color" to "blue",
+                "info-color" to "cyan", "card-background-color" to "white"))
+            assertEquals(words, tip())
+            assertEquals(Color.WHITE, fill())
+            assertEquals(Color.CYAN, chart.over!!.strokes.first().color)
+        } finally {
+            busy.countDown()
+        }
+        idle()
+        assertEquals(Color.BLACK, chart.builtScene!!.texts.first().color)
+        assertEquals(Color.BLUE, chart.builtScene!!.strokes.first().color)
+        live.answer(card, emptyMap())
+        idle()
+        assertEquals(before, fill())
+        assertEquals(ctx.theme.primaryTextColor, chart.builtScene!!.texts.first().color)
     }
 
     /** Its data is there before its place is: the first frame has the chart, whatever the graph thread is at. */
@@ -1135,6 +1282,96 @@ class EnergyChartsTest {
     // ------------------------------------------------------------------ what they ask and say
 
     @Test
+    fun aLateForecastCannotRestoreThePreviousMeter() {
+        sources = JSONArray("""[{"type":"solar","stat_energy_from":"sensor.sun","config_entry_solar_forecast":["entry"]}]""")
+        holdForecast = true
+        val c = show(card("energy-solar-graph", ",title:'Solar'"))
+        val next = JSONObject("""{"energy_sources":[{"type":"solar","stat_energy_from":"sensor.garden"}]}""")
+        put("sensor.garden", "Garden")
+        growth = mapOf("sensor.garden" to listOf(4.0))
+        ctx.session.energyCollection("energy_lovelace").applyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs.parse(next))
+        idle()
+        assertTrue("replacement meter: ${texts(c)}", "4 kWh" in texts(c))
+        releaseForecast!!()
+        idle()
+        assertTrue("late reply: ${texts(c)}", "4 kWh" in texts(c))
+    }
+
+    private fun styled(type: String, extra: String = "", host: String = ""): View {
+        val css = "$host ha-card { --primary-text-color: red; --secondary-text-color: magenta; }"
+        val config = LovelaceParser.parseCard(JSONObject("{type:'$type',card_mod:{style:'$css'}$extra}"))
+        val view = VitroView(activity, ctx.store, Color.BLACK).apply { useTestSession(ctx.session) }
+        return show(view.buildCard(config, ctx, false))
+    }
+
+    private fun roof() {
+        sources = JSONArray().put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("config_entry_solar_forecast", JSONArray().put("entry")))
+        forecast = JSONObject().put("entry", JSONObject().put("wh_hours", JSONObject().put("2026-11-12T13:00:00+00:00", 2500)))
+    }
+
+    @Test fun theForecastReadsTheHostEvenWithAStaticCardStyle() {
+        roof()
+        ctx.cardVars = mapOf("primary-text-color" to "cyan")
+        val scene = chart(styled("energy-solar-graph")).builtScene!!
+        assertEquals(Color.RED, scene.texts.first().color)
+        assertEquals(Color.CYAN, scene.strokes.single { it.dash != null }.color)
+    }
+
+    @Test fun theForecastKeepsTheCardsOwnHostRuleAboveTheStack() {
+        roof()
+        ctx.cardVars = mapOf("primary-text-color" to "cyan")
+        val card = styled("energy-solar-graph", host = ":host { --primary-text-color: lime; }")
+        assertEquals(Color.GREEN, chart(card).builtScene!!.strokes.single { it.dash != null }.color)
+    }
+
+    @Test fun theForecastAndBothDotsFollowTheStackWithTheTipOpen() {
+        roof()
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = styled("energy-solar-graph")
+        val chart = chart(card)
+        assertTrue("forecast", "Forecast Roof" in at(card, 1).orEmpty())
+        fun colors() = listOf(chart.builtScene!!.strokes.single { it.dash != null }.color,
+            chart.over!!.fills.last().color, ChartTips.showing!!.parts.first().rows.single { it.name == "Forecast Roof" }.color)
+        live.answer(card, mapOf("primary-text-color" to "lime"))
+        assertEquals(List(3) { Color.GREEN }, colors())
+        assertEquals(Color.RED, chart.builtScene!!.texts.first().color)
+        live.answer(card, emptyMap())
+        assertEquals(List(3) { ctx.theme.primaryTextColor }, colors())
+    }
+
+    @Test fun theDonutTotalReadsTheStackWhileNamesReadTheSurface() {
+        withDevices()
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = styled("energy-devices-graph", ",modes:['pie']")
+        fun colors() = chart(card).builtScene!!.texts.let { words ->
+            listOf(words.first { !it.bold }.color, words.first { it.bold }.color)
+        }
+        live.answer(card, mapOf("secondary-text-color" to "cyan"))
+        assertEquals(listOf(Color.RED, Color.CYAN), colors())
+        live.answer(card, emptyMap())
+        assertEquals(listOf(Color.RED, ctx.theme.secondaryTextColor), colors())
+    }
+
+    @Test fun anEnergyTotalRepaintsItsLettersAndOutline() {
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("energy-usage-graph", ",title:'Energy usage'"))
+        val total = all(card).filterIsInstance<TextView>().first { it.parent is Chips }
+        fun colors(): Pair<Int, Int> {
+            val image = Bitmap.createBitmap(total.width, total.height, Bitmap.Config.ARGB_8888)
+            total.draw(Canvas(image))
+            return total.currentTextColor to image.getPixel(0, image.height / 2)
+        }
+        val base = colors()
+        live.answer(card, mapOf("primary-text-color" to "lime", "divider-color" to "blue"))
+        assertEquals(Color.GREEN to Color.BLUE, colors())
+        live.answer(card, emptyMap())
+        assertEquals(base, colors())
+    }
+
+    @Test
     fun onlyAChartWithAForecastAsksForIt() {
         show(card("energy-solar-graph"))
         assertEquals(0, calls.count { it.getString("type") == "energy/solar_forecast" })
@@ -1143,6 +1380,20 @@ class EnergyChartsTest {
         val c = show(card("energy-solar-graph", ",collection_key:'energy_other'"))
         assertEquals(1, calls.count { it.getString("type") == "energy/solar_forecast" })
         assertTrue("${at(c, 1)}", "Forecast Roof: 2.5 kWh" in at(c, 1).orEmpty())
+    }
+
+    @Test
+    fun comparisonWithoutTheMeterShowsTheNoDataMessage() {
+        sources = JSONArray().put(sources!!.getJSONObject(0))
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        assertTrue(texts(show(card("energy-gas-graph"))).isEmpty())
+        collection.setCompare(CompareMode.PREVIOUS)
+        collection.refresh()
+        idle()
+        for (type in listOf("energy-gas-graph", "energy-water-graph", "energy-solar-graph")) {
+            val words = texts(show(card(type))).joinToString(" ").replace('\n', ' ')
+            assertTrue("$type $words", "There is no data to show" in words)
+        }
     }
 
     @Test
@@ -1165,11 +1416,19 @@ class EnergyChartsTest {
     /** `position: absolute`: at 150 px HA's words are as wide as their longest one, and the card as tall as without them. */
     @Test
     fun theWordsOfAnEmptyChartNeitherBreakNorMakeANarrowCardTaller() {
+        val readings = growth
         growth = emptyMap()
         val empty = show(card("energy-usage-graph"), 150f)
         val said = all(empty).filterIsInstance<TextView>().single { it.isShown && it.contentDescription?.startsWith("There is no data") == true }
         assertTrue(said.text.toString(), "dashboard." in said.text.split('\n') && "configure" in said.text.split('\n', ' '))
         assertTrue("${said.height} px of words in ${empty.height}", empty.height < said.height)
+        assertTrue(empty.contentSpills)
+        assertFalse(show(empty).contentSpills)
+        assertTrue(show(empty, 150f).contentSpills)
+        growth = readings
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        assertFalse(empty.contentSpills)
     }
 
     /** `.card-header`'s flex row at 150 px, as GeckoView lays it out: the total on two lines beside a title on two. */
@@ -1193,5 +1452,52 @@ class EnergyChartsTest {
         currency = ""
         val none = texts(show(card("energy-usage-graph", ",title:'Usage'")))
         assertTrue("$none", none.none { "0.81" in it })
+    }
+
+    @Test
+    fun powerGraphDrawsLivePointRightAfterServerMidnightInAnotherLocalZone() {
+        val prevTz = java.util.TimeZone.getDefault()
+        val previousLocale = HaLocale.current
+        val previousServerZone = HaLocale.serverTimeZone
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+            HaLocale.deviceZoneChanged(null)
+            HaLocale.applyConfig(JSONObject().put("time_zone", "Europe/Berlin"))
+            HaLocale.set(FrontendLocale(timeZone = "server"), notify = false)
+            // 00:01 in Berlin (23:01 UTC the prior evening): server day spans two UTC calendar dates.
+            val afterServerMidnight = Instant.parse("2026-11-11T23:01:00Z").toEpochMilli()
+            sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_w"))
+            growth = emptyMap()
+            val store = EntityStore().apply {
+                putLocal(EntityState("sensor.in", "1", mapOf("unit_of_measurement" to "kWh", "friendly_name" to "Grid in")))
+                putLocal(EntityState("sensor.grid_w", "500", mapOf("unit_of_measurement" to "W", "friendly_name" to "Grid power")))
+            }
+            val serverCtx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                haConfig = { JSONObject().put("time_zone", "Europe/Berlin").put("location_name", "Home").put("currency", "EUR") },
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer,
+                now = { afterServerMidnight }, pageUrl = { "${FakeHaServer.BASE}/energy/now?historyBack=1&backPath=/home" },
+            )
+            val c = EnergyGraphCardView(
+                serverCtx,
+                LovelaceParser.parseCard(JSONObject("{type:'power-sources-graph',collection_key:'energy_dashboard_now'}")),
+                EnergyGraphCardView.Kind.POWER,
+            )
+            show(c)
+            val words = "There is no data to show. It can take up to 2 hours for new data to arrive after you configure your energy dashboard."
+            assertTrue("live point suppresses no-data message", texts(c).none { it.replace('\n', ' ') == words })
+            val dayStart = Instant.parse("2026-11-11T23:00:00Z").toEpochMilli()
+            assertEquals(dayStart, serverCtx.session.energyCollection("energy_dashboard_now").start)
+            chart(c).performClick()
+            val point = tip().orEmpty()
+            assertTrue("the live point at server midnight: $point", "12:01 AM" in point && "0.5 kW" in point)
+        } finally {
+            java.util.TimeZone.setDefault(prevTz)
+            HaLocale.reset()
+            previousServerZone?.let { HaLocale.applyConfig(JSONObject().put("time_zone", it)) }
+            HaLocale.set(previousLocale, notify = false)
+        }
     }
 }

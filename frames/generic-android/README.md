@@ -56,7 +56,9 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 ## Status
 
-**Status: stable.** You can install Glassworks on any Android 8+ tablet or phone straight from Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android), with a separate legacy build available for Android 6 and 7 devices (including the lululemon Studio Mirror). On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified; hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
+**Status: stable.** [Download Glassworks on your phone or tablet](https://kiln.glassworks.dev/android/tablet). It needs support for 32-bit or 64-bit ARM apps. Choose the standard build for Android 8 or newer and the legacy build for Android 6 or 7.
+
+On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified. Hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
 
 **Tested devices:** the [Google Pixel Tablet](../google-pixel-tablet/README.md), tested by Glassworks on stock Android, the [Samsung Galaxy Tab A 10.1 (2016)](../samsung-galaxy-tab-a-10-1-2016/README.md), tested by the community on LineageOS, and the [Samsung Galaxy Tab A 10.1 (2019)](../samsung-galaxy-tab-a-10-1-2019/README.md), Wi-Fi, tested by the community on stock Android 11. Tried Glassworks on another device? Tell us how it went with a [device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml), even if everything worked: it's how a device becomes a tested device. If you installed with Kiln, **Tell us how it goes** on its Done screen sends one for you, without a GitHub account.
 
@@ -66,12 +68,12 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 The app bundles Glassworks Core with the hardware-neutral panes: **Assist** (with **Timers**), **Sendspin**, **Notifications**, **Bluetooth proxy**, **Camera**, and **Diagnostics**. Any pane whose required hardware is missing (such as a microphone, speaker, Bluetooth LE, or camera) is hidden automatically from setup, settings, the Manage page, and Home Assistant.
 
-Both builds offer **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it during setup or in *Settings → Home Assistant & dashboard*. Browser stays the default. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
+Both builds offer **Vitro (beta)**, which draws supported dashboard cards with Android views. Wall panels start with Browser. Pocket starts with Vitro. On a wall panel, choose during setup or in *Settings → Home Assistant & dashboard*. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
 
 Key behaviors to know on non-rooted Android tablets and phones:
 
-- **Screen and sensors:** Uses Android's built-in proximity sensor (short-range hand wave, typically under 5 cm) and ambient light sensor when available. To wake the screen as someone walks up, enable the **Camera** pane for motion-based wake on approach (on a phone it works alongside the proximity sensor's hand wave), or simply let the screen sleep after your idle timeout and wake on touch. The screen stays awake until initial setup finishes and until you configure an idle timeout under **Settings → Screen → Turn off when idle**.
-- **Return to dashboard when idle** opens your saved dashboard when that timeout expires. If you saved a specific view, the tablet returns to that view. To pick up where you left off, turn this switch off under **Screen** on the tablet or in Manage. If **Turn off when idle** is set to **Never**, the page stays open.
+- **Screen and sensors:** Uses Android's built-in proximity sensor (short-range hand wave, typically under 5 cm) and ambient light sensor when available. To wake the screen as someone walks up, enable the **Camera** pane for motion-based wake on approach (on a phone it works alongside the proximity sensor's hand wave), or simply let the screen sleep after your idle timeout and wake on touch. The screen stays awake until initial setup finishes and until you pick **Off** or **Dim** under **Settings → Screen → Sleep mode**.
+- **Return to dashboard when idle** opens your saved dashboard when that timeout expires. If you saved a specific view, the tablet returns to that view. To pick up where you left off, turn this switch off under **Screen** on the tablet or in Manage. If **Sleep mode** is **None**, the page stays open.
 - **Screen lock warning:** If your Android device has a PIN, pattern, or password enabled, turning the screen off locks Android and requires unlocking on wake. Both Screen settings and the Manage page display an amber reminder explaining how to disable the lock screen or keep the display awake.
 - **Changing Wi-Fi after setup:** **Settings → Network** and the Manage page can move the panel to another network, and it goes back to the old one on its own if the new one doesn't work. This needs Android to let the app add networks itself: Android 6–9, Android 10 with Glassworks allowed to draw over other apps, or Glassworks as the [device owner](#device-owner), with location access. On other devices the Network page says to change Wi-Fi in Android's settings ([details](../../docs/manage.md#changing-the-panels-wi-fi)).
 - **Bluetooth proxy:** Without a root helper to read the Bluetooth adapter's hardware MAC, Home Assistant keys the scanner on the panel's ESPHome MAC.
@@ -101,7 +103,7 @@ The app automatically adapts to the device without requiring custom per-device c
 - **Phone screens:** On a phone, setup and settings rearrange to fit, whichever way it's held. Held upright, setup shows its steps across the top and stacks its buttons. Settings opens on its list of pages and goes back to it with **‹ Settings** or the Back button.
 - **Touchless setup:** When no touchscreen input device is detected, first-boot setup automatically switches to network setup from a phone or computer ([Set up over the network](../../docs/manage.md#set-up-over-the-network)).
 
-Neither build is distributed on Google Play because Glassworks manages its own updates from GitHub Releases and requests privileged permissions (`INSTALL_PACKAGES`, `REBOOT`, `WRITE_SECURE_SETTINGS`) needed for dedicated hardware like the Mirror.
+The standard and legacy APKs get their updates from GitHub Releases. On Android 8 or newer, the [Google Play closed beta](#the-google-play-build) is a separate app.
 
 ## Hardware
 
@@ -114,7 +116,12 @@ Neither build is distributed on Google Play because Glassworks manages its own u
 
 ## Install
 
-Generic Android installs as a standard APK. Open `kiln.glassworks.dev/android` in Chrome or Edge: Kiln downloads the newest `generic-android-v*` release and checks it against the release's `.sha256`. That build needs Android 8 or newer. Kiln reads the device's Android version and processor before it writes anything, and installs the 64-bit (arm64-v8a) or 32-bit (armeabi-v7a) APK, whichever the device runs. Some tablets with a 64-bit chip run only 32-bit apps, such as Samsung's own Android 8.1 on the Galaxy Tab A 10.1, and they get the 32-bit one. For **Android 6 or 7** (the legacy build, `dev.glassworks.generic_android.legacy`), open `kiln.glassworks.dev/android?apk=local` and pick the APK that fits from your computer, as you would a test build.
+Generic Android installs as a standard APK. Open `kiln.glassworks.dev/android` in Chrome or Edge, on a computer the device is plugged into. Kiln reads the device's Android version and processor before it writes anything, then takes the APK that fits from its newest release and checks it against the SHA-256 GitHub lists for it:
+
+- **Android 8 or newer:** the standard build (`generic-android-v*`).
+- **Android 6 or 7:** the legacy build (`generic-android-legacy-v*`, `dev.glassworks.generic_android.legacy`).
+
+Both come as 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) APKs. Some tablets with a 64-bit chip run only 32-bit apps, such as Samsung's own Android 8.1 on the Galaxy Tab A 10.1, and they get the 32-bit one. To install an APK you already have, such as a test build, open `kiln.glassworks.dev/android?apk=local` and pick the file.
 
 Kiln's Generic Android recipe ([`installer/`](installer)) guides you through enabling USB debugging for your tablet's brand, then automatically:
 
@@ -146,7 +153,7 @@ If you sideload the APK directly on your tablet without using Kiln over USB, fir
 
 If you tap **Not now**, both options stay available anytime on the **Device** settings page. When Kiln configures both over adb, setup skips this step automatically.
 
-**Uninstalling later:** Android prevents uninstalling an app while it is an active device admin. Open Android's Settings, search for **Device admin apps**, and turn off Glassworks first (or release device owner if configured below), then uninstall normally. Kiln's **Undo** handles this automatically.
+**Uninstalling later:** If you made Glassworks the [device owner](#device-owner), release that role first. In Android Settings, search for **Device admin apps** and turn off Glassworks if it’s active. Then uninstall the app. Kiln’s **Undo** tries to deactivate device admin and remove the standard and legacy APKs. Uninstall the Play version separately in Android.
 
 ## Choosing a wall mount
 
@@ -163,7 +170,7 @@ Updates arrive in Home Assistant under **Settings → Updates** just like on the
 | Generic Android (Android 8+) | `generic-android-v1.2.3` | `glassworks-generic-android-arm64-v8a-1.2.3.apk`, `glassworks-generic-android-armeabi-v7a-1.2.3.apk` |
 | Legacy build (Android 6–7) | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-arm64-v8a-1.2.3.apk`, `…-armeabi-v7a-…` |
 | Aqara S1 Plus | `aqara-s1-plus-v1.2.3` or `v1.2.3` | `s1-kiosk-1.2.3.apk`, `s1-kiosk-arm64-v8a-1.2.3.apk` |
-| Google Play build (Android 8+, coming) | `generic-android-v1.2.3`, once Play serves it | none: Play installs it. The release's `google-play-1.2.3.txt` says Play has it |
+| Google Play build (Android 8+, closed beta) | `generic-android-v1.2.3` for the matching release | Google Play handles installation and updates. The release’s `google-play-1.2.3.txt` tracks availability on the production track. |
 
 You can opt into pre-releases by changing **Update channel** from **Stable** to **Beta** on the panel's Device settings page or the [Manage page](../../docs/manage.md). Switching back to Stable waits for a newer stable release rather than downgrading.
 
@@ -202,7 +209,8 @@ While active, Android Settings notes the device is managed and prevents uninstal
 
 ### The Google Play build
 
-`dev.glassworks.play` is this app as Google Play installs it (the `play` build type, #1499). It isn't on Play yet.
+The Google Play closed beta for Android 8 or newer uses a separate app, `dev.glassworks.play` (the `play` build type, #1499). See [the README](../../README.md) for the tester group and opt-in links.
+
 Play's policy bans an app installing its own updates, so this build has none of that. It has no Install unknown apps,
 no Silent updates and no Update channel (Play has its own testing tracks), and Android's privileged-app permissions
 are taken out. Home Assistant's update card still shows a new version, with its notes, once Play serves it:
@@ -242,10 +250,10 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Diagnostics | Stable | Included in both builds (no CPU temperature sensor without a frame-defined thermal zone) |
 | Bluetooth proxy | Depends on device | Requires Bluetooth LE; included in both builds |
 | Notifications | Stable | Included in both builds, with [live activities](../../docs/notifications.md#live-activities) and [dashboard cards in a notification](../../docs/notifications.md#show-dashboard-cards-in-a-notification) |
-| Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge (on a touchscreen, pull it up for the controls); off by default |
+| Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a small pill at the bottom (on a touchscreen, tap it for controls); off by default |
 | Camera | Depends on device | Requires a camera; included in both builds |
 | Wall base | Not supported | Aqara S1 Plus only |
-| Relay | Not supported | Shelly Wall Display XL only |
+| Relay | Not supported | Requires a frame with a relay driver |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from device hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 

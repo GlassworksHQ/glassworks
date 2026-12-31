@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -14,6 +15,7 @@ import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardShape
+import dev.glassworks.engine.vitro.ui.CardModSizes
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -36,6 +38,9 @@ internal class LiveColors(
     private lateinit var resolved: CssVariables
     internal var subscribed = false
     internal var hasHaCard = false
+
+    /** The text sizes of the card's own template. */
+    internal var sizes: CardModSizes.Card? = null
     private var followStop: (() -> Unit)? = null
 
     /** Claims the card's template subscription for its own surface, ending any wrapper fallback subscription. */
@@ -85,12 +90,17 @@ internal class LiveColors(
         val base = view.cardScope.theme
         val changed = mod.inputs.any { (key, before) -> live[key] != before }
         val ownShape = mod.declarations
-        if (changed || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
+        val sheetChanged = base.sheet?.resolve(ownShape, view.cardScope.cardVars, live)?.let { it.cardMod != view.cardTheme.cardMod } == true
+        val inkChanged = view.cardTheme.cardBorderUsesInk &&
+            CardShape.borderInk(view.cardScope, ownShape, live, view.cardTheme) != view.cardTheme.cardBorderColor
+        if (changed || sheetChanged || inkChanged || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
 
     fun answer(view: View, vars: Map<String, String>, inkChanged: Boolean = false) {
+        // A web card takes its template itself.
+        if (view !is WebIslandCardView) sizes?.answered(vars)
         if (own == vars && !inkChanged) return
         own = vars
         inherited = null
@@ -103,9 +113,28 @@ internal class LiveColors(
     }
 }
 
+/** CSS opacity scales a translucent color's own alpha. CardSurface.withAlpha replaces it. */
+internal fun inkOpacity(color: Int, opacity: Float): Int =
+    CardSurface.withAlpha(color, opacity * Color.alpha(color) / 255f)
+
 /** A live layer replaces what was known at build time, including when a template withdraws a value. */
 private fun VitroCardContext.localColor(name: String): String? =
     if (scope.colors == null) cardVars[name] else scope.colors?.get(name)
+
+/** A background with an invalid color becomes transparent. Only the text color inherits. */
+internal fun VitroCardContext.localFill(name: String, default: Int): Int {
+    val value = localColor(name) ?: return default
+    return cssVarColor(name, value) ?: Color.TRANSPARENT
+}
+
+/** ha-chart-base.ts uses the surface first for the halo around text, unlike a tooltip. */
+internal fun VitroCardContext.chartTextBorder(surface: Int): Int {
+    val name = "ha-card-background"
+    val own = localColor(name)
+    if (own != null) cssVar(name, own)?.let { return CssColors.parse(it) ?: Color.TRANSPARENT }
+    else if (name in theme.themeDeclared && name in theme.vars) return surface
+    return localFill("card-background-color", surface)
+}
 
 internal fun VitroCardContext.colorOverride(name: String): Int? {
     val value = localColor(name) ?: return null
@@ -118,6 +147,9 @@ internal fun VitroCardContext.componentInk(name: String): Int? {
     val computed = cssVar(name, value) ?: return null
     return CssColors.parse(computed) ?: primaryInk
 }
+
+/** Card-local value or the theme default. Pass a literal name so ThemeDefaultsTest checks both modes. */
+internal fun VitroCardContext.liveColor(name: String): Int = colorOverride(name) ?: theme.color(name)
 
 internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color")
     ?: if (scope.hostInk != null && "primary-text-color" in theme.themeDeclared && CssColors.parse(theme.vars["primary-text-color"].orEmpty()) == null) {

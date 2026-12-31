@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "19cd974ffe9580c2a5b828a8b55efafe2d614f0c49c5bcf74373f4816c7a236a",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -341,7 +342,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "doorbell",
     "original_icon": null
    }
   },

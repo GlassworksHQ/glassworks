@@ -11,6 +11,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import org.json.JSONObject
@@ -113,8 +114,9 @@ class CardExactHeightsTest {
 
     private fun exact(card: View) = ExactHeight.of(card, card.measuredHeight)
 
-    private fun context(activity: Activity, fontScale: Float = 1f) = dev.glassworks.engine.vitro.testContext(activity, store,
-        theme = dev.glassworks.engine.vitro.testTheme().copy(fontScale = fontScale), cardLayout = "grid")
+    private fun context(activity: Activity, fontScale: Float = 1f, version: String? = null) = dev.glassworks.engine.vitro.testContext(activity, store,
+        theme = dev.glassworks.engine.vitro.testTheme().copy(fontScale = fontScale), cardLayout = "grid",
+        session = dev.glassworks.engine.vitro.testSession(store, haConfig = { JSONObject().put("version", version) }))
 
     private fun config(json: String) = dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(JSONObject(json))
 
@@ -266,17 +268,27 @@ class CardExactHeightsTest {
         // 6 px of padding, a 24 px line and the borders: 54 device px and the two drawn ones.
         assertEquals(listOf(0, 83, 166, 222, 305), (0 until stack.childCount).map { stack.getChildAt(it).top })
         assertEquals(83 * 4 + 56.0, exact(stack), 0.01)
-        val vertical = dev.glassworks.engine.vitro.cards.AlertCardView(ctx, config("""{"type":"alert","entity":"cover.blinds","vertical":true}""")).at(activity, 486)
-        // 10 + 36 + 10 + 22.4 + 14.4 + 10 CSS px, less the same 1 px.
-        assertEquals(102.8 * 1.5 - 1, exact(vertical), 0.01)
+        // From 2027.1 a vertical alert fills fixed rows, as a tile does: only `rows: auto` leaves it its own height.
+        for ((version, rows) in listOf("2026.12.0" to "2", "2026.12.0" to "\"auto\"", "2027.1.0" to "\"auto\"")) {
+            val vertical = dev.glassworks.engine.vitro.cards.AlertCardView(context(activity, version = version),
+                config("""{"type":"alert","entity":"cover.blinds","vertical":true,"grid_options":{"rows":$rows}}""")).at(activity, 486)
+            // 10 + 36 + 10 + 22.4 + 14.4 + 10 CSS px, less the same 1 px.
+            assertEquals("$version $rows", 102.8 * 1.5 - 1, exact(vertical), 0.01)
+        }
     }
 
-    @Test fun aLightsNameLineFollowsTheThemesTextSize() {
+    @Test fun aLightsBrightnessAndNameKeepTheirRootEmSizeAcrossThemes() {
         entity("light.a", "on", "friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))
         val activity = screen()
-        for (scale in listOf(1f, 1.25f, 1.5f)) {
+        // hui-light-card sets both sizes to 1.2rem. The root stays 14px when --ha-font-size-m changes.
+        val line = 1.2f * 14 * 1.6f * activity.resources.displayMetrics.density
+        for (scale in listOf(1f, 1.25f, 1.5f, 20f / 14, 0.8f)) {
             val card = dev.glassworks.engine.vitro.cards.LightCardView(context(activity, scale), config("""{"type":"light","entity":"light.a"}""")).at(activity, 486)
             assertEquals("at $scale", card.measuredHeight.toDouble(), exact(card), 0.99)
+            val name = ParityViews.all(card).filterIsInstance<TextView>().single { it.text.toString() == "Lamp" }
+            val brightness = (name.parent as ViewGroup).getChildAt(0)
+            assertEquals("name starts at $scale", Math.round(line), name.top - brightness.top)
+            assertEquals("name ends at $scale", Math.round(2 * line), name.bottom - brightness.top)
         }
     }
 

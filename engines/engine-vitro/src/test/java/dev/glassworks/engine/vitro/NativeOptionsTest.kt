@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Application
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -24,6 +25,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The strict compat rule (#799 item 0g): a native card claims a config only when it draws every option and value in
@@ -31,7 +35,10 @@ import org.junit.Test
  * frontend (a built-in card, or a custom card holding built-in ones, [WebFallback]). The cases in
  * `native-options-cases.json` are the auditors' findings and plain configs that must stay native; the site's checker
  * reads the same file (vitroCompat.test.ts), so the two can't route a config differently.
+ * With Android's JSON, which keeps the keys in order as a panel does: a layout-card's later key goes over an earlier one.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class NativeOptionsTest {
     private val cases = JSONObject(
         javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/native-options-cases.json")!!.use { it.readBytes().toString(Charsets.UTF_8) },
@@ -61,6 +68,11 @@ class NativeOptionsTest {
         val (route, reason) = route(viewRaw)
         assertEquals("$what: $reason", case.getString("route"), route)
         if (case.has("reason")) assertEquals(what, case.getString("reason"), reason)
+        // The view itself can stay native even when opening its pop-up needs Home Assistant.
+        if (case.has("nativePopUp")) {
+            val popup = LovelaceParser.parseView(0, viewRaw).popUps.getValue(case.getString("nativePopUp"))
+            assertTrue("$what: ${popup.card.unsupportedOptions}", popup.card.unsupportedOptions.isEmpty())
+        }
     }
 
     /**
@@ -80,8 +92,8 @@ class NativeOptionsTest {
             // Another event on the same button still goes to HA's frontend.
             val card = view.getJSONArray("cards").getJSONObject(view.getJSONArray("cards").length() - 1)
             for (other in listOf(
-                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", "d1")),
-                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "edit_area").put("device_id", "d1")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", 7)),
                 JSONObject().put("action", "fire-dom-event").put("browser_mod", JSONObject().put("service", "browser_mod.popup")),
                 JSONObject().put("action", "fire-dom-event"),
                 JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "add_integration")).put("browser_mod", JSONObject()),
@@ -89,7 +101,7 @@ class NativeOptionsTest {
                 card.getJSONArray("buttons").getJSONObject(0).put("tap_action", other)
                 val (with, why) = route(view)
                 assertEquals("$name with $other: $why", "frontend", with)
-                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action") && "a `fire-dom-event`" in why)
+                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action"))
             }
         }
     }
@@ -281,7 +293,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "names" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "names" || it == "notNull")) && !(form.single() == "sheet" && it == "controlLine") && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
@@ -292,7 +304,12 @@ class NativeOptionsTest {
                         }
                         "list" -> walk(spec.get("list"), "$at[]")
                         "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border", "mix"))
-                        "sheet" -> spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
+                        "sheet" -> {
+                            if (spec.has("controlLine")) {
+                                assertEquals("$at: unknown sheet control", "jinja", spec.get("controlLine"))
+                            }
+                            spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
+                        }
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))
@@ -362,11 +379,13 @@ class NativeOptionsTest {
     @Test
     fun aSheetsListsHoldWhatTheySayAndNothingElse() {
         val cases = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json")!!.readBytes().toString(Charsets.UTF_8))
-        val ok = cases.getJSONArray("ok")
-        for (i in 0 until ok.length()) assertEquals(ok.getString(i), emptyList<String>(), NativeOptions.defReasons("bubbleStyles", ok.getString(i)))
-        val no = cases.getJSONArray("no")
-        for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
-            assertEquals(c.getString("css"), listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons("bubbleStyles", c.getString("css")))
+        for ((def, okKey, noKey) in listOf(Triple("bubbleStyles", "ok", "no"), Triple("bubblePopUpStyles", "popUpOk", "popUpNo"))) {
+            val ok = cases.getJSONArray(okKey)
+            for (i in 0 until ok.length()) assertEquals("$def: ${ok.getString(i)}", emptyList<String>(), NativeOptions.defReasons(def, ok.getString(i)))
+            val no = cases.getJSONArray(noKey)
+            for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
+                assertEquals("$def: ${c.getString("css")}", listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons(def, c.getString("css")))
+            }
         }
     }
 }

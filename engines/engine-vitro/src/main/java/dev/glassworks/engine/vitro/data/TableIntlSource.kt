@@ -108,45 +108,53 @@ object TableIntlSource : HaIntl.Source {
         private fun write(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean, second: Int): String {
             val max = maxDigits.coerceIn(0, 20)
             val min = minDigits.coerceIn(0, max)
-            var r = value.abs().setScale(max, RoundingMode.HALF_UP)
-            // Drop trailing zeros down to the minimum.
-            while (r.scale() > min && r.unscaledValue().mod(java.math.BigInteger.TEN).signum() == 0) r = r.setScale(r.scale() - 1)
+            val r = value.abs().setScale(max, RoundingMode.HALF_UP)
             val plain = r.toPlainString()
-            val intPart = plain.substringBefore('.')
-            val frac = if ('.' in plain) plain.substringAfter('.') else ""
-            val sb = StringBuilder()
+            val dot = plain.indexOf('.')
+            val intEnd = if (dot >= 0) dot else plain.length
+            var fracEnd = plain.length
+            if (dot >= 0) {
+                val minEnd = dot + 1 + min
+                while (fracEnd > minEnd && plain[fracEnd - 1] == '0') fracEnd--
+            }
+            val sb = StringBuilder(plain.length + 6)
             if (negative) sb.append(minusPrefix).append(minus)
-            sb.append(digits(if (grouping) groupDigits(intPart, second) else intPart))
-            if (frac.isNotEmpty()) sb.append(decimal).append(digits(frac))
+            appendGroupedDigits(sb, plain, intEnd, grouping, second)
+            if (dot >= 0 && fracEnd > dot + 1) {
+                sb.append(decimal)
+                appendDigits(sb, plain, dot + 1, fracEnd)
+            }
             return sb.toString()
         }
 
-        private fun groupDigits(intPart: String, second: Int): String {
-            if (intPart.length < primary + minGrouping) return intPart
-            val out = ArrayList<String>()
-            var end = intPart.length
-            out += intPart.substring(end - primary, end)
-            end -= primary
-            while (end > 0) {
-                val start = (end - second).coerceAtLeast(0)
-                out += intPart.substring(start, end)
-                end = start
+        private fun appendGroupedDigits(sb: StringBuilder, plain: String, intEnd: Int, grouping: Boolean, second: Int) {
+            if (!grouping || intEnd < primary + minGrouping) {
+                appendDigits(sb, plain, 0, intEnd)
+                return
             }
-            return out.asReversed().joinToString(GROUP_MARK)
+            val tail = intEnd - primary
+            var first = tail % second
+            if (first == 0) first = second
+            var pos = 0
+            while (pos < tail) {
+                val next = (pos + first).coerceAtMost(tail)
+                appendDigits(sb, plain, pos, next)
+                sb.append(group)
+                pos = next
+                first = second
+            }
+            appendDigits(sb, plain, tail, intEnd)
         }
 
-        /** ASCII digits (and [GROUP_MARK]) to this locale's digits and group mark. */
-        private fun digits(s: String): String {
-            if (zero == '0'.code && GROUP_MARK !in s) return s
-            val sb = StringBuilder(s.length)
-            for (c in s) {
-                when {
-                    c == GROUP_MARK[0] -> sb.append(group)
-                    c in '0'..'9' -> sb.appendCodePoint(zero + (c - '0'))
-                    else -> sb.append(c)
-                }
+        private fun appendDigits(sb: StringBuilder, s: String, start: Int, end: Int) {
+            if (zero == '0'.code) {
+                sb.append(s, start, end)
+                return
             }
-            return sb.toString()
+            for (i in start until end) {
+                val c = s[i]
+                if (c in '0'..'9') sb.appendCodePoint(zero + (c - '0')) else sb.append(c)
+            }
         }
 
         override fun pluralOf(n: Long): Char {
@@ -165,10 +173,10 @@ object TableIntlSource : HaIntl.Source {
             return pattern.replace("{0}", formatInteger(kotlin.math.abs(value)))
         }
 
-        override fun unitNarrow(n: Long, unit: String): String {
+        override fun unitNarrow(n: Long, unit: String, negative: Boolean): String {
             val u = narrow.optJSONObject(unit) ?: return "$n $unit"
             val pattern = u.optString(pluralOf(kotlin.math.abs(n)).toString()).ifEmpty { u.optString("o") }
-            return pattern.replace("{0}", formatInteger(n))
+            return pattern.replace("{0}", formatNumber(BigDecimal.valueOf(n), 0, 0, negative = negative))
         }
 
         override fun listUnitNarrow(first: String, second: String): String = listNarrow.replace("{0}", first).replace("{1}", second)
@@ -226,21 +234,14 @@ object TableIntlSource : HaIntl.Source {
     ) : HaIntl.DateTemplate(tokens) {
         override fun text(field: HaIntl.DateTemplate.Token.Field, c: Calendar): String {
             val hour = c.get(Calendar.HOUR_OF_DAY)
-            // The locale's calendar: Gregorian, Buddhist (the same months, the year 543 on), or Persian.
-            val ymd = when (calendar) {
-                "persian" -> persian(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-                "buddhist" -> intArrayOf(c.get(Calendar.YEAR) + 543, c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-                else -> intArrayOf(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-            }
-            val (year, month, day) = Triple(ymd[0], ymd[1], ymd[2])
             return when (field.name) {
-                "y" -> num(year, 1)
-                "yy" -> num(year % 100, 2)
-                "M" -> num(month, 1)
-                "MM" -> num(month, 2)
-                "Mt" -> months.getOrElse(month - 1) { "" }
-                "d" -> num(day, 1)
-                "dd" -> num(day, 2)
+                "y" -> num(datePart(0, c), 1)
+                "yy" -> num(datePart(0, c) % 100, 2)
+                "M" -> num(datePart(1, c), 1)
+                "MM" -> num(datePart(1, c), 2)
+                "Mt" -> months.getOrElse(datePart(1, c) - 1) { "" }
+                "d" -> num(datePart(2, c), 1)
+                "dd" -> num(datePart(2, c), 2)
                 "E" -> weekdays.getOrElse(c.get(Calendar.DAY_OF_WEEK) - 1) { "" }
                 "H" -> num(hour, 1)
                 "HH" -> num(hour, 2)
@@ -253,6 +254,14 @@ object TableIntlSource : HaIntl.Source {
                 "a" -> dayPeriods.getOrElse(if (hour < 12) 0 else 1) { "" }
                 else -> ""
             }
+        }
+
+        // The locale's calendar: Gregorian, Buddhist (the same months, the year 543 on), or Persian.
+        private fun datePart(part: Int, c: Calendar): Int = when {
+            calendar == "persian" -> persian(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))[part]
+            part == 0 -> c.get(Calendar.YEAR) + if (calendar == "buddhist") 543 else 0
+            part == 1 -> c.get(Calendar.MONTH) + 1
+            else -> c.get(Calendar.DAY_OF_MONTH)
         }
 
         private fun num(v: Int, width: Int): String {
@@ -310,7 +319,4 @@ object TableIntlSource : HaIntl.Source {
     }
 
     private val NONE = Any()
-
-    /** Stands for a group mark between digit groups until [Table.digits] writes the locale's. */
-    private const val GROUP_MARK = "\u0001"
 }

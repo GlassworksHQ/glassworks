@@ -50,10 +50,11 @@ class VoiceEngineSwitchTest {
         word: String = "hey_jarvis",
         launch: (Microphone) -> Unit = {},
         awaitReader: (Thread) -> Unit = { it.join(Microphone.STOP_WAIT_MS) },
+        refractoryMs: Long = 0,
     ): VoiceEngine {
         val dir = Files.createTempDirectory("models").toFile()
         // Wake words require an unmuted engine.
-        return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = 0),
+        return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = refractoryMs),
             word, onActiveWordChanged = {}, launchMicrophone = launch, awaitMicReader = awaitReader) { word ->
             when (word.id) {
                 "hey_jarvis" -> jarvis
@@ -258,9 +259,9 @@ class VoiceEngineSwitchTest {
             finishWake.countDown()
         }
         assertEquals("Hey Jarvis", frame.get(5, TimeUnit.SECONDS))
-        assertTrue(acquire.get(5, TimeUnit.SECONDS))
+        assertFalse("muting ended it already: no sound was sent", acquire.get(5, TimeUnit.SECONDS))
         assertTrue(released.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf("run", "wake delivered", "muted", "idle"), order)
+        assertEquals(listOf("run", "wake delivered", "idle", "muted"), order)
         assertEquals(VoiceAssistantController.State.IDLE, e.controller!!.currentState)
     }
 
@@ -272,6 +273,28 @@ class VoiceEngineSwitchTest {
         assertEquals(1L, released.count)
         nabuGate.countDown()
         assertTrue(released.await(5, TimeUnit.SECONDS))
+    }
+
+    /** One spoken wake word scores in several frames: taken by the app on the first, the rest of it starts no run (#5333). */
+    @Test fun theRestOfATakenWakeWordStartsNoRun() {
+        val e = engine(refractoryMs = 60_000)
+        val sent = CopyOnWriteArrayList<Int>()
+        val c = VoiceAssistantController(
+            send = { t, _ -> sent += t; true },
+            player = object : UrlPlayer {
+                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
+                override fun stop() {}
+            },
+            wakeWords = e, emit = {},
+        )
+        c.onSubscribe(true)
+        var asked = 0
+        c.wakeWordTaken = { ++asked == 1 }
+        e.controller = c
+        eventually("heard") { e.onMicFrame(ShortArray(1280)); asked == 1 }
+        repeat(20) { e.onMicFrame(ShortArray(1280)) }
+        assertEquals(1, asked)
+        assertEquals(emptyList<Int>(), sent)
     }
 
     /** The wake word phrase HA would get for one frame, or null when nothing was sent. */

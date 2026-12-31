@@ -46,7 +46,7 @@ class SettingsLayoutMockups {
 
     @Before fun setUp() {
         Mockup.interFromSources()
-        KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
+        KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f; screenMode = "presence" }
     }
 
     @After fun shutdown() = panes.shutdown()
@@ -113,7 +113,7 @@ class SettingsLayoutMockups {
             Mockup.assertFits("settings-$id", o)
         }
         o.previewSection("screen")
-        o.previewEdit("Turn off when idle")
+        o.previewEdit("Idle timeout")
         Mockup.assertFits("idle-picker", o)
         o.back()
         o.previewSection("dashboard")
@@ -149,11 +149,13 @@ class SettingsLayoutMockups {
                 t.clearFocus()
             }
             if (w < 600 && bad && Mockup.dir != null) {
-                // As long as the button's words get in German, not in the catalogs yet (#4470).
-                Mockup.label(o, "Open settings").text = "Einstellungen öffnen"
+                // Keep exercising the long label even when the catalog uses a shorter one.
+                val caption = dev.glassworks.i18n.Catalog("manage")("manage.overview.openSettings")
+                val button = Mockup.label(o, caption)
+                button.text = "Einstellungen öffnen"
                 Mockup.layout(o, w, h)
                 Mockup.save("$shot-long", o, w, h)
-                Mockup.label(o, "Einstellungen öffnen").text = "Open settings"
+                button.text = caption
             }
             if (w < 600) {
                 o.previewSection(dev.glassworks.manage.SettingsNav.OVERVIEW)

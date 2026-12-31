@@ -73,10 +73,11 @@ data class ChannelState(
         val dashboard: String? = null,
         val engine: String? = null,
         val compatibility: Map<String, Int> = emptyMap(),
+        val previews: DashboardPreviews? = null,
     )
 
     /** The core's part of the `SetupState` shape of channel.ts; optional fields are left out when unknown. */
-    fun toJson(): JSONObject {
+    fun toJson(paired: Boolean = false): JSONObject {
         val o = JSONObject()
         ip?.let { o.put("ip", it) }
         o.put("online", online)
@@ -94,6 +95,11 @@ data class ChannelState(
             ha.dashboard?.let { put("dashboard", it) }
             ha.engine?.let { put("engine", it) }
             if (ha.compatibility.isNotEmpty()) put("compatibility", JSONObject(ha.compatibility))
+            if (paired && ha.signedIn) ha.previews?.let { p ->
+                // By index into this same message's picker. No dashboard or card text in either.
+                p.toJson(ha.dashboards.orEmpty())?.let { put("previews", it) }
+                p.columns(ha.dashboards.orEmpty())?.let { put("outlines", it) }
+            }
         })
         return o
     }
@@ -166,6 +172,8 @@ class SetupChannel(
     interface Backend {
         /** The core's part of the state. */
         fun state(): ChannelState
+        /** An optional hint from a paired picker. Older clients simply ask for state. */
+        fun state(firstDashboard: Int): ChannelState = state()
         /**
          * Use [url] (already validated) as Home Assistant's address, as the `url` intent extra does.
          * Blocking. [Change.afterReply] runs once the reply is written (e.g. a process restart).
@@ -221,9 +229,13 @@ class SetupChannel(
         steps.flatMap { s -> s.legacyOps.map { (old, name) -> old to "${s.id}.$name" } }
 
     /** The whole state: the core's, and each step's part under its id. */
-    private fun state(): JSONObject = backend.state().toJson().apply {
-        panes?.let { put(PANES, it.toJson()) }
-        steps.forEach { s -> s.channelState()?.let { put(s.id, it) } }
+    private fun state(firstDashboard: Int? = null): JSONObject {
+        val paired = mayChange() && !wifiOnly()
+        val snapshot = if (paired && firstDashboard != null) backend.state(firstDashboard) else backend.state()
+        return snapshot.toJson(paired).apply {
+            panes?.let { put(PANES, it.toJson()) }
+            steps.forEach { s -> s.channelState()?.let { put(s.id, it) } }
+        }
     }
 
     /** One request line → the reply line (without "\n") and what to run after writing it. */
@@ -235,7 +247,7 @@ class SetupChannel(
         val op = aliases[asked] ?: asked
         log("request ${id ?: "-"} $asked")
         return when (op) {
-            "state" -> reply(id, state = state()) to null
+            "state" -> reply(id, state = state((req.opt("firstDashboard") as? Int)?.takeIf { it >= 0 })) to null
             else -> when {
                 !mayChange() -> reply(id, error = NOT_PAIRED) to null
                 wifiOnly() && op != WIFI_SCAN && op != WIFI_JOIN -> reply(id, error = T("onboarding.pin")) to null

@@ -143,7 +143,7 @@ data class Threshold(val bounds: Double = 3.0, val font: Double = 1.0, val missi
     }
 }
 
-/** A rectangle in CSS px. [corners]: their radii from the top left clockwise, read for a view's badges only. */
+/** A rectangle in CSS px. [corners] runs clockwise from top left for a badge or each card of a panel row. */
 data class CssRect(val x: Double, val y: Double, val w: Double, val h: Double, val corners: List<Double>? = null) {
     val right get() = x + w
     val bottom get() = y + h
@@ -159,10 +159,13 @@ data class CssRect(val x: Double, val y: Double, val w: Double, val h: Double, v
             if (a == null || b == null) 0.0 else a.zip(b) { x, y -> kotlin.math.abs(x - y) }.max()
 
         /**
-         * Which slots' corners one side alone says, in words; null for none. A card's nobody says. A badge's both do, unless
+         * Which slots' corners one side alone says, in words; null for none. A badge's both do, unless
          * a reader lost them: the page's finds them by HA's own names (`ha-badge`, `.badge`), which a release can change (#2225).
          */
         fun cornersOnOneSide(ha: List<List<Double>?>, vitro: List<List<Double>?>): String? {
+            for ((a, b) in ha.zip(vitro)) {
+                if (a != null && b != null && a.size != b.size) return "HA says ${a.size} corners, Vitro ${b.size}"
+            }
             fun missing(a: List<List<Double>?>, b: List<List<Double>?>) = a.zip(b).count { (x, y) -> x != null && y == null }
             return listOfNotNull(
                 missing(ha, vitro).takeIf { it > 0 }?.let { "only HA says the corners of $it slot(s)" },
@@ -306,6 +309,8 @@ data class ParityCase(
     val energyCompare: String? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
+    /** Steps and inputs for a device-only screen. No host recording exists for these cases. */
+    val device: DeviceFixture? = null,
     /** The release the device harness serves for this case, or the default pin. */
     val haRelease: String? = null,
     /**
@@ -431,7 +436,8 @@ data class ParityCase(
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
                 haRelease = o.opt("ha") as? String,
-                frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
+                frontendFixture = o.optJSONObject("fixture")?.takeIf { frames?.isEmpty() == true || o.optString("route") == ParityRoute.FRONTEND },
+                device = if (frames?.isEmpty() == true) DeviceFixture(o) else null,
                 themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
                     null
                 } else {
@@ -535,7 +541,9 @@ object ParityRoute {
             // Without a frame (the route dump), use the case's narrowest frame.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
             val now = frame?.let { ParityReference.find(root, it, case)?.now } ?: dev.glassworks.engine.vitro.VitroClock.now()
-            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(case.recorderQuery(now), width?.toFloat() ?: Float.MAX_VALUE)
+            val why = if (url.substringBefore('?') in listOf("/todo", "/calendar") || url.startsWith("/media-browser/")) {
+                dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE)
+            } else dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(case.recorderQuery(now), width?.toFloat() ?: Float.MAX_VALUE)
             return if (why == null) NATIVE to null else FRONTEND to "HA's ${url.removePrefix("/").substringBefore('?')} panel: $why"
         }
         // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).

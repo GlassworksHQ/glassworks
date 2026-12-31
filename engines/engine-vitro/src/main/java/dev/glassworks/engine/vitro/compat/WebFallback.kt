@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.actionOf
@@ -138,9 +139,15 @@ object WebFallback {
         }
         learned?.invoke(card)?.let { return Decision(it, type) }
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
-            wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
+            wrappedBuiltIn(card.raw)?.let { return Decision("`$type`, a custom card Vitro doesn't have: a browser view can't draw the built-in `$it` card in it", type) }
         }
         energyFollower(card.raw)?.let { return Decision("a `$it` card that follows Home Assistant's energy date picker", it) }
+        // cards/sub-buttons/create.js reserves space on the dashboard outside the card's own slot.
+        if (type == BubblePopUps.TYPE && card.raw.opt("card_type") == "sub-buttons" && truthy(card.raw.opt("footer_mode"))) {
+            val rule = NativeOptions.schema.getJSONObject("cards").getJSONObject(type).getJSONObject("cases")
+                .getJSONObject("sub-buttons").getJSONObject("keys").getJSONObject("footer_mode")
+            return Decision(rule.getString("why"), type)
+        }
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
@@ -159,6 +166,7 @@ object WebFallback {
             // at-rules, border-image, keyframes, etc.), so the view goes to HA's frontend.
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
+        if (type == "picture-elements") buttonElementReason(card.raw, card.hasButtonCardTemplatesUrl)?.let { return Decision(it, type) }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
         if (type == "clock" && card.raw.text("clock_style") == "analog" &&
             hasUnsupportedAnalogFaceBackground(card, deferUnresolvedVar = true)) {
@@ -167,6 +175,25 @@ object WebFallback {
         if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
+        return null
+    }
+
+    /**
+     * Why a `custom:button-card` in a picture-elements card's elements ([raw]) isn't Vitro's to draw, or null. No island takes it:
+     * a page is opaque, so it would cover the picture.
+     */
+    private fun buttonElementReason(raw: JSONObject, hasTemplateUrls: Boolean): String? {
+        val elements = raw.optJSONArray("elements") ?: return null
+        for (i in 0 until elements.length()) {
+            val el = elements.optJSONObject(i) ?: continue
+            val why = when (el.text("type")) {
+                "conditional" -> buttonElementReason(el, hasTemplateUrls)
+                "custom:button-card" -> LovelaceParser.parseCard(el, hasTemplateUrls = hasTemplateUrls).compat.takeIf { it.route == CardRoute.ISLAND }
+                    ?.let { T("vitro.fallback.buttonCardElement", "why" to it.reasons.first()) }
+                else -> null
+            }
+            if (why != null) return why
+        }
         return null
     }
 
@@ -222,21 +249,36 @@ object WebFallback {
         scripts: IslandScripts,
         states: Collection<EntityState>,
         lookup: (String) -> EntityState?,
-    ): String? {
+    ): String? = matchedRowsDecision(view, scripts, states, lookup, null)?.reason
+
+    /** Reuse the actual matches for theme checks. A view without suspect colors needs no path or second evaluation. */
+    internal fun matchedRowsDecision(
+        view: ViewConfig,
+        scripts: IslandScripts,
+        states: Collection<EntityState>,
+        lookup: (String) -> EntityState?,
+        inspect: ((List<CardConfig>) -> Decision?)?,
+    ): Decision? {
         if (!view.hasAutoEntities) return null
-        fun walk(card: CardConfig): String? {
+        val path = if (inspect == null) null else ArrayList<CardConfig>()
+        fun walk(card: CardConfig, generated: Boolean, visible: Boolean): Decision? {
             if (card.inIsland(scripts)) return null
+            path?.add(card)
+            val shown = visible && path != null && !card.drawsNothing
             if (card.type == AUTO_ENTITIES) {
-                val inner = AutoEntitiesFilter.innerCard(card.raw, AutoEntitiesFilter.evaluate(card.raw, states, lookup))
-                matchedReason(inner)?.let { return it }
-                // The inner card can be (or hold) another auto-entities, which picks its own rows at run time from
-                // what this one wrote into it and its own filter: its matches are checked too, however deep.
-                return walk(inner)
+                val matches = AutoEntitiesFilter.evaluate(card.raw, states, lookup)
+                val inner = AutoEntitiesFilter.innerCard(card.raw, matches)
+                matchedReason(inner)?.let { return Decision(it, AUTO_ENTITIES) }
+                val displays = shown && (card.raw.optBoolean("show_empty", true) || matches.any { !it.isHiddenRow() })
+                walk(inner, true, displays)?.let { return it }
+            } else {
+                if (generated && shown && path != null) inspect?.invoke(path)?.let { return it }
+                for (child in CardRouter.producedCards(card, perEntity = false)) walk(child.value, generated, shown)?.let { return it }
             }
-            for (child in CardRouter.producedCards(card, perEntity = false)) walk(child.value)?.let { return it }
+            if (path != null) path.removeAt(path.lastIndex)
             return null
         }
-        for (root in CardRouter.viewRoots(view)) walk(root.card)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) walk(root.card, false, true)?.let { return it }
         return null
     }
 

@@ -21,6 +21,9 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -30,16 +33,20 @@ import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.pocket.HomeAddress
+import dev.glassworks.pocket.HomeRoute
+import dev.glassworks.pocket.Where
 import dev.glassworks.pocket.HomeFacts
 import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeProof
+import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.web.WebSocketStreams
@@ -58,6 +65,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoSession
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -208,15 +217,89 @@ class PocketModeTest {
         assertEquals("one icon, the panel's", listOf(GenericParts.LAUNCHER), launcher.map { it.activityInfo.name })
     }
 
+    @Test fun thePanelCannotTakeTheLocalSignInOnAnotherNetwork() {
+        val prefs = KioskPrefs(app)
+        val local = "http://homeassistant.local:8123"
+        val away = "https://harbour.example"
+        val signed = StoredAuth(local, "$local/glassworks/", "made-up-refresh")
+        prefs.urlSetting = "$local/lovelace/0"
+        prefs.auth = signed
+        assertTrue(choose(pocket = true))
+        val homes = prefs.homes!!
+        val id = prefs.homeId!!
+        assertTrue(homes.change(id) {
+            HomeReach.learnt(it, HomeNetwork.now(app)).copy(
+                alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(away, "manual", checked = true))))
+        })
+        on("cafe")
+        assertEquals(away, prefs.haBase)
+        assertFalse(choose(pocket = false))
+        assertTrue(prefs.pocket)
+        assertEquals(signed, homes.signIn(id))
+        assertFalse(app.getSharedPreferences("auth", 0).contains("refresh_token"))
+
+        on("home")
+        assertTrue(choose(pocket = false))
+        assertEquals(local, prefs.haBase)
+        assertEquals(signed, prefs.auth)
+    }
+
+    @Test fun aSignedLinkAloneCannotGiveThePanelAnHttpSignIn() {
+        val prefs = KioskPrefs(app)
+        prefs.urlSetting = "$base/"
+        assertTrue(choose(pocket = true))
+        val signed = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        prefs.auth = signed
+        val here = HomeNetwork.now(app)
+        assertTrue(prefs.homes!!.change(prefs.homeId!!) { HomeReach.learnt(it, here, byLink = true) })
+        assertFalse(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+        assertTrue(HaAuth.imHome(here))
+        assertTrue(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+    }
+
+    @Test fun thePanelCanStillTakeAnHttpsSignInAwayFromHome() {
+        val prefs = KioskPrefs(app)
+        val secure = "https://harbour.example"
+        val signed = StoredAuth(secure, "$secure/glassworks/", "made-up-refresh")
+        prefs.urlSetting = "$secure/"
+        prefs.auth = signed
+        assertTrue(choose(pocket = true))
+        on(null)
+        assertTrue(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+    }
+
     @Test fun pickingItSwitchesTheLauncherEntriesAndBack() {
         KioskPrefs(app).urlSetting = "$base/"
         assertTrue(choose(pocket = true))
+        assertEquals(PocketActivity::class.java, PocketMode.activity(app, app.glassworksRuntime))
+        // Android would end the panel's task, in which the app may still wait before it restarts.
+        assertEquals("not before the restart", listOf(0, 0), listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map(::entry))
+        pocketStarts()
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.POCKET))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, entry(GenericParts.LAUNCHER))
-        assertEquals(PocketActivity::class.java, PocketMode.activity(app, app.glassworksRuntime))
         assertTrue(choose(pocket = false))
+        assertEquals("not before the restart", PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.POCKET))
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java)).create()
+        assertFalse(c.get().isFinishing)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, entry(GenericParts.POCKET))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.LAUNCHER))
+        c.destroy()
+    }
+
+    private fun pocketStarts() { opened = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).create() }
+
+    /** The app was ended after the mode was written and before Pocket had started: the old icon leads to Pocket, and then goes. */
+    @Test fun anIconLeftFromTheOtherModeIsPutRightAtTheNextStart() {
+        KioskPrefs(app).urlSetting = "$base/"
+        assertTrue(choose(pocket = true))
+        val old = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        old.destroy()
+        pocketStarts()
+        assertEquals(listOf(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.COMPONENT_ENABLED_STATE_ENABLED), listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map(::entry))
     }
 
     @Test fun itNeedsHomeAssistantsAddress() {
@@ -308,7 +391,7 @@ class PocketModeTest {
         val c = Robolectric.buildActivity(PocketActivity::class.java).create()
         assertTrue(c.get().isFinishing)
         assertEquals(listOf(MainActivity::class.java.name), started())
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, entry(GenericParts.LAUNCHER))
+        assertEquals("the panel's icon never went", PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, entry(GenericParts.LAUNCHER))
         c.destroy()
     }
 
@@ -525,6 +608,46 @@ class PocketModeTest {
     /** Another home at [base]'s own address, as another house's `homeassistant.local` is, signed in to. */
     private fun secondHome() = KioskPrefs(app).homes!!.add(base, "manual", "The other house", signIn = StoredAuth(base, "$base/glassworks/", "made-up-second"))!!
 
+    @Test fun makingTheSecondHomeAPanelKeepsItsCookiesAndCardData() {
+        val first = StoredAuth(base, "$base/glassworks/", "made-up-first")
+        val second = StoredAuth(base, "$base/glassworks/", "made-up-second")
+        val space = "second-login"
+        GeckoPinHarness(prefs = { prefs ->
+            prefs.urlSetting = "$base/"
+            prefs.auth = first
+            prefs.haSeen = true
+            assertTrue(choose(pocket = true))
+            HaAuth.init(app)
+            assertTrue(HaPageStorage.of(app).put(base, """{"tab":"first"}"""))
+            val other = prefs.homes!!.add(base, "manual", signIn = second, space = space)!!
+            assertTrue(HaAuth.openHome(other.id))
+            assertTrue(HaPageStorage.of(app).put(base, """{"tab":"second"}"""))
+            assertTrue(choose(pocket = false))
+        }).use { panel ->
+            val prefs = KioskPrefs(app)
+            assertEquals(second, prefs.auth)
+            assertNull(prefs.homeId)
+            assertEquals(listOf(space, "second"), listOf(panel.session.settings.contextId, HaPageStorage.of(app).items(base)?.optString("tab")))
+            assertEquals(first, prefs.homesFile.signIn(prefs.homesFile.all.first().id))
+        }
+    }
+
+    @Test fun aPanelFromBeforePocketKeepsItsSignInAndDefaultStorage() {
+        val signed = StoredAuth(base, "$base/glassworks/", "made-up-panel")
+        GeckoPinHarness(prefs = { prefs ->
+            prefs.urlSetting = "$base/"
+            prefs.auth = signed
+            prefs.haSeen = true
+            app.getSharedPreferences("ha_page_storage", 0).edit()
+                .putString("copy", """{"origin":"$base","items":{"tab":"panel"}}""").commit()
+        }).use { panel ->
+            assertEquals(signed, KioskPrefs(app).auth)
+            assertNull(panel.session.settings.contextId)
+            assertEquals("panel", HaPageStorage.of(app).items(base)?.optString("tab"))
+            assertTrue(app.getSharedPreferences("homes", 0).all.isEmpty())
+        }
+    }
+
     @Test fun eachHomeHasCookiesAndPageStorageOfItsOwn() {
         fun again() {
             opened!!.pause().stop().destroy()
@@ -632,6 +755,40 @@ class PocketModeTest {
         assertEquals(second.id, KioskPrefs(app).homeId)
         assertTrue("192.0.2.77" in app.glassworks.engine.started!!.secureHosts)
     }
+
+    private fun leavingAnHttpBackup(answer: String) = withHomeAssistant { ha ->
+        ha.facts = null
+        on("home")
+        atHome(inside = remote, outside = null)
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        val backup = HomeRoute(Where.AT_HOME, HomeAddress(local, "manual", checked = true))
+        assertTrue(homes.change(homes.current!!.id) {
+            it.copy(baseAt = Where.AWAY, alternatives = listOf(backup), baseIndex = 1, customOrder = true)
+        })
+        leaveAndComeBack { on("home") }
+        assertTrue(loads().last(), loads().last().startsWith("$local/"))
+        assertTrue("homeassistant.local" in GeckoShadows.secureHosts.split(","))
+        drawn()
+        val before = loads().size
+        GeckoShadows.prefAnswer = answer
+        val restarts = ends { on(null); networkSays() }
+        assertFalse("homeassistant.local" in KioskPrefs(app).engineHosts())
+        if (answer == "ok") {
+            assertEquals(0, restarts)
+            assertFalse("homeassistant.local" in GeckoShadows.secureHosts.split(","))
+            assertEquals("$remote/lovelace/0?external_auth=1", loads().drop(before).single())
+        } else {
+            assertEquals("the browser must drop its old HTTP exception before loading HTTPS", 1, restarts)
+            assertEquals("no page in the old runtime", before, loads().size)
+        }
+    }
+
+    @Test fun aConfirmedHostRemovalOpensHttpsWithoutRestarting() = leavingAnHttpBackup("ok")
+
+    @Test fun aFailedHostRemovalRequiresANewBrowser() = leavingAnHttpBackup("fail")
+
+    @Test fun anUnconfirmedHostRemovalRequiresANewBrowser() = leavingAnHttpBackup("never")
 
     @Test fun aBrowserThatWontTakeTheAddressStartsTheAppAgain() {
         val a = pocket()
@@ -745,7 +902,7 @@ class PocketModeTest {
     private fun moveTo(at: String, second: String?, shared: Boolean) {
         val homes = KioskPrefs(app).homes!!
         for (h in homes.all) if (h.id != second || shared) {
-            homes.change(h.id) { it.copy(dashboard = "$at/", addresses = emptyList()) }
+            homes.change(h.id) { it.copy(dashboard = "$at/", address = null) }
             homes.keepSignIn(h.id, StoredAuth(at, "$at/glassworks/", "made-up-${h.id}"))
         }
     }
@@ -944,9 +1101,10 @@ class PocketModeTest {
             pass(12_000)
             val s = c.get()
             fun said() = views(s.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }
-            await("the address") { "Where's your home?".takeIf { w -> said().any { it.text.toString() == w } } }
+            await("the way to type") { said().firstOrNull { it.text.toString() in listOf("Type the address instead", "Type its address") } }.performClick()
+            await("the address") { said().firstOrNull { it is android.widget.EditText } }
             said().filterIsInstance<android.widget.EditText>().single().setText("127.0.0.1:${server.localPort}")
-            said().last { it.text.toString() == "Continue" }.performClick()
+            said().last { it.text.toString() == "Connect" }.performClick()
             val before = loads().size
             await("the login page") { true.takeIf { loads().size > before } }
             assertTrue(loads().last(), loads().last().startsWith("http://127.0.0.1:${server.localPort}/auth/authorize?"))
@@ -955,7 +1113,7 @@ class PocketModeTest {
             assertTrue("the dashboard went first", a.isFinishing)
             assertFalse("it isn't cleared under someone's hands", "storage.clear $place" in GeckoShadows.events)
             assertEquals(listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
-            @Suppress("DEPRECATION") repeat(2) { s.onBackPressed(); idle() }
+            @Suppress("DEPRECATION") repeat(3) { s.onBackPressed(); idle() }
             assertEquals(listOf(PocketActivity::class.java.name), started())
             assertEquals("nobody signed in to it", listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
             opened!!.destroy()
@@ -1002,6 +1160,7 @@ class PocketModeTest {
     private inner class HomeAssistant {
         val words = """{"latitude":52.5,"longitude":13.4,"location_name":"Harbour House","time_zone":"Europe/Berlin","version":"2026.12.0"}"""
         @Volatile var there: String? = words
+        @Volatile var answers: (String) -> Boolean = { true }
         /** It still answers where the app has it. */
         @Volatile var up = true
         /** What it says of its addresses; null while it hasn't. */
@@ -1019,6 +1178,7 @@ class PocketModeTest {
                 }
                 override fun get(url: String, maxBytes: Int): Pair<Int, String> {
                     asked += url
+                    if (!answers(url)) return -1 to ""
                     val words = there ?: return -1 to ""
                     return 200 to if (url.endsWith("/manifest.json")) """{"name":"Home Assistant"}""" else words
                 }
@@ -1047,20 +1207,21 @@ class PocketModeTest {
         val a = pocket()
         settings()
         tap(a, "Addresses")
+        tap(a, "Add an address")
         tap(a, "At home")
         type(a, "ha.example.com")
         awaitText(a, "Your sign-in only works at 192.0.2.10")
-        assertNull(KioskPrefs(app).homes!!.current!!.other)
+        assertTrue(KioskPrefs(app).homes!!.current!!.alternatives.isEmpty())
     }
 
     @Test fun bothAddressesShowAndCanBeChanged() = withHomeAssistant { ha ->
         ha.facts = null
         val a = signedInByName()
         val id = KioskPrefs(app).homeId!!
-        fun other() = KioskPrefs(app).homes!!.get(id)!!.other
+        fun other() = KioskPrefs(app).homes!!.get(id)!!.alternatives.firstOrNull()?.address
         settings()
         tap(a, "Addresses")
-        assertTrue(texts(a).toString(), listOf("At home", "None yet", "Away from home", base, "You signed in here").all { it in texts(a) })
+        assertTrue(texts(a).toString(), listOf("Add an address", "Away from home", base, "You signed in here").all { it in texts(a) })
         assertTrue("it says what plain http means", texts(a).any { it.startsWith("Without https") })
         fun ink(words: String) = views(front(a)).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.startsWith(words) }.currentTextColor
         assertEquals("quietly: the address works", ink("You signed in here"), ink("Without https"))
@@ -1071,6 +1232,7 @@ class PocketModeTest {
         tap(a, "Addresses")
         awaitText(a, "This app connects over the internet")
 
+        tap(a, "Add an address")
         tap(a, "At home")
         val title = views(front(a)).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "At home" }
         assertEquals("TalkBack says what's in it, and what it's for", field(a).id, title.labelFor)
@@ -1091,23 +1253,23 @@ class PocketModeTest {
         assertEquals("the page is where it was", 1, loads().size)
 
         tap(a, "Away from home")
-        assertFalse(KioskPrefs(app).homes!!.get(id)!!.addresses.firstOrNull()?.plain == true)
+        assertFalse(KioskPrefs(app).homes!!.get(id)!!.address?.plain == true)
         KioskPrefs(app).homes!!.change(id) { it.copy(networks = emptyList(), sure = null) } // out: at home it would open at the new one there
-        type(a, base)
-        await("their word for plain http") { idle(); true.takeIf { KioskPrefs(app).homes!!.get(id)!!.addresses.firstOrNull()?.plain == true } }
+        tap(a, "Allow HTTP away from home")
+        await("their word for plain http") { idle(); true.takeIf { KioskPrefs(app).homes!!.get(id)!!.address?.plain == true } }
         settings()
         tap(a, "Addresses")
         tap(a, "Away from home")
         type(a, "192.168.1.10")
         assertTrue(texts(a).toString(), "That address only works at home." in texts(a))
         back(a)
-        KioskPrefs(app).homes!!.change(id) { it.copy(other = it.other!!.copy(checked = false)) }
+        KioskPrefs(app).homes!!.change(id) { it.copy(alternatives = it.alternatives.map { route -> route.copy(address = route.address.copy(checked = false)) }) }
         idle()
         assertTrue(texts(a).toString(), texts(a).any { it.startsWith("Not checked yet") })
         tap(a, "At home")
         tap(a, "Forget this address")
         assertNull(other())
-        assertTrue("None yet" in texts(a))
+        assertTrue("At home" !in texts(a) && "Add an address" in texts(a))
         back(a)
         assertFalse("Addresses" in anywhere(a))
         assertFalse("still in the app", shadowOf(a).isTaskMovedToBack)
@@ -1118,6 +1280,7 @@ class PocketModeTest {
         val a = signedInByName()
         settings()
         tap(a, "Addresses")
+        tap(a, "Add an address")
         tap(a, "At home")
         type(a, "ha.example.com")
         await("kept") { idle(); KioskPrefs(app).homes!!.current!!.atHome?.takeIf { it == "https://ha.example.com" } }
@@ -1128,13 +1291,14 @@ class PocketModeTest {
         val a = signedInByName()
         settings()
         tap(a, "Addresses")
+        tap(a, "Add an address")
         tap(a, "At home")
         field(a).setText("http://127.0.0.1:8123")
         views(front(a)).filterIsInstance<android.widget.TextView>().last { it.text.toString() == "Save" }.performClick()
         assertFalse(field(a).isEnabled)
         back(a)
         idle()
-        assertNull("gone back: nothing is kept, whatever came", KioskPrefs(app).homes!!.current!!.other)
+        assertTrue("gone back: nothing is kept, whatever came", KioskPrefs(app).homes!!.current!!.alternatives.isEmpty())
     }
 
     /** Runs [test] with this process's end counted instead. */
@@ -1180,11 +1344,11 @@ class PocketModeTest {
         val second = homes.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
         homes.change(second.id) { it.copy(vitro = false) }
         val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
-        val signInThere = PocketActivity::class.java.getDeclaredMethod("signInThere", dev.glassworks.pocket.Where::class.java, String::class.java, Boolean::class.java).apply { isAccessible = true }
+        val signInThere = PocketActivity::class.java.getDeclaredMethod("signInThere", HomeRoute::class.java, HomeRoute::class.java).apply { isAccessible = true }
         GeckoShadows.prefAnswer = "never"
         assertEquals(0, ends {
             changeHome.invoke(a, { HaAuth.openHome(second.id); Unit })
-            signInThere.invoke(a, dev.glassworks.pocket.Where.AWAY, "https://harbour.example", false)
+            signInThere.invoke(a, null, HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", "manual")))
         })
         assertTrue(loads().last(), loads().last().startsWith("https://harbour.example/auth/authorize?"))
         assertEquals("the browser wasn't asked for that one", 1, GeckoShadows.events.count { it.startsWith("pref ") })
@@ -1452,7 +1616,7 @@ class PocketModeTest {
         KioskPrefs(app).vitroEnabled = false
         KioskPrefs(app).auth = StoredAuth(local, "$local/glassworks/", "made-up-refresh")
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { h ->
-            h.copy(name = "Harbour House", networks = listOf("home"), sure = HOME.takeIf { sure }, baseAt = dev.glassworks.pocket.Where.AT_HOME, other = outside?.let { HomeAddress(it, "home_assistant", checked = true) })
+            h.copy(name = "Harbour House", networks = listOf("home"), sure = HOME.takeIf { sure }, baseAt = Where.AT_HOME, alternatives = listOfNotNull(outside?.let { HomeRoute(Where.AWAY, HomeAddress(it, "home_assistant", checked = true)) }))
         }
         val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
         opened = c
@@ -1490,8 +1654,11 @@ class PocketModeTest {
         pass(12_000)
         assertEquals("nor by itself later", 1, loads().size)
         tap(a, "Add an address")
+        assertTrue(texts(a).toString(), "Add an address" in texts(a))
+        tap(a, "Add an address")
         assertTrue(texts(a).toString(), "Away from home" in texts(a))
-        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = HomeAddress(remote, "manual", checked = true)) }
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true)))) }
+        back(a) // the choice of address type
         back(a)
         assertEquals("there's a way now", "$remote/lovelace/0?external_auth=1", loads().last())
     }
@@ -1699,6 +1866,16 @@ class PocketModeTest {
         assertTrue("and again only where it's needed: ${loads()}, sure of ${KioskPrefs(app).homes!!.current!!.sure}", loads().last().startsWith("$remote/"))
     }
 
+    @Test fun confirmingHomeAfterAFailedLoadGivesTheRecoveredOutsideAddressAnotherTry() = withBothAddresses {
+        val a = atHome(sure = false)
+        failsToLoad()
+        pass(5_000)
+        tap(a, "I'm home here")
+        assertTrue(loads().last().startsWith("$local/"))
+        failsToLoad()
+        assertEquals(listOf(remote, local, remote), loads().map { it.substringBefore("/lovelace") })
+    }
+
     @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withBothAddresses {
         val a = atHome(sure = false)
         failsToLoad()
@@ -1713,7 +1890,7 @@ class PocketModeTest {
     /** The setup's picture covers the first start until there's something to see: that there's no way is something. */
     @Test fun theSetupsPictureDoesntHideThatThereIsNoWay() {
         val a = atHome(outside = null)
-        PocketActivity::class.java.getDeclaredMethod("drawCurtain", android.view.View::class.java, Int::class.java).apply { isAccessible = true }.invoke(a, android.view.View(a), 4)
+        PocketActivity::class.java.getDeclaredMethod("drawCurtain", android.view.View::class.java).apply { isAccessible = true }.invoke(a, android.view.View(a))
         val curtain = PocketActivity::class.java.getDeclaredField("curtain").apply { isAccessible = true }
         assertNotNull(curtain.get(a))
         leaveAndComeBack { on(null) }
@@ -1729,6 +1906,8 @@ class PocketModeTest {
         tap(a, "Open another home")
         assertTrue(texts(a).toString(), "Addresses" in texts(a) && "The other house" in texts(a))
         tap(a, "Addresses")
+        assertTrue(texts(a).toString(), "Add an address" in texts(a))
+        tap(a, "Add an address")
         assertTrue(texts(a).toString(), "Away from home" in texts(a))
     }
 
@@ -1760,6 +1939,444 @@ class PocketModeTest {
         assertEquals(emptyList<String>(), loads())
         assertTrue(texts(a).toString(), "This Wi-Fi wants you to sign in first" in texts(a))
         on("home")
+        tap(a, "Try now")
+        assertEquals("$local/lovelace/0?external_auth=1", loads().last())
+    }
+
+    private fun activeHomeNetwork() {
+        val here = HomeNetwork(any = true, local = true, look = "home", which = HOME, active = ShadowNetwork.newInstance(7))
+        network.set(null, { _: android.content.Context -> here })
+    }
+
+    @Test fun aSingleEligibleAddressOpensWithoutAnExtraNetworkRequest() = withHomeAssistant { ha ->
+        activeHomeNetwork()
+        atHome(outside = null)
+        assertEquals(listOf("$local/lovelace/0?external_auth=1"), loads())
+        assertTrue(ha.asked.none { it.endsWith("/manifest.json") })
+    }
+
+    @Test fun theBrowserLearnsTheWinningHttpAlternateOnlyWhenOpeningIt() = withHomeAssistant { ha ->
+        val other = "http://cabin.local:8123"
+        ha.facts = null
+        activeHomeNetwork()
+        val answer = java.util.concurrent.CountDownLatch(1)
+        ha.answers = { url ->
+            if (url.endsWith("/manifest.json")) answer.await(10, TimeUnit.SECONDS)
+            url.startsWith(other)
+        }
+        try {
+            atHome(outside = other, wait = 0)
+            awaitStill("both checks started") { true.takeIf { ha.asked.containsAll(listOf("$local/manifest.json", "$other/manifest.json")) } }
+            assertFalse("cabin.local" in app.glassworks.engine.started!!.secureHosts)
+        } finally {
+            answer.countDown()
+        }
+        await("the backup opens") { loads().firstOrNull() }
+        assertEquals(listOf("$other/lovelace/0?external_auth=1"), loads())
+        assertTrue("cabin.local" in GeckoShadows.secureHosts.split(","))
+        val events = GeckoShadows.events
+        val changed = events.indexOfLast { it.startsWith("pref ") }
+        assertTrue(changed >= 0 && changed < events.indexOfLast { ".load $other/" in it })
+        on(null)
+        networkSays()
+        pass(3_000)
+        assertEquals("no further dashboard can open here", 1, loads().size)
+        assertFalse("cabin.local" in app.glassworks.engine.started!!.secureHosts)
+    }
+
+    @Test fun aWinningLocalReplyCannotFollowThePhoneOffWifi() = withBothAddresses { ha ->
+        activeHomeNetwork()
+        val reply = java.util.concurrent.CountDownLatch(1)
+        ha.answers = { url ->
+            if (url.endsWith("/manifest.json")) reply.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            url.startsWith(local)
+        }
+        try {
+            atHome(wait = 0)
+            awaitStill("both checks started") { true.takeIf { ha.asked.containsAll(listOf("$local/manifest.json", "$remote/manifest.json")) } }
+            assertTrue(loads().isEmpty())
+            on(null) // the old Wi-Fi is gone before either reply arrives
+        } finally {
+            reply.countDown()
+        }
+        awaitStill("only the address allowed on mobile data opens") { loads().firstOrNull() }
+        assertEquals(listOf("$remote/lovelace/0?external_auth=1"), loads())
+        assertTrue(ha.sent.none { it.startsWith(local) })
+    }
+
+    @Test fun theLocalAddressCanBeSilentWithoutLoadingADeadPage() = withBothAddresses { ha ->
+        activeHomeNetwork()
+        ha.answers = { !it.startsWith(local) }
+        atHome(wait = 0)
+        awaitStill("the first dashboard") { loads().firstOrNull() }
+        assertTrue(ha.asked.containsAll(listOf("$local/manifest.json", "$remote/manifest.json")))
+        assertEquals(listOf("$remote/lovelace/0?external_auth=1"), loads())
+        pass(3_000)
+        drawn()
+        leaveAndComeBack {}
+        assertEquals("the working dashboard stays", 1, loads().size)
+        ha.answers = { true }
+        leaveAndComeBack {}
+        await("confirmed the local replacement") { loads().getOrNull(1) }
+        assertTrue(ha.asked.any { it.startsWith("$local/api/config") })
+        assertEquals("$local/lovelace/0?external_auth=1", loads().last())
+    }
+
+    @Test fun aPublicPageAloneCantDisplaceAWorkingDashboardAndTheNextChoiceStillGetsATurn() = withBothAddresses { ha ->
+        activeHomeNetwork()
+        ha.answers = { !it.startsWith(local) }
+        atHome(wait = 0)
+        awaitStill("the fallback opens") { loads().firstOrNull() }
+        pass(3_000)
+        drawn()
+        val second = "https://second.example"
+        val homes = KioskPrefs(app).homes!!
+        assertEquals("$remote/lovelace/0?external_auth=1", loads().single())
+        leaveAndComeBack {
+            ha.asked.clear()
+            ha.answers = { url ->
+                when {
+                    url.startsWith("$local/api/config") -> false
+                    url.startsWith(second) -> ha.asked.any { it.startsWith("$local/api/config") }
+                    else -> true
+                }
+            }
+            val route = HomeRoute(Where.AWAY, HomeAddress(second, "manual", checked = true))
+            assertTrue(homes.change(homes.current!!.id) { h ->
+                h.copy(customOrder = true, alternatives = listOf(route) + h.alternatives)
+            })
+        }
+        await("the second choice also proved it was this home") { loads().getOrNull(1) }
+        assertTrue(ha.asked.any { it.startsWith("$local/api/config") })
+        assertTrue(ha.asked.any { it.startsWith("$second/api/config") })
+        assertEquals("$second/lovelace/0?external_auth=1", loads().last())
+        assertTrue(loads().none { it.startsWith(local) })
+    }
+
+    @Test fun aConnectionLostWhileOfflineGetsAnotherChanceWhenTheNetworkReturns() = withBothAddresses { ha ->
+        activeHomeNetwork()
+        atHome(wait = 0)
+        awaitStill("the local dashboard") { loads().firstOrNull() }
+        pass(3_000)
+        drawn()
+        val port = GeckoShadows.FakePort("$local/lovelace/0", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        network.set(null, { _: android.content.Context -> HomeNetwork(any = false) })
+        ha.asked.clear()
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        pass(3_000)
+        assertEquals(1, loads().size)
+        assertTrue(ha.asked.none { it.endsWith("/manifest.json") })
+        activeHomeNetwork()
+        val before = closes()
+        networkSays()
+        pass(1_500)
+        awaitBackupSwitch(before)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+    }
+
+    @Test fun aBriefDisconnectStaysInPlaceAndASustainedOneKeepsTheCurrentView() = withBothAddresses {
+        activeHomeNetwork()
+        atHome(wait = 0)
+        awaitStill("the local dashboard") { loads().firstOrNull() }
+        pass(3_000)
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/garden?external_auth=1", emptyList(), false)
+        val port = GeckoShadows.FakePort("$local/lovelace/garden", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        fun connected(up: Boolean) = port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", up), port)
+        connected(false)
+        pass(800)
+        connected(true)
+        pass(2_000)
+        assertEquals("recovered in place", 1, loads().size)
+        connected(false)
+        pass(1_600)
+        awaitStill("a backup answered") { loads().getOrNull(1) }
+        assertEquals("$remote/lovelace/garden?external_auth=1", loads().last())
+        val frame = GeckoShadows.captured.single()
+        assertFalse("the dashboard stays visible while its replacement opens", frame.isRecycled)
+        connected(false)
+        drawn()
+        assertTrue("the old frame is released when the new page draws", frame.isRecycled)
+        pass(2_000)
+        assertEquals("the old page no longer decides", 2, loads().size)
+    }
+
+    private fun loseDashboard(secure: Boolean = false): GeckoShadows.FakePort {
+        activeHomeNetwork()
+        val activity = atHome(wait = 0)
+        if (secure) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        awaitStill("the local dashboard") { loads().firstOrNull() }
+        pass(3_000)
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/garden", emptyList(), false)
+        val port = GeckoShadows.FakePort("$local/lovelace/garden", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_500))
+        if (!secure) awaitStill("the capture request") { true.takeIf { GeckoShadows.captures > 0 } }
+        return port
+    }
+
+    @Test fun aSecureWindowNeverProvidesAPictureForAnAddressChange() = withBothAddresses {
+        loseDashboard(secure = true)
+        awaitStill("the backup still loads") { loads().getOrNull(1) }
+        assertEquals(0, GeckoShadows.captures)
+    }
+
+    @Test fun ifTheOldPageRecoversWhileWaitingForAPictureItStays() = withBothAddresses {
+        GeckoShadows.capture = "never"
+        val port = loseDashboard()
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", true), port)
+        pass(1_000)
+        assertEquals(1, loads().size)
+        assertEquals(local, KioskPrefs(app).haBase)
+    }
+
+    @Test fun aCompositorThatNeverRepliesCannotHoldUpTheNextAddress() = withBothAddresses {
+        GeckoShadows.capture = "never"
+        loseDashboard()
+        assertEquals(1, loads().size)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertEquals("$remote/lovelace/garden?external_auth=1", loads().last())
+    }
+
+    @Test fun pausingDropsTheOldDashboardEvenWhileTheReplacementIsStillOpening() = withBothAddresses {
+        loseDashboard()
+        awaitStill("the new page load") { loads().getOrNull(1) }
+        val frame = GeckoShadows.captured.single()
+        assertFalse(frame.isRecycled)
+        opened!!.pause()
+        assertTrue(frame.isRecycled)
+        opened!!.resume()
+    }
+
+    @Test fun aPauseDuringCaptureDoesNotLoseTheReplacementWhenThePageReturns() = withBothAddresses {
+        GeckoShadows.capture = "never"
+        loseDashboard()
+        opened!!.pause()
+        pass(3_000)
+        assertEquals(1, loads().size)
+        opened!!.resume()
+        awaitStill("recheck after the interrupted capture") { true.takeIf { GeckoShadows.captures == 2 } }
+        pass(160)
+        assertEquals("$remote/lovelace/garden?external_auth=1", loads().last())
+    }
+
+    @Test fun aLoginRedirectMustNotStayBehindAPictureOfTheDashboard() = withBothAddresses {
+        loseDashboard()
+        awaitStill("the replacement") { loads().getOrNull(1) }
+        val frame = GeckoShadows.captured.single()
+        assertFalse(frame.isRecycled)
+        session.progressDelegate!!.onPageStart(session, "$remote/auth/authorize?client_id=test")
+        assertTrue(frame.isRecycled)
+    }
+
+    @Test fun twoBrokenDashboardConnectionsDontBounceBetweenTwoWorkingWebServers() = withBothAddresses { ha ->
+        loseDashboard()
+        awaitStill("the backup") { loads().getOrNull(1) }
+        drawn()
+        val port = GeckoShadows.FakePort("$remote/lovelace/garden", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        ha.asked.clear()
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idleFor(Duration.ofMillis(1_500)) // lost long enough to consider another address
+        clock.idleFor(Duration.ofMillis(59_999))
+        assertEquals("the browser keeps trying its own connection", 2, loads().size)
+        assertFalse(ha.asked.contains("$local/manifest.json"))
+        // Stop when the retry starts. Its worker runs in real time and gets a 2.5 s virtual deadline.
+        clock.idleFor(Duration.ofMillis(1))
+        awaitStill("the first address is checked again") { true.takeIf { ha.asked.contains("$local/manifest.json") } }
+        awaitStill("the first address gets another chance") { loads().getOrNull(2) }
+        assertTrue(loads().last().startsWith("$local/"))
+    }
+
+    @Test fun aSlowReplacementRevealsTheNormalConnectionScreen() = withBothAddresses {
+        loseDashboard()
+        awaitStill("the new page load") { loads().getOrNull(1) }
+        val frame = GeckoShadows.captured.single()
+        assertFalse(frame.isRecycled)
+        pass(3_600)
+        assertTrue(frame.isRecycled)
+        assertTrue(covered(opened!!.get()))
+    }
+
+    @Test fun addingAndMovingAnotherRemoteAddressChangesTheNextConnection() = withBothAddresses { ha ->
+        val a = atHome()
+        val homes = KioskPrefs(app).homes!!
+        val backup = "https://backup.example"
+        val initial = homes.current!!
+        val stored = homes.signIn(initial.id)
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        assertTrue("In use" in texts(a))
+        tap(a, "Add an address")
+        tap(a, "Away from home")
+        type(a, "$remote/")
+        assertTrue("This address is already on the list." in texts(a))
+        type(a, backup)
+        await("the third address was checked") { idle(); homes.current!!.alternatives.firstOrNull { it.url == backup && it.address.checked } }
+        assertTrue(ha.asked.any { it.startsWith("$backup/api/config") })
+        assertEquals(listOf(local, remote, backup), homes.current!!.routes.map { it.url })
+        repeat(2) {
+            val up = views(front(a)).single { it.contentDescription == "Move $backup up" }
+            assertTrue(up.performClick())
+            idle()
+        }
+        assertEquals(listOf(backup, local, remote), homes.current!!.routes.map { it.url })
+        assertEquals(stored, homes.signIn(initial.id))
+        assertTrue("the dashboard stays put until Back", loads().single().startsWith("$local/"))
+        back(a)
+        assertEquals("$backup/lovelace/0?external_auth=1", loads().last())
+        assertEquals(initial.id, homes.current!!.id)
+        assertEquals(initial.base, homes.current!!.base)
+    }
+
+    private fun returnAfterAllAddressesFailed(working: String) = withBothAddresses { ha ->
+        activeHomeNetwork()
+        val a = atHome(wait = 0)
+        awaitStill("the first address") { loads().firstOrNull() }
+        pass(3_000)
+        failsToLoad()
+        failsToLoad()
+        pass(3_000)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+        assertTrue("Try now" in texts(a))
+        leaveAndComeBack {
+            ha.asked.clear()
+            ha.answers = { it.startsWith("$working/") }
+        }
+        awaitStill("a new attempt on return") { loads().getOrNull(2) }
+        assertEquals("$working/lovelace/0?external_auth=1", loads().last())
+        assertTrue("the previous failures are no longer used", ha.asked.contains("$working/manifest.json"))
+    }
+
+    @Test fun returningTriesTheRecoveredPreferredAddressImmediately() = returnAfterAllAddressesFailed(local)
+
+    @Test fun returningStillFindsTheBackupWhenOnlyItRecovered() = returnAfterAllAddressesFailed(remote)
+
+    @Test fun forgettingTheSignInAddressPromotesTheFirstVerifiedRowOnScreen() = withHomeAssistant { ha ->
+        ha.facts = null
+        val a = atHome()
+        val homes = KioskPrefs(app).homes!!
+        val other = "https://inside.home.arpa"
+        assertTrue(homes.change(homes.current!!.id) { h ->
+            h.copy(alternatives = h.alternatives + HomeRoute(Where.AT_HOME, HomeAddress(other, "manual", checked = true)))
+        })
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        val shown = homes.current!!
+        assertEquals(listOf(remote, other), shown.alternatives.map { it.url })
+        assertEquals(listOf(local, other, remote), shown.routes.map { it.url })
+        tap(a, local)
+        tap(a, "Forget this address")
+        assertEquals(other, homes.current!!.base)
+        assertEquals("$other/lovelace/0", homes.current!!.dashboard)
+        assertEquals(listOf(other, remote), homes.current!!.routes.map { it.url })
+    }
+
+    // Add the verified backup after opening. Neither startup nor a refresh of HA's suggestions can probe it.
+    private fun dashboardWithBackup(ha: HomeAssistant): PocketActivity {
+        ha.facts = null
+        activeHomeNetwork()
+        val a = atHome(outside = null)
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        val backup = HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true))
+        assertTrue(homes.change(homes.current!!.id) { it.copy(alternatives = listOf(backup)) })
+        return a
+    }
+
+    private fun awaitBackupSwitch(before: Int) {
+        // The choice must happen now. Once the old session closes, let Gecko apply the new host list.
+        awaitStill("switch without the minute-long retry") { true.takeIf { closes() > before } }
+        await("the backup loads") { loads().getOrNull(1) }
+    }
+
+    private fun lossBehindOverlay(finderOpen: Boolean) = withHomeAssistant { ha ->
+        val a = dashboardWithBackup(ha)
+        val before = closes()
+        val port = if (finderOpen) {
+            homes("Harbour House", "Cabin")
+            fingers(a).down(3).move(0f, -200f).lift()
+            idle()
+            assertTrue("Open another home" in texts(a))
+            GeckoShadows.FakePort("$local/lovelace/0", true).also { GeckoShadows.messageDelegate!!.onConnect(it) }
+        } else settings("$local/lovelace/0").also { assertTrue("Opens with" in texts(a)) }
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        pass(3_000)
+        assertEquals("leave the open controls alone", 1, loads().size)
+        back(a)
+        assertFalse("the controls closed", (if (finderOpen) "Open another home" else "Opens with") in texts(a))
+        awaitBackupSwitch(before)
+        assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
+    }
+
+    @Test fun closingSettingsResumesALostConnectionPromptly() = lossBehindOverlay(finderOpen = false)
+
+    @Test fun closingTheFinderResumesALostConnectionPromptly() = lossBehindOverlay(finderOpen = true)
+
+    @Test fun resizingAnOpenMenuResumesALostConnectionPromptly() = withHomeAssistant { ha ->
+        val a = dashboardWithBackup(ha)
+        val before = closes()
+        val port = settings("$local/lovelace/0")
+        val menu = views(a.window.decorView).single { it.javaClass.simpleName == "PocketMenu" }
+        assertTrue("Opens with" in texts(a))
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        pass(3_000)
+        assertEquals(1, loads().size)
+        assertTrue(menu.width > 0)
+        menu.layout(menu.left, menu.top, menu.right + 10, menu.bottom)
+        idle()
+        assertFalse("Opens with" in texts(a))
+        awaitBackupSwitch(before)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+    }
+
+    @Test fun anInFlightCheckAndAClosingMenuOpenTheBackupOnlyOnce() = withHomeAssistant { ha ->
+        val a = dashboardWithBackup(ha)
+        val before = closes()
+        val page = PocketActivity::class.java.getDeclaredField("thisPage").apply { isAccessible = true }
+            .get(a) as dev.glassworks.engine.PageHost
+        val answer = java.util.concurrent.CountDownLatch(1)
+        assertTrue("no startup probe", ha.asked.none { it.endsWith("/manifest.json") })
+        ha.answers = { url -> !url.endsWith("/manifest.json") || answer.await(10, TimeUnit.SECONDS) }
+        try {
+            page.onDashboardConnection(false)
+            pass(1_600)
+            awaitStill("checking the backup") { true.takeIf { "$remote/manifest.json" in ha.asked } }
+            settings("$local/lovelace/0")
+            back(a)
+            assertEquals(1, loads().size)
+        } finally {
+            answer.countDown()
+        }
+        awaitBackupSwitch(before)
+        drawn()
+        page.onDashboardConnection(false) // the native callback from the old page is stale
+        pass(3_000)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+        assertEquals(1, ha.asked.count { it == "$remote/manifest.json" })
+    }
+
+    @Test fun aThirdAddressOpensTheSameDashboardBeforeTheUsualRetry() = withBothAddresses {
+        val a = atHome()
+        val backup = "https://backup.example"
+        val homes = KioskPrefs(app).homes!!
+        assertTrue(homes.change(homes.current!!.id) { h ->
+            h.copy(alternatives = h.alternatives + HomeRoute(Where.AWAY, HomeAddress(backup, "manual", checked = true)))
+        })
+        fun fail() { session.progressDelegate!!.onPageStart(session, loads().last()); session.progressDelegate!!.onPageStop(session, false); idle() }
+        fail()
+        fail()
+        assertEquals(listOf(local, remote, backup).map { "$it/lovelace/0?external_auth=1" }, loads())
+        assertFalse("Try now" in texts(a))
+        fail()
+        pass(3_000)
+        assertEquals(3, loads().size)
+        assertTrue("Try now" in texts(a))
         tap(a, "Try now")
         assertEquals("$local/lovelace/0?external_auth=1", loads().last())
     }
@@ -1857,7 +2474,7 @@ class PocketModeTest {
         session.navigationDelegate!!.onLocationChange(session, "$remote/lovelace/garden?external_auth=1", emptyList(), false)
         pass(6_000) // not only for someone who just came
         assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
-        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = null) }
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(alternatives = emptyList()) }
         assertEquals("whoever asks first", local, KioskPrefs(app).haBase)
         pass(48)
         assertEquals("on the same page", "$local/lovelace/garden?external_auth=1", loads().last())
@@ -1964,9 +2581,9 @@ class PocketModeTest {
         on(null)
         atHome(outside = remote)
         drawn()
-        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(dashboard = "http://nas.local:8123/lovelace/0", other = HomeAddress(remote, "manual", checked = true), baseAt = dev.glassworks.pocket.Where.AT_HOME, sure = HOME) }
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(dashboard = "http://nas.local:8123/lovelace/0", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true))), baseAt = Where.AT_HOME, sure = HOME) }
         KioskPrefs(app).homes!!.keepSignIn(KioskPrefs(app).homeId!!, StoredAuth("http://nas.local:8123", "http://nas.local:8123/glassworks/", "made-up-refresh"))
-        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = HomeAddress(remote, "manual", checked = true)) }
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true)))) }
     }
 
     /** The browser has to know which plain http addresses are safe ones, for the microphone. */
@@ -2079,7 +2696,7 @@ class PocketModeTest {
     private fun twoPlaces(): Pair<String, String> {
         val homes = KioskPrefs(app).homes!!
         val cabin = homes.add("http://cabin.local:8123", "manual", "Cabin", signIn = StoredAuth("http://cabin.local:8123", "http://cabin.local:8123/glassworks/", "made-up-cabin"))!!
-        homes.change(cabin.id) { it.copy(vitro = false, networks = listOf("cabin"), haId = "cabins", other = HomeAddress("https://cabin.example", "manual", checked = true)) }
+        homes.change(cabin.id) { it.copy(vitro = false, networks = listOf("cabin"), haId = "cabins", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://cabin.example", "manual", checked = true)))) }
         return homes.current!!.id to cabin.id
     }
     private val open get() = KioskPrefs(app).homeId
@@ -2207,7 +2824,7 @@ class PocketModeTest {
         on("new")
         atHome()
         val (house, cabin) = twoPlaces()
-        KioskPrefs(app).homes!!.change(cabin) { it.copy(networks = emptyList(), other = null) }
+        KioskPrefs(app).homes!!.change(cabin) { it.copy(networks = emptyList(), alternatives = emptyList()) }
         cabinSays()
         pass(3_000)
         assertEquals(house, open)
@@ -2272,7 +2889,7 @@ class PocketModeTest {
         val (_, cabin) = twoPlaces()
         val homes = KioskPrefs(app).homes!!
         val lake = homes.add("http://lake.local:8123", "manual", "Lake", signIn = StoredAuth("http://lake.local:8123", "http://lake.local:8123/glassworks/", "made-up-lake"))!!.id
-        homes.change(lake) { it.copy(vitro = false, networks = listOf("lake"), haId = "lakes", other = HomeAddress("https://lake.example", "manual", checked = true)) }
+        homes.change(lake) { it.copy(vitro = false, networks = listOf("lake"), haId = "lakes", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://lake.example", "manual", checked = true)))) }
         cabinSays()
         pass(1_100)
         assertEquals(cabin, open)
@@ -2312,7 +2929,7 @@ class PocketModeTest {
         on("new")
         atHome()
         val (house, cabin) = twoPlaces()
-        KioskPrefs(app).homes!!.change(cabin) { it.copy(networks = listOf("new"), other = null) }
+        KioskPrefs(app).homes!!.change(cabin) { it.copy(networks = listOf("new"), alternatives = emptyList()) }
         cabinSays()
         announced!!(HaService("stranger", "Someone's", listOf("http://cabin.local:8123")))
         pass(3_000)
@@ -2436,13 +3053,13 @@ class PocketModeTest {
 
     /** Home Assistant names another address, and nobody has shown yet that it's the same one there. That may take a while, or fail. */
     @Test fun aPageSomeoneReadsWaitsForItsHomesNewAddress() = countingEnds {
-        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://pier.example", "home_assistant")))) }) }
         pass(20_000)
         assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
         pass(1_300)
         assertEquals("also once nothing more is heard", house, open)
         assertFalse(loads().toString(), loads().any { it.startsWith("https://pier.example/") })
-        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = it.other!!.copy(checked = true)) })
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(alternatives = it.alternatives.map { route -> route.copy(address = route.address.copy(checked = true)) }) })
         pass(1_300)
         assertEquals(house, open)
         assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
@@ -2450,14 +3067,14 @@ class PocketModeTest {
 
     /** Another Home Assistant answers there, so that address is dropped, or someone takes it away: nothing is left to wait for. */
     @Test fun withNoAddressToWaitForThePageGivesWayToTheOtherHome() = countingEnds {
-        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
-        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = null) })
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://pier.example", "home_assistant")))) }) }
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(alternatives = emptyList()) })
         pass(1_300)
         assertEquals("Cabin", KioskPrefs(app).homes!!.current!!.title)
     }
 
     @Test fun aPageSomeoneReadsGoesOnWhereItsHomeMovedTo() = countingEnds {
-        readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant", checked = true)) }) }
+        readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://pier.example", "home_assistant", checked = true)))) }) }
         assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
     }
 
@@ -2482,7 +3099,7 @@ class PocketModeTest {
         atHome()
         drawn()
         val (house, cabin) = twoPlaces()
-        KioskPrefs(app).homes!!.change(cabin) { it.copy(other = null) }
+        KioskPrefs(app).homes!!.change(cabin) { it.copy(alternatives = emptyList()) }
         leaveAndComeBack { on("cabin") }
         assertEquals("by the look alone", house, open)
         cabinSays()
@@ -2497,7 +3114,7 @@ class PocketModeTest {
         drawn()
         val (house, cabin) = twoPlaces()
         val homes = KioskPrefs(app).homes!!
-        homes.change(cabin) { it.copy(other = null) }
+        homes.change(cabin) { it.copy(alternatives = emptyList()) }
         leaveAndComeBack { on("cabin") }
         pass(9_000)
         assertFalse("it may still be heard", "You're at Cabin" in anywhere(a))
@@ -2640,6 +3257,93 @@ class PocketModeTest {
         assertFalse(shadowOf(a).isTaskMovedToBack)
     }
 
+    @Test fun repeatedPocketSignOutAfterExpiryLoadsAgainEachTime() {
+        val a = pocket()
+        endedAt { moveTo(it, second = null, shared = false) }
+        tap(a, "Sign in here again")
+        awaitLoginPage()
+        assertNull(KioskPrefs(app).auth)
+        repeat(2) {
+            val before = session
+            val count = loads().size
+            signOut()
+            assertTrue(session !== before)
+            assertEquals(dev.glassworks.web.WebContexts.current(app, ""), session.settings.contextId)
+            assertTrue(loads().size > count && "/auth/authorize?" in loads().last())
+        }
+    }
+
+    @Test fun lateCallbacksOfAClosedSessionChangeNothing() {
+        val a = pocket()
+        val gone = secondHome()
+        assertTrue(HaAuth.removeHome(gone.id))
+        fun left() = gone.id in KioskPrefs(app).homes!!.spacesGone
+        val heard = mutableListOf<String>()
+        val page = app.glassworks.engine.open(a, object : PageHost {
+            override fun onPageStart(url: String) { heard += "start" }
+            override fun onPageStop(success: Boolean) { heard += "stop" }
+            override fun onFirstPaint() { heard += "paint" }
+            override fun onLocationChange(url: String?) { heard += "location" }
+            override fun redirect(url: String): String? = null.also { heard += "redirect" }
+            override fun onContentGone(killed: Boolean) { heard += "gone" }
+            override fun trusts(url: String) = true
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+            override fun onConnect(port: PagePort) { heard += "connect" }
+            override fun onPortMessage(port: PagePort, message: org.json.JSONObject) { heard += "message" }
+        }, 0)
+        val old = session
+        val progress = old.progressDelegate!!
+        val content = old.contentDelegate!!
+        val navigation = old.navigationDelegate!!
+        signOut()
+        page.load("$base/auth/authorize?test=login")
+        val now = session
+        assertTrue(now !== old)
+        assertTrue("to clear with the next page", left())
+        val count = loads().size
+        heard.clear()
+
+        progress.onPageStart(old, "$base/old")
+        progress.onPageStop(old, true)
+        content.onCrash(old)
+        content.onKill(old)
+        navigation.onCanGoBack(old, true)
+        navigation.onLocationChange(old, "$base/old", mutableListOf(), false)
+        assertNull(navigation.onNewSession(old, "$base/window"))
+        val request = GeckoShadows.allocate(GeckoSession.NavigationDelegate.LoadRequest::class.java)
+        GeckoShadows.setField(request, request.javaClass, "uri", "$base/old")
+        GeckoShadows.setField(request, request.javaClass, "target", GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT)
+        val answers = mutableListOf<AllowOrDeny?>()
+        navigation.onLoadRequest(old, request)?.accept { answers += it }
+        idle()
+        assertEquals(emptyList<String>(), heard)
+        assertEquals(listOf<AllowOrDeny?>(AllowOrDeny.DENY), answers)
+        assertEquals("nothing loads", count, loads().size)
+        assertFalse(page.canGoBack)
+        assertTrue("the new page hasn't loaded yet", left())
+
+        progress.onPageStop(now, true)
+        assertEquals(listOf("stop"), heard)
+        assertFalse(left())
+        page.close()
+    }
+
+    @Test fun movingAnOpenHomeToAnotherAccountReopensEvenWithoutNotify() {
+        pocket()
+        val prefs = KioskPrefs(app)
+        for (notify in listOf(false, true)) {
+            val before = session
+            val count = loads().size
+            val next = if (notify) base else "http://192.0.2.20:8123"
+            val signIn = StoredAuth(next, "$next/glassworks/", "made-up-$notify")
+            assertTrue(HaAuth.moveHome(prefs.homeId!!, next, signIn, notify = notify))
+            idle()
+            assertTrue(session !== before)
+            assertEquals(dev.glassworks.web.WebContexts.current(app, prefs.homeSpace), session.settings.contextId)
+            assertTrue(loads().size > count && loads().last().startsWith("$next/"))
+        }
+    }
+
     @Test fun backFromTheLoginPageOfTheOnlyHomeLeadsOn() {
         val a = pocket()
         signOut()
@@ -2660,13 +3364,18 @@ class PocketModeTest {
         val second = secondInBrowser()
         signOut()
         assertEquals("the other one is still signed in", second.id, KioskPrefs(app).homeId)
+        assertEquals(second.id, session.settings.contextId)
         signOut()
         assertEquals(second.id, KioskPrefs(app).homeId)
+        val secondLogin = session.settings.contextId
+        assertNotNull(secondLogin)
+        assertTrue("the second home left its old storage", secondLogin != second.id)
         back(a)
         tap(a, "192.0.2.10") // the first home has no name of its own
         assertEquals(first, KioskPrefs(app).homeId)
         assertTrue(loads().last(), "/auth/authorize?" in loads().last())
-        assertNull("in its own browser storage", session.settings.contextId)
+        assertNotNull("the first home left the default context", session.settings.contextId)
+        assertTrue("each login has its own browser storage", session.settings.contextId != secondLogin)
     }
 
     @Test fun aHomeNobodySignedInToIsGoneWhicheverWaySomeoneLeavesIt() {
@@ -3279,6 +3988,7 @@ class PocketModeTest {
         backTo(a, "nobody signed in there")
         // Allowed again while someone is at the new address: back to the home as it is.
         signsInAt(a, "https://harbour.example")
+        later(0) // let the denied probe from the expired switch finish before requesting a manual retry
         answer = ALLOWED
         assertTrue(HaAuth.retryNow())
         HaAuth.accessToken(force = true) {}
@@ -3286,8 +3996,8 @@ class PocketModeTest {
     }
 
     private fun signsInAt(a: PocketActivity, url: String) {
-        PocketActivity::class.java.getDeclaredMethod("signInThere", dev.glassworks.pocket.Where::class.java, String::class.java, Boolean::class.java)
-            .apply { isAccessible = true }.invoke(a, dev.glassworks.pocket.Where.AWAY, url, false)
+        PocketActivity::class.java.getDeclaredMethod("signInThere", HomeRoute::class.java, HomeRoute::class.java)
+            .apply { isAccessible = true }.invoke(a, null, HomeRoute(Where.AWAY, HomeAddress(url, "manual")))
         idle()
         assertTrue(loads().last(), loads().last().startsWith("$url/auth/authorize?"))
         loginShows()

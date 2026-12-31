@@ -49,6 +49,38 @@ object ParityGates {
     const val MIN_WIDTH_SLACK_CSS = 1.5
 
     /**
+     * Below this density (the 1x draw, docs/ci.md) a stroke of text is about one device px wide, and each engine rounds it
+     * its own way: on the 2026-12-27 pilot (724 cards at 1x and 1.5x) 20 texts that look the same were 6 to 22% apart in
+     * weight, and 3 were 5 to 7% apart in width. So they get [LOW_WEIGHT] and [LOW_WIDTH]. A word drawn bold instead of
+     * regular is at least 32% heavier (12 to 28 px) and still fails, and a lost glyph fails by its width. What can pass at
+     * 1x, the 1.5x run finds (LowDensityGatesTest): medium for regular, 10 to 27% heavier, and a bold run of one to three
+     * characters ("°C", "74%"), whose limit is wider.
+     */
+    private const val LOW_DENSITY = 1.25f
+    private const val LOW_WEIGHT = 0.24
+    private const val LOW_WEIGHT_MOST = 0.40
+    private const val LOW_WIDTH = 0.07
+    private const val LOW_WIDTH_SLACK_CSS = 2.5
+
+    /**
+     * The weight gate for a run of [text]: [MAX_WEIGHT], wider for a run of one to three glyphs (°C,
+     * 74%, a fan's "3"). Where each engine puts the first glyph within its pixel moves a few percent of so short a run's
+     * ink across the profile's contrast cutoff, though the two crops look the same (#1156): ±24% for one glyph, ±12% for
+     * two, ±8% for three, so a run that short fails only when its strokes are visibly heavier.
+     */
+    fun weightTolerance(text: String, density: Float): Double {
+        val low = density < LOW_DENSITY
+        val most = if (low) LOW_WEIGHT else MAX_WEIGHT
+        val glyphs = text.count { !it.isWhitespace() }
+        val short = if (glyphs in 1..3) most * 4.0 / glyphs else most
+        return if (low) min(short, LOW_WEIGHT_MOST) else short
+    }
+
+    fun widthTolerance(density: Float): Double = if (density < LOW_DENSITY) LOW_WIDTH else MAX_WIDTH
+
+    fun widthSlackCss(density: Float): Double = if (density < LOW_DENSITY) LOW_WIDTH_SLACK_CSS else MIN_WIDTH_SLACK_CSS
+
+    /**
      * The worst ink square's SSIM may not fall below this. On the 2026-11-29 full device run the squares split in two:
      * a shape that differs (a missing badge, another icon) scores under 0.2 (910 cards), the same shape antialiased by
      * two engines 0.6 and up, and only 131 cards fall between 0.2 and 0.5.
@@ -239,19 +271,62 @@ object ParityGates {
 
     /**
      * The share of the ink that differs: [differs] (a sample differs, e.g. [PixelDiff.differs]) over the union of
-     * [a]'s and [b]'s ink, all at the same sampling. [masked] samples (true) are left out.
+     * [a]'s and [b]'s ink at [w] samples per row. [masked] samples (true) are left out. At a shared antialiased
+     * corner [sameCorner] judges the ink together. The pixel check still sees each sample as drawn.
      */
-    fun inkShare(a: IntArray, b: IntArray, differs: BooleanArray, masked: BooleanArray? = null): Ink {
+    fun inkShare(a: IntArray, b: IntArray, differs: BooleanArray, w: Int, masked: BooleanArray? = null): Ink {
         val ia = ink(a); val ib = ink(b)
         var n = 0; var d = 0
         for (i in a.indices) {
             if (masked?.get(i) == true) continue
             if (!ia[i] && !ib[i]) continue
             n++
-            if (differs[i]) d++
+            if (differs[i] && !sameCorner(i, w, a, b, ia, ib, differs, masked)) d++
         }
         return Ink(if (n == 0) 0.0 else d.toDouble() / n, n, d)
     }
+
+    /**
+     * At the tip of a diagonal stroke Gecko and Android can shade both edges differently even when they draw
+     * the same path (#5032). In a 2 x 2 square the two differing samples must flank the same solid ink and
+     * the same bare background. Compare the mean of the three ink samples using the usual color distance.
+     * A missing edge, a flat fill or a changed stroke has no such corner.
+     */
+    private fun sameCorner(
+        i: Int, w: Int, a: IntArray, b: IntArray, ia: BooleanArray, ib: BooleanArray,
+        differs: BooleanArray, masked: BooleanArray?,
+    ): Boolean {
+        if (!ia[i] || !ib[i]) return false
+        for (dy in -1..1 step 2) for (dx in -1..1 step 2) {
+            val x = i + dx
+            val y = i + dy * w
+            if (i % w + dx !in 0 until w || y !in a.indices) continue
+            val j = y + dx
+            if (!differs[j] || !ia[j] || !ib[j]) continue
+            if (masked != null && (masked[x] || masked[y] || masked[j])) continue
+            if (ia[x] != ib[x] || ia[y] != ib[y] || ia[x] == ia[y]) continue
+            if (yiq(a[x], b[x]) > ParityDiff.MAX_DELTA || yiq(a[y], b[y]) > ParityDiff.MAX_DELTA) continue
+            val core = if (ia[x]) x else y
+            val bg = if (ia[x]) y else x
+            if (!cornerEdges(a, i, j, core, bg) || !cornerEdges(b, i, j, core, bg)) continue
+            if (yiq(meanInk(a[i], a[j], a[core]), meanInk(b[i], b[j], b[core])) <= ParityDiff.MAX_DELTA) return true
+        }
+        return false
+    }
+
+    private fun cornerEdges(p: IntArray, i: Int, j: Int, core: Int, bg: Int): Boolean {
+        if (yiq(p[i], p[j]) > ParityDiff.MAX_DELTA) return false
+        val paper = p[bg]
+        val ink = p[core]
+        val direction = InkDirection(paper, ink)
+        fun between(v: Int, from: Int, to: Int) = v in min(from, to)..max(from, to)
+        fun partial(c: Int) = direction.accepts(c) && yiq(c, ink) > ParityDiff.MAX_DELTA &&
+            between(r(c), r(paper), r(ink)) && between(g(c), g(paper), g(ink)) && between(b(c), b(paper), b(ink))
+        return partial(p[i]) && partial(p[j])
+    }
+
+    private fun meanInk(x: Int, y: Int, z: Int) =
+        (((r(x) + r(y) + r(z)) / 3) shl 16) or (((g(x) + g(y) + g(z)) / 3) shl 8) or ((b(x) + b(y) + b(z)) / 3)
 
     /**
      * Which samples of a [w] x [h] grid the [boxes] (x, y, w, h in px of the image the grid samples, [sx] x [sy] px per
@@ -754,6 +829,9 @@ object ParityGates {
         return abs(luma(color) - luma(background(inBox))) / 255.0 < FAINT_TEXT
     }
 
+    /** How far apart the vertical cut amounts of a cut one-line text may sit, device px (#4675). */
+    const val MAX_CUT_DIFF_PX = 2.0
+
     /**
      * One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px), and its
      * text [color] (ARGB) when the dump gives one ([inkProfile]). [weighBox] is where its weight and width are read when
@@ -762,14 +840,37 @@ object ParityGates {
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
      * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it, and [cut]: something
-     * above or below cuts into its one line (the web's dump, [rowEnd]). [shared]: the
-     * end columns of its crop another text ends in ([SharedEdge]).
+     * above or below cuts into its one line ([cutTop], [cutBottom] in device px, #4675, [rowEnd]). [shared]: the
+     * end columns of its crop another text ends in ([SharedEdge]). [covered]: an opaque shape hides all of it ([CoveredText]).
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
         val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
         val faded: Boolean = false, val shared: SharedEdge.Sides? = null, val cut: Boolean = false,
+        val cutTop: Double = 0.0, val cutBottom: Double = 0.0, val covered: Boolean = false,
     )
+
+    /**
+     * Vertical cut differences across paired one-line runs (#4675): when either side cuts into a line's glyphs
+     * (`cut == true`), both sides' top and bottom cut amounts (device px) must stay within [MAX_CUT_DIFF_PX].
+     * Catches Vitro showing a cut line whole or cutting it 2 px higher or lower than Home Assistant.
+     * [rows]: how many rows of a pair look different where it's cut ([CutInk]). Under [MAX_CUT_DIFF_PX] nobody sees it.
+     */
+    fun cutProblems(pairs: List<TextPair>, rows: (TextPair) -> Int = { Int.MAX_VALUE }): List<String> = buildList {
+        for (p in pairs) {
+            val v = p.vitro ?: continue
+            if (p.problems.isNotEmpty() || !samePairedText(p)) continue
+            if (!p.web.cut && !v.cut) continue
+            val dt = abs(p.web.cutTop - v.cutTop)
+            val db = abs(p.web.cutBottom - v.cutBottom)
+            if ((dt >= MAX_CUT_DIFF_PX || db >= MAX_CUT_DIFF_PX) && rows(p) >= MAX_CUT_DIFF_PX) {
+                val edge = if (dt >= db) "top" else "bottom"
+                val wPx = if (dt >= db) p.web.cutTop else p.web.cutBottom
+                val vPx = if (dt >= db) v.cutTop else v.cutBottom
+                add("cut differently: “${norm(p.web.visible).take(60)}” is cut at its $edge by ${"%.1f".format(java.util.Locale.ROOT, wPx)} px on the web, ${"%.1f".format(java.util.Locale.ROOT, vPx)} px in Vitro")
+            }
+        }
+    }
 
     /**
      * How the edge of its row leaves [run] with only part of its ink, or null when it doesn't: the row's fade (a
@@ -854,11 +955,17 @@ object ParityGates {
             else -> return false
         }
         val text = norm(web.text)
-        if (norm(vitro.text) != text || !text.startsWith(norm(web.visible)) || !text.startsWith(norm(vitro.visible))) return false
+        val wv = norm(web.visible)
+        val vv = norm(vitro.visible)
+        if (norm(vitro.text) != text) return false
+        val prefix = text.startsWith(wv) && text.startsWith(vv)
+        val suffix = !prefix && text.endsWith(wv) && text.endsWith(vv)
+        if (!prefix && !suffix) return false
         val fromLeft = (b[0] - vitroAt[0]) - (a[0] - webAt[0])
-        // By its first letter, as `dir="auto"` has it.
+        // By its first letter, as `dir="auto"` has it. A suffix cut clips the starting end (#4206), so the anchor flips.
         val rtl = text.firstOrNull { it.isLetter() }?.directionality.let { it == CharDirectionality.RIGHT_TO_LEFT || it == CharDirectionality.RIGHT_TO_LEFT_ARABIC }
-        if (abs(if (rtl) fromLeft + b[2] - a[2] else fromLeft) > MAX_TEXT_SIDEWAYS_PX) return false
+        val anchorRight = if (prefix) rtl else !rtl
+        if (abs(if (anchorRight) fromLeft + b[2] - a[2] else fromLeft) > MAX_TEXT_SIDEWAYS_PX) return false
         return norm(sure.visible) == norm(requireNotNull(edge.inner)) || norm(sure.visible) == norm(requireNotNull(edge.outer))
     }
 
@@ -1029,11 +1136,33 @@ object ParityGates {
             val lineDiff = if (w.lines != v.lines) 500 else 0
             return pos + sizeDiff + lineDiff
         }
+        // Repeated names cut against different state widths (#5032): "Liv" over "Li" can read as "Li"
+        // over "L". Reserve each proven edge pair in its own row before the exact "Li" crosses rows.
+        if (webAt != null && vitroAt != null) {
+            val cuts = web.indices.filter { i ->
+                val run = web[i]
+                run.lines == 1 && run.visible != run.text && '…' !in run.visible
+            }
+            for (rows in cuts.groupBy { web[it].text }.values) {
+                if (rows.size < 2) continue
+                for (i in rows) {
+                    val w = web[i]
+                    val top = (w.box ?: continue)[1] - webAt[1]
+                    val k = vitro.indices.singleOrNull { j ->
+                        val v = vitro[j]
+                        left[j].isNotBlank() && v.text == w.text && v.visible != w.visible && '…' !in v.visible &&
+                            v.box != null && abs(v.box[1] - vitroAt[1] - top) <= 1 && cutAPxApart(w, v, webAt, vitroAt)
+                    } ?: continue
+                    takeAll(k)
+                    out[i] = TextPair(w, vitro[k], emptyList())
+                }
+            }
+        }
         // When the same visible text appears more than once on the web (e.g. a tile's 12 px secondary "Heat"
         // and a 14 px dropdown's "Heat"), pair each exact Vitro run with the web run closest in position (and size),
         // leaving the other web run to match inside a compound Vitro view ("Heat · 20.5 °C").
         val webByExact = LinkedHashMap<String, MutableList<Int>>()
-        for ((i, wr) in web.withIndex()) webByExact.getOrPut(norm(wr.visible)) { ArrayList() } += i
+        for ((i, wr) in web.withIndex()) if (out[i] == null) webByExact.getOrPut(norm(wr.visible)) { ArrayList() } += i
         for ((wv, ws) in webByExact) {
             val vs = vitro.indices.filterTo(ArrayList()) { left[it] == wv && shown[it] == wv }
             if (vs.isEmpty()) continue

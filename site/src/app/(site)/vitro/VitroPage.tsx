@@ -151,6 +151,7 @@ export function VitroPage({ lang }: { lang: string }) {
               <a href={androidInstall.href} className={s.install}><KilnGlyph /> {t("vitro.try.install")} ↗</a>
             )}
             <Link href="/docs/vitro">{t("vitro.try.guide")}</Link>
+            <Link href={at("/dashboards")}>{t("gallery.title")} →</Link>
           </div>
         </div>
         <ol>
@@ -162,6 +163,7 @@ export function VitroPage({ lang }: { lang: string }) {
 
       <div className={s.more}>
         <span>{t("vitro.more")}</span>
+        <Link href={at("/buying-guide")}>{t("nav.guide")}</Link>
         <a href={repoFile("engines/engine-vitro/README.md")}>{t("vitro.more.source")} ↗</a>
         <Link href="/docs/engine-contract">{t("vitro.more.engine")}</Link>
         <a href={`${links.s1}/discussions`}>{t("vitro.more.feedback")} ↗</a>

@@ -4,11 +4,12 @@
   "relay.mode.button": "Taste",
   "relay.mode.button.summary": "Nur Ereignisse · LED von Home Assistant gesteuert",
   "relay.mode.switch": "Schalter",
-  "relay.mode.switch.summary": "Kurzer Druck schaltet ihre LED um",
+  "relay.mode.switch.summary": "Kurzes Drücken schaltet die LED um",
   "relay.mode.relay": "Relais",
   "relay.mode.relay.summary": "Kurzer Druck schaltet das Relais um · LED folgt dem Relais",
-  "relay.buttons.none": "Home Assistant bekommt jeden Druck als Ereignis",
+  "relay.buttons.none": "Home Assistant erhält jeden Tastendruck als Ereignis",
   "relay.detail": "Netzrelais, Wandschalter, Tasten und LEDs",
+  "relay.detail.no_buttons": "Netzrelais und verkabelter Wandschalter",
   "relay.button": "Taste {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
@@ -23,5 +24,6 @@
   "relay.link.detail": "Der verkabelte Wandschalter schaltet das Relais direkt um, auch ohne Home Assistant",
   "relay.bezel": "Rahmentasten",
   "relay.title": "Relais",
-  "relay.off_note": "Das Relais-Modul ist aus. Das Relais bleibt, wie es ist, und Relais, Wandschalter, Tasten und LEDs sind in Home Assistant nicht verfügbar, bis du es einschaltest."
+  "relay.off_note": "Das Relais-Modul ist aus. Das Relais bleibt, wie es ist, und Relais, Wandschalter, Tasten und LEDs sind in Home Assistant nicht verfügbar, bis du es einschaltest.",
+  "relay.off_note.no_buttons": "Das Relais-Modul ist aus. Der Schaltzustand des Relais bleibt unverändert. Relais und Wandschalter sind in Home Assistant erst wieder verfügbar, wenn du das Modul einschaltest."
 }

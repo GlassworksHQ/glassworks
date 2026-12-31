@@ -6,11 +6,16 @@ package dev.glassworks.notifications
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
+import dev.glassworks.frame.SleepMode
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.screen.ScreenReason
+import dev.glassworks.screen.ScreenSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -19,7 +24,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.DeviceIdentity
@@ -42,6 +49,7 @@ class NotificationsPaneTest {
     private var onEmit: ((PanelEvent) -> Unit)? = null
     private var published = 0
     private val screen = mutableListOf<String>()
+    private val readable = mutableListOf<Boolean>()
     private val played = mutableListOf<Sound>()
     private var silenced = 0
     private var playFails = false
@@ -67,6 +75,7 @@ class NotificationsPaneTest {
             override fun wake() { screen += "wake" }
             override fun hold() { screen += "hold" }
             override fun release() { screen += "release" }
+            override fun stayReadable(on: Boolean) { readable += on }
         },
         play = { s, done -> if (playFails) error("speaker failed"); played += s; if (holdDone) pending += done else done() },
         silence = { silenced++ },
@@ -145,6 +154,45 @@ class NotificationsPaneTest {
     }
 
     @Test
+    fun aCriticalAlertWakesAgainDuringAnOlderHold() {
+        pane.start()
+        notify("Garage open", data = """{"priority":"high"}""")
+        // Home Assistant can switch the display off while this card still holds it.
+        holdDone = true
+        notify("Water leak", data = """{"priority":"critical"}""")
+        assertEquals(listOf("hold", "hold"), screen)
+        assertEquals(Sound.ALERT, played.last())
+        assertEquals(1, up)
+        hub.dismiss(hub.state.cards.single { it.notification.priority == Priority.CRITICAL }.id)
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals("the garage card still holds the screen", listOf("hold", "hold"), screen)
+        hub.clearAll()
+        assertEquals(listOf("hold", "hold", "release"), screen)
+        assertFalse(timers.any(::live))
+    }
+
+    @Test
+    fun anOldHoldTimeoutCannotReleaseANewerAlert() {
+        pane.start()
+        notify("Garage open", data = """{"priority":"high","tag":"garage"}""")
+        val old = timers.single { it.first == NotificationsPane.HOLD_MAX_MS }
+        t = NotificationsPane.HOLD_MAX_MS - 1
+        holdDone = true
+        notify("Smoke", data = """{"priority":"critical","tag":"garage","timeout":10}""")
+        t++
+        old.second() // already waiting for the lock when the new hold canceled it
+        assertFalse("the alert still holds the screen", "release" in screen)
+        t += 10_000
+        timers.single { it.first == 10_000L && live(it) }.second()
+        assertTrue(hub.state.cards.isEmpty())
+        assertEquals(1, screen.count { it == "release" })
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals(listOf(true, false, true, false), claims)
+    }
+
+    @Test
     fun theCriticalAlertRepeatsUntilAnswered() {
         pane.start()
         notify("Water leak", data = """{"priority":"critical"}""")
@@ -182,6 +230,84 @@ class NotificationsPaneTest {
         runCatching { notify("Water leak", data = """{"priority":"critical"}""") }
         assertEquals(1, raised.size)
         assertEquals(0, up)
+    }
+
+    @Test
+    fun aSecondCriticalAlertSoundsEvenAtTheEndOfTheFirst() {
+        pane.start()
+        notify("Water leak", data = """{"priority":"critical","tag":"water"}""")
+        val interval = NotificationsPane.ALERT_REPEAT_MS
+        while (t + interval < NotificationsPane.ALERT_MAX_MS) {
+            t += interval
+            timers.last { it.first == interval }.second()
+        }
+        val stale = timers.last { it.first == interval }.second
+        t = NotificationsPane.ALERT_MAX_MS - 1
+        played.clear()
+        notify("Smoke", data = """{"priority":"critical","tag":"smoke"}""")
+        t++
+        stale()
+        assertEquals(listOf(Sound.ALERT), played)
+        t += interval - 1
+        timers.last { it.first == interval }.second()
+        assertEquals(listOf(Sound.ALERT, Sound.ALERT), played)
+        hub.dismiss(hub.state.cards.first().id)
+        assertFalse("the old alert's two minutes are over", live(timers.last { it.first == interval }))
+    }
+
+    @Test
+    fun aSilentReplacementStopsThePreviousCriticalSound() {
+        pane.start()
+        holdDone = true
+        notify("Water leak", data = """{"priority":"critical","tag":"water"}""")
+        val repeat = timers.single { it.first == NotificationsPane.ALERT_REPEAT_MS }
+        notify("Acknowledged", data = """{"priority":"critical","tag":"water","sound":"none"}""")
+        assertEquals(1, hub.state.cards.size)
+        assertFalse(live(repeat))
+        repeat.second()
+        assertEquals(listOf(Sound.ALERT), played)
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals(listOf(true, false), claims)
+    }
+
+    @Test
+    fun anAlertThatExpiresHandsBackOnlyTheOlderAlertsRemainingTime() {
+        pane.start()
+        notify("Water leak", data = """{"priority":"critical","sound":"doorbell"}""")
+        t = NotificationsPane.ALERT_MAX_MS - 3_000
+        notify("Smoke", data = """{"priority":"critical","timeout":2}""")
+        t += 2_000
+        timers.single { it.first == 2_000L && live(it) }.second()
+        assertEquals(listOf(Sound.DOORBELL, Sound.ALERT, Sound.DOORBELL), played)
+        t += NotificationsPane.ALERT_REPEAT_MS
+        timers.last { it.first == NotificationsPane.ALERT_REPEAT_MS }.second()
+        assertEquals(3, played.size)
+    }
+
+    @Test
+    fun anOrdinaryChimeCannotInterruptAnAlertButCanReplaceIt() {
+        pane.start()
+        holdDone = true
+        notify("Smoke", data = """{"priority":"critical","tag":"smoke"}""")
+        notify("Washer done")
+        assertEquals(listOf(Sound.ALERT), played)
+        notify("All clear", data = """{"tag":"smoke"}""")
+        assertEquals(listOf(Sound.ALERT, Sound.CHIME), played)
+        assertEquals(0, up)
+        pending.first()()
+        assertEquals("a late alert callback leaves the chime alone", true, claims.last())
+        pending.last()()
+        assertFalse(claims.last())
+    }
+
+    @Test
+    fun aRepeatDueAtExpiryDoesNotRingEvenBeforeTheCardIsRemoved() {
+        pane.start()
+        notify("Water leak", data = """{"priority":"critical","timeout":4}""")
+        t = NotificationsPane.ALERT_REPEAT_MS
+        timers.first { it.first == t }.second()
+        assertEquals(listOf(Sound.ALERT), played)
     }
 
     @Test
@@ -426,5 +552,122 @@ class NotificationsPaneTest {
         assertEquals("critical keeps the screen", listOf("hold", "release", "hold"), screen)
         assertEquals(listOf("Water leak"), hub.state.cards.map { it.notification.message })
         dnd.command(ProtoMessage(ProtoWriter().bool(2, false).toByteArray()))
+    }
+
+    @Test
+    fun anAlertPastTenMinutesStaysReadableOnADimMirrorUntilItEnds() {
+        val settings = object : ScreenSettings {
+            override var autoBrightness = false
+            override var manualBrightness = 0.05f
+            override var screenMode = "presence"
+            override val wakeOnApproach = true
+            override var idleOffSec = 30
+            override val presenceRangeM = 0f
+            override val minBrightness = 0.1f
+            override var maxBrightness = 1f
+            override var screenOffByRequest = false
+        }
+        val policy = ScreenPolicy(
+            null, null, admin = Application::class.java, settings = { settings },
+            logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = SleepMode.BACKLIGHT_OFF,
+        )
+        policy.start(app)
+        var window = -1f
+        policy.onBrightness = { window = it }
+        val localHub = NotificationsHub()
+        val localTimers = mutableListOf<Triple<Long, () -> Unit, CompletableFuture<Unit>>>()
+        val mirrorPane = NotificationsPane(
+            PaneContext(
+                app, { error("no prefs") },
+                DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
+                publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+                fireEvent = {},
+                build = AppBuild("1.0.0", 10000, debug = false),
+            ),
+            prefs, localHub,
+            screen = object : NotificationScreen {
+                override fun wake() = policy.wake(ScreenReason.NOTIFICATION)
+                override fun hold() = policy.hold(ScreenReason.NOTIFICATION)
+                override fun release() = policy.release(ScreenReason.NOTIFICATION)
+                override fun stayReadable(on: Boolean) = policy.stayReadable(ScreenReason.NOTIFICATION, on, keepOn = false)
+            },
+            play = { _, done -> done() },
+            silence = {},
+            schedule = { ms, action -> CompletableFuture<Unit>().also { localTimers += Triple(ms, action, it) } as Future<*> },
+            haBase = { "http://homeassistant.local:8123" },
+            now = { t },
+        )
+        fun send(message: String, data: String = "") {
+            val action = mirrorPane.entities().first { it.objectId == "notify" } as ApiAction
+            val run = ApiAction::class.java.getDeclaredField("run").apply { isAccessible = true }.get(action)
+            @Suppress("UNCHECKED_CAST")
+            (run as (ActionCall) -> String?)(ActionCall(action, mapOf("message" to message, "title" to "", "data" to data), false))
+        }
+        try {
+            assertEquals(0.05f, window, 0f)
+            mirrorPane.start()
+
+            // Past the 10-minute hold while still awake: stays at 10%, then returns to 5% on dismiss.
+            send("Garage door open", """{"priority":"high"}""")
+            assertEquals(0.1f, window, 0f)
+            assertTrue(policy.held)
+            localTimers.last { it.first == NotificationsPane.HOLD_MAX_MS && live(it) }.second()
+            assertFalse("ten-minute hold ended", policy.held)
+            assertTrue("panel is still awake", policy.screenOn)
+            assertEquals("alert still visible stays readable", 0.1f, window, 0f)
+
+            // The ten-minute keep-awake cap still lets idle sleep turn a Mirror black.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
+            assertTrue("Mirror went to blackout sleep", policy.blackout)
+            assertEquals("black Mirror stays black", 0f, window, 0f)
+            policy.wake(ScreenReason.shard("presence"))
+            assertEquals("waking while alert is still up keeps 10%", 0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.single().id)
+            assertEquals("alert dismissed: back to 5%", 0.05f, window, 0f)
+
+            // Timed out: returns to 5%.
+            send("Door open", """{"priority":"high","timeout":30}""")
+            assertEquals(0.1f, window, 0f)
+            t += 30_000
+            localTimers.last { it.first == 30_000L && live(it) }.second()
+            assertEquals("alert timed out: back to 5%", 0.05f, window, 0f)
+
+            // Replaced by a non-urgent notification with the same tag: returns to 5%.
+            send("Garage open", """{"priority":"high","tag":"garage"}""")
+            assertEquals(0.1f, window, 0f)
+            send("Garage closed", """{"priority":"normal","tag":"garage"}""")
+            assertEquals("alert replaced by normal: back to 5%", 0.05f, window, 0f)
+
+            // Cleared while sleeping: black Mirror stays black, and wakes back at 5%.
+            send("Leak", """{"priority":"critical","tag":"leak"}""")
+            assertEquals(0.1f, window, 0f)
+            policy.sleep(ScreenReason.HOME_ASSISTANT)
+            assertEquals(0f, window, 0f)
+            send("clear_notification", """{"tag":"leak"}""")
+            assertEquals("clearing while asleep keeps blackout", 0f, window, 0f)
+            policy.wake(ScreenReason.HOME_ASSISTANT)
+            assertEquals("wakes back at 5%", 0.05f, window, 0f)
+
+            // Second alert arriving while the first is up keeps 10% until the last urgent alert leaves.
+            send("Leak 1", """{"priority":"critical","tag":"leak1"}""")
+            send("Leak 2", """{"priority":"critical","tag":"leak2"}""")
+            assertEquals(0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.first { it.notification.message == "Leak 1" }.id)
+            assertEquals("second alert still up keeps 10%", 0.1f, window, 0f)
+            localTimers.last { it.first == NotificationsPane.HOLD_MAX_MS && live(it) }.second()
+            assertFalse("second alert ten-minute hold ended", policy.held)
+            assertEquals("second alert past ten minutes still stays at 10%", 0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.first { it.notification.message == "Leak 2" }.id)
+            assertEquals("last alert dismissed: back to 5%", 0.05f, window, 0f)
+
+            // Pane stopped/removed while alert is visible: returns to 5%.
+            send("Alarm", """{"priority":"critical"}""")
+            assertEquals(0.1f, window, 0f)
+            mirrorPane.stop()
+            assertEquals("pane stopped: back to 5%", 0.05f, window, 0f)
+        } finally {
+            mirrorPane.stop()
+            policy.stop()
+        }
     }
 }

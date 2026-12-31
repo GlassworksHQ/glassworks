@@ -99,6 +99,27 @@ class EdgeCharsTest {
         assertEquals(listOf("not in Vitro: “t”"), problems(null))
     }
 
+    /** Two "Living Room Temperature" rows at w150 (#5032). The second web fragment matches the first Vitro one. */
+    @Test
+    fun repeatedNamesKeepTheirOwnRowsWhenBothEndOnAnEdge() {
+        fun run(y: Int, visible: String, width: Int, outer: String? = null) =
+            ParityGates.Run(visible, "Living Room Temperature", 1, intArrayOf(73, y, width, 17), 14.0, 400,
+                inner = outer?.let { visible }, outer = outer)
+        val web = listOf(run(16, "Liv", 18), run(64, "Li", 11))
+        val first = run(16, "Li", 11, "Liv")
+        val second = run(64, "L", 8, "Li")
+        val at = intArrayOf(0, 0)
+        fun match(vararg rows: ParityGates.Run) = ParityGates.matchTexts(web, rows.toList(), webAt = at, vitroAt = at)
+        for (pairs in listOf(match(first, second), match(second, first))) {
+            assertEquals(emptyList<String>(), pairs.flatMap { it.problems })
+            assertEquals(listOf(16, 64), pairs.map { it.vitro?.box?.get(1) })
+        }
+        // No edge at the missing letter, a whole letter missing, or no second row.
+        assertTrue(match(run(16, "Li", 11), second).any { it.problems.isNotEmpty() })
+        assertTrue(match(run(16, "L", 8, "Li"), second).any { it.problems.isNotEmpty() })
+        assertTrue(match(first).any { it.problems.isNotEmpty() })
+    }
+
     /** `w324/rtl-he-glance-narrow-columns` (#4409): the edge is at the "פ"'s middle in Vitro only, the line 1.2 px apart. */
     @Test
     fun aLineAPxApartMayShowTheCharOnItsEdge() {
@@ -128,6 +149,23 @@ class EdgeCharsTest {
         fun problems(vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(run("Kitchen Pen", 10, 90)), listOf(vitro), webAt = at, vitroAt = at).flatMap { it.problems }
         assertEquals(emptyList<String>(), problems(run("Kitchen Pend", 11, 99, "Kitchen Pen", "Kitchen Pend")))
         assertEquals(1, problems(run("Kitchen Pend", 13, 87, "Kitchen Pen", "Kitchen Pend")).size)
+    }
+
+    /** #4206 / #4401: "Energy" clipped on the left edge of an RTL card ("rgy" vs "ergy"), right edge within 1 px. */
+    @Test
+    fun aLeftClippedEnglishHeaderOnAnRtlCardIsHeldAtItsRight() {
+        fun run(visible: String, x: Int, w: Int, inner: String? = null, outer: String? = null) =
+            ParityGates.Run(visible, "Energy", 1, intArrayOf(x, 0, w, 20), 12.0, 400, inner = inner, outer = outer)
+        val at = intArrayOf(0, 0)
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) =
+            ParityGates.matchTexts(listOf(web), listOf(vitro), webAt = at, vitroAt = at).flatMap { it.problems }
+        val web = run("rgy", 4, 21) // right edge = 25
+        val vitro = run("ergy", -4, 29, inner = "rgy", outer = "ergy") // right edge = 25
+        assertEquals(emptyList<String>(), problems(web, vitro))
+        assertEquals(emptyList<String>(), problems(vitro, web))
+        // Right edge 4 px off still fails, and neither side marking the edge still fails.
+        assertEquals(1, problems(web, run("ergy", 0, 29, inner = "rgy", outer = "ergy")).size)
+        assertEquals(1, problems(web, run("ergy", -4, 29)).size)
     }
 
     @Test

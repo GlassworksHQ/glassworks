@@ -49,9 +49,10 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
 
     /** `ha-state-icon`, for a state HA has no weather picture or glyph for ("unavailable"). */
     internal val glyph = MdiIconView(ctx.context)
-    internal val name = cutTextView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    internal val secondary = if (!EntityRowSupport.hasSecondaryLine(row)) null else
-        cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    internal val name = cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val content = ContentLine.row(ctx, row)
+    internal val secondary = if (!(content?.visible ?: EntityRowSupport.hasSecondaryLine(row))) null else
+        cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val labels = secondary?.let { TwoLineLabels(ctx, name, it, 0) }
     private val info: View = labels ?: name
     internal val temperature = endText(ctx.cardInk)
@@ -71,7 +72,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
     private var turn = 0
     private var exactAu: Int? = null
 
-    private val line get() = 22.4f * ctx.dp * ctx.theme.fontScale
+    private val line get() = 1.6f * ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale
     private val iconPx = ctx.span(16f, 56f)
     /** From the icon to the text, and from the text to the end: 16 and 8 px. */
     private val textGap = ctx.span(56f, 72f)
@@ -101,10 +102,11 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
             temperature.setTextColor(ink)
             secondary?.setTextColor(sec)
             extra.setTextColor(sec)
+            extraIcon.tintColor = sec
         }
     }
 
-    private fun endText(color: Int) = textView(ctx, 14f, color, Inter.REGULAR).apply {
+    private fun endText(color: Int) = textView(ctx, ctx.pageSize(PageSize.M), color, Inter.REGULAR).apply {
         gravity = Gravity.RIGHT
         val natural = paint.getFontMetricsInt(null)
         if (line > natural) setLineSpacing(line - natural, 1f)
@@ -119,6 +121,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         if (drawn) picture.setCondition(s!!.state) else glyph.setIcon(MdiIcons.resolveIconName(null, s), ctx.cardInk)
         name.setTextIfChanged(row.nameFor(s) ?: s?.displayName ?: row.entity)
         secondary?.let {
+            if (content != null) return@let content.bind(it, s)
             val spec = row.secondaryInfoSpec ?: row.secondaryInfo
             fun shown(st: EntityState?, now: Long) = EntityRowSupport.secondaryDisplay(st, spec, now, ctx.haConfig(), name.text.toString(), row.timeFormat)
             ctx.showRelativeOr(it, s, shown(s, ctx.now())?.text.orEmpty()) { st, now -> shown(st, now)?.takeIf { d -> d.tickMs != null }?.text }
@@ -136,7 +139,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         extra.setTextIfChanged(more.text)
         extra.visibility = if (more.text.isEmpty()) GONE else VISIBLE
         extraIcon.visibility = if (more.icon == null) GONE else VISIBLE
-        more.icon?.let { extraIcon.setIcon(it, ctx.theme.secondaryTextColor) }
+        more.icon?.let { extraIcon.setIcon(it, ctx.secondaryInk) }
         requestLayout()
     }
 

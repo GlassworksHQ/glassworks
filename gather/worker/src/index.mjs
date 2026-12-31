@@ -4,12 +4,18 @@ import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
 import { githubAction, integrationCheck, revisions } from './github.mjs';
 import { transfer as uploadTransfer } from './transfer.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
+import { handoff } from './handoff.mjs';
+import { installStats } from './install-stats.mjs';
+export { InstallCounts } from './install-stats.mjs';
 import { visible, page, append, fileName } from './history.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
 import { auth, hosted, local, principal } from './auth.mjs';
-import { catalog } from './catalog.mjs';
+import { access as agentAccess, activeAgent, asMaintainer } from './delegation.mjs';
+import { kilnBeta } from '../../beta.mjs';
+import { teamCatalog, saveFrame } from './team-frames.mjs';
+import { catalog, frameScreen } from './catalog.mjs';
 import {
   admitKiln,
   closeKiln,
@@ -22,6 +28,7 @@ import {
   tooMany,
 } from './kiln.mjs';
 export { Login, Workspace } from './auth.mjs';
+export { KilnInbox } from './inbox.mjs';
 
 const idleMs = 24 * 60 * 60_000;
 const refreshMs = 60_000;
@@ -63,15 +70,41 @@ const roomBytes = 8 * 1024 ** 3;
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 export default {
   async fetch(req, env, ctx) {
-    const url = new URL(req.url),
-      origin = req.headers.get('Origin');
+    const url = new URL(req.url);
+    let origin = req.headers.get('Origin');
     const isLocal = local(url, env);
     if (!isLocal && !hosted(url, env)) return deny();
     if (!isLocal && url.pathname !== '/auth/logout') {
-      const key = req.headers.get('CF-Connecting-IP') || 'unknown';
+      // Anonymous contributions share an edge-wide budget. No address is forwarded to the counter.
+      const key = url.pathname === '/kiln-stats' && req.method !== 'GET'
+        ? 'install-counts' : req.headers.get('CF-Connecting-IP') || 'unknown';
       if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
     }
+    if (url.pathname === '/maintainer-access') return agentAccess(req, env, url, isLocal);
+    if (url.pathname === '/maintainer-events' || req.headers.has('X-Gather-Agent')) {
+      const delegated = await asMaintainer(req, env, url, isLocal).catch(() => undefined);
+      if (!delegated) return json({error:'Authorize this Gather agent first.'},401);
+      req = delegated;
+      origin = url.origin;
+    }
+    if (url.pathname === '/kiln-stats') return installStats(req, env, url, isLocal);
+    if (url.pathname === '/kiln-reports' || url.pathname.startsWith('/kiln-reports/')) {
+      return handoff(req, env, url, isLocal);
+    }
+    const screen = /^\/frame-screen\/([a-f0-9]{40})\/([a-z0-9][a-z0-9.-]{0,80})$/.exec(url.pathname);
+    if (screen && req.method === 'GET' && !isLocal) return frameScreen(screen[1], screen[2], ctx);
     if (url.pathname.startsWith('/auth/')) return auth(req, env);
+    if (url.pathname === '/kiln-beta' && req.method === 'GET') {
+      const user = await principal(req, env, true);
+      if (!user?.token) return deny();
+      try {
+        return json(
+          await kilnBeta({ pr: Number(url.searchParams.get('pr')), frame: url.searchParams.get('frame') }, user.token),
+        );
+      } catch {
+        return json({ error: 'Could not check the beta installer.' }, 503);
+      }
+    }
     if (url.pathname === '/integrations' && req.method === 'GET') {
       const user = await principal(req, env, true);
       return user?.token ? integrationCheck(user.token) : deny();
@@ -120,13 +153,14 @@ export default {
       const data = await catalog(isLocal, ctx);
       return json({ frames: data.frames.length, source: data.sha ? 'github' : 'bundled', fallback: !!data.fallback });
     }
+    if (url.pathname === '/workspace/frame' && req.method === 'POST') return saveFrame(req, env, isLocal);
     const create = url.pathname === '/rooms' && req.method === 'POST';
     const workspace = url.pathname === '/workspace' && req.method === 'GET';
     if (create || workspace) {
       if (create && (origin !== url.origin || req.headers.get('Content-Type') !== 'application/json')) return deny();
       const user = await principal(req, env, true);
       if (!user) return json({ error: 'Sign in required' }, 401);
-      const data = await catalog(isLocal, ctx, user.token);
+      const data = await teamCatalog(await catalog(isLocal, ctx, user.token), env);
       if (workspace) {
         try {
           const rooms = await directory(env).list();
@@ -140,10 +174,15 @@ export default {
       const input = await req.json().catch(() => null);
       // Most bring-ups start before a frame exists. Those rooms carry a plain device name.
       const device = clean(input?.device, 80);
-      const frame = device
+      const selectedFrame = device
         ? { id: 'other', name: device, status: 'bring-up', summary: '', display: null, api: null, image: false }
         : data.frames.find((f) => f.id === (input?.frame ?? (isLocal ? 'aqara-s1-plus' : null)));
-      if (!input || !frame) return json({ error: 'Unknown frame' }, 400);
+      if (!input || !selectedFrame) return json({ error: 'Unknown frame' }, 400);
+      // The design and team scripts belong to the directory, not every room snapshot.
+      const frame = { ...selectedFrame };
+      delete frame.model;
+      delete frame.scripts;
+      delete frame.pr;
       const id = random(12);
       return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, {
         method: 'POST',
@@ -180,7 +219,8 @@ export default {
       const user = await principal(req, env);
       if (user) {
         headers.set('X-Creator', user.id);
-        headers.set('X-Login', user.login);
+        headers.set('X-Login', user.delegated ? user.login + ' (agent)' : user.login);
+        if (user.delegated) headers.set('X-Delegate', user.delegated);
         headers.set('X-Until', String(user.until));
       }
     }
@@ -258,6 +298,8 @@ export class Room extends DurableObject {
       // A phone link and a replacement invitation both admit the owner, once.
       const via = ['phone', 'invite'].includes(slot) ? slot : undefined;
       const role = via ? 'owner' : slot;
+      const delegation = req.headers.get('X-Delegate');
+      if (delegation && role !== 'maintainer') return deny();
       // Pairing belongs to the thread, not to one socket. The same key may
       // return after a network drop or a deploy until somebody disconnects it.
       const returning = role === 'agent' && room.agent?.stage === 'connected' && room.agent.key === key;
@@ -292,6 +334,7 @@ export class Room extends DurableObject {
       this.ctx.acceptWebSocket(pair[1], [role]);
       pair[1].serializeAttachment({
         role,
+        delegation,
         connection,
         until,
         via,
@@ -596,6 +639,10 @@ export class Room extends DurableObject {
       shut(ws, 4001, 'Reauthenticate');
       return;
     }
+    if (attachment.delegation && !await activeAgent(this.env, attachment.delegation, this.env.LOCAL_DEMO === '1')) {
+      shut(ws, 4001, 'Reauthenticate');
+      return;
+    }
     const room = await this.ctx.storage.get('room');
     if (!room || room.expires <= Date.now()) {
       shut(ws, 4000, 'Session ended');
@@ -698,10 +745,18 @@ export class Room extends DurableObject {
       if (b.op === 'chat' && (b.channel ?? 'all') === 'all') room.agent.thinking = false;
       else if (b.op !== 'ask' && b.op !== 'request') return this.reject(ws);
     }
-    if (b.op === 'end') return this.erase();
+    if (attachment.delegation) {
+      const ack = typeof b.ack === 'string' && /^[a-f0-9-]{36}$/.test(b.ack) ? b.ack : null;
+      ws.serializeAttachment({ ...attachment, ack });
+    }
+    if (b.op === 'end') {
+      this.ack(ws, true);
+      return this.erase();
+    }
     if (role === 'maintainer' && b.op === 'title') {
       room.title = clean(b.text, 90);
       await this.commit(room);
+      this.ack(ws, true);
       return;
     }
     if (role === 'owner' && b.op === 'join' && !room.joined) {
@@ -866,12 +921,12 @@ export class Room extends DurableObject {
       record(room, 'request', { title: room.pending.title, id: room.pending.id, check: b.check });
     } else return this.reject(ws);
     await this.commit(room);
-    if (role === 'agent') this.ack(ws, true);
+    if (role === 'agent' || attachment.delegation) this.ack(ws, true);
   }
 
   ack(ws, ok, reason) {
     const state = ws.deserializeAttachment();
-    if (state?.role !== 'agent' || !state.ack) return false;
+    if ((state?.role !== 'agent' && !state?.delegation) || !state?.ack) return false;
     tell(ws, { ack: state.ack, ok, reason });
     delete state.ack;
     ws.serializeAttachment(state);

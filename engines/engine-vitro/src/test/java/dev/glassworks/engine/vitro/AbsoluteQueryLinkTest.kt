@@ -146,6 +146,25 @@ class AbsoluteQueryLinkTest {
         idle()
     }
 
+    @Test fun backFromBrowseMediaReturnsToTheDashboardViewThatOpenedIt() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, living)
+        val path = "/media-browser/media_player.lounge"
+        tapNavigate(page, path)
+        awaitMain("media browser") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertEquals(base + path, fp.loads.last())
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange(base + path)
+        connectHelper(fpHost, base + path).says("ready")
+        assertFallback(page, fp)
+        assertTrue(page.canGoBack)
+        page.goBack()
+        awaitMain("back to the original dashboard") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+    }
+
     /** A link in Home Assistant's own dialog, on a panel with its sidebar: the page stays, as any page of its does (#4302). */
     @Test fun aLinkInHomeAssistantsDialogStaysOpenWithItsSidebarAndTheUsualWaysLeadBack() {
         val device = "$base/config/devices/device/a"
@@ -212,10 +231,10 @@ class AbsoluteQueryLinkTest {
                 assertNative(page, fp)
                 continue
             }
-            page.load("$base/energy")
+            page.load("$base/todo")
             after(3_000)
             assertFallback(page, fp)
-            assertEquals("$base/energy", fp.loads.last())
+            assertEquals("$base/todo", fp.loads.last())
         }
     }
 
@@ -449,7 +468,7 @@ class AbsoluteQueryLinkTest {
         assertEquals(start, host.locations.last())
         assertFalse("no edit URL or duplicate start left in Back history", page.canGoBack)
 
-        // Finding 2c: edit `living`, go to `/energy` in HA, then to Vitro `other`, Back -> `start` (never `living?edit=1`).
+        // Finding 2c: edit `living`, go to `/todo` in HA, then to Vitro `other`, Back -> `start` (never `living?edit=1`).
         tapNavigate(page, "/wall-test/living?edit=1")
         settleHandoff()
         assertFallback(page, fp)
@@ -458,7 +477,7 @@ class AbsoluteQueryLinkTest {
         fpHost.onLocationChange(living)
         fpHost.onLocationChange("$living?edit=1")
         doc4.says("ready")
-        fpHost.onLocationChange("$base/energy")
+        fpHost.onLocationChange("$base/todo")
         settleHandoff()
         assertFallback(page, fp)
         fpHost.onLocationChange(other)
@@ -975,7 +994,7 @@ class AbsoluteQueryLinkTest {
         docB.says("ready")
         assertFallback(pageB, fpB)
 
-        fpBHost.onLocationChange("$base/energy")
+        fpBHost.onLocationChange("$base/todo")
         idle()
         assertFallback(pageB, fpB)
         fpBHost.onLocationChange("$living?edit=1")
@@ -998,7 +1017,7 @@ class AbsoluteQueryLinkTest {
         val docB2 = connectHelper(fpBHost, "$living?edit=1")
         fpBHost.onLocationChange("$living?edit=1")
         docB2.says("ready")
-        fpBHost.onLocationChange("$base/energy")
+        fpBHost.onLocationChange("$base/todo")
         idle()
         fpBHost.onLocationChange(other)
         awaitMain("1B bare view after energy hands back") { vitroView(pageB).visibility == View.VISIBLE }
@@ -1014,7 +1033,7 @@ class AbsoluteQueryLinkTest {
         val fpNh = fbNh.fallbackPage()
         val fpNhHost = fbNh.fallbackOpen().host
         fpNhHost.onLocationChange("$living?edit=1")
-        fpNhHost.onLocationChange("$base/energy")
+        fpNhHost.onLocationChange("$base/todo")
         after(11_000)
         assertFallback(pageNh, fpNh)
         fpNhHost.onLocationChange("$living?edit=1")
@@ -1094,14 +1113,14 @@ class AbsoluteQueryLinkTest {
 
     /** #4117: the pencil right after Done did nothing until HA had answered the read that Done asks for. */
     @Test fun everyHeaderActionOfHomeAssistantsWorksWhileTheEditedDashboardIsStillRead() {
-        val inVitro = setOf(HeaderAction.SIDEBAR, HeaderAction.OVERFLOW, HeaderAction.REFRESH, HeaderAction.ASSIST)
+        val inVitro = setOf(HeaderAction.SIDEBAR, HeaderAction.OVERFLOW, HeaderAction.REFRESH, HeaderAction.ASSIST, HeaderAction.WELCOME) // on Home only
         val edits = Edits()
         for (action in HeaderAction.entries - inVitro) {
             edits.doneOn()
             val loads = edits.fp.loads.size
             edits.tap(action)
-            if (action == HeaderAction.EDIT_AREA) {
-                assertEquals("A queued room edit cannot open on a Lovelace dashboard", loads, edits.fp.loads.size)
+            if (action in dev.glassworks.engine.vitro.ui.HeaderActions.adminOnly) {
+                assertEquals("$action, queued, cannot open on a Lovelace dashboard", loads, edits.fp.loads.size)
                 edits.answer()
                 assertNative(edits.page, edits.fp)
                 continue
@@ -1213,7 +1232,7 @@ class AbsoluteQueryLinkTest {
         val docP2 = connectHelper(fpPHost, living)
         docP2.says("ready")
         fpPHost.onLocationChange("$living?edit=1")
-        fpPHost.onLocationChange("$base/energy")
+        fpPHost.onLocationChange("$base/todo")
         idle()
         fpPHost.onLocationChange("$living?edit=1")
         fpPHost.onLocationChange(living)

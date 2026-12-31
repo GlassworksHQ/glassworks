@@ -2,6 +2,12 @@
   "id": "shelly-wall-display-x2i",
   "kind": "full",
   "name": "Shelly Wall Display X2i",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "adb-started", "adb-version", "adb-platform"] },
+    { "title": "Stock display and rotation", "steps": ["adb-started", "adb-version", "adb-platform", "adb-build", "adb-boot", "adb-inputs", "adb-lights", "adb-sensors", "adb-display", "adb-density", "physical", "screen-test"] },
+    { "title": "Stock copy and recovery", "steps": ["fallback", "copy-scope", "copy-proof", "restore-proof", "observed-state"] },
+    { "title": "Return to owner", "steps": ["attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state"] }
+  ],
   "brand": "Shelly",
   "status": "stable",
   "summary": "A 6.95-inch 1440×720 wall panel with 2 GB RAM, accelerometer auto-rotate, an interchangeable 1- or 2-relay power base, wired wall switch input, and Wi-Fi 6. Installs in Chrome or Edge over USB without opening the case.",
@@ -13,19 +19,19 @@
       "width": 178,
       "height": 87,
       "depth": 11,
-      "radius": 2
+      "radius": 5
     },
     "bezel": 7.5,
     "screen": {
-      "width": 163,
-      "height": 72,
-      "left": 7.5,
-      "top": 7.5,
+      "width": 158,
+      "height": 79,
+      "left": 10,
+      "top": 4,
       "radius": 1
     },
     "sides": {
-      "dark": "#424a53",
-      "light": "#868f9a"
+      "dark": "#b4b6ba",
+      "light": "#eceded"
     },
     "finish": "glass",
     "mount": "wall",
@@ -130,8 +136,8 @@
     }
   },
   "install": {
-    "compatibility": "Verified on shipping Shelly 2.7.4 (and 2.8.4–2.8.5 with USB debugging) over USB alone, and on any firmware version including 2.8.6+ using a 220 kΩ resistor across DOWN and GND on the rear 12-pin connector.",
-    "how": "Automatic browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, and enter recovery via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor across DOWN and GND (2.8.6+). Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime."
+    "compatibility": "We tested USB installation on Shelly 2.7.4. Owners reported success on 2.8.4–2.8.5 with USB debugging enabled. For 2.8.6 and later, use the hardware recovery method below. Kiln checks the bootloader and partition layout before installing.",
+    "how": "Automatic browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, and enter recovery via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor across DOWN and GND (2.8.6+). Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {
     "difficulty": {
@@ -140,7 +146,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores your stock Shelly software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original Shelly software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",

@@ -10,15 +10,15 @@ import android.graphics.drawable.LayerDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -32,24 +32,26 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     private val look = HaInputLook(ctx)
     private val title = HaText.ui("ui.card.alarm_control_panel.code")
     private val label = look.label(title)
-    private val secondary = ctx.cssVarColor("secondary-text-color") ?: ctx.theme.secondaryTextColor
-    private val primary = ctx.cssVarColor("primary-color") ?: ctx.theme.primaryColor
-    private val quiet = ctx.cssVarColor("ha-color-border-neutral-loud") ?: ctx.theme.color("ha-color-border-neutral-loud")
-    private val valueColor = ctx.cssVarColor("primary-text-color") ?: ctx.theme.primaryTextColor
+    private val secondary get() = ctx.secondaryInk
+    private val primary get() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+    private val quiet get() = ctx.formLine()
+    private val valueColor get() = ctx.primaryInk
     private val inset = ctx.px(16f)
-    private val digits = extLabel(ctx, 14f, valueColor).apply { maxLines = 1 }
+    private val digits = extLabel(ctx, ctx.pageCssPx(PageSize.M), valueColor).apply { maxLines = 1 }
     private val dotInk = Rect()
     private var raised = false
 
     // Android draws the insertion path in the text color when the style supplies no cursor drawable.
-    val input = TypingField(ContextThemeWrapper(ctx.context, R.style.VitroAlarmInputTheme)).apply {
+    val input = pageTypingField(ContextThemeWrapper(ctx.context, R.style.VitroAlarmInputTheme)).apply {
         look.value(this) // setSingleLine after the password type would remove its dots.
+        isSaveEnabled = false
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         takesOneLine()
         setTextColor(valueColor)
         setPadding(inset, ctx.px(12f), inset, 0)
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        alignPageStart()
         contentDescription = title
         visibility = GONE
         setOnFocusChangeListener { _, focused ->
@@ -65,6 +67,12 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
 
     init {
         backgroundForFocus(false)
+        ctx.onColors(this) {
+            digits.setTextColor(valueColor)
+            input.setTextColor(valueColor)
+            backgroundForFocus(input.isFocused)
+            updateLabel()
+        }
         addView(input, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(digits, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
             leftMargin = inset
@@ -79,7 +87,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val radius = 4f * ctx.dp
         val fill = GradientDrawable().apply {
             cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            setColor(ctx.cssVarColor("ha-color-form-background") ?: ctx.theme.color("ha-color-form-background"))
+            setColor(ctx.formFill(false))
         }
         val line = GradientDrawable().apply {
             setColor(if (focused) primary else quiet)
@@ -104,7 +112,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val active = input.visibility == VISIBLE && input.isFocused
         raised = active || input.length() > 0
         label.setTextColor(if (active) primary else secondary)
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(if (raised) 10f else 14f))
+        label.pageTextSize(ctx, ctx.pageSize(if (raised) PageSize.XS else PageSize.M))
     }
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {

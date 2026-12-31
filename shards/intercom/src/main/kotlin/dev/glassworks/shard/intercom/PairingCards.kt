@@ -47,21 +47,25 @@ class PairingCards(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(theme.title(ctx, title).apply { gravity = Gravity.CENTER }, -1, -2)
-            addView(theme.body(ctx, text).apply { gravity = Gravity.CENTER; setPadding(0, px(8f), 0, 0) }, -1, -2)
+            addView(theme.body(ctx, text).apply {
+                gravity = Gravity.CENTER
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                setPadding(0, px(8f), 0, 0)
+            }, -1, -2)
             if (buttons != null) addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, px(20f), 0, 0)
-                for ((word, yes) in buttons) addView(button(word, yes), LinearLayout.LayoutParams(0, theme.buttonHeightPx, 1f).apply {
+                setPadding(0, px(16f), 0, 0)
+                for ((word, yes) in buttons) addView(button(word, yes), LinearLayout.LayoutParams(0, -2, 1f).apply {
                     marginStart = px(6f); marginEnd = px(6f)
                 })
             }, -1, -2)
         }
         // Not urgent: Do not disturb holds it, and it never wakes the screen. Gone after the pairing's own time. Core's
-        // Close stays: closing it leaves the pairing to run out, like ignoring it.
+        // close control stays: closing it leaves the pairing to run out, like ignoring it.
         card = shard.overlays.show(view, OverlayOptions(timeoutMs = Pairing.EXPIRES_MS))
     }
 
-    private fun button(word: String, yes: Boolean) = shard.theme.button(ctx, word, if (yes) ButtonKind.POSITIVE else ButtonKind.NEGATIVE).apply {
+    private fun button(word: String, yes: Boolean) = shard.theme.button(ctx, word, if (yes) ButtonKind.PRIMARY else ButtonKind.QUIET).apply {
         contentDescription = word
         setOnClickListener {
             card?.dismiss()

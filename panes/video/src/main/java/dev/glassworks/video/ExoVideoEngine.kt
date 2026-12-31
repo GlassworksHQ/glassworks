@@ -16,14 +16,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.TeeAudioProcessor
-import dev.glassworks.audio.Loudness
-import java.nio.ByteBuffer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import dev.glassworks.OpenDecoders
+import dev.glassworks.freeDecoders
+import dev.glassworks.releaseThen
 
 /**
  * [VideoEngine] on Media3 ExoPlayer, the player the core's audio already uses: it fetches over HTTP in the app
@@ -35,6 +32,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEngine {
     private val app = context.applicationContext
     private var player: ExoPlayer? = null
+    /** While a video is loaded ([OpenDecoders]). */
+    private var open: AutoCloseable? = null
     private var http: DefaultHttpDataSource.Factory? = null
     private var surface: SurfaceView? = null
     private var master = 1f
@@ -46,9 +45,6 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     private var liveSeen = false
 
     override var listener: VideoEngine.Listener? = null
-
-    /** How loud the item plays, for the audio halo's breathing: the player's 16-bit output feeds it. */
-    val loudness = Loudness()
 
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = report(player)
@@ -74,7 +70,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             .setAllowCrossProtocolRedirects(true) // a plain-http link that moved to https still plays
             .setConnectTimeoutMs(CONNECT_MS)
             .setReadTimeoutMs(READ_MS)
-        ExoPlayer.Builder(app, meteredRenderers())
+        ExoPlayer.Builder(app)
             .setLooper(Looper.getMainLooper())
             // HTTP only, never DefaultDataSource: a playlist from a sender on the network could name file:// or
             // content:// segments, and nothing here may read the panel's own files.
@@ -90,21 +86,6 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
                 surface?.let(p::setVideoSurfaceView)
                 player = p
             }
-    }
-
-    /** The default renderers, with the audio output passing a copy of what it plays to [loudness]. */
-    @androidx.annotation.OptIn(UnstableApi::class)
-    private fun meteredRenderers() = object : DefaultRenderersFactory(app) {
-        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-            DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(enableFloatOutput)
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(TeeAudioProcessor(object : TeeAudioProcessor.AudioBufferSink {
-                    private var pcm16 = false
-                    override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) { pcm16 = encoding == C.ENCODING_PCM_16BIT }
-                    override fun handleBuffer(buffer: ByteBuffer) { if (pcm16) loudness.feed(buffer) }
-                })))
-                .build()
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
@@ -126,11 +107,26 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             listener?.failed(VideoProblem.UNSUPPORTED, e.javaClass.simpleName)
             return
         }
+        opens(p)
         p.playWhenReady = true
         p.prepare()
     }
 
-    override fun play() { player?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
+    /** A new entry each time: the last one is over once the app has asked for it. */
+    private fun opens(p: ExoPlayer) {
+        val was = open
+        open = OpenDecoders.opened("video") { done -> p.freeDecoders(done) }
+        was?.close()
+    }
+
+    override fun play() {
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_IDLE) {
+            if (p.mediaItemCount > 0) opens(p)
+            p.prepare()
+        }
+        p.play()
+    }
     override fun pause() { player?.pause() }
     override fun seekTo(ms: Long) { player?.seekTo(ms) }
     override fun setSpeed(speed: Float) { player?.setPlaybackSpeed(speed) }
@@ -142,13 +138,23 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     private fun volume() = master * stream * if (ducked) DUCKED else 1f
 
     override fun stop() {
-        player?.run { stop(); clearMediaItems() }
+        val was = open
+        open = null
+        player?.run { freeDecoders { was?.close() }; clearMediaItems() } // stops it
     }
 
     /** Lets go of the player itself (the pane stopped). */
     fun release() {
-        player?.run { removeListener(events); release() }
+        val p = player
+        val was = open
         player = null
+        open = null
+        if (p == null) {
+            was?.close()
+            return
+        }
+        p.removeListener(events)
+        p.releaseThen { was?.close() }
     }
 
     override fun positionMs(): Long = player?.currentPosition ?: 0

@@ -6,23 +6,27 @@
 import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
-import { isMagiskPatched, loadCompressor } from '@glassworks/bootpatch';
-import { Assets, BackupRefused, WipeRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
+import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
+import { AssetError, Assets, BCB_BYTES, LoaderStopped, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { withBase } from '../basePath';
 import { FRAMES, kilnRoute } from '../frames/catalog';
+import { noteStop, tieStop } from '../report/tries';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
-import { firstStart, undoCanFactoryReset, undoDepth, type Changed } from './state';
+import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
-  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
+  'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
 
@@ -200,10 +204,14 @@ export function demoBootImage(size = 1 << 20): Uint8Array {
   return img;
 }
 
-/** U-Boot's fastboot on the simulated panel: the recipe's partitions, scaled down so the demo is quick. */
-function fakeFastboot(parts: readonly string[]): Fastboot {
+/**
+ * U-Boot's fastboot on the simulated panel: the recipe's partitions, scaled down so the demo is quick. `backup`: the
+ * partitions as this backup has them, for a frame whose Undo compares the two before it writes.
+ */
+function fakeFastboot(parts: readonly string[], backup: readonly BackupFile[] = []): Fastboot {
   const sizes = new Map<string, number>(parts.map((p) => [p, p === 'boot' ? 1 << 20 : 256 << 10]));
   const data = new Map<string, Uint8Array>([['boot', demoBootImage()]]);
+  for (const f of backup) { sizes.set(f.part, f.data.length); data.set(f.part, f.data); }
   const chunked = async (n: number, on?: (d: number, t: number) => void) => {
     for (let i = 1; i <= 8; i++) { await wait(60); on?.((n * i) / 8, n); }
   };
@@ -221,9 +229,32 @@ function fakeFastboot(parts: readonly string[]): Fastboot {
       await chunked(d.length, (x, t) => on?.('verify', x, t));
       data.set(p, d);
     },
+    readStorage: async () => { await wait(200); return new Uint8Array(4096).fill(1); },
+    eraseStorage: async () => { await wait(400); },
     reboot: async () => {},
   };
   return fb as unknown as Fastboot;
+}
+
+/** Synthetic local handoff fixture. A demo never opens the real backup database or a USB device. */
+export function reportDemoBoot() {
+  const image = new Uint8Array(8192);
+  const words = new DataView(image.buffer);
+  const text = (offset: number, value: string) => { image.set(new TextEncoder().encode(value), offset); };
+  text(0, 'ANDROID!');
+  words.setUint32(36, 2048, true);
+  words.setUint32(40, 2, true);
+  words.setUint32(24, 1536, true);
+  words.setUint32(1648, 64, true);
+  text(2048, 'RSCE');
+  image.set([1, 1, 1], 2056);
+  words.setUint32(2060, 1, true);
+  text(2560, 'ENTRlogo.bmp');
+  words.setUint32(2820, 2, true);
+  words.setUint32(2824, 1, true);
+  image.set([0xd0, 0x0d, 0xfe, 0xed], 4096);
+  image.copyWithin(6144, 4096, 4160);
+  return image;
 }
 
 /** A session on the simulated panel. */
@@ -242,6 +273,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     url: 'http://homeassistant.local:8123', signedIn: true, dashboard: fixture.dashboards[0], engine: 'vitro',
     dashboards: which === 'dashboard-many' ? [...fixture.dashboards, ...fixture.more] : fixture.dashboards,
     compatibility: fixture.compatibility,
+    previews: fixture.previews as unknown as SetupState['ha']['previews'],
   } : which === 'home-assistant-signed-in'
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
@@ -250,10 +282,61 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     ? withAppStreams(await sim.android(), { online: true, radio: false })
     : panel;
   let adbAllowed = which !== 'run'; // the static states start on an installed panel
+  const demoVbmeta = (flags: number): Uint8Array => {
+    const v = new Uint8Array(4096);
+    v.set(new TextEncoder().encode('AVB0'), 0);
+    v[256] = 0x20;
+    return flags ? withVbmetaFlags(v, flags) : v;
+  };
+  const makeDemoMeta = (suffix: string, created: string, firmware?: string, seed = 1, partSeeds?: Record<string, number>): BackupMeta => ({
+    id: `${frame.recipe.backup.idPrefix}-${suffix}`,
+    created,
+    ...(firmware ? { firmware } : {}),
+    bootWasPatched: false,
+    files: parts.map((part, idx) => {
+      const s = partSeeds?.[part] ?? seed;
+      return { part, size: 4096, sha256: `${s.toString(16).padStart(2, '0')}${idx.toString(16).padStart(2, '0')}`.repeat(16) };
+    }),
+  });
+  const demoBackups: BackupMeta[] = which === 'undo-many'
+    ? [
+        makeDemoMeta('20261220-164500', '2026-12-20T16:45:00Z', '4.6.20', 3),
+        makeDemoMeta('20261128-113000', '2026-11-28T11:30:00Z', '4.5.80', 2),
+        makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1),
+      ]
+    : which === 'undo-damaged'
+      ? [
+          makeDemoMeta('20261220-164500', '2026-12-20T16:45:00Z', '4.6.20', 3),
+          makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
+        ]
+      : which === 'undo-earlier'
+        ? [
+            makeDemoMeta('20261220-164500', '2026-12-20T16:45:00Z', '4.6.20', 2, { vbmeta: 3 }),
+            makeDemoMeta('20261220-164000', '2026-12-20T16:40:00Z', '4.6.20', 2, { vbmeta: 2 }),
+            makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
+          ]
+        : (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed') || which === 'error-pending-reset'
+          ? [makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1)]
+          : [];
+  const demoFilesFor = (meta: BackupMeta): BackupFile[] => (
+    saved.find((s) => s.meta.id === meta.id)?.files ?? parts.map((part) => {
+      const data = part === 'boot' || part === 'boot_b'
+        ? demoBootImage(64 << 10)
+        : part === 'vbmeta' && which === 'undo-earlier'
+          ? demoVbmeta(meta.id === demoBackups[0]?.id ? 3 : 0)
+          : new Uint8Array(4096);
+      const entry = meta.files.find((f) => f.part === part);
+      return { part, data, sha256: entry?.sha256 ?? '', crc: 0 };
+    })
+  );
+  let copyDeleted = false;
   const deps: SessionDeps = {
     recipe: sim.recipe,
     frame,
     simulated: true,
+    ...((which === 'error-loader-put-back' || which === 'error-splash-logo') ? {
+      demoEvidence: { kind: which === 'error-loader-put-back' ? 'temporary' : 'verified', read: async () => reportDemoBoot() },
+    } : {}),
     sleep: (ms) => wait(Math.min(ms, 800)),
     // error-written: "Try again", then Connect, is a picker closed with nothing picked
     requestFel: async () => {
@@ -264,18 +347,25 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     hasAsset: async () => false,
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
-      original: async () => saved.find(s => !s.meta.checkpoint)?.meta ?? (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed'
-        ? { id: `${frame.recipe.backup.idPrefix}-20261112-090000`, created: '', bootWasPatched: false, files: parts.map((part) => ({ part, size: 4096, sha256: '' })) }
-        : undefined),
+      list: async () => [...saved.map((s) => s.meta), ...demoBackups],
+      storageCopies: async () => (sim.recipe.backup.erasesStorage && !copyDeleted && (which === 'undo-done' || saved.some((s) => s.meta.checkpoint))
+        ? [{ id: `${sim.recipe.backup.idPrefix}-before-undo-20261230-101500`, created: '2026-12-30T10:15:00.000Z', checkpoint: true, bootWasPatched: false, files: [{ part: STORAGE_COPY, size: 4 << 20, sha256: '' }] }]
+        : []),
+      deleteStorageCopies: async () => { copyDeleted = true; },
+      original: async () => [...saved].reverse().find((s) => !s.meta.checkpoint && !s.meta.bootWasPatched)?.meta ?? demoBackups[0],
       files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
-        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: part === 'boot' || part === 'boot_b' ? demoBootImage(64 << 10) : new Uint8Array(4096), sha256: '', crc: 0 }));
+        if (which === 'undo-damaged' && meta.id === demoBackups[0]?.id) {
+          throw new BackupIntegrityError('damaged');
+        }
+        return demoFilesFor(meta);
       },
+      file: async (meta, part) => (await deps.backups.files(meta)).find((f) => f.part === part),
     },
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
       knownFastboot: async () => undefined,
-      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts)),
+      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts, sim.recipe.backup.erasesStorage && which.startsWith('undo') && demoBackups[0] ? demoFilesFor(demoBackups[0]) : [])),
       knownAdb: async () => (adbAllowed ? connectedPanel() : undefined),
       requestAdb: async () => { adbAllowed = true; return connectedPanel(); },
     },
@@ -307,12 +397,20 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'run':
     case 'connect':
       return;
+    case 'connect-beta':
+      dispatch({ type: 'release-beta', beta: true });
+      return;
     case 'connect-waiting':
       dispatch({ type: 'busy', busy: 'connect' });
       return;
     case 'connect-found':
       dispatch({ type: 'start', flow: 'install', now: Date.now() });
       progress(0.01, 'boot', t('wizard.firing.start'), '');
+      return;
+    case 'same-panel': // Try again found another panel of this model
+    case 'same-panel-unsure': // one that Kiln can't tell from the first
+      dispatch({ type: 'go', screen: 'setup', flow: 'install' });
+      dispatch({ type: 'same-panel', ask: which === 'same-panel' ? 'other' : 'unsure' });
       return;
     case 'wrong-device': {
       const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))
@@ -343,6 +441,24 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
       progress(0.07, 'backup', t('wizard.firing.backUp'), '');
       dispatch({ type: 'fail', failure: explain(new Error('transfer error'), 2, 'maybe') });
+      return;
+    case 'error-loader-put-back':
+      // The reads matched, but inspecting the image stopped before a backup was saved for Undo.
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 30_000 });
+      if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      progress(0.55, 'backup', t('wizard.firing.backUp'), '');
+      dispatch({ type: 'log', line: '10:14:52 boot read twice, hashes match' });
+      dispatch({ type: 'log', line: `10:14:55 ${t('diagnosis.check.bootInspect')}` });
+      dispatch({ type: 'log', line: `10:15:00 ${LOADER_PUT_BACK}` });
+      dispatch({ type: 'fail', failure: {
+        ...explain(new BootImageRefused(t('diagnosis.check.bootTail'),
+          { kind: 'bootTail', version: 2, pageSize: 2048, region: 'afterBlocks' }), 2, 'putBack', false, undefined, 1, { check: 'bootInspect', loader: 'restored' }),
+        backup: {
+          name: `${plan.idPrefix}-diagnostic-20261215-101500.zip`, diagnostic: true,
+          info: t('done.backup.dumpInfo', { count: plan.parts.length, size: fmtSize(100 * 1024 * 1024) }),
+          hint: t('done.backup.dumpHint'),
+        },
+      } });
       return;
     case 'install':
     case 'install-saved':
@@ -410,6 +526,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.applyRadio('thread_router');
       return;
     case 'done':
+    case 'done-kept-newer': // a newer app was on the panel already
     case 'done-launchers': // another kiosk app was on the panel before
     case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
       const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot'))).state;
@@ -419,20 +536,29 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
         managePage: `http://${IP}:8099/`,
         updates: frame.silent[updates], updatesState: updates,
         ...(which === 'done-launchers' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
+        ...(which === 'done-kept-newer' ? { keptNewer: '1.4.0' } : {}),
       } });
       return;
     }
     case 'undo':
+    case 'undo-many':
+    case 'undo-damaged':
+    case 'undo-earlier':
     case 'undo-none':
       await session.openUndo();
+      return;
+    case 'undo-checking':
+      dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
+      dispatch({ type: 'undo', patch: { ready: false, checking: true } });
       return;
     case 'undo-changed':
       dispatch({ type: 'changed', by: 'written' });
       await session.openUndo();
       return;
-    case 'undo-locked': // Backup after Remove Glassworks stopped partway: locked, appsBack false
+    case 'undo-locked': // Backup after Remove Glassworks stopped partway: apps changed, appsBack false, backup still selectable
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, appsBack: false } });
+      dispatch({ type: 'changed', by: 'apps' });
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, appsBack: false } });
       return;
     case 'undo-refused': // what Backup shows for a backup undo can't restore: one with only boot
       await session.openUndo();
@@ -453,15 +579,69 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'busy', title: frame.undo.giveBack.giving, sub: `Removing ${frame.app} and turning the original apps back on…` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
+    case 'undo-fw-mismatch': // step 2: ADB version mismatch with no matching saved backup
+      await session.openUndo();
+      dispatch({
+        type: 'undo',
+        patch: {
+          depth: 'keep',
+          firmwareMismatch: { panel: '4.7.0', backup: '4.5.80' },
+          note: { kind: 'err', title: t('undo.fwMismatch.title'), sub: t('undo.fwMismatch.body', { backup: '4.5.80', panel: '4.7.0' }) },
+        },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-fw-mismatch-match': // step 2: ADB version mismatch with a matching saved backup available
+      await session.openUndo();
+      dispatch({
+        type: 'undo',
+        patch: {
+          depth: 'keep',
+          firmwareMismatch: { panel: '4.6.20', backup: '4.5.80', matchingId: `${plan.idPrefix}-20261220-164500` },
+          note: { kind: 'err', title: t('undo.fwMismatch.title'), sub: t('undo.fwMismatch.matchBody', { backup: '4.5.80', panel: '4.6.20' }) },
+        },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'error-boot-mismatch':
+      await session.openUndo();
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new BootMismatchError(['kernel'], 'a different kernel', '00'.repeat(32)), 3, 'putBack', false, undefined, 2) });
+      return;
+    case 'error-boot-interrupted':
+      await session.openUndo();
+      dispatch({ type: 'changed', by: 'written' });
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({
+        type: 'fail',
+        failure: explain(new BootMismatchError(['kernel'], 'a different kernel', '00'.repeat(32), true, false, true), 3, 'kept', false, 'written', 2),
+      });
+      return;
+    case 'undo-disabled':
+    case 'undo-launcher-unknown':
+    case 'undo-in-recovery':
     case 'undo-apps-back': // step 3 (Recovery) right after Glassworks is removed
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
+      dispatch({ type: 'changed', by: 'apps' });
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true,
+        ...(which === 'undo-in-recovery' ? { inRecovery: true } : {}),
+        removal: frame.undoLauncher ? removalNote({ app: which === 'undo-disabled' ? 'disabled' : 'removed', launcher: which === 'undo-launcher-unknown' ? 'unconfirmed' : 'enabled', note: '' }, frame) : undefined,
+        note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
+    case 'undo-admin':
     case 'undo-still-on': { // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
       await session.openUndo();
+      if (frame.undoLauncher) {
+        const note = removalNote({ app: 'running', adminRetained: which === 'undo-admin', launcher: 'not-tried', note: '' }, frame);
+        dispatch({ type: 'changed', by: 'apps' });
+        dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, giveBackStarted: true, note } });
+        dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+        return;
+      }
       const or = undoCanFactoryReset(frame) ? ', or switch to a factory reset' : '';
-      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
+      dispatch({ type: 'changed', by: 'apps' });
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     }
@@ -489,9 +669,15 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 40_000 });
       progress(0.45, 'flash', 'Restoring original software', 'Writing boot');
       return;
+    case 'undo-done-disabled':
+    case 'undo-done-skipped':
     case 'undo-done':
+      if (which === 'undo-done-skipped') dispatch({ type: 'undo', patch: { skipped: true, tried: true } });
+      else if (frame.undoLauncher) dispatch({ type: 'undo', patch: { appsBack: true, tried: true, removal: removalNote(which === 'undo-done-disabled'
+        ? { app: 'disabled', launcher: 'unconfirmed', note: '' } : { app: 'removed', launcher: 'enabled', note: '' }, frame) } });
+      else dispatch({ type: 'undo', patch: { appsBack: true, tried: true } });
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: t('undo.restored.title'), body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
+      dispatch({ type: 'done', done: undoDone(session.store.state.undo, frame) });
       return;
     case 'error':
       install();
@@ -507,6 +693,31 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
       dispatch({ type: 'fail', failure: explain(new WipeRefused('boot-recovery'), 3, 'none', false, undefined, 2) });
       return;
+    case 'error-undo-no-room':
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new StorageNotErased('this browser couldn\'t keep a copy of the app storage first: QuotaExceededError', false, 'copy'), 3, 'none', false, undefined, 2) });
+      return;
+    case 'error-undo-other-request':
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new PendingReset('ask-first', 'bootonce-bootloader', 'misc: bootonce-bootloader'), 3, 'none', false, undefined, 2) });
+      return;
+    case 'error-pending-reset': {
+      install();
+      let err: unknown;
+      try { assertNoPendingReset(wipeMessage(), 'misc'); } catch (e) { err = e; }
+      dispatch({ type: 'fail', failure: explain(err, 2, 'none') });
+      return;
+    }
+    case 'error-pending-recovery': {
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true } });
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      const other = new Uint8Array(BCB_BYTES);
+      other.set(new TextEncoder().encode('bootonce-bootloader'));
+      let err: unknown;
+      try { assertNoPendingReset(other, 'misc'); } catch (e) { err = e; }
+      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, 'apps', 2) });
+      return;
+    }
     case 'error-undo-denied':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
       dispatch({ type: 'fail', failure: explain(new Error('access denied'), 2, 'none', false, undefined, 2) });
@@ -526,26 +737,50 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       // an earlier try that got as far as writing the system left its backup
       if (e.earlier === 'written') dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: 1 << 20, sha256: '' })) } });
       install();
-      dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier) });
+      dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier, 1, e.stop) });
+      // after the session's own note of this stop, which can't know what a demo pretends
+      const again = which === 'error-maskrom-again' ? { reason: 'maskromSilent', step: 'read' } as const
+        : which === 'error-stopped-again' ? { reason: 'usbSilent', step: 'read' } as const
+        : which === 'error-not-started-again' ? { reason: 'startup' } as const : undefined;
+      const { failure } = session.store.state;
+      if (again && failure) {
+        for (const _ of [1, 2]) noteStop(session.standard.id);
+        tieStop(failure, { ...again, try: 2 });
+      }
     }
   }
 }
 
+const noAnswer = (maskromHint = false) => ({
+  error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message, { maskromHint }),
+  at: 2,
+});
+
 /** The failures explain.ts tells apart, as the engine raises them: each its own ?demo=error-…, for the error screen. */
-const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed }>> = {
+const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed; stop?: InstallStop }>> = {
   'error-no-recovery': { error: new DOMException('No device selected.', 'NotFoundError'), at: 1 },
+  'error-in-android': { error: new LoaderStopped('android', 'USB ID 2207:0006'), at: 1 },
+  'error-maskrom': noAnswer(true),
+  'error-maskrom-again': noAnswer(true),
+  'error-no-answer': noAnswer(),
+  'error-stopped-again': noAnswer(),
   'error-denied': { error: new Error('access denied'), at: 1 },
   'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },
   'error-not-this-panel': { error: new Error('this does not look like the expected device (product sunxi, boot 0, super 0). Nothing was changed.'), at: 2 },
-  'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2 },
-  'error-download': { error: new Error('could not download magisk: HTTP 503'), at: 2 },
+  'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2, stop: { check: 'bootMismatch' } },
+  'error-download': { error: new AssetError('could not download magisk: HTTP 503', 'assetDownload', 'magisk', 503), at: 2 },
+  'error-splash-logo': { error: new BootImageRefused(t('diagnosis.check.missingKernelLogo'), { kind: 'missingKernelLogo' }), at: 2, stop: { check: 'bootPrepare' } },
+  'error-backup-verify': { error: new BackupIntegrityError(t('diagnosis.check.backupVerify')), at: 2, stop: { check: 'backupVerify' } },
+  'error-loader-unconfirmed': { error: new Error(t('diagnosis.unconfirmed')), at: 2, written: 'maybe', stop: { check: 'bootInspect', loader: 'unconfirmed' } },
   // the app from its newest release (wizard/assets.ts), after the new software is in place
   'error-release': { error: new Error('Couldn\'t download Glassworks 1.0.0 (the download proxy sent nothing for 30 s)'), at: 3, installed: true },
   'error-no-release': { error: new Error('There\'s no Glassworks release to install yet'), at: 3, installed: true },
-  'error-not-started': { error: new Error('the panel did not finish starting in 5 minutes'), at: 3, installed: true },
+  'error-not-started': { error: new StartupUnconfirmed(), at: 3, installed: true },
+  'error-not-started-again': { error: new StartupUnconfirmed(), at: 3, installed: true },
   'error-adb-held': { error: new Error('another program holds the panel\'s adb connection: run "adb kill-server" on this computer and try again'), at: 3, installed: true },
   'error-backup-refused': { error: new BackupRefused('this backup has no super partition'), at: 1, earlier: 'written' },
+  'error-loader-copy': { error: new BackupRefused(LOADER_STORAGE_ERROR), at: 2 },
   'error-nothing-picked': { error: new DOMException('No device selected.', 'NotFoundError'), at: 3, installed: true },
   'error-earlier': { error: new Error('transfer error: the device was disconnected'), at: 2, earlier: 'unknown' },
   'error-unknown': { error: new Error('something Kiln has no words for'), at: 2 },
@@ -570,7 +805,7 @@ async function selfTest(session: Session) {
     say('bootpatch.wasm loaded; gzip round trip OK');
     say(`isMagiskPatched(demo boot) = ${await isMagiskPatched(demoBootImage())}`);
   } catch (e) { ok = false; say(`FAIL wasm: ${(e as Error).message}`); }
-  const assets = new Assets<string>('/assets/');
+  const assets = new Assets<string>(withBase('/assets/'));
   let list: Awaited<ReturnType<typeof assets.getManifest>>['assets'] = [];
   try {
     list = (await assets.getManifest()).assets;

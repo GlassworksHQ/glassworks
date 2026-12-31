@@ -43,7 +43,7 @@ done
 # 2. Verify glassworks_frame.sh exports the expected Gen 2 config
 # shellcheck disable=SC2016
 OUT=$("$SH" -c '. "$1"; echo "FRAME_ID=$FRAME_ID BOOT_FRAME_VERSION=$BOOT_FRAME_VERSION PKG=$PKG ANIM_DEFAULT=$ANIM_DEFAULT LOADER_ADB_SECURE=$LOADER_ADB_SECURE"' _ "$ROOT/glassworks_frame.sh")
-assert_eq "$OUT" "FRAME_ID=sonoff-nspanel-pro-gen2 BOOT_FRAME_VERSION=0.1.0 PKG=dev.glassworks.nspanel_pro_gen2 ANIM_DEFAULT=/odm/media/bootanimation.zip LOADER_ADB_SECURE=1" "frame config loaded"
+assert_eq "$OUT" "FRAME_ID=sonoff-nspanel-pro-gen2 BOOT_FRAME_VERSION=0.1.1 PKG=dev.glassworks.nspanel_pro_gen2 ANIM_DEFAULT=/odm/media/bootanimation.zip LOADER_ADB_SECURE=1" "frame config loaded"
 
 # 3. Verify glassworks.rc stops watchdog_script and closes TCP ADB
 check "rc stops watchdog_script" grep -q 'stop watchdog_script' "$ROOT/glassworks.rc"

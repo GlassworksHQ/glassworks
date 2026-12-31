@@ -102,6 +102,76 @@ class BubbleMenuTest {
 
     private fun open(sub: String = plain): BubbleCardView = show(sub).also { tap(it.sub()); assertTrue(menu() != null) }
 
+    @Test fun aStackedMenuOwnsAPressEvenOverALiveSlider() {
+        for (drift in listOf(false, true)) {
+            val sub = show("""[{"entity":"input_select.mode","content_layout":"icon-top","show_name":true}]""",
+                """"button_type":"slider", "slider_live_update":true,""").sub()
+            val xy = IntArray(2).also(sub::getLocationInWindow)
+            val root = activity.window.decorView
+            val start = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, dx: Float) {
+                val y = xy[1] + if (drift) 3 * ctx.dp else sub.height - 3 * ctx.dp
+                MotionEvent.obtain(start, android.os.SystemClock.uptimeMillis(), action, xy[0] + sub.width / 2f + dx, y, 0)
+                    .let { root.dispatchTouchEvent(it); it.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN, 0f)
+            if (drift) touch(MotionEvent.ACTION_MOVE, 3 * ctx.dp) else ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
+            touch(MotionEvent.ACTION_UP, if (drift) 3 * ctx.dp else 0f)
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+            assertTrue(did.toString(), did.isEmpty())
+            assertTrue(menu() != null)
+            menu()!!.dismiss()
+        }
+    }
+
+    @Test fun stackedPickSendsOnlyTheChosenOption() {
+        open("""[{"entity":"input_select.mode","content_layout":"icon-top","show_name":true}]""")
+        assertTrue(did.isEmpty())
+        menu()!!.dropdownRows()[2].performClick()
+        assertEquals(listOf("input_select.select_option {entity_id=input_select.mode, option=away}"), did)
+    }
+
+    @Test @Config(qualifiers = "mdpi") fun stackedAtMdpi() = stackedBounds()
+    @Test @Config(qualifiers = "tvdpi") fun stackedAtTvdpi() = stackedBounds()
+    @Test @Config(qualifiers = "hdpi") fun stackedAtHdpi() = stackedBounds()
+    @Test @Config(qualifiers = "xhdpi") fun stackedAtXhdpi() = stackedBounds()
+    @Test @Config(qualifiers = "420dpi") fun stackedAt420dpi() = stackedBounds()
+
+    private fun stackedBounds() {
+        fun check(css: Float, px: Float) = assertEquals(css * ctx.dp, px, 1f)
+        fun stacked(where: String, extra: String = "") =
+            show("""[{"entity":"input_select.mode","content_layout":"icon-$where"$extra}]""").sub()
+
+        val plain = stacked("top")
+        check(40f, plain.width.toFloat())
+        check(36f, plain.height.toFloat())
+        val (mark, arrow) = plain.icons()
+        check(0f, mark.top.toFloat())
+        check(28f, (arrow.top + arrow.bottom) / 2f)
+        check(20f, (arrow.left + arrow.right) / 2f)
+
+        // Bubble Card 3.4.3 on GeckoView shrinks a 19.2 px name and a 36 px dropdown into the 20 px left by the icon.
+        for (where in listOf("top", "bottom")) {
+            val sub = stacked(where, ""","show_name":true""")
+            val (icon, chevron) = sub.icons()
+            check(if (where == "top") 0f else 20f, icon.top.toFloat())
+            check(if (where == "top") 29.48f else 6.52f, (chevron.top + chevron.bottom) / 2f)
+            val text = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
+            val clip = text.parent as View
+            check(if (where == "top") 16f else 13.04f, clip.top.toFloat())
+            check(6.96f, clip.height.toFloat())
+        }
+        val hidden = stacked("bottom", ""","show_arrow":false""")
+        // With no label the icon is 20 px tall, so the hidden dropdown gets the other 16 px.
+        check(16f, hidden.icons().single().top.toFloat())
+
+        val tall = stacked("top", ""","show_name":true,"custom_height":90""")
+        val (top, down) = tall.icons()
+        check(9.4f, top.top.toFloat())
+        check(62.6f, (down.top + down.bottom) / 2f)
+        check(19.2f, (ParityViews.all(tall).filterIsInstance<BubbleTextLine>().single().parent as View).height.toFloat())
+    }
+
     @Test fun aTapOpensItAndAPickSendsOneCommand() {
         open("""[{"entity": "input_select.mode", "tap_action": {"action": "more-info"}}]""")
         assertEquals("its own tap action never runs", emptyList<String>(), did)
@@ -321,6 +391,31 @@ class BubbleMenuTest {
         assertEquals("it holds, CSS px", 153.8f, line.overflowWidth() / 1.5f, 0.3f)
         assertEquals("starts", 96, x(v) + v.width - x(line))
         assertEquals("ends", 34, x(v) + v.width - x(line) - line.width)
+        // #4025: held at 0 leaves midScrollPieces null; held at 3500 ms shifts by 3.5 s * 16 px/s = 56 CSS px (84 dev px)
+        // and exposes copy 1, separator "|", copy 2, and separator "|" with the 8 + "|" + 6 CSS px gap.
+        line.holdStill()
+        assertEquals(null, line.midScrollPieces())
+        line.holdStillAt(3_500L)
+        val pieces = line.midScrollPieces()!!
+        assertEquals(listOf("Quiet_night", "|", "Quiet_night", "|"), pieces.map { it.text })
+        val gap = pieces[2].originX - (pieces[0].originX + line.paint.measureText("Quiet_night"))
+        assertEquals("8 + | + 6 CSS px gap", (14f * 1.5f + line.paint.measureText("|")), gap, 1.5f)
+        // Its box changed as the text began to scroll, so Bubble timed it again, with the separator.
+        assertEquals("shifted left by 56 CSS px at 16 px/s", -56f * 1.5f - 0.5f, pieces[0].originX, 1.0f)
+    }
+
+    /** Without an arrow the text's box keeps its width, and the first loop is timed by the text alone, as a card's name is. */
+    @Test fun aNarrowButtonWithoutAnArrowScrollsAtTheFirstLoopsSpeed() {
+        put("sensor.mode", "Quiet_night")
+        activity.resources.displayMetrics.density = 1.5f
+        activity.resources.displayMetrics.scaledDensity = 1.5f
+        val v = show("""[{"entity": "sensor.mode", "show_state": true, "show_icon": false, "width": 60}]""")
+        val line = ParityViews.all(v.sub()).filterIsInstance<BubbleTextLine>().single()
+        line.holdStillAt(1_000L)
+        val half = line.overflowWidth() / 2 + 0.5f
+        val loop = line.naturalWidth() / 1.5f / 16f
+        assertEquals(-half / loop - 0.5f, line.midScrollPieces()!![0].originX, 0.5f)
+        assertTrue("faster than 16 CSS px a second", line.midScrollPieces()!![0].originX < -16f * 1.5f * 1.2f)
     }
 
     /** `.is-select.background-on`, and an entity's picture beside an arrow (tools/icon.js). */

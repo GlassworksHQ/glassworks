@@ -260,18 +260,20 @@ internal object HaStateColor {
         return of(ctx, target, dc, state, HaStateActive.of(s, state), inactiveDefault)
     }
 
+    private val separators = Regex("[^a-z0-9]+")
+
+    /** The first two of [of]'s: the color a theme or HA gives [state] itself, before any for all active or inactive ones. */
+    fun own(ctx: VitroCardContext, domain: String, deviceClass: String?, state: String): Int? {
+        val key = if (state.all { it in 'a'..'z' || it in '0'..'9' }) state else separators.replace(state.lowercase(Locale.ROOT), "_")
+        return deviceClass?.let { property(ctx, "state-$domain-$it-$key-color") } ?: property(ctx, "state-$domain-$key-color")
+    }
+
     /** `domainColorProperties(domain, deviceClass, state, active)`: the first of them that's a color. */
     fun of(ctx: VitroCardContext, domain: String, deviceClass: String?, state: String, active: Boolean, inactiveDefault: Boolean = true): Int? {
-        val key = state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
         val activeKey = if (active) "active" else "inactive"
-        val props = buildList {
-            if (deviceClass != null) add("state-$domain-$deviceClass-$key-color")
-            add("state-$domain-$key-color")
-            add("state-$domain-$activeKey-color")
-            if (active || inactiveDefault) add("state-$activeKey-color")
-        }
-        for (p in props) property(ctx, p)?.let { return it }
-        return null
+        return own(ctx, domain, deviceClass, state)
+            ?: property(ctx, "state-$domain-$activeKey-color")
+            ?: if (active || inactiveDefault) property(ctx, "state-$activeKey-color") else null
     }
 
     /**
@@ -348,6 +350,10 @@ internal object HaStateColor {
         "idle" to "off", "off" to "off", "preheating" to "heat",
     )
 
+    /** A present but unmapped action suppresses both RGB and the entity mode. The caller owns the fallback. */
+    fun hvacColor(ctx: VitroCardContext, s: EntityState, action: String): Int? =
+        HVAC_ACTION_TO_MODE[action]?.let { of(ctx, s, it, inactiveDefault = false) }
+
     /**
      * The color HA draws a state icon in when it follows the state: `<state-badge>` with `color: "state"` (the glance
      * card's default) and the button card's `_computeColor` (no `color` set). Both set `--state-inactive-color` to the
@@ -364,8 +370,7 @@ internal object HaStateColor {
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.takeIf { it.size >= 3 }?.map { (it as? Number)?.toInt() }
             ?.takeIf { c -> c.all { it != null } }?.let { Color.rgb(it[0]!!.coerceIn(0, 255), it[1]!!.coerceIn(0, 255), it[2]!!.coerceIn(0, 255)) }
         val hvac = (s.attributes["hvac_action"] as? String)?.takeIf { it.isNotEmpty() }
-        fun hvacColor(): Int = HVAC_ACTION_TO_MODE[hvac]?.let { of(ctx, s, it, inactiveDefault = false) } ?: iconColor
-        if (hvac != null && (hvacOverRgb || rgb == null)) return hvacColor()
+        if (hvac != null && (hvacOverRgb || rgb == null)) return hvacColor(ctx, s, hvac) ?: iconColor
         if (rgb != null) return rgb
         return of(ctx, s, inactiveDefault = false) ?: iconColor
     }

@@ -1,6 +1,8 @@
 import * as Radio from '@radix-ui/react-radio-group';
 import { DEFAULT_DASHBOARD, validHaUrl, type DashboardEngine } from '@glassworks/setup-channel';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { DashboardSketch } from './DashboardSketch';
+import { readPreviews, WINDOW_SIZE } from './outline';
 import { Foot } from '../components/Nav';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
@@ -83,6 +85,29 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
   const names = ha.dashboards?.length ? ha.dashboards : [current];
   const picked = chosen && names.includes(chosen) ? chosen : names.includes(current) ? current : (names[0] ?? current);
   const disabled = setup.busy || busy;
+  const grid = useRef<HTMLDivElement>(null);
+  // State replies recreate the names array. Re-observe only when the picker itself changes.
+  const pickerOrder = names.length > WINDOW_SIZE ? JSON.stringify(names) : undefined;
+  const previews = readPreviews(ha.previews, ha.outlines, names.length);
+  useEffect(() => {
+    const list = grid.current;
+    if (!list || !pickerOrder || !steps.dashboardVisible || typeof IntersectionObserver === 'undefined') return;
+    // Radix also mounts hidden form inputs. Only the radio buttons have picker indices.
+    const items = Array.from(list.querySelectorAll('[role="radio"]'));
+    const visible = new Set<Element>();
+    let timer: ReturnType<typeof setTimeout>;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      clearTimeout(timer);
+      const first = items.findIndex(item => visible.has(item));
+      if (first >= 0) timer = setTimeout(() => steps.dashboardVisible?.(first), 120);
+    }, { root: list });
+    items.forEach(item => { observer.observe(item); });
+    return () => { clearTimeout(timer); observer.disconnect(); };
+  }, [steps, pickerOrder]);
   const url = ha.url || ha.discovered;
   const host = url && validHaUrl(url) ? new URL(url).hostname : undefined;
   const result = (name: string) => {
@@ -98,6 +123,7 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
     <section className={`card ${s.picker}`} aria-labelledby="h">
       <div className={s.signed}><i/>{host ? t('ha.signedIn.host', { host }) : t('ha.signedIn.title')}</div>
       <h2 id="h">{t('ha.choose')}</h2>
+      {setup.note && !setup.error && <p className={`status ${s.note}`} role="status">{tx(setup.note)}</p>}
       <Radio.Root aria-label={t('ha.engine')} value={engine} disabled={disabled}
         onValueChange={(value) => {
           const next = value === 'vitro' ? 'vitro' : 'browser';
@@ -116,15 +142,16 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
         </Radio.Item>
       </Radio.Root>
       <div className={s.label}>{t('ha.startup')}<span>{t('ha.count', { count: names.length })}</span></div>
-      <Radio.Root className={s.dashboards} value={picked} onValueChange={(value) => {
+      <Radio.Root ref={grid} className={s.dashboards} value={picked} onValueChange={(value) => {
         setChosen(value);
         steps.dashboardDraft = { ...steps.dashboardDraft, dashboard: value };
       }} aria-label={t('ha.dashboard')} disabled={disabled}>
-        {names.map((name) => {
+        {names.map((name, index) => {
+          const view = previews.views.get(index);
           const { label, color } = result(name);
           return (
             <Radio.Item key={name} value={name}>
-              <Bento/>
+              {view ? <DashboardSketch view={view} previews={previews}/> : <Bento/>}
               <span className={s.caption}>{name}<small>{engine === 'vitro' && <i style={{ background: color }}/>}{label}</small></span>
               <Check/>
             </Radio.Item>
