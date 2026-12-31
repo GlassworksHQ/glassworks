@@ -155,7 +155,8 @@ class AssistPane(
     /** Where the assistant's replies are said: on the panel, or on a speaker of Home Assistant's. */
     internal val replies = ReplySpeaker(
         homeAssistant, player, prefs, own = { ownPlayers() + ctx.device.macAddress }, load = { ReplyDownload(it, replyFiles) }, changed = { ctx.publishStates() },
-        listen = { ownWords -> controller?.answerByItself(ownWords) == true }, byItself = { controller?.listensByItself == true },
+        listen = { canListen, ownWords -> controller?.answerByItself(canListen, ownWords) == true },
+        byItself = { controller?.listensByItself == true },
         calledOff = { if (asking) release() }, inFront = inFront,
     )
 

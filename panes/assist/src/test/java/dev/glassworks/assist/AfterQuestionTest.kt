@@ -58,7 +58,9 @@ class AfterQuestionTest {
                 override fun close() {}
             }
         },
-        changed = {}, work = work, listen = { beforeOpening(); controller.answerByItself(it) }, byItself = { controller.listensByItself },
+        changed = {}, work = work,
+        listen = { canListen, ownWords -> beforeOpening(); controller.answerByItself(canListen, ownWords) },
+        byItself = { controller.listensByItself },
         calledOff = { calledOff++ }, inFront = { beforeFront(); inFront },
     )
     private val controller: VoiceAssistantController = VoiceAssistantController(
@@ -522,6 +524,17 @@ class AfterQuestionTest {
 
     @Test fun unknownIsNotEvidenceOfRest() = needsKnownRest("unknown")
     @Test fun noStateYetIsNotEvidenceOfRest() = needsKnownRest(null)
+
+    @Test fun bufferingJustBeforeTheControllerOpensStillWins() {
+        ready(AfterQuestion.LENGTH)
+        beforeOpening = { link.listener!!.state(HomeAssistantState(HomeAssistantStateId(KITCHEN, null), "buffering")) }
+        ask()
+        accept()
+        work.pass(6_000)
+        assertEquals(1, asked)
+        assertEquals(1, calledOff)
+        assertTrue(controller.answerQuestion())
+    }
 
     @Test fun bufferingWhileCheckingTheForegroundStillWins() {
         ready(AfterQuestion.LENGTH)

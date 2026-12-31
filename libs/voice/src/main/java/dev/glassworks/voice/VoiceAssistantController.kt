@@ -354,10 +354,17 @@ public class VoiceAssistantController(
      * somebody spoke the moment the microphone opened. If true, the run is stopped, as far as Home Assistant still can, and the
      * question waits again. It is called with a lock held: be quick, and don't call back.
      */
-    public fun answerByItself(ownWords: (String) -> Boolean): Boolean {
+    public fun answerByItself(ownWords: (String) -> Boolean): Boolean = answerByItself({ true }, ownWords)
+
+    /**
+     * As [answerByItself], with a final check that the speaker is still quiet. [canListen] runs under the controller
+     * lock just before the run starts. Read the latest state without blocking or calling back into the controller.
+     * If it returns false, the question still waits for a person.
+     */
+    public fun answerByItself(canListen: () -> Boolean, ownWords: (String) -> Boolean): Boolean {
         var started = false
         locked {
-            if (questionSince == null || wordWhileAsked || state != State.IDLE || !subscribed || microphoneMuted()) return@locked
+            if (questionSince == null || wordWhileAsked || state != State.IDLE || !subscribed || microphoneMuted() || !canListen()) return@locked
             started = startRun(null, this, followUp = true)
             if (started) byItself = ownWords else leaving = null
         }

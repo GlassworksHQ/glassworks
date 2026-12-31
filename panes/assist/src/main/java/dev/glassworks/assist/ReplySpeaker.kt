@@ -92,7 +92,7 @@ internal class ReplySpeaker(
     private val load: (String) -> ReplyLoad,
     private val changed: () -> Unit,
     private val work: ReplyWork = ReplyThread(),
-    private val listen: (ownWords: (String) -> Boolean) -> Boolean = { false },
+    private val listen: (canListen: () -> Boolean, ownWords: (String) -> Boolean) -> Boolean = { _, _ -> false },
     private val byItself: () -> Boolean = { false },
     private val calledOff: () -> Unit = {},
     private val inFront: () -> Boolean = { true },
@@ -671,8 +671,8 @@ internal class ReplySpeaker(
     private fun waited(d: Due) {
         wait = null
         val open = try {
-            // Android is asked first, as that takes longest. A mute is up to [listen], which looks as it opens.
-            after == d.rule && inFront() && !ringing() && !interrupted && listen(::heardOwn)
+            // Android is asked first, as that takes longest. Check again under the controller lock alongside mute.
+            after == d.rule && inFront() && canListen() && listen(::canListen, ::heardOwn)
         } catch (t: Throwable) {
             VoiceLog.w("Could not listen for the answer (${t.javaClass.simpleName})")
             false
@@ -681,6 +681,8 @@ internal class ReplySpeaker(
         rounds++
         last = LastReply(d.length, listenedMs = work.now - d.sentAt)
     }
+
+    private fun canListen() = state in SpeakerReply.AT_REST && !ringing() && !interrupted
 
     /** The panel doesn't listen by itself after all. The question goes on waiting for a person. */
     private fun callOff() {
