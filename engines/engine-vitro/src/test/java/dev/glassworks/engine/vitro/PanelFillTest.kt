@@ -15,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.ButtonGroup
 import dev.glassworks.engine.vitro.cards.WeatherIconView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -34,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -57,11 +59,12 @@ class PanelFillTest {
     /** What taps asked for: More Info of an entity, or a service. */
     private val asked = ArrayList<String>()
 
-    private fun panel(card: String, height: Int = 480, check: (PanelScrollView) -> Unit) {
+    private fun panel(card: String, height: Int? = null, version: String? = null, check: (PanelScrollView) -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), store, 0xFF000000.toInt()).apply {
                 holdFirstBuildForStatesMs = 0
                 useTestSession(
+                    haConfig = { JSONObject().put("version", version) },
                     accessToken = { FakeHaServer.TOKEN }, openMoreInfo = { asked += "more $it" },
                     callService = { domain, service, _, _ -> asked += "$domain.$service" },
                 )
@@ -69,8 +72,10 @@ class PanelFillTest {
             }
             activity.get().setContentView(view) // attached, so that a tap's click runs
             ShadowLooper.idleMainLooper()
-            view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            view.layout(0, 0, 960, height)
+            val display = view.resources.displayMetrics
+            val room = height ?: display.heightPixels
+            view.measure(MeasureSpec.makeMeasureSpec(display.widthPixels, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(room, MeasureSpec.EXACTLY))
+            view.layout(0, 0, display.widthPixels, room)
             check(ParityViews.all(view).filterIsInstance<PanelScrollView>().single())
         }
     }
@@ -79,6 +84,37 @@ class PanelFillTest {
 
     private fun PanelScrollView.at(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
     private fun PanelScrollView.text(t: String) = at(ParityViews.all(this).filterIsInstance<TextView>().first { it.visibility == View.VISIBLE && it.text.toString() == t })
+
+    @Test
+    fun panelHeightReachesTheVisibleShoppingListAndSectionButton() {
+        store.putLocal(EntityState("todo.shopping", "0", emptyMap()))
+        val button = """{"type":"custom:button-card","entity":"light.a","section_mode":true,"show_icon":false}"""
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            for (card in listOf("""{"type":"shopping-list","entity":"todo.shopping"}""", button)) {
+                panel(card) { scroll ->
+                    assertEquals("$card at $dpi dpi", scroll.height, cards(scroll).first().height)
+                }
+            }
+            panel(button.replace("true", "false")) { scroll ->
+                assertTrue(cards(scroll).first().height < scroll.height)
+            }
+        }
+    }
+
+    @Test
+    fun onlyTheNewAlertSurfaceFillsThePanel() {
+        store.putLocal(EntityState("binary_sensor.door", "on", emptyMap()))
+        val card = """{"type":"alert","entity":"binary_sensor.door"}"""
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            for (version in listOf("2026.12.4", "2027.1.0b0")) panel(card, version = version) { scroll ->
+                val alert = cards(scroll).single() as AlertCardView
+                if (version == "2026.12.4") assertEquals(56.0, alert.cardBoxHeight * 160.0 / dpi, 1.0)
+                else assertEquals(scroll.height, alert.cardBoxHeight)
+            }
+        }
+    }
 
     @Test
     fun theCardIsAsTallAsTheView() {
