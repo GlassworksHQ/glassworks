@@ -153,11 +153,11 @@ internal class MediaPlayerBar(
     fun high() = if (narrow) NARROW + CLEAR else WIDE
 
     /** `showResolvingNewMediaPicked`: empty at once, and a spinner when it takes a while. */
-    fun expect() {
+    fun expect(spinDelay: Long = SPIN_MS, arriveDelay: Long = EXPECTED_MS) {
         arrived()
         expects = true
-        ctx.main.postDelayed(spin, SPIN_MS)
-        ctx.main.postDelayed(arrive, EXPECTED_MS)
+        if (spinDelay <= 0L) spins = true else ctx.main.postDelayed(spin, spinDelay)
+        ctx.main.postDelayed(arrive, arriveDelay)
         state?.let(::bind)
     }
 
@@ -383,8 +383,8 @@ internal class MediaPlayerBar(
         const val NARROW = 57f
         const val CLEAR = 11f
         private const val MOST = 10
-        private const val SPIN_MS = 500L
-        private const val EXPECTED_MS = 2000L
+        const val SPIN_MS = 500L
+        const val EXPECTED_MS = 2000L
         private const val SPINNER = 48f
         private const val VOLUME = 188f
         private const val VOLUME_SET = 4

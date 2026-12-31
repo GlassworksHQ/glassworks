@@ -343,13 +343,14 @@ class RadioDefinition(
             ?: return if (panel) radioText("radio.unknownMode", "id" to id) else "Unknown radio mode '$id'."
         val r = readout.controller() ?: return if (panel) radioText("radio.notRunning") else CHANNEL_NOT_RUNNING
         val ask = ask(r, mode, source, inTurn, SystemClock.elapsedRealtime() + acceptMs) ?: return if (panel) radioText("radio.late") else "The radio didn't answer in time."
-        if (!ask.accepted) return r.statusText()
+        fun problem(status: String) = if (panel) RadioFollowUp.refusedText(status) else status
+        if (!ask.accepted) return problem(r.statusText())
         val until = SystemClock.elapsedRealtime() + RADIO_FOLLOW_MS
         while (true) {
             val status = r.statusText()
             when (RadioStep.classify(mode, true, status)) {
                 RadioStep.Result.OK -> break
-                RadioStep.Result.REFUSED, RadioStep.Result.ERROR -> return status
+                RadioStep.Result.REFUSED, RadioStep.Result.ERROR -> return problem(status)
                 // Still applying (root helper): the panel's step lets you go on too; the status follows.
                 RadioStep.Result.APPLYING -> if (SystemClock.elapsedRealtime() > until) break
             }

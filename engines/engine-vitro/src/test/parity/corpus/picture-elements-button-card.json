@@ -1,0 +1,145 @@
+{
+ "title": "picture-elements: button-cards placed on the picture, by a width in % and px, a height of their own, both edges, in conditional elements and see-through",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "custom:button-card",
+    "entity": "light.hall",
+    "show_state": true,
+    "style": {
+     "left": "25%",
+     "top": "25%",
+     "width": "40%"
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.hall",
+    "show_icon": false,
+    "name": "Porch",
+    "styles": {
+     "card": [
+      {
+       "height": "48px"
+      },
+      {
+       "background-color": "rgb(123, 31, 162)"
+      },
+      {
+       "border-radius": "24px"
+      }
+     ],
+     "name": [
+      {
+       "color": "white"
+      },
+      {
+       "font-size": "16px"
+      }
+     ]
+    },
+    "style": {
+     "left": "60%",
+     "top": "10%",
+     "width": "150px",
+     "height": "90px",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "entity": "light.hall",
+      "state": "on"
+     }
+    ],
+    "elements": [
+     {
+      "type": "custom:button-card",
+      "entity": "light.hall",
+      "layout": "icon_name",
+      "name": "On now",
+      "size": "30%",
+      "styles": {
+       "card": [
+        {
+         "padding": "8px"
+        }
+       ]
+      },
+      "style": {
+       "left": "5%",
+       "right": "55%",
+       "bottom": "5%",
+       "transform": "none"
+      }
+     }
+    ]
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "entity": "light.hall",
+      "state": "off"
+     }
+    ],
+    "elements": [
+     {
+      "type": "custom:button-card",
+      "entity": "light.hall",
+      "name": "Off now",
+      "style": {
+       "left": "50%",
+       "top": "50%",
+       "width": "60%"
+      }
+     }
+    ]
+   },
+   {
+    "type": "custom:button-card",
+    "icon": "mdi:sofa",
+    "show_name": false,
+    "aspect_ratio": "1/1",
+    "styles": {
+     "card": [
+      {
+       "border-radius": "50%"
+      }
+     ]
+    },
+    "style": {
+     "left": "75%",
+     "top": "75%",
+     "width": "96px",
+     "opacity": 0.6,
+     "z-index": 1
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall light",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

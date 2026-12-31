@@ -65,6 +65,22 @@ export function expandTemplates(card: Obj, templates: Obj, depth = 0): Obj | nul
   return result;
 }
 
+/**
+ * [value], a dashboard's views, with every button-card's templates merged in before anything reads it, a card nested in the
+ * result too (the engine's ButtonCardTemplates.expandDashboard). One inside itself again, or whose template is missing, stays as it is.
+ */
+export function expandButtonCards(value: unknown, templates: Obj, enclosing: string[] = []): unknown {
+  if (Array.isArray(value)) return value.map((v) => expandButtonCards(v, templates, enclosing));
+  if (!isObj(value)) return value;
+  let card = value;
+  if (value.type === "custom:button-card" && value.template) {
+    const config = JSON.stringify(value);
+    const merged = enclosing.includes(config) || enclosing.length >= 16 ? null : expandTemplates(value, templates);
+    if (merged) [card, enclosing] = [merged, [...enclosing, config]];
+  }
+  return Object.fromEntries(Object.entries(card).map(([k, v]) => [k, expandButtonCards(v, templates, enclosing)]));
+}
+
 const JS = /^(\[{3,})([\s\S]*?)(\]{3,})$/;
 export const isJs = (s: string) => {
   const m = s.trim().match(JS);
