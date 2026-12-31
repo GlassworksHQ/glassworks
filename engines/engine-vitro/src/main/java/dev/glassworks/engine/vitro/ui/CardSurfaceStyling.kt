@@ -156,6 +156,13 @@ internal fun CardSurface.coverPadding(child: View) {
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
+/** Only a conditional passes its child's box straight through. A stack or another card has its own box. */
+internal fun View.visibleMarginFrame(): MarginCardFrame? {
+    var item = this
+    while (item is ConditionalColumn && item.visibility != View.GONE) item = item.getChildAt(0) ?: return null
+    return if (item is MarginCardFrame && item.visibility != View.GONE) item else null
+}
+
 /**
  * [MarginCardFrame] for a card with `height: 100%` in a slot whose height is definite: it's as tall as the slot, margin
  * included, so the margin moves it down and it runs past the slot ([RunsPastSlot]). A stack in a section (`:host { height:

@@ -166,8 +166,7 @@ private fun VitroView.panelContent(view: ViewConfig, ctx: VitroCardContext, card
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            fill(card.fillsPanel(), exactly = flow && alone, height = height,
-                margins = (built as? MarginCardFrame)?.let { it.paddingTop + it.paddingBottom } ?: 0)
+            fill(card.fillsPanel() || built.visibleMarginFrame() is SlotHeightFrame, exactly = flow && alone, height = height, card = built)
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             layerPanelCards(card, built, wrapped, this, panel)

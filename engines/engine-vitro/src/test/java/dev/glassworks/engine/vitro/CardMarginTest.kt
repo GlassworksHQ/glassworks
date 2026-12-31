@@ -19,9 +19,11 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.MarginCardFrame
+import dev.glassworks.engine.vitro.ui.PanelScrollView
 import dev.glassworks.engine.vitro.ui.SlotHeightFrame
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.marginFrame
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -213,6 +215,21 @@ class CardMarginTest {
             assertEquals(slots[1].height, list.height)
             val old = dashboard(activity, section(cell(alert, rows)))
             assertTrue(ParityViews.all(old).filterIsInstance<AlertCardView>().single().cardBoxHeight < frames(old).single().height)
+        }
+    }
+
+    @Test
+    fun panelKeepsItsHeightThroughTheConditionalAndTheCardsOwnVisibility() = densities { activity ->
+        for (card in listOf(clock, tile)) {
+            val child = JSONObject(mod(card)).put("visibility", JSONArray(shown))
+            val conditional = """{"type":"conditional","conditions":$shown,"card":$child}"""
+            for (root in listOf(child.toString(), conditional)) {
+                val page = dashboard(activity, """{"type":"panel","cards":[$root]}""")
+                val scroll = ParityViews.all(page).filterIsInstance<PanelScrollView>().single()
+                val slot = frames(page).single()
+                assertEquals(root, scroll.height, slot.inner.height)
+                assertEquals(root, scroll.height + slot.paddingTop, scroll.getChildAt(0).height)
+            }
         }
     }
 }
