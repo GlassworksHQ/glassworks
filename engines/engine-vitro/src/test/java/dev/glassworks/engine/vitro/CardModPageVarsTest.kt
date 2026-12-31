@@ -133,7 +133,7 @@ class CardModPageVarsTest {
             assertEquals("$selector, one the theme has", 0xFFFF0000.toInt(), tile("$selector { background: var(--bg); }", "bg" to "#ff0000").backgroundColor)
             assertEquals("$selector in @supports", 0xFFFF0000.toInt(), tile("@supports (display: grid) { $selector { background: red; } }").backgroundColor)
         }
-        for (not in listOf("@supports not (display: grid)", "@SUPPORTS  NOT (display: grid)")) {
+        for (not in listOf("@supports not (display: grid)", "@SUPPORTS  NOT (display: grid)", "@supports (not (display: grid))", "@supports ( not (display: grid) )")) {
             assertNull(not, tile("$not { :host(.mine) ha-card { background: red; } }").backgroundColor)
             fun sheet(rule: String) = theme(mapOf("card-mod-theme" to "T", "ha-card-background" to "#102030", "card-mod-card" to rule)).cardBackgroundColor
             assertEquals("$not, every card", 0xFF102030.toInt(), sheet("$not { ha-card { background: red; } }"))

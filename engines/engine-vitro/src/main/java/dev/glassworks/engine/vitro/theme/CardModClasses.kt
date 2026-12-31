@@ -131,7 +131,7 @@ internal object CardModClasses {
     /** Whether the browser takes the rules of [head], an `@supports`: it has what a theme asks for, so not what it asks for with `not`. */
     fun supported(head: String): Boolean = !SUPPORTS_NOT.containsMatchIn(head)
 
-    private val SUPPORTS_NOT = Regex("""(?i)^@supports\s+not\b""")
+    private val SUPPORTS_NOT = Regex("""(?i)^@supports[\s(]+not\b""")
 
     /** [body] without the rules nested in it (`&:hover { … }`, `.content { … }`): they're for something else. */
     private fun ownLines(body: String): String {

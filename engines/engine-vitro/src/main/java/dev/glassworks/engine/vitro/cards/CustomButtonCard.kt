@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
-import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.cardEm
@@ -190,15 +189,20 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
         val cardDecls = ButtonCardCss.part(raw, configState, "card")
-        // Custom properties set on the card reach everything in it, the card's own background included.
+        // `_cardHtml` works these out on the card's host, around `ha-card` and its list, and sets the two there.
+        val color = mainColor(s, configState, vars)
+        val fontColor = if (!blank && (colorType == "card" || colorType == "label-card")) contrastFont(resolveColor(color, vars) ?: ctx.primaryInk) else null
         val cardVars = vars.toMutableMap()
-        val pageVars by lazy(LazyThreadSafetyMode.NONE) { buttonCardPageVars(ctx, vars) }
-        val cardOwn = ButtonCardVars.own(cardDecls).let { if (it.isEmpty()) it else CssVariables.cascade(pageVars, it) }
+        cardVars["button-card-color"] = if (fontColor != null) cssColor(fontColor) else color
+        if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
+        val hostVars = lazy(LazyThreadSafetyMode.NONE) {
+            val page = buttonCardPageVars(ctx, vars)
+            CssVariables(page, CssVariables.cascade(page, SET_ON_HOST.filter { it in cardVars }.associateWith { cardVars.getValue(it) }))
+        }
+        // Custom properties set on the card reach everything in it, the card's own background included.
+        val cardOwn = ButtonCardVars.own(cardDecls).let { if (it.isEmpty()) it else CssVariables.cascade(hostVars.value, it) }
         for ((name, value) in cardOwn) if (value.equals("initial", true)) cardVars.remove(name) else cardVars[name] = value
-
-        val color = mainColor(s, configState, cardVars)
         val colorInt = resolveColor(color, cardVars) ?: ctx.primaryInk
-        var fontColor: Int? = null
         val cardCss = StringBuilder()
         // The theme's ha-card variables a card overrides (`--ha-card-background: transparent`).
         for ((v, prop) in CARD_VAR_PROPS) {
@@ -207,20 +211,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         if (blank) {
             cardCss.append("background: none; box-shadow: none; border-style: none; border-width: 0;")
-        } else if (colorType == "card" || colorType == "label-card") {
-            fontColor = contrastFont(colorInt)
+        } else if (fontColor != null) {
             cardCss.append("background-color: ${cssColor(colorInt)};")
         }
-        cardVars["button-card-color"] = if (fontColor != null) cssColor(fontColor) else color
-        if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
         drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
             "border-color", "border-radius", "box-shadow", "opacity", "font-size")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
-        val asWritten = cardDecls.values.joinToString(";") { it.value }
-        // What the card's elements have: the page's variables, and the card's own over them.
-        val around = lazy(LazyThreadSafetyMode.NONE) { CssVariables(pageVars, cardOwn + SET_ON_CARD.mapNotNull { n -> cardVars[n]?.let { n to it } }) }
-        val page = if (!CssVarCalls.contains(asWritten)) cardVars else around.value
+        val around = if (cardOwn.isEmpty()) hostVars else lazy(LazyThreadSafetyMode.NONE) { CssVariables(hostVars.value, cardOwn) }
+        val page = if (ButtonCardVars.named(cardDecls)) around.value else cardVars
+        val filled = ButtonCardVars.filled(cardDecls, around)
         val needsSurfaceEm = raw.optJSONObject("card_mod") != null || ctx.scope.colors != null ||
             surface.cardTheme.let { t ->
                 t.cardMod.emRadiusCss != null || t.cardMod.emBorderWidthCss != null ||
@@ -251,10 +251,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }?.takeIf { it.value >= 0f }
         cardPadding = cardDecls["padding"]?.let { CardModUnset.computed("padding", it.value, page, knowsAll = true, ButtonCardVars.mayBeSet)?.let { v -> css.box(v) } } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
         cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
-        surface.spills = cardDecls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) == "visible"
+        surface.spills = filled["overflow"]?.value?.trim()?.lowercase(Locale.ROOT).let { it == "visible" || it == "unset" || it == "initial" }
         translate = cardDecls["transform"]?.let { css.translate(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
-        surface.visibility = if (cardDecls["display"]?.value?.trim() == "none") GONE else VISIBLE
-        cardAnimator = animate(surface, cardDecls["animation"]?.value, cardAnimator)
+        surface.visibility = if (filled["display"]?.value?.trim() == "none") GONE else VISIBLE
+        cardAnimator = animate(surface, filled["animation"]?.value, cardAnimator)
         if (blank) {
             requestLayout()
             return
@@ -262,28 +262,28 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         // Each part with the variables of what it's in ([ButtonCardVars]).
         fun written(name: String, field: String? = null) = ButtonCardCss.part(raw, configState, name, field)
-        val gridLevel = ButtonCardVars.level(written("grid"), around)
-        fun inGrid(name: String, field: String? = null) = ButtonCardVars.level(written(name, field), gridLevel.vars)
-        val gridDecls = gridLevel.decls
+        val gridLines = written("grid")
+        val gridVars = ButtonCardVars.inside(gridLines, around)
+        val gridDecls = ButtonCardVars.filled(gridLines, gridVars, alignItems = "normal")
+        fun inGrid(name: String, field: String? = null) = written(name, field).let { ButtonCardVars.filled(it, ButtonCardVars.inside(it, gridVars)) }
         // Typography the card's texts inherit. Not the card's `text-align`: `#container` sets its own.
         hasInlineFontSize = "font-size" in cardDecls
-        val textDecls = ButtonCardVars.level(cardDecls, around, own = emptyMap()).decls
-        val resolvedSizePx = textDecls["font-size"]?.let { d ->
+        val resolvedSizePx = filled["font-size"]?.let { d ->
             surface.activeCardMod.fontSizeSp?.takeIf { surface.activeCardMod.fontSizeImportant }
                 ?: fontSize(d.value, ctx.theme.inheritedFontPx, cardVars)
         } ?: BASE_FONT_PX
         renderedFontPx = resolvedSizePx
         val cardStyle = TextStyle(
-            color = textDecls["color"]?.let { resolveColor(it.value, cardVars, ctx.cardInk) } ?: fontColor ?: ctx.cardInk,
+            color = filled["color"]?.let { resolveColor(it.value, cardVars, ctx.cardInk) } ?: fontColor ?: ctx.cardInk,
             sizePx = resolvedSizePx,
-            weight = textDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
-            italic = textDecls["font-style"]?.value?.trim() == "italic" || textDecls["font-style"]?.value?.trim() == "oblique",
-            family = textDecls["font-family"]?.value,
-            transform = textDecls["text-transform"]?.value?.trim(),
-            letterSpacing = textDecls["letter-spacing"]?.value,
+            weight = filled["font-weight"]?.let { weight(it.value, 400) } ?: 400,
+            italic = filled["font-style"]?.value?.trim() == "italic" || filled["font-style"]?.value?.trim() == "oblique",
+            family = filled["font-family"]?.value,
+            transform = filled["text-transform"]?.value?.trim(),
+            letterSpacing = filled["letter-spacing"]?.value,
             lineHeight = null,
             align = gridDecls["text-align"]?.value,
-        ).let { it.copy(lineHeight = lineHeight(textDecls["line-height"], it.sizePx)) }
+        ).let { it.copy(lineHeight = lineHeight(filled["line-height"], it.sizePx)) }
 
         // What the card shows.
         val name = buildName(s, configState)
@@ -329,13 +329,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         )
 
         // The icon cell.
-        val cellLevel = inGrid("img_cell")
-        val cellDecls = cellLevel.decls
-        // `img#icon` has the icon's list and then the picture's, so either has the other's variables.
+        val cellLines = written("img_cell")
+        val cellVars = ButtonCardVars.inside(cellLines, gridVars)
+        val cellDecls = ButtonCardVars.filled(cellLines, cellVars)
+        // `img#icon` has the icon's list and the picture's over it, as one: either has the other's variables.
         val pictureLines = if (picUrl == null) emptyMap() else written("entity_picture")
         val iconLines = written("icon")
-        val iconOwn = ButtonCardVars.own(iconLines) + ButtonCardVars.own(pictureLines)
-        val iconDecls = ButtonCardVars.level(iconLines, cellLevel.vars, iconOwn).decls
+        val iconVars = ButtonCardVars.inside(if (pictureLines.isEmpty()) iconLines else iconLines + pictureLines, cellVars)
+        val iconDecls = ButtonCardVars.filled(iconLines, iconVars)
         imgCell.visibility = if (hasImg && cellDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
         styleItem(imgCell, sheet.items["img-cell"].orEmpty(), cellDecls, cardStyle, cardVars, isText = false)
         val inheritedIcon = cellDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: cardStyle.color
@@ -357,7 +358,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             picture.visibility = VISIBLE
             imgCell.showingPicture = true
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
-            val picDecls = ButtonCardVars.level(pictureLines, cellLevel.vars, iconOwn).decls
+            val picDecls = ButtonCardVars.filled(pictureLines, iconVars)
             picDecls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { it.isAuto || it.value >= 0f }?.let { imgCell.iconWidth = it }
             blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
@@ -391,16 +392,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         iconAnimator = animate(moving, animSpec, iconAnimator)
 
         // The texts.
-        setText(nameView, nameShown, sheet.items["name"].orEmpty(), inGrid("name").decls, cardStyle, cardVars)
-        setText(stateView, stateShown, sheet.items["state"].orEmpty(), inGrid("state").decls, cardStyle, cardVars)
-        setText(labelView, label, sheet.items["label"].orEmpty(), inGrid("label").decls, cardStyle, cardVars)
+        setText(nameView, nameShown, sheet.items["name"].orEmpty(), inGrid("name"), cardStyle, cardVars)
+        setText(stateView, stateShown, sheet.items["state"].orEmpty(), inGrid("state"), cardStyle, cardVars)
+        setText(labelView, label, sheet.items["label"].orEmpty(), inGrid("label"), cardStyle, cardVars)
         val values = LinkedHashMap<String, Any?>()
         raw.optJSONObject("custom_fields")?.let { f -> for (k in f.keys()) values[k] = f.opt(k) }
         configState?.optJSONObject("custom_fields")?.let { f -> for (k in f.keys()) values[k] = f.opt(k) }
         for ((key, tv) in fields) {
             val v = values[key]
             val shown = if (v == null || v == JSONObject.NULL) null else ButtonCardCompat.decodeText(ButtonCardJs.literal(jsString(v)))
-            val decls = inGrid("custom_fields", key).decls
+            val decls = inGrid("custom_fields", key)
             // A custom field is always shown when set, even empty; it has no justify-self of its own (it stretches).
             setText(tv, shown, emptyMap(), decls, cardStyle, cardVars, showEmpty = true)
             // Its name is its area, over a `grid-area` of its own (`{ ...styles, 'grid-area': key }`).
@@ -416,8 +417,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 .firstOrNull { it.isNotBlank() }
                 ?: ButtonCardText.name(null, s, ctx.haConfig()) ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.let { lock ->
-            val decls = ButtonCardVars.level(written("lock"), around).decls // Beside `#container`, in the card.
-            lock.style(decls, decls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.primaryInk,
+            // `#overlay` is beside `ha-card`, so it has nothing of the card's list.
+            // Without an `align-items` its icon stretches down the card, and is drawn in the middle.
+            val decls = written("lock").let { ButtonCardVars.filled(it, ButtonCardVars.inside(it, hostVars), alignItems = "center") }
+            lock.style(decls, decls["color"]?.let { resolveColor(it.value, vars, ctx.primaryInk) } ?: fontColor ?: ctx.primaryInk,
                 decls["opacity"]?.let { opacity(it.value) } ?: 0.5f,
                 sides(decls["padding"]?.let { css.box(it.value) } ?: ButtonCardLock.PADDING, decls, "padding", cardVars).map { px(it.px(0f)) })
         }
@@ -569,7 +572,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // only its own. What's important goes over the rest, wherever it is.
         var out = base.toMutableList()
         val sideNames = listOf("top", "right", "bottom", "left").map { "$prop-$it" }
-        for (d in decls.values.sortedBy { it.important }) {
+        for (d in if (decls.values.any { it.important }) decls.values.sortedBy { it.important } else decls.values) {
             if (d.name == prop) {
                 css.box(value(d), auto)?.let { out = it.toMutableList() }
                 continue
@@ -1134,8 +1137,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         )
         private val ZERO_BOX = List(4) { ButtonCardCss.Length(0f, "px") }
         private val AUTO = setOf("auto", "auto-no-temperature")
-        /** What the card's own render adds to its variables. */
-        private val SET_ON_CARD = listOf("button-card-color", PRESS_COLOR)
+        /** What a render sets on the card's host. */
+        private val SET_ON_HOST = listOf("button-card-color", PRESS_COLOR)
         private const val DEFAULT_COLOR = "var(--primary-text-color)"
         private val TOGGLE_DOMAINS = setOf("fan", "input_boolean", "light", "switch", "group", "automation", "humidifier")
         private val FONT_KEYWORDS = mapOf(

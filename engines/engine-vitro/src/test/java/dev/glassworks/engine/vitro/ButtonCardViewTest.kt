@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -226,6 +227,96 @@ class ButtonCardViewTest {
         assertEquals("a fallback", 0xFF0000FF.toInt(), icon(styled(""""icon": [{"color": "var(--icon-missing-brand, #0000ff)"}]""")).tintColor)
         val fill = all(styled(""""card": [{"background": "var(--icon-missing-brand)"}]""")).filterIsInstance<CardSurface>().first().activeCardMod.backgroundColor
         assertEquals("the card's fill", 0, fill)
+    }
+
+    /** `#overlay` is beside `ha-card`: what the card's list sets isn't there, the host's own is. */
+    @Test fun theLockHasTheHostsVariables() {
+        fun lock(card: String, lock: String) = all(styled(""""card": [$card], "lock": [{"color": "$lock"}]""", """"lock": {"enabled": true},"""))
+            .filterIsInstance<MdiIconView>().single { it.icon == "mdi:lock-outline" }.tintColor
+        assertEquals("not the card's", 0xFFFF00FF.toInt(), lock("""{"--ink": "#00ff00"}""", "var(--ink, #ff00ff)"))
+        assertEquals("the host's", 0xFFFF0000.toInt(), lock("""{"--button-card-color": "#00ff00"}""", "var(--button-card-color)"))
+        assertEquals("missing: the text's around the card", lock("", "inherit"), lock("""{"color": "#00ff00"}""", "var(--not-there)"))
+    }
+
+    /** `--button-card-color` is on the host, so a name of the card's list can be made of it, and it follows the state. */
+    @Test fun aNameMadeOfTheButtonsColorFollowsIt() {
+        put("light.a", "on", "friendly_name" to "Lamp")
+        val card = button("""{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "color": "#ff0000"}, {"value": "off", "color": "#00ff00"}],
+            "styles": {"card": [{"--my-ink": "var(--button-card-color)"}], "name": [{"color": "var(--my-ink, #0000ff)"}]}}""")
+        assertEquals(0xFFFF0000.toInt(), text(card, "Lamp").currentTextColor)
+        put("light.a", "off", "friendly_name" to "Lamp")
+        layout(card, 200)
+        assertEquals(0xFF00FF00.toInt(), text(card, "Lamp").currentTextColor)
+        assertEquals("the card's own goes over the host's", 0xFF0000FF.toInt(),
+            text(styled(""""card": [{"--button-card-color": "#0000ff"}], "name": [{"color": "var(--button-card-color)"}]"""), "Lamp").currentTextColor)
+    }
+
+    @Test fun theCardsDisplayOverflowAndAnimationTakeVariables() {
+        fun surface(lines: List<String>) = all(styled(""""card": [${lines.joinToString { "{$it}" }}]""")).filterIsInstance<CardSurface>().first()
+        assertEquals("display", View.GONE, surface(listOf(""""--d": "none"""", """"display": "var(--d)"""")).visibility)
+        assertEquals("missing", View.VISIBLE, surface(listOf(""""display": "var(--d)"""")).visibility)
+        // What runs out of the card shows, or is cut at its edge.
+        fun shows(vararg lines: String) = surface(lines.toList()).contentSpills
+        assertTrue("overflow", shows(""""--o": "visible"""", """"overflow": "var(--o)""""))
+        assertTrue("missing: visible, its first value", shows(""""overflow": "var(--o)""""))
+        assertFalse(shows(""""--o": "hidden"""", """"overflow": "var(--o)""""))
+        val turning = styled(""""card": [{"--a": "rotating 2s linear infinite"}, {"animation": "var(--a)"}]""")
+        shadowOf(Looper.getMainLooper()).idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("animation", all(turning).filterIsInstance<CardSurface>().first().rotation != 0f)
+    }
+
+    /** The icon's list and the picture's are one style: a later `inherit` takes the icon's value back. */
+    @Test fun thePicturesListGoesOverTheIconsBeforeItsNamesCount() {
+        fun width(picture: String): Int {
+            val card = styled(""""card": [{"--x": "30px"}], "icon": [{"--x": "80px"}], "entity_picture": [$picture{"width": "var(--x)"}]""", """"show_entity_picture": true, "entity_picture": "/local/a.png",""")
+            return all(card).filterIsInstance<android.widget.ImageView>().first { it.visibility == View.VISIBLE }.width
+        }
+        assertEquals("the icon's", 80, width(""))
+        assertEquals("inherit: the card's", 30, width("""{"--x": "inherit"}, """))
+        assertEquals("its own", 50, width("""{"--x": "50px"}, """))
+    }
+
+    /** `var(--missing, unset)` is the keyword, not a value that says "unset". */
+    @Test fun aKeywordAsAFallbackIsThatKeyword() {
+        fun name(vararg lines: String) = text(styled(""""card": [{"color": "#00ff00"}, {"font-size": "24px"}], "name": [${lines.joinToString { "{$it}" }}]"""), "Lamp")
+        for (word in listOf("unset", "inherit", "revert")) {
+            assertEquals(word, 0xFF00FF00.toInt(), name(""""color": "var(--no, $word)"""").currentTextColor)
+            assertEquals(word, 24f, name(""""font-size": "var(--no, $word)"""").textSize, 0.01f)
+        }
+        assertEquals("medium", 16f, name(""""font-size": "var(--no, initial)"""").textSize, 0.01f)
+        assertEquals("no padding", name().height, name(""""padding": "var(--no, initial)"""").height)
+        val ink = text(styled(""), "Lamp").currentTextColor
+        assertEquals("an icon's too", ink, icon(styled(""""icon": [{"color": "var(--no, unset)"}]""")).tintColor)
+        assertEquals("a width", icon(styled(""""icon": [{"width": "auto"}]""")).width, icon(styled(""""icon": [{"width": "var(--no, unset)"}]""")).width)
+    }
+
+    /** `margin: auto` keeps the icon in the middle of its cell, whatever the cell says. A picture goes where it says, to the start if that's missing. */
+    @Test fun aMissingAlignmentIsTheStartForAPictureAndNothingForAnIcon() {
+        fun place(cell: String, more: String = "", part: String = """"icon": [{"width": "24px"}, {"height": "24px"}]"""): Rect {
+            val card = styled(""""img_cell": [{"height": "90px"}, $cell], $part""", more)
+            return box(card, if (more.isEmpty()) icon(card) else all(card).filterIsInstance<android.widget.ImageView>().first { it.visibility == View.VISIBLE })
+        }
+        val middle = place("""{"opacity": "1"}""")
+        for (value in listOf("flex-start", "flex-end", "var(--not-there)")) for (name in listOf("justify-content", "align-items")) assertEquals("$name: $value", middle, place("""{"$name": "$value"}"""))
+        val picture = """"show_entity_picture": true, "entity_picture": "/local/a.png","""
+        fun left(value: String) = place("""{"justify-content": "$value"}""", picture, """"entity_picture": [{"width": "40px"}]""").left
+        assertEquals(left("flex-start"), left("var(--not-there)"))
+        assertTrue(left("center") > left("flex-start"))
+        fun lock(name: String, value: String): Rect {
+            val card = styled(""""lock": [{"$name": "$value"}]""", """"lock": {"enabled": true},""")
+            return box(card, all(card).filterIsInstance<MdiIconView>().single { it.icon == "mdi:lock-outline" })
+        }
+        assertEquals("a lock's start", lock("justify-content", "flex-start"), lock("justify-content", "var(--not-there)"))
+        assertEquals("it stretches, so the middle", lock("align-items", "center"), lock("align-items", "var(--not-there)"))
+    }
+
+    /** Most cards name no variable. Their lists are handed on as they are, and nothing is worked out for them. */
+    @Test fun aListWithoutAVariableCostsNothing() {
+        val around = lazy<Map<String, String>> { throw AssertionError("worked out for nothing") }
+        val list = dev.glassworks.engine.vitro.cards.ButtonCardCss.part(JSONObject("""{"styles": {"name": [{"color": "red"}, {"padding": "4px"}]}}"""), null, "name")
+        val kit = dev.glassworks.engine.vitro.cards.ButtonCardVars
+        org.junit.Assert.assertSame(list, kit.filled(list, around))
+        org.junit.Assert.assertSame(around, kit.inside(list, around))
     }
 
     /** The lines of a wrapping name in just the room [fits] takes, without what no reader sees. */
