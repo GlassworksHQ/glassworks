@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { app, read } from './page.mjs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { app, includes, read } from './page.mjs';
 import { JSDOM } from 'jsdom';
 import { setTimeout as delay } from 'node:timers/promises';
 import { request } from '../worker/public/request.mjs';
@@ -10,6 +11,12 @@ const answerPaths = (w) => {
   const answer = w.fetch;
   w.fetch = (url, init) => answer(String(url).replace(w.location.origin, ''), init);
 };
+
+test('no test builds a pattern from a value', () => {
+  for (const folder of ['./', '../worker/test/'])
+    for (const file of readdirSync(new URL(folder, import.meta.url)).filter((name) => name.endsWith('.mjs')))
+      assert.doesNotMatch(readFileSync(new URL(folder + file, import.meta.url), 'utf8'), /\bRegExp\(/, file + ': use includes() from page.mjs');
+});
 
 test('a request that needs the sign-in only ever goes to a known route of this origin', async (t) => {
   const sent = [];
@@ -462,7 +469,7 @@ test('a maintainer’s agent looks and reads differently from the person, and no
     people: [{ role: 'maintainer', name: agent.by, agentOf: 'robin', online: true }, { role: 'maintainer', name: 'robin', online: true }, { role: 'owner', name: 'Sam (agent)', online: true }],
     files: [{ id: 'f', name: 'log.txt', size: 3, at, role: 'maintainer', ...agent }],
   };
-  const says = (text) => assert.ok(el('feed').textContent.includes(text), text + ' is missing in: ' + el('feed').textContent);
+  const says = (text) => includes(el('feed').textContent, text);
   for (const [role, you, own] of [['owner', 'Sam (agent)', 'robin’s agent'], ['maintainer', 'robin', 'Your agent']]) {
     socket.onmessage({ data: JSON.stringify({ ...view, role, you }) });
     const me = role === 'maintainer';
@@ -1413,7 +1420,7 @@ test('the answer about one agent’s request never touches the next one', async 
     await delay(20);
     assert.equal(requested(page), codeOf(hex('c')), what);
     assert.ok(!pressable(page).includes(false), what);
-    assert.match(page.w.sessionStorage.getItem('gather.approval'), new RegExp(hex('c')), what);
+    includes(page.w.sessionStorage.getItem('gather.approval'), hex('c'), what);
     assert.equal(page.el('accessState').firstChild.textContent, 'Signed in as robin', what);
     assert.deepEqual(state.calls.filter(([, body]) => body).map(([, body]) => body.id), [hex('a')]);
   }
@@ -1457,7 +1464,7 @@ test('a request that runs out while it is being authorized waits for Gather’s 
     await delay(20);
     assert.equal(requested(page), null);
     if (reply) assert.match(page.el('accessState').textContent, /Approval expired or unavailable/);
-    else assert.match(page.el('agents').textContent, new RegExp(codeOf(hex('a'))));
+    else includes(page.el('agents').textContent, codeOf(hex('a')));
     assert.equal(page.w.sessionStorage.getItem('gather.approval'), null);
   }
 });
