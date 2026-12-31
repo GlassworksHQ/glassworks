@@ -291,17 +291,17 @@ const COMPILE_MIN_KB = 300 * 1024;
  * Runs on the device by itself, after this returns: nothing waits for it, and it goes on once Kiln lets go of adb. It
  * starts after the app's first seconds and once there is memory for it (up to about 3 minutes), and Android runs it at
  * background priority. A device that loses power first just stays as it was, until its next update. Never fails: a device
- * that is unplugged, or doesn't answer in time (`limit`, one for each command), has no job, and its install stays a success.
+ * that is unplugged, or doesn't answer in time (`limit`, one for each command, told which one starts the job), has no job, and its install stays a success.
  * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
  *
  * `installed`: the APK that went on, or an earlier job for it. The answer is what readFastStart needs to look, once
  * it is through, at what Android really prepared; none when no job was started.
  */
-export async function compileInBackground(r: Steps, app: AppId, installed: Uint8Array | FastStartJob, limit?: () => AbortSignal): Promise<FastStartJob | undefined> {
-  const ask = async (cmd: string) => {
+export async function compileInBackground(r: Steps, app: AppId, installed: Uint8Array | FastStartJob, limit?: (starts: boolean) => AbortSignal): Promise<FastStartJob | undefined> {
+  const ask = async (cmd: string, starts = false) => {
     const own = new AbortController();
     const timer = limit ? undefined : setTimeout(() => { own.abort(new Error('the device didn\'t answer in time')); }, START_MS);
-    const signal = limit?.() ?? own.signal;
+    const signal = limit?.(starts) ?? own.signal;
     signal.throwIfAborted();
     const late = new Promise<never>((_, no) => { signal.addEventListener('abort', () => { no(signal.reason as Error); }, { once: true }); });
     const answered = r.p.run(cmd, signal);
@@ -318,7 +318,7 @@ export async function compileInBackground(r: Steps, app: AppId, installed: Uint8
   ].join('; ');
   r.step('Compile the app in the background');
   // the job's process, and how long the device has been on: so Kiln can tell later that it ended, and not by a restart
-  const res = await ask(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 & echo "$! $(cat /proc/uptime)"`).catch((e: unknown) => ({ out: '', code: e instanceof Error ? e.message : String(e) }));
+  const res = await ask(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 & echo "$! $(cat /proc/uptime)"`, true).catch((e: unknown) => ({ out: '', code: e instanceof Error ? e.message : String(e) }));
   r.detail(res.code === 0 ? 'started on the device; it takes a few minutes' : `not started (${typeof res.code === 'number' ? `exit ${res.code}` : res.code})`);
   if (res.code !== 0) return undefined;
   const [, pid, uptime] = /^(\d+) (\d+\.?\d*)/m.exec(res.out) ?? [];

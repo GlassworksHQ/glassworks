@@ -215,7 +215,9 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
       const up = Number(/^(\d+\.?\d*) /m.exec(out)?.[1] ?? NaN);
       if (!/^running/m.test(out)) {
         if (!/^other|^none: .*No such (?:file|process)/m.test(out)) return unknown('whether the job is still running can\'t be read');
-        ended = up >= job.uptime; // a device that restarted took the job with it: that isn't its end
+        // A device that restarted took the job with it, which isn't its end. One that didn't has been on for all the time
+        // since, and for `uptime` before that; one that did, for less than the time since. Halfway leaves room for slow answers.
+        ended = up - (now() - job.at) / 1000 > job.uptime / 2;
         break;
       }
       if (now() - job.at > JOB_MS) return unknown('the job is still running');
@@ -223,7 +225,8 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     }
     const info = await run(`dumpsys package ${pkg}`);
     const code = /^\s*versionCode=(\d+)/m.exec(info)?.[1];
-    if (code && want.code !== undefined && Number(code) !== want.code) return unknown('the app isn\'t the version Kiln installed');
+    const versions = code !== undefined && want.code !== undefined;
+    if (versions && Number(code) !== want.code) return unknown('the app isn\'t the version Kiln installed');
     if (ISA[/^\s*primaryCpuAbi=(\S+)/m.exec(info)?.[1] ?? ''] !== isa) return unknown('Android doesn\'t run the app as the processor type its APK is for');
     const apk = path(answerLines(await run(`pm path ${pkg}`)).flatMap((l) => /^package:(\/.*\/base\.apk)$/.exec(l.trim())?.[1] ?? []).at(0) ?? '');
     if (!apk) return unknown('Android didn\'t say where the app is');
@@ -236,6 +239,7 @@ export async function readFastStart(p: PanelShell, job: FastStartJob, o: { sleep
     const said = `API ${job.sdk}, ${isa}, ${filter ?? 'filter unknown'}, ${compiled} bytes compiled of ${want.listed} listed, ${times.toFixed(1)} times`;
     if (times >= TIMES.prepared) return filter && COMPILES.has(filter) ? { state: 'yes', log: `fast start: prepared (${said})` } : unknown(said);
     if (times > TIMES.notPrepared || !ended) return unknown(ended ? said : `${said}; whether the job ended isn't known`);
+    if (!versions) return unknown(`${said}; the app's version can't be read`);
     const memory = (await run('logcat -d -s Kiln').catch(() => '')).includes(`compile ${job.pid}: skipped, low memory`);
     return { state: 'no', ...(memory ? { why: 'memory' as const } : {}), log: `fast start: not prepared (${said}${memory ? '; short of memory' : ''})` };
   } catch (e) {

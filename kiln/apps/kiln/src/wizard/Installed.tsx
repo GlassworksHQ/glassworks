@@ -1,6 +1,6 @@
 'use client';
 // Done after an install, on every frame: a short list of what is left (a backup that is only in this browser, then Home
-// Assistant), with what is done or as it should be ticked below it. Details show only where something needs a decision.
+// Assistant), with the rest ticked. A backup keeps its place once it is downloaded. Details show only where something needs a decision.
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { BuiltOn, stepCredits } from '../components/Credit';
@@ -19,10 +19,16 @@ import y from './Installed.module.css';
 
 type T = ReturnType<typeof useKilnT>;
 
-/** The page's heading, which the live region says too. */
+/** The page's heading. */
 export function installedTitle(t: T, s: Pick<WizardState, 'done' | 'downloaded'>): string {
   const n = stillLeft(s).length;
   return n === 0 ? t('done.title') : n === 1 ? t('done.left.one') : t('done.left.two');
+}
+
+/** What the live region says of it: the heading, and that Home Assistant has the device, which can come while the page is open. */
+export function installedSays(t: T, s: Pick<WizardState, 'done' | 'downloaded'>): string {
+  const ha = s.done?.ha;
+  return ha?.added && !ha.left ? `${installedTitle(t, s)}. ${t('done.ha.added')}` : installedTitle(t, s);
 }
 
 type Mark = { n?: number } | 'ok' | 'look' | 'open' | 'busy' | 'plain';
@@ -130,7 +136,7 @@ export function Installed({ s, session, frame, children, proveOriginal = true }:
             <span>{ha.left === 'wifi' ? rich(t, 'done.ha.wifi.body', { addThis }) : rich(t, 'done.ha.signIn.body', { addThis })}</span>
           </Task>
         )}
-        {ha?.added && !ha.left && <Line id="ha-h" mark="ok" title={t('done.ha.added')} live />}
+        {ha?.added && !ha.left && <Line id="ha-h" mark="ok" title={t('done.ha.added')} />}
         {updates && (
           <Line id="updates-h" mark={automatic ? 'ok' : d.updatesState === 'unknown' ? 'plain' : 'look'} title={t('done.updates')} value={automatic ? t('done.updates.on') : updates.word}>
             {!automatic && <span>{updates.line}</span>}

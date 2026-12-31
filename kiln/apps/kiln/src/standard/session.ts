@@ -729,17 +729,21 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.showFastStart({ state: 'checking', again: true });
     try {
       const again = p && await compileInBackground(new Steps(p, (step, detail) => this.ui.note(step || `  ${detail}`)), job.app, job,
-        () => (here() ? this.lid() : AbortSignal.abort(new Error('the person went on first'))));
+        (starts) => {
+          if (!here()) return AbortSignal.abort(new Error('the person went on first'));
+          if (starts) this.trying = { state: 'unknown', again: true }; // from here on it may run, whether or not its answer comes
+          return this.lid();
+        });
       if (this.fastJob !== job) return; // another install, meanwhile
       if (again) this.startJob(again, true);
       // left before it could start: the try is still there
-      else this.showFastStart(here() ? { state: 'unknown', again: true } : was);
+      else this.showFastStart(here() ? { state: 'unknown', again: true } : this.trying);
     } finally {
       this.trying = undefined;
     }
     if (here()) void this.checkFastStart();
   }
-  /** That try is being started: what Done said before it. */
+  /** That try is being started: what a Done after this one goes on with. What this one said before it, until it may have started. */
   private trying?: FastStartState;
 
   /**
