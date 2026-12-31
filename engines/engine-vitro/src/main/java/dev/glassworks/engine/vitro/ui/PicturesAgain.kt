@@ -14,16 +14,20 @@ import dev.glassworks.engine.vitro.cards.PictureFallback
 /**
  * How a picture's load ended: with [bitmap], or without one, and then whether anything [answered] (a 404 does, a lost connection
  * doesn't). [refused]: there's no such picture, an answer that isn't one, where a browser's `<img>` has its `error`. Not a load
- * that was given up, that a new sign-in cut off, or of an SVG that sends its view to Home Assistant's frontend.
+ * that was given up, that a new sign-in cut off, or of an SVG that sends its view to Home Assistant's frontend. [stopped]: the page
+ * that asked first closed. Whoever waited with it asks again.
  */
 internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true, val refused: Boolean = false,
-    val body: ByteArray? = null, val failedDepth: Boolean? = null,
+    val body: ByteArray? = null, val failedDepth: Boolean? = null, val stopped: Boolean = false,
 )
 
-/** Deliver a cache hit on the revealing frame when requested. A worker's answer always goes through the main queue. */
+/**
+ * Deliver a cache hit on the revealing frame when requested. A worker's answer always goes through the main queue. [again]: asks for
+ * the picture once more, when the load it waited for was stopped and this one wasn't.
+ */
 internal class PictureDelivery(
     private val main: Handler, name: String, private val shape: ShapeFirst?, private val snapshot: SnapshotFetch?,
-    private val done: (LoadedPicture) -> Unit,
+    private val done: (LoadedPicture) -> Unit, private val stop: SnapshotFetch? = null, private val again: (() -> Unit)? = null,
 ) : (LoadedPicture?) -> Unit {
     private val load = ImageLoads.start("image", name)
     val generation = VitroImageCache.generation
@@ -40,7 +44,8 @@ internal class PictureDelivery(
         try {
             // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
             shape?.over(got ?: LoadedPicture(null))
-            if (got != null && generation == VitroImageCache.generation) done(got) else {
+            if (got?.stopped == true && again != null && stop?.cancelled != true && generation == VitroImageCache.generation) again.invoke()
+            else if (got != null && generation == VitroImageCache.generation) done(got) else {
                 if (snapshot != null) got?.bitmap?.recycle()
                 done(LoadedPicture(null))
             }

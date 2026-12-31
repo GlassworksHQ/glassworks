@@ -988,7 +988,7 @@ class VitroEngine(
             if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) history.rememberPage(it) }
             currentUrl = pageUrl
 
-            NativePanels.close(vitroView)
+            NativePanels.closeUnlessItMoves(vitroView, url)
             // Only the panel's own Home Assistant has dashboards; `?edit=1` opens HA's editor directly.
             if (!dash || linkState.editView != null) {
                 leaveNativeDashboard()
@@ -1228,7 +1228,7 @@ class VitroEngine(
         private fun backToNative(): Boolean {
             while (history.isNotEmpty()) {
                 val prev = history.removeLast()
-                if (!drawsNatively(prev)) continue
+                if (!drawsNatively(prev) && !(onPanelsHa(prev) && NativePanels.browsed(vitroView, prev))) continue
                 currentUrl = null // don't push onto history again
                 load(prev)
                 return true

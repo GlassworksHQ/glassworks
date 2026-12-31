@@ -464,9 +464,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, box: PictureBox?, done: (Bitmap?) -> Unit) =
         fetchImage(rawUrl, public = false, fullColor = false, done = { done(it.bitmap) }, snapshot = request, box = box)
 
+    /** One of a page of thumbnails: it counts as a large picture, whatever its size ([ImagePool]), and [stop] ends it with its page. */
+    internal fun loadThumbnail(rawUrl: String, public: Boolean, box: PictureBox, stop: SnapshotFetch, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public, fullColor = false, done = { done(it.bitmap) }, box = box, stop = stop)
+
     private fun fetchImage(
         rawUrl: String, public: Boolean, fullColor: Boolean, done: (LoadedPicture) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
         box: PictureBox? = null, choose: ((Int, Int) -> Boolean)? = null, shared: ByteArray? = null, reveal: Boolean = false,
+        stop: SnapshotFetch? = snapshot,
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -485,15 +490,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // Public and signed-in fetches never share a response. Learn the source shape once per access mode.
         val accessKey = VitroImageCache.accessKey(fullUrl, public)
+        val again = { body: ByteArray? -> fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box, choose = choose, shared = body, stop = stop) }
         val shape = if (box != null && cacheable) ShapeFirst(this, accessKey, accessKey, fullUrl) else null
-        if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box, choose = choose, shared = it) }, none = done, full = fullColor) == true) return
+        if (shape?.waits(again = again, none = done, full = fullColor) == true) return
         val known = if (choose != null) VitroImageCache.dimensions(accessKey) else null
         val full = known?.let { choose!!(it.first, it.second) } ?: fullColor
         val card = if (shape != null && box?.small == false) CardRead(full, choose.takeIf { known == null }) else null
         fun depth(color: Boolean) = if (color || box?.small == true) "$accessKey#argb8888" else accessKey
         val depthKey = depth(full)
         val cacheKey = depthKey + VitroImageCache.sizeKey(accessKey, maxDim) + VitroImageCache.boxKey(accessKey, box, fullColor = full)
-        val deliver = PictureDelivery(main, fullUrl, shape, snapshot, done)
+        val deliver = PictureDelivery(main, fullUrl, shape, snapshot, done, stop) { again(null) }
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
         val generation = deliver.generation
@@ -517,7 +523,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val finish = { got: Bitmap?, refused: Boolean ->
             val color = card?.full ?: full
             // Even a partial JPEG can decode. All depths must wait for the connection in that case.
-            val end = if (!answered) LoadedPicture(null, answered = false)
+            val end = if (got == null && stop?.cancelled == true) LoadedPicture(null, answered = false, stopped = true)
+            else if (!answered) LoadedPicture(null, answered = false)
             else LoadedPicture(got, refused = refused, body = card?.bytes, failedDepth = color.takeIf { got == null && card?.received == true })
             if (cacheable) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
@@ -542,13 +549,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             try {
                 val bytes = shared ?: if (card != null) VitroImageCache.encoded(accessKey) else null
                 bmp = if (bytes != null) ImageBody.decodeBytes(bytes, full, maxDim = maxDim, box = box, card = card)
-                else fetchBitmap(fullUrl, public, full, snapshot, maxDim, noAnswer = { answered = false }, box = box, card = card) { svg = it }
+                else fetchBitmap(fullUrl, public, full, snapshot, maxDim, noAnswer = { answered = false }, box = box, card = card, stop = stop) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null, false) }, snapshot = snapshot) { fetch(until) }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null, false) }, snapshot = stop) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()
@@ -561,7 +568,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
-        if (snapshot == null) ImagePool.forBox(box?.takeUnless { it.small }).execute { fetch(null) }
+        if (snapshot == null && stop != null) ImagePool.executeLarge { fetch(null) }
+        else if (snapshot == null) ImagePool.forBox(box?.takeUnless { it.small }).execute { fetch(null) }
         else snapshot.enqueue(onDrop = { finish(null, false) }) { fetch(null) }
     }
 
