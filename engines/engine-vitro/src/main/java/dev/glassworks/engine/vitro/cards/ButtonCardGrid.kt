@@ -6,6 +6,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -159,8 +160,12 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         var isText = false
         /** Its `overflow` lets it show outside its box, so an `auto` row stays as tall as it: `.ellipsis` hides that. */
         var spills = false
-        /** What a text's exact paddings add to its whole px, device px; NaN when its lines aren't whole ones. */
+        /** What a text's exact paddings add to its whole px, device px; NaN when that can't be told. */
         var textRemainder = 0f
+        /** A `line-height` of its own, device px unrounded; 0 for `normal`, whose lines are whole px. */
+        var linePx = 0f
+        /** Where a text's `text-align` puts it, a [android.view.Gravity]; 0 for what isn't one of the card's texts. */
+        var textGravity = 0
 
         // Results of the last measure.
         internal var r0 = 0; internal var r1 = 1; internal var c0 = 0; internal var c1 = 1
@@ -279,10 +284,12 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             if (p.c1 - p.c0 != 1) continue
             val t = cTracks[p.c0]
             if (t.content != null) cs[p.c0] = max(cs[p.c0], maxContentWidth(v, p, wCss).toFloat())
-            if (t.fr > 0f) leastCols[p.c0] = max(leastCols[p.c0], leastWidth(v, p, wCss).toFloat())
+            if (t.fr > 0f || t.content == "auto") leastCols[p.c0] = max(leastCols[p.c0], leastWidth(v, p, wCss).toFloat())
         }
-        distribute(cs, cTracks, w - cs.sum() - cg * (nCols - 1), leastCols)
-        colSizes = IntArray(nCols) { cs[it].roundToInt() }
+        val colRoom = w - cg * (nCols - 1).toFloat()
+        share(cs, cTracks, colRoom, leastCols)
+        distribute(cs, cTracks, colRoom - cs.sum(), leastCols)
+        colSizes = snapped(cs)
 
         // Each item's width in its area, then its height there.
         val heights = HashMap<View, Int>()
@@ -298,12 +305,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         // Rows.
         rowsShare = false
         val rs = rowSizes(rTracks, flow, definiteH?.toFloat(), rg.toFloat(), { px(it).toFloat() }) { heights.getValue(it).toFloat() }
-        rowSizes = IntArray(nRows) { rs[it].roundToInt() }
-        // Rows that share what room there is end where the browser's do, not a px further for each one rounded up.
-        if (rowsShare) {
-            var end = 0f
-            for (i in 0 until nRows) { val from = end.roundToInt(); end += rs[i]; rowSizes[i] = end.roundToInt() - from }
-        }
+        rowSizes = if (rowsShare) snapped(rs) else IntArray(nRows) { rs[it].roundToInt() }
         val total = rowSizes.sum() + rg * (nRows - 1).coerceAtLeast(0)
         val h = definiteH ?: total
         contentTop = if (alignContentCenter && definiteH != null) ((definiteH - total) / 2).coerceAtLeast(0) else 0
@@ -329,6 +331,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 (align == "stretch" || align == "normal") && !p.auto(0) && !p.auto(2) -> areaH - m[0] - m[2]
                 else -> heights[v]!! - m[0] - m[2]
             }.coerceAtMost(p.maxHeight?.let { px(it.px(areaH / dp, p.fontPx)) + outsideHeight(v) } ?: Int.MAX_VALUE).coerceAtLeast(0)
+            alignText(v, p, iw)
             v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih, MeasureSpec.EXACTLY))
             val before = span(colSizes, 0, p.c0, cg) + if (p.c0 > 0) cg else 0
             // The columns run from the page's start.
@@ -352,7 +355,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             p.y = ay + m[0] + if (under > 0 && (p.auto(0) || p.auto(2))) autoMargin(under, p.auto(0), p.auto(2)) else when (align) {
                 "start", "self-start", "flex-start", "baseline" -> 0
                 "end", "self-end", "flex-end" -> areaH - m[0] - m[2] - ih
-                "center" -> (areaH - m[0] - m[2] - ih) / 2
+                // GeckoView keeps a half px and draws the text on the next whole one.
+                "center" -> Math.floorDiv(areaH - m[0] - m[2] - ih + 1, 2)
                 else -> 0
             }
             if (p.positionRelative) {
@@ -375,6 +379,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val p = v.layoutParams as Params
             pad(v, p, cardW)
             val own = p.cssWidth?.let { MeasureSpec.makeMeasureSpec((px(it.px(cardW / dp, p.fontPx)) + outsideWidth(v)).coerceAtLeast(0), MeasureSpec.EXACTLY) }
+            alignText(v, p, own?.let { MeasureSpec.getSize(it) } ?: cardW)
             v.measure(own ?: MeasureSpec.makeMeasureSpec(cardW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val (t, r, b, l) = p.insets
             p.x = when {
@@ -489,6 +494,12 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         }
     }
 
+    /** [sizes] in whole px, each track ending where the browser's does, not a px further for each one rounded up. */
+    private fun snapped(sizes: FloatArray): IntArray {
+        var end = 0f
+        return IntArray(sizes.size) { i -> val from = end.roundToInt(); end += sizes[i]; end.roundToInt() - from }
+    }
+
     private fun span(sizes: IntArray, from: Int, to: Int, gap: Int): Int {
         if (to <= from) return 0
         var s = 0
@@ -500,6 +511,18 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
 
     /** Where [free] room puts an item with an auto margin [before] it, [after] it, or both. */
     private fun autoMargin(free: Int, before: Boolean, after: Boolean) = if (before && after) free / 2 else if (before) free else 0
+
+    /**
+     * Puts a text at its `text-align` in its box [width] device px wide, but one that's cut at the side the page reads from,
+     * whichever way the text does: in the browser the whole line is there, from that side and over the other, where Android
+     * would align what's left of it and its "…".
+     */
+    private fun alignText(v: View, p: Params, width: Int) {
+        if (v !is TextView || p.textGravity == 0) return
+        val cut = v.ellipsize != null && android.text.Layout.getDesiredWidth(v.text, v.paint) > width - v.compoundPaddingLeft - v.compoundPaddingRight
+        val gravity = if (cut) (if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL else p.textGravity
+        if (v.gravity != gravity) v.gravity = gravity
+    }
 
     /** Gives an item its padding in %, now that the width it's a share of is known. */
     private fun pad(v: View, p: Params, ofPx: Int) {
@@ -529,18 +552,29 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val m = marginsPx(p, wCss)
         // The part of its padding in % adds nothing to a column that's as wide as its content.
         val padding = p.percentPadding?.let { (_, r, _, l) -> listOf(r, l).sumOf { if (it.unit == "%") 0 else px(it.px(0f, p.fontPx)) } } ?: outsideWidth(v)
-        p.cssWidth?.takeIf { it.unit != "%" }?.let { return px(it.px(0f, p.fontPx)) + padding + m[1] + m[3] }
+        ownPx(p.cssWidth, p)?.let { return limited(it, p) + padding + m[1] + m[3] }
         if (v is TextView) {
             v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            return v.measuredWidth - outsideWidth(v) + padding + m[1] + m[3]
+            return limited(v.measuredWidth - outsideWidth(v), p) + padding + m[1] + m[3]
         }
         return 0
     }
 
-    /** The smallest fr column for an item, as GeckoView has it: a px `width` or `min-width` with what's round it, else nothing. */
+    private fun ownPx(l: ButtonCardCss.Length?, p: Params) = l?.takeIf { it.unit != "%" }?.let { px(it.px(0f, p.fontPx)) }
+
+    /** [width] between an item's px `min-width` and `max-width`, a content's width. */
+    private fun limited(width: Int, p: Params) = max(min(width, ownPx(p.maxWidth, p) ?: Int.MAX_VALUE), ownPx(p.minWidth, p) ?: 0)
+
+    /**
+     * The smallest fr or `auto` column for an item, as GeckoView has it: a px `width` or `min-width`, or a text that shows
+     * outside its box (its longest word when it wraps), with what's round it, else nothing.
+     */
     private fun leastWidth(v: View, p: Params, wCss: Float): Int {
-        fun own(l: ButtonCardCss.Length?) = l?.takeIf { it.unit != "%" }?.let { px(it.px(0f, p.fontPx)) }
-        val least = max(min(own(p.cssWidth) ?: 0, own(p.maxWidth) ?: Int.MAX_VALUE), own(p.minWidth) ?: 0)
+        val text = if (p.spills && v is TextView) {
+            val parts = if (v.maxLines == 1) listOf(v.text) else v.text.split(' ', '\n')
+            parts.maxOf { kotlin.math.ceil(android.text.Layout.getDesiredWidth(it, v.paint)).toInt() }
+        } else 0
+        val least = limited(ownPx(p.cssWidth, p) ?: text, p)
         return if (least == 0) 0 else marginsPx(p, wCss).let { m -> least + outsideWidth(v) + m[1] + m[3] }
     }
 
@@ -584,8 +618,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
      * The card's height as GeckoView lays it out, device px, right after its measure (#3500): [wCss] wide, inside its
      * [padding] (top, right, bottom, left) and [border]s (left, top, right, bottom), at its [aspect] ratio, a height of its
      * own ([fixed]) or as tall as what's in it, and never under its paddings, its borders or [min]. NaN when a part's own
-     * height can't be told: a text with a line height of its own, or a cell whose column depends on its content. NaN too
-     * when it follows the width and that's not the exact one ([widthKnown]): a masonry column's can be a px more.
+     * height can't be told: a cell whose column depends on its content. NaN too when it follows the width and that's not
+     * the exact one ([widthKnown]): a masonry column's can be a px more.
      */
     fun exactCardHeight(wCss: Float, widthKnown: Boolean, padding: List<ButtonCardCss.Length>, border: IntArray, aspect: Float?, fixed: Float?, min: Float?): Float {
         fun at(css: Float): Float {
@@ -624,7 +658,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     }
 
     /** A text's exact height: the whole px it measured at its width, whatever its cell's height made it since, and [Params.textRemainder]. */
-    private fun TextView.exactTextOf(p: Params): Float = lineCount.let { n -> if (n == 0) Float.NaN else contentPx.getValue(this) + p.textRemainder }
+    private fun TextView.exactTextOf(p: Params): Float = lineCount.let { n ->
+        if (n == 0) Float.NaN else contentPx.getValue(this) + p.textRemainder + (n * p.linePx).let { it - CssLineBoxSpan.toPx(it) }
+    }
 
     /** An item's exact content width in an area [area] device px wide: its own, or the area's. */
     private fun exactItemWidth(p: Params, area: Float): Float =
