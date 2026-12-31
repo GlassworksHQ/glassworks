@@ -69,6 +69,21 @@ describe('one instruction player for the enclosure, touchscreen and computer', (
     expect(beat).toHaveBeenLastCalledWith(0);
   });
 
+  it('renders translated instructions and device messages as literal text', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const words = {
+      hold: 'Hold <A> & wait', wiring: 'TX <-> RX & GND', vcc: 'Leave <VCC> alone',
+      uartTitle: () => 'Adapter <1.8 V>',
+    };
+    const ready = { seconds: 2, says: 'Ready <now> & connected' };
+    mount(svg, { ...data('lululemon-mirror-1.1'), ready }, undefined, words);
+    expect(svg.querySelector('#kr-hold text')?.textContent).toBe(words.hold);
+    expect(svg.querySelector('#kr-ready text')?.textContent).toBe(ready.says);
+    expect(Array.from(svg.querySelectorAll('#kr-uartNote text'), node => node.textContent))
+      .toEqual([words.uartTitle(), words.wiring, words.vcc]);
+    expect(svg.querySelector('text > *')).toBeNull();
+  });
+
   it('uses cover and plug for a recessed USB-C port without a power-on countdown', () => {
     const tl = timeline(guide);
     expect(tl.beats).toHaveLength(guide.steps.length);

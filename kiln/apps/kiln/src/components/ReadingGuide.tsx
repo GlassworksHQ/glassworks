@@ -167,7 +167,7 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
     }
     if (typeof IntersectionObserver !== 'function') return;
     const nodes = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
-    const first = nodes[0];
+    const first = nodes.at(0);
     if (!first) return;
     // A short chapter can fit entirely above a percentage-based top margin on
     // a tall screen. Track it from the same position scrollIntoView uses.

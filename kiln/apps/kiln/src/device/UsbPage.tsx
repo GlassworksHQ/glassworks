@@ -219,7 +219,7 @@ function Find({ s, session, base, instructions }: { s: UsbState; session: UsbSes
   const apk = onDeviceHref(dev, base);
   const undo = s.flow === 'undo';
   const switchFlow = (
-    <button type="button" className={instructions ? `btn ghost ${x.quietPhoto}` : 'link'} onClick={() => session.setFlow(undo ? 'install' : 'undo')}>
+    <button type="button" className={instructions ? `btn ghost ${x.quietPhoto}` : 'link'} onClick={() => { session.setFlow(undo ? 'install' : 'undo'); }}>
       {undo ? t('usb.find.install') : t('usb.find.undo')}
     </button>
   );
@@ -333,7 +333,7 @@ function Debug({ s, session, instructions }: { s: UsbState; session: UsbSession;
       {instructions}
       {s.flow === 'undo' && !instructions && <p className="small">{dev.prepared.undoNote ?? t('usb.prepared.undoNote')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
-      <UsbConnectActions guided={!!instructions} back={{ run: () => session.backFromSteps() }}>
+      <UsbConnectActions guided={!!instructions} back={{ run: () => { session.backFromSteps(); } }}>
         <button type="button" className="btn ember" onClick={() => void session.connect()}>{s.flow === 'undo' ? t('usb.prepared.connectUndo') : t('usb.prepared.connectInstall')}</button>
       </UsbConnectActions>
     </section>

@@ -218,7 +218,11 @@ const portRings = ([x, y]: Mm, g: number) => `<ellipse id="kr-portGlow" cx="${x}
 
 /** Bind the shared connector motion to the drawing that owns the socket. */
 function bindDrawing(svg: SVGSVGElement, drawing: string, tl: Timeline, prefix = 'kr-') {
-  svg.innerHTML = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
+  // Only the player's geometry goes through the SVG parser. Labels are set as text below.
+  const markup = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
+  const artwork = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml').documentElement;
+  if (artwork.localName !== 'svg') throw new Error('Invalid recovery drawing');
+  svg.replaceChildren(...Array.from(artwork.childNodes));
   const $ = (id: string) => svg.querySelector('#' + prefix + id);
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
@@ -254,10 +258,11 @@ function rearDrawing(svg: SVGSVGElement, at: Parameters<typeof rearFace>[0], tl:
   const owner = svg.parentElement?.closest('[id]')?.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const { $, set, plugIn } = bindDrawing(svg, drawing, tl, owner ? 'kr-' + owner + '-' : undefined);
   const lead = svg.parentElement?.querySelector<SVGSVGElement>('svg[data-lead]');
-  if (lead) {
+  const axis = $('axis');
+  if (lead && axis) {
     lead.style.left = `${x / w * 100}%`;
     lead.style.top = `${y / h * 100}%`;
-    lead.querySelector('use')!.setAttribute('href', '#' + $('axis')!.id);
+    lead.querySelector('use')?.setAttribute('href', '#' + axis.id);
   }
   return (t: number) => {
     if (tl.cover && tl.reveal) {
@@ -437,15 +442,15 @@ function caseDrawing(
           <rect x="-.77" y="-4.4" width="1.54" height="4.4" rx=".2" fill="${M.caseSide}" stroke="${M.slot}" stroke-width=".08"/>
           <rect x="-.76" y="-3.9" width="1.52" height=".45" fill="${colour}"/>
         </g>
-        <text x="0" y="2.05" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}">${pin}</text>
+        <text x="0" y="2.05" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}"/>
       </g>`;
     }).join('')}
   </g>` : '';
   const uartNote = uart ? `<g id="kr-uartNote" opacity="0" text-anchor="middle" font-family="var(--f-sans)">
     <rect x="100" y="300" width="440" height="82" rx="16" style="fill:var(--night);stroke:var(--ember-a)" stroke-opacity=".5"/>
     <text id="kr-uartTitle" x="320" y="325" font-size="18" font-weight="600" style="fill:var(--ember-b)"/>
-    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)">${words.wiring}</text>
-    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
+    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)"/>
+    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)"/>
   </g>` : '';
 
   const plug = PORT ? plugArt('', PORT.at, PORT.angle, g < 1 ? g : 1) : '';
@@ -569,18 +574,25 @@ ${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night
 ${callouts}
 ${resistorTag}
 ${uartNote}
-<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${words.hold}</text></g>
-<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
+<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)"/></g>
+<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)"/></g>
 </g>`;
 
   const { $, set, plugIn } = bindDrawing(svg, drawing, tl);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
-  const title = $('uartTitle');
-  if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
+  if (uart) {
+    uart.pins.forEach((pin, i) => {
+      const label = $('lead' + i)?.nextElementSibling;
+      if (label) label.textContent = pin;
+    });
+    const lines = [words.uartTitle(uart.label, uart.voltage), words.wiring, words.vcc];
+    $('uartNote')?.querySelectorAll('text').forEach((line, i) => { line.textContent = lines.at(i) ?? ''; });
+  }
   // Each note's pill fits its text, which is much longer in some languages than others. Tests have no text to measure.
   const pill = (id: string, text: string) => {
     const label = svg.querySelector<SVGTextElement>(`#kr-${id} text`);
+    if (label) label.textContent = text;
     const drawn = typeof label?.getComputedTextLength === 'function' ? label.getComputedTextLength() : 0;
     const width = Math.ceil(28 + Math.max(6.6 * text.length, drawn) + 14);
     svg.querySelector(`#kr-${id} rect`)?.setAttribute('width', String(width));
@@ -816,7 +828,8 @@ export function isDetail(step: RecoveryData['steps'][number]) {
 /** Store the screen pose on the stage so a React step change or a paused seek
  * cannot miss its first frame. Physical actions always use the case drawing. */
 function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: number, t: number, still: boolean) {
-  const span = tl.beats[index];
+  if (index < 0) return;
+  const span = tl.beats.at(index);
   if (!span) return;
   const step = f.steps[index];
   const [start, end] = span;
@@ -941,9 +954,9 @@ export function mount(
     schedule();
   }
   function seek(index: number) {
-    if (!enabled || !Number.isInteger(index)) return;
-    const span = tl.beats[index];
-    const step = f.steps[index];
+    if (!enabled || !Number.isInteger(index) || index < 0) return;
+    const span = tl.beats.at(index);
+    const step = f.steps.at(index);
     if (!span || !step) return;
     const [start, end] = span;
     // Seek to the start when playing, or show the action itself when paused.

@@ -138,7 +138,7 @@ function dockShape(dk: DockPart, body: FrameModel['body'], lean: number, bodyFlo
   const rim = Math.min(4, tall / 8);
   const plate = stadium(dk.width - 2 * rim, tall - 2 * rim).map(([x, v]) => onPlate(x, v, 0.4));
   const pins = [-1.5, -0.5, 0.5, 1.5].map((i) => onPlate(i * 5, -tall / 2 + rim + 7, 0.6));
-  return { polygons: [...sides, pill, toe], plate, pins, floor, front, back, crown: onPlate(0, tall / 2), points: [...pill, ...toe] };
+  return { polygons: [...sides, pill, toe], plate, pins, floor, front, back, width: dk.width, crown: onPlate(0, tall / 2), points: [...pill, ...toe] };
 }
 
 /** A closed prism: `a` and `b` are its two ends, sampled alike. */
@@ -399,7 +399,7 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = m.view
   let floorShadow: string | undefined;
   if (dock) {
     const { floor, front, back } = dock;
-    const rx = dockPart!.width * 0.56 * k;
+    const rx = dock.width * 0.56 * k;
     const rz = (front - back) * 0.6 * k;
     const zc = ((front + back) / 2) * k;
     floorShadow = ellipse(rx, rz, floor * k, zc).map((p) => project(rotate(p, view))).map(([x, y]) => `${f3(x)},${f3(y)}`).join(' ');
@@ -486,10 +486,10 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = m.view
   let rearSurface = surface(w, h, back[1], back[2], lean);
   if (ped && pedestalPart) {
     rearSurface = surface(pedestalPart.width, pedestalPart.height, (ped.top + ped.floor) / 2, ped.zc - pedestalPart.depth / 2, 0);
-  } else if (dock && dockPart) {
+  } else if (dock) {
     const [, top, z] = dock.crown;
     const dy = dock.floor - top, dz = dock.back - z;
-    rearSurface = surface(dockPart.width, Math.hypot(dy, dz), (top + dock.floor) / 2, (z + dock.back) / 2, Math.atan2(dz, dy) * 180 / Math.PI);
+    rearSurface = surface(dock.width, Math.hypot(dy, dz), (top + dock.floor) / 2, (z + dock.back) / 2, Math.atan2(dz, dy) * 180 / Math.PI);
   }
   const pods: Face[] = podShapes.flatMap(({ pod, block, discs }) => [
     ...solidFaces(block, centroid(block.flat()), pod.sides, view, k, Q, 0, pod.dark?.sides),

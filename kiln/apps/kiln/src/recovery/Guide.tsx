@@ -28,7 +28,8 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
     }, { uplight, pose, onTurn: amount => turn.current?.(amount) });
     player.current = p;
     const reducedStep = pose === 'play' ? (data.screen ? 0 : data.steps.length - 1) : undefined;
-    const motion = reducedStep === undefined ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const motion = reducedStep !== undefined && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const update = () => {
       if (reducedStep === undefined) return;
       if (motion?.matches) {
@@ -45,7 +46,7 @@ export function useGuide(data?: RecoveryData, { uplight = false, pose = 'play' }
     }
     // Keep an offscreen chapter on its first step until the reader reaches it.
     const observer = reducedStep !== undefined && typeof IntersectionObserver === 'function'
-      ? new IntersectionObserver(([entry]) => { p.setVisible(!!entry?.isIntersecting); }) : undefined;
+      ? new IntersectionObserver(entries => { p.setVisible(entries.at(-1)?.isIntersecting ?? false); }) : undefined;
     observer?.observe(node);
     return () => {
       observer?.disconnect();
