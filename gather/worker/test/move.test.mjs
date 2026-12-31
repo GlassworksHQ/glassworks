@@ -2,7 +2,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { device, raw, room, start } from './raw.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { device, raw, room, sleep, start } from './raw.mjs';
 
 const limit = { timeout: 20000 };
 const mirror = 'lululemon-mirror-1.1';
@@ -10,16 +13,16 @@ let w;
 before(async () => (w = await start()));
 after(() => w.mf.dispose());
 
-const move = async (key, body, headers = {}) => {
-  const res = await fetch(w.origin + '/rooms/frame', {
+const move = async (key, body, headers = {}, s = w) => {
+  const res = await s.mf.dispatchFetch(s.origin + '/rooms/frame', {
     method: 'POST',
-    headers: { Origin: w.origin, 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers },
+    headers: { Origin: s.origin, 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers },
     body: JSON.stringify(typeof body === 'string' ? { frame: body } : body),
   });
   return { status: res.status, error: (await res.json().catch(() => null))?.error };
 };
-const workspace = async () => (await fetch(w.origin + '/workspace')).json();
-const row = async (key) => (await workspace()).rooms.find((r) => r.key === key);
+const workspace = async (s = w) => (await s.mf.dispatchFetch(s.origin + '/workspace')).json();
+const row = async (key, s = w) => (await workspace(s)).rooms.find((r) => r.key === key);
 async function other(device, title) {
   const res = await fetch(w.origin + '/rooms', {
     method: 'POST',
@@ -68,7 +71,7 @@ test('a session moves to a frame and back, and keeps everything people put in it
     const now = await peer.until(moved);
     assert.deepEqual([now.frame.id, now.frame.name, now.frame.kiln], [mirror, known.name, known.kiln]);
     assert.ok(!now.frame.model && !now.frame.scripts);
-    assert.equal(now.title, 'First look');
+    assert.deepEqual([now.title, now.typed], ['First look', 'Bathroom mirror']);
     assert.equal(now.events.at(-1).title, 'Moved to ' + known.name);
     assert.ok(now.events.some((e) => e.text === 'It says 1.1 on the back'));
     assert.deepEqual(now.files.map((f) => f.id), [file]);
@@ -87,6 +90,124 @@ test('a session moves to a frame and back, and keeps everything people put in it
   assert.equal((await r.o.until(moved)).frame.name, 'Bathroom mirror');
   assert.equal((await row(r.key)).device, 'Bathroom mirror');
   end(r);
+});
+
+test('only a name somebody typed stays through moves, not the name of an earlier frame', limit, async () => {
+  const names = async (r) => {
+    const now = await r.o.until(moved);
+    assert.equal((await row(r.key)).device, now.typed);
+    return [now.frame.name, now.typed];
+  };
+  const catalog = (await workspace()).frames;
+  const [s1, known] = ['aqara-s1-plus', mirror].map((id) => catalog.find((f) => f.id === id).name);
+  const typed = await other('Bathroom mirror');
+  const opened = await room(w);
+  for (const [to, a, b] of [
+    [mirror, [known, 'Bathroom mirror'], [known, undefined]],
+    ['other', ['Bathroom mirror', 'Bathroom mirror'], [known, undefined]],
+    ['aqara-s1-plus', [s1, 'Bathroom mirror'], [s1, undefined]],
+  ]) {
+    assert.equal((await move(typed.key, to)).status, 200);
+    assert.deepEqual(await names(typed), a);
+    assert.equal((await move(opened.key, to)).status, 200);
+    assert.deepEqual(await names(opened), b);
+  }
+  end(typed);
+  end(opened);
+});
+
+test('moving a session does not give it or its files more time', limit, async () => {
+  const s = await start({ 'index.mjs': [['const refreshMs = 60_000', 'const refreshMs = 100']] });
+  try {
+    const r = await room(s);
+    r.o.send({ op: 'chat', text: 'hello' });
+    const said = (d) => d.events?.at(-1)?.text === 'hello';
+    const { expires } = await r.m.until(said);
+    await r.o.until(said);
+    await sleep(400);
+    const before = (await row(r.key, s)).expires;
+    assert.ok(Math.abs(before - expires) < 200);
+    assert.equal((await move(r.key, mirror, {}, s)).status, 200);
+    for (const peer of [r.m, r.o]) assert.equal((await peer.until(moved)).expires, before);
+    // Nothing later either: no timer is left to extend it.
+    await sleep(400);
+    assert.equal((await row(r.key, s)).expires, before);
+    r.o.send({ op: 'chat', text: 'and now it counts' });
+    assert.ok((await r.m.until((d) => d.events?.at(-1)?.text === 'and now it counts')).expires > before + 400);
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('when the list cannot be reached, the same move again or the next change puts it right', limit, async () => {
+  const s = await start({
+    'auth.mjs': [
+      [
+        'async summary(id, fields) {',
+        `async summary(id, fields) {
+    globalThis.down ??= {};
+    if (fields.frame === '${mirror}' && (down[id] = (down[id] ?? 0) + 1) <= 2) throw Error('The list is away');`,
+      ],
+    ],
+  });
+  try {
+    for (const again of [true, false]) {
+      const r = await room(s);
+      const failed = await move(r.key, mirror, {}, s);
+      assert.equal(failed.status, 503);
+      assert.match(failed.error, /list doesn’t show it yet/);
+      // The room did move, and nobody lost their connection over it.
+      assert.equal((await r.o.until(moved)).frame.id, mirror);
+      assert.equal((await row(r.key, s)).frame, 'aqara-s1-plus');
+      if (again) {
+        assert.equal((await move(r.key, mirror, {}, s)).status, 200);
+        assert.equal((await row(r.key, s)).frame, mirror);
+      }
+      r.o.send({ op: 'chat', text: 'Still here' });
+      const { events } = await r.m.until((d) => d.events?.at(-1)?.text === 'Still here');
+      assert.equal(events.filter((e) => e.type === 'moved').length, 1);
+      await sleep(100);
+      assert.equal((await row(r.key, s)).frame, mirror);
+      assert.ok(!r.m.gone && !r.o.gone);
+    }
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('after a restart, a device or Kiln that is gone holds no move up', limit, async () => {
+  const store = mkdtempSync(join(tmpdir(), 'gather-move-'));
+  const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
+  let s = await start({}, extra);
+  try {
+    const withStep = await room(s);
+    const say = async (peer, action, body) => {
+      const message = device(action, body);
+      peer.send(message);
+      return (await peer.until((d) => d.ack === message.ack)).ok;
+    };
+    assert.ok(await say(withStep.o, 'attach'));
+    assert.ok(await say(withStep.o, 'telemetry', { transports: { adb: true }, generation: 1 }));
+    const step = { title: 'Look', explanation: 'Read the user id.', transport: 'adb', impact: 'read-only' };
+    assert.ok(await say(withStep.m, 'propose', { ...step, commands: ['id'] }));
+    const withKiln = await room(s);
+    withKiln.o.send({ op: 'chat', text: 'kiln next' });
+    const { kiln } = await withKiln.o.until((d) => d.kiln);
+    const k = await raw(s.port, new URL(kiln).hash.slice(8), { origin: 'http://127.0.0.1:5174' });
+    k.send({ op: 'progress', demo: true, frame: 'aqara-s1-plus', step: 'Install', state: 'Your turn', support: true });
+    await withKiln.m.until((d) => d.progress);
+    for (const { key } of [withStep, withKiln]) assert.equal((await move(key, mirror, {}, s)).status, 409);
+    await s.mf.dispose();
+    s = await start({}, extra);
+    // Straight from the list, before anybody opens either room.
+    for (const { key } of [withStep, withKiln]) {
+      assert.deepEqual(await move(key, mirror, {}, s), { status: 200, error: undefined });
+      assert.equal((await row(key, s)).frame, mirror);
+    }
+  } finally {
+    await s.mf.dispose();
+    rmSync(store, { recursive: true, force: true });
+  }
 });
 
 test('a team frame can be chosen too, and never brings an installer', limit, async () => {

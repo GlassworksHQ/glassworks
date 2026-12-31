@@ -23,7 +23,7 @@ export const staffTools = [
     {
       action: choices('list create join revisions integrations'),
       room,
-      frame: text(80),
+      frame: text(81),
       device: text(80),
       title: text(90),
     },
@@ -43,13 +43,13 @@ export const staffTools = [
   ],
   [
     'manage',
-    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file. Move files the session under a frame id from gather_workspace, or `other` for none. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
+    'Manage the current room as an authorized maintainer. Invite writes the private link to a local protected file. Move files the session under a frame id from gather_workspace, or `other` for none. Draft needs the frame id you reviewed the image for. Authorize sending, publication, removal and session-ending actions separately. Never approve a device action for its owner.',
     {
       action: choices(
         'title move invite observerInvite reinvite cancelInvite pair acceptAgent detach observers stopObservers stopObserverChat cancel cancelStep askArchive removeFile link unlink draft publish end',
       ),
       text: text(90),
-      frame: text(80),
+      frame: text(81),
       id: text(36),
       code: text(10),
       ref: text(150),
@@ -242,11 +242,12 @@ export async function manage(origin, seat, links, args, send) {
     return checked(
       await request(origin, await savedGrant(origin), '/artifacts/' + args.id, { method: 'DELETE', seat }),
     );
+  if (action === 'draft' && !args.frame) throw Error('Give the id of the frame you reviewed this image for.');
   if (['link', 'unlink', 'draft', 'publish'].includes(action))
     return team(
       origin,
       '/github',
-      { op: action, id: args.id, version: args.version, ref: args.ref, confirm: args.confirm },
+      { op: action, id: args.id, version: args.version, ref: args.ref, confirm: args.confirm, frame: args.frame },
       seat,
     );
   if (action === 'move') {
@@ -257,7 +258,7 @@ export async function manage(origin, seat, links, args, send) {
       seat,
     });
     // These say what to do first, so pass them on.
-    if ([400, 409].includes(response.status)) throw Error((await response.json()).error);
+    if ([400, 409, 503].includes(response.status)) throw Error((await response.json()).error);
     return checked(response);
   }
   const commands = {

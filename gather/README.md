@@ -83,8 +83,8 @@ Any signed-in maintainer can join any session. Losing the GitHub role ends acces
 in a room that is already open. It can take ten while GitHub is down.
 
 A maintainer can move an open session to a frame from the catalog, a team frame, or back to no frame. The server looks
-the frame up. Messages, files, people and the title stay. An open device step or a live Kiln install has to end first,
-because both are bound to the old frame.
+the frame up. Messages, files, people, the title and a typed device name stay. Moving isn't activity, so the end date
+stays too. An open device step or a live Kiln install has to end first, because both are bound to the old frame.
 
 A maintainer stays signed in while Gather is in use. GitHub's token lasts eight hours, and the Worker renews it when
 needed. A login ends when you sign out, when GitHub refuses it, after six months without use by you or an agent, or

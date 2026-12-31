@@ -315,7 +315,17 @@ test('a session is moved from the list with the keyboard or a finger, and a refu
   find.dispatchEvent(new w.Event('input'));
   // The chosen one stays, so the arrow keys still have somewhere to start.
   assert.deepEqual(picks().map((l) => l.children[1].textContent), ['No frame', 'Example Mirror']);
+  const none = [...el('sheetBody').querySelectorAll('.frames > p')].at(-1);
+  assert.ok(none.hidden);
+  find.value = 'zzz';
+  find.dispatchEvent(new w.Event('input'));
+  assert.equal(none.textContent, 'No matching frames.');
+  assert.ok(!none.hidden);
+  find.value = 'mirr';
+  find.dispatchEvent(new w.Event('input'));
   picks()[1].querySelector('input').click();
+  // The one chosen before doesn't match the search, so it goes at once.
+  assert.deepEqual(picks().map((l) => l.children[1].textContent), ['Example Mirror']);
   submit();
   await delay(0);
   assert.match(el('sheetBody').textContent, /device step is still open/);
@@ -323,10 +333,47 @@ test('a session is moved from the list with the keyboard or a finger, and a refu
   answer = { status: 200 };
   // Enter on the chosen frame is enough.
   const enter = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-  picks()[1].querySelector('input').dispatchEvent(enter);
+  picks()[0].querySelector('input').dispatchEvent(enter);
   await delay(10);
   assert.deepEqual(sent, Array(2).fill([{ frame: 'mirror' }, 'Bearer ' + session.key]));
   assert.ok(!el('sheet').hasAttribute('open'));
   assert.equal(el('name').textContent, 'Example Mirror');
   assert.match(el('directory').textContent, /Bathroom mirror/);
+  assert.equal(w.document.activeElement.getAttribute('aria-label'), 'Move Bathroom mirror to a frame');
+});
+
+test('a room keeps the name somebody typed for its device as its heading after a move', async (t) => {
+  const key = 'a'.repeat(64);
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/?session#' + key,
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  let socket;
+  w.WebSocket = class {
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  };
+  w.fetch = async (url) => Response.json(url === '/workspace' ? { frames: [], rooms: [], local: true } : []);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  const el = (id) => w.document.getElementById(id);
+  const mirror = { id: 'mirror', name: 'Example Mirror', status: 'alpha' };
+  for (const [names, heading, crumb, sentence] of [
+    [{ typed: 'Bathroom mirror' }, 'Bathroom mirror', 'Example Mirror', /“Bathroom mirror” keeps its name, people/],
+    [{ typed: 'Bathroom mirror', title: 'First look' }, 'First look', 'Example Mirror', /“First look” keeps its name/],
+    [{}, 'Example Mirror', 'Session', /^The session keeps its people, messages and files\./],
+  ]) {
+    const view = { role: 'maintainer', frame: mirror, joined: true, local: true, people: [], events: [], files: [], links: [] };
+    socket.onmessage({ data: JSON.stringify({ ...view, created: Date.now(), expires: Date.now() + 1e6, ...names }) });
+    assert.equal(el('roomName').textContent, heading);
+    assert.equal(el('crumb').textContent, crumb);
+    el('move').click();
+    await delay(0);
+    assert.match(el('sheetBody').textContent, sentence);
+    el('sheet').close?.();
+  }
 });

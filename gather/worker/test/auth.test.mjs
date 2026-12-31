@@ -271,6 +271,7 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   const archive = 'GlassworksHQ/glassworks-private-bins';
   const assets = [];
   let draft,
+    during,
     corrupt = false;
   mf = new Miniflare({
     ...options,
@@ -292,6 +293,7 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
         });
       if (!u.pathname.startsWith('/repos/' + archive)) return options.outboundService(req);
       assert.ok(req.headers.has('Authorization'));
+      if (u.pathname.endsWith('/' + archive)) await during?.();
       if (u.pathname.endsWith('/' + archive))
         return Response.json({ full_name: archive, visibility: 'private', permissions: { push: true } });
       if (u.pathname.endsWith('/releases')) {
@@ -374,11 +376,28 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   assert.equal((await owner.next()).links[0].kind, 'pull');
   assert.equal((await action({ ...link, op: 'unlink' })).status, 200);
   assert.equal((await owner.next()).links.length, 0);
-  const request = { op: 'draft', id: file, version: '1.2.3', confirm: true };
+  const request = { op: 'draft', id: file, version: '1.2.3', confirm: true, frame: invitation.frame.id };
+  const move = async (frame) => {
+    const res = await mf.dispatchFetch(origin + '/rooms/frame', {
+      method: 'POST',
+      headers: { cookie, origin, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frame }),
+    });
+    assert.equal(res.status, 200);
+    return owner.next();
+  };
   assert.equal((await action(request)).status, 409);
   maintainer.send({ op: 'archive', id: file });
   owner.send({ op: 'resolve', action: 'archive', id: (await owner.next()).request.id });
   assert.ok((await owner.next()).files[0].archive);
+  // Somebody moves the session while GitHub is asked about access. The image was reviewed for the other frame.
+  during = () => ((during = undefined), move('other'));
+  const late = await action(request);
+  assert.equal(late.status, 409);
+  assert.match((await late.json()).error, /under another frame now/);
+  assert.equal((await action({ ...request, frame: undefined })).status, 409);
+  assert.equal(draft, undefined);
+  await move(request.frame);
   assert.equal((await action(request)).status, 200);
   assert.deepEqual(
     assets.map((a) => a.name),
@@ -391,13 +410,7 @@ test('hosted uploads stay private to the owner and signed-in maintainers', { tim
   assert.equal(draft.draft, true);
   corrupt = false;
   // A draft keeps its name when the session moves to another frame before it is published.
-  const moved = await mf.dispatchFetch(origin + '/rooms/frame', {
-    method: 'POST',
-    headers: { cookie, origin, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ frame: 'other' }),
-  });
-  assert.equal(moved.status, 200);
-  await owner.next();
+  await move('other');
   assert.equal((await action({ ...request, op: 'publish' })).status, 200);
   assert.equal(draft.draft, false);
   for (let n = 0; n < 6; n++) assert.equal((await owner.next()).files[0].release, undefined);
