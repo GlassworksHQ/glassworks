@@ -296,6 +296,77 @@ class BubbleCardTest {
     }
 
     @Test
+    fun aSeparatorFollowsItsEntityAndOnlyItsSubButtonActs() {
+        val id = "switch.fan"
+        val st = store()
+        val config = """{"type":"custom:bubble-card","card_type":"separator","entity":"$id","sub_button":[{"icon":"mdi:eye"}]}"""
+        val b = bubble(st, config)
+        activity.setContentView(b)
+        fun glyph() = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first()
+        assertEquals("mdi:blank", glyph().icon)
+        assertTrue(b.texts().none { it.isNotEmpty() })
+        st.putLocal(entity(id, "on", "friendly_name" to "Fan", "icon" to "mdi:fan"))
+        ShadowLooper.idleMainLooper()
+        assertEquals("mdi:fan", glyph().icon)
+        assertTrue("Fan" in b.texts())
+        assertFalse(glyph().isClickable)
+        assertNull(b.buttonTarget)
+        val sub = b.subLayer!!.views.values.single()
+        assertTrue(sub.performClick())
+        assertEquals(listOf("more-info:$id"), actions)
+        assertTrue(calls.isEmpty())
+        st.putLocal(entity(id, "off", "friendly_name" to "Vent", "icon" to "mdi:fan-off"))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Vent" in b.texts())
+        assertEquals("mdi:fan-off", glyph().icon)
+    }
+
+    @Test
+    fun separatorNameModeSkipsTheFriendlyNameButStillResolvesItsIcon() {
+        val st = store(entity("light.desk", "on", "icon" to "mdi:lamp"))
+        fun separator(options: String) = bubble(st, """{"type":"custom:bubble-card","card_type":"separator","entity":"light.desk",$options}""")
+        fun glyph(b: BubbleCardView) = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single().icon
+        try {
+            HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.desk","ic":"mdi:desk"}]}"""))
+            val blank = separator(""""button_type":"name"""")
+            assertEquals("mdi:desk", glyph(blank))
+            assertTrue(blank.texts().none { it.isNotEmpty() })
+            val own = separator(""""name":"Office","icon":"mdi:chair-rolling"""")
+            assertEquals(listOf("Office"), own.texts())
+            assertEquals("mdi:chair-rolling", glyph(own))
+            val pending = separator(""""name":"{{ user }}","icon":"{{ user }}"""")
+            assertTrue(pending.texts().none { it.isNotEmpty() })
+            assertEquals("mdi:desk", glyph(pending))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun shortSeparatorCentersItsFullIconAndLineAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val b = bubble(store(), """{"type":"custom:bubble-card","card_type":"separator","name":"Den","icon":"mdi:sofa","card_layout":"large","rows":"0.5"}""")
+                b.measure(View.MeasureSpec.makeMeasureSpec(Math.round(324 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+                // 44 * .5 - 8 * .5 outside sections. The separator allows overflow.
+                assertEquals(18 * dp, b.exactHeightPx, 0.01f)
+                val icon = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+                val name = all(b).filterIsInstance<TextView>().single()
+                assertEquals(24 * dp, icon.height.toFloat(), 1f)
+                assertEquals(25.6f * dp, name.height.toFloat(), 1f)
+                for (child in listOf(icon, name)) assertEquals(9 * dp, (child.top + child.bottom) / 2f, 1f)
+                assertFalse((icon.parent as ViewGroup).clipChildren)
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    @Test
     fun rowSizesThatWouldEraseTheCardGoToTheIslandAndNeverBreakTheBuild() {
         fun json(extra: String) = """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large", $extra}"""
         for (extra in listOf(""""rows": 0.125""", """"grid_options": {"rows": "NaN"}""", """"grid_options": {"rows": 0.5}""", """"rows": -1""")) {
@@ -962,6 +1033,12 @@ class BubbleCardTest {
         assertEquals(2 to 2.0, size(""""card_type": "media-player", "entity": "media_player.tv", "rows": 2"""))
         assertEquals(1 to 1.5, size(""""card_type": "button", "entity": "switch.fan", "rows": 1.5"""))
         assertEquals(null to null, size(""""card_type": "button", "entity": "switch.fan""""))
+        assertEquals(null to null, size(""""card_type":"separator","rows":"auto""""))
+        assertEquals(null to null, size(""""card_type":"separator","rows":"0.5""""))
+        fun columns(extra: String) = dev.glassworks.engine.vitro.ui.HaGridSize.of(card("""{"type":"custom:bubble-card","card_type":"button","entity":"switch.fan",$extra}""")).columns
+        assertEquals(6, columns(""""columns":"2""""))
+        assertEquals(9, columns(""""columns":3"""))
+        assertEquals(5, columns(""""columns":3,"grid_options":{"columns":5}"""))
         assertEquals(1 to 0.8, size(""""card_type": "separator", "name": "Lights""""))
         assertEquals("a separator's own leave it to its height", null to null, size(""""card_type": "separator", "name": "Lights", "rows": 2"""))
         assertEquals(1 to 1.0, size(""""card_type": "separator", "name": "Lights", "grid_options": {"rows": 1}"""))

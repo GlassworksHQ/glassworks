@@ -5695,12 +5695,21 @@
         ]
       },
       "bubbleRows": {
-        "range": [
-          0.8,
-          24
-        ],
-        "why": "a row size Vitro doesn't lay out",
-        "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
+        "note": "Below 0.8 a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS",
+        "anyOf": [
+          {
+            "range": [
+              0.8,
+              24
+            ],
+            "why": "a row size Vitro doesn't lay out"
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ]
       },
       "bubbleGridOptions": {
         "keys": {
@@ -5709,17 +5718,7 @@
           "max_columns": "any",
           "min_rows": "any",
           "max_rows": "any",
-          "rows": {
-            "anyOf": [
-              "@bubbleRows",
-              {
-                "values": [
-                  "auto"
-                ]
-              }
-            ],
-            "why": "a row size Vitro doesn't lay out"
-          }
+          "rows": "@bubbleRows"
         }
       },
       "bubbleEntity": {
@@ -6230,7 +6229,8 @@
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
-          }
+          },
+          "columns": "@bubbleColumns"
         }
       },
       "bubblePaint": {
@@ -6532,7 +6532,8 @@
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
-          }
+          },
+          "columns": "@bubbleColumns"
         }
       },
       "mushroomRgbColor": {
@@ -9364,6 +9365,41 @@
       },
       "gridOptionGap": {
         "gap": "a grid option Vitro doesn't draw"
+      },
+      "bubbleColumns": {
+        "range": [
+          1,
+          4
+        ],
+        "integer": true,
+        "why": "Bubble uses one to four columns, each three sections grid columns wide"
+      },
+      "bubbleSeparatorRows": {
+        "anyOf": [
+          {
+            "range": [
+              0.5,
+              24
+            ],
+            "why": "a row size Vitro doesn't lay out"
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ],
+        "note": "A separator lets its title, icon and sub-buttons extend beyond the row. BubbleCardView centers them even in half a row."
+      },
+      "bubbleSeparatorGridOptions": {
+        "keys": {
+          "columns": "any",
+          "min_columns": "any",
+          "max_columns": "any",
+          "min_rows": "any",
+          "max_rows": "any",
+          "rows": "@bubbleSeparatorRows"
+        }
       }
     },
     "common": {
@@ -13241,7 +13277,8 @@
                 "why": "a fixed Bubble Card footer needs the whole dashboard"
               },
               "styles": "@bubbleStyles",
-              "modules": "any"
+              "modules": "any",
+              "columns": "@bubbleColumns"
             }
           },
           "separator": {
@@ -13251,14 +13288,23 @@
               "name": "@bubbleText",
               "icon": "@bubbleIcon",
               "card_layout": "@bubbleLayouts",
-              "rows": "@bubbleRows",
-              "grid_options": "@bubbleGridOptions",
+              "rows": "@bubbleSeparatorRows",
+              "grid_options": "@bubbleSeparatorGridOptions",
               "styles": "@bubbleStyles",
-              "modules": "any"
+              "modules": "any",
+              "entity": "@bubbleEntity",
+              "button_type": {
+                "values": [
+                  "switch",
+                  "state",
+                  "name"
+                ]
+              },
+              "columns": "@bubbleColumns"
             }
           },
           "media-player": {
-            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and sub-buttons that are menus or sliders.",
+            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and tap-to-open sliders.",
             "keys": {
               "card_type": "any",
               "entity": {
@@ -13323,11 +13369,12 @@
               "modules": "any",
               "state_content": {
                 "list": "@bubbleStateContent"
-              }
+              },
+              "columns": "@bubbleColumns"
             }
           },
           "pop-up": {
-            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles beyond bubblePopUpStyles. Its `cards` are checked as it opens (PopUpHost)",
+            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. The default bubble sheet only, without triggers, automatic closing, open and close actions, the previous button or sub-buttons along the bottom. Its `cards` are checked as it opens (PopUpHost)",
             "keys": {
               "card_type": "any",
               "button_type": {
@@ -13426,6 +13473,49 @@
               },
               "state_content": {
                 "list": "@bubbleStateContent"
+              },
+              "columns": "@bubbleColumns",
+              "popup_mode": {
+                "values": [
+                  "default"
+                ]
+              },
+              "popup_style": {
+                "values": [
+                  "bubble"
+                ]
+              },
+              "shadow_opacity": {
+                "values": [
+                  0,
+                  "0"
+                ]
+              },
+              "close_on_click": {
+                "values": [
+                  false
+                ]
+              },
+              "background_update": {
+                "values": [
+                  false
+                ]
+              },
+              "auto_close": {
+                "values": [
+                  0,
+                  false
+                ]
+              },
+              "show_previous_button": {
+                "values": [
+                  false
+                ]
+              },
+              "with_bottom_offset": {
+                "values": [
+                  false
+                ]
               }
             }
           }

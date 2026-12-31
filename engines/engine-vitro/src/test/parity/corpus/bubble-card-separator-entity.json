@@ -1,0 +1,66 @@
+{
+ "title": "Bubble Card separators with an entity, an inherited sub-button and half a row (#3363, #3544)",
+ "frames": [],
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "entity": "switch.vent"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "entity": "switch.vent",
+    "button_type": "name"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "entity": "switch.vent",
+    "name": "Den",
+    "icon": "mdi:sofa",
+    "rows": "0.5",
+    "card_layout": "large"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "entity": "switch.vent",
+    "sub_button": [
+     {
+      "icon": "mdi:eye"
+     }
+    ],
+    "rows": "auto"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "entity": "switch.missing"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.vent",
+    "rows": "auto",
+    "columns": "2",
+    "card_layout": "large"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.vent": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Vent",
+     "icon": "mdi:fan"
+    }
+   }
+  }
+ }
+}

@@ -19,14 +19,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.BubbleSlider
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -137,13 +137,13 @@ class BubbleCardView internal constructor(
 
     /**
      * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
-     * rule admits only sizes that leave the card its content ([BUBBLE_MIN_ROWS]); anything else (`NaN`, 0, a negative
-     * or tiny size) keeps the default rather than lay out a card with no height.
+     * rule allows a shorter separator because its contents can extend above and below it.
      */
     private fun rowSize(default: Float): Float {
         val v = raw.optJSONObject("grid_options")?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
         val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
-        return if (n.isFinite() && n >= BUBBLE_MIN_ROWS) minOf(n, BUBBLE_MAX_ROWS) else default
+        val minimum = if (raw.opt("card_type") == "separator") 0.5f else BUBBLE_MIN_ROWS
+        return if (n.isFinite() && n >= minimum) minOf(n, BUBBLE_MAX_ROWS) else default
     }
 
     private val buttonType: String = if (isMedia) "media-player" else raw.text("button_type") ?: if (config.entity != null) "switch" else "name"
@@ -244,7 +244,7 @@ class BubbleCardView internal constructor(
         // var(--row-gap,8px) * (var(--row-size,0.8) - 1))`.
         val height = if (large) {
             val size = rowSize(BUBBLE_SEPARATOR_ROWS)
-            (rowHeightVar ?: 44f) * size + rowGap * (size - 1f)
+            ((rowHeightVar ?: 44f) * size + rowGap * (size - 1f)).coerceAtLeast(0f)
         } else {
             40f
         }
@@ -255,7 +255,21 @@ class BubbleCardView internal constructor(
             subGrid == BubbleSubButtons.Grid.TWO_ROWS -> 28f
             else -> 22f
         }
-        val row = MirrorLinearLayout(ctx.context).apply {
+        val row = object : MirrorLinearLayout(ctx.context) {
+            // separator/styles.css: overflow visible. Measure the line at its natural height before
+            // centering it in the space the grid gives it, even when that is only half a row.
+            private var spill: CardSpill? = null
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val room = resolveSize(measuredHeight, heightMeasureSpec)
+                if (measuredHeight > room) {
+                    (spill ?: CardSpill(this).also { spill = it }).spill()
+                } else {
+                    spill?.unspill()
+                }
+                setMeasuredDimension(measuredWidth, room)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // The line's `margin-inline-end: 14px` ([end]), as the row's own end padding: the line is the row's last item, so
@@ -271,7 +285,9 @@ class BubbleCardView internal constructor(
         row.addView(icon, LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f) })
         val name = raw.text("name").orEmpty()
         val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, inherited)
-        val title = if (name.isEmpty()) null else (bubbleText(ctx, set) as GeckoCutText).apply {
+        val eid = config.entity
+        val useFriendlyName = name.isEmpty() && buttonType != "name" && eid != null
+        val title = if (name.isEmpty() && !useFriendlyName) null else (bubbleText(ctx, set) as GeckoCutText).apply {
             pageParagraph = true
             maxLines = 1
             // A flex container clips the text. A pinned title is a block and cuts with an ellipsis.
@@ -280,8 +296,12 @@ class BubbleCardView internal constructor(
             row.addView(this, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
         }
         fun renderTitle(): Float {
-            val iconName = ownIcon.orEmpty().trim()
-            val label = answers[name] ?: name
+            val state = eid?.let { ctx.store[it] }
+            // tools/icon.js getIcon: the registry wins over the state's own icon, even before a state arrives.
+            val iconName = ownIcon?.trim() ?: eid?.let { HaDisplay.registry[it]?.icon }
+                ?: state?.let { MdiIcons.resolveIconName(null, it) }.orEmpty()
+            // changeName(context, false) writes plain text. A template that resolves to "" stays blank.
+            val label = if (useFriendlyName) state?.attributes?.get("friendly_name") as? String ?: "" else answers[name] ?: name
             val empty = iconName.isEmpty()
             icon.setIcon(iconName.ifEmpty { "mdi:blank" }, iconColor)
             icon.layoutParams = (icon.layoutParams as LinearLayout.LayoutParams).apply {
@@ -298,7 +318,7 @@ class BubbleCardView internal constructor(
             return (if (empty) 16f else 30f + iconSize) + (if (label.isEmpty()) 0f else 30f) +
                 if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f
         }
-        answers = templates.bind(raw, config.entity, null) {
+        fun refreshTitle() {
             val inset = renderTitle()
             subLayer?.let { layer ->
                 if (layer.least != inset) {
@@ -308,6 +328,7 @@ class BubbleCardView internal constructor(
             }
             row.requestLayout()
         }
+        answers = templates.bind(raw, eid, null, ::refreshTitle)
         val inset = renderTitle()
         // `.bubble-line`: 6 px, 6 px corners, 60% opaque, to 14 px before the end.
         val line = View(ctx.context).apply {
@@ -349,6 +370,9 @@ class BubbleCardView internal constructor(
             }
         }
         addBlock(wrapped, height, containerRadius, clearsShadow)
+        if (eid != null && (useFriendlyName || ownIcon == null)) {
+            observe(eid) { refreshTitle() }
+        }
         if (subs != null) followSubButtons { null }
     }
 
@@ -724,31 +748,6 @@ internal fun bubbleActionLabel(tap: ActionConfig): String? = when (tap.action) {
     else -> null
 }?.ifEmpty { null }
 
-/** `setLayout`, but for the two grids of sub-buttons: `card_layout`, else `large` outside a masonry view. [pinned]: sub-buttons along the bottom, which leave no `normal` one. */
-internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boolean): Boolean = when (raw.text("card_layout")) {
-    "large" -> true
-    "normal" -> pinned
-    else -> pinned || ctx.viewType != null && ctx.viewType != "masonry"
-}
-
-private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: Float): Float =
-    ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
-
-/** `--row-height`, which only a sections view sets. */
-internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null
-
-/** `--row-gap`, which only a sections view sets. */
-internal fun bubbleRowGap(ctx: VitroCardContext): Float = if (ctx.viewType == "sections") rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
-
-/** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
-internal const val BUBBLE_MIN_ROWS = 0.8f
-
-/** The most rows the compat rule admits (`bubbleRows`). A card with more, drawn here only without Bubble's script, stops there. */
-internal const val BUBBLE_MAX_ROWS = 24f
-
-/** A large separator's `rows`, unless it says. */
-internal const val BUBBLE_SEPARATOR_ROWS = 0.8f
-
 /** How long a Bubble picture that failed to load waits before an update asks for it again. */
 internal const val PICTURE_RETRY_MS = 30_000L
 
@@ -760,12 +759,7 @@ internal fun hidesBubbleFrame(raw: JSONObject): Boolean = raw.opt("card_type") =
 
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
-    // `getGridOptions`: as many rows as the card's own `rows` say; a separator's 0.8, and with its own its height's.
-    gridDefaults = {
-        val rows = (raw.opt("rows") as? Number)?.toDouble()?.takeIf { it > 0 }
-        val asked = if (raw.opt("card_type") == "separator") if (rows == null) 0.8 else null else rows
-        HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
-    },
+    gridDefaults = { bubbleGridSize(raw) },
     // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
     build = {
         val look = BubbleLook.of(ctx, card)
