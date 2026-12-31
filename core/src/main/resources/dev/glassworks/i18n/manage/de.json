@@ -49,6 +49,7 @@
   "manage.about.idle": "Android kann die App optimieren, wenn das Gerät am Strom hängt und nicht benutzt wird.",
   "manage.about.optimize": "Optimieren",
   "manage.about.optimizeHint": "Damit startet Glassworks schneller. Das dauert ein paar Minuten.",
+  "manage.about.optimizeFailed": "Gib Speicherplatz auf dem Panel frei und versuche es erneut. Glassworks konnte die App nicht optimieren.",
   "manage.about.stillSlow": "Glassworks ist noch nicht optimiert. Versuche es später erneut.",
   "manage.about.intro": "Dieses Panel und seine Software.",
   "manage.about.license": "Lizenz",

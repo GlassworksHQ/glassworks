@@ -824,17 +824,17 @@ ${foot(viewer)}"""
             Optimization.INCONCLUSIVE, Optimization.UNKNOWN -> manageText("manage.about.unchecked")
         }
         val label = manageText("manage.about.optimized")
-        val stillNo = state == Optimization.NO && report.attempted
-        if (report.canOptimize) {
-            val title = manageText("manage.about.optimizeResult", "label" to label, "value" to value)
-            val hint = if (stillNo) manageText("manage.about.stillSlow") else manageText("manage.about.optimizeHint")
-            return ABOUT.fill("optimize", "title" to title, "hint" to hint,
-                "csrf_html" to csrf(v), "label" to manageText("manage.about.optimize"))
-        }
         val hint = when {
-            stillNo -> manageText("manage.about.stillSlow")
+            report.failed -> manageText("manage.about.optimizeFailed")
+            state == Optimization.NO && report.attempted -> manageText("manage.about.stillSlow")
+            report.canOptimize -> manageText("manage.about.optimizeHint")
             state == Optimization.NO -> manageText("manage.about.idle")
             else -> null
+        }
+        if (report.canOptimize) {
+            val title = manageText("manage.about.optimizeResult", "label" to label, "value" to value)
+            return ABOUT.fill("optimize", "title" to title, "hint" to hint.orEmpty(),
+                "csrf_html" to csrf(v), "label" to manageText("manage.about.optimize"))
         }
         return row(label, "", right = value, hint = hint)
     }

@@ -21,7 +21,12 @@ enum class Optimization(val refresh: Boolean = false) {
     YES, NO, CHECKING(true), RUNNING(true), INCONCLUSIVE, UNKNOWN
 }
 
-class OptimizationReport(val state: Optimization, available: Boolean = false, val attempted: Boolean = false) {
+class OptimizationReport(
+    val state: Optimization,
+    available: Boolean = false,
+    val attempted: Boolean = false,
+    val failed: Boolean = false,
+) {
     val canOptimize = available && (state == Optimization.NO || state == Optimization.INCONCLUSIVE)
 }
 
@@ -109,7 +114,7 @@ internal class OptimizationCheck(
     @Synchronized fun report(state: Optimization, files: File, installing: Boolean): OptimizationReport {
         val source = property("sys.glassworks.agent.source")
         if (source.isEmpty() || property("sys.glassworks.optimize.version") != "1:$source" ||
-            property("init.svc.glassworks_agent") != "running") return OptimizationReport(state)
+            property("init.svc.glassworks_agent") != "running") return OptimizationReport(state, failed = failed)
         val status = property("sys.glassworks.compile.status")
         val busy = installing || property("init.svc.glassworks_bundle") == "running" ||
             property("sys.glassworks.bundle.staged").isNotEmpty() || File(files, "frame/bundle-in/manifest").isFile ||
@@ -130,7 +135,8 @@ internal class OptimizationCheck(
             property("persist.glassworks.compile_after_update") != "off"
         val finished = status.substringBefore(':') in setOf("ok", "error", "skipped", "off") &&
             status.substringAfter(": ").startsWith("manual,") && compileVersion(status) == version.toString()
-        return OptimizationReport(state, available, failed || finished)
+        val manualError = finished && status.startsWith("error:")
+        return OptimizationReport(state, available, attempted = failed || finished, failed = failed || manualError)
     }
 
     @Synchronized fun request(state: Optimization, files: File, installing: Boolean): Boolean {

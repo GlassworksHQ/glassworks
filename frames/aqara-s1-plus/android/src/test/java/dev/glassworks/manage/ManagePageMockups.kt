@@ -55,6 +55,10 @@ class ManagePageMockups {
         f.optimization = Optimization.NO
         f.attempted = true
         save("optimized-after", b.get("/about"))
+        f.optimization = Optimization.INCONCLUSIVE
+        f.optimizationFailed = true
+        save("optimized-failed", b.get("/about"))
+        f.optimizationFailed = false
         f.attempted = false
         try {
             for (language in listOf("de", "pl")) {

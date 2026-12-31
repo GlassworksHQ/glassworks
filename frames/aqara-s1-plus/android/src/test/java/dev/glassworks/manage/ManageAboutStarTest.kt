@@ -78,6 +78,20 @@ class ManageAboutStarTest {
         assertEquals(1, f.optimizeRequests)
     }
 
+    @Test fun failedOptimizationGivesAFirstStepEvenWhenTheSizeIsInconclusive() {
+        val f = ManageFixture()
+        val b = f.Browser().also { it.signInWithHa() }
+        f.optimizationFailed = true
+        for (state in Optimization.entries) {
+            f.optimization = state
+            f.canOptimize = true
+            val page = b.get("/about").text()
+            assertTrue(state.name, "Free up some storage on the panel, then try again." in page)
+            assertTrue(state.name, "Glassworks couldn’t optimize the app." in page)
+            assertFalse(state.name, "Makes Glassworks open faster" in page)
+        }
+    }
+
     @Test fun aboutFollowsAnOptimizationAndOnlyOffersIdleAdviceForNo() {
         val f = ManageFixture()
         val version = SettingsItem.Info({ "Glassworks 1.3" }, { "" })

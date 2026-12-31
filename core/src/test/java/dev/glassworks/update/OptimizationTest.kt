@@ -89,6 +89,20 @@ class OptimizationTest {
         assertEquals("optimize", File(folder.root, "optimize").readText())
     }
 
+    @Test fun aFailedWriteIsReportedIndependentlyOfTheMeasurementUntilTheNextRequest() {
+        val props = supportedAgent()
+        val check = OptimizationCheck(123, "arm", { true }, { 0L }) { props[it].orEmpty() }
+        folder.newFolder("optimize.tmp")
+        assertEquals(false, check.request(Optimization.INCONCLUSIVE, folder.root, false))
+        for (state in Optimization.entries) assertEquals(true, check.report(state, folder.root, false).failed)
+        assertEquals(true, check.request(Optimization.INCONCLUSIVE, folder.root, false))
+        assertEquals(false, check.report(Optimization.INCONCLUSIVE, folder.root, false).failed)
+        props["sys.glassworks.compile.status"] = "error: manual, versionCode 123, job 456"
+        assertEquals(true, check.report(Optimization.INCONCLUSIVE, folder.root, false).failed)
+        props["sys.glassworks.compile.status"] = "ok: manual, versionCode 123, job 789"
+        assertEquals(false, check.report(Optimization.INCONCLUSIVE, folder.root, false).failed)
+    }
+
     @Test fun queuedAndRunningJobsCoalesceAndOnlyThisVersionsManualResultCounts() {
         var now = 0L
         val props = supportedAgent()

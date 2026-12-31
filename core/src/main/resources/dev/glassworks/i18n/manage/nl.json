@@ -49,6 +49,7 @@
   "manage.about.idle": "Android kan de app optimaliseren als het apparaat aan de stroom ligt en niet wordt gebruikt.",
   "manage.about.optimize": "Optimaliseren",
   "manage.about.optimizeHint": "Hierdoor start Glassworks sneller. Dit duurt een paar minuten.",
+  "manage.about.optimizeFailed": "Maak opslagruimte vrij op het paneel en probeer het opnieuw. Glassworks kon de app niet optimaliseren.",
   "manage.about.stillSlow": "Glassworks is nog niet geoptimaliseerd. Probeer het later opnieuw.",
   "manage.about.intro": "Dit paneel en zijn software.",
   "manage.about.license": "Licentie",
