@@ -520,10 +520,16 @@ export async function principal(req, env, includeToken = false) {
   }
 }
 
+// Our pages send no referrer, and then a browser doesn't name the origin of a form either. It still says that the form
+// came from this site, in a header no page can set.
+const ours = ({ headers }) =>
+  headers.get('Origin') === appOrigin ||
+  (headers.get('Origin') === 'null' && headers.get('Sec-Fetch-Site') === 'same-origin');
+
 export async function auth(req, env) {
   const url = new URL(req.url);
   if (!hosted(url, env)) return new Response(null, { status: 404 });
-  if (url.pathname === '/auth/logout' && req.method === 'POST' && req.headers.get('Origin') === appOrigin) {
+  if (url.pathname === '/auth/logout' && req.method === 'POST' && ours(req)) {
     const key = value(req, session);
     if (key) await authObject(env, key).signOut();
     return redirect('/', cookie(session));

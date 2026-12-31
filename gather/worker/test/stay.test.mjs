@@ -586,6 +586,21 @@ test('signing out revokes the token at GitHub, and works when GitHub does not an
   assert.equal(await w.status(cookie), 401);
 });
 
+test('the sign-out button works the way browsers send it, and only from our own page', async (t) => {
+  const w = await world(t);
+  const { cookie } = await w.signIn();
+  const agent = await w.agent(cookie);
+  const press = async (headers) => (await w.send('/auth/logout', { method: 'POST', headers: { cookie, ...headers } })).status;
+  for (const site of ['cross-site', 'same-site', 'none', undefined])
+    assert.equal(await press({ origin: 'null', ...(site && { 'Sec-Fetch-Site': site }) }), 405);
+  assert.equal(await press({ origin: 'https://example.invalid', 'Sec-Fetch-Site': 'same-origin' }), 405);
+  assert.equal(await press({ 'Sec-Fetch-Site': 'same-origin' }), 405);
+  assert.equal(await agent.status(), 200);
+  // A form on a page with "no-referrer".
+  assert.equal(await press({ origin: 'null', 'Sec-Fetch-Site': 'same-origin' }), 303);
+  assert.deepEqual([await w.status(cookie), await agent.asks()], [401, 'signed-out']);
+});
+
 test('an agent stays authorized for months, until it is revoked or its login signs out', async (t) => {
   const w = await world(t);
   const { cookie } = await w.signIn();
