@@ -1115,6 +1115,88 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchLaunchScreen);
   else watchLaunchScreen();
 
+  // ---- keep a focused field in view when the keyboard shrinks the page (#5569) -------------------
+  // On a full-screen panel the keyboard opens after a field has taken focus at full height, and
+  // GeckoView then pads its bottom (#4204). Gecko resizes the viewport without scrolling an already-
+  // focused field inside an inner scroll container (such as more-info-conversation's ha-assist-chat,
+  // whose min-height: 400px overflows ha-more-info-dialog's body) into view. When the viewport gets
+  // shorter, bring a focused editable field that fell out of the visible area back into view.
+  const NON_TEXT_INPUTS = new Set([
+    "button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit",
+  ]);
+  function focusedEditable() {
+    let el = document.activeElement;
+    while (el) {
+      const next = sr(el)?.activeElement;
+      if (!next || next === el) break;
+      el = next;
+    }
+    if (!el) return null;
+    if (el.localName === "textarea" || el.isContentEditable) return el;
+    if (el.localName === "input") return NON_TEXT_INPUTS.has((el.type || "text").toLowerCase()) ? null : el;
+    return null;
+  }
+  function composedParent(node) {
+    if (node.parentElement) return node.parentElement;
+    const root = node.getRootNode && node.getRootNode();
+    return root && root.host ? root.host : null;
+  }
+  function viewportHeight() {
+    const winH = typeof window.innerHeight === "number" && window.innerHeight > 0 ? window.innerHeight : 0;
+    const vv = window.visualViewport;
+    const vvH = vv && typeof vv.height === "number" && vv.height > 0 ? vv.height : 0;
+    if (winH && vvH) return Math.min(winH, vvH);
+    return winH || vvH;
+  }
+  function revealFocusedField() {
+    try {
+      const el = focusedEditable();
+      const h = viewportHeight();
+      if (!el || !(h > 0) || typeof el.getBoundingClientRect !== "function" || typeof el.scrollIntoView !== "function") return;
+      const r = el.getBoundingClientRect();
+      if (!r || !(r.height > 0 || r.width > 0)) return;
+      let top = 0;
+      let bottom = h;
+      if (typeof getComputedStyle === "function") {
+        for (let p = composedParent(el); p; p = composedParent(p)) {
+          if (p.scrollHeight > p.clientHeight + 1) {
+            const oy = getComputedStyle(p)?.overflowY;
+            if (oy === "auto" || oy === "scroll") {
+              const pr = typeof p.getBoundingClientRect === "function" ? p.getBoundingClientRect() : null;
+              if (pr) {
+                top = Math.max(top, pr.top);
+                bottom = Math.min(bottom, pr.bottom);
+              }
+            }
+          }
+        }
+      }
+      const visible = bottom - top;
+      if (!(visible > 0)) return;
+      const tall = r.height > visible * 0.6;
+      const pad = tall ? 0 : Math.min(24, Math.floor(visible / 6));
+      const hidden = tall ? (r.bottom <= top || r.top >= bottom) : (r.top < top || r.bottom > bottom - pad);
+      if (hidden) el.scrollIntoView({ block: tall ? "nearest" : "center", inline: "nearest" });
+    } catch (e) { /* element detached or cross-origin */ }
+  }
+  let lastViewportHeight = viewportHeight();
+  let revealQueued = false;
+  function onViewportResize() {
+    const h = viewportHeight();
+    if (!(h > 0)) return;
+    const shrank = lastViewportHeight > 0 && h < lastViewportHeight;
+    lastViewportHeight = h;
+    if (!shrank || revealQueued) return;
+    revealQueued = true;
+    const run = () => { revealQueued = false; revealFocusedField(); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else run();
+  }
+  window.addEventListener("resize", onViewportResize);
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+    window.visualViewport.addEventListener("resize", onViewportResize);
+  }
+
   // HA renders lazily and re-renders on navigation; re-apply cheaply.
   setInterval(apply, 1000);
   document.addEventListener("DOMContentLoaded", apply);

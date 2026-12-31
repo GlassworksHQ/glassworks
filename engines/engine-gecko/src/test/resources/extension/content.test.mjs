@@ -20,7 +20,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * mode): the styles content.js puts in it are `huiStyles`. [haPanel]: a function giving what partial-panel-resolver
  * shows now (null: nothing yet), in place of [hui].
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined, innerHeight = 800, visualHeight = undefined, activeElement = null } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -37,6 +37,11 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const events = [];
   const fromApp = [];
   const winListeners = {};
+  const vvListeners = {};
+  const visualViewport = visualHeight === undefined ? undefined : {
+    height: visualHeight,
+    addEventListener: (type, fn) => { (vvListeners[type] ||= []).push(fn); },
+  };
   // The page's localStorage ([storage]: its items, changed by the test as it goes).
   const items = storage ?? {};
   let storageReads = 0;
@@ -63,12 +68,15 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const haElement = { wrappedJSObject: { hass }, dispatchEvent: (e) => events.push(e), shadowRoot: { querySelector: (sel) => haHolds[sel] ?? null } };
 
   const window = {
+    innerHeight,
+    visualViewport,
     wrappedJSObject: { externalBus: (m) => toPage.push(m), history: { state: null } },
     dispatchEvent: (e) => events.push(e),
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
   window.top = frame ? {} : window;
   const document = {
+    activeElement,
     readyState: "loading",
     hidden: false,
     addEventListener: (type, fn) => { (domListeners[type] ||= []).push(fn); },
@@ -121,7 +129,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       }
     },
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
-    getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] ?? "" }),
+    getComputedStyle: (el) => ({ getPropertyValue: (name) => vars[name] ?? "", overflowY: el?.overflowY ?? "visible" }),
   };
   // The page's history, by path, and where it is now.
   const steps = [ctx.location.pathname + ctx.location.search];
@@ -135,6 +143,12 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   return {
     steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
+    resize(height, vvHeight) {
+      window.innerHeight = height;
+      if (visualViewport && vvHeight !== undefined) visualViewport.height = vvHeight;
+      (winListeners.resize || []).forEach((f) => f());
+      if (visualViewport && vvHeight !== undefined) (vvListeners.resize || []).forEach((f) => f());
+    },
     edit(on) { editing = on; },
     emit(type, detail, source) {
       const path = Array.isArray(source) ? source : [{ localName: source }];
@@ -1899,4 +1913,109 @@ test("moreInfo is for the panel's own Home Assistant only", () => {
   assert.equal(opened({}, "https://homeassistant.local:8123"), 0);
   assert.equal(opened({}, undefined), 0);
   assert.equal(opened({}, "not an address"), 0);
+});
+
+test("viewport shrink scrolls a shadow-DOM focused input back into view (#5569)", () => {
+  const scrolls = [];
+  const input = {
+    localName: "input",
+    type: "text",
+    getBoundingClientRect: () => ({ top: 470, bottom: 494, height: 24, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const haInput = { shadowRoot: { activeElement: input } };
+  const chat = { shadowRoot: { activeElement: haInput } };
+  const scroller = {
+    overflowY: "auto",
+    scrollHeight: 448,
+    clientHeight: 354,
+    getBoundingClientRect: () => ({ top: 68, bottom: 422 }),
+    shadowRoot: { activeElement: chat },
+  };
+  input.getRootNode = () => ({ host: haInput });
+  haInput.getRootNode = () => ({ host: chat });
+  chat.parentElement = scroller;
+  const p = page({ launchScreen: false, innerHeight: 800, activeElement: scroller });
+
+  p.resize(422);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "center", inline: "nearest" }]);
+
+  // Growing the viewport again (keyboard dismissed) does not scroll.
+  p.resize(800);
+  p.frame();
+  assert.equal(scrolls.length, 1);
+
+  // A second shrink (keyboard suggestion bar grows taller) scrolls again if covered.
+  p.resize(422);
+  p.frame();
+  p.resize(390);
+  p.frame();
+  assert.equal(scrolls.length, 3);
+});
+
+test("viewport shrink respects an ancestor scroll container's own bottom clip (#5569)", () => {
+  const scrolls = [];
+  // Centered modal ends at y=470 inside a 510px viewport; input at y=480..504 is inside window but clipped by modal.
+  const input = {
+    localName: "input",
+    type: "text",
+    getBoundingClientRect: () => ({ top: 480, bottom: 504, height: 24, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const scroller = {
+    overflowY: "auto",
+    scrollHeight: 448,
+    clientHeight: 362,
+    getBoundingClientRect: () => ({ top: 108, bottom: 470 }),
+  };
+  input.parentElement = scroller;
+  const p = page({ launchScreen: false, innerHeight: 900, activeElement: input });
+
+  p.resize(510);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "center", inline: "nearest" }]);
+});
+
+test("viewport shrink leaves already-visible inputs and non-text inputs alone (#5569)", () => {
+  const scrolls = [];
+  // Assist dialog input at y=354..376 inside a 422px viewport: plenty of room above keyboard.
+  const visibleInput = {
+    localName: "input",
+    type: "text",
+    getBoundingClientRect: () => ({ top: 354, bottom: 376, height: 22, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  const p = page({ launchScreen: false, innerHeight: 800, activeElement: visibleInput });
+  p.resize(422);
+  p.frame();
+  assert.deepEqual(scrolls, []);
+
+  // Button input never scrolls.
+  const button = {
+    localName: "input",
+    type: "button",
+    getBoundingClientRect: () => ({ top: 500, bottom: 540, height: 40, width: 100 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  p.document.activeElement = button;
+  p.resize(380);
+  p.frame();
+  assert.deepEqual(scrolls, []);
+
+  // Tall textarea uses block: "nearest" only when completely outside the viewport.
+  const tall = {
+    localName: "textarea",
+    getBoundingClientRect: () => ({ top: 50, bottom: 450, height: 400, width: 400 }),
+    scrollIntoView: (opts) => scrolls.push({ ...opts }),
+  };
+  p.document.activeElement = tall;
+  p.resize(350);
+  p.frame();
+  assert.deepEqual(scrolls, [], "partially visible tall textarea keeps caret position");
+
+  tall.getBoundingClientRect = () => ({ top: 400, bottom: 800, height: 400, width: 400 });
+  p.resize(300);
+  p.frame();
+  assert.deepEqual(scrolls, [{ block: "nearest", inline: "nearest" }]);
 });

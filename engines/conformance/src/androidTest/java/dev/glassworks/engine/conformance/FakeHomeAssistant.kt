@@ -112,6 +112,7 @@ class FakeHomeAssistant(port: Int = 0) {
         val body = when (p) {
             "/storage/write", "/storage/read" -> STORAGE
             KEYBOARD_PAGE -> KEYBOARD
+            KEYBOARD_SCROLL_PAGE -> KEYBOARD_SCROLL
             TYPING_PAGE -> TYPING
             else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
         }.toByteArray()
@@ -259,6 +260,14 @@ class FakeHomeAssistant(port: Int = 0) {
         const val KEYBOARD_PAGE = "/auth/keyboard"
         private const val KEYBOARD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
             "<body style='margin:0;background:#8bc'><div style='position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px'><input id=f style='font-size:18px;padding:8px;width:60%'></div>" +
+            "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
+
+        /** A field at the bottom of an inner scrollable dialog box that overflows once the keyboard shrinks the page (like more-info-conversation's min-height: 400px, #5569). */
+        const val KEYBOARD_SCROLL_PAGE = "/auth/keyboard-scroll"
+        private const val KEYBOARD_SCROLL = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
+            "<body style='margin:0;background:#8bc'><div style='height:100dvh;display:flex;flex-direction:column'><div style='height:48px;flex:none;background:#eee'></div>" +
+            "<div style='flex:1;overflow:auto;padding:16px;box-sizing:border-box'><div style='min-height:380px;display:flex;flex-direction:column'><div style='flex:1'></div>" +
+            "<input id=f style='font-size:18px;padding:8px;width:60%'></div></div></div>" +
             "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
 
         // Each page reports both values only after the IndexedDB transaction commits.
