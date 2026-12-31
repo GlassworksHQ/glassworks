@@ -5,6 +5,7 @@
 package dev.glassworks.update
 
 import dev.glassworks.testing.RepoFiles
+import java.util.concurrent.FutureTask
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -70,7 +71,9 @@ class OptimizationTest {
         val running = "running: speed-profile, versionCode 123, 541 MB available, profman"
         assertEquals(null, job.read(running, false))
         assertEquals(null, job.read(running.replace("123", "1234"), true))
-        assertEquals(Optimization.UNKNOWN, job.read("waiting: versionCode 123, the kiosk's first start", true))
+        assertEquals(Optimization.RUNNING, job.read("waiting: versionCode 123, the kiosk's first start", true))
+        assertEquals(Optimization.RUNNING, job.read("waiting: low memory, 230 MB available", true))
+        assertEquals(Optimization.RUNNING, job.read("waiting: another update is running", true))
         assertEquals(Optimization.RUNNING, job.read(running, true))
         now += 15 * 60_000
         assertEquals(null, job.read(running, true))
@@ -78,5 +81,17 @@ class OptimizationTest {
         assertEquals(null, job.read("ok: speed-profile, versionCode 123, 44 s, odex 0 MB", false))
         assertEquals(Optimization.RUNNING, job.read(running, true))
         assertEquals(null, job.read("", false))
+    }
+
+    @Test fun aSlowScanKeepsThePageLiveUntilItFinishes() {
+        var now = 0L
+        val check = OptimizationCheck(123, "arm", { true }, { now }) { "" }
+        val scan = FutureTask { Optimization.YES }
+        assertEquals(Optimization.CHECKING, check.await(scan, 0))
+        now += 120_000
+        assertEquals(Optimization.UNKNOWN, check.await(scan, 0))
+        scan.run()
+        assertEquals(Optimization.YES, check.await(scan, 0))
+        assertEquals(Optimization.CHECKING, check.await(FutureTask { Optimization.NO }, 0))
     }
 }

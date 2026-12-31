@@ -41,6 +41,7 @@
   "manage.about.optimized": "Optimiert",
   "manage.about.yes": "Ja",
   "manage.about.no": "Nein",
+  "manage.about.checking": "Wird geprüft…",
   "manage.about.optimizing": "Wird optimiert…",
   "manage.about.unchecked": "Prüfung nicht möglich",
   "manage.about.idle": "Android kann die App optimieren, wenn das Gerät am Strom hängt und nicht benutzt wird.",

@@ -10,7 +10,6 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.update.Optimization
-import dev.glassworks.update.OptimizationStatus
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.PageShell.Look
 import org.junit.Assume.assumeTrue
@@ -46,7 +45,7 @@ class ManagePageMockups {
         val b = f.Browser().also { it.signInWithHa() }
         save("optimized-before", b.get("/about"))
         for (state in Optimization.entries) {
-            f.optimization = OptimizationStatus(state, state == Optimization.RUNNING)
+            f.optimization = state
             save("optimized-${state.name.lowercase()}", b.get("/about"))
         }
     }

@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.FutureTask
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.ZipEntry
@@ -29,6 +30,61 @@ class ListedCodeTest {
         var passes = 0
         assertThrows(IllegalStateException::class.java) { listedCode(apk()) { ++passes == 1 } }
         assertEquals(2, passes)
+    }
+
+    @Test fun loadingDefersTheScanForTwoMinutesThenStopsReloadingUntilReady() {
+        var now = 0L
+        var ready = false
+        val apk = apk()
+        val cache = folder.newFile()
+        val check = OptimizationCheck(123, "arm", { ready }, { now }) { "" }
+        fun about(): Optimization {
+            val task = FutureTask { check.checkApp(apk, cache, 29) }
+            task.run()
+            return check.await(task, 0)
+        }
+        assertEquals(Optimization.CHECKING, about())
+        now = 119_999
+        assertEquals(Optimization.CHECKING, about())
+        now++
+        assertEquals(Optimization.UNKNOWN, about())
+        now += 180_000
+        assertEquals(Optimization.UNKNOWN, about())
+        assertEquals(0L, cache.length())
+        ready = true
+        assertEquals(Optimization.UNKNOWN, about()) // this sample is too small
+        assertEquals(120L, cachedListedCode(apk, 123, cache) { false })
+    }
+
+    @Test fun anUpdateDuringTheScanOrANewPageLoadNeedsAnotherCheck() {
+        var status = ""
+        val apk = apk()
+        val cache = folder.newFile()
+        val change = OptimizationCheck(123, "arm", { status = "waiting: low memory"; true }) { status }
+        assertEquals(Optimization.CHECKING, change.checkApp(apk, cache, 29))
+        var passes = 0
+        val loading = OptimizationCheck(123, "arm", { ++passes < 3 }) { "" }
+        assertEquals(Optimization.CHECKING, loading.checkApp(apk, folder.newFile(), 29))
+    }
+
+    @Test fun waitingAndRunningShareOneDeadlineThenAboutChecksTheApk() {
+        val apk = apk()
+        val cache = folder.newFile()
+        var now = 0L
+        var status = "waiting: versionCode 123, the kiosk's first start"
+        val check = OptimizationCheck(123, "arm", { true }, { now }) { key ->
+            if (key == "sys.glassworks.compile.status") status else "running"
+        }
+        assertEquals(Optimization.RUNNING, check.checkApp(apk, cache, 29))
+        now = 10 * 60_000L
+        status = "waiting: low memory, 230 MB available"
+        assertEquals(Optimization.RUNNING, check.checkApp(apk, cache, 29))
+        status = "running: speed-profile, versionCode 123, 541 MB available, profman"
+        assertEquals(Optimization.RUNNING, check.checkApp(apk, cache, 29))
+        assertEquals(0L, cache.length())
+        now = 15 * 60_000L
+        assertEquals(Optimization.UNKNOWN, check.checkApp(apk, cache, 29)) // no ODEX in this fixture
+        assertEquals(120L, cachedListedCode(apk, 123, cache) { false })
     }
 
     @Test fun rejectsAProfileForAnotherReleaseOrFormat() {

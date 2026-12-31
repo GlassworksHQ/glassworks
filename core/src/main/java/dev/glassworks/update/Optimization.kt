@@ -17,9 +17,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
-enum class Optimization { YES, NO, RUNNING, UNKNOWN }
-
-data class OptimizationStatus(val state: Optimization, val refresh: Boolean = false)
+enum class Optimization(val refresh: Boolean = false) {
+    YES, NO, CHECKING(true), RUNNING(true), UNKNOWN
+}
 
 // Only pairs measured on panels. The ISA is the app process's, not necessarily the device's first ABI.
 internal val measured = setOf(27 to "arm64", 29 to "arm", 30 to "arm64")
@@ -57,7 +57,7 @@ internal class CompileProgress(private val version: Int, private val now: () -> 
         }
         val start = since ?: now().also { since = it }
         if (now() - start >= 15 * 60_000L) return null
-        return if (waiting) Optimization.UNKNOWN else Optimization.RUNNING
+        return Optimization.RUNNING
     }
 }
 
@@ -66,20 +66,22 @@ internal class OptimizationCheck(
     private val version: Int,
     private val isa: String,
     private val ready: () -> Boolean,
+    private val now: () -> Long = SystemClock::elapsedRealtime,
     private val property: (String) -> String,
 ) {
-    private val progress = CompileProgress(version, SystemClock::elapsedRealtime)
-    private var task: FutureTask<OptimizationStatus>? = null
+    private val progress = CompileProgress(version, now)
+    private var checkingSince: Long? = null
+    private var task: FutureTask<Optimization>? = null
 
-    @Synchronized fun start(context: Context): FutureTask<OptimizationStatus> {
+    @Synchronized fun start(context: Context): FutureTask<Optimization> {
         task?.takeUnless { it.isDone }?.let { return it }
         val app = context.applicationContext
         val next = FutureTask {
             try {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-                checkApp(app)
+                checkApp(File(app.applicationInfo.sourceDir), File(app.cacheDir, "listed-code"), Platform.apiLevel)
             } catch (_: Exception) {
-                OptimizationStatus(Optimization.UNKNOWN)
+                Optimization.UNKNOWN
             }
         }
         task = next
@@ -87,26 +89,37 @@ internal class OptimizationCheck(
         return next
     }
 
-    fun about(context: Context): OptimizationStatus = try {
-        start(context).get(1, TimeUnit.SECONDS)
-    } catch (_: TimeoutException) {
-        OptimizationStatus(Optimization.UNKNOWN, refresh = true)
+    fun about(context: Context): Optimization = await(start(context), 1_000)
+
+    /** Count from About's first pending answer, not the update receiver. A dashboard that never
+     * loads must not keep reloading About. A later manual visit can still get a real answer. */
+    fun await(scan: FutureTask<Optimization>, waitMs: Long): Optimization {
+        val answer = try {
+            scan.get(waitMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            Optimization.CHECKING
+        }
+        synchronized(this) {
+            if (answer != Optimization.CHECKING) {
+                checkingSince = null
+                return answer
+            }
+            val start = checkingSince ?: now().also { checkingSince = it }
+            return if (now() - start < 120_000L) Optimization.CHECKING else Optimization.UNKNOWN
+        }
     }
 
-    private fun checkApp(app: Context): OptimizationStatus {
+    fun checkApp(apk: File, cache: File, api: Int): Optimization {
         val status = property("sys.glassworks.compile.status")
         val alive = status.isNotEmpty() && property("init.svc.glassworks_update") == "running"
-        val job = progress.read(status, alive)
-        if (job == Optimization.RUNNING) return OptimizationStatus(job, refresh = true)
-        val unknown = OptimizationStatus(Optimization.UNKNOWN, refresh = job != null)
-        val apk = File(app.applicationInfo.sourceDir)
-        val listed = cachedListedCode(apk, version, File(app.cacheDir, "listed-code"), ready) ?: return unknown
-        if (job != null || !apk.isFile) return unknown
+        progress.read(status, alive)?.let { return it }
+        val listed = cachedListedCode(apk, version, cache, ready) ?: return Optimization.CHECKING
+        if (!apk.isFile) return Optimization.UNKNOWN
         val odex = File(File(apk.parentFile, "oat"), "$isa/base.odex")
         val size = odex.length()
         // A compile can start while we read the APK. Don't report a partial file as a failed job.
-        if (status != property("sys.glassworks.compile.status")) return OptimizationStatus(Optimization.UNKNOWN, refresh = true)
-        return OptimizationStatus(optimization(Platform.apiLevel, isa, listed, size))
+        if (status != property("sys.glassworks.compile.status")) return Optimization.CHECKING
+        return optimization(api, isa, listed, size)
     }
 }
 
@@ -122,6 +135,8 @@ internal fun cachedListedCode(apk: File, version: Int, cache: File, ready: () ->
     if (!ready()) return null
     val count = try {
         listedCode(apk, ready)
+    } catch (_: IllegalStateException) {
+        return null // the dashboard started loading again between passes
     } catch (_: IllegalArgumentException) {
         0L // no usable profile, including debug builds
     }

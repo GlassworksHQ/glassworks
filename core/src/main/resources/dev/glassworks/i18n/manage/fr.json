@@ -41,6 +41,7 @@
   "manage.about.optimized": "Optimisée",
   "manage.about.yes": "Oui",
   "manage.about.no": "Non",
+  "manage.about.checking": "Vérification…",
   "manage.about.optimizing": "Optimisation…",
   "manage.about.unchecked": "Vérification impossible",
   "manage.about.idle": "Android peut optimiser l’application quand l’appareil est branché et au repos.",

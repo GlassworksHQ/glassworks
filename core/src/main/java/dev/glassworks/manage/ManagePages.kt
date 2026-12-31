@@ -30,7 +30,6 @@ import dev.glassworks.pane.shown
 import dev.glassworks.brand.Tokens
 import dev.glassworks.theme.Themes
 import dev.glassworks.update.Optimization
-import dev.glassworks.update.OptimizationStatus
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
@@ -716,6 +715,7 @@ ${foot(viewer)}"""
         val value = when (state) {
             Optimization.YES -> manageText("manage.about.yes")
             Optimization.NO -> manageText("manage.about.no")
+            Optimization.CHECKING -> manageText("manage.about.checking")
             Optimization.RUNNING -> manageText("manage.about.optimizing")
             Optimization.UNKNOWN -> manageText("manage.about.unchecked")
         }
@@ -723,11 +723,11 @@ ${foot(viewer)}"""
         return row(manageText("manage.about.optimized"), "", right = value, hint = hint)
     }
 
-    fun about(s: PanelStatus, v: Viewer, status: OptimizationStatus? = null, paused: Boolean = false): String {
+    fun about(s: PanelStatus, v: Viewer, status: Optimization? = null, paused: Boolean = false): String {
         val live = status?.refresh == true
         val line = if (live) liveLine("/about", manageText("manage.live.optimization"), paused) else ""
         val reload = if (live && !paused) liveReload("/about") else ""
-        val own = ownCard(v, s, "about", status?.let { optimized(it.state) }.orEmpty())
+        val own = ownCard(v, s, "about", status?.let(::optimized).orEmpty())
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) }
         val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>$line$own<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main, head = reload)

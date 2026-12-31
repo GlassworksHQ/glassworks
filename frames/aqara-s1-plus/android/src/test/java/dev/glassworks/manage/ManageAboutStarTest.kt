@@ -8,7 +8,6 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.update.Optimization
-import dev.glassworks.update.OptimizationStatus
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,13 +20,18 @@ class ManageAboutStarTest {
         f.statusFn = { f.status.copy(sections = f.status.sections + SettingsSection("about", "About", listOf(version))) }
         val b = f.Browser().also { it.signInWithHa() }
         assertFalse("<b>Optimized</b>" in b.get("/about").text())
-        for ((state, word) in mapOf(Optimization.NO to "No", Optimization.YES to "Yes", Optimization.RUNNING to "Optimizing…", Optimization.UNKNOWN to "Couldn")) {
-            f.optimization = OptimizationStatus(state, state == Optimization.RUNNING)
+        for ((state, word) in mapOf(
+            Optimization.NO to "No", Optimization.YES to "Yes", Optimization.CHECKING to "Checking…",
+            Optimization.RUNNING to "Optimizing…", Optimization.UNKNOWN to "Couldn",
+        )) {
+            f.optimization = state
             val page = b.get("/about").text()
             val row = page.substringAfter("<b>Glassworks 1.3</b>", "").substringAfter("<b>Optimized</b>", "").substringBefore("</div>\n").substringBefore("<div class=\"row")
             assertTrue(row, row.contains("<em>$word"))
             assertTrue(row, ("plugged in and idle" in row.substringAfter("</em>")) == (state == Optimization.NO))
-            assertTrue(("http-equiv=\"refresh\"" in page) == (state == Optimization.RUNNING))
+            val live = state == Optimization.RUNNING || state == Optimization.CHECKING
+            assertTrue(("http-equiv=\"refresh\"" in page) == live)
+            assertTrue(("This page reloads every 3 seconds" in page) == live)
             assertFalse("http-equiv=\"refresh\"" in b.get("/about?live=off").text())
         }
     }

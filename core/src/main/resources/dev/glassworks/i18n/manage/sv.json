@@ -41,6 +41,7 @@
   "manage.about.optimized": "Optimerad",
   "manage.about.yes": "Ja",
   "manage.about.no": "Nej",
+  "manage.about.checking": "Kontrollerar…",
   "manage.about.optimizing": "Optimerar…",
   "manage.about.unchecked": "Kunde inte kontrollera",
   "manage.about.idle": "Android kan optimera appen när enheten är ansluten till ström och inte används.",

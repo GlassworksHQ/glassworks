@@ -145,7 +145,7 @@ class ManageFixture(
 
     /** What the update service knows; null while it isn't running. */
     var update: PanelUpdate? = null
-    var optimization: dev.glassworks.update.OptimizationStatus? = null
+    var optimization: dev.glassworks.update.Optimization? = null
 
     /** What the update service knows about a self-installing frame update; null when none applies. */
     var frameUpdate: PanelUpdate? = null
