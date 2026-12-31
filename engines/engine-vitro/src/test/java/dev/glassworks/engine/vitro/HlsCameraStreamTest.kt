@@ -122,8 +122,12 @@ class HlsCameraStreamTest {
         assertTrue(OpenDecoders.any)
         val since = SystemClock.uptimeMillis()
         var ended = false
+        // Held, or its thread can answer before the look below.
+        val held = java.util.concurrent.CountDownLatch(1)
+        android.os.Handler(players.single().playbackLooper).post { held.await(10, java.util.concurrent.TimeUnit.SECONDS) }
         OpenDecoders.releaseThen { ended = true }
         assertFalse("it waits for the player", ended)
+        held.countDown()
         soon("the player's answer") { ended }
         assertEquals("the limit can't have ended it", since, SystemClock.uptimeMillis())
         s.close()
