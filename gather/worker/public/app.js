@@ -107,7 +107,7 @@ function render() {
         ? 'Local demo'
         : '@' + (room.you || room.login);
   el('roomName').textContent = room.title || room.frame.name;
-  el('rename').hidden = room.role !== 'maintainer';
+  el('rename').hidden = el('move').hidden = room.role !== 'maintainer';
   el('crumb').textContent = owner ? 'Live support' : room.title ? room.frame.name : 'Session';
   el('home').hidden = true;
   el('back').hidden = room.role !== 'maintainer';
@@ -2002,19 +2002,14 @@ function drawDetail() {
   const directory = el('directory');
   directory.replaceChildren();
   for (const item of sessions.filter((s) => view !== 'pending' || s.pending)) {
-    const row = piece('a', '', 'session');
-    row.href = '/?session#' + item.key;
-    row.target = '_blank';
-    row.rel = 'noreferrer';
+    const row = piece('div', '', 'session');
     const started = item.created ? ' · ' + clock(item.created) : '';
     const header = piece('div', '', 'line');
     const state = item.pending ? 'Review pending' : item.joined ? 'Live' : 'Invited';
     const badge = piece('span', '', 'badge ' + (item.pending ? 'pending' : item.joined ? 'live' : ''));
     badge.append(piece('span', '', 'dot' + (item.pending ? ' pending' : item.joined ? '' : ' off')), state);
-    header.append(
-      piece('strong', item.title || item.device || item.links?.[0]?.title || item.step || 'Support session' + started),
-      badge,
-    );
+    const name = item.title || item.device || item.links?.[0]?.title || item.step || 'Support session' + started;
+    header.append(piece('strong', name), badge);
     row.append(
       header,
       piece(
@@ -2042,9 +2037,16 @@ function drawDetail() {
     const tags = piece('div', '', 'row');
     if (item.agent) tags.append(piece('span', 'Gather AI', 'badge live'));
     for (const l of item.links || []) tags.append(piece('span', '#' + l.number, 'badge'));
-    const enter = piece('span', 'Open session', 'enter');
+    const move = button('Move', () => moveSession(item.key, item.frame, name), 'quiet');
+    move.setAttribute('aria-label', 'Move ' + name + ' to a frame');
+    // The link covers the whole card. The button sits above it.
+    const enter = piece('a', 'Open session', 'enter');
+    enter.href = '/?session#' + item.key;
+    enter.target = '_blank';
+    enter.rel = 'noreferrer';
+    enter.setAttribute('aria-label', 'Open ' + name);
     enter.append(icon('arrow'));
-    foot.append(tags, enter);
+    foot.append(tags, move, enter);
     row.append(foot);
     directory.append(row);
   }
@@ -2417,6 +2419,100 @@ el('rename').onclick = () => {
   );
   title.select();
 };
+// Lists the catalog's frames. The server looks the choice up again and takes nothing else from here.
+async function moveSession(session, current, name) {
+  const body = piece('div', '', 'frames'),
+    status = piece('small', '');
+  status.setAttribute('role', 'alert');
+  body.append(piece('p', 'Loading frames…'));
+  const move = async () => {
+    const picked = body.querySelector('input:checked')?.value;
+    if (!picked || picked === current) {
+      status.textContent = 'Choose another frame first.';
+      return false;
+    }
+    try {
+      const res = await fetch('/rooms/frame', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
+        body: JSON.stringify({ frame: picked }),
+      });
+      if (!res.ok) {
+        status.textContent = (await res.json()).error;
+        return false;
+      }
+    } catch {
+      status.textContent = 'Could not move the session. Check your connection and try again.';
+      return false;
+    }
+    // A room hears about it by itself. The workspace follows the session to where it went.
+    if (room) return;
+    selected = picked;
+    view = 'overview';
+    await load();
+  };
+  sheet(
+    'Move to a frame',
+    [
+      piece('p', '“' + name + '” keeps its name, people, messages and files. Everyone in it sees the new frame.'),
+      body,
+      status,
+    ],
+    [
+      ['Move', move, 'primary'],
+      ['Cancel', undefined, 'quiet'],
+    ],
+  );
+  let frames;
+  try {
+    frames = workspace?.frames ?? (await (await fetch('/workspace', { cache: 'no-store' })).json()).frames;
+    frames = [...frames].sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    body.replaceChildren(piece('p', 'Could not load the frames. Close this and try again.'));
+    return;
+  }
+  const find = textInput('', 'Find a frame');
+  find.type = 'search';
+  find.setAttribute('aria-label', 'Find a frame');
+  const list = piece('div', '', 'framelist');
+  list.setAttribute('role', 'radiogroup');
+  list.setAttribute('aria-label', 'Frames');
+  for (const { id, name: label, status: stage } of [
+    { id: 'other', name: 'No frame', status: 'a new device' },
+    ...frames,
+  ]) {
+    const row = piece('label', ''),
+      pick = document.createElement('input');
+    Object.assign(pick, { type: 'radio', name: 'frame', value: id, checked: id === current });
+    row.append(pick, piece('span', label));
+    const note = id === current ? 'now' : stage === 'stable' ? '' : stage;
+    if (note) row.append(piece('small', note));
+    list.append(row);
+  }
+  const none = piece('p', 'No matching frames.');
+  none.hidden = true;
+  find.oninput = () => {
+    const text = find.value.trim().toLowerCase();
+    let shown = 0;
+    for (const row of list.children) {
+      // The chosen one stays in sight, and in reach of the arrow keys.
+      row.hidden = !row.children[1].textContent.toLowerCase().includes(text) && !row.firstChild.checked;
+      if (!row.hidden) shown++;
+    }
+    none.hidden = !!shown;
+  };
+  list.onchange = () => (status.textContent = '');
+  // Browsers don't submit a form from a radio button here.
+  list.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    el('sheetActions').querySelector('.primary').click();
+  };
+  body.replaceChildren(find, list, none);
+  // Not the search field: on a phone that would open the keyboard over the list.
+  list.querySelector('input:checked')?.focus();
+}
+el('move').onclick = () => moveSession(key, room.frame.id, room.title || room.frame.name);
 el('end').onclick = () => {
   const count = room.files?.length || 0;
   sheet(

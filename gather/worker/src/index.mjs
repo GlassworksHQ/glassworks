@@ -25,6 +25,7 @@ import {
   kilnMessage,
   kilnOrigin,
   kilnView,
+  moveKiln,
   offerKiln,
   tooMany,
 } from './kiln.mjs';
@@ -70,6 +71,24 @@ const directory = (env) => env.WORKSPACES.get(env.WORKSPACES.idFromName('team'))
 const seats = { maintainer: 12, owner: 4, observer: 20, agent: 3, kiln: 4 };
 const roomBytes = 8 * 1024 ** 3;
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+// A device Glassworks doesn't know yet has only the name somebody gave it.
+const unlisted = (name) => ({
+  id: 'other',
+  name,
+  status: 'bring-up',
+  summary: '',
+  display: null,
+  api: null,
+  image: false,
+});
+// The design and team scripts belong to the directory, not every room snapshot.
+function roomFrame(listed) {
+  const frame = { ...listed };
+  delete frame.model;
+  delete frame.scripts;
+  delete frame.pr;
+  return frame;
+}
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -129,6 +148,25 @@ export default {
       const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
       return githubAction(stub, key, await principal(req, env, true), await req.json().catch(() => null), env);
     }
+    // The request only names a frame. What the room gets comes from the catalog.
+    if (url.pathname === '/rooms/frame' && origin === url.origin && req.method === 'POST') {
+      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
+      if (
+        !key ||
+        req.headers.get('Content-Type') !== 'application/json' ||
+        Number(req.headers.get('Content-Length')) > 512
+      )
+        return deny();
+      const user = await principal(req, env, true);
+      if (!user) return json({ error: 'Sign in required' }, 401);
+      const { frame: id } = (await req.json().catch(() => null)) ?? {};
+      const { frames } = await teamCatalog(await catalog(isLocal, ctx, user.token), env);
+      const listed = frames.find((f) => f.id === id);
+      if (!listed && id !== 'other') return json({ error: 'This frame isn’t in the catalog.' }, 400);
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
+      const refused = await stub.move(key, user.id, listed ? roomFrame(listed) : null);
+      return refused ? json({ error: refused.error }, refused.status) : json({ ok: true });
+    }
     const transfer = /^\/transfer\/(stage|share|[0-9a-f-]{36})$/.exec(url.pathname);
     if (transfer && req.method === 'PUT' && env.FILES && origin === url.origin) {
       return uploadTransfer(req, env, await principal(req, env), transfer[1]);
@@ -177,14 +215,10 @@ export default {
       // Most bring-ups start before a frame exists. Those rooms carry a plain device name.
       const device = clean(input?.device, 80);
       const selectedFrame = device
-        ? { id: 'other', name: device, status: 'bring-up', summary: '', display: null, api: null, image: false }
+        ? unlisted(device)
         : data.frames.find((f) => f.id === (input?.frame ?? (isLocal ? 'aqara-s1-plus' : null)));
       if (!input || !selectedFrame) return json({ error: 'Unknown frame' }, 400);
-      // The design and team scripts belong to the directory, not every room snapshot.
-      const frame = { ...selectedFrame };
-      delete frame.model;
-      delete frame.scripts;
-      delete frame.pr;
+      const frame = roomFrame(selectedFrame);
       const id = random(12);
       return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, {
         method: 'POST',
@@ -230,6 +264,8 @@ export default {
   },
 };
 const textLimit = 4000;
+// Where the team's list shows a room. The name somebody typed for its device stays with it.
+const filed = ({ frame, typed }) => ({ frame: frame.id, device: frame.id === 'other' ? frame.name : typed });
 const checks = { screen: 'Check the display', startup: 'Check Android startup' };
 function record(room, type, fields = {}) {
   room.events.push({ seq: ++room.seq, at: Date.now(), type, ...fields });
@@ -295,8 +331,7 @@ export class Room extends DurableObject {
         });
         await directory(this.env).add({
           key: keys.maintainer,
-          frame: frame.id,
-          device: frame.id === 'other' ? frame.name : undefined,
+          ...filed({ frame }),
           title,
           login,
           created,
@@ -542,6 +577,30 @@ export class Room extends DurableObject {
       room.links = remove ? links : [...links, ref];
       await this.commit(room);
       return true;
+    });
+  }
+  // File the room under a frame, or under none again. People, messages, files and the title stay.
+  move(key, creator, listed) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (!(await this.manages(key, creator))) return { status: 403, error: 'Only a maintainer can move this session.' };
+      const room = await this.ctx.storage.get('room');
+      const from = room.frame;
+      const frame = listed ?? unlisted(room.typed ?? from.name);
+      if (frame.id === from.id) return null;
+      // The owner's consent and the name of their backup are bound to the step's frame.
+      if (room.device?.proposal)
+        return { status: 409, error: 'A device step is still open. Finish or cancel it, then move the session.' };
+      if (!moveKiln(room, frame, room.id + random(20)))
+        return {
+          status: 409,
+          error: 'The owner is sharing an install from Kiln. Wait until it stops, then move the session.',
+        };
+      if (from.id === 'other') room.typed = from.name;
+      record(room, 'moved', { title: listed ? 'Moved to ' + frame.name : 'No longer filed under a frame' });
+      await this.commit(room);
+      // Whoever moved it looks at the list next.
+      await directory(this.env).summary(room.id, filed(room));
+      return null;
     });
   }
   claimArchive(key, creator, id, version, op) {
@@ -1297,6 +1356,7 @@ export class Room extends DurableObject {
     if (!housekeeping) await this.activity(room, true);
     append(this.ctx.storage.sql, room);
     const summary = {
+      ...filed(room),
       joined: room.joined,
       title: room.title,
       links: room.links || [],
