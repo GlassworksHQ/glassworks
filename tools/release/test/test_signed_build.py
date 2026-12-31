@@ -7,7 +7,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/release'))
-import test_build as build  # noqa: E402
+import signed_build as build  # noqa: E402
 
 
 class Selection(unittest.TestCase):

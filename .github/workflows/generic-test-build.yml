@@ -56,7 +56,7 @@ jobs:
       - id: select
         env:
           INPUT_APP: ${{ inputs.app }}
-        run: python3 tools/release/test_build.py select >> "$GITHUB_OUTPUT"
+        run: python3 tools/release/signed_build.py select >> "$GITHUB_OUTPUT"
 
   build:
     needs: select
@@ -94,7 +94,7 @@ jobs:
           # A failed lookup must not read as "no release".
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' > "$RUNNER_TEMP/tags"
-          python3 tools/release/test_build.py plan < "$RUNNER_TEMP/tags" > "$RUNNER_TEMP/apks.tsv"
+          python3 tools/release/signed_build.py plan < "$RUNNER_TEMP/tags" > "$RUNNER_TEMP/apks.tsv"
           suffix=""
           if [ "$APP" != all ]; then suffix="-$APP"; fi
           echo "ARTIFACT=glassworks-generic-test$suffix-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
@@ -130,7 +130,7 @@ jobs:
 
       - name: Verify and checksum
         run: |
-          python3 tools/release/test_build.py check < "$RUNNER_TEMP/apks.tsv"
+          python3 tools/release/signed_build.py check < "$RUNNER_TEMP/apks.tsv"
           apksigner="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
           aapt2="$(dirname "$apksigner")/aapt2"
           echo "### Generic test build ($APP)" >> "$GITHUB_STEP_SUMMARY"

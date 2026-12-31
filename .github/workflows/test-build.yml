@@ -62,7 +62,7 @@ jobs:
       - id: select
         env:
           INPUT_APP: ${{ github.event_name == 'workflow_dispatch' && 's1' || '' }}
-        run: python3 tools/release/test_build.py select >> "$GITHUB_OUTPUT"
+        run: python3 tools/release/signed_build.py select >> "$GITHUB_OUTPUT"
 
   build:
     needs: select
