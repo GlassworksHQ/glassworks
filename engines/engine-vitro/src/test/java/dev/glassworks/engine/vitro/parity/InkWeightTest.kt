@@ -149,6 +149,41 @@ class InkWeightTest {
     }
 
     /**
+     * "Lamp" in white with a soft shadow, at w150 (#5554). The foot of the "L" ends in a soft row whose pixels are nearly one
+     * color. GeckoView's three first passed for paper, Vitro's didn't, and the same letters read 111 % of the web's.
+     */
+    @Test fun theSoftFootOfALetterIsNoPaper() {
+        val white = 0xffffffff.toInt()
+        fun pixels(side: String) = ImageIO.read(requireNotNull(javaClass.getResource("lamp-$side.png"))).let { it.getRGB(0, 0, 53, 26, null, 0, 53) }
+        val web = pixels("web")
+        val vitro = pixels("vitro")
+        val run = ParityGates.Run("Lamp", "Lamp", 1, intArrayOf(0, 0, 53, 26), 14.0, 400, white)
+        fun off(left: IntArray, right: IntArray): Double {
+            val (w, v) = requireNotNull(ParityGates.pairedProfiles(ParityGates.TextPair(run, run.copy(), emptyList()), left, 53, 26, right, 53, 26, 1.5f, listOf(run), listOf(run)))
+            return requireNotNull(v).weight / requireNotNull(w).weight - 1
+        }
+        assertEquals(0.0, off(web, vitro), 0.01)
+        assertEquals(0.0, off(vitro, web), 0.01)
+
+        // One level in one pixel, whichever it is, is no other weight.
+        fun weigh(px: IntArray) = requireNotNull(ParityGates.inkProfile(px, 53, 26, intArrayOf(0, 0, 53, 26), white, forceLocal = true)).weight
+        for ((side, px) in listOf("web" to web, "vitro" to vitro)) {
+            val plain = weigh(px)
+            for (i in px.indices) {
+                val moved = px.copyOf().also { it[i] += if (px[i] and 255 > 127) -0x010101 else 0x010101 }
+                assertEquals("$side, (${i % 53}, ${i / 53})", 1.0, weigh(moved) / plain, 0.01)
+            }
+        }
+
+        // Strokes a pixel wider are.
+        val tolerance = DeviceParityReportTest.weightTolerance("Lamp")
+        fun light(p: Int) = (p shr 16 and 255) + (p shr 8 and 255) + (p and 255)
+        fun wider(px: IntArray) = IntArray(px.size) { i -> if (i % 53 == 0 || light(px[i]) >= light(px[i - 1])) px[i] else px[i - 1] }
+        assertTrue("${off(web, wider(vitro))}", off(web, wider(vitro)) > tolerance)
+        assertTrue("${off(wider(web), vitro)}", off(wider(web), vitro) < -tolerance)
+    }
+
+    /**
      * "74" of a mini-graph-card's right axis, its graph's blue line under the "4" (#3603, w150, `x-census-mini-graph-card-two-axes-labels`).
      * Two of the stem's pixels are one tint of blue in GeckoView and a little apart in Vitro, so each side took another
      * color for the text's own: 3.18 against 3.57, over digits whose ink is within 0.6 %.
