@@ -672,10 +672,7 @@ class CoreSettings(
             options = {
                 val list = dashboards()
                 val cur = DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, list)
-                // Same order and IDs as before. Disambiguate titles against the translated labels too.
-                val ids = DashboardOptions.pickerOptions(list, cur)
-                val names = DashboardOptions.pickerOptions(list, cur, settingsText("settings.dashboard.default"), settingsText("settings.dashboard.custom"))
-                ids.zip(names)
+                DashboardOptions.pickerChoices(list, cur, settingsText("settings.dashboard.default"), settingsText("settings.dashboard.custom"))
             },
             perPanel = true,
         ) { option, done ->

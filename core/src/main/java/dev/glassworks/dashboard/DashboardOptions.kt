@@ -116,6 +116,10 @@ object DashboardOptions {
         if (current == CUSTOM) add(customName)
     }
 
+    /** Pair each stable option with the title shown in the current language, in dashboard order. */
+    internal fun pickerChoices(list: List<Dashboard>, current: String, defaultName: String, customName: String): List<Pair<String, String>> =
+        pickerOptions(list, current).zip(pickerOptions(list, current, defaultName, customName))
+
     /**
      * The new dashboard setting for a chosen [option], or null when nothing changes ([CUSTOM], the
      * option that is already current, unknown options, HA unknown). Always on [haBase]'s host, so the
