@@ -439,7 +439,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         if (definiteH != null) {
             val room = definiteH - rg * (nRows - 1)
             rowsShare = share(rs, rTracks, room, least)
-            distribute(rs, rTracks, room - rs.sum(), least)
+            // .section #container centers the rows as a group. Only fr tracks can take the extra height there.
+            if (!alignContentCenter || frSum > 0f) distribute(rs, rTracks, room - rs.sum(), least)
         } else if (frSum > 0f) {
             // The browser's "find the size of an fr" with an open height: the largest share any item needs.
             var unit = 0f
