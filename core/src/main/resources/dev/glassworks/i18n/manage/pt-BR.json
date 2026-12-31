@@ -39,6 +39,7 @@
   "manage.token.noName": "Dê um nome ao token.",
   "manage.about.frame": "Moldura",
   "manage.about.optimized": "Otimizado",
+  "manage.about.optimizeResult": "{label}: {value}",
   "manage.about.yes": "Sim",
   "manage.about.no": "Não",
   "manage.about.checking": "Verificando…",

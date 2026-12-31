@@ -39,6 +39,7 @@
   "manage.token.noName": "Gib dem Token einen Namen.",
   "manage.about.frame": "Gerät",
   "manage.about.optimized": "Optimiert",
+  "manage.about.optimizeResult": "{label}: {value}",
   "manage.about.yes": "Ja",
   "manage.about.no": "Nein",
   "manage.about.checking": "Wird geprüft…",

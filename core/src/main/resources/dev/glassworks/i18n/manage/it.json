@@ -39,6 +39,7 @@
   "manage.token.noName": "Dai un nome al token.",
   "manage.about.frame": "Cornice",
   "manage.about.optimized": "Ottimizzata",
+  "manage.about.optimizeResult": "{label}: {value}",
   "manage.about.yes": "Sì",
   "manage.about.no": "No",
   "manage.about.checking": "Verifica in corso…",

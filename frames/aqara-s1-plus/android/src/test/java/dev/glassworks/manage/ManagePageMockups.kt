@@ -54,6 +54,18 @@ class ManagePageMockups {
         f.optimization = Optimization.NO
         f.attempted = true
         save("optimized-after", b.get("/about"))
+        f.attempted = false
+        try {
+            for (language in listOf("de", "pl")) {
+                dev.glassworks.i18n.Language.setProfile(language)
+                for (state in listOf(Optimization.NO, Optimization.INCONCLUSIVE)) {
+                    f.optimization = state
+                    save("optimized-${state.name.lowercase()}-$language", b.get("/about"))
+                }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
     }
 
     /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */

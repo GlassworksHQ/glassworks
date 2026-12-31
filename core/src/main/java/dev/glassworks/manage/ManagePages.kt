@@ -581,9 +581,9 @@ ${foot(viewer)}"""
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     /** A name with its value under it, as the panel's rows; [right]: a word at the row's end. */
-    private fun row(title: String, value: String, right: String? = null, dim: Boolean = false, fix: Boolean = false, hint: String? = null, form: String = "") =
+    private fun row(title: String, value: String, right: String? = null, dim: Boolean = false, fix: Boolean = false, hint: String? = null) =
         """<div class="row static${if (dim) " quiet" else ""}${if (hint == null) "" else " hint"}"><div><b>${esc(title)}</b>${if (value.isNotEmpty()) "<span${if (fix) " class=\"fix\"" else ""}>${esc(value)}</span>" else ""}</div>""" +
-            """${right?.let { "<em>${esc(it)}</em>" }.orEmpty()}${hint?.let { "<span>${esc(it)}</span>" }.orEmpty()}$form</div>"""
+            """${right?.let { "<em>${esc(it)}</em>" }.orEmpty()}${hint?.let { "<span>${esc(it)}</span>" }.orEmpty()}</div>"""
 
     /** The core's own section with [id] (Log's, About's) as a card, or nothing. */
     private fun ownCard(v: Viewer, s: PanelStatus, id: String, afterFirst: String = ""): String {
@@ -721,14 +721,20 @@ ${foot(viewer)}"""
             Optimization.RUNNING -> manageText("manage.about.optimizing")
             Optimization.INCONCLUSIVE, Optimization.UNKNOWN -> manageText("manage.about.unchecked")
         }
+        val label = manageText("manage.about.optimized")
+        val stillNo = state == Optimization.NO && report.attempted
+        if (report.canOptimize) {
+            val title = manageText("manage.about.optimizeResult", "label" to label, "value" to value)
+            val hint = if (stillNo) manageText("manage.about.stillSlow") else manageText("manage.about.optimizeHint")
+            return ABOUT.fill("optimize", "title" to title, "hint" to hint,
+                "csrf_html" to csrf(v), "label" to manageText("manage.about.optimize"))
+        }
         val hint = when {
-            state == Optimization.NO && report.attempted -> manageText("manage.about.stillSlow")
-            report.canOptimize -> manageText("manage.about.optimizeHint")
+            stillNo -> manageText("manage.about.stillSlow")
             state == Optimization.NO -> manageText("manage.about.idle")
             else -> null
         }
-        val form = if (report.canOptimize) action(v, "/action/optimize", manageText("manage.about.optimize")) else ""
-        return row(manageText("manage.about.optimized"), "", right = value, hint = hint, form = form)
+        return row(label, "", right = value, hint = hint)
     }
 
     fun about(s: PanelStatus, v: Viewer, status: OptimizationReport? = null, paused: Boolean = false): String {
@@ -851,6 +857,7 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
         /** The Wi-Fi row's and sheet's markup (#660). */
         private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
+        private val ABOUT = Fragments("/dev/glassworks/manage/about.html")
         private val SHEET = Fragments("/dev/glassworks/manage/sheet.html")
         private val LOG = Fragments("/dev/glassworks/manage/log.html")
         private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
@@ -970,7 +977,8 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
 .lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
-.row.hint{flex-wrap:wrap;row-gap:4px}.row.hint>span{flex-basis:100%}.row.hint>form{margin-top:8px}
+.row.hint{flex-wrap:wrap;row-gap:4px}.row.hint>span{flex-basis:100%}
+.row.go{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center}.row.go b{overflow-wrap:anywhere}
 .row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.row .me{display:inline;font-size:inherit}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
@@ -1028,7 +1036,7 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .lg{display:flex;width:max-content;margin:6px 0 0}
 .ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
-.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
+.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row.go{gap:4px 14px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
 .ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
 .filters .seg{width:100%}.seg a{flex:1}.logs{font-size:13px}.lr{grid-template-columns:auto minmax(0,1fr);gap:3px 12px}.lr span{grid-column:1/-1}}"""
 

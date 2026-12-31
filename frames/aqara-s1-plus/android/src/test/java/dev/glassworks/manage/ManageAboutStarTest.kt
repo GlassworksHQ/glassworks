@@ -34,6 +34,13 @@ class ManageAboutStarTest {
             val allowed = state == Optimization.NO || state == Optimization.INCONCLUSIVE
             assertEquals(allowed, path in page)
             assertEquals(allowed, "Makes Glassworks open faster. Takes a few minutes." in page)
+            if (allowed) {
+                val row = page.substringAfter("""<div class="row go">""", "").substringBefore("</form>")
+                assertTrue(row, "<b>Optimized: " in row)
+                assertTrue(row, if (state == Optimization.NO) "No</b>" in row else "Couldn" in row)
+                assertFalse(row, "<em>" in row)
+                assertTrue(row, """<button class="pill sm" type="submit">Optimize</button>""" in row)
+            }
         }
         f.optimization = Optimization.NO
         val form = mapOf("csrf" to b.csrf())

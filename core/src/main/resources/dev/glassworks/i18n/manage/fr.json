@@ -39,6 +39,7 @@
   "manage.token.noName": "Donne un nom au jeton.",
   "manage.about.frame": "Cadre",
   "manage.about.optimized": "Optimisée",
+  "manage.about.optimizeResult": "{label} : {value}",
   "manage.about.yes": "Oui",
   "manage.about.no": "Non",
   "manage.about.checking": "Vérification…",

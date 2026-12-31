@@ -39,6 +39,7 @@
   "manage.token.noName": "Ge token ett namn.",
   "manage.about.frame": "Frame",
   "manage.about.optimized": "Optimerad",
+  "manage.about.optimizeResult": "{label}: {value}",
   "manage.about.yes": "Ja",
   "manage.about.no": "Nej",
   "manage.about.checking": "Kontrollerar…",

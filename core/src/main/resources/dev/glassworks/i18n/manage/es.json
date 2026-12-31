@@ -39,6 +39,7 @@
   "manage.token.noName": "Pon un nombre al token.",
   "manage.about.frame": "Marco",
   "manage.about.optimized": "Optimizada",
+  "manage.about.optimizeResult": "{label}: {value}",
   "manage.about.yes": "Sí",
   "manage.about.no": "No",
   "manage.about.checking": "Comprobando…",
