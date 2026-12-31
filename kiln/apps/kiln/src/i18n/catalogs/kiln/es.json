@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "No se puede leer o está dañado, y podría indicar que el sistema de {the} se ha reemplazado desde entonces. Recarga esta página o elige el ZIP de ese punto de restauración.",
   "image.undo.blocked.usb": "O haz clic en «Reiniciar por USB»: Kiln mira entonces los archivos de {the}.",
   "image.undo.blocked.risk": "{the} ya no arranca y acepto el riesgo: si el sistema se ha actualizado o reemplazado desde este punto de restauración, seguir puede dejarlo dañado.",
+  "image.undo.unlisted.title": "Kiln no puede ver los puntos de restauración de este navegador",
+  "image.undo.unlisted.body": "Uno de ellos podría indicar que el sistema de {the} se ha reemplazado desde entonces. Recarga esta página para volver a intentarlo.",
   "image.undo.misfit.title": "Este punto de restauración no es compatible",
   "image.undo.misfit.body": "Por USB, {name} en {the} no coincidía con este punto de restauración ni con ninguna instalación posterior que Kiln conozca aquí. Por eso Kiln no lo escribe, tampoco con los botones. Elige el ZIP de la instalación que escribió {name}.",
   "image.undo.misfit.risk": "Por USB, {name} en {the} no coincidía con este punto de restauración. Kiln solo lo escribe porque has aceptado el riesgo.",

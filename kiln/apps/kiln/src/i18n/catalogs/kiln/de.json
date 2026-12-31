@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "Er ist nicht lesbar oder beschädigt, und er könnte zeigen, dass das System {the.gen} seitdem ersetzt wurde. Lade diese Seite neu oder wähle die ZIP-Datei dieses Wiederherstellungspunkts.",
   "image.undo.blocked.usb": "Oder klicke auf „Über USB neu starten“: Dann sieht Kiln selbst die Dateien auf {the.dat} an.",
   "image.undo.blocked.risk": "{the} startet nicht mehr, und ich nehme das Risiko in Kauf: Wurde das System seit diesem Wiederherstellungspunkt aktualisiert oder ersetzt, kann es danach kaputt sein.",
+  "image.undo.unlisted.title": "Kiln kann die Wiederherstellungspunkte in diesem Browser nicht sehen",
+  "image.undo.unlisted.body": "Einer davon könnte zeigen, dass das System {the.gen} seitdem ersetzt wurde. Lade diese Seite neu, um es noch einmal zu versuchen.",
   "image.undo.misfit.title": "Dieser Wiederherstellungspunkt passt nicht",
   "image.undo.misfit.body": "Über USB passte {name} auf {the.dat} weder zu diesem Wiederherstellungspunkt noch zu einer späteren Installation, die Kiln hier kennt. Deshalb schreibt Kiln ihn nicht, auch nicht über die Tasten. Wähle die ZIP-Datei der Installation, die {name} geschrieben hat.",
   "image.undo.misfit.risk": "Über USB passte {name} auf {the.dat} nicht zu diesem Wiederherstellungspunkt. Kiln schreibt ihn nur, weil du das Risiko in Kauf nimmst.",

@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "Il est illisible ou endommagé, et il pourrait indiquer que le système a été remplacé depuis ({the}). Recharge cette page ou choisis le fichier ZIP de ce point de restauration.",
   "image.undo.blocked.usb": "Ou clique sur « Redémarrer via USB » : Kiln examine alors lui-même les fichiers sur {the}.",
   "image.undo.blocked.risk": "{the} ne démarre plus et j’accepte le risque : si le système a été mis à jour ou remplacé depuis ce point de restauration, continuer peut l’endommager.",
+  "image.undo.unlisted.title": "Kiln ne peut pas voir les points de restauration de ce navigateur",
+  "image.undo.unlisted.body": "L’un d’eux pourrait indiquer que le système a été remplacé depuis ({the}). Recharge cette page pour réessayer.",
   "image.undo.misfit.title": "Ce point de restauration ne convient pas",
   "image.undo.misfit.body": "Via USB, {name} sur {the} ne correspondait ni à ce point de restauration, ni à une installation ultérieure que Kiln connaît ici. Kiln ne l’écrit donc pas, même avec les boutons. Choisis le fichier ZIP de l’installation qui a écrit {name}.",
   "image.undo.misfit.risk": "Via USB, {name} sur {the} ne correspondait pas à ce point de restauration. Kiln ne l’écrit que parce que tu as accepté le risque.",

@@ -171,17 +171,23 @@ const isSeen = (x: unknown): x is SeenDevice => {
   return strings(points) && Array.isArray(files) && files.every((f) => typeof f?.path === 'string' && typeof f.sha256 === 'string' && (f.unplaced === undefined || strings(f.unplaced)) && (f.elsewhere === undefined || f.elsewhere === true));
 };
 
-/** Seen in the tab's sessionStorage under `key`, and in memory where a browser blocks it. */
+/**
+ * Seen in the tab's sessionStorage under `key`, and in memory where a browser blocks it. After a write that failed (no
+ * room, say) the stored list is older than what was seen since, so memory counts until one works again. The older list
+ * stays for a reload: it only ever rules a restore point out.
+ */
 export function sessionSeen(key: string): Seen {
   const here = memorySeen();
+  let behind = false;
   return {
     get: () => {
+      if (behind) return here.get();
       try {
         const v: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
         return Array.isArray(v) && v.every(isSeen) ? v : here.get();
       } catch { return here.get(); }
     },
-    set: (l) => { here.set(l); try { if (l.length) sessionStorage.setItem(key, JSON.stringify(l)); else sessionStorage.removeItem(key); } catch { /* storage off */ } },
+    set: (l) => { here.set(l); try { if (l.length) sessionStorage.setItem(key, JSON.stringify(l)); else sessionStorage.removeItem(key); behind = false; } catch { behind = true; } },
   };
 }
 
@@ -268,6 +274,8 @@ export interface UndoView {
   fitAll?: boolean;
   /** Another restore point of this device can't be read or isn't whole: it could say that the system was replaced, so Kiln goes on where it can compare the device's files, or once the person took the `risk`. */
   blocked?: boolean;
+  /** Why this browser couldn't list its restore points. The picked zips go on without them, `blocked`: another one could be among them. */
+  unlisted?: string;
   risk?: boolean;
   /** Read over USB, the device has a file this restore point's system doesn't record (`unknown`: not written, by the buttons only once the person took the `risk`), or an install's whose place none records (`unplaced`). `name`: the file. `elsewhere`: Kiln can't tell whether it read it on this device or on another. */
   misfit?: { why: 'unknown' | 'unplaced'; name: string; elsewhere?: true };
@@ -495,6 +503,10 @@ export class ImageSession {
   private undoPoint?: RestoreOption<KnownRestore>;
   /** Which look at the restore points is the last one asked for: one still reading then changes nothing. */
   private undoTurn = 0;
+  /** The look at this browser's own restore points that the page opened with: made again when a zip picked meanwhile can't be used. */
+  private undoLook?: () => Promise<void>;
+  /** The page as it was before the zip still being read, for when that one can't be used. None: undoLook wasn't through. */
+  private undoWas?: UndoView;
   private readonly seenHere = memorySeen();
   /** The restore points the way back is open with, all of one device, and what was read of its files (`seen`). */
   private undoHere: readonly KnownRestore[] = [];
@@ -575,7 +587,8 @@ export class ImageSession {
       this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start', ...(mark.restore ? { checking: true } : {}) } };
       // that way back's own restore point, never another one this browser kept (another device's, say); gone, the
       // person picks its download
-      if (mark.restore) void this.loadRestore(mark.restore);
+      const restore = mark.restore;
+      if (restore) void this.lookFirst(() => this.loadRestore(restore));
     // the image whose write didn't finish, picked again (not the one the choice starts on)
     } else if (mark) this.state = { ...this.state, changed: true, resumed: 'written', ...(wrote ? { picked: wrote.id, open: wrote.community, files: waiting(wrote) } : {}) };
   }
@@ -1666,12 +1679,21 @@ export class ImageSession {
     return { points: [...kept.points, ...picked], bad: kept.bad.filter((b) => !copied(b)) };
   }
 
+  /** restoresOf for a picked zip. A browser that can't list its own doesn't take the zip away: it goes on, and the page says that Kiln doesn't know of others (`unlisted`). */
+  private async restoresWithPicked(device: string): Promise<{ points: KnownRestore[]; bad: BadRestore[]; unlisted?: string }> {
+    try { return await this.restoresOf(device); } catch (error) {
+      const why = (error as Error).message;
+      this.log('', `this browser can't list its restore points, so Kiln knows only the ZIPs picked: ${why}`);
+      return { points: this.pickedRestores.filter((p) => p.device === device), bad: [{ why, error }], unlisted: why };
+    }
+  }
+
   /**
    * What the way back can go on with, of one device's restore points (restore.ts restoreOptions), as its page shows it:
    * the one taken, several to choose from, or none. `run`: a stopped install's own, or (`began`) the one a way back
    * had begun to write.
    */
-  private async openRestore({ points, bad }: { points: readonly KnownRestore[]; bad: readonly BadRestore[] }, o: { run?: KnownRestore; began?: boolean; picked?: KnownRestore } = {}): Promise<Partial<UndoView>> {
+  private async openRestore({ points, bad, unlisted }: { points: readonly KnownRestore[]; bad: readonly BadRestore[]; unlisted?: string }, o: { run?: KnownRestore; began?: boolean; picked?: KnownRestore } = {}): Promise<Partial<UndoView>> {
     const run = o.run && points.includes(o.run) ? o.run : undefined;
     const turn = this.undoTurn;
     const options = await restoreOptions(points, { ...o, run, changed: this.changedByInstall() });
@@ -1686,7 +1708,7 @@ export class ImageSession {
     this.undoFiles = undefined;
     this.undoPoint = undefined;
     if (!options.length) return points.length || bad.length ? { needs: 'first', ...(bad[0] ? this.cantUse(bad[0].error, bad[0].why) : {}) } : {};
-    const view = { ...(run ? (o.began ? {} : { run: true }) : bad.length ? { blocked: true } : {}) };
+    const view = { ...(run ? (o.began ? {} : { run: true }) : bad.length ? { blocked: true, ...(unlisted ? { unlisted } : {}) } : {}) };
     if (options.length > 1) return { ...view, ...this.optionsView(options) };
     return { ...view, ...this.takeOption(options[0]!) };
   }
@@ -1769,7 +1791,14 @@ export class ImageSession {
     this.undoFiles = undefined;
     this.undoKey = undefined;
     this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, bundleLost: undefined, notTaken: undefined });
-    await this.loadKeptRestore();
+    await this.lookFirst(() => this.loadKeptRestore());
+  }
+
+  /** The page's own look at this browser's restore points, which a zip picked meanwhile goes before, but only one that can be used (pickRestoreZip). */
+  private lookFirst(look: () => Promise<void>): Promise<void> {
+    this.undoLook = look;
+    this.undoWas = undefined;
+    return look();
   }
 
   /** What this browser has for the way back's first screen. */
@@ -1777,9 +1806,9 @@ export class ImageSession {
     const turn = ++this.undoTurn;
     let view: Partial<UndoView>;
     try {
-      const kept = await this.keptRestores();
       const last = this.pickedRestores.at(-1)?.device;
-      const all = kept.points.length || kept.bad.length || !last ? kept : await this.restoresOf(last);
+      const kept = await this.keptRestores().catch((e: unknown) => { if (last) return { points: [], bad: [] }; throw e; });
+      const all = kept.points.length || kept.bad.length || !last ? kept : await this.restoresWithPicked(last);
       if (turn !== this.undoTurn) return;
       view = await this.openRestore(all);
     } catch (e) { view = this.cantUse(e); }
@@ -1813,10 +1842,15 @@ export class ImageSession {
     const step = this.state.work?.step;
     if (!rp && this.state.restorePoint?.status !== 'ready' && this.state.bundleLost !== 'restore' && !(this.state.round === 2 && step === 'app-install')) return;
     const inFastboot = !!rp || (step !== 'app-install' && step !== 'first-boot' && step !== 'hand-back');
-    const turn = ++this.undoTurn;
     this.undoFiles = undefined;
     this.undoKey = undefined;
     this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
+    await this.lookFirst(() => this.loadStopped(rp, inFastboot));
+  }
+
+  /** What restoreAfterError's page shows: `rp`, this run's restore point where it is still in memory. */
+  private async loadStopped(rp: typeof this.restore, inFastboot: boolean): Promise<void> {
+    const turn = ++this.undoTurn;
     let view: Partial<UndoView>;
     try {
       const kept = this.serial ? await this.keptRestores(this.serial) : { points: [], bad: [] };
@@ -1836,7 +1870,10 @@ export class ImageSession {
   /** A restore point zip the person picked (the copy they downloaded), checked against its SHA256SUMS. */
   async pickRestoreZip(file: File | Blob, name = (file as File).name ?? 'restore point'): Promise<void> {
     if (this.state.connecting) return; // the restore point it would replace is being compared or written
-    const { checking: _, ...was } = this.state.undo ?? { at: 'start' as const };
+    // one picked while another is still being read: the page to go back to is the one before both
+    const { checking, ...now } = this.state.undo ?? { at: 'start' as const };
+    const was = checking ? this.undoWas : now;
+    this.undoWas = was;
     const turn = ++this.undoTurn;
     const before = [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] as const;
     this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
@@ -1848,7 +1885,7 @@ export class ImageSession {
       if (picked.origin === 'damaged') throw new Error(t('image.restorePoint.damaged'));
       if (picked.origin === 'unknown') throw new Error(t('image.restorePoint.unknown', { the: this.d.frame.the }));
       if (picked.device) this.pickedRestores.push(picked);
-      const all = picked.device ? await this.restoresOf(picked.device) : { points: [picked], bad: [] };
+      const all = picked.device ? await this.restoresWithPicked(picked.device) : { points: [picked], bad: [] };
       if (turn !== this.undoTurn) return;
       const view = await this.openRestore(all, { picked }); // a zip is kept by the way back before its first write
       const helped = picked.origin === 'changed' && this.undoOptions.some((x) => x.as !== 'changed' && x.system.includes(picked));
@@ -1857,7 +1894,11 @@ export class ImageSession {
       if (turn !== this.undoTurn) return;
       [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] = [...before];
       this.undoStats.fail(e, this.undoErrorContext(undefined, name), 'backupVerify');
-      this.set({ undo: { ...was, at: 'start', error: (e as Error).message } });
+      const error = (e as Error).message;
+      if (was || !this.undoLook) { this.set({ undo: { ...was, at: 'start', error } }); return; }
+      // this browser's own were still being read, and that look stopped counting when this zip was picked
+      await this.undoLook();
+      if (turn + 1 === this.undoTurn) this.set({ undo: { ...this.state.undo!, error } });
     }
   }
 
@@ -2157,13 +2198,17 @@ export class ImageSession {
     this.log(`Checking ${the}'s files against the restore point`);
     const most = (path: string) => Math.max(0, ...options.flatMap((x) => x.system.flatMap((y) => y.restored.filter((f) => f.path === path).flatMap((f) => [f.size, f.written?.size ?? 0]))));
     const got = await this.systemFile(p, first.path, most(first.path));
+    const read = new Map<string, Uint8Array>(); // the other files, once they had to say which one fits
     let x = u.chosen !== undefined ? options[u.chosen] : options.length === 1 ? options[0] : undefined;
     if (got) {
       const { fit, unplaced } = await fittingOptions(options, first.path, got, this.changedByInstall());
       await this.sawFile(first.path, await sha256Hex(got), unplaced.flatMap((y) => y.point.restored.filter((f) => f.path === first.path).map((f) => f.sha256.toLowerCase())));
       if (!fit.length) throw new RestoreRefused(unplaced.length ? t('image.restorePoint.elsewhere', { name: nameOf(first.path), the }) : t('image.restorePoint.changed', { name: nameOf(first.path), the }));
-      if (!x || !fit.includes(x)) x = fit.length === 1 ? fit[0] : undefined;
-      if (!x) { this.undoOptions = fit; return ask({ ...this.optionsView(fit), source: undefined, kind: undefined, misfit: undefined, risk: undefined, chosen: undefined, fitAll: true }); }
+      if (!x || !fit.includes(x)) {
+        const left = fit.length > 1 ? await this.fitOthers(p, fit, first.path, most, read) : fit;
+        x = left.length === 1 ? left[0] : undefined;
+        if (!x) { this.undoOptions = left; return ask({ ...this.optionsView(left), source: undefined, kind: undefined, misfit: undefined, risk: undefined, chosen: undefined, fitAll: true }); }
+      }
     }
     if (!x) return ask({ fitAll: true });
     if (x.as === 'changed') throw new RestoreRefused(t('image.restorePoint.later', { the }));
@@ -2171,7 +2216,7 @@ export class ImageSession {
     let all = true;
     for (const f of x.point.restored) {
       const name = nameOf(f.path);
-      const now = f.path === first.path ? got : await this.systemFile(p, f.path, most(f.path));
+      const now = f.path === first.path ? got : read.get(f.path) ?? await this.systemFile(p, f.path, most(f.path));
       if (!now) { all = false; continue; }
       const state = await fileStateAmong(x.point, f, now, x.system, this.changedByInstall());
       await this.sawFile(f.path, await sha256Hex(now), state === 'unplaced' ? [f.sha256.toLowerCase()] : []);
@@ -2192,6 +2237,34 @@ export class ImageSession {
     this.undoDeviceChecked = all;
     this.set({ undo: { ...this.state.undo!, source: view.source, kind: view.kind, options: undefined, differ: undefined, chosen: undefined, fitAll: undefined } });
     return true;
+  }
+
+  /**
+   * Of several restore points the device's first file fits, the ones its other files (`read`, by path) fit too, by the
+   * check the one Kiln goes on with has to pass anyway. One that doesn't hold a file stays, and so does each when Kiln
+   * can't read it. None left: refused, as each of them would be.
+   */
+  private async fitOthers(p: PanelShell, fit: readonly RestoreOption<KnownRestore>[], first: string, most: (path: string) => number, read: Map<string, Uint8Array>): Promise<RestoreOption<KnownRestore>[]> {
+    const the = this.d.frame.the;
+    let left = [...fit];
+    for (const path of new Set(fit.flatMap((x) => x.point.restored.map((f) => f.path)).filter((y) => y !== first))) {
+      if (left.length < 2) break;
+      let gone: unknown, now: Uint8Array | undefined;
+      try { now = await this.systemFile(p, path, most(path)); } catch (e) { gone = e; } // none that holds it fits then
+      if (!now && !gone) continue;
+      const states = await Promise.all(left.map(async (x) => {
+        const f = x.point.restored.find((y) => y.path === path);
+        return { x, f, state: !f ? undefined : now ? await fileStateAmong(x.point, f, now, x.system, this.changedByInstall()) : 'other' };
+      }));
+      if (now) {
+        read.set(path, now);
+        await this.sawFile(path, await sha256Hex(now), states.flatMap(({ f, state }) => (f && state === 'unplaced' ? [f.sha256.toLowerCase()] : [])));
+      }
+      const fits = states.filter(({ state }) => state !== 'other' && state !== 'unplaced').map(({ x }) => x);
+      if (!fits.length) throw gone ?? new RestoreRefused(states.some(({ state }) => state === 'unplaced') ? t('image.restorePoint.elsewhere', { name: nameOf(path), the }) : t('image.restorePoint.changed', { name: nameOf(path), the }));
+      left = fits;
+    }
+    return left;
   }
 
   private async restart(p: PanelShell) {

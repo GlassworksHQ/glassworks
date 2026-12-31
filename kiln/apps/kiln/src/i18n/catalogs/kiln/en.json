@@ -780,6 +780,8 @@
   "image.undo.blocked.body": "It's unreadable or damaged, and it could say that {the}'s system was replaced since. Reload this page, or pick the ZIP of that restore point.",
   "image.undo.blocked.usb": "Or click Restart over USB: Kiln then looks at the files on {the} itself.",
   "image.undo.blocked.risk": "{the} no longer starts, and I accept the risk: if its system was updated or replaced since this restore point was made, going on can leave it broken.",
+  "image.undo.unlisted.title": "Kiln can't see this browser's restore points",
+  "image.undo.unlisted.body": "One of them could say that {the}'s system was replaced since. Reload this page to try again.",
   "image.undo.misfit.title": "This restore point doesn't fit",
   "image.undo.misfit.body": "Over USB, {name} on {the} didn't match this restore point, or any install after it that Kiln knows here. So Kiln doesn't write it, by the buttons either. Pick the ZIP of the install that wrote {name}.",
   "image.undo.misfit.risk": "Over USB, {name} on {the} didn't match this restore point. Kiln only writes it because you accepted the risk.",

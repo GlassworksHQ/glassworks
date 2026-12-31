@@ -20,7 +20,7 @@ export const IMAGE_DEMOS = ['flash-image', 'flash-release', 'flash-release-downl
   'image-wifi', 'image-wifi-writing', 'image-adb', 'image-done-wifi', 'image-done-wifi-unconfirmed',
   ...['place-choose', 'place-start', 'place-fastboot', 'place-confirm', 'place-stage', 'place-join-wifi', 'place-joined', 'place-wifi-unreachable', 'place-receive-lan', 'place-receive-ble', 'place-lna-denied', 'place-receive-file', 'place-restore-point', 'place-restore-offered', 'place-restore-copied',
     'place-fastboot-again', 'place-working', 'place-connect', 'place-first-start', 'place-installing', 'place-done', 'place-error-bundle', 'place-error-lost', 'place-error-not-taken', 'place-error-write',
-    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice', 'place-undo-misfit', 'place-run', 'place-resume', 'place-resume-staged',
+    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-undo-partly', 'place-undo-blocked', 'place-undo-unlisted', 'place-undo-choice', 'place-undo-misfit', 'place-run', 'place-resume', 'place-resume-staged',
     'place-reinstall-no-bluetooth', 'place-reinstall-no-address'] as const] as const;
 export type ImageDemo = (typeof IMAGE_DEMOS)[number];
 
@@ -352,6 +352,14 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
         m.createdAt = '2026-11-28T18:20:00.000Z';
         return { ...f, data: new TextEncoder().encode(JSON.stringify(m)) };
       }));
+    }
+    // place-undo-unlisted: the browser can't open its storage, and the person picked the zip they had downloaded
+    if (name === 'place-undo-unlisted') {
+      const { blob, name: zip } = await image.restoreZip();
+      store.restores = async () => { throw new DOMException('A mutation operation was attempted on a database that did not allow mutations.', 'InvalidStateError'); };
+      await image.startUndo();
+      await image.pickRestoreZip(blob, zip);
+      return done;
     }
     await image.startUndo();
     if (['place-undo', 'place-undo-not-original', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice'].includes(name)) return done;

@@ -61,14 +61,19 @@ export function sameRestorePoint(a: readonly NamedPart[], b: readonly NamedPart[
   });
 }
 
-/** putRestore's rule, on whatever keeps them: `get` (one that can't be read back counts as taken) and `add` (false when it's taken by now). */
-async function keepRestore(digest: string, files: readonly NamedPart[], get: (d: string) => Promise<readonly NamedPart[] | undefined>, add: (d: string) => Promise<boolean>): Promise<string> {
+/**
+ * putRestore's rule, on whatever keeps them: `get` (`unreadable`: one is kept there and can't be read back, so its place
+ * is taken) and `add` (false when it's taken by now). Storage that can't be opened or listed says nothing about any one
+ * place: `get` rejects then, and so does this, or it would look for a free place forever.
+ */
+async function keepRestore(digest: string, files: readonly NamedPart[], get: (d: string) => Promise<readonly NamedPart[] | 'unreadable' | undefined>, add: (d: string) => Promise<boolean>): Promise<string> {
+  const isThis = (kept: Awaited<ReturnType<typeof get>>) => !!kept && kept !== 'unreadable' && sameRestorePoint(kept, files);
   for (let n = 1; ; n++) {
     const at = n === 1 ? digest : `${digest}.${n}`;
-    const kept = await get(at).catch(() => [] as const);
-    if (kept ? sameRestorePoint(kept, files) : await add(at)) return at;
+    const kept = await get(at);
+    if (kept ? isThis(kept) : await add(at)) return at;
     // another tab kept one there just now: it may be this same one
-    if (!kept && sameRestorePoint(await get(at).catch(() => undefined) ?? [], files)) return at;
+    if (!kept && isThis(await get(at))) return at;
   }
 }
 
@@ -115,14 +120,15 @@ export function idbInPlaceStore(db: string): InPlaceStore {
     await store.save({ id: inPlaceId(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
       files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files, { replace });
   };
-  const getRestore = async (s: string, d: string) => {
-    const parts = (await filesOf(await find(s, d))).filter((f) => f.part.startsWith('restore/'));
+  const restoreOf = async (m: BackupMeta | undefined) => {
+    const parts = (await filesOf(m)).filter((f) => f.part.startsWith('restore/'));
     return parts.length ? parts.map((f) => ({ filename: f.part.slice('restore/'.length), data: f.data })) : undefined;
   };
+  const getRestore = async (s: string, d: string) => restoreOf(await find(s, d));
   return {
     putBundle: (s, d, bytes) => save(s, d, [{ part: BUNDLE, data: bytes }]),
     async getBundle(s, d) { return (await filesOf(await find(s, d))).find((f) => f.part === BUNDLE)?.data; },
-    putRestore: (s, d, files) => keepRestore(d, files, (x) => getRestore(s, x), async (x) => {
+    putRestore: (s, d, files) => keepRestore(d, files, async (x) => { const m = await find(s, x); return restoreOf(m).catch(() => 'unreadable' as const); }, async (x) => {
       try { await save(s, x, files.map((f) => ({ part: `restore/${f.filename}`, data: f.data })), 'new-parts'); return true; } catch (e) {
         if (isBackupIdTaken(e)) return false;
         throw e;

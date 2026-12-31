@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "Den är oläslig eller skadad och kan visa att systemet på {the} har bytts ut sedan dess. Ladda om sidan eller välj zip-filen för den återställningspunkten.",
   "image.undo.blocked.usb": "Eller klicka på Starta om via USB: då tittar Kiln själv på filerna på {the}.",
   "image.undo.blocked.risk": "{the} startar inte längre och jag accepterar risken: om systemet har uppdaterats eller bytts ut sedan den här återställningspunkten gjordes kan det skadas om jag fortsätter.",
+  "image.undo.unlisted.title": "Kiln kan inte se återställningspunkterna i den här webbläsaren",
+  "image.undo.unlisted.body": "En av dem kan visa att systemet på {the} har bytts ut sedan dess. Ladda om sidan för att försöka igen.",
   "image.undo.misfit.title": "Den här återställningspunkten passar inte",
   "image.undo.misfit.body": "Via USB stämde {name} på {the} inte med den här återställningspunkten, och inte heller med någon senare installation som Kiln känner till här. Därför skriver Kiln den inte, inte heller med knapparna. Välj zip-filen från den installation som skrev {name}.",
   "image.undo.misfit.risk": "Via USB stämde {name} på {the} inte med den här återställningspunkten. Kiln skriver den bara för att du har accepterat risken.",

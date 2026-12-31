@@ -21,7 +21,7 @@ import { makeOnlyHome, setPortrait } from './flash';
 import { AID, LABELS, buildUserdata, macFromSerial } from './image';
 import { DEFAULT_WIFI_TEMPLATE, STOCK_PROBE_ASSETS, STOCK_PROBE_LABELS, buildStageUserdata } from './stage';
 import {
-  SPARSE_BLOCK_SIZE, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES, USB_ALLOW_PERMISSION, buildSurgicalSparseImage, buildSurgicalSparseImageFiles, hideStockBloat, isPatchedFrom, patchStockServicesJar, patchedKeyFingerprint, servicesJarOrigin,
+  SPARSE_BLOCK_SIZE, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES, USB_ALLOW_PERMISSION, buildSurgicalSparseImage, buildSurgicalSparseImageFiles, hideStockBloat, isPatchedFrom, patchStockServicesJar, patchedKeyFingerprint, servicesJarOrigin, stockApOff,
   type FiemapExtent,
 } from './stock';
 import type { ServicesJarWork } from './kiln/servicesJar';
@@ -467,13 +467,13 @@ export async function wifiAddress(p: PanelShell): Promise<string | undefined> {
 /**
  * Whether stock's hotspot is off on the running Mirror: Glassworks is installed (its install comes after the
  * services.jar write that turns the hotspot off), or services.jar still has that change without the app, as after going
- * back only to an earlier install's system. Anything Kiln can't read counts as no.
+ * back only to an earlier install's system. Not every install made it (stockApOff). Anything Kiln can't read counts as no.
  */
 export async function glassworksInPlace(p: PanelShell): Promise<boolean> {
   const r = await p.run(`pm list packages ${GLASSWORKS.package}`).catch(() => undefined);
   if (r && r.code === 0 && r.out.split(/\r?\n/).some((l) => l.trim() === `package:${GLASSWORKS.package}`)) return true;
   const jar = await p.pull?.(STOCK_SERVICES_JAR_PATH).catch(() => undefined);
-  return !!jar && await servicesJarOrigin(jar) === 'changed';
+  return !!jar && await stockApOff(jar);
 }
 
 /**

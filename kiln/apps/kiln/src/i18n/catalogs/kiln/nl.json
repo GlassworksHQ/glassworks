@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "Het is onleesbaar of beschadigd en kan zeggen dat het systeem van {the} sindsdien is vervangen. Herlaad deze pagina of kies de zip van dat herstelpunt.",
   "image.undo.blocked.usb": "Of klik op ‘Herstarten via USB’: dan bekijkt Kiln zelf de bestanden op {the}.",
   "image.undo.blocked.risk": "{the} start niet meer op en ik accepteer het risico: is het systeem sinds dit herstelpunt bijgewerkt of vervangen, dan kan doorgaan het beschadigen.",
+  "image.undo.unlisted.title": "Kiln kan de herstelpunten in deze browser niet zien",
+  "image.undo.unlisted.body": "Een daarvan kan zeggen dat het systeem van {the} sindsdien is vervangen. Herlaad deze pagina om het opnieuw te proberen.",
   "image.undo.misfit.title": "Dit herstelpunt past niet",
   "image.undo.misfit.body": "Via USB paste {name} op {the} niet bij dit herstelpunt, en ook niet bij een latere installatie die Kiln hier kent. Daarom schrijft Kiln het niet, ook niet via de knoppen. Kies de zip van de installatie die {name} heeft geschreven.",
   "image.undo.misfit.risk": "Via USB paste {name} op {the} niet bij dit herstelpunt. Kiln schrijft het alleen omdat je het risico hebt geaccepteerd.",

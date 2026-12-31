@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "Jest nieczytelny lub uszkodzony, a może wskazywać, że system {the.gen} został od tego czasu zastąpiony. Odśwież tę stronę lub wybierz plik ZIP tamtego punktu przywracania.",
   "image.undo.blocked.usb": "Albo kliknij „Uruchom ponownie przez USB”: Kiln sam obejrzy wtedy pliki na {the.loc}.",
   "image.undo.blocked.risk": "{the} już się nie uruchamia i akceptuję ryzyko: jeśli system zaktualizowano lub zastąpiono od utworzenia tego punktu przywracania, dalsze kroki mogą go uszkodzić.",
+  "image.undo.unlisted.title": "Kiln nie widzi punktów przywracania w tej przeglądarce",
+  "image.undo.unlisted.body": "Jeden z nich może wskazywać, że system {the.gen} został od tego czasu zastąpiony. Odśwież tę stronę, aby spróbować ponownie.",
   "image.undo.misfit.title": "Ten punkt przywracania nie pasuje",
   "image.undo.misfit.body": "Przez USB okazało się, że {name} na {the.loc} nie pasuje do tego punktu przywracania ani do żadnej późniejszej instalacji, którą Kiln tu zna. Dlatego Kiln go nie zapisze, także przy użyciu przycisków. Wybierz plik ZIP instalacji, która zapisała {name}.",
   "image.undo.misfit.risk": "Przez USB okazało się, że {name} na {the.loc} nie pasuje do tego punktu przywracania. Kiln zapisze go tylko dlatego, że akceptujesz ryzyko.",

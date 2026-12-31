@@ -715,6 +715,22 @@ export async function servicesJarOrigin(jar: Uint8Array): Promise<'original' | '
   } catch { return 'unknown'; }
 }
 
+/**
+ * Whether this services.jar keeps lululemon's setup hotspot off: an install changed it, that part included. Not every
+ * install did: the first version of the patch (#827) and tools/mirror's leave `MirrorApService` as it was. False also
+ * when it can't be told.
+ */
+export async function stockApOff(jar: Uint8Array): Promise<boolean> {
+  if (await servicesJarOrigin(jar) !== 'changed') return false;
+  try {
+    const dex = await zipEntry(jar, 'classes.dex');
+    if (!dex) return false;
+    const lookup = createDexLookup(dex, readDexStrings(dex));
+    const at = lookup.findCodeItem(MIRROR_AP_SERVICE, lookup.findMethod(MIRROR_AP_SERVICE, 'systemReady', '()V'));
+    return at !== 0 && new DataView(dex.buffer, dex.byteOffset, dex.byteLength).getUint16(at + 16, true) === 0x000e;
+  } catch { return false; }
+}
+
 /** An adb key of no computer: its fingerprint only stands in for the unknown one while two jars are compared, and is never written. */
 const COMPARE_KEY = `${btoa(String.fromCharCode(64, 0, 0, 0, ...new Uint8Array(520)))} kiln-compare`;
 

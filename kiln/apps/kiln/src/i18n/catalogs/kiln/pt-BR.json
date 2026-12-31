@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "Ele está ilegível ou danificado e poderia indicar que o sistema {the.de} foi substituído desde então. Recarregue esta página ou escolha o ZIP daquele ponto de restauração.",
   "image.undo.blocked.usb": "Ou clique em Reiniciar via USB: o próprio Kiln olha os arquivos {the.em}.",
   "image.undo.blocked.risk": "{the} não liga mais e eu aceito o risco: se o sistema foi atualizado ou substituído desde este ponto de restauração, continuar pode danificá-lo.",
+  "image.undo.unlisted.title": "O Kiln não consegue ver os pontos de restauração deste navegador",
+  "image.undo.unlisted.body": "Um deles poderia indicar que o sistema {the.de} foi substituído desde então. Recarregue esta página para tentar de novo.",
   "image.undo.misfit.title": "Este ponto de restauração não serve",
   "image.undo.misfit.body": "Via USB, {name} {the.em} não correspondia a este ponto de restauração, nem a uma instalação posterior que o Kiln conheça aqui. Por isso, o Kiln não o grava, nem pelos botões. Escolha o ZIP da instalação que gravou {name}.",
   "image.undo.misfit.risk": "Via USB, {name} {the.em} não correspondia a este ponto de restauração. O Kiln só o grava porque você aceitou o risco.",

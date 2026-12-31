@@ -741,6 +741,8 @@
   "image.undo.blocked.body": "È illeggibile o danneggiato e potrebbe dire che da allora il sistema {the.di} è stato sostituito. Ricarica questa pagina o scegli il file ZIP di quel punto di ripristino.",
   "image.undo.blocked.usb": "Oppure fai clic su Riavvia tramite USB: Kiln controlla da solo i file {the.su}.",
   "image.undo.blocked.risk": "{the} non si avvia più e accetto il rischio: se il sistema è stato aggiornato o sostituito dopo questo punto di ripristino, continuare può danneggiarlo.",
+  "image.undo.unlisted.title": "Kiln non riesce a vedere i punti di ripristino di questo browser",
+  "image.undo.unlisted.body": "Uno di essi potrebbe dire che da allora il sistema {the.di} è stato sostituito. Ricarica questa pagina per riprovare.",
   "image.undo.misfit.title": "Questo punto di ripristino non è compatibile",
   "image.undo.misfit.body": "Tramite USB, {name} {the.su} non corrispondeva a questo punto di ripristino, né a un’installazione successiva che Kiln conosce qui. Perciò Kiln non lo scrive, nemmeno con i tasti. Scegli il file ZIP dell’installazione che ha scritto {name}.",
   "image.undo.misfit.risk": "Tramite USB, {name} {the.su} non corrispondeva a questo punto di ripristino. Kiln lo scrive solo perché hai accettato il rischio.",
