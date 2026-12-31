@@ -57,10 +57,13 @@ internal object HaMotion {
      * hardware-layered [VitroView.shell] behind an open modal overlay (where a 60 fps animator would re-rasterize
      * the full-screen shell FBO on every frame).
      */
+    fun run(view: View, durationMs: Long, onFrame: (Float) -> Unit): ValueAnimator? =
+        run(view, durationMs, standard(), onFrame)
+
     fun run(
         view: View,
         durationMs: Long,
-        easing: android.animation.TimeInterpolator = standard(),
+        easing: android.animation.TimeInterpolator,
         onFrame: (Float) -> Unit,
     ): ValueAnimator? {
         if (!view.isAttachedToWindow || settling || isUnderLayeredShell(view)) {
