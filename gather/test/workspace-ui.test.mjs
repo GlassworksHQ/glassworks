@@ -1017,6 +1017,31 @@ test('a phone goes from the list to a report and back, and an expired report lea
   assert.doesNotMatch(el('inbox').textContent, /Panel 2/);
 });
 
+test('what a report says about emails and a deleted boot image leaves the page with the sign-in', async (t) => {
+  // "Sign out" itself loads a new page. This is a sign-in that ended in another window, noticed on another tab.
+  const state = server();
+  const { answer } = state;
+  state.answer = async (url, init) => {
+    const res = answer(url, init);
+    if (!res.ok || !url.startsWith('/kiln-reports/')) return res;
+    const items = [{ kind: 'boot', gone: true, size: 4096, at: Date.now() }];
+    return Response.json({ ...(await res.json()), contact: 'sam@example.com', mail: 'sent', items });
+  };
+  const { el, tab } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('.row').click();
+  await delay(20);
+  for (const said of ['sam@example.com', 'Emailed about a reply.', 'Shared, then deleted 24 hours after the upload.'])
+    includes(el('kilnView').textContent, said);
+  assert.ok(![...el('kilnView').querySelectorAll('button')].some((b) => b.textContent.includes('Download')));
+  tab('Sessions');
+  await delay(20);
+  state.signedIn = false;
+  el('refresh').click();
+  await delay(20);
+  assert.equal(el('kilnView').textContent + el('kilnList').textContent + el('kilnState').textContent, '');
+});
+
 const tabCalls = (calls) => calls.filter(([url]) => /^\/(kiln-|maintainer-access)/.test(url));
 const seat = (w) => w.sessionStorage.setItem('gather.room', hex('a'));
 const tabText = (el) => el('kilnList').textContent + el('kilnView').textContent + el('agents').textContent + el('approval').textContent + el('newReports').textContent;
