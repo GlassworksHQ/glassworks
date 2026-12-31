@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Glassworks contributors
+export { CommandRefused, RockUsbError, UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
 export {
   ROCKCHIP_VID,
   ROCKUSB_PIDS,
@@ -8,6 +9,7 @@ export {
   isRockchip,
   openWebUsbRockUsb,
   rockUsbFilters,
+  runsAndroid,
   type RockUsbTransport,
 } from './transport.ts';
 export {
@@ -33,7 +35,6 @@ export {
   CHUNK_SECTORS,
   MalformedResetStatus,
   RockUsbDevice,
-  RockUsbError,
   type ChipInfo,
   type FlashInfo,
   type ProgressFn,

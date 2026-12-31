@@ -8,7 +8,8 @@ import { kilnText as t } from '../i18n/kiln';
 
 type Check = InstallStop['check'] | BootRefusal['kind'] | AssetError['check'] | 'startup'
   | 'connectStopped' | 'installStopped' | 'undoStopped' | 'setupStopped';
-export type StartupScreen = 'home' | 'logo' | 'blank';
+/** What the person sees on a panel that Kiln couldn't confirm. `starting`: Android's own words, "… is starting". */
+export type StartupScreen = 'home' | 'starting' | 'logo' | 'blank';
 
 export interface Diagnosis {
   check: Check;
@@ -118,6 +119,7 @@ export function diagnosisReport(frame: string, d: Diagnosis, screen?: StartupScr
   if (d.loader === 'unconfirmed') lines.push(t('diagnosis.unconfirmed'));
   if (d.check === 'startup' && screen) {
     if (screen === 'home') lines.push(t('diagnosis.observed.home'));
+    if (screen === 'starting') lines.push(t('diagnosis.observed.starting'));
     if (screen === 'logo') lines.push(t('diagnosis.observed.logo'));
     if (screen === 'blank') lines.push(t('diagnosis.observed.blank'));
   }

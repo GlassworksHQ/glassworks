@@ -17,7 +17,6 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
-import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -25,9 +24,6 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.ownIconColors
-import dev.glassworks.i18n.Catalog
-
-private val T = Catalog("vitro")
 
 /**
  * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
@@ -75,12 +71,7 @@ internal fun VitroView.fallbackDecision(
         popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
     }
     return view.webFallback
-        ?: NewerCards.decision(view, session?.haConfig?.invoke(), energy)
-        ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
-        ?: iconRoute?.fallback
-        ?: analogFaceThemeDecision(view)
-        ?: layoutGridDecision(view)
-        ?: entityReason(view)?.let { WebFallback.Decision(it) }
+        ?: viewChecks().decision(view, iconRoute?.fallback)
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
@@ -94,52 +85,20 @@ internal fun VitroView.fallbackDecision(
         }
 }
 
-/** [NewerCards], for a view that isn't open yet. */
-internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke(), session?.energyResources)?.reason
-
 /** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
 private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
+    val checks = viewChecks()
     val suspect = view.iconColors.generated.any {
         // A template can be incomplete until it has its rows. asRefused would strip the card_mod
         // of an entities card with no entities yet. Check that style on the actual matches instead.
         it.cards.any { card -> CardRouter.generatesCards(card) } ||
-            it.cards.last().asRefused() != null || iconColorDecision(view, it.cards, it.colors) != null
+            it.cards.last().asRefused() != null || checks.iconColor(view, it.cards, it.colors) != null
     }
     val inspect: ((List<CardConfig>) -> WebFallback.Decision?)? = if (!suspect) null else { path ->
         val colors = path.last().ownIconColors()
-        if (colors.isEmpty()) null else iconColorDecision(view, path, colors)
+        if (colors.isEmpty()) null else checks.iconColor(view, path, colors)
     }
     return WebFallback.matchedRowsDecision(view, scripts, store.ordered(), store::get, inspect)
-}
-
-private fun VitroView.iconColorDecision(
-    view: ViewConfig,
-    around: List<CardConfig>,
-    colors: Map<String, String>,
-): WebFallback.Decision? {
-    var scope = IconColorScope(viewTheme(view))
-    val resolve = themes()::card
-    for ((index, card) in around.withIndex()) {
-        scope = scope.child(card, around.getOrNull(index - 1), resolve)
-    }
-    return scope.decision(colors)
-}
-
-/**
- * Sends the view to HA's frontend when an analog clock's effective theme or ancestor `custom:mod-card` paints the
- * face with an unsupported background (including `var(--x, url(...))` whose fallback wins on the effective theme).
- */
-private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    val clocks = WebFallback.analogClockCards(view)
-    if (clocks.isEmpty()) return null
-    for ((override, card, inheritedCss) in clocks) {
-        val parent = viewTheme(view)
-        val theme = override?.let { themes().card(parent, it) } ?: parent
-        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
-            return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
-        }
-    }
-    return null
 }
 
 /** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */

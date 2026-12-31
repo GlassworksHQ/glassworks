@@ -13,7 +13,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import dev.glassworks.OpenDecoders
 import dev.glassworks.device.UrlPlayer
+import dev.glassworks.freeDecoders
 
 /**
  * Streams HTTP audio (mp3/flac/aac/ogg/wav, finite or endless) with Media3 ExoPlayer.
@@ -38,6 +40,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     private var onDone: ((Boolean) -> Unit)? = null
     /** Set by [release]: a task queued behind it still runs ([HandlerThread.quitSafely]), and must not build a player. */
     private var released = false
+    /** While something is loaded: an idle player holds no decoder. */
+    private var open: AutoCloseable? = null
 
     @Volatile var isPlaying = false; private set
     @Volatile var isPaused = false; private set
@@ -94,6 +98,7 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
             if (urls.isEmpty()) { onDone(true); return@post }
             this.onDone = onDone
             player.setMediaItems(urls.map { MediaItem.fromUri(it) })
+            opens()
             player.prepare()
             player.playWhenReady = true
         }
@@ -105,6 +110,7 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
             if (released) return@post
             player.addMediaItem(MediaItem.fromUri(url))
             if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                opens()
                 player.prepare()
                 player.playWhenReady = true
             }
@@ -138,6 +144,14 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         }
     }
 
+    /** A new entry each time: the last one is over once the app has asked for it. */
+    private fun opens() {
+        val was = open
+        // Released meanwhile, or its thread gone: [finish] has asked already, and closes this once the decoder is free.
+        open = OpenDecoders.opened("audio") { done -> handler.post { if (!released) player.freeDecoders(done) } }
+        was?.close()
+    }
+
     private fun setState(playing: Boolean, paused: Boolean) {
         if (playing == isPlaying && paused == isPaused) return
         isPlaying = playing
@@ -147,7 +161,9 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
 
     private fun finish(ok: Boolean) {
         if (built && (player.mediaItemCount > 0 || player.playbackState != Player.STATE_IDLE)) {
-            player.stop()
+            val was = open
+            open = null
+            player.freeDecoders { was?.close() } // stops it
             player.clearMediaItems()
         }
         setState(playing = false, paused = false)

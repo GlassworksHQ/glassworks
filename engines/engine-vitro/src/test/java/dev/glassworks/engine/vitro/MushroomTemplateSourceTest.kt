@@ -132,22 +132,25 @@ class MushroomTemplateSourceTest {
         val card = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "input_number.volume", "display_mode": "buttons"}"""))
         val plus = all(card).first { it.contentDescription == "Increase" }
         plus.performClick()
+        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(listOf("input_number.set_value 5"), calls)
         calls.clear()
         put("input_number.volume", "unavailable", range)
         assertFalse(plus.isEnabled)
         plus.performClick()
+        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(calls.toString(), calls.isEmpty())
         // No value to show, not the raw "unavailable".
         assertFalse(all(card).filterIsInstance<android.widget.TextView>().any { it.text == "unavailable" })
         put("input_number.volume", "6", range)
         assertTrue(plus.isEnabled)
-        // `unknown` (after an HA restart) stays settable: Mushroom disables only `unavailable`.
+        // `unknown`: Mushroom disables only `unavailable`, shows "-", and `_incrementValue` returns early when value == null.
         put("input_number.volume", "unknown", range)
         assertTrue(plus.isEnabled)
+        assertTrue(all(card).filterIsInstance<android.widget.TextView>().any { it.text == "-" })
         plus.performClick()
-        assertEquals(calls.toString(), 1, calls.count { it.startsWith("input_number.set_value ") })
-        calls.clear()
+        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(calls.toString(), calls.isEmpty())
         // A slider is disabled too.
         put("number.fan_level", "unavailable", range)
         val slider = MushroomNumberCardView(ctx(), card("""{"type": "custom:mushroom-number-card", "entity": "number.fan_level"}"""))

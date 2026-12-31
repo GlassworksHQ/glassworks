@@ -10,12 +10,13 @@ import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.ui.DashboardThemes
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.learnedViewReason
-import dev.glassworks.engine.vitro.ui.newerCardReason
+import dev.glassworks.engine.vitro.ui.viewChecks
 
 /**
  * What a page of Vitro's shows and who draws it, for Settings → Labs ([dev.glassworks.engine.Engine.drawing]): the native
@@ -84,10 +85,13 @@ internal class PageDrawing(
         // A dashboard HA's frontend draws whole, or a page that isn't one, has no views of Vitro's to list.
         val dashboard = if (front != null && frontendIndex < 0) null else vitroView.dashboard
         val view = vitroView
+        // Labs asks later, on a thread of its own, so with themes of its own.
+        val (catalog, dark, profile) = Triple(view.themeCatalog, view.darkMode, view.userThemeName)
+        val checks by lazy { DashboardThemes(catalog, dark, profile).let { own -> view.viewChecks { own } } }
         drawing = VitroDrawing.of(
             front ?: nativeDrawn, index, dashboard, user(), IslandScripts.of(view.resourcesList), view.islandBudget,
             runCatching { view.haOrigin() }.getOrNull(),
-        ) { v -> view.newerCardReason(v) ?: view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
+        ) { v -> checks.decision(v)?.reason ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
     }
 
     /**

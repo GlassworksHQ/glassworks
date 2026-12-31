@@ -4,6 +4,7 @@ package dev.glassworks.shard.intercom
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import dev.glassworks.esphome.ActionArg
@@ -41,10 +42,10 @@ import java.util.concurrent.TimeUnit
 class IntercomShard(
     private val makeSip: () -> Sip = { NativeBaresip.load(); NativeBaresip() },
     private val makeNetwork: (Context) -> NetworkWatch = { DefaultNetworkWatch(it) },
-    private val makeRinger: (Context) -> Ringer = { SystemRinger(it) },
+    private val makeRinger: (Context, RingSound) -> Ringer = ::SystemRinger,
     private val sdk: Int = Build.VERSION.SDK_INT,
     private val makeCallStream: (ShardContext) -> CallStream = { c ->
-        CallStream(VoiceCallStream(c.appContext), PrefsCallStreamStore(c.prefs)) { Log.i(TAG, it) }
+        CallStream(AndroidStream(c.appContext, AudioManager.STREAM_VOICE_CALL), PrefsCallStreamStore(c.prefs)) { Log.i(TAG, it) }
     },
     /** This panel's key for calls between panels: in the Android Keystore, made once. */
     private val makeIdentity: (ShardContext) -> PanelIdentity = { KeystoreIdentity(it.prefs) },
@@ -52,6 +53,7 @@ class IntercomShard(
     private val makePairingUi: (ShardContext, (Boolean) -> Unit) -> Pairing.Ui = ::PairingCards,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val hasCamera: (Context) -> Boolean = { it.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) },
+    private val makeRing: (ShardContext, () -> Unit) -> RingSettings = ::androidRing,
 ) : Shard {
     private lateinit var shard: ShardContext
     private lateinit var thread: ScheduledThreadPoolExecutor
@@ -73,6 +75,8 @@ class IntercomShard(
     private var camera: PanelCamera? = null
     private lateinit var callStream: CallStream
     private lateinit var volume: CallVolume
+    private lateinit var ringSettings: RingSettings
+    @Volatile private var ringer: Ringer? = null
     private lateinit var retry: RegistrationRetry
     /** What the settings page says about the account. */
     @Volatile private var status: Status = Status.NotSetUp
@@ -97,6 +101,7 @@ class IntercomShard(
         }
         commands = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom-commands") }
         lookups = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom-lookups") }
+        ringSettings = makeRing(context) { post(::showSettings) }
         makeEntities()
         showSettings()
         callStream = makeCallStream(context)
@@ -110,8 +115,16 @@ class IntercomShard(
             register = { sip?.register() },
             log = { Log.i(TAG, it) },
         )
-        thread.execute { callStream.restore() }
+        thread.execute {
+            callStream.restore()
+            ringSettings.end()
+            ringSettings.own.resume()
+        }
         thread.execute(::startSip)
+        lookups.execute {
+            ringSettings.load()
+            post(::showSettings)
+        }
     }
 
     private fun startSip() {
@@ -137,8 +150,10 @@ class IntercomShard(
         val panels = startPanels(s)
         val camera = PanelCamera(shard.camera, wanted = { shard.prefs.getBoolean(CAMERA, false) }, preview = screen::selfView, log = { Log.i(TAG, it) })
         this.camera = camera
+        val ringer = makeRinger(shard.appContext, ringSettings)
+        this.ringer = ringer
         calls = Calls(
-            s, shard.microphone, shard.speaker, screen, makeRinger(shard.appContext), thread,
+            s, shard.microphone, shard.speaker, screen, ringer, thread,
             changed = {
                 shard.publishStates()
                 publishDiagnostics()
@@ -156,6 +171,9 @@ class IntercomShard(
             actionConfig = ::actionConfig,
             actionPressed = { shard.sendEvent(callAction, PRESS) },
             onDiagnostics = { publishDiagnostics(it) },
+            later = { ms, action ->
+                try { thread.schedule({ action() }, ms, TimeUnit.MILLISECONDS) } catch (e: RejectedExecutionException) { /* stopping */ }
+            },
         )
         network = makeNetwork(shard.appContext)
         network.start({ ips ->
@@ -164,6 +182,7 @@ class IntercomShard(
                 bindAgain = 0
                 bind()
                 retry.addresses(ips)
+                ringSettings.own.resume()
                 panels?.let { p ->
                     p.addresses(ips)
                     publish(p)
@@ -356,9 +375,12 @@ class IntercomShard(
             camera?.shutdown()
             camera = null
             calls = null
+            ringer = null
+            ringSettings.own.stop()
             screen = null
             panels = null
             callStream.restore()
+            ringSettings.end()
             if (::network.isInitialized) network.stop()
             networkPanels?.stop()
             networkPanels = null
@@ -387,6 +409,9 @@ class IntercomShard(
             is ShardEvent.SettingChanged -> when (event.key) {
                 SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
                 ACTION_CALLER -> shard.entitiesChanged()
+                RingSettings.TONE -> calls?.ringtoneChanged()
+                RingSettings.VOLUME -> post { ringer?.volume() }
+                OwnSound.ADDRESS -> post { ringSettings.own.set() }
                 Panels.ADD -> post(::addPanel)
                 CAMERA -> {
                     if (!shard.prefs.getBoolean(CAMERA, false)) calls?.cameraOff()
@@ -405,6 +430,7 @@ class IntercomShard(
     /** A Panels row's button: Call runs off [thread] (it waits for the call to be placed), Remove on it. */
     private fun pressed(key: String) {
         if (key == Panels.PAIR_YES || key == Panels.PAIR_NO) return post { answerPairing(key == Panels.PAIR_YES) }
+        if (key == RingSettings.TRY) return calls?.tryRing() ?: Unit
         val p = panels ?: return
         val (kind, entry) = p.button(key) ?: return
         entry ?: return
@@ -488,6 +514,7 @@ class IntercomShard(
         val pairingNow = pairingLine
         shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOfNotNull(
             cameraSetting(),
+        ) + ringSettings.settings() + listOf(
             Setting.Note(w("intercom.server.heading")),
             Setting.Note(line),
             Setting.Text(SERVER, w("intercom.server.title"), w("intercom.server.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),
@@ -571,6 +598,16 @@ class IntercomShard(
     }
 
     private companion object {
+        /** The ring's settings on a real panel. */
+        private fun androidRing(c: ShardContext, changed: () -> Unit): RingSettings {
+            val stream = AndroidStream(c.appContext, AudioManager.STREAM_RING)
+            return RingSettings(
+                c.prefs, { c.words }, stream,
+                CallStream(stream, PrefsCallStreamStore(c.prefs, PrefsCallStreamStore.RING), "ring") { Log.i(TAG, it) },
+                OwnSound(c.prefs, c.files, changed, SystemRinger::plays, log = { Log.i(TAG, it) }),
+            ) { SystemRinger.ringtones(c.appContext) }
+        }
+
         const val CAMERA = "camera"
         const val TAG = "Glassworks.Intercom"
         const val SERVER = "server"

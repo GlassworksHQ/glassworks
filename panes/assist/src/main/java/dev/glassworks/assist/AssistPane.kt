@@ -27,6 +27,7 @@ import dev.glassworks.voice.VoiceAssistantController
 import dev.glassworks.voice.ShareableVoiceInput
 import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceReadiness
+import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.device.UrlPlayer
 import java.io.File
 import java.util.concurrent.Executors
@@ -60,7 +61,8 @@ interface SpeakerMedia {
  * the sound it is given, or the built-in chime for null.
  * [createInput] makes the microphone and wake word engine from the config, the stored wake word ids (the first and the
  * second, "" for none) and a callback that stores the ones the user picks. [maxWakeWords] is the frame's. [onVoiceEvent] is how the voice overlay hears about
- * every event.
+ * every event. [homeAssistant] is the way to a speaker of Home Assistant's that says the replies ([ReplySpeaker]), and [ownPlayers] what the panel's own
+ * players are called there, next to its MAC.
  */
 class AssistPane(
     private val ctx: PaneContext,
@@ -71,6 +73,8 @@ class AssistPane(
     private val onVoiceEvent: (VoiceEvent) -> Unit,
     private val createInput: (VoiceConfig, List<String>, (List<String>) -> Unit) -> VoiceInput,
     val maxWakeWords: Int = 2,
+    homeAssistant: HomeAssistantLink = HomeAssistantLink.None,
+    ownPlayers: () -> Set<String> = { emptySet() },
 ) : Pane, dev.glassworks.pane.VoiceMicrophone, AssistLauncher {
     // A claim can span the owner switching Assist off and on. Keep it across engine instances.
     private var microphoneLent = false
@@ -140,6 +144,16 @@ class AssistPane(
     override fun acquireCameraMicrophone(revoked: (() -> Unit)?, ready: (Boolean) -> Unit): () -> Unit =
         cameraTalk.acquire(revoked, ready)
 
+    /** A question waits for a tap ([VoiceEvent.Question]). */
+    @Volatile private var asking = false
+
+    private val replyFiles by lazy { File(ctx.context.cacheDir, "assist-replies") }
+
+    /** Where the assistant's replies are said: on the panel, or on a speaker of Home Assistant's. */
+    internal val replies = ReplySpeaker(
+        homeAssistant, player, prefs, own = { ownPlayers() + ctx.device.macAddress }, load = { ReplyDownload(it, replyFiles) }, changed = { ctx.publishStates() },
+    )
+
     @Volatile private var input: VoiceInput? = null
     @Volatile private var controller: VoiceAssistantController? = null
     @Volatile private var server: ApiServer? = null
@@ -188,7 +202,19 @@ class AssistPane(
         ),
         soundUrl("wake_sound_url", name = "Wake sound URL", wakeSound),
         soundUrl("timer_sound_url", name = "Timer sound URL", timerSound),
+        // The media player that says the replies, by its entity ID; empty for this panel.
+        TextEntity(
+            "reply_speaker", name = "Play replies on", icon = "mdi:speaker-wireless", category = EntityCategory.CONFIG,
+            disabledByDefault = true, maxLength = 255,
+            get = { prefs.replySpeaker }, set = { playRepliesOn(it) },
+        ),
     )
+
+    /** Has the media player [entityId] say the replies, or this panel for an empty one. Anything else changes nothing. */
+    fun playRepliesOn(entityId: String) {
+        val id = entityId.trim()
+        if (id != prefs.replySpeaker && (id.isEmpty() || MEDIA_PLAYER.matches(id))) prefs.replySpeaker = id
+    }
 
     /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. It reads the address of the sound in use. */
     private fun soundUrl(id: String, name: String, sound: CustomSound) = TextEntity(
@@ -211,7 +237,8 @@ class AssistPane(
      * The device stops for good: a sound still downloading is dropped, so it can't land under the next device. Not in
      * [stop], which turning voice off calls too: a sound can be added while it is off.
      */
-    fun closeSounds() {
+    fun close() {
+        replies.close()
         wakeSound.close()
         timerSound.close()
     }
@@ -411,10 +438,7 @@ class AssistPane(
         }
         val c = VoiceAssistantController(
             send = { type, payload -> server?.sendVoice(type, payload) ?: false },
-            player = object : dev.glassworks.voice.UrlPlayer {
-                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) = player.play(urls, onDone)
-                override fun stop() = player.stop()
-            },
+            player = replies,
             wakeWords = engine,
             emit = ::dispatch,
             resolveUrl = resolveUrl,
@@ -432,6 +456,8 @@ class AssistPane(
             return
         }
         controller = c
+        replyFiles.deleteRecursively() // what a crash left
+        replies.start()
         // Started again while the server runs (voice turned on): bind() has run already.
         server?.voice = c
         synchronized(cameraTalk) {
@@ -462,6 +488,7 @@ class AssistPane(
         server?.let { if (it.voice === controller) it.voice = null }
         controller = null
         cameraTalk.endStop()
+        replies.stopFollowing()
         satellite = IDLE
         // No voice, no timer reports: the board would stand still.
         if (running) ctx.emit(PanelEvent.TimersChanged(emptyList()))
@@ -470,10 +497,13 @@ class AssistPane(
     override fun onEvent(event: PanelEvent) {
         if (event is PanelEvent.TimersChanged) timers = event.timers
         if (event !is PanelEvent.SettingChanged) return
+        if (event.key == VoicePrefs.KEY_REPLY_SPEAKER) return replies.picked()
         val engine = input ?: return
         when (event.key) {
             VoicePrefs.KEY_MIC_MUTED -> synchronized(cameraTalk) {
                 input?.setMuted(prefs.micMuted || cameraTalk.held)
+                // The person at the panel wants quiet, and can't be heard answering.
+                if (prefs.micMuted && (replies.speaking || asking)) cancel()
             }
             VoicePrefs.KEY_MIC_GAIN -> engine.setGain(prefs.micGain)
             VoicePrefs.KEY_WAKE_THRESHOLD, VoicePrefs.KEY_WAKE_CUTOFF -> engine.threshold = prefs.threshold
@@ -489,14 +519,20 @@ class AssistPane(
         controller?.cancel()
     }
 
+    /** The user tapped the question that waits: listens for the answer. */
+    fun answer() {
+        controller?.answerQuestion()
+    }
+
     /** Public for tests. */
     fun dispatch(e: VoiceEvent) {
         if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime(wakeSound.sound)
+        if (e !is VoiceEvent.Heard && e !is VoiceEvent.Reply) asking = e is VoiceEvent.Question
         satellite = when (e) {
             is VoiceEvent.WakeDetected, is VoiceEvent.Listening -> "Listening"
             is VoiceEvent.Thinking -> "Processing"
             is VoiceEvent.Speaking -> "Responding"
-            is VoiceEvent.Idle, is VoiceEvent.Error -> IDLE
+            is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> IDLE
             else -> satellite
         }
         // Pause music while the assistant listens and talks, resume afterwards.
@@ -505,7 +541,7 @@ class AssistPane(
                 if (speaker.playing && !speaker.announcing) { mediaPausedForVoice = true; speaker.pause() }
                 ctx.emit(PanelEvent.SpeakerClaimed(true))
             }
-            is VoiceEvent.Idle, is VoiceEvent.Error -> {
+            is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> {
                 if (mediaPausedForVoice) { mediaPausedForVoice = false; speaker.resume() }
                 if (!speaker.announcing) ctx.emit(PanelEvent.SpeakerClaimed(false))
             }
@@ -516,6 +552,8 @@ class AssistPane(
 
     companion object {
         const val IDLE = "Idle"
+
+        private val MEDIA_PLAYER = Regex("media_player\\.[a-z0-9_]+")
 
         /** What every custom wake word id starts with ([CustomWords.idFor]). */
         private const val CUSTOM_PREFIX = "custom_"

@@ -209,6 +209,15 @@ public final class dev/glassworks/voice/ModelFailure$Storage : dev/glassworks/vo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/voice/ReplyEnd : java/lang/Enum {
+	public static final field FAILED Ldev/glassworks/voice/ReplyEnd;
+	public static final field QUIET Ldev/glassworks/voice/ReplyEnd;
+	public static final field UNSURE Ldev/glassworks/voice/ReplyEnd;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/voice/ReplyEnd;
+	public static fun values ()[Ldev/glassworks/voice/ReplyEnd;
+}
+
 public abstract interface class dev/glassworks/voice/ShareableVoiceInput : dev/glassworks/voice/VoiceInput {
 	public abstract fun getMicrophoneReleased ()Z
 	public abstract fun resumeMicrophone ()V
@@ -228,13 +237,21 @@ public final class dev/glassworks/voice/ShareableVoiceInput$DefaultImpls {
 }
 
 public abstract interface class dev/glassworks/voice/UrlPlayer {
+	public abstract fun getStreamsReplies ()Z
 	public abstract fun play (Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
+	public abstract fun playReply (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun stop ()V
+}
+
+public final class dev/glassworks/voice/UrlPlayer$DefaultImpls {
+	public static fun getStreamsReplies (Ldev/glassworks/voice/UrlPlayer;)Z
+	public static fun playReply (Ldev/glassworks/voice/UrlPlayer;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 }
 
 public final class dev/glassworks/voice/VoiceAssistantController : dev/glassworks/esphome/VoiceSubscriptionHandler {
 	public fun <init> (Lkotlin/jvm/functions/Function2;Ldev/glassworks/voice/UrlPlayer;Ldev/glassworks/voice/WakeWordCatalog;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function2;Ldev/glassworks/voice/UrlPlayer;Ldev/glassworks/voice/WakeWordCatalog;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun answerQuestion ()Z
 	public final fun cancel ()Z
 	public final fun close ()Z
 	public fun configuration ()Ldev/glassworks/esphome/VoiceConfiguration;
@@ -388,6 +405,13 @@ public final class dev/glassworks/voice/VoiceEvent$Idle : dev/glassworks/voice/V
 
 public final class dev/glassworks/voice/VoiceEvent$Listening : dev/glassworks/voice/VoiceEvent {
 	public static final field INSTANCE Ldev/glassworks/voice/VoiceEvent$Listening;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/voice/VoiceEvent$Question : dev/glassworks/voice/VoiceEvent {
+	public static final field INSTANCE Ldev/glassworks/voice/VoiceEvent$Question;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

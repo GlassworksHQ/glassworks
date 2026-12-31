@@ -13,8 +13,8 @@ data class ViewBlock(
     val dashboard: String?,
     /** The view's path or its number, or null for the first one the user sees. */
     val view: String?,
-    /** How wide the cards are. They're as tall as they need to be, and shrink to fit when there's less room. */
-    val widthDp: Int,
+    /** How wide the cards are, in device px: the page's CSS px aren't the app's dp ([CssPx]). They're as tall as they need to be, and shrink to fit when there's less room. */
+    val widthPx: Int,
     /** No card backgrounds, borders or shadows. Over the screensaver there is one soft shade behind them all. */
     val clearCards: Boolean,
     /** Set when people use the cards as on the dashboard. Null: they only look at them. */

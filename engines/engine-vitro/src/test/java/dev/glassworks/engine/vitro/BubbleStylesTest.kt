@@ -533,6 +533,49 @@ class BubbleStylesTest {
     private fun VitroView.bubble() = all(this).filterIsInstance<BubbleCardView>().size
     private fun VitroView.web() = all(this).filterIsInstance<WebIslandCardView>().size
 
+    private fun conditionalHost(value: String, replies: MutableList<(JSONObject) -> Unit>): VitroView {
+        val css = "{% if is_state(entity, 'on') %}\n.bubble-button-background { background: var(--my-glow) }\n{% endif %}"
+        val styled = card(css, """"entity":"switch.fan",""")
+        val host = VitroView(activity, store, Color.BLACK)
+        host.holdFirstBuildForStatesMs = 0
+        host.useTestSession(testSession(store, accessToken = { FakeHaServer.TOKEN }, subscribeWs = { msg, reply, _ ->
+            if (msg.optString("type") == "render_template") replies.add(reply)
+            val stop: () -> Unit = {}
+            stop
+        }))
+        host.resourcesList = bubbleScript
+        host.setThemes(themes("my-glow" to value))
+        host.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [$styled]}]}""")), null)
+        ShadowLooper.idleMainLooper()
+        return host
+    }
+
+    @Test fun unreadableRenderedColorsUseTheWebCardIncludingAfterAThemeChange() {
+        val replies = mutableListOf<(JSONObject) -> Unit>()
+        val host = conditionalHost("#123456", replies)
+        fun render() {
+            replies.last()(JSONObject().put("result", ".bubble-button-background { background: var(--my-glow) }"))
+            ShadowLooper.idleMainLooper()
+        }
+        render()
+        assertEquals(1 to 0, host.bubble() to host.web())
+        host.setThemes(themes("my-glow" to gradient))
+        ShadowLooper.idleMainLooper()
+        render()
+        assertEquals(0 to 1, host.bubble() to host.web())
+    }
+
+    @Test fun unsupportedRenderedDeclarationsUseTheWebCard() {
+        val replies = mutableListOf<(JSONObject) -> Unit>()
+        val host = conditionalHost("#123456", replies)
+        replies.single()(JSONObject().put("result", ""))
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, host.bubble())
+        replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(0 to 1, host.bubble() to host.web())
+    }
+
     @Test fun aCardWhoseThemeHasAGradientIsAWebCardAndBackWhenTheThemeChanges() {
         val styled = card(".bubble-button-card-container { background: var(--my-glow) }", """"entity": "switch.fan",""")
         for (cards in listOf(styled, """{"type": "vertical-stack", "cards": [$styled]}""")) {
@@ -765,6 +808,9 @@ class BubbleStylesTest {
             return sheet
         }
 
+        val named = popUpSheet(".bubble-container { color: #f00 }", """"button_type":"name",""")
+        assertEquals(RED, named.header!!.first<MdiIconView>().tintColor)
+
         // 1. .bubble-pop-up paints behind .bubble-pop-up-background; .bubble-pop-up-background: none reveals .bubble-pop-up.
         val layered = popUpSheet(".bubble-pop-up { background: #f00; border: 2px solid #0f0; opacity: 0.9 } .bubble-pop-up-background { background: #00f; border-radius: 12px; opacity: 0.8 } .bubble-pop-up-container { background: #112233; opacity: 0.7 } .bubble-close-button { background: #223344; border-radius: 50%; opacity: 0.6 } .bubble-close-icon { color: #0f0; opacity: 0.5 } .bubble-backdrop { background: #010203; opacity: 0.4 }")
         assertEquals(RED, fill(layered.shell))
@@ -909,7 +955,61 @@ class BubbleStylesTest {
         }
     }
 
+    private fun assertLayerAndButtonSizes(dp: Float) {
+        val css = """
+            .bubble-button-background { border: 4px solid red; border-radius: 10px }
+            .bubble-icon-container { --mdc-icon-size: 30px }
+            .bubble-sub-button { width: 46px; height: 42px }
+            .bubble-sub-button-icon { --mdc-icon-size: inherit }
+        """.trimIndent()
+        val view = build(
+            card(css, """"entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "icon": "mdi:fan"}],"""),
+            width = (324 * dp).roundToInt(),
+        )
+        val sub = view.subLayer!!.views.values.single()
+        val layer = view.buttonTarget!!
+        val edge = floor(4 * dp).toInt()
+        assertEquals(view.width + 2 * edge, layer.width)
+        assertEquals(-edge, layer.top)
+        assertEquals(view.height + 2 * edge, layer.height)
+        assertEquals((30 * dp).roundToInt(), view.first<MdiIconView>().width)
+        assertEquals(46 * dp, sub.width.toFloat(), 1f)
+        assertEquals(42 * dp, sub.height.toFloat(), 1f)
+        assertEquals(24 * dp, all(sub).filterIsInstance<MdiIconView>().single().width.toFloat(), 1f)
+    }
+
+    @Test fun theMainIconInheritsContainerColorWhenBubbleSetsInherit() {
+        store.putLocal(fan.copy(state = "off"))
+        val css = ".bubble-container { color: #f00 }"
+        for (more in listOf(""""entity":"switch.fan",""", """"button_type":"name","icon":"mdi:desk",""")) {
+            assertEquals(more, RED, build(card(css, more)).first<MdiIconView>().tintColor)
+        }
+    }
+
     private fun assertScaledGeometry(dp: Float, rtl: Boolean) {
+        store.putLocal(fan.copy(state = "off"))
+        val off = build(card(".bubble-container { color: #f00 }", """"entity":"switch.fan","""), width = (324 * dp).roundToInt())
+        assertEquals(RED, off.first<MdiIconView>().tintColor)
+        store.putLocal(fan)
+        val slider = build(card(".bubble-sub-button-icon { color: #f00; --mdc-icon-size: 18px }",
+            """"entity":"switch.fan","sub_button":[{"entity":"light.lamp","sub_button_type":"slider","always_visible":true,"show_button_info":true,"icon":"mdi:fan"}],"""), width = (324 * dp).roundToInt())
+        val glyph = all(slider.subLayer!!).filterIsInstance<MdiIconView>().single { it.icon == "mdi:fan" }
+        assertEquals(RED, glyph.tintColor)
+        assertEquals((18 * dp).roundToInt(), glyph.measuredWidth)
+
+        // A main group has a min-content width (four times 80px plus gaps). A bottom
+        // group in rows has a definite width, so flex-shrink applies there.
+        val buttons = List(4) { """{"icon":"mdi:desk"}""" }.joinToString()
+        fun widths(buttonsConfig: String): List<Int> {
+            val card = build(card(".bubble-sub-button { width: 80px }",
+                """"entity":"switch.fan","sub_button":$buttonsConfig,"""), width = (324 * dp).roundToInt())
+            return card.subLayer!!.views.values.map { it.width }
+        }
+        for (width in widths("[$buttons]")) assertEquals(80 * dp, width.toFloat(), 1f)
+        for (width in widths("""{"bottom_layout":"rows","bottom":[{"group":[$buttons]}]}""")) {
+            assertEquals((324 - 16 - 3 * 8) * dp / 4, width.toFloat(), 1f)
+        }
+        assertLayerAndButtonSizes(dp)
         if (!rtl) assertSliderCorners(dp)
         val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "A", "show_name": true}], "styles": ".bubble-pop-up { border: 2px solid #0f0 } .bubble-pop-up-background { border-radius: 12px } .bubble-sub-button-1 { background: #00f; border: 2px solid #fff }"}""")
         val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false)

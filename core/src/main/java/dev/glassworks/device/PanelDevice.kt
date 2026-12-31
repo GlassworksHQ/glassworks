@@ -33,6 +33,7 @@ import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
 import dev.glassworks.screen.DimLevel
 import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.secrets.SecretPrefs
 import java.io.IOException
@@ -399,7 +400,7 @@ class PanelDevice(
         for (key in (applySwitches() + off).distinct()) emit(PanelEvent.SettingChanged(key))
     }
 
-    /** What the shards read from Home Assistant over ESPHome. */
+    /** What the shards and the assistant's speaker read from Home Assistant over ESPHome. */
     private val homeAssistant = DeviceHomeAssistant()
 
     /**
@@ -423,7 +424,7 @@ class PanelDevice(
         panes = devicePanes
         runtime.panes = devicePanes
         shards = runtime.extensions?.panes(
-            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant,
+            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant.reader(),
         ).orEmpty()
         shardUpdates = runtime.extensions?.updates(ctx, PanelExtensions.UpdatesLink(
             paneContext.publishStates, paneContext.entitiesChanged, check = { updates.onCommand(UpdateManager.CMD_CHECK) },
@@ -693,6 +694,7 @@ class PanelDevice(
         override val exec get() = this@PanelDevice.exec
         override val voicePlayer get() = this@PanelDevice.voicePlayer
         override val mediaPlayer get() = this@PanelDevice.mediaPlayer
+        override val homeAssistant = this@PanelDevice.homeAssistant.reader()
         override val announcing get() = this@PanelDevice.announcing
         override fun chimes() = this@PanelDevice.chimes()
         override fun silenceChimes() { synchronized(this@PanelDevice) { chimePlayer }?.cancel() }
@@ -747,8 +749,8 @@ class PanelDevice(
                 ui {
                     if (b != null) screen.setManualBrightness(b)
                     when (on) {
-                        true -> screen.wake("home assistant")
-                        false -> screen.sleep("home assistant")
+                        true -> screen.wake(ScreenReason.HOME_ASSISTANT)
+                        false -> screen.sleep(ScreenReason.HOME_ASSISTANT)
                         null -> Unit
                     }
                 }
@@ -773,7 +775,7 @@ class PanelDevice(
                 // Only a transition wakes the panel, and only a screen that is off or dimmed, as the panel's own row does: a
                 // screensaver stays up (#2929). Replaying "always" must respect a later screen-off.
                 if (changed && mode == "always") ui {
-                    if (prefs.screenMode == "always" && (!screen.screenOn || screen.dimmed)) screen.wake("screen mode")
+                    if (prefs.screenMode == "always" && (!screen.screenOn || screen.dimmed)) screen.wake(ScreenReason.SCREEN_MODE)
                 }
             },
         ),
@@ -790,7 +792,7 @@ class PanelDevice(
             NumberEntity(
                 "dim_to", name = "Dim to", icon = "mdi:brightness-4", disabledByDefault = true,
                 min = dim.min, max = DimLevel.MAX, step = DimLevel.STEP, unit = "%", mode = 2,
-                get = { dim.percent }, set = { dim.percent = it; ui { screen.refreshDim() } },
+                get = { dim.percent }, set = { dim.percent = it; ui { screen.refreshDim(ScreenReason.HOME_ASSISTANT) } },
             )
         },
         NumberEntity(
@@ -930,7 +932,9 @@ class PanelDevice(
         when (c.command) {
             MediaCommand.PLAY -> mediaPlayer.resume()
             MediaCommand.PAUSE -> mediaPlayer.pause()
-            MediaCommand.STOP, MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
+            // The music first: an announcement that ends would go on with it.
+            MediaCommand.STOP -> { mediaPlayer.stop(); if (announcing) voicePlayer.stop() }
+            MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
             MediaCommand.TOGGLE -> if (mediaPlayer.isPlaying) mediaPlayer.pause() else mediaPlayer.resume()
             MediaCommand.MUTE -> volume.mute(true)
             MediaCommand.UNMUTE -> volume.mute(false)

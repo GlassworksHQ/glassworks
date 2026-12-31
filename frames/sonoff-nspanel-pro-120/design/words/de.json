@@ -93,7 +93,8 @@
         "word": "Nicht bestätigt",
         "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
       }
-    }
+    },
+    "usbConnectStep": "**Steck ein Micro-USB-Datenkabel** von diesem Computer in die interne Buchse unten auf der Platine (lass die hintere Stromversorgung getrennt) und **warte, bis das Panel gestartet ist**."
   },
   "picker": {
     "needs": [
