@@ -31,7 +31,7 @@ internal object TentativeEvent {
 
     /** `.tentative > .ha-fc-dot`: 80% stripes of the contrasting color, 1.5 px wide every 4, 2 px in. */
     fun dot(ctx: VitroCardContext, color: Int): Drawable =
-        Stripes(color, alpha(CalendarCardView.contrast(ctx, color), 0.8f), 4f * ctx.dp, 0.1875f, 2f * ctx.dp, null, null)
+        Stripes(color, alpha(calendarContrast(ctx, color), 0.8f), 4f * ctx.dp, 0.1875f, 2f * ctx.dp, null, null)
 
     /**
      * `.ha-fc-row-event.tentative`: 25% of its [color] under 12% stripes of the text's, 2.8 px wide every 14, and a 1 px

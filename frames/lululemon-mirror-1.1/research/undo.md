@@ -74,11 +74,10 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
    before 6.
 4. Reads the first 4 MiB of `userdata`, checks them against the helper's SHA-256, and keeps them in this browser next to the
    backups, read back. Kiln shows this as "Saving a copy". They can hold personal data (we haven't looked at what is readable
-   in them), so they are never offered as a backup, sent or put in a report, and nothing writes them back by itself. A new
-   copy takes the place of the earlier ones only when it is whole. If its file system header is already zeroed (an erase that
-   stopped partway, and Undo again), Kiln keeps both. It says before Undo that it keeps a copy, and the last page and the
-   Undo page can delete all of them. "Earlier" includes the first one: if Android started between two runs and set up new
-   storage, the second run's copy is whole too and replaces it. If the browser has no room for the copy, Undo stops with nothing
+   in them), so they are never offered as a backup, sent or put in a report, and nothing writes them back by itself. Kiln
+   keeps each run’s copy until you delete it. An earlier copy can belong to a Mirror in another tab or to an erase that
+   stopped partway. The last page and the Undo page let you delete the copies they show. A copy saved in another tab
+   after the page loaded stays in the browser. If the browser has no room for the copy, Undo stops with nothing
    written and says how to make room.
 5. Tries a flushed write on a file in RAM.
 6. **Writes** `userdata`, bytes 0–4095: zeros, flushed.

@@ -1094,6 +1094,24 @@ class ThemeResolverTest {
         assertEquals(24f, resolveWith("""{"masonry-view-card-margin": "60px"}""").cardGapDp, 0.001f)
     }
 
+    @Test fun invalidPaddingNeverDisplacesAnEarlierDeclaration() {
+        fun left(css: String) = ThemeResolver.parseCardMod("ha-card { $css }").paddingInsets?.left
+        for (bad in listOf("-1px", "8px -1px", "2xyz", "1px 2px 3px 4px 5px")) {
+            assertEquals(bad, 24f, left("padding-left: 24px; padding: $bad"))
+            assertEquals(bad, 24f, left("padding: 24px; padding: $bad !important"))
+            assertEquals(bad, 24f, left("padding-left: 24px; padding-left: $bad"))
+        }
+        // Percentages and expressions without a known basis leave the readable longhand in place.
+        for (value in listOf("10%", "calc(1px + 2vw)", "var(--size)", "1vh")) {
+            assertEquals(value, 24f, left("padding-left: 24px; padding: $value"))
+            // As before, don't revive a superseded shorthand when its valid replacement needs the browser.
+            assertNull(value, left("padding: 24px; padding: $value"))
+        }
+        assertEquals(8f, left("padding-left: 24px; padding: 4px 8px"))
+        assertEquals(24f, left("padding-left: 24px !important; padding: 4px 8px"))
+        assertEquals(6f, left("--p: 6px; padding-left: 24px; padding: var(--p)"))
+    }
+
     @Test
     fun aShorthandWithAValueVitroCantTakeIsDroppedWholeNotShifted() {
         val all = ThemeResolver.parseCardMod("ha-card { padding: 4px 8px 12px 16px; }").paddingInsets!!

@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.actionOf
@@ -138,7 +139,7 @@ object WebFallback {
         }
         learned?.invoke(card)?.let { return Decision(it, type) }
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
-            wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
+            wrappedBuiltIn(card.raw)?.let { return Decision("`$type`, a custom card Vitro doesn't have: a browser view can't draw the built-in `$it` card in it", type) }
         }
         energyFollower(card.raw)?.let { return Decision("a `$it` card that follows Home Assistant's energy date picker", it) }
         // cards/sub-buttons/create.js reserves space on the dashboard outside the card's own slot.
@@ -165,6 +166,7 @@ object WebFallback {
             // at-rules, border-image, keyframes, etc.), so the view goes to HA's frontend.
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
+        if (type == "picture-elements") buttonElementReason(card.raw, card.hasButtonCardTemplatesUrl)?.let { return Decision(it, type) }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
         if (type == "clock" && card.raw.text("clock_style") == "analog" &&
             hasUnsupportedAnalogFaceBackground(card, deferUnresolvedVar = true)) {
@@ -173,6 +175,25 @@ object WebFallback {
         if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
+        return null
+    }
+
+    /**
+     * Why a `custom:button-card` in a picture-elements card's elements ([raw]) isn't Vitro's to draw, or null. No island takes it:
+     * a page is opaque, so it would cover the picture.
+     */
+    private fun buttonElementReason(raw: JSONObject, hasTemplateUrls: Boolean): String? {
+        val elements = raw.optJSONArray("elements") ?: return null
+        for (i in 0 until elements.length()) {
+            val el = elements.optJSONObject(i) ?: continue
+            val why = when (el.text("type")) {
+                "conditional" -> buttonElementReason(el, hasTemplateUrls)
+                "custom:button-card" -> LovelaceParser.parseCard(el, hasTemplateUrls = hasTemplateUrls).compat.takeIf { it.route == CardRoute.ISLAND }
+                    ?.let { T("vitro.fallback.buttonCardElement", "why" to it.reasons.first()) }
+                else -> null
+            }
+            if (why != null) return why
+        }
         return null
     }
 

@@ -8,6 +8,7 @@ import type { DeviceFrame, KilnFrame, UsbFrame } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
+import { flushSync } from 'react-dom';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { withBase } from '../basePath';
 import { lines, rich as frameRich } from '../device/rich';
@@ -96,6 +97,7 @@ function useNarrowLayout(): boolean {
 }
 
 interface GuideClient {
+  printing: boolean;
   secure: boolean;
   handheld: boolean;
   canShare: boolean;
@@ -105,7 +107,20 @@ interface GuideClient {
 }
 
 function useGuideClient(frameId: string, routePath?: string, given?: InstallSupport, routeKey?: string): GuideClient {
-  const [info, setInfo] = useState<GuideClient>(() => ({
+  // Tabs and closed disclosures omit their content from the DOM. Mount it before the browser takes its print snapshot.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => { flushSync(() => { setPrinting(true); }); };
+    const after = () => { setPrinting(false); };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, []);
+
+  const [info, setInfo] = useState(() => ({
     secure: given?.secure ?? true,
     handheld: given?.handheld ?? false,
     canShare: given?.canShare ?? false,
@@ -129,7 +144,7 @@ function useGuideClient(frameId: string, routePath?: string, given?: InstallSupp
     setInfo({ secure: s.secure, handheld: s.handheld, canShare: s.canShare, origin, url, displayUrl });
   }, [frameId, routePath, given, routeKey]);
 
-  return info;
+  return { ...info, printing };
 }
 
 /** Tracks which section is in view and mirrors its `#guide-*` hash passively so a screen-sleep or reload keeps your place. */
@@ -298,9 +313,9 @@ function GuideHandoff({
             <button type="button" className={`btn ghost ${g.handoffBtn}`} onClick={() => { void onCopy(); }}>
               {copied ? t('landing.android.linkCopied') : t('guide.action.copy')}
             </button>
-            {!info.handheld && <code className={g.urlPill}>{info.displayUrl}</code>}
+            {(!info.handheld || info.printing) && <code className={g.urlPill}>{info.displayUrl}</code>}
           </div>
-          {info.handheld && showQr && !compact && (
+          {info.handheld && !info.printing && showQr && !compact && (
             <Collapsible.Root open={qrOpen} onOpenChange={setQrOpen}>
               <Collapsible.Trigger className={g.qrToggle}>
                 {qrOpen ? t('guide.action.hideQr') : t('guide.action.showQr')}
@@ -319,6 +334,9 @@ function GuideHandoff({
             </button>
           )}
         </div>
+        {info.printing && showQr && !compact && (
+          <QrCode value={info.url} label={t('guide.qr.label', { url: info.displayUrl })} />
+        )}
       </div>
     </div>
   );
@@ -410,10 +428,7 @@ export function WizardReadingGuide({
   const methods = frame.recoveryMethods;
   const [methodId, setMethodId] = useState(() => methods?.[0]?.id ?? '');
   const method = methods?.find((m) => m.id === methodId) ?? methods?.[0];
-  const recoverySteps = method ? method.steps : frame.recoverySteps;
-  const kilnFrom = method ? method.kilnFromStep : frame.kilnFromStep;
   const showRecoveryDiagram = method ? !!method.showRecovery : true;
-  const recoveryNote = method?.note ?? frame.recoveryNote;
   const the = frame.the ?? `the ${frame.short}`;
   // Whether this frame's own recovery step uses Web Serial (independent of whether the reader arrived via /set-up).
   const isSerial = frameNeedsSerial(frame.id);
@@ -526,17 +541,22 @@ export function WizardReadingGuide({
     },
   ];
 
-  const firstPick = !undo && method?.action === 'adb-loader' ? frame.asks.connect.pick : frame.felPick;
-  const promptSentence = isSerial && !(!undo && method?.action === 'adb-loader')
-    ? t('guide.prompt.serialSentence', { listed: firstPick })
-    : t('guide.prompt.sentence', { listed: firstPick });
-
-  const renderManualRecovery = (
+  const recoveryStepsFor = (
+    choice: typeof method,
     includeHandoff: boolean,
-    includeNote = true,
-    includePrompt = true,
+    includeNote: boolean,
+    includePrompt: boolean,
     stepsOverride?: readonly string[],
   ) => {
+    const recoveryNote = choice?.note ?? frame.recoveryNote;
+    const recoverySteps = choice ? choice.steps : frame.recoverySteps;
+    const kilnFrom = choice ? choice.kilnFromStep : frame.kilnFromStep;
+    const adbLoader = !undo && choice?.action === 'adb-loader';
+    const firstPick = adbLoader ? frame.asks.connect.pick : frame.felPick;
+    const promptSentence = isSerial && !adbLoader
+      ? t('guide.prompt.serialSentence', { listed: firstPick })
+      : t('guide.prompt.sentence', { listed: firstPick });
+
     const activeSteps = stepsOverride ?? recoverySteps;
     const effectiveKilnFrom = stepsOverride ? undefined : kilnFrom;
     const preSteps = activeSteps
@@ -545,9 +565,8 @@ export function WizardReadingGuide({
     const postSteps = activeSteps && effectiveKilnFrom !== undefined
       ? activeSteps.slice(effectiveKilnFrom)
       : [];
-    const methodIds = methods?.map((m) => m.id) ?? [];
 
-    const inner = (
+    return (
       <>
         {includeNote && recoveryNote && (
           <Note tone="info" title={forReader(recoveryNote.title, info.handheld)}>
@@ -556,15 +575,15 @@ export function WizardReadingGuide({
           </Note>
         )}
 
-        {showRecoveryDiagram && (
+        {(!choice || choice.showRecovery) && (
           <div className={g.phoneStage}>
-            <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
+            <RecoveryStage data={frame.recovery} pose={info.printing ? 'waiting' : 'play'} lamp={{ height: 0.56 }} />
           </div>
         )}
 
         {preSteps.length > 0 && (
           <div className={x.ticksWrap} data-steps="pre-usb">
-            <Instructions key={`${frame.id}:${method?.id ?? ''}:pre`} start={1} steps={preSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('connect.steps')} />
+            <Instructions key={`${frame.id}:${choice?.id ?? ''}:pre`} start={1} steps={preSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('connect.steps')} />
           </div>
         )}
 
@@ -589,7 +608,7 @@ export function WizardReadingGuide({
             <span className={g.afterHandoffTitle}>{t('guide.usbStart.thenTitle')}</span>
             <div className={x.ticksWrap}>
               <Instructions
-                key={`${frame.id}:${method?.id ?? ''}:post`}
+                key={`${frame.id}:${choice?.id ?? ''}:post`}
                 start={preSteps.length + 1}
                 steps={postSteps.map((step) => frameRich(forReader(step, info.handheld)))}
                 label={t('guide.usbStart.thenTitle')}
@@ -599,41 +618,48 @@ export function WizardReadingGuide({
         )}
       </>
     );
+  };
 
+  const renderManualRecovery = (includeHandoff: boolean, includeNote: boolean, includePrompt: boolean, stepsOverride?: readonly string[]) => {
+    const stepsFor = (choice: typeof method) => recoveryStepsFor(choice, includeHandoff, includeNote, includePrompt, stepsOverride);
+    if (!methods || methods.length < 2) return stepsFor(method);
+    const methodIds = methods.map(m => m.id);
     return (
       <>
-        {methods && methods.length > 1 ? (
-          <>
-            <div className={g.switcher}>
-              <span className={g.switcherLabel}>{t('guide.switcher.method')}</span>
-              <div className={g.tabs} role="tablist" aria-label={t('guide.switcher.methodLabel')}>
-                {methods.map((m) => (
-                  <button
-                    key={m.id}
-                    id={`method-tab-${m.id}`}
-                    type="button"
-                    role="tab"
-                    className={g.tab}
-                    aria-selected={m.id === method?.id}
-                    aria-controls={`method-panel-${m.id}`}
-                    tabIndex={m.id === method?.id ? 0 : -1}
-                    onClick={() => { setMethodId(m.id); }}
-                    onKeyDown={(e) => {
-                      const currentId = method?.id ?? methodIds.at(0);
-                      if (currentId !== undefined) onTabListKeyDown(e, methodIds, currentId, setMethodId, 'method');
-                    }}
-                  >
-                    {m.title}
-                  </button>
-                ))}
-              </div>
-              {method?.detail && <span className={g.methodDetail}>{method.detail}</span>}
+        {!info.printing && (
+          <div className={g.switcher}>
+            <span className={g.switcherLabel}>{t('guide.switcher.method')}</span>
+            <div className={g.tabs} role="tablist" aria-label={t('guide.switcher.methodLabel')}>
+              {methods.map((m) => (
+                <button
+                  key={m.id}
+                  id={`method-tab-${m.id}`}
+                  type="button"
+                  role="tab"
+                  className={g.tab}
+                  aria-selected={m.id === method?.id}
+                  aria-controls={`method-panel-${m.id}`}
+                  tabIndex={m.id === method?.id ? 0 : -1}
+                  onClick={() => { setMethodId(m.id); }}
+                  onKeyDown={(e) => {
+                    const currentId = method?.id ?? methodIds.at(0);
+                    if (currentId !== undefined) onTabListKeyDown(e, methodIds, currentId, setMethodId, 'method');
+                  }}
+                >
+                  {m.title}
+                </button>
+              ))}
             </div>
-            <div id={`method-panel-${method?.id ?? ''}`} role="tabpanel" aria-labelledby={`method-tab-${method?.id ?? ''}`} className={g.disclosureBody}>
-              {inner}
-            </div>
-          </>
-        ) : inner}
+            {method?.detail && <span className={g.methodDetail}>{method.detail}</span>}
+          </div>
+        )}
+        {methods.filter(m => info.printing || m.id === method?.id).map(m => (
+          <div key={m.id} id={`method-panel-${m.id}`} role="tabpanel" aria-labelledby={`method-tab-${m.id}`} className={g.disclosureBody}>
+            {info.printing && <h3 id={`method-tab-${m.id}`}>{m.title}</h3>}
+            {info.printing && m.detail && <p className={g.methodDetail}>{m.detail}</p>}
+            {stepsFor(m)}
+          </div>
+        ))}
       </>
     );
   };
@@ -672,7 +698,7 @@ export function WizardReadingGuide({
                 info={info}
               />
             )}
-            <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
+            <Collapsible.Root open={info.printing || manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
               <Collapsible.Trigger className={g.quietLink}>
                 {t('connect.manualFallback.toggle')}
               </Collapsible.Trigger>
@@ -689,9 +715,9 @@ export function WizardReadingGuide({
         )}
 
       {(frame.recoveryHelp || frame.drivers) && (
-        <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
+        <Collapsible.Root open={info.printing || helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
           <Collapsible.Trigger className={g.quietLink}>
-            {helpOpen ? t('guide.drivers.hide') : t('guide.drivers.show')}
+            {helpOpen && !info.printing ? t('guide.drivers.hide') : t('guide.drivers.show')}
           </Collapsible.Trigger>
           <Collapsible.Content className={g.disclosureBody}>
             {frame.recoveryHelp && (
@@ -826,7 +852,7 @@ export function WizardReadingGuide({
                       <>{t('guide.undo.skipFactoryOnly', { factory: frame.undo.factory.title, keep: frame.undo.keep.title })}{' '}</>
                     )}
                     {skipConsequence}
-                    {frame.restoresControllerFirmwareOnRemoval && <>{' '}{t('undo.done.radioNext')}</>}
+                    {frame.restoresControllerFirmwareOnRemoval && <>{' '}{frame.undo.controllerSkipped?.next ?? t('undo.done.radioNext')}</>}
                   </Note>
                 )}
               </section>
@@ -859,7 +885,7 @@ export function WizardReadingGuide({
                 <p className="small">{frame.undo[undoDepths.at(0) ?? 'keep'].restored}</p>
               )}
               {frame.help.undoCli ? (
-                <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen} className={g.disclosure}>
+                <Collapsible.Root open={info.printing || cliOpen} onOpenChange={setCliOpen} className={g.disclosure}>
                   <Collapsible.Trigger className={g.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
                   <Collapsible.Content className={g.cliBox}>
                     <p>{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
@@ -1077,10 +1103,12 @@ export function DeviceReadingGuide({
             {undo ? t('guide.eyebrow.undo', { name: frame.name }) : t('guide.eyebrow.install', { name: frame.name })}
           </span>
           <h1>{undo ? t('image.restoreOriginal') : t('guide.title.install', { name: frame.name })}</h1>
-          <p className={g.lede}>
-            {undo ? inPlaceWayBack : appOnly ? (w['app.pick.release'] ?? inPlaceStageLede) : inPlaceStageLede}
-          </p>
-          {!undo && !appOnly && totalTime && (
+          {(undo || appOnly || !info.printing) && (
+            <p className={g.lede}>
+              {undo ? inPlaceWayBack : appOnly ? (w['app.pick.release'] ?? inPlaceStageLede) : inPlaceStageLede}
+            </p>
+          )}
+          {!undo && !appOnly && !info.printing && totalTime && (
             <div className={g.metaRow}>
               <span>{t('picker.usually', { time: totalTime })}</span>
             </div>
@@ -1125,7 +1153,7 @@ export function DeviceReadingGuide({
                 body={forReader(t('guide.usbStart.bodyComputer', { pick: listed }), info.handheld)}
                 info={info}
               />
-              <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
+              <Collapsible.Root open={info.printing || manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
                 <Collapsible.Trigger className={g.quietLink}>
                   {t('image.undo.byHand')}
                 </Collapsible.Trigger>
@@ -1133,7 +1161,7 @@ export function DeviceReadingGuide({
                   <p className="small">{fastbootLede}</p>
                   {frame.recovery && (
                     <div className={g.phoneStage}>
-                      <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
+                      <RecoveryStage data={frame.recovery} pose={info.printing ? 'waiting' : 'play'} lamp={{ height: 0.56 }} />
                     </div>
                   )}
                   <div className={x.ticksWrap}>
@@ -1142,9 +1170,9 @@ export function DeviceReadingGuide({
                 </Collapsible.Content>
               </Collapsible.Root>
               {frame.drivers && (
-                <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
+                <Collapsible.Root open={info.printing || helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
                   <Collapsible.Trigger className={g.quietLink}>
-                    {helpOpen ? t('guide.drivers.hide') : t('guide.drivers.show')}
+                    {helpOpen && !info.printing ? t('guide.drivers.hide') : t('guide.drivers.show')}
                   </Collapsible.Trigger>
                   <Collapsible.Content className={g.disclosureBody}>
                     {frame.drivers.win && <DriverNote os="win" line={forReader(frame.drivers.win, info.handheld)} guide={frame.drivers.guide} />}
@@ -1198,9 +1226,9 @@ export function DeviceReadingGuide({
                 info={info}
               />
               {frame.drivers && (
-                <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
+                <Collapsible.Root open={info.printing || helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
                   <Collapsible.Trigger className={g.quietLink}>
-                    {helpOpen ? t('guide.drivers.hide') : t('guide.drivers.show')}
+                    {helpOpen && !info.printing ? t('guide.drivers.hide') : t('guide.drivers.show')}
                   </Collapsible.Trigger>
                   <Collapsible.Content className={g.disclosureBody}>
                     {frame.drivers.win && <DriverNote os="win" line={forReader(frame.drivers.win, info.handheld)} guide={frame.drivers.guide} />}
@@ -1288,17 +1316,20 @@ export function DeviceReadingGuide({
                 </span>
               </div>
 
-              <div id={`device-panel-${pathTab}`} role="tabpanel" aria-labelledby={`device-tab-${pathTab}`}>
-                {pathTab === 'inPlace' ? (
-                  <Note tone="info" title={t('choice.mode.inPlace')}>
-                    {inPlaceConfirmLede} {inPlaceCoverNote}
-                  </Note>
-                ) : (
-                  <Note tone="turn" title={w['confirm.title']}>
-                    {w['confirm.lede']}
-                  </Note>
-                )}
-              </div>
+              {pathTabs.filter(path => info.printing || path === pathTab).map(path => (
+                <div key={path} id={`device-panel-${path}`} role="tabpanel" aria-labelledby={`device-tab-${path}`}>
+                  {info.printing && path === 'image' && <h3>{t('choice.mode.replace')}</h3>}
+                  {path === 'inPlace' ? (
+                    <Note tone="info" title={t('choice.mode.inPlace')}>
+                      {inPlaceConfirmLede} {inPlaceCoverNote}
+                    </Note>
+                  ) : (
+                    <Note tone="turn" title={w['confirm.title']}>
+                      {w['confirm.lede']}
+                    </Note>
+                  )}
+                </div>
+              ))}
             </section>
 
             <section id="guide-fastboot" className={g.section} aria-labelledby="guide-fastboot-h">
@@ -1309,7 +1340,7 @@ export function DeviceReadingGuide({
 
               {frame.recovery && (
                 <div className={g.phoneStage}>
-                  <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
+                  <RecoveryStage data={frame.recovery} pose={info.printing ? 'waiting' : 'play'} lamp={{ height: 0.56 }} />
                 </div>
               )}
 
@@ -1331,9 +1362,9 @@ export function DeviceReadingGuide({
               />
 
               {frame.drivers && (
-                <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
+                <Collapsible.Root open={info.printing || helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
                   <Collapsible.Trigger className={g.quietLink}>
-                    {helpOpen ? t('guide.drivers.hide') : t('guide.drivers.show')}
+                    {helpOpen && !info.printing ? t('guide.drivers.hide') : t('guide.drivers.show')}
                   </Collapsible.Trigger>
                   <Collapsible.Content className={g.disclosureBody}>
                     {frame.drivers.win && <DriverNote os="win" line={forReader(frame.drivers.win, info.handheld)} guide={frame.drivers.guide} />}
@@ -1346,9 +1377,10 @@ export function DeviceReadingGuide({
             <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>
                 <h2 id="guide-install-h" tabIndex={-1}>{t('guide.install.title')}</h2>
-                <p>{pathTab === 'inPlace' ? inPlaceStageLede : w['image.lede']}</p>
+                {!info.printing && <p>{pathTab === 'inPlace' ? inPlaceStageLede : w['image.lede']}</p>}
               </div>
-              {pathTab === 'inPlace' ? (
+              {info.printing && <><h3>{t('choice.mode.inPlace')}</h3><p>{inPlaceStageLede}</p></>}
+              {(info.printing || pathTab === 'inPlace') && (
                 <ol className={g.milestones}>
                   <li>
                     <span className={g.mNum} aria-hidden="true">1</span>
@@ -1379,7 +1411,9 @@ export function DeviceReadingGuide({
                     </span>
                   </li>
                 </ol>
-              ) : (
+              )}
+              {info.printing && <><h3>{t('choice.mode.replace')}</h3><p>{w['image.lede']}</p></>}
+              {(info.printing || pathTab === 'image') && (
                 <>
                   <ol className={g.milestones}>
                     <li>
@@ -1472,12 +1506,6 @@ export function UsbReadingGuide({
   const inst = useInstaller(dev.id);
   const std = useMemo(() => standardData(dev.id), [dev.id]);
   const [brandId, setBrandId] = useState(() => dev.brands[0]?.id ?? 'other');
-  const steps = useMemo(
-    () => dev.identifyPicked(brandId === 'other' ? undefined : brandId).steps,
-    [dev, brandId],
-  );
-  const one = steps.debugging.length === 1;
-  const first = steps.debugging[0];
   const onDeviceHref = dev.onDevice ? `${base}/${dev.onDevice.route}` : undefined;
   const onDeviceFullUrl = onDeviceHref ? `${info.origin}${withBase(onDeviceHref)}` : info.url;
   const sectionIds = useMemo(
@@ -1551,7 +1579,6 @@ export function UsbReadingGuide({
             <h2 id="guide-prepare-h" tabIndex={-1}>{t('picker.needs')}</h2>
             <p>
               {t('usb.find.needs', { needs: dev.needs.release })}
-              {dev.onDevice?.lines.legacy && dev.onDevice.lines.legacy !== dev.onDevice.lines.generic ? ` ${t('guide.tablet.legacyNote')}` : ''}
             </p>
           </div>
           <ul className={g.needsList}>
@@ -1609,44 +1636,53 @@ export function UsbReadingGuide({
             </div>
           )}
 
-          <div
-            id={!dev.prepared ? `brand-panel-${brandId}` : undefined}
-            role={!dev.prepared ? 'tabpanel' : undefined}
-            aria-labelledby={!dev.prepared ? `brand-tab-${brandId}` : undefined}
-            data-steps="pre-usb"
-          >
-            <ol className="num">
-              <li>
-                <b>{t('usb.debug.open')}</b> <Path path={steps.unlock.path} />
-                <small>{rich(t, 'usb.debug.tap', { tap: <b>{steps.unlock.tap}</b> })}{steps.unlock.note && <> {forReader(steps.unlock.note, info.handheld)}</>}</small>
-              </li>
-              <li>
-                <b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
-                {!one && (
-                  <ul className="when">
-                    {steps.debugging.map((p) => (
-                      <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>
-                    ))}
-                  </ul>
-                )}
-                <small>
-                  {rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}
-                  {steps.debugging.map((p) => p.note).filter((n): n is string => Boolean(n)).map((n) => ` ${forReader(n, info.handheld)}`).join('')}
-                </small>
-              </li>
-            </ol>
+          {(info.printing && !dev.prepared ? brandIds : [brandId]).map(id => {
+            const steps = dev.identifyPicked(id === 'other' ? undefined : id).steps;
+            const one = steps.debugging.length === 1;
+            const first = steps.debugging[0];
+            return (
+              <div
+                key={id}
+                id={!dev.prepared ? `brand-panel-${id}` : undefined}
+                role={!dev.prepared ? 'tabpanel' : undefined}
+                aria-labelledby={!dev.prepared ? `brand-tab-${id}` : undefined}
+                data-steps="pre-usb"
+              >
+                {info.printing && !dev.prepared && <h3>{dev.brands.find(b => b.id === id)?.name ?? t('usb.brand.other')}</h3>}
+                <ol className="num">
+                  <li>
+                    <b>{t('usb.debug.open')}</b> <Path path={steps.unlock.path} />
+                    <small>{rich(t, 'usb.debug.tap', { tap: <b>{steps.unlock.tap}</b> })}{steps.unlock.note && <> {forReader(steps.unlock.note, info.handheld)}</>}</small>
+                  </li>
+                  <li>
+                    <b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
+                    {!one && (
+                      <ul className="when">
+                        {steps.debugging.map((p) => (
+                          <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>
+                        ))}
+                      </ul>
+                    )}
+                    <small>
+                      {rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}
+                      {steps.debugging.map((p) => p.note).filter((n): n is string => Boolean(n)).map((n) => ` ${forReader(n, info.handheld)}`).join('')}
+                    </small>
+                  </li>
+                </ol>
 
-            <p className="small">
-              {rich(t, 'usb.debug.sources', {
-                sources: steps.sources.map((src, i) => (
-                  <span key={src.href}>
-                    {i > 0 && ` ${t('usb.debug.and')} `}
-                    <a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a>
-                  </span>
-                )),
-              })}
-            </p>
-          </div>
+                <p className="small">
+                  {rich(t, 'usb.debug.sources', {
+                    sources: steps.sources.map((src, i) => (
+                      <span key={src.href}>
+                        {i > 0 && ` ${t('usb.debug.and')} `}
+                        <a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a>
+                      </span>
+                    )),
+                  })}
+                </p>
+              </div>
+            );
+          })}
         </section>
 
         <GuideHandoff

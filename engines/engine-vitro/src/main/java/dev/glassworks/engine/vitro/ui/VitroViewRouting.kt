@@ -105,11 +105,13 @@ internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
     }
     stop = {
         scroller?.cancelRestore = null
+        scroller?.restoreTargetY = 0
         scroll.removeOnLayoutChangeListener(listener)
         scroll.removeOnAttachStateChangeListener(detach)
         scroll.removeCallbacks(timeout)
     }
     scroller?.cancelRestore = stop
+    scroller?.restoreTargetY = y
     scroll.addOnLayoutChangeListener(listener)
     scroll.addOnAttachStateChangeListener(detach)
     scroll.postDelayed(timeout, RESTORE_SCROLL_MS)
@@ -766,5 +768,6 @@ internal fun VitroView.wrapViewInScroller(view: ViewConfig, ctx: VitroCardContex
     }
     scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
-    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
+    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll,
+        banner = if (drawnDashboard() == dev.glassworks.engine.vitro.model.HomeDashboardStrategy.PANEL) HomeWelcomeBanner(context, this, inSubview = true) else null) else scroll
 }

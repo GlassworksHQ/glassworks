@@ -10,7 +10,6 @@ import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.DashboardThemes
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -77,9 +76,9 @@ internal class PageDrawing(
     /** A new [drawing] from what the page shows now. Main thread. */
     fun publish() {
         val front = frontendDrawn
-        val panel = vitroView.nativePanel?.sidebarPath
-        if (front == null && (panel == "todo" || panel == "calendar")) {
-            drawing = Drawing(ViewDrawing(HaText.ui("panel.$panel")))
+        val panelName = if (front == null) vitroView.nativePanel?.pageName else null
+        if (panelName != null) {
+            drawing = Drawing(ViewDrawing(panelName))
             return
         }
         val index = if (front != null) frontendIndex else nativeIndex

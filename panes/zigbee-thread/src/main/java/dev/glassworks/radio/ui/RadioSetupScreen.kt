@@ -50,7 +50,7 @@ class RadioSetupScreen(
         // No onAsk: setup has no dialog layer, so the controls that ask first (the Zigbee stack, Leave)
         // are hidden here; they're in Settings → Radio.
     }
-    private val followUp = LinearLayout(context).apply { addView(section.panel, LinearLayout.LayoutParams(-1, -2)) }
+    private val followUp = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(section.panel, LinearLayout.LayoutParams(-1, -2)) }
 
     override fun bind(card: SetupCard, entered: Boolean) {
         def.learnThread(entered) { if (active) host.redraw() }
@@ -92,12 +92,18 @@ class RadioSetupScreen(
                 if (phase == Phase.CHOOSE) card.more(radioText("radio.setup.more"), names())
             }
             Phase.FOLLOW_UP -> {
-                val mode = def.readout.mode()
-                card.title(if (mode == RadioMode.OFF) radioText("radio.onTitle")
-                    else radioText("radio.active", "mode" to RadioStep.shortName(mode)))
+                val facts = def.readout.facts()
+                val mode = facts?.mode ?: now
+                val name = if (mode == RadioMode.OFF) radioText("radio.group") else RadioStep.shortName(mode)
+                card.title(when (facts?.let(RadioFollowUp::health)) {
+                    RadioFollowUp.Health.ERROR -> radioText("radio.setup.failure", "mode" to name)
+                    RadioFollowUp.Health.STARTING -> name
+                    else -> if (mode == RadioMode.OFF) radioText("radio.onTitle") else radioText("radio.active", "mode" to name)
+                })
                 card.body(null)
-                def.readout.facts()?.let { f -> section.bind(f); joinOnce(f) }
+                facts?.let { f -> section.bind(f); joinOnce(f) }
                 card.content(followUp)
+                section.toCopy?.let { card.inSight(it, spare = section.header, sign = section.sign) }
                 card.tightButtons()
                 card.primary(radioText("radio.continue")) { if (phase == Phase.FOLLOW_UP) finish(host.preview) }
                 card.secondary(radioText("radio.change")) {

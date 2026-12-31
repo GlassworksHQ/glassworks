@@ -100,7 +100,10 @@ NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + 
                # controls (`TileCardView::class.java`) and draws none: each reaches its screens through whoever builds it.
                VITRO_SRC + "dev/glassworks/engine/vitro/ui/IdleWarmup.kt",
                # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
-               VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
+               VITRO_SRC + "dev/glassworks/engine/vitro/panels",
+               # Home's one-time welcome bar: on Home Assistant's Home page only, which no case opens yet (#5447), so what it
+               # draws with (HaButton) is on screen through its other users only. test_affected.py fails once a case opens it.
+               VITRO_SRC + "dev/glassworks/engine/vitro/ui/HomeWelcome.kt",)
 
 
 def never_drawn(path):

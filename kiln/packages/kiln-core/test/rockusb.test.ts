@@ -237,17 +237,23 @@ describe('why the Loader check stopped', () => {
     const e = await stopOf(say(cause));
     expect(e).toBeInstanceOf(LoaderStopped);
     expect(e).toMatchObject({ why, cause, message: (cause as Error).message });
+    expect(await stopOf({ ...say(cause), isMaskrom: true })).toMatchObject({ why, cause, maskromHint: true });
   });
 
   it.each([['refused', { cswStatus: 1 }], ['garbled', { badCswSignature: true }], ['garbled', { cswResidue: 4 }]] as const)('%s: %o', async (why, faults) => {
     const d = await device();
     d.fake.faults = faults;
     expect(await stopOf(d.t)).toMatchObject({ why });
+    expect(await stopOf({ ...d.t, isMaskrom: true })).toMatchObject({ why, maskromHint: true });
   });
 
-  it('names MaskROM only once a panel there didn\'t answer', async () => {
+  it('a chip reply rules out MaskROM, even if the next read fails', async () => {
     const d = await device();
-    expect(await stopOf({ ...say(new Error('USB read failed (stall)')), isMaskrom: true })).toMatchObject({ why: 'maskrom' });
+    const wire = { ...d.t, isMaskrom: true, bulkOut: async (data: Uint8Array) => {
+      if (data[15] === Opcode.ReadLba) throw new Error('USB read failed (stall)');
+      return d.t.bulkOut(data);
+    } };
+    expect(await stopOf(wire)).toMatchObject({ why: 'lost', maskromHint: false });
     expect(await stopOf({ ...d.t, isMaskrom: true })).toBeUndefined();
   });
 

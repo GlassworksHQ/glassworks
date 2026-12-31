@@ -65,6 +65,22 @@ export function expandTemplates(card: Obj, templates: Obj, depth = 0): Obj | nul
   return result;
 }
 
+/**
+ * [value], a dashboard's views, with every button-card's templates merged in before anything reads it, a card nested in the
+ * result too (the engine's ButtonCardTemplates.expandDashboard). One inside itself again, or whose template is missing, stays as it is.
+ */
+export function expandButtonCards(value: unknown, templates: Obj, enclosing: string[] = []): unknown {
+  if (Array.isArray(value)) return value.map((v) => expandButtonCards(v, templates, enclosing));
+  if (!isObj(value)) return value;
+  let card = value;
+  if (value.type === "custom:button-card" && value.template) {
+    const config = JSON.stringify(value);
+    const merged = enclosing.includes(config) || enclosing.length >= 16 ? null : expandTemplates(value, templates);
+    if (merged) [card, enclosing] = [merged, [...enclosing, config]];
+  }
+  return Object.fromEntries(Object.entries(card).map(([k, v]) => [k, expandButtonCards(v, templates, enclosing)]));
+}
+
 const JS = /^(\[{3,})([\s\S]*?)(\]{3,})$/;
 export const isJs = (s: string) => {
   const m = s.trim().match(JS);
@@ -107,6 +123,7 @@ const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).som
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
+const isNonNegLength = (s: string, auto = false) => (auto && s === "auto") || (isLength(s) && parseFloat(s) >= 0);
 const EXTRA_RADIUS = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$/i;
 const isBox = (s: string, auto = false, cardRadius = false) => {
   const p = s.trim().split(/\s+/);
@@ -174,7 +191,12 @@ function problem(part: string, name: string, value: string): string | null {
   if (BENIGN_VALUES[n]?.includes(v)) return null;
   const allowed = STYLE_PROPS[part];
   if (!allowed) return `the \`${part}\` style part`;
+  if (n === "align-content" && ["initial", "unset", "inherit", "revert"].includes(v)) return null;
   if (!allowed.includes(n)) return `\`${n}\``;
+  if (n === "align-content") {
+    return ["start", "flex-start", "center", "end", "flex-end", "normal", "stretch"].includes(v)
+      ? null : "`align-content`";
+  }
   if (hasCssVar(value)) return null;
   const bad = (() => {
     switch (n) {
@@ -223,11 +245,18 @@ function problem(part: string, name: string, value: string): string | null {
         return !isBox(v, true);
       case "width":
       case "height":
+        return !(isNonNegLength(v, true) || v === "fit-content");
       case "min-height":
       case "min-width":
+        return !isNonNegLength(v, true);
       case "max-width":
       case "max-height":
-        return !(isLength(v, true) || v === "fit-content" || (n.startsWith("max-") && v === "none"));
+        return !(isNonNegLength(v) || v === "none");
+      case "top":
+      case "right":
+      case "bottom":
+      case "left":
+        return !isLength(v, true);
       default:
         return false;
     }
@@ -321,6 +350,45 @@ function checkWrappedTexts(raw: Obj, out: string[]) {
   }
 }
 
+const CELL_BOX_KEYS = ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "max-width", "max-height"];
+
+function uniformCellRadius(br: string, cell: Map<string, string>): boolean {
+  if (/var\(/i.test(br) || br.includes("/")) return false;
+  const tokens = br.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  if (tokens.every((t) => parseFloat(t) === 0)) return true;
+  if (tokens.every((t) => t === tokens[0] && !t.endsWith("%"))) return true;
+  if (tokens.length === 1 && tokens[0].endsWith("%")) {
+    const w = cell.get("width") ?? "";
+    const h = cell.get("height") ?? "";
+    if (w && w === h && isLength(w) && !w.endsWith("%") && parseFloat(w) > 0 && !CELL_BOX_KEYS.some((k) => cell.has(k))) return true;
+  }
+  return false;
+}
+
+const CELL_SPILLS = ["visible", "initial", "unset", "inherit", "revert"];
+
+/** Rotating icon/picture inside an `#img-cell` with non-uniform rounded corners (ButtonCardCompat.checkRotatingRoundedCell). */
+function checkRotatingRoundedCell(raw: Obj, out: string[]) {
+  const rotates = (anim: string | undefined, fallback: boolean) =>
+    anim !== undefined ? hasCssVar(anim) || anim.split(/\s+/).includes("rotating") : fallback;
+  for (const state of [null, ...(Array.isArray(raw.state) ? raw.state.filter(isObj) : [])]) {
+    const iconAnim = partStyles(raw, state, "icon").get("animation");
+    const picAnim = partStyles(raw, state, "entity_picture").get("animation") ?? iconAnim;
+    const rotateVal = state && "rotate" in state ? state.rotate : raw.rotate;
+    const rotate = truthy(rotateVal);
+    if (!rotates(iconAnim, rotate) && !rotates(picAnim, rotate)) continue;
+    const cell = partStyles(raw, state, "img_cell");
+    const br = cell.get("border-radius");
+    if (!br) continue;
+    if (CELL_SPILLS.includes(cell.get("overflow") ?? "")) continue;
+    if (!uniformCellRadius(br, cell)) {
+      out.push("`styles.img_cell` rounds a rotating icon or picture with non-uniform corners");
+      return;
+    }
+  }
+}
+
 function checkFields(o: Obj, where: string, out: string[]) {
   if (!isObj(o.custom_fields)) return;
   for (const [k, v] of Object.entries(o.custom_fields)) {
@@ -340,14 +408,26 @@ const aspectRatio = (v: unknown) => {
   return p.length === 2 && Number(p[0]) > 0 && Number(p[1]) > 0;
 };
 
+/** Whether the dashboard sets `button_card_templates_url` (`button-card.ts:1755`). */
+export function hasButtonCardTemplateUrls(value: unknown): boolean {
+  if (typeof value === "string") return value.trim().length > 0;
+  return Array.isArray(value) && value.some((u) => typeof u === "string" && u.trim().length > 0);
+}
+
 /**
  * Why Vitro sends this button-card to an island, empty when it draws it natively. [templates] is the dashboard's
- * `button_card_templates`.
+ * `button_card_templates`, and [hasTemplatesUrl] is whether the dashboard sets `button_card_templates_url`.
  */
-export function buttonCardReasons(card: Obj, templates: Obj): string[] {
+export function buttonCardReasons(card: Obj, templates: Obj, hasTemplatesUrl = false): string[] {
   const out: string[] = [];
   const raw = card.template ? expandTemplates(card, templates) : card;
-  if (!raw) return [`template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``];
+  if (!raw) {
+    return [
+      hasTemplatesUrl
+        ? `template \`${String(card.template)}\` isn't in \`button_card_templates\` (Vitro doesn't read \`button_card_templates_url\`, so copy it there)`
+        : `template \`${String(card.template)}\` isn't in the dashboard's \`button_card_templates\``,
+    ];
+  }
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);
@@ -380,6 +460,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   checkFields(raw, "custom_fields", out);
   checkStyles(raw.styles, "styles", out);
   checkWrappedTexts(raw, out);
+  checkRotatingRoundedCell(raw, out);
   if (placesGradient(raw)) out.push("`styles.card` lays out a gradient");
   if (raw.state !== undefined && raw.state !== null) {
     if (!Array.isArray(raw.state)) out.push("`state:` isn't a list");

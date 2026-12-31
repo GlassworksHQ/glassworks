@@ -25,7 +25,11 @@ internal object LayoutGrids {
         val queries = layout.optJSONObject("mediaquery") ?: return layout
         val over = queries.keys().asSequence().firstOrNull(matches)?.let(queries::optJSONObject) ?: return layout
         return JSONObject(layout.toString()).apply {
-            for (k in over.keys()) if (k.startsWith("grid") || k == "place-items" || k == "place-content") put(k, over.get(k))
+            // Set after the layout's own, so taken out first: the order decides between a `grid-gap` and a `grid-row-gap`.
+            for (k in over.keys()) if (k.startsWith("grid") || k == "place-items" || k == "place-content") {
+                remove(k)
+                put(k, over.get(k))
+            }
         }
     }
 }
@@ -48,5 +52,5 @@ internal fun layoutGridsOf(view: ViewConfig): List<LayoutGrid> {
         CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, around + card) }
     }
     CardRouter.viewRoots(view).forEach { walk(it.card, emptyList()) }
-    return grids.filter { it.layout.optJSONObject("mediaquery") != null || it.layout.text("grid-gap")?.contains('(') == true }
+    return grids.filter { it.layout.optJSONObject("mediaquery") != null || listOf("grid-gap", "grid-row-gap", "grid-column-gap").any { k -> it.layout.text(k)?.contains('(') == true } }
 }

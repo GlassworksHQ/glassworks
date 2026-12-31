@@ -50,6 +50,7 @@ export interface FrameWords {
    * `stillOn`: when the maker's apps are back on but our app is still active.
    */
   undo: {
+    controllerSkipped?: { verified: string; next: string };
     factory: { title: string; detail: string; restored: string };
     keep: { title: string; detail: string; restored: string };
     giveBack: { lede: string; giving: string; back: string; stillOn: string };
@@ -161,8 +162,11 @@ export interface FrameCode {
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
    */
-  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<GiveBackResult>;
+  giveBack(p: PanelShell, on: GiveBackProgress): Promise<GiveBackResult>;
 }
+
+/** Report controller recovery separately because app removal can still fail afterward. */
+export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored') => void;
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {
@@ -287,6 +291,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
   need(o.undo?.giveBack, 'undo.giveBack.', ['lede', 'giving', 'back', 'stillOn']);
+  if (o.undo.controllerSkipped) need(o.undo.controllerSkipped, 'undo.controllerSkipped.', ['verified', 'next']);
   for (const k of silent) if (!o.silent?.[k]) throw new Error(`installer.json words.silent.${k}: missing`);
   for (const [k, s] of Object.entries(o.silent ?? {})) {
     need(s, `silent.${k}.`, ['word', 'line']);

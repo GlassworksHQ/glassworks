@@ -4,6 +4,7 @@
 
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.RadioFirmware
 import dev.glassworks.radio.radioText
 import dev.glassworks.radio.HelperFacts
 import dev.glassworks.radio.RadioMode
@@ -127,14 +128,17 @@ object RadioFollowUp {
     }
 
     /** A refused mode switch (RadioController's status) in plain words. */
-    fun refusedText(status: String): String = when {
+    fun refusedText(status: String): String = problem(status) ?: status
+
+    private fun problem(status: String): String? = when {
+        status.startsWith("error") -> failure(status)
         status.contains("needs the root helper v") ->
             radioText("radio.oldSystem")
         status.contains("needs the root helper") ->
             radioText("radio.helperNeeded")
         status.contains("firmware update is running") -> radioText("radio.updating")
         status.contains("is not offered on this panel") -> radioText("radio.notOffered")
-        else -> status
+        else -> null
     }
 
     data class Kv(val label: String, val value: String, val big: Boolean = false)
@@ -193,10 +197,36 @@ object RadioFollowUp {
         return if (f.status.startsWith(prefix)) f.status.removePrefix(prefix) else f.status
     }
 
-    fun statusDetail(f: Facts): String = displayDetail(f, rawDetail(f))
+    fun statusDetail(f: Facts): String {
+        if (health(f) != Health.ERROR) return displayDetail(f, rawDetail(f))
+        // An ok bridge can still have a failed Zigbee router host.
+        return problem(f.status.trim()) ?: failure(f.status)
+    }
 
-    // The raw status drives health and action tracking. Render known states from their source
-    // data, keeping the controller's exact English and any unknown helper diagnostics intact.
+    // The two agents report prose, not error codes. Match the start of the detail: Android can
+    // truncate it at 91 bytes and the controller can append notes or a different requested role.
+    private val errorPrefixes by lazy {
+        RadioFollowUp::class.java.getResourceAsStream("/dev/glassworks/radio/error-prefixes.txt")
+            ?.bufferedReader()?.useLines { lines ->
+                lines.filter { it.isNotBlank() && !it.startsWith('#') }
+                    .map { it.substringBefore(' ') to it.substringAfter(' ') }.toList()
+            }.orEmpty()
+    }
+
+    private fun failure(status: String): String {
+        if (status.startsWith("error:") && '=' in status) return radioText("radio.fix.stop")
+        val detail = status.substringAfter(": ", "")
+        val key = errorPrefixes.firstOrNull { (_, prefix) -> detail.startsWith(prefix) }?.first
+        return when (key) {
+            null -> radioText("radio.failed")
+            "role" -> radioText("radio.notOffered")
+            "stack" -> radioText("radio.fix.stack", "stack" to radioText("radio.aqara"))
+            "stock" -> radioText("radio.fix.stock", "image" to RadioFirmware.STOCK)
+            else -> radioText("radio.fix.${key}")
+        }
+    }
+
+    // The raw status drives health and action tracking. Render known states from their source data.
     private fun displayDetail(f: Facts, detail: String): String {
         if (radioText.language() == "en") return detail
         f.panelDetail?.let { return it() }
@@ -213,6 +243,7 @@ object RadioFollowUp {
      * after the helper's state word ("ok Thread router (repeater): …"), which is for `Radio status`, not here.
      */
     fun paneLine(f: Facts): String {
+        if (health(f) == Health.ERROR) return RadioStep.modeLabel(f.mode) + " · " + statusDetail(f)
         val label = f.mode.label
         val s = f.status.trim()
         val state = s.substringBefore(' ').takeIf { it in HELPER_STATES }
@@ -229,7 +260,6 @@ object RadioFollowUp {
         }
         val words = when (state) {
             "applying" -> rest.ifEmpty { radioText("radio.startingDetail") }
-            "error" -> rest.ifEmpty { radioText("radio.failed") }
             else -> rest
         }
         return listOf(RadioStep.modeLabel(f.mode), words).filter { it.isNotEmpty() }.joinToString(" · ")

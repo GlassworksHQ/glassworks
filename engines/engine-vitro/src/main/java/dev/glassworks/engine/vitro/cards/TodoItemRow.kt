@@ -155,7 +155,7 @@ internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): 
         todoSpacing(modern, 14f)
         setPadding(ctx.px(32f), ctx.px(22f), ctx.px(32f), ctx.px(31f))
         cssWrap()
-        lineBox(ctx, this, 14f, 1.5f, cumulative = true, gecko = true)
+        lineBox(ctx, this, 14f / ctx.theme.fontScale, 1.5f, cumulative = true, gecko = true) // on 14 px text, as all of the older list
     }
 }
 

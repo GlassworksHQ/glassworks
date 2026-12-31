@@ -127,7 +127,7 @@ class HaLayoutAnswersTest {
             }
             a.optJSONObject("grid")?.let { g ->
                 val (haCols, haRows) = computeCardGridSize(g)
-                val mine = HaGridSize.of(card, card.entity?.let { store[it] })
+                val mine = HaGridSize.of(card, card.entity?.let { store[it] }, haConfig = release)
                 val cols = mine.columns?.toString() ?: "full"
                 val rows = if (mine.rowSize == 0.0) "0" else mine.rows?.toString() ?: "auto"
                 if (cols != haCols || rows != haRows) what += "grid $cols x $rows, HA $haCols x $haRows"

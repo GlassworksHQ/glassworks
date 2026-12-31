@@ -21,10 +21,10 @@ beforeEach(() => {
 });
 afterEach(() => { registry.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-/** Only the closed set of facts, all of them about the install that was started. */
+/** Only facts about the install that was started. */
 function anonymous() {
   for (const x of sent()) {
-    expect(Object.keys(x).filter((k) => !['frame', 'result', 'phase', 'reason', 'last', 'duration', 'firmware', 'build', 'android', 'try', 'system', 'step', 'kiln'].includes(k))).toEqual([]);
+    expect(Object.keys(x).filter((k) => !['frame', 'result', 'phase', 'reason', 'last', 'duration', 'firmware', 'build', 'android', 'try', 'system', 'step', 'kiln', 'detail'].includes(k))).toEqual([]);
     expect(x.frame).toBe(frame.id);
     expect(JSON.stringify(x)).not.toMatch(/serial-of|aqara-s1-plus/);
   }

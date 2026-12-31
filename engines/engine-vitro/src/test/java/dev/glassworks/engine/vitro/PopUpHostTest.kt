@@ -369,6 +369,13 @@ class PopUpHostTest {
         val island = """{"type": "custom:some-card"}"""
         val cases = mapOf(
             new(tile("Inside")) to true, old(tile("Inside")) to true, new(island) to true,
+            new(tile("Inside"), options = """"popup_mode":"default","popup_style":"bubble","shadow_opacity":"0","close_on_click":false,
+                "auto_close":0,"background_update":false,"show_previous_button":false,"with_bottom_offset":false,""") to true,
+            new(tile("Inside"), options = """"shadow_opacity":1,""") to false,
+            new(tile("Inside"), options = """"close_on_click":true,""") to false,
+            new(tile("Inside"), options = """"close_on_click":"false",""") to false,
+            new(tile("Inside"), options = """"auto_close":100,""") to false,
+            new(tile("Inside"), options = """"popup_style":"classic",""") to false,
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
             // Sub-buttons at the header's end are drawn, along its bottom not: an empty list there is none.
             new(tile("Inside"), options = """"sub_button": {"main": [{"icon": "mdi:fan"}], "bottom": []},""") to true,

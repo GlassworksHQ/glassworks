@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.RegistryConnection
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
+import dev.glassworks.engine.vitro.panels.AskWhenBack
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
@@ -112,9 +113,14 @@ internal class MoreInfoUnavailable(
     private var platform: String? = null
     private var title: String? = null
     private var previous: EntityState? = null
+    private var historyGen = 0
+    private var historyDaysInFlight: Int? = null
+    private var interruptedHistoryDays: Int? = null
     private var source: RegistryConnection? = null
     private var busy = false
     private var error: String? = null
+    private var uncertainEnable = false
+    private var enableTimeout: Runnable? = null
     private var notice: String? = null
     private val T = Catalog("vitro")
     private val disconnect = ctx.watchConnection { connected ->
@@ -154,6 +160,10 @@ internal class MoreInfoUnavailable(
                 if (entry?.configId != answer?.configId || answer?.disabledBy != null) status = null
                 entry = answer
                 unknown = notFound
+                if (uncertainEnable && answer != null && answer.disabledBy == null) {
+                    this.error = null
+                    uncertainEnable = false
+                }
                 if (answer != null && answer.platform != platform) loadTitle(answer.platform)
                 if (initial == null) host.rebind() else render()
             }
@@ -208,12 +218,23 @@ internal class MoreInfoUnavailable(
 
     // ha-more-info-unavailable._fetchLastKnown. Search backwards off the UI thread when HA replies.
     private fun history(end: Double, days: Int) {
+        val mine = ++historyGen
+        historyDaysInFlight = days
+        interruptedHistoryDays = null
         val endMs = (end * 1000).toLong()
         val message = JSONObject().put("type", "history/history_during_period")
             .put("start_time", HaGraph.isoString(endMs - days * 86400000L)).put("end_time", HaGraph.isoString(endMs))
             .put("entity_ids", JSONArray().put(id)).put("minimal_response", true).put("no_attributes", true)
-        ctx.callWs(message) { ok, response, _ ->
-            if (!ok || response !is JSONObject) return@callWs
+        ctx.callWs(message) { ok, response, error ->
+            if (!ok || response !is JSONObject) {
+                val lost = !ok && AskWhenBack.isLost(error)
+                ctx.main.post {
+                    if (mine != historyGen || !current()) return@post
+                    historyDaysInFlight = null
+                    if (lost && previous == null) interruptedHistoryDays = days
+                }
+                return@callWs
+            }
             val states = response.optJSONArray(id)
             var last: String? = null
             var time = end
@@ -227,7 +248,8 @@ internal class MoreInfoUnavailable(
                 break
             }
             ctx.main.post {
-                if (!current()) return@post
+                if (mine != historyGen || !current()) return@post
+                historyDaysInFlight = null
                 if (last != null) {
                     previous = initial?.copy(state = last, lastChanged = time)
                     render()
@@ -246,14 +268,25 @@ internal class MoreInfoUnavailable(
 
     override fun onReconnected() {
         if (!current()) return
-        if (busy) error = T("vitro.more_info.enable_unknown")
+        cancelEnableTimeout()
+        if (busy) {
+            error = T("vitro.more_info.enable_unknown")
+            uncertainEnable = true
+        }
         busy = false
         readEntry()
+        if (previous == null) {
+            val resumeDays = interruptedHistoryDays ?: historyDaysInFlight
+            val end = initial?.lastChanged
+            if (resumeDays != null && end != null && end.isFinite() && end > 0) history(end, resumeDays)
+        }
         render()
     }
 
     fun close() {
         closed = true
+        historyGen++
+        cancelEnableTimeout()
         disconnect()
     }
 
@@ -284,12 +317,30 @@ internal class MoreInfoUnavailable(
         return verified()
     }
 
+    private fun cancelEnableTimeout() {
+        enableTimeout?.let(ctx.main::removeCallbacks)
+        enableTimeout = null
+    }
+
     // A lost answer permits a fresh read only. Even a successful request needs a matching entry.
     private fun enable(connection: RegistryConnection) {
+        cancelEnableTimeout()
         val request = ++generation
         error = null
+        uncertainEnable = false
         busy = true
         render()
+        val timeout = Runnable {
+            if (generation != request || !busy || !current()) return@Runnable
+            enableTimeout = null
+            busy = false
+            error = T("vitro.more_info.enable_unknown")
+            uncertainEnable = true
+            readEntry()
+            render()
+        }
+        enableTimeout = timeout
+        ctx.main.postDelayed(timeout, ENABLE_WAIT_MS)
         val message = JSONObject().put("type", "config/entity_registry/update")
             .put("entity_id", id).put("disabled_by", JSONObject.NULL)
         connection.update(message) { outcome, reply ->
@@ -299,9 +350,11 @@ internal class MoreInfoUnavailable(
             val delay = (reply?.opt("reload_delay") as? Number)?.toInt() ?: 0
             ctx.main.post {
                 if (generation != request || !busy || !current()) return@post
+                cancelEnableTimeout()
                 busy = false
                 if (lost || connection != ctx.connection()) {
                     error = T("vitro.more_info.enable_unknown")
+                    uncertainEnable = true
                     readEntry()
                 } else if (outcome == ServiceCallOutcome.REFUSED || answer == null || answer.disabledBy != null) {
                     error = T("vitro.more_info.enable_refused")
@@ -343,4 +396,13 @@ internal class MoreInfoUnavailable(
 
     private fun word(key: String, integration: String = "") =
         HaText.ui("ui.dialogs.more_info_control.unavailable.$key", "integration" to integration)
+
+    internal companion object {
+        /**
+         * How long Enable waits for Home Assistant's `config/entity_registry/update` reply before assuming the answer
+         * was lost. Longer than a normal registry write or keepalive pong (10 s), while bounding the busy spinner if
+         * the socket stays alive on other traffic and the reply never arrives.
+         */
+        const val ENABLE_WAIT_MS = 15_000L
+    }
 }

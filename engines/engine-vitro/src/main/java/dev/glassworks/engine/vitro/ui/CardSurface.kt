@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.cardEm
 import dev.glassworks.platform.Platform
 
 /**
@@ -225,7 +226,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * sets others. What a card places against its border or its corners as it lays out reads them here.
      * Set, as the next, by [applyTheme] in init: declared before it.
      */
-    private val initialTheme = if (ctx.theme.sheet == null) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
+    private val initialTheme = if (ctx.theme.sheet == null && !ctx.theme.cardBorderUsesInk) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
     internal var cardTheme: ResolvedTheme = initialTheme
         private set
 
@@ -730,7 +731,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
         mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
         corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
-        em = mod.fontSizeSp ?: theme.em,
+        em = mod.surfaceFontSize(theme) ?: theme.cardEm,
     )
 
     /**
@@ -868,7 +869,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        val theme = CardShape.styled(ctx.scope, mod.declarations, live)
+        val theme = CardShape.styledForCard(ctx.scope, mod.declarations, live, cardTheme, initialTheme, mod.surfaceFontSize(initialTheme))
         val opacityChanged = theme.cardMod.opacity != cardTheme.cardMod.opacity
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.

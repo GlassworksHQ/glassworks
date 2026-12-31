@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CalendarEventDialog
 import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
@@ -131,6 +132,7 @@ internal class A11ySurfaces(
                 "code-number", "code-text" -> HaCodeDialog.closeFor(v.context)
                 "logbook-detail" -> LogbookDetailDialog.closeFor(v.context)
                 "speakers" -> GroupSpeakersDialog.lastShown?.dismiss()
+                "calendar-event" -> CalendarEventDialog.open?.close()
             }
         }
     }

@@ -30,6 +30,17 @@ object ButtonCardCss {
     /** One declaration: its property (as written; CSS custom properties keep their case) and its value. */
     data class Decl(val name: String, val value: String, val important: Boolean)
 
+    internal enum class RowAlignment { START, CENTER, END, STRETCH }
+
+    /** Grid's normal alignment stretches auto tracks. Distributed spacing and unresolved values need the browser. */
+    internal fun rowAlignment(value: String?): RowAlignment? = when (value?.lowercase(Locale.ROOT)) {
+        "start", "flex-start" -> RowAlignment.START
+        "center" -> RowAlignment.CENTER
+        "end", "flex-end" -> RowAlignment.END
+        "normal", "stretch", "initial", "unset", "inherit", "revert" -> RowAlignment.STRETCH
+        else -> null
+    }
+
     /**
      * A style part's list (`styles.card: [{color: red}, …]`) as declarations, later entries winning, or null when
      * it isn't a list (button-card would throw spreading it, and HA would show an error).
@@ -259,6 +270,7 @@ object ButtonCardCss {
         if (lv in GLOBAL_KEYWORDS && name !in INHERITING) return null
         val allowed = VitroSupport.BUTTON_CARD_STYLE_PROPERTIES[part] ?: return "a style part Vitro doesn't draw natively"
         if (name !in allowed) return "`${propertyName(name)}`, which Vitro doesn't draw natively"
+        if (name == "align-content") return if (rowAlignment(v) != null) null else notDrawn(name)
         if (CssVarCalls.contains(v)) return null
         val ok = when (name) {
             "color", "background-color", "border-color" -> colorLike(v)
@@ -283,8 +295,14 @@ object ButtonCardCss {
             "display" -> lv in setOf("none", "block", "flex", "inline-block", "inline-flex", "grid", "inline")
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left" -> box(lv) != null
             "margin", "margin-top", "margin-right", "margin-bottom", "margin-left" -> box(lv, auto = true) != null
-            "width", "height", "min-height", "min-width", "max-width", "max-height", "top", "right", "bottom", "left" ->
-                length(lv, auto = true) != null || (name.startsWith("max-") && lv == "none") || lv == "fit-content"
+            "width", "height" ->
+                length(lv, auto = true)?.let { it.isAuto || it.value >= 0f } == true || lv == "fit-content"
+            "min-height", "min-width" ->
+                length(lv, auto = true)?.let { it.isAuto || it.value >= 0f } == true
+            "max-width", "max-height" ->
+                length(lv)?.let { it.value >= 0f } == true || lv == "none"
+            "top", "right", "bottom", "left" ->
+                length(lv, auto = true) != null
             "border-radius" -> if (part == "card") cardRadius(lv) else box(lv) != null
             "border" -> lv == "none" || lv == "0" || borderOk(lv)
             "border-width" -> length(lv) != null
@@ -464,7 +482,18 @@ internal class PageLengths(private val page: () -> HostViewport) {
         dev.glassworks.engine.vitro.theme.CssFluidLength.dp(raw, em, p.widthCss, p.heightCss) { askPage = true }
     }
 
+    /** A CSS `font-size` in px, resolving viewport units (`vw`, `vh`, `vmin`, `vmax`, `dvh`, …) against the window. */
+    fun fontSize(raw: String, parentPx: Float): Float? {
+        val p = page()
+        if (VIEWPORT_UNIT.containsMatchIn(raw)) askPage = true
+        return dev.glassworks.engine.vitro.theme.parseCardFontSizeDp(raw, parentPx, p.widthCss, p.heightCss)
+    }
+
     private fun note(length: ButtonCardCss.Length) { if (length.unit == "vw" || length.unit == "vh") askPage = true }
+
+    companion object {
+        private val VIEWPORT_UNIT = Regex("""\d(?:[sld]?v(?:w|h|i|b|min|max))\b""", RegexOption.IGNORE_CASE)
+    }
 
     /** A `transform` of one `translate()`, across and down; null for any other. */
     fun translate(v: String): Pair<ButtonCardCss.Length, ButtonCardCss.Length>? {

@@ -24,6 +24,8 @@
   "vitro.fallback.attributeValue": "an attribute that holds an object",
   "vitro.fallback.autoEntitiesDynamicOptions": "auto-entities options with this.entity_id or eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "an auto-entities regex with nested quantifiers",
+  "vitro.fallback.buttonCardElement": "a `custom:button-card` on a picture-elements card (change this and Vitro draws it: {why})",
+  "vitro.fallback.buttonCardTemplatesUrl": "a button-card template that isn't in `button_card_templates` (Vitro doesn't read `button_card_templates_url`, so copy it there)",
   "vitro.fallback.iconColor": "an unsupported theme color for an icon",
   "vitro.fallback.iconSet": "icons of the set `{set}`, which it can't find or read",
   "vitro.fallback.nestedRegex": "an entity-filter regex with nested quantifiers",
@@ -59,6 +61,8 @@
   "vitro.styles.too_long": "too long",
   "vitro.styles.too_many": "too many declarations",
   "vitro.styles.value": "a value of the property `{name}`",
+  "vitro.mini_graph.states": "Add a `state_map` for nonnumeric states. The real mini-graph-card shows no graph either.",
+  "vitro.mini_graph.paint": "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
   "vitro.time.hour": "Hour",
   "vitro.time.minute": "Minute",
   "vitro.time.period": "AM or PM"

@@ -3863,6 +3863,34 @@
       }
      ]
     },
+    "columns": {
+     "kind": "any",
+     "reads": [
+      "src/index.js:564",
+      "src/index.js:565",
+      "src/index.js:589"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/index.js:564 read",
+        "src/index.js:565 read",
+        "src/index.js:565 truthiness",
+        "src/index.js:589 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/index.js:564 read",
+        "src/index.js:565 read",
+        "src/index.js:565 truthiness",
+        "src/index.js:589 default"
+       ]
+      }
+     ]
+    },
     "compact_mode": {
      "kind": "any",
      "reads": [
@@ -7291,10 +7319,6 @@
     "close_tilt_service": [
      "src/cards/cover/changes.js:152",
      "src/cards/cover/create.js:97"
-    ],
-    "columns": [
-     "src/index.js:564",
-     "src/index.js:589"
     ],
     "days": [
      "src/cards/calendar/changes.js:51",

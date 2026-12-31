@@ -8,6 +8,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -306,23 +307,64 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
 
     private fun exactly(v: View, w: Int, h: Int) = v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
 
+    private var fitText: String? = null
+    private var fitW = -1
+    private var fitLines = -1
+    private var fitBig = Float.NaN
+    private var fitSp = Float.NaN
+    private var fitPx = Float.NaN
+    private var fitTypeface: Typeface? = null
+    private var fitResult = false
+
     /** The name as large as it goes in [w] px and [lines] lines, from [big] sp down, without breaking a word. */
     private fun fit(w: Int, lines: Int, big: Float): Boolean {
         val room = w.coerceAtLeast(g.px(60f))
         if (title.maxLines != lines) title.maxLines = lines
-        val words = title.text.split(' ')
+        val textStr = title.text.toString()
+        if (textStr == fitText && w == fitW && lines == fitLines && big == fitBig && !fitSp.isNaN() &&
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fitSp, resources.displayMetrics) == fitPx &&
+            Inter.typeface(context, Inter.LIGHT, fitSp) === fitTypeface
+        ) {
+            applyTitleSize(fitSp)
+            title.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            return fitResult
+        }
+        val words = textStr.split(' ')
         var sp = big
         while (true) {
-            if (title.textSize != TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)) {
-                title.textSize = sp
-                title.typeface = Inter.typeface(context, Inter.LIGHT, sp)
+            applyTitleSize(sp)
+            if (words.all { title.paint.measureText(it) <= w }) {
+                title.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val whole = title.layout?.let { l -> l.lineCount <= lines && (0 until l.lineCount).none { l.getEllipsisCount(it) > 0 } } ?: true
+                if (whole && title.measuredWidth <= w) {
+                    return rememberFit(textStr, w, lines, big, sp, true)
+                }
             }
-            title.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            val whole = title.layout?.let { l -> l.lineCount <= lines && (0 until l.lineCount).none { l.getEllipsisCount(it) > 0 } } ?: true
-            if (whole && title.measuredWidth <= w && words.all { title.paint.measureText(it) <= w }) return true
-            if (sp <= LEAST) return false
+            if (sp <= LEAST) {
+                title.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                return rememberFit(textStr, w, lines, big, sp, false)
+            }
             sp -= 1f
         }
+    }
+
+    private fun rememberFit(text: String, w: Int, lines: Int, big: Float, sp: Float, ok: Boolean): Boolean {
+        fitText = text
+        fitW = w
+        fitLines = lines
+        fitBig = big
+        fitSp = sp
+        fitPx = title.textSize
+        fitTypeface = title.typeface
+        fitResult = ok
+        return ok
+    }
+
+    private fun applyTitleSize(sp: Float) {
+        val wantPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        val wantTypeface = Inter.typeface(context, Inter.LIGHT, sp)
+        if (title.textSize != wantPx) title.textSize = sp
+        if (title.typeface !== wantTypeface) title.typeface = wantTypeface
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

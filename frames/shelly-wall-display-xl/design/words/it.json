@@ -53,7 +53,7 @@
     ],
     "drivers": {
       "win": "Se Rockchip Loader (2207:350a) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi scollega il pannello e ricollegalo.",
-      "winHelp": "Quando lo schermo resta spento in modalità di ripristino, apri Zadig (zadig.akeo.ie), attiva Options → List All Devices, scegli il dispositivo con USB ID 2207 350A, seleziona WinUSB e fai clic su Install Driver (o Replace Driver), poi scollega e ricollega il pannello.",
+      "winHelp": "Quando lo schermo resta spento in modalità di ripristino, apri Zadig (zadig.akeo.ie), attiva Options → List All Devices, scegli il dispositivo con USB ID 2207 350A, seleziona WinUSB e fai clic su Install Driver (o Replace Driver). Poi scollega il cavo e tieni premuta l’estremità superiore del pulsante più in alto sulla cornice mentre lo ricolleghi.",
       "linux": "Se Rockchip Loader (2207:350a) non compare o non si apre, aggiungi una regola udev una volta sola per 2207:350a, poi scollega il pannello e ricollegalo."
     },
     "undo": {

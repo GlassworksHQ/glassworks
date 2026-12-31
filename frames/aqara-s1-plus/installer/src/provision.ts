@@ -4,7 +4,7 @@
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
 import { OtherKey, RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
-import type { UsbUndoLeft } from '@glassworks/kiln-core';
+import type { GiveBackProgress, UsbUndoLeft } from '@glassworks/kiln-core';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
   type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
@@ -370,7 +370,7 @@ async function keyLimitBack(p: PanelShell): Promise<boolean> {
  */
 export async function unprovision(
   p: PanelShell,
-  onStep: StepFn = () => {},
+  onStep: GiveBackProgress = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   radioMs = RADIO_OFF_MS,
   radioPollMs = RADIO_POLL_MS,
@@ -384,7 +384,7 @@ export async function unprovision(
     timeoutMs: radioMs,
     pollMs: radioPollMs,
   });
-  r.step('Removing Glassworks\' device admin');
+  onStep('Removing Glassworks\' device admin', undefined, 'controller-restored');
   const adminGone = await dropAdmin(p, sleep, S1_KIOSK);
   r.detail(adminGone ? 'device admin removed' : 'device admin still active: removing the app may fail');
 

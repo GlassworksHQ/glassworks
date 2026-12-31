@@ -111,12 +111,19 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** What's typed in the views built now stays behind with them ([TypedFields]), until the next view is on screen. */
     var textsGo = false
 
+    /** Non-translated identity of the current generated panel (e.g. "security"), or null for ordinary dashboards. */
+    var strategyPanel: String? = null
+
     /**
-     * The key [sidebarTabs] and [sidebarScrolls] keep [view] under: its `path`, else its title and place. A refresh
-     * of the dashboard that moves its views doesn't hand one view's tab to another.
+     * The key [sidebarTabs], [sidebarScrolls], [droppedScrolls], [droppedDrafts], and [TypedFields] keep [view] under:
+     * its `path`, else its non-translated panel identity and index for generated single-view panels, else its title and
+     * index. Keeping generated panel keys independent of translated titles preserves scroll and typed text across
+     * language changes without sharing keys across pathless views or different summary panels (#5483).
      */
     fun viewKey(view: dev.glassworks.engine.vitro.model.ViewConfig): String =
-        view.path?.takeIf { it.isNotEmpty() } ?: "${view.title}#${view.index}"
+        view.path?.takeIf { it.isNotEmpty() }
+            ?: strategyPanel?.let { "\u0000$it#${view.index}" }
+            ?: "${view.title}#${view.index}"
 
     /** Another dashboard or server: its views start on the content's tab, at the top (a new page's history entry). */
     fun forgetViewState() {

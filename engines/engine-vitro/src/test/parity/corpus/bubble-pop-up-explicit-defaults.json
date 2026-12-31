@@ -1,0 +1,63 @@
+{
+ "title": "Bubble Card pop-up with explicit defaults and a separator",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#study",
+ "view_config": {
+  "title": "Study",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "switch.vent"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#study",
+    "name": "Study",
+    "icon": "mdi:desk",
+    "popup_mode": "default",
+    "popup_style": "bubble",
+    "shadow_opacity": "0",
+    "auto_close": 0,
+    "close_on_click": false,
+    "background_update": false,
+    "show_previous_button": false,
+    "with_bottom_offset": false,
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "separator",
+      "entity": "switch.vent",
+      "sub_button": [
+       {
+        "icon": "mdi:eye"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "switch.vent"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.vent": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Vent",
+     "icon": "mdi:fan"
+    }
+   }
+  }
+ }
+}

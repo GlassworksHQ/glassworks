@@ -101,7 +101,8 @@ public class VoiceAssistantController(
         private const val PLAY_TIMEOUT_MS = 10 * 60_000L
         private const val CONVERSATION_TIMEOUT_MS = 300_000L // esphome conversation_timeout default
         private const val QUESTION_MS = 30_000L
-        private const val MAX_PREROLL_CHUNKS = 25 // 2 s of 80 ms chunks
+        // 3 s of 80 ms chunks: covers two END_WAIT_MS waits plus answer latency when a flag change forces a second request.
+        private const val MAX_PREROLL_CHUNKS = 38
         private const val CHUNK_BYTES = 2_560 // 80 ms
 
         /**
@@ -186,7 +187,9 @@ public class VoiceAssistantController(
      * announcement ended.
      *
      * Not every RUN_END comes: dev keeps it to itself once the next request is there. And of two checks stopped in a row, the
-     * second waits for the first to close: on dev it is then never heard of, on 2026.12.4 it still starts, and ends.
+     * second waits for the first to close: on dev it is then never heard of, on 2026.12.4 it still starts, and ends. If the
+     * first takes nearly [END_WAIT_MS] to close on 2026.12.4, the second can start after a tap's request is answered; the
+     * ESPHome voice protocol carries no run id to tell those two runs apart.
      */
     private val ending = ArrayDeque<Request>()
 
@@ -739,6 +742,8 @@ public class VoiceAssistantController(
         run.client = to
         if (!run.sent) return
         run.gapAt = clock()
+        // Without an unanswered older run (!unsure), keep this request: in HA 2026.12.4 and dev unsubscribe and
+        // subscribe go out back to back, so a tap's lone answer isn't lost in between (if one ever were, START_TIMEOUT_MS ends it).
         if (!unsure || state != State.STARTING || run.answered) return
         // The next answer may be a stopped run's or this one's. So this one is stopped too, and asked for again.
         stopRun()
@@ -771,7 +776,9 @@ public class VoiceAssistantController(
             if (waiting) return@locked // not asked yet
             request?.answered = true
             if (error && checkSince != null) {
-                if (request?.gap == true) return@locked // maybe an older one's. A check has its own time limit.
+                // Only ignore a refusal after a flag change when an unanswered older run also crossed the gap (or this
+                // check already started); otherwise no older answer can still arrive, so this check itself was refused.
+                if (request?.gap == true && (ending.any { !it.answered } || request?.started == true)) return@locked
                 request?.over = true
                 endCheck("Home Assistant could not check the wake word", stop = false)
             }
@@ -804,6 +811,8 @@ public class VoiceAssistantController(
             when (type) {
                 VoiceEventType.RUN_START -> {
                     request?.let {
+                        // A run with a flag-change gap (!awaitsAnswer) does not teach startsFirst: we cannot tell an
+                        // answer lost in the gap from RUN_START arriving first. The next run without a gap teaches it.
                         if (alone && state != State.IDLE && it.awaitsAnswer) startsFirst = it.client
                         it.started = true
                     }

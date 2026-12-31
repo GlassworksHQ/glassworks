@@ -505,8 +505,9 @@ export class BackupStore {
     return (await this.list()).filter(isStorageCopy).reverse();
   }
 
-  /** Deletes those copies, all but `except`. The only records this store ever deletes: never a backup or a loader snapshot. */
-  async deleteStorageCopies(except?: string): Promise<void> {
+  /** Delete only the copies the person saw. Another tab can save a new one or reuse a deleted id in the same second. */
+  async deleteStorageCopies(shown: readonly BackupMeta[]): Promise<void> {
+    const selected = new Map(shown.map(m => [m.id, m]));
     const db = await this.open();
     try {
       await new Promise<void>((resolve, reject) => {
@@ -515,7 +516,9 @@ export class BackupStore {
         const files = tx.objectStore('files');
         const all = metas.getAll();
         all.onsuccess = () => {
-          for (const m of (all.result as BackupMeta[]).filter((x) => isStorageCopy(x) && x.id !== except)) {
+          for (const m of all.result as BackupMeta[]) {
+            const copy = selected.get(m.id);
+            if (!isStorageCopy(m) || !copy || copy.created !== m.created || copy.files[0]?.sha256 !== m.files[0]?.sha256) continue;
             metas.delete(m.id);
             files.delete(`${m.id}/${STORAGE_COPY}`);
           }

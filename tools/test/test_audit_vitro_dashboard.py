@@ -138,6 +138,46 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     rc, out, _ = run_audit({"views": [case["view"]]})
                     self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
 
+    def test_unread_options_and_button_elements_match_engine(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
+            if case["what"].startswith("#5565:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"button_card_templates": case.get("templates", {}), "views": [{"cards": [case["card"]]}]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+                    self.assertEqual(case["route"] == "frontend", "HA PAGE" in out, out)
+                    if "reason" in case:
+                        self.assertIn(case["reason"], out)
+
+    def test_layout_card_grids_match_engine_and_chromium(self):
+        compat = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat"
+        cases = json.loads((compat / "native-options-cases.json").read_text(encoding="utf-8"))
+        for case in cases["cards"] + cases["views"]:
+            if case["what"].startswith("#5568:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"views": [case.get("view") or {"cards": [case["card"]]}]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+                    if "reason" in case:
+                        self.assertIn(case["reason"], out)
+        for case in json.loads((compat / "layout-grid-cases.json").read_text(encoding="utf-8"))["places"]:
+            with self.subTest(grid=case["what"]):
+                areas = auditor._parse_area_info(case.get("areas"))
+                rows = max(case.get("rows", 0), areas[3] if areas else 0)
+                columns = max(case.get("cols", 0), areas[0] if areas else 0)
+                placed, _, _, width = auditor._place_in_grid(areas[2] if areas else {}, columns, rows, [auditor._grid_lines(c)[0] for c in case["cards"]])
+                self.assertEqual(case["cells"], [list(p) for p in placed])
+                self.assertEqual(case["size"][1], width)
+
+    def test_only_a_gap_that_counts_is_noted(self):
+        both = {"grid-row-gap": "4px", "grid-column-gap": "4px"}
+        for layout, noted in (({"grid-gap": "var(--g)"}, True), ({"grid-gap": "var(--g)", **both}, False), ({**both, "grid-gap": "var(--g)"}, True),
+                              ({"grid-gap": "var(--g)", "grid-row-gap": "4px"}, True),
+                              ({**both, "mediaquery": {"(max-width: 800px)": {"grid-row-gap": "var(--g)", "grid-gap": "2px"}}}, False),
+                              ({**both, "mediaquery": {"(max-width: 800px)": {"grid-row-gap": "var(--g)"}}}, True)):
+            with self.subTest(layout=layout):
+                _, out, _ = run_audit({"views": [{"type": "custom:grid-layout", "layout": layout, "cards": []}]})
+                self.assertEqual(noted, "if the variable in one of the grid's gaps" in out, out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
@@ -227,6 +267,40 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertIn("-> ALL DRAWN BY VITRO", out)
         self.assertIn("cards itself.\n", out)
+
+    def test_button_card_templates_url_is_named_as_reason(self):
+        local = {"ok": {"color_type": "card"}}
+        for url in ("/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]):
+            rc, out, err = run_audit({
+                "button_card_templates_url": url,
+                "button_card_templates": local,
+                "views": [{"path": "home", "cards": [
+                    {"type": "custom:button-card", "template": "from_url", "entity": "light.a"},
+                    {"type": "custom:button-card", "template": "ok", "entity": "light.a"},
+                    {"type": "custom:button-card", "entity": "light.a"},
+                ]}],
+            })
+            self.assertEqual(err, "")
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates_url", out)
+            self.assertIn("home/card[0]", out)
+            self.assertNotIn("home/card[1]", out)
+            self.assertNotIn("home/card[2]", out)
+            element = {"type": "custom:button-card", "template": "from_url", "style": {"left": "50%", "top": "50%", "width": "20%"}}
+            for el in (element, {"type": "conditional", "conditions": [], "elements": [element]}):
+                _, out, _ = run_audit({
+                    "button_card_templates_url": url,
+                    "views": [{"path": "home", "cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [el]}]}],
+                })
+                self.assertRegex(out, r"a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url")
+        for empty in ("", [], [""]):
+            rc, out, _ = run_audit({
+                "button_card_templates_url": empty,
+                "views": [{"path": "home", "cards": [{"type": "custom:button-card", "template": "missing", "entity": "light.a"}]}],
+            })
+            self.assertEqual(rc, 1, out)
+            self.assertIn("button_card_templates", out)
+            self.assertNotIn("button_card_templates_url", out)
 
     def test_entities_buttons_header_footer_is_native_where_ha_draws_it(self):
         def card(**hf):
@@ -385,7 +459,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
     def test_button_card_option_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("button-card options:")]
-        self.assertEqual(len(cases), 9)
+        self.assertEqual(len(cases), 15)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
+
+    def test_button_card_rounded_cell_rotation_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#5522:")]
+        self.assertEqual(len(cases), 16)
         for case in cases:
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
@@ -407,7 +491,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
         shared = json.loads(path.read_text(encoding="utf-8"))
         for case in shared["margins"]:
             with self.subTest(css=case["css"]):
-                rc, out, err = run_audit({"views": [{"cards": [{"type": "clock", "card_mod": {"style": case["css"]}}]}]})
+                card = {**case.get("card", {"type": "clock"}), "card_mod": {"style": case["css"]}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                if case.get("island"):
+                    self.assertEqual((rc, err), (1, ""), out)
+                    self.assertIn("BROWSER VIEW", out)
+                    continue
                 self.assertEqual((rc, err), (0, ""), out)
                 self.assertEqual("WARN" not in out, case["drawn"], out)
         for case in shared["cases"]:
@@ -418,6 +507,22 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
                 self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
 
+    def test_text_shadows_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"
+        cards = ({"type": "markdown", "content": "x"}, {"type": "custom:clock-weather-card", "entity": "weather.home"})
+        shared = json.loads(path.read_text(encoding="utf-8"))
+        for case in shared["styles"]:
+            with self.subTest(style=case["style"]):
+                self.assertEqual(auditor.card_mod_reason({**cards[0], "card_mod": {"style": case["style"]}}, "markdown") is None, case["drawn"])
+        for case in shared["cases"]:
+            for card in cards:
+                with self.subTest(css=case["css"], card=card["type"]):
+                    mod = {"card_mod": {"style": f"ha-card {{ text-shadow: {case['css']}; }}"}}
+                    self.assertEqual(auditor.card_mod_reason({**card, **mod}, card["type"]) is None, case["drawn"])
+        for kind in ("clock", "tile"):
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: 0 0 4px #000 }"}}, kind))
+            self.assertIsNotNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": "ha-card { text-shadow: inherit }"}}, kind))
+
     def test_a_long_clock_sheet_takes_no_more_than_its_length(self):
         n = 400_000
         started = time.perf_counter()
@@ -426,7 +531,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(auditor.clock_date_part(text), part, text[:20])
             auditor.needs_interaction(text)
         for value in ("1" * n, "a-" * (n // 2), "1.1." * (n // 4), "-" * n, "10px " * (n // 5)):
-            auditor.clock_margin_undrawn(value)
+            auditor.card_margin_undrawn(value)
             auditor.clock_date_leaves_out(".date-container", "margin-top", value)
         sheet = ".date," * 8_000 + ".date { " + "padding: 4px; " * 4_000 + "}"
         self.assertEqual(auditor.clock_date_undrawn(sheet), [".date { padding }"])
@@ -510,7 +615,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_a_pop_up_vitro_cannot_draw_is_named_but_leaves_its_view_native(self):
         pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [{"type": "tile", "entity": "light.a"}]}
-        for change, why in (({}, None), ({"popup_mode": "centered"}, "`popup_mode`"), ({"cards": [{"type": "map"}]}, "the built-in `map` card")):
+        for change, why in (
+            ({}, None),
+            ({"popup_mode": "centered"}, "`popup_mode: centered`"),
+            ({"close_on_click": True}, "`close_on_click: true`"),
+            ({"cards": [{"type": "map"}]}, "the built-in `map` card"),
+        ):
             with self.subTest(change=change):
                 rc, out, err = run_audit({"views": [{"cards": [{**pop_up, **change}]}]})
                 self.assertEqual((rc, err), (0, ""), out)
@@ -662,7 +772,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for gap, noted in ("var(--g)", True), ("8px", False):
             rc, out, err = run_audit({"views": [{"path": "home", "type": "custom:grid-layout", "layout": {"grid-gap": gap}, "cards": []}]})
             self.assertEqual((rc, err), (0, ""), out)
-            self.assertEqual(noted, "if the variable in the grid's `grid-gap`" in out)
+            self.assertEqual(noted, "if the variable in one of the grid's gaps" in out)
 
     def test_a_lone_surrogate_does_not_stop_the_audit(self):
         self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))
@@ -740,18 +850,18 @@ class AuditVitroDashboardTest(unittest.TestCase):
         # Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": [{"entity": "sensor.a", "color": None}]}),
-            ["mini-graph-card color that isn't a CSS color or a theme's variable"],
+            ["Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color."],
         )
         # Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"]}),
             [],
         )
-        for bad_rgb in ("rgb(., 2, 3)", "rgb(1.2.3, 2, 3)"):
+        for bad_rgb in ("rgb(1.2.3, 2, 3)", "rgb(1 2 3 / calc(1 - .5))"):
             with self.subTest(color=bad_rgb):
                 self.assertEqual(
                     auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_rgb}),
-                    ["mini-graph-card color that isn't a CSS color or a theme's variable"],
+                    ["Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color."],
                 )
         # Long invalid inputs must not backtrack quadratically.
         long_digits = "1" * 32000
@@ -759,7 +869,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for bad_color in (f"rgb({long_digits}x)", f"hsl({long_digits}x)"):
             self.assertEqual(
                 auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_color}),
-                ["mini-graph-card color that isn't a CSS color or a theme's variable"],
+                ["Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color."],
             )
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": f"{long_digits}x", "show": {"extrema": True}}),

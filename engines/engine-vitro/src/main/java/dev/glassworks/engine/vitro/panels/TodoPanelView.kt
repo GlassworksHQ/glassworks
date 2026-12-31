@@ -38,11 +38,14 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.SafeArea
+import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applySidebarInset
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.sidebarSafeSides
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import dev.glassworks.web.HaPageStorage
@@ -57,8 +60,12 @@ internal class TodoPanelView(
     private val route: TodoRoute,
     private val frontend: (String) -> Unit,
     private val moved: (String) -> Unit,
+    private val restored: Restored? = null,
 ) : NativePanelView(ctx) {
+    internal class Restored(val selected: String?, val drafts: Map<String, String>, val typed: Typed?, val scrollY: Int, val listScrollY: Int)
+
     override val sidebarPath = "todo"
+    override val pageName get() = HaText.ui("panel.todo")
     private val theme = ctx.theme
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val title = HaText.ui("panel.todo")
@@ -71,8 +78,11 @@ internal class TodoPanelView(
     internal var report = CompatReport(emptyList())
         private set
     private val drafts = mutableMapOf<String, String>()
+    private var restoredTyped: Typed? = restored?.typed
+    private var restoredScrollY: Int = restored?.scrollY ?: 0
+    private val scrollRestore = PanelScrollRestore()
+    private val listScrollRestore = PanelScrollRestore()
     private val popup = HaDropdownPopup()
-    private var leaving = false
     private var stopWatching: (() -> Unit)? = null
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
@@ -145,6 +155,10 @@ internal class TodoPanelView(
         }, LayoutParams(0, MATCH_PARENT, 1f))
         add.visibility = GONE
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
+        restored?.let {
+            drafts.putAll(it.drafts)
+            listScrollRestore.restore(listScroll, it.listScrollY)
+        }
         rebuildPicker()
     }
 
@@ -153,8 +167,8 @@ internal class TodoPanelView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val wide = width > px(750)
-        val left = if ((layoutParams as? FrameLayout.LayoutParams)?.marginStart == 0) safe.left else 0
-        bar.setPadding(left + px(12), safe.top, safe.right + px(12), 0)
+        val (left, right) = sidebarSafeSides(safe)
+        bar.setPadding(left + px(12), safe.top, right + px(12), 0)
         bar.layoutParams.height = px(56) + safe.top
         heading.visibility = if (wide) VISIBLE else GONE
         val trigger = bar.getChildAt(2)
@@ -163,8 +177,8 @@ internal class TodoPanelView(
         pane.visibility = heading.visibility
         val body = getChildAt(1) as LinearLayout
         body.getChildAt(1).visibility = pane.visibility
-        body.setPadding(left, 0, safe.right, safe.bottom)
-        val room = width - left - safe.right - (if (wide) px(250) else 0)
+        body.setPadding(left, 0, right, safe.bottom)
+        val room = width - left - right - (if (wide) px(250) else 0)
         val margin = maxOf(px(8), (room - px(500)) / 2)
         column.setPadding(margin, px(8), margin, px(78))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -178,12 +192,7 @@ internal class TodoPanelView(
 
     override fun sidebar(owner: VitroView, docked: Boolean) {
         lead.visibility = if (docked) GONE else VISIBLE
-        val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.marginStart != owner.sidebar.inset) {
-            lp.marginStart = owner.sidebar.inset
-            lp.resolveLayoutDirection(owner.layoutDirection)
-            forceLayout()
-        }
+        if (applySidebarInset(owner)) forceLayout()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -274,6 +283,8 @@ internal class TodoPanelView(
         release = null
         followed = emptySet()
         popup.dismiss()
+        scrollRestore.cancel()
+        listScrollRestore.cancel()
         ctx.main.removeCallbacks(refresh)
         ctx.main.removeCallbacks(again)
         ctx.main.removeCallbacks(timeout)
@@ -288,6 +299,22 @@ internal class TodoPanelView(
         if (!allowed) handOff() else rebuildPicker()
     }
 
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? {
+        if (leaving) return null
+        if (!initialized) return TodoPanelView(ctx, route, frontend, moved, restored)
+        val savedDrafts = HashMap(drafts)
+        val scrollY = scrollRestore.target(scroll)
+        val typed = restoredTyped ?: captureTyped(scrollY)
+        return TodoPanelView(ctx, route, frontend, moved, Restored(selected, savedDrafts, typed, scrollY, listScrollRestore.target(listScroll)))
+    }
+
+    private fun captureTyped(scrollY: Int): Typed? {
+        val typed = card?.typed() ?: return null
+        if (typed.focused < 0) return typed
+        val focused = card?.findFocus()
+        return if (focused != null && isVisibleInScroll(scroll, focused, scrollY)) typed else typed.textOnly()
+    }
+
     private fun originalPath() = path(route.entity) + if (route.add) (if (route.entity == null) "?" else "&") + "add_item=true" else ""
     private fun path(id: String? = selected) = id?.let { "/todo?entity_id=$it" } ?: "/todo"
 
@@ -295,14 +322,6 @@ internal class TodoPanelView(
         if (leaving) return
         leaving = true
         frontend(url)
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (leaving && visibility != VISIBLE && changedView !== this) {
-            stop()
-            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
-        }
     }
 
     /** A dashboard may have subscribed to just its own entities. Borrow the rest of this domain until detach. */
@@ -333,34 +352,37 @@ internal class TodoPanelView(
                 return
             }
             // A list to add to can still come: [timeout] waits for it.
-            if (route.entity == null && route.add && choices.isEmpty() && !complete()) return
+            if (route.entity == null && route.add && restored == null && choices.isEmpty() && !complete()) return
             val remembered = ctx.pageStorage()?.optString(SELECTED)?.trim('"')?.takeIf { it.startsWith("todo.") && current(it) != null }
-            val first = route.entity ?: remembered ?: choices.firstOrNull()?.id
+            val restoredId = restored?.selected?.takeIf { current(it) != null }
+            val first = restoredId ?: route.entity ?: remembered ?: choices.firstOrNull()?.id
             // HA's page then looks for a list that takes items, and says which one doesn't or that there's none.
-            if (initial && route.add && !takesItems(first) && HaRelease.has(HaChange.TODO_ADD_FINDS_LIST, ctx.haConfig())) {
+            if (initial && route.add && restored == null && !takesItems(first) && HaRelease.has(HaChange.TODO_ADD_FINDS_LIST, ctx.haConfig())) {
                 post { if (isAttachedToWindow) handOff(originalPath()) }
                 return
             }
-            open(first)
-            if (initial && route.add) post {
+            open(first, notifyMoved = restored == null)
+            if (initial && route.add && restored == null) post {
                 if (isAttachedToWindow && !leaving && add.visibility == VISIBLE && add.isEnabled) addItem()
             }
         } else updateTitle()
     }
 
     /** The page's first list, or the one tapped: one tapped before Home Assistant has answered stays. */
-    private fun open(id: String?) {
+    private fun open(id: String?, notifyMoved: Boolean = true) {
         initialized = true
         ctx.main.removeCallbacks(timeout)
-        select(id)
+        select(id, notifyMoved)
     }
 
-    private fun select(id: String?) {
+    private fun select(id: String?, notifyMoved: Boolean = true) {
         val old = selected
         if (old != null && old == id) return
         if (old != null) drafts[old] = card?.draft.orEmpty()
         selected = id
         column.removeAllViews()
+        val typedToRestore = restoredTyped.also { restoredTyped = null }
+        val scrollToRestore = restoredScrollY.also { restoredScrollY = 0 }
         card = id?.let {
             val raw = JSONObject().put("type", "todo-list").put("entity", it)
             val config = LovelaceParser.parseCard(raw)
@@ -370,15 +392,20 @@ internal class TodoPanelView(
                 return
             }
             TodoListCardView(ctx, config).apply {
-                drafts.remove(it)?.let { text -> draft = text }
                 column.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                if (typedToRestore != null && id == restored?.selected) {
+                    putBack(typedToRestore)
+                } else drafts.remove(it)?.let { text -> draft = text }
             }
         }
-        scroll.scrollTo(0, 0)
+        if (scrollToRestore > 0) scrollRestore.restore(scroll, scrollToRestore) else {
+            scrollRestore.cancel()
+            scroll.scrollTo(0, 0)
+        }
         updateTitle()
         rebuildPicker()
-        if (id != null) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)
-        post { if (isAttachedToWindow && !leaving && selected == id) moved(path()) }
+        if (id != null && notifyMoved) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)
+        if (notifyMoved) post { if (isAttachedToWindow && !leaving && selected == id) moved(path()) }
     }
 
     private fun updateTitle() {

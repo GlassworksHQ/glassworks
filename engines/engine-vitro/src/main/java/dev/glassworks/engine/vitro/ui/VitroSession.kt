@@ -266,6 +266,9 @@ class VitroSession(
     /** Process-wide sign-in number (`HaAuth.signInGeneration`) this session was created for; null in standalone card tests. */
     val signIn: Long? = null,
 ) {
+    /** The player whose media card opened the media page last: the only one that page is Vitro's to draw for. */
+    internal var browsedPlayer: String? = null
+
     /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
     internal var viewport: HostViewport? = null
 
@@ -295,6 +298,8 @@ class VitroSession(
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
+    /** The script files the web cards' pages couldn't load, asked for again (main thread). */
+    internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
     internal var big: BigPictures? = null
     /** The pictures shown at the size they're drawn at, and their limit. */

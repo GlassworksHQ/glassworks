@@ -42,17 +42,6 @@ data class EdgeInsetsDp(
     val bottom: Float,
 )
 
-/**
- * Custom cards that give their texts sizes in `px` or `rem`, which no text size of Home Assistant's changes: Bubble Card
- * 3.4.3 (`base-card/styles.css`), button-card (`styles.ts`, 1.2rem), clock-weather-card (`styles.ts`), mini-graph-card (`buildConfig.js`) and Mushroom 5.3.0
- * (`utils/theme.ts`). Not Mushroom's template card: its texts are an `ha-tile-info`, its features Home Assistant's
- * (`template-card.ts`).
- */
-private val OWN_SIZES = setOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card", "custom:mini-graph-card") + listOf(
-    "alarm-control-panel", "chips", "climate", "cover", "entity", "fan", "humidifier", "light", "lock", "media-player",
-    "number", "person", "select", "title", "update", "vacuum",
-).map { "custom:mushroom-" + it + "-card" }
-
 /** Parsed container-level `card-mod` styles that Vitro can apply natively without a browser. */
 data class CardModStyle(
     val backgroundColor: Int? = null,
@@ -78,6 +67,8 @@ data class CardModStyle(
     val gapDp: Float? = null,
     /** `font-size:` in sp (`px` as-is, `rem`/`em`/`%` of HA's 14 px root, simple `calc()`). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
+    /** `font-size` beats `button-card`'s `ha-card.button-card-main { font-size: 1.2rem }` (direct `ha-card` with `!important` or inline `styles.card`). */
+    val fontSizeImportant: Boolean = false,
     /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
     val fontSizeCss: String? = null,
     /** `font-weight:` as a CSS weight (100..900); keywords map to 300/400/500/600/700. */
@@ -118,6 +109,8 @@ data class CardModStyle(
     val fixedCenterX: Boolean = false,
     /** `color:` (the text color, not `background-color`). */
     val textColor: Int? = null,
+    /** `text-shadow`, which every text in the card inherits; null for none, or for one Vitro doesn't draw. */
+    val textShadow: CssTextShadow? = null,
     /** `text-align:` lowercased (`left`, `start`, `center`, `right`, `end`), or null. */
     val textAlign: String? = null,
     /**
@@ -143,6 +136,9 @@ data class CardModStyle(
     val borderSides: CardModBorderSides? = null,
     /** The complete shorthand where one fixed radius cannot describe the card. */
     val borderRadiusCss: String? = null,
+    internal val emRadiusCss: String? = null,
+    internal val emBorderWidthCss: String? = null,
+    internal val fontSizeZero: Boolean = false,
 ) {
     /** External lookups made when parsing, including implicit currentColor. Cached with the style. */
     internal var inputs: Map<String, String?> = emptyMap()
@@ -154,6 +150,17 @@ data class CardModStyle(
     internal val declarations: Map<String, String>
         get() = if (rawCustomProperties.size == customProperties.size) customProperties
             else rawCustomProperties.mapValues { (name, _) -> customProperties[name] ?: "initial" }
+
+    /** True when `font-size:` resets to the inherited page font (`inherit`, `unset`, or failed `var()`). */
+    internal var fontSizeResets: Boolean = false
+    internal var fontSizeResetBeatsCard: Boolean = false
+
+    internal val surfaceEm: Float? get() = if (fontSizeZero) 0f else fontSizeSp
+    internal fun surfaceFontSize(theme: ResolvedTheme): Float? = when {
+        surfaceEm != null && (theme.cardTextSize == null || fontSizeImportant) -> surfaceEm
+        fontSizeResets && (theme.cardTextSize == null || fontSizeResetBeatsCard) -> theme.inheritedFontPx
+        else -> null
+    }
 }
 
 /**
@@ -259,6 +266,12 @@ data class ResolvedTheme(
     /** The `box-shadow` itself. */
     val cardShadowCss: String? = null,
     val cardBorderRadiusCss: String? = null,
+    /** The text size its card gives `ha-card` itself, CSS px, where that isn't the page's ([sizedFor]). */
+    internal val cardTextSize: Float? = null,
+    /** The font-size a card's own `card_mod` gives its `ha-card`, CSS px; never leaks into page-level [em]. */
+    internal val cardSurfaceFontSize: Float? = null,
+    /** Inherited CSS font-size from the page/host, px: a card's own `theme:` sets `--ha-font-size-m`, not `font-size`. */
+    internal val hostFontPx: Float? = null,
 ) {
     private val setsPageSize = "ha-font-size-m" in vars || "ha-font-size-scale" in vars
 
@@ -267,19 +280,32 @@ data class ResolvedTheme(
     internal val vitroFontScale = if (setsPageSize) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
     internal val haFontScale = ThemeResolver.haFontScale(vars)
 
-    private val withOwnSizes by lazy { scaled(vitroFontScale) }
-    private val withPageSizes by lazy { scaled(pageScale) }
+    private val withOwnSizes by lazy { resetCardSizes(vitroFontScale) }
+    private val withPageSizes by lazy { resetCardSizes(pageScale) }
+    private val withButtonSizes by lazy {
+        val size = BUTTON_CARD_SIZE * vitroFontScale
+        val emDp = cardMod.surfaceEm?.takeIf { cardMod.fontSizeImportant } ?: size
+        copy(fontScale = vitroFontScale, cardTextSize = size, cardSurfaceFontSize = null, cardBorderRadiusDp = radiusWithEm(emDp), cardBorderWidthDp = widthWithEm(emDp))
+    }
 
     /** [fontScale] of the page, which a card with sizes of its own ([sizedFor]) doesn't follow with its texts. */
     internal val pageScale = if (setsPageSize) ThemeResolver.parseFontScale(vars) else fontScale
+    internal val haBodyEm: Float get() = if (setsPageSize) haBodyFontPx(vars) else CssLength.HA_ROOT_FONT_PX
+    internal val inheritedFontPx: Float get() = hostFontPx ?: haBodyEm
+    /** This theme without `card-mod-card`'s `ha-card` font-size, for stacks that have no `ha-card`. */
+    internal val withoutCardModFont: ResolvedTheme by lazy {
+        if (cardMod.surfaceEm == null) this else copy(cardMod = cardMod.copy(fontSizeSp = null, fontSizeZero = false))
+    }
 
-    /** An `em` of the page's text, CSS px. An `ha-card`'s own lengths (its corners) are in it on every card, whatever size its texts have. */
-    internal val em: Float get() = CssLength.HA_ROOT_FONT_PX * pageScale
-
-    private fun scaled(scale: Float) = if (scale == fontScale) this else copy(fontScale = scale)
+    /** An `em` of the page's (or `button-card`'s) text, CSS px; `ha-card` surface overrides live in [cardEm]. */
+    internal val em: Float get() = cardTextSize ?: (CssLength.HA_ROOT_FONT_PX * pageScale)
 
     /** This theme for a card of [type]: one with text sizes of its own ([OWN_SIZES]) doesn't follow the page's, a card in it does again. */
-    internal fun sizedFor(type: String): ResolvedTheme = if (type in OWN_SIZES) withOwnSizes else withPageSizes
+    internal fun sizedFor(type: String): ResolvedTheme = when (type) {
+        BUTTON_CARD -> withButtonSizes
+        in OWN_SIZES -> withOwnSizes
+        else -> withPageSizes
+    }
 
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
@@ -731,7 +757,7 @@ object ThemeResolver {
         pickedName: String, dark: Boolean, resolved: Map<String, String>, themeDeclared: Map<String, String>,
         names: Set<String>, local: Map<String, String>, scope: Map<String, String>,
         viewBackground: String?, viewBackgroundObject: JSONObject?, inheritedText: Int? = null,
-        viewTheme: Boolean = false,
+        viewTheme: Boolean = false, inheritedFontPx: Float? = null,
     ): ResolvedTheme {
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
         // An invalid color after substitution inherits. Only the document root takes initial black.
@@ -750,10 +776,11 @@ object ThemeResolver {
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
         val cardMod = themeDeclared["card-mod-card"]?.let { css ->
-            ThemeCardSheet.parse(css, scope, resolved) { it in scope && CssVariables.declared(it, themeDeclared) }
+            ThemeCardSheet.parse(css, scope, resolved, inheritedFontPx ?: haBodyFontPx(resolved)) { it in scope && CssVariables.declared(it, themeDeclared) }
         } ?: CardModStyle()
         val fontScale = parseFontScale(resolved)
-        val surface = SheetSurface(cardMod, resolved, dark, fontScale)
+        val cardEmScale = (cardMod.surfaceEm ?: (CssLength.HA_ROOT_FONT_PX * fontScale)) / CssLength.HA_ROOT_FONT_PX
+        val surface = SheetSurface(cardMod, resolved, dark, cardEmScale, primaryText)
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
         val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
@@ -793,11 +820,14 @@ object ThemeResolver {
             hostText = inheritedText ?: primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
-            dividerColor = parseColor(resolved["divider-color"]) ?: surface.borderColor,
+            dividerColor = parseColor(resolved["divider-color"]) ?: ThemeDefaults.color("divider-color", dark)!!,
             cardBorderColor = surface.borderColor,
             cardBorderWidthDp = surface.width,
             cardBorderRadiusDp = surface.radius,
             cardBorderRadiusCss = surface.radiusCss,
+            cardBorderDrawnDp = surface.borderDrawnDp,
+            cardBorderInitial = surface.borderInitial,
+            cardBorderUsesInk = surface.borderUsesInk,
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
@@ -810,6 +840,7 @@ object ThemeResolver {
             localRules = local,
             themeDeclared = themeDeclared,
             fontScale = fontScale,
+            hostFontPx = inheritedFontPx,
         )
     }
 
@@ -840,13 +871,14 @@ object ThemeResolver {
      * plus the vertical offset, from the first visible outer shadow. `none`, blank, unparsable values and shadows
      * that are all inset or fully transparent give 0.
      */
-    fun parseBoxShadowElevationDp(raw: String?): Float {
+    fun parseBoxShadowElevationDp(raw: String?, em: Float = CssLength.HA_ROOT_FONT_PX): Float {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty() || value.equals("none", ignoreCase = true) || CssShadow.kind(value) == CssShadow.Kind.INVALID) return 0f
         val first = splitTopLevelCommas(value).map { it.trim() }.firstOrNull { it.isNotEmpty() && isVisibleOuterShadow(it) } ?: return 0f
-        val lengths = SHADOW_LENGTH.findAll(SHADOW_COLOR.replace(first, " ").trim())
-            .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList().takeIf { it.size >= 2 }
-            ?: CssShadow.read(first)?.firstOrNull()?.lengths ?: return 0f // in `em`, or a `calc()`
+        val lengths = CssShadow.read(first, em)?.firstOrNull()?.lengths
+            ?: SHADOW_LENGTH.findAll(SHADOW_COLOR.replace(first, " ").trim())
+                .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList().takeIf { it.size >= 2 }
+            ?: return 0f
         val offsetY = lengths[1]
         val blur = lengths.getOrElse(2) { 0f }.coerceAtLeast(0f)
         return (blur / 2f + abs(offsetY)).coerceIn(1f, 12f)
@@ -1005,7 +1037,7 @@ object ThemeResolver {
         CssBackground.parseThemeBackground(spec, fallbackColor, forceAllFixed)
 
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
-    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars): CardModStyle {
+    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars, parentFontPx: Float = haBodyFontPx(theme)): CardModStyle {
         val sheet = vars["card-mod-card"].orEmpty()
         val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
         val css = CardModClasses.defaults(sheet)
@@ -1022,8 +1054,12 @@ object ThemeResolver {
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
         val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"]) ?: parseColor(theme["card-background-color"])) }
+        val resolvedFont = CardModClasses.cardFontSize(css, allowBare = true)?.resolveSize(parentFontPx)
+        val fontSize = resolvedFont?.sizeDp
+        val fontSizeImportant = fontSize != null && resolvedFont.beatsCard
+        val emFontDp = fontSize ?: (CssLength.HA_ROOT_FONT_PX * parseFontScale(theme))
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { CssRadiusReader.fixed(it, parseFontScale(theme)) }
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, emFontDp / CssLength.HA_ROOT_FONT_PX) }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
             BLUR.find(bf)?.groupValues?.get(1)?.toFloatOrNull()
@@ -1049,11 +1085,16 @@ object ThemeResolver {
         }
         fun noBorder(v: String) = v.equals("none", ignoreCase = true) || v == "0"
         val widthWin = winner("border-width", "border")
+        val widthToken: String? = when {
+            widthWin == null -> null
+            widthWin.first == "border-width" -> widthWin.second
+            noBorder(widthWin.second) -> null
+            else -> splitTopLevelSpaces(widthWin.second.lowercase(Locale.ROOT)).firstOrNull { borderWidthOrLegacy(it, emFontDp) != null }
+        }
         val bw: Float? = when {
             widthWin == null -> null
-            widthWin.first == "border-width" -> parseDimensionDp(widthWin.second, -1f).takeIf { it >= 0f }
-            noBorder(widthWin.second) -> 0f
-            else -> shorthandWidthDp(widthWin.second)
+            widthWin.first == "border" && noBorder(widthWin.second) -> 0f
+            else -> widthToken?.let { borderWidthOrLegacy(it, emFontDp) }
         }
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
@@ -1063,7 +1104,12 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        return CardModStyle(bg, radius, bw, bc, opacity, blur, complex, borderRadiusCss = radiusCss?.cornerList())
+        return CardModStyle(
+            bg, radius, bw, bc, opacity, blur, complex,
+            fontSizeSp = fontSize?.takeIf { it > 0f }, fontSizeImportant = fontSizeImportant,
+            borderRadiusCss = radiusCss?.cornerList(), emRadiusCss = radiusCss?.takeIf(::hasEmUnit),
+            emBorderWidthCss = widthToken?.takeIf { bw != null && hasEmUnit(it) }, fontSizeZero = fontSize == 0f,
+        )
     }
 
     /** [top] drawn over [under]: null, as [under] is, where nothing of [top] shows. */
@@ -1077,54 +1123,7 @@ object ThemeResolver {
         return (out.roundToInt() shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
-    /**
-     * False for a border declaration CSS would drop as invalid before the cascade. Other properties, and values with
-     * `var()` (whose validity is known only after substitution), pass. An unknown identifier beside a width or style
-     * preserves the parts Vitro can draw.
-     */
-    private fun borderDeclValid(name: String, value: String): Boolean {
-        if (value.isEmpty()) return false
-        val lower = value.lowercase(Locale.ROOT)
-        if (CssVarCalls.contains(value) || lower in CSS_WIDE_KEYWORDS) return true
-        fun width(t: String) = t in BORDER_WIDTH_KEYWORDS || BORDER_LENGTH.matches(t) || t.startsWith("calc(")
-        fun color(t: String) = CssColors.parse(t) != null || t == "currentcolor" || t == "transparent" ||
-            COLOR_FUNCTION.containsMatchIn(t)
-        val tokens = splitTopLevelSpaces(lower)
-        return when (name) {
-            "border-width" -> tokens.size in 1..4 && tokens.all(::width)
-            "border-color" -> tokens.size in 1..4 && tokens.all { color(it) || IDENT.matches(it) }
-            "border" -> {
-                if (tokens.size > 3) return false
-                val widths = tokens.count(::width)
-                val styles = tokens.count { it in BORDER_STYLES }
-                val colors = tokens.count(::color)
-                val unknown = tokens.size - widths - styles - colors
-                widths <= 1 && styles <= 1 && colors + unknown <= 1 &&
-                    (unknown == 0 || widths + styles > 0 && tokens.none { !width(it) && it !in BORDER_STYLES && !color(it) && !IDENT.matches(it) })
-            }
-            else -> true
-        }
-    }
-
     private val CSS_WIDE_KEYWORDS = setOf("inherit", "initial", "unset", "revert", "revert-layer")
-    private val BORDER_WIDTH_KEYWORDS = setOf("thin", "medium", "thick")
-    private val BORDER_STYLES = setOf("none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset")
-    /** The width a `border` shorthand gives: its length token, where a zero may drop its unit (`0.0 solid`). */
-    private fun shorthandWidthDp(value: String): Float? {
-        val token = splitTopLevelSpaces(value.lowercase(Locale.ROOT)).firstOrNull { BORDER_LENGTH.matches(it) }
-        if (token != null && UNITLESS_ZERO.matches(token)) return 0f
-        return PX_NUMBER.find(token ?: value)?.groupValues?.get(1)?.toFloatOrNull()
-    }
-
-    /** The three parts can appear in any order. Keep spaces inside color functions together. */
-    private fun shorthandColor(value: String): Int? = splitTopLevelSpaces(value).firstNotNullOfOrNull(CssColors::parse)
-
-    private val UNITLESS_ZERO = Regex("""0*\.?0+""")
-
-    /** A length: a zero may drop its unit (`0`, `0.0`, `.0`), any other needs one. */
-    private val BORDER_LENGTH = Regex("""0*\.?0+|\d*\.?\d+(?:px|r?em|pt|pc|cm|mm|in|q|vh|vw|vmin|vmax|ch|ex)""")
-    private val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(""")
-    private val IDENT = Regex("""-?[a-z_][a-z0-9_-]*""")
 
     /** One declaration of [name] in a theme's card-mod CSS, its value with any `!important` kept. */
     private fun themeDecl(name: String): Regex = themeDecls.getOrPut(name) {
@@ -1151,17 +1150,17 @@ object ThemeResolver {
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
     private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
-        val fontScale = theme?.pageScale ?: 1f
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
-        // The card's declarations in source order, split as the browser splits them ([splitDeclarations]): a `;` in a
-        // string (`content: "a; opacity: 0"`) doesn't start another one. The value keeps a trailing `!important`,
-        // which wins below as it does in the browser. A property's name is ASCII case-insensitive; a custom one's isn't.
+        // Split in source order, keeping quoted semicolons and trailing `!important`. Only custom names are case-sensitive.
         val declList = splitDeclarations(decls).mapNotNull { d ->
             val colon = d.indexOf(':').takeIf { it > 0 } ?: return@mapNotNull null
             val name = d.substring(0, colon).trim()
-            (if (name.startsWith("--")) name else name.lowercase(Locale.ROOT)) to d.substring(colon + 1)
+            val key = if (name.startsWith("--")) name else name.lowercase(Locale.ROOT)
+            val raw = d.substring(colon + 1)
+            if (key.startsWith("padding") && !CssRadiusReader.validPadding(key, raw.replace(IMPORTANT, "").trim())) return@mapNotNull null
+            key to raw
         }
         // Custom properties cascade like any other: per name, the last `!important` declaration wins, else the last.
         val rawCustom = declList.filter { (name, _) -> CUSTOM_PROPERTY_NAME.matches(name) }
@@ -1187,10 +1186,7 @@ object ThemeResolver {
             ?.second?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }
         fun prop(name: String): String? = rawProp(name)?.let { computed(name, it) }
 
-        /**
-         * The cascade's winner among [names] (a shorthand and its longhand): an `!important` declaration beats a
-         * normal one, then the later one wins. The winning name and its resolved value.
-         */
+        /** Among shorthand and longhand, importance wins, then source order. Return the name and resolved value. */
         fun winner(vararg names: String): Pair<String, String>? {
             var best: Triple<String, String, Pair<Boolean, Int>>? = null
             for ((index, decl) in declList.withIndex()) {
@@ -1216,6 +1212,10 @@ object ThemeResolver {
             return name to result
         }
 
+        val paddingBox = prop("padding")?.takeIf { CssLength.parseBox(it, allowPercent = false) != null }
+        fun paddingSide(name: String) = if (paddingBox == null) prop(name)
+            else winner(name, "padding")?.takeIf { it.first == name }?.second
+
         // `background` resets the image and the color; `background-image` and `background-color` set one each. Which
         // one paints is the cascade's call between the shorthand and that longhand.
         val image = winner("background-image", "background")
@@ -1234,7 +1234,20 @@ object ThemeResolver {
             else -> fill(color.second)
         }
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { CssRadiusReader.fixed(it, fontScale) }
+        val pageEm = theme?.inheritedFontPx ?: CssLength.HA_ROOT_FONT_PX
+        val resolvedFont = CardModClasses.cardFontSize(cleaned)?.resolveSize(pageEm) { computed("font-size", it) }
+        val fontSizeCss = resolvedFont?.css
+        val fontSize = resolvedFont?.sizeDp
+        val fontSizeImportant = fontSize != null && resolvedFont.beatsCard
+        val fontReset = resolvedFont?.resets == true && fontSize == null
+        val fontResetBeats = fontReset && resolvedFont.beatsCard
+        // An em is of the card's own text: the size this style gives it (when it beats button-card's 1.2rem), else the one it has.
+        val emFontDp = when {
+            fontSize != null && (theme?.cardTextSize == null || fontSizeImportant) -> fontSize
+            fontReset && (theme?.cardTextSize == null || fontResetBeats) -> pageEm
+            else -> theme?.cardEm ?: CssLength.HA_ROOT_FONT_PX
+        }
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, emFontDp / CssLength.HA_ROOT_FONT_PX) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
@@ -1247,9 +1260,9 @@ object ThemeResolver {
         val widthWin = winner("border-width", "border")
         val bw: Float? = when {
             widthWin == null -> null
-            widthWin.first == "border-width" -> parseDimensionDp(widthWin.second, -1f).takeIf { it >= 0f }
+            widthWin.first == "border-width" -> borderWidthOrLegacy(widthWin.second, emFontDp)
             noBorder(widthWin.second) -> 0f
-            else -> shorthandWidthDp(widthWin.second)
+            else -> shorthandWidthDp(widthWin.second, emFontDp)
         }
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
@@ -1259,21 +1272,19 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
-        val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
-            shorthand = prop("padding"),
-            top = prop("padding-top"),
-            right = prop("padding-right"),
-            bottom = prop("padding-bottom"),
-            left = prop("padding-left"),
+            shorthand = paddingBox,
+            top = paddingSide("padding-top"),
+            right = paddingSide("padding-right"),
+            bottom = paddingSide("padding-bottom"),
+            left = paddingSide("padding-left"),
             emFontDp = emFontDp,
             allowAuto = false,
         )
         val padding = paddingInsets?.top
         val gap = (prop("gap") ?: prop("grid-gap") ?: prop("row-gap"))
             ?.let { splitTopLevelSpaces(it).firstOrNull() }
-            ?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
+            ?.let { borderWidthOrLegacy(it, emFontDp) }
         val fontWeight = prop("font-weight")?.let(::parseFontWeight)
         val fontFamily = prop("font-family")?.replace(Regex("\\s+"), " ")?.trim()
             ?.let { if (it.equals("initial", ignoreCase = true)) INITIAL_FONT_FAMILY else it }
@@ -1311,8 +1322,10 @@ object ThemeResolver {
             paddingDp = padding,
             paddingInsets = paddingInsets,
             gapDp = gap,
-            fontSizeSp = fontSize,
-            fontSizeCss = prop("font-size")?.trim(),
+            fontSizeSp = fontSize?.takeIf { it > 0f },
+            fontSizeImportant = fontSizeImportant,
+            fontSizeCss = fontSizeCss,
+            fontSizeZero = fontSize == 0f,
             fontWeight = fontWeight,
             fontFamily = fontFamily,
             letterSpacingEm = letterSpacing,
@@ -1334,6 +1347,7 @@ object ThemeResolver {
             fixedCenterY = centerY,
             fixedCenterX = centerX,
             textColor = textColor,
+            textShadow = prop("text-shadow")?.let { css -> CssTextShadow.read(css, emFontDp).also { if (it == null && "{{" !in css) UnreadCss.note("text-shadow", css, variable = false) } }?.takeIf { it != CssTextShadow.NONE },
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,
@@ -1346,15 +1360,20 @@ object ThemeResolver {
                 emFontDp = emFontDp,
                 allowAuto = true,
             ),
-            elevationDp = prop("box-shadow")?.let(::parseBoxShadowElevationDp),
+            elevationDp = prop("box-shadow")?.let { parseBoxShadowElevationDp(it, emFontDp) },
             boxShadow = prop("box-shadow"),
             borderSides = parseBorderSides(
                 declList,
+                em = emFontDp,
                 resolve = { filled(resolveValue(it, scope, 0)) },
                 exists = { !CssVarCalls.contains(it) || !needsMissing(it) { key -> key in scope } },
                 currentInk = { textColor ?: parseColor(scope["primary-text-color"]) },
             ),
-        ).also { it.textColorInherits = colorRaw != null && textColor == null && CssDropped.textColorInherits(colorRaw, css) }
+        ).also {
+            it.textColorInherits = colorRaw != null && textColor == null && CssDropped.textColorInherits(colorRaw, css)
+            it.fontSizeResets = fontReset
+            it.fontSizeResetBeatsCard = fontResetBeats
+        }
     }
 
     private val BORDER_SIDES = listOf("top", "right", "bottom", "left")
@@ -1372,16 +1391,6 @@ object ThemeResolver {
 
     /** The width a side has whose variable doesn't exist. */
     private val INITIAL_WIDTH = Any()
-
-    /** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px). */
-    private fun borderWidthTokenDp(token: String): Float? = when (token) {
-        "thin" -> 1f
-        "medium" -> 3f
-        "thick" -> 5f
-        else -> if (UNITLESS_ZERO.matches(token)) 0f
-            else if (BORDER_LENGTH.matches(token)) parseDimensionDp(token, -1f).takeIf { it >= 0f }
-            else null
-    }
 
     /** One to four values for top, right, bottom and left, as `border-width` and `padding` spread them. */
     private fun <T> fourSides(values: List<T>): List<T>? = when (values.size) {
@@ -1402,7 +1411,7 @@ object ThemeResolver {
      * `medium`, a missing color `currentcolor`, the card's text color [currentColor]). Declarations CSS would drop as
      * invalid are left out ([borderDeclValid]); one that names a variable that doesn't exist ([exists]) isn't.
      */
-    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, exists: (String) -> Boolean, currentInk: () -> Int?): CardModBorderSides? {
+    private fun parseBorderSides(decls: List<Pair<String, String>>, em: Float, resolve: (String) -> String, exists: (String) -> Boolean, currentInk: () -> Int?): CardModBorderSides? {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
@@ -1443,10 +1452,10 @@ object ThemeResolver {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
                     // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
-                    // A `calc()` a variable held, which the checker couldn't see, is no width Vitro reads: Home Assistant's own then.
-                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: if (t.any { it.startsWith("calc(") }) null else 3f
+                    // A width Vitro can't evaluate (such as `min(4px, 1vw)`) leaves Home Assistant's own border width.
+                    val width = t.firstNotNullOfOrNull { borderWidthTokenDp(it, em) } ?: if (t.any { readBorderWidth(it, em) === BorderWidthSpec.Unread }) null else 3f
                     val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
-                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES && !it.startsWith("calc(") }
+                    val c = t.firstOrNull { borderWidthTokenDp(it, em) == null && it !in BORDER_STYLES && readBorderWidth(it, em) !== BorderWidthSpec.Unread }
                     val col = if (c == null) currentColor else color(c)
                     for (s in if (side >= 0) listOf(side) else (0..3).toList()) {
                         put(0, s, width, k)
@@ -1456,7 +1465,7 @@ object ThemeResolver {
                 }
                 name == "border-width" -> {
                     if (!borderDeclValid(name, value)) continue
-                    fourSides(t.map(::borderWidthTokenDp))?.forEachIndexed { s, w -> if (w != null) put(0, s, w, k) }
+                    fourSides(t.map { borderWidthTokenDp(it, em) })?.forEachIndexed { s, w -> if (w != null) put(0, s, w, k) }
                 }
                 name == "border-style" -> {
                     if (!t.all { it in BORDER_STYLES }) continue
@@ -1467,7 +1476,7 @@ object ThemeResolver {
                     fourSides(t.map(::color))?.forEachIndexed { s, c -> put(2, s, c, k) }
                 }
                 name.endsWith("-width") -> {
-                    val w = t.singleOrNull()?.let(::borderWidthTokenDp) ?: continue
+                    val w = t.singleOrNull()?.let { borderWidthTokenDp(it, em) } ?: continue
                     put(0, side, w, k)
                 }
                 name.endsWith("-style") -> {
@@ -1580,7 +1589,7 @@ object ThemeResolver {
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod")), hasHaCard: Boolean = raw.text("type") !in NO_HA_CARD): CardModStyle =
-        cardStyle(raw, vars, css, theme)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        cardStyle(raw, vars, css, theme)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, if (hasHaCard) theme else theme?.withoutCardModFont) } ?: CardModStyle()
 
     /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
     private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")

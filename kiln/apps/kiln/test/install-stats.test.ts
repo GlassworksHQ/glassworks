@@ -37,6 +37,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('optional install counts', () => {
+  it('keeps an unknown failure and its original message', async () => {
+    const attempt = new InstallMeasurement();
+    attempt.begin('aqara-s1-plus');
+    attempt.fail('flash', 'futureCode', 'written', undefined, new Error('future error'));
+    await Promise.resolve();
+    expect(JSON.parse(String(send.mock.calls[0]![1].body))).toMatchObject({
+      result: 'failure', reason: 'other', detail: 'Error: future error',
+    });
+  });
   it('defaults to on without writing an identifier or sending on page load', async () => {
     expect(sharesInstalls()).toBe(true);
     expect(localStorage.length).toBe(0);
@@ -336,6 +345,8 @@ describe('optional install counts', () => {
       code: 'usbNotPicked',
       last: 'connected',
     });
+    expect(classifyError(new Error('no panel selected'))).toBe('usbNotPicked');
+    expect(classifyError(undefined, 'No device selected.')).toBe('usbNotPicked');
     // Chromium rejects transfers on an unplugged device with NotFoundError("The device was disconnected.").
     // That is a real USB disconnect error, NEVER an abandoned/canceled picker.
     const unplugged = new DOMException('The device was disconnected.', 'NotFoundError');
@@ -428,8 +439,11 @@ describe('optional install counts', () => {
     const loading = initial();
     loading.failure = explain(new AssetError('HTTP 503', 'assetDownload'), 2, 'none');
     expect(failureFacts(loading, new AssetError('HTTP 503', 'assetDownload'), 'boot')).toEqual({ phase: 'download', code: 'assetDownload', last: 'connected' });
-    for (const [why, code] of [['android', 'stillAndroid'], ['maskrom', 'maskrom'], ['silent', 'usbSilent'], ['garbled', 'usbGarbled'], ['refused', 'loaderRefused'], ['lost', 'usbLost']] as const) {
+    for (const [why, code] of [['android', 'stillAndroid'], ['silent', 'usbSilent'], ['garbled', 'usbGarbled'], ['refused', 'loaderRefused'], ['lost', 'usbLost']] as const) {
       expect(bootState(new LoaderStopped(why, 'USB read timed out after 10 s'), 'boot'), why).toEqual({ phase: 'boot', code, last: 'connected' });
+    }
+    for (const [why, code] of [['silent', 'maskromSilent'], ['garbled', 'maskromGarbled'], ['refused', 'maskromRefused'], ['lost', 'maskromLost']] as const) {
+      expect(bootState(new LoaderStopped(why, 'USB error', { maskromHint: true }), 'boot')).toEqual({ phase: 'boot', code, last: 'connected' });
     }
     for (const e of [new KeyBlocked('x'), new Error('The saved ADB key is damaged.'), new Error('Could not save the ADB key.')]) {
       expect(bootState(e).code, e.message).toBe('browserKey');

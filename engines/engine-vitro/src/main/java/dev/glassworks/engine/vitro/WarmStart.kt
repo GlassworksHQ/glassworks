@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 
 /**
  * One client's warm start ([WarmDashboardCache]): what the page draws from the last start's answers before Home
@@ -185,6 +186,16 @@ internal class WarmStart(
         keep { putResources(it, resources) }
     }
 
+    /** The last start kept the version the home was set up with, which is on its way to Home's welcome: nobody has to ask for it. */
+    @Volatile var homeVersionKept = false
+        private set
+
+    /** What Home's welcome needs to know before Home Assistant answers ([dev.glassworks.engine.vitro.ui.HomeWelcome]). */
+    fun homeWelcome(known: JSONObject) = keep { putHomeWelcome(it, known) }
+
+    /** Home Assistant's root opens the panel at [path] ([RootPanel]). */
+    fun rootPanel(path: String) = keep { putRoot(it, RootPanel.name(origin), path) }
+
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
     fun liveConfig(urlPath: String?) {
         if (urlPath == firstPath) liveConfigIn = true
@@ -222,6 +233,7 @@ internal class WarmStart(
     /** The cache's thread: the kept look goes on screen; the kept config waits for HA's access check ([take]). */
     private fun loaded(bundle: WarmDashboardCache.Bundle) {
         val usable = !bundle.isEmpty && current() && stillSignedIn()
+        homeVersionKept = usable && bundle.homeWelcome?.has("core") == true
         if (usable) bundle.resources?.extraModules?.takeIf { it.isNotEmpty() }?.let { client()?.seedExtraModules(it) }
         post {
             if (usable && stillSignedIn()) applyLook(bundle)
@@ -270,6 +282,7 @@ internal class WarmStart(
         if (!liveThemes) bundle.themes?.let { view.setThemes(it) }
         if (!liveUserTheme) bundle.userTheme?.let(view::setUserTheme)
         if (!liveResources && !view.resourcesKnown) bundle.resources?.let { view.resourcesList = it }
+        bundle.homeWelcome?.let(view.header.welcome::kept)
         view.showThemeBackdrop()
     }
 

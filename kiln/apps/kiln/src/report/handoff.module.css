@@ -281,7 +281,8 @@
 }
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, auto);
+  grid-template-columns: repeat(5, minmax(0, auto));
+  max-width: 100%;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
@@ -289,7 +290,8 @@
 }
 .tabs button {
   min-height: 32px;
-  padding: 4px 14px;
+  overflow-wrap: anywhere;
+  padding: 4px 9px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: none;

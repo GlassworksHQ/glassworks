@@ -15,7 +15,6 @@ import dev.glassworks.engine.vitro.energy.EnergyGraphInput
 import dev.glassworks.engine.vitro.energy.EnergyPoint
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.energy.Wall
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
  * What an energy chart's tooltip says of a period (`getCommonOptions`' formatter, energy-chart-options.ts): each series
@@ -25,8 +24,7 @@ internal class EnergyChartWords(
     private val kind: EnergyGraphCardView.Kind,
     private val input: EnergyGraphInput,
     private val unit: String?,
-    private val theme: ResolvedTheme,
-    private val forecastColor: () -> Int,
+    private val palette: EnergyHostPalette,
     /** The words round a total of several bars, null for a chart without one. */
     private val total: ((Double) -> String)?,
 ) {
@@ -57,11 +55,12 @@ internal class EnergyChartWords(
         if (shown.isEmpty()) return null
         val bars = shown.filter { it.series.line == null && it.point.y > 0 }
         val at = all.firstNotNullOfOrNull { it.point.start } ?: all[0].point.x
+        val live = palette.isLive
         return ChartTip.Part(
             title(at, all[0].series.line == null),
             shown.map {
                 val area = if (kind == EnergyGraphCardView.Kind.DEVICES && it.known) area(it.series.id) else null
-                val dot = if (it.series.line == EnergySeries.Line.FORECAST) forecastColor else null
+                val dot = if (live && it.known) ({ color(it) }) else null
                 ChartTip.Row(if (dot == null) color(it) else null, it.name, HaFormat.formatNumberWithUnit(it.point.y, unit, locale, options(it.point.y)), area, liveDot = dot)
             },
             if (bars.size > 1) total?.invoke(bars.fold(0.0) { sum, b -> sum + b.point.y }) else null,
@@ -70,7 +69,7 @@ internal class EnergyChartWords(
 
     private fun color(at: At): Int {
         if (!at.known) return Color.TRANSPARENT
-        val own = at.series.color?.of(theme) ?: theme.primaryTextColor
+        val own = at.series.color?.let(palette::colorOf) ?: palette.primaryText()
         return if (at.series.line != null) own else EnergyChart.see(own, if (at.series.compare) 0x32 else 0x7F)
     }
 

@@ -93,6 +93,7 @@ class MainActivitySignInTest {
     @get:Rule val mainThread = MainThreadChecks()
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
     @get:Rule val lockOrder = LockOrderChecks()
+    @get:Rule val noSignInLeft = NoSignInLeft()
 
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
