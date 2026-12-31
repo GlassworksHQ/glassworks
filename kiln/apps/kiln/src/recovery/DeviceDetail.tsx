@@ -13,9 +13,10 @@ function UsbPicker({ name }: { name: string }) {
         <div className={s.chooser}>
           <b>USB</b>
           <div className={s.choice}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 20V3l-2 3h4l-2-3M12 16l-5-4V9m5 4 5-4V7" />
-              <circle cx="12" cy="20" r="1.6" /><circle cx="7" cy="9" r="1" /><path d="M16 7h2V5h-2z" />
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 20V5m0 12-6-4V9m6 4 6-4V6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+              <path d="M12 1 8.8 6h6.4ZM16 4h4v4h-4z" />
+              <circle cx="6" cy="9" r="2" /><circle cx="12" cy="20" r="2.7" />
             </svg>
             {name}
           </div>

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { RecoveryData } from '@glassworks/kiln-core';
 import { MATERIAL as M } from './materials';
+import { plugDrawing } from './player';
 import s from './DeviceDetail.module.css';
 
 type Location = Extract<RecoveryData['port'], { edge: 'back' }>['at'];
@@ -11,6 +12,7 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
   const covered = at === 'handle';
   const pedestal = at === 'pedestal';
   const id = useId();
+  const connector = plugDrawing(id + '-plug');
   const paint = (name: string) => `url(#${id}-${name})`;
   const [x, y] = covered ? [184, 213] : pedestal ? [183, 356] : [238, 268];
   return (
@@ -41,6 +43,8 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
         <radialGradient id={id + '-close'}>
           <stop stopColor={M.plugB} /><stop offset="1" stopColor={M.caseB} />
         </radialGradient>
+        {!lifting && <g dangerouslySetInnerHTML={{ __html: connector.gradient }} />}
+        <clipPath id={id + '-socket'}><rect x="0" y="-70" width="210" height="140" /></clipPath>
         <clipPath id={id + '-glass'}><circle cx="440" cy="147" r="139" /></clipPath>
       </defs>
 
@@ -87,11 +91,12 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
       <g clipPath={paint('glass')}>
         <circle cx="440" cy="147" r="139" fill={paint('close')} />
         <circle cx="440" cy="147" r="139" fill={paint('weave')} opacity=".67" />
-        <g transform={covered ? 'translate(437 144)' : 'translate(400 144)'}>
+        <g transform="translate(440 126)">
           {covered && <rect x="-116" y="-60" width="232" height="93" rx="38" fill={M.boardBed} stroke={M.plugB} strokeWidth="4" />}
-          <rect x="-53" y="-24" width="106" height="48" rx="19" fill={M.caseB} stroke={M.plugA} />
-          <rect x="-38" y="-13" width="76" height="26" rx="13" stroke={paint('metal')} strokeWidth="4" fill={M.dark} />
-          <path d="M-24 0h48" stroke={M.buttonCap} strokeWidth="5" />
+          <rect x="-30" y="-14" width="60" height="28" rx="11" fill={M.caseB} stroke={M.plugA} />
+          <rect x="-21" y="-7.5" width="42" height="15" rx="7.5" stroke={paint('metal')} strokeWidth="2.5" fill={M.dark} />
+          <path d="M-13 0h26" stroke={M.buttonCap} strokeWidth="3" />
+          {!lifting && <ellipse className={s.socket} rx="36" ry="19" stroke="var(--ember-b)" strokeWidth="1.8" />}
           {lifting ? (
             <>
               <g className={s.wedge}>
@@ -109,20 +114,13 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
               </g>
             </>
           ) : (
-            <g className={s.plug}>
-              <g className={s.tip}>
-                <path d="M-24-11h48q6 0 10 4l29 23v21H9L-32 8q-9-13 8-19" fill={paint('metal')} stroke={M.screw} />
-                <path d="M-10-8 28 19M26-8l32 25" stroke="var(--s-fg)" strokeWidth="2" />
+            // Project the same plug along the socket's axis. Clip at the rim so
+            // the metal tongue slides into the socket as it does in the case view.
+            <g transform="matrix(.9 2.55 -4.1 0 -3 -9)">
+              <path className={s.lead} d="M3 0H58" stroke="var(--ember-a)" strokeWidth=".5" strokeDasharray="1.5 1.5" />
+              <g clipPath={paint('socket')}>
+                <g className={s.plug} data-plug="" dangerouslySetInnerHTML={{ __html: connector.body }} />
               </g>
-              <path d="M13 6h57q9 0 14 6l51 43q14 16-5 28H71q-10 0-18-7L5 34Q-12 16 13 6" fill={paint('grip')} stroke="var(--ember-a)" />
-              <rect x="57" y="52" width="84" height="33" rx="16" fill="var(--lamp-b)" />
-              <path d="M102 69c65 47 20 104 94 128" stroke={M.boot} strokeWidth="21" />
-              <path d="M102 67c65 47 20 104 94 128" stroke={M.buttonCap} strokeWidth="15" />
-              <path d="M102 64c65 47 20 104 94 128" stroke={M.sweep} strokeWidth="5" />
-              <path d="m100 68 22 18" stroke="var(--lamp-a)" strokeWidth="22" />
-              <path d="m94 62 21 17" stroke="var(--ember-a)" strokeWidth="5" />
-              <path d="M30 11 76 47h45L78 11" fill="var(--s-fg)" opacity=".16" />
-              <path d="m62 18 24 20m-9-1 9 1-2-7M73 27v-7m-6 12h12" stroke="var(--tool-ink)" strokeWidth="3" />
             </g>
           )}
         </g>

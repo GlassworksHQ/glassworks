@@ -238,7 +238,8 @@
 .reveal { opacity: var(--exposed, 0); }
 .wedge { transform: var(--tool, none); }
 .plug { transform: var(--plug, none); }
-.tip { opacity: var(--tip-opacity, 1); }
+.lead { opacity: var(--lead-opacity, 0); }
+.socket { opacity: var(--socket-glow, 0); }
 
 @media (max-width: 860px) {
   .stage { width: min(100%, 375px); margin-bottom: 2px; }
@@ -250,7 +251,8 @@
   .cap { transform: translate(-7px, -63px) rotate(-6deg); }
   .wedge { transform: translate(4px, 10px); }
   .reveal { opacity: 0; }
-  .plug { transform: translate(46px, 34px); }
+  .plug { transform: translateX(28px); }
+  .lead { opacity: .65; }
   .locate { display: none; }
   .sidebar .touch, .setting, .setting .touch, .gesture { opacity: 1; transform: none; }
   .drawer { transform: none; }

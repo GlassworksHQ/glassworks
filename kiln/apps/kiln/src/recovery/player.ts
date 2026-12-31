@@ -180,6 +180,25 @@ export interface MountOptions {
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
+/** One molded connector, cable and strain relief, in plug-local coordinates.
+ * The case and the enlarged rear view each supply their own SVG paint ID. */
+export function plugDrawing(id: string) {
+  const paint = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const gradient = `<linearGradient id="${paint}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>`;
+  const body = `<path d="M42 0 C 87 0, 112 26, 182 40" stroke="${M.cable}" stroke-width="9" fill="none" stroke-linecap="round"/>
+         <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="${M.boot}"/>
+         <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="${M.pins}"/>
+         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#${paint})" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>`;
+  return { gradient, body };
+}
+
+/** The socket pulses while the tip approaches, then goes quiet as it seats. */
+function socketGlow(t: number, approach: Span, insertion: Span) {
+  return t > approach.start + 0.1 && t < insertion.start + 0.55
+    ? 0.35 + 0.6 * (Math.sin((t - approach.start) * 7) + 1) / 2
+    : 0;
+}
+
 /** The isometric case and exposed board. Static poses share the same parts and dimensions. */
 function caseDrawing(
   svg: SVGSVGElement,
@@ -338,14 +357,12 @@ function caseDrawing(
     <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
   </g>` : '';
 
+  const connector = plugDrawing('kr-plugG');
   // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
   const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
        <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
        <g clip-path="url(#kr-out${id})"><g id="kr-plug${id}">
-         <path d="M42 0 C 87 0, 112 26, 182 40" stroke="${M.cable}" stroke-width="9" fill="none" stroke-linecap="round"/>
-         <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="${M.boot}"/>
-         <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="${M.pins}"/>
-         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#kr-plugG)" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>
+         ${connector.body}
        </g></g></g>`;
   const plug = PORT ? plugArt('', PORT.at, PORT.angle, g < 1 ? g : 1) : '';
   // The power cord: its socket on the body under the back, the cord lying toward its face. A mains plug
@@ -432,7 +449,7 @@ function caseDrawing(
   <linearGradient id="kr-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M.caseA}"/><stop offset="1" stop-color="${M.caseB}"/></linearGradient>
   <pattern id="kr-rib" width="5" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="${M.rib}"/><rect width="1.6" height="10" fill="${M.ribLine}"/></pattern>${f.cover?.features.some((c) => c.kind === 'grille') ? `
   <pattern id="kr-grille" width="${u(7)}" height="${u(7)}" patternUnits="userSpaceOnUse"><rect width="${u(7)}" height="${u(7)}" fill="${M.plate}"/><circle cx="${u(3.5)}" cy="${u(3.5)}" r="${u(2)}" fill="${M.dark}"/></pattern>` : ''}
-  <linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>
+  ${connector.gradient}
   <linearGradient id="kr-sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${M.sweep}" stop-opacity="0"/><stop offset=".5" stop-color="${M.sweep}" stop-opacity=".09"/><stop offset="1" stop-color="${M.sweep}" stop-opacity="0"/></linearGradient>
   <radialGradient id="kr-spot" gradientUnits="userSpaceOnUse" cx="${bx}" cy="${by}" r="80"><stop offset=".45" style="stop-color:var(--${uplight ? 'bg' : 'night'})" stop-opacity="0"/><stop offset="1" style="stop-color:var(--${uplight ? 'bg' : 'night'})" stop-opacity="${uplight ? '.62' : '.78'}"/></radialGradient>
   <radialGradient id="kr-warm" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--ember-b)" stop-opacity=".14"/><stop offset="1" style="stop-color:var(--ember-b)" stop-opacity="0"/></radialGradient>
@@ -610,7 +627,8 @@ ${uartNote}
       const gd = ease(seg(t, tp.start + 0.1, tp.end));
       set('guide' + id, 'd', `M8 0H${(8 + 122 * gd).toFixed(1)}`);
       set('guide' + id, 'opacity', t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
-      set(glow, 'opacity', t > tp.start + 0.1 && t < pl.start + 0.55 ? (0.35 + 0.6 * (Math.sin((t - tp.start) * 7) + 1) / 2).toFixed(3) : 0);
+      const strength = socketGlow(t, tp, pl);
+      set(glow, 'opacity', strength ? strength.toFixed(3) : 0);
       const pp = seg(t, pl.start, pl.end);
       const d = t < pl.start - 0.3 ? 170 : t < pl.start ? lerp(170, 120, ease(seg(t, pl.start - 0.3, pl.start))) : 120 * (1 - outBack(pp));
       set('plug' + id, 'transform', `translate(${d.toFixed(2)} 0)`);
@@ -786,8 +804,9 @@ function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: 
   } else if (step === 'plug' && tl.plug && tl.toPort) {
     const align = ease(seg(t, tl.toPort.start + 0.6, tl.toPort.end - 0.4));
     const insert = outBack(seg(t, tl.plug.start, tl.plug.end));
-    set('plug', shift(118 - 59 * align - 99 * insert, 86 - 43 * align - 65 * insert));
-    set('tip-opacity', 1 - ease(seg(insert, 0.62, 0.95)));
+    set('plug', shift(lerp(84, 28, align) - 28 * insert, 0));
+    set('socket-glow', socketGlow(t, tl.toPort, tl.plug));
+    set('lead-opacity', 0.65 * phase(0.04, 0.2) * (1 - ease(seg(insert, 0.2, 0.62))));
   }
   if (step === 'cover' || step === 'plug') {
     const locate = phase(0, 0.33);

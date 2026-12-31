@@ -17,6 +17,9 @@ import { kilnSim as metaPortalPlusSim } from '@glassworks/meta-portal-plus-insta
 import { detectWrongFrame } from '../src/standard/detectFrame';
 import { UsbReadingGuide } from '../src/components/ReadingGuide';
 import { displayFrame } from '../src/i18n/frameNames';
+import { mount } from '../src/recovery/player';
+import { RearUsb } from '../src/recovery/RearUsb';
+import { frame as s1 } from './s1-frame';
 import { Screens } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
 import { UsbSession } from '../src/device/usbSession';
@@ -31,6 +34,27 @@ beforeAll(() => {
 afterEach(() => { cleanup(); registry.clear(); history.replaceState(null, '', '/'); });
 
 describe('/meta-portal prepared USB flow with Allow prompt', () => {
+  it('uses the recovery cable and finish in each rear close-up, with a local gradient per drawing', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    mount(svg, s1.recovery);
+    const original = svg.querySelector('#kr-plug')!.innerHTML.trim();
+    const stops = svg.querySelector('#kr-plugG')!.innerHTML;
+    const { container } = render(<>
+      <RearUsb at="handle" lifting={false} />
+      <RearUsb at="speaker" lifting={false} />
+      <RearUsb at="pedestal" lifting={false} />
+    </>);
+    const plugs = container.querySelectorAll('[data-plug]');
+    expect(plugs).toHaveLength(3);
+    const ids = Array.from(plugs, plug => {
+      const gradient = plug.closest('svg')!.querySelector('linearGradient[id$="-plug"]')!;
+      expect(gradient.innerHTML).toBe(stops);
+      expect(plug.innerHTML.trim()).toBe(original.replace('#kr-plugG', '#' + gradient.id));
+      return gradient.id;
+    });
+    expect(new Set(ids).size).toBe(plugs.length);
+  });
+
   it('translates each illustrated step and keeps the firmware labels and installer intact', async () => {
     const words = await frameWordsIn(metaPortalGo.id, 'es');
     const dev = displayFrame(metaPortalGo, words);

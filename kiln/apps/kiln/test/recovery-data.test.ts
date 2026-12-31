@@ -83,7 +83,8 @@ describe('one instruction player for the enclosure, touchscreen and computer', (
     p.seek(3);
     expect(node.style.getPropertyValue('--plug')).toContain('translate');
     p.draw(tl.plug.end);
-    expect(Number(node.style.getPropertyValue('--tip-opacity'))).toBe(0);
+    expect(node.style.getPropertyValue('--plug')).toBe('translate(0.00px, 0.00px)');
+    expect(Number(node.style.getPropertyValue('--lead-opacity'))).toBe(0);
     for (const [i, [start, end]] of tl.beats.entries()) {
       p.draw((start + end) / 2);
       expect(beat).toHaveBeenLastCalledWith(i);
