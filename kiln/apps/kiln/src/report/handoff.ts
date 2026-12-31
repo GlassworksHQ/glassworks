@@ -6,10 +6,13 @@ import { toHex } from '@glassworks/kiln-core';
 import { redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { reviewedLog } from '../../../../../tools/remote-bench/log-excerpt.mjs';
 import {
+  cleanReportText,
   describeReport,
   digest,
   evidenceFor,
+  hasAllowedReportMark,
   lifetime,
+  normalizeContact,
   pieceSize,
   reportId,
   validReport,
@@ -21,7 +24,17 @@ import { kilnText as t } from '../i18n/kiln';
 import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
+export { hasAllowedReportMark };
 export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+
+export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
+  const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
+  const cleanContact = contact.trim() ? redact(contact.trim()).slice(0, 120) : '';
+  return {
+    ...(cleanNote && !cleanReportText(cleanNote, 600, true, redact) ? { note: true } : {}),
+    ...(cleanContact && !cleanReportText(cleanContact, 120, false, redact) ? { contact: true } : {}),
+  };
+}
 
 export function previewFacts(
   frame: string,
@@ -31,6 +44,7 @@ export function previewFacts(
   note = '',
   contact = '',
   excerpt = '',
+  stop?: ReportFacts['stop'],
 ) {
   if (!Object.hasOwn(INSTALLERS, frame)) return;
   const assets = Object.values(INSTALLERS[frame]?.flows ?? {}).flatMap((f) =>
@@ -44,8 +58,17 @@ export function previewFacts(
   if (d.status && Number.isInteger(d.status) && d.status >= 400 && d.status <= 599) facts.status = d.status;
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
-  if (note.trim()) facts.note = redact(note.trim()).slice(0, 600);
-  if (contact.trim()) facts.contact = redact(contact.trim()).slice(0, 120);
+  if (stop) facts.stop = stop;
+  if (note.trim()) {
+    const cleanNote = redact(note.trim()).slice(0, 600);
+    if (!cleanReportText(cleanNote, 600, true, redact)) return;
+    facts.note = cleanNote;
+  }
+  if (contact.trim()) {
+    const cleanContact = redact(contact.trim()).slice(0, 120);
+    if (!cleanReportText(cleanContact, 120, false, redact)) return;
+    facts.contact = normalizeContact(cleanContact);
+  }
   if (excerpt) {
     facts.excerpt = { reviewed: true, text: excerpt };
     if (!reviewedLog(facts.excerpt)) return;
@@ -122,7 +145,10 @@ export function tickets(): Ticket[] {
 }
 
 export class HandoffError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly field?: string,
+  ) {
     super(t('handoff.error'));
   }
 }
@@ -152,7 +178,10 @@ async function request(
     signal: AbortSignal.any([signal, AbortSignal.timeout(chunk ? 120_000 : 15_000)]),
     body: chunk ? new Blob([chunk.bytes as Uint8Array<ArrayBuffer>]) : data ? JSON.stringify(data) : undefined,
   });
-  if (!response.ok) throw new HandoffError(response.status);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => undefined)) as { field?: unknown } | undefined;
+    throw new HandoffError(response.status, typeof body?.field === 'string' ? body.field : undefined);
+  }
   if (response.status === 204) return;
   const r = (await response.json()) as Receipt;
   const known = (kind: unknown) => typeof kind === 'string' && ['blocks', 'logo', 'compare', 'checksum', 'boot'].includes(kind);

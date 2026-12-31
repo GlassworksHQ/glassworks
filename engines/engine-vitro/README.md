@@ -466,6 +466,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `DURATION_SPLIT` | 2027.1 | Duration sensors count whole sub-units before splitting the value. Negative fractions keep one sign. | `data/HaDuration.kt`, `island/format-duration.js` |
 | `CARD_PLACEHOLDERS` | 2027.1 | Keep a waiting card in its own slot. After 500 ms show a static outline where its size is known | `ui/LoadingSlots.kt`, `ui/CardSurface.kt` |
 | `CARD_READ_SPACE` | 2027.1 | A to-do list, history graph, forecast or statistic takes the room its first answer will fill, so the cards below it stay put. A calendar shows the grid of the days it's loading instead of a spinner. The rest of the card shows and works at once. After 500 ms gray shapes stand in that room. A list with no answer yet no longer says it's empty | `ui/WaitingRoom.kt`, `cards/TodoFirstRead.kt`, `cards/HistoryGraphCard.kt`, `cards/WeatherCard.kt`, `cards/StatisticCard.kt`, `cards/CalendarFirstRead.kt` |
+| `DATE_LARGE_SIZE` | 2027.1 | A large date card takes 12 columns and 3 rows in a section unless its config says otherwise. Earlier it takes 6 by 2 | `cards/DateCard.kt` |
 | `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
 | `CALENDAR_LANGUAGES` | 2027.1 | "All-day", an empty list and "+2 more" are in Armenian, Tamil, Chinese and Cyrillic Serbian. Earlier versions use English, or Latin Serbian | `cards/FullCalendarLocale.kt` |
 | `COVER_TILT_ZERO` | 2027.1 | An open cover's More Info shows a tilt of 0% after its state. Earlier versions leave 0% out | `cards/MoreInfoCover.kt` |
@@ -476,6 +477,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_WEATHER_UNIT` | 2027.1 | The temperature unit takes its own width in the weather dialog. | `cards/MoreInfoWeather.kt` |
 | `MORE_INFO_UPDATE_ICON` | 2027.1 | A custom registry icon takes precedence over the update picture in More Info. | `cards/MoreInfoBadge.kt` |
 | `MORE_INFO_UNAVAILABLE` | 2027.1 | More Info explains why an entity is missing or restored and shows its last known state when available. | `cards/MoreInfoUnavailable.kt` |
+| `TODO_ADD_FINDS_LIST` | 2027.1 | A link that adds a to-do item to a list that takes none, or with no list at all, opens Home Assistant's page. It picks a list that takes items and names the one that doesn't, or says there's none. Before, no editor opens | `panels/TodoPanelView.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

@@ -10,10 +10,16 @@ public interface WakeWordCatalog {
     /** Every word the device can listen for. */
     public fun available(): List<WakeWordInfo>
 
-    /** The ids of the words it listens for now. */
+    /** How many words it can listen for at once. */
+    public val maxActive: Int get() = 1
+
+    /** The ids of the words it listens for now, as Home Assistant should read them. */
     public fun activeIds(): List<String>
 
-    /** Listens for [ids] from now on (Home Assistant's pick). */
+    /**
+     * Listens for [ids] from now on (Home Assistant's pick), at most [maxActive]. Home Assistant has two selects on every
+     * device and may send two for one place. In any order, and the same one twice when it was picked in both.
+     */
     public fun setActive(ids: List<String>)
 }
 
@@ -29,7 +35,8 @@ public interface WakeWordCatalog {
  *       INTENT_START, INTENT_PROGRESS{tts_start_streaming=1} (start playing RUN_START url early),
  *       INTENT_END{conversation_id, continue_conversation}, TTS_START{text}, TTS_END{url}, RUN_END
  * [playback done]    dev -> VoiceAssistantAnnounceFinished{success}   (HA: tts_response_finished)
- *                    continue_conversation=1 -> start again without a wake word
+ *                    continue_conversation=1 -> start again without a wake word (with two active, the request names the
+ *                    one that began it: Home Assistant picks the assistant by it)
  * HA -> VoiceAssistantAnnounceRequest{media_id, preannounce_media_id, start_conversation}
  *                    play -> VoiceAssistantAnnounceFinished
  * ```
@@ -93,7 +100,9 @@ public class VoiceAssistantController(
         private const val AWAIT_TIMEOUT_MS = 60_000L
         private const val PLAY_TIMEOUT_MS = 10 * 60_000L
         private const val CONVERSATION_TIMEOUT_MS = 300_000L // esphome conversation_timeout default
-        private const val MAX_PREROLL_CHUNKS = 25 // 2 s of 80 ms chunks
+        private const val QUESTION_MS = 30_000L
+        // 3 s of 80 ms chunks: covers two END_WAIT_MS waits plus answer latency when a flag change forces a second request.
+        private const val MAX_PREROLL_CHUNKS = 38
         private const val CHUNK_BYTES = 2_560 // 80 ms
 
         /**
@@ -178,7 +187,9 @@ public class VoiceAssistantController(
      * announcement ended.
      *
      * Not every RUN_END comes: dev keeps it to itself once the next request is there. And of two checks stopped in a row, the
-     * second waits for the first to close: on dev it is then never heard of, on 2026.12.4 it still starts, and ends.
+     * second waits for the first to close: on dev it is then never heard of, on 2026.12.4 it still starts, and ends. If the
+     * first takes nearly [END_WAIT_MS] to close on 2026.12.4, the second can start after a tap's request is answered; the
+     * ESPHome voice protocol carries no run id to tell those two runs apart.
      */
     private val ending = ArrayDeque<Request>()
 
@@ -201,6 +212,12 @@ public class VoiceAssistantController(
     private var conversationId = ""
     private var conversationAt = Long.MIN_VALUE / 2
     private var continueConversation = false
+    /** The wake word that began this conversation, or null: a tap or an announcement did. */
+    private var conversationWord: String? = null
+    /** The wake word being checked. It becomes [conversationWord] once Home Assistant accepts it. */
+    private var checkedWord: String? = null
+    /** Since when a question waits for [answerQuestion], or null. The state is [State.IDLE], or a wake word is being checked. */
+    private var questionSince: Long? = null
     private var runStartUrl: String? = null
     private var streamingTts = false
     private var playGen = 0
@@ -297,14 +314,38 @@ public class VoiceAssistantController(
      */
     public fun startListening(): Boolean = requestRun(null)
 
+    /**
+     * The person wants to answer the question that waits ([VoiceEvent.Question]): listens now, in the same conversation and for
+     * the assistant that asked. False if none waits.
+     */
+    public fun answerQuestion(): Boolean {
+        var started = false
+        locked {
+            if (questionSince == null) return@locked
+            stopCheckForTap()
+            if (state != State.IDLE) return@locked
+            questionSince = null
+            started = startRun(null, this, followUp = true)
+            if (!started) {
+                leaving = null
+                add { emit(VoiceEvent.Idle) }
+            }
+        }
+        return started
+    }
+
+    /** A person tapped: a wake word still being checked gives way. */
+    private fun stopCheckForTap() {
+        if (checkSince == null) return
+        val left = leaving
+        endCheck("wake word check stopped", stop = true)
+        leaving = left // the new run waits for the client to be back, as the check did
+    }
+
     private fun requestRun(phrase: String?, match: WakeWordMatch? = null): Boolean {
         var begun = false
         locked {
-            if (phrase == null && checkSince != null) {
-                val left = leaving
-                endCheck("wake word check stopped", stop = true)
-                leaving = left // the new run waits for the client to be back, as the check did
-            }
+            if (phrase == null) stopCheckForTap()
             if (state != State.IDLE) return@locked
             begun = startRun(phrase, this, match)
             if (!begun) leaving = null
@@ -326,20 +367,36 @@ public class VoiceAssistantController(
 
     internal fun returnMicrophone() = synchronized(lock) { microphoneLent = false }
 
-    private fun startRun(phrase: String?, fx: MutableList<() -> Unit>, match: WakeWordMatch? = null): Boolean {
+    /** [followUp]: the assistant asked something, and the answer goes to the same one. */
+    private fun startRun(phrase: String?, fx: MutableList<() -> Unit>, match: WakeWordMatch? = null, followUp: Boolean = false): Boolean {
         if (closed || microphoneLent) return false
         if (!subscribed && leaving == null) {
             fx += { emit(VoiceEvent.Error("Home Assistant is not connected")) }
             return false
         }
+        val checked = match?.takeIf { it.owner === wakeWordAudioSubscription }
+        // A word still to be checked changes neither the conversation nor a question on the screen: nobody may have said it.
+        if (checked != null) {
+            checkedWord = phrase
+        } else {
+            if (!followUp) conversationWord = phrase
+            questionSince = null
+        }
+        // Home Assistant picks the assistant by the phrase on every run, and takes the first without one (esphome/
+        // assist_satellite.py handle_pipeline_start, 2026.12.4). ESPHome repeats it too. With one word in the first select
+        // there is one assistant, and the phrase would only start Home Assistant's 2 s guard against two panels hearing it.
+        // That guard can refuse a follow-up that does name its word: when a run with the same phrase began less than 2 s
+        // ago, here or on another panel (assist_pipeline accept_wake_word, WAKE_WORD_COOLDOWN). The question is over then,
+        // with duplicate_wake_up_detected, and the word has to be said again. Rare, as the reply is played in between, and
+        // better than the other assistant getting the answer.
+        val named = phrase ?: conversationWord?.takeIf { followUp && wakeWords.activeIds().size > 1 }
         val conv = if (clock() - conversationAt < CONVERSATION_TIMEOUT_MS) conversationId else ""
         val req = ProtoWriter()
             .bool(1, true)
             .string(2, conv)
             .uint32(3, VoiceRequestFlag.USE_VAD)
             .message(4, ProtoWriter().uint32(1, 0).uint32(2, 0).float(3, 1f))
-            .string(5, phrase)
-        val checked = match?.takeIf { it.owner === wakeWordAudioSubscription }
+            .string(5, named)
         preroll.clear()
         runStartUrl = null
         streamingTts = false
@@ -462,6 +519,10 @@ public class VoiceAssistantController(
      */
     internal fun onMuted() {
         locked {
+            if (questionSince != null) {
+                questionSince = null // nobody can answer it
+                add { emit(VoiceEvent.Idle) }
+            }
             if (checkSince != null) return@locked endCheck("wake word check stopped", stop = true)
             preroll.clear()
             if (state != State.STARTING && state != State.STREAMING) return@locked
@@ -546,7 +607,7 @@ public class VoiceAssistantController(
         var cancelled = false
         locked {
             when (state) {
-                State.IDLE -> return@locked
+                State.IDLE -> if (questionSince == null) return@locked
                 State.STARTING, State.STREAMING, State.AWAITING -> stopRun()
                 State.RESPONDING, State.ANNOUNCING -> {
                     playGen++ // the player's onDone (stopped) is ignored
@@ -558,6 +619,7 @@ public class VoiceAssistantController(
             cancelled = true
             discardRun = true
             continueConversation = false
+            questionSince = null
             streamingTts = false
             setState(State.IDLE)
             add { emit(VoiceEvent.Idle) }
@@ -596,7 +658,11 @@ public class VoiceAssistantController(
                     setState(State.IDLE)
                     add { player.stop(); emit(VoiceEvent.Idle) }
                 }
-                State.IDLE -> Unit
+                State.IDLE -> questionSince?.let {
+                    if (clock() - it < QUESTION_MS) return@locked
+                    questionSince = null
+                    add { emit(VoiceEvent.Idle) }
+                }
             }
         }
     }
@@ -676,6 +742,8 @@ public class VoiceAssistantController(
         run.client = to
         if (!run.sent) return
         run.gapAt = clock()
+        // Without an unanswered older run (!unsure), keep this request: in HA 2026.12.4 and dev unsubscribe and
+        // subscribe go out back to back, so a tap's lone answer isn't lost in between (if one ever were, START_TIMEOUT_MS ends it).
         if (!unsure || state != State.STARTING || run.answered) return
         // The next answer may be a stopped run's or this one's. So this one is stopped too, and asked for again.
         stopRun()
@@ -708,7 +776,9 @@ public class VoiceAssistantController(
             if (waiting) return@locked // not asked yet
             request?.answered = true
             if (error && checkSince != null) {
-                if (request?.gap == true) return@locked // maybe an older one's. A check has its own time limit.
+                // Only ignore a refusal after a flag change when an unanswered older run also crossed the gap (or this
+                // check already started); otherwise no older answer can still arrive, so this check itself was refused.
+                if (request?.gap == true && (ending.any { !it.answered } || request?.started == true)) return@locked
                 request?.over = true
                 endCheck("Home Assistant could not check the wake word", stop = false)
             }
@@ -741,6 +811,8 @@ public class VoiceAssistantController(
             when (type) {
                 VoiceEventType.RUN_START -> {
                     request?.let {
+                        // A run with a flag-change gap (!awaitsAnswer) does not teach startsFirst: we cannot tell an
+                        // answer lost in the gap from RUN_START arriving first. The next run without a gap teaches it.
                         if (alone && state != State.IDLE && it.awaitsAnswer) startsFirst = it.client
                         it.started = true
                     }
@@ -762,7 +834,7 @@ public class VoiceAssistantController(
                 }
                 VoiceEventType.INTENT_PROGRESS -> {
                     val url = runStartUrl
-                    if (data["tts_start_streaming"] == "1" && url != null && !streamingTts && !discardRun) {
+                    if (data["tts_start_streaming"] == "1" && url != null && !streamingTts && !discardRun && player.streamsReplies) {
                         streamingTts = true
                         playResponse(url, this)
                     }
@@ -809,6 +881,8 @@ public class VoiceAssistantController(
             VoiceEventType.WAKE_WORD_END -> if (!checkTimedOut()) {
                 VoiceLog.i("voice: wake word accepted")
                 checkSince = null
+                conversationWord = checkedWord
+                questionSince = null
                 stateSince = clock() // the command starts here, and its time limit with it
                 fx += { emit(VoiceEvent.Listening) } // no WakeDetected: its chime would be in the command
             }
@@ -829,30 +903,40 @@ public class VoiceAssistantController(
         val gen = ++playGen
         setState(State.RESPONDING)
         val resolved = resolveUrl(url)
-        fx += { startPlayback(gen, listOf(resolved), startConversation = false) { emit(VoiceEvent.Speaking) } }
-    }
-
-    /**
-     * Effect: starts playback for [gen] unless the run was cancelled or the controller closed since the
-     * effect was collected. [before] runs first (the events that go with it).
-     */
-    private fun startPlayback(gen: Int, urls: List<String>, startConversation: Boolean, before: () -> Unit) {
-        synchronized(playbackStart) {
-            if (synchronized(lock) { closed || gen != playGen }) return
-            before()
-            player.play(urls) { ok -> onPlaybackDone(gen, ok, startConversation) }
+        fx += {
+            startPlayback(gen) {
+                emit(VoiceEvent.Speaking)
+                player.playReply(resolved) { end -> onPlaybackDone(gen, end, startConversation = false) }
+            }
         }
     }
 
-    private fun onPlaybackDone(gen: Int, ok: Boolean, startConversation: Boolean) {
+    /**
+     * Effect: starts the playback of [gen], and the events that go with it, unless the run was cancelled or the controller
+     * closed since the effect was collected.
+     */
+    private fun startPlayback(gen: Int, start: () -> Unit) {
+        synchronized(playbackStart) {
+            if (synchronized(lock) { closed || gen != playGen }) return
+            start()
+        }
+    }
+
+    private fun onPlaybackDone(gen: Int, end: ReplyEnd, startConversation: Boolean) {
         locked {
             if (gen != playGen) return@locked
             // ESPHome sends this after media-player playback, for TTS responses as well.
-            send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, ok))
+            send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, end != ReplyEnd.FAILED))
+            val followUp = state == State.RESPONDING && continueConversation
             // Muted, there is nobody to listen to. Mute that comes just after this ends the new run ([onMuted]).
-            val again = (startConversation || (state == State.RESPONDING && continueConversation)) && !microphoneMuted()
+            val again = (startConversation || followUp) && !microphoneMuted()
             setState(State.IDLE)
-            if (!(again && ok && startRun(null, this))) add { emit(VoiceEvent.Idle) }
+            if (again && followUp && end == ReplyEnd.UNSURE && !closed) {
+                questionSince = clock()
+                add { emit(VoiceEvent.Question) }
+            } else if (!(again && end == ReplyEnd.QUIET && startRun(null, this, followUp = followUp))) {
+                add { emit(VoiceEvent.Idle) }
+            }
         }
     }
 
@@ -863,6 +947,7 @@ public class VoiceAssistantController(
                 send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                 return@locked
             }
+            questionSince = null // the announcement takes its place on the screen
             if (state == State.STARTING || state == State.STREAMING) {
                 stopRun()
                 // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
@@ -873,9 +958,10 @@ public class VoiceAssistantController(
             setState(State.ANNOUNCING)
             val urls = listOf(preannounceMediaId, mediaId).filter { it.isNotEmpty() }.map(resolveUrl)
             add {
-                startPlayback(gen, urls, startConversation) {
+                startPlayback(gen) {
                     emit(VoiceEvent.Reply(text, announcement = true))
                     emit(VoiceEvent.Speaking)
+                    player.play(urls) { ok -> onPlaybackDone(gen, if (ok) ReplyEnd.QUIET else ReplyEnd.FAILED, startConversation) }
                 }
             }
         }
@@ -901,11 +987,12 @@ public class VoiceAssistantController(
 
     /** The wake words on offer and the active ones, for Home Assistant's wake word select. */
     override fun configuration(): VoiceConfiguration =
-        VoiceConfiguration(wakeWords.available(), wakeWords.activeIds(), maxActive = 1).also { onConfigurationRead() }
+        VoiceConfiguration(wakeWords.available(), wakeWords.activeIds(), wakeWords.maxActive).also { onConfigurationRead() }
 
     /** Home Assistant picked the wake words to listen for. */
     override fun setActiveWakeWords(ids: List<String>) {
         VoiceLog.i("voice: HA set active wake words (${ids.size})")
-        wakeWords.setActive(ids.take(1))
+        // All of them: which one a one-word panel keeps depends on the select it is from, not on its place in the list.
+        wakeWords.setActive(ids)
     }
 }

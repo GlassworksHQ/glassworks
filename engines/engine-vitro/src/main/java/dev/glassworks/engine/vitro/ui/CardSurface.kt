@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.cards.retitle
 import dev.glassworks.engine.vitro.cards.takeCorners
 import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -731,7 +730,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
         mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
         corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
-        em = mod.fontSizeSp ?: (CssLength.HA_ROOT_FONT_PX * theme.fontScale),
+        em = mod.fontSizeSp ?: theme.em,
     )
 
     /**
@@ -1141,11 +1140,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * The card is dropped without a detach (it was never attached: [releaseBuildListeners]): what it subscribed to in
-     * its setup ends, as a detach would end it.
+     * its setup ends, as a detach would end it. Set [renew] to false when a different card takes over this slot.
      */
-    internal fun endSubscriptions() {
+    internal fun endSubscriptions(renew: Boolean = true) {
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
-        subscriptions.removeAll { !it.renewable }
+        subscriptions.removeAll { !renew || !it.renewable }
         subscriptionsDropped = true
     }
 

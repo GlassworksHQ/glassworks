@@ -5,17 +5,47 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.drawable.BitmapDrawable
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 
 /** Reservations are checked again after each layout, when cards and their layers have real sizes. */
-internal class PreparedViewMemory(private val owner: VitroView) {
-    private val rejected = HashMap<Int, Long>()
+internal class PreparedViewMemory(private val owner: VitroView, private val clock: () -> Long = SystemClock::uptimeMillis) {
+    /** A view that went as it didn't fit: its size by then, and the room there was for it before it was built. */
+    private class Rejected(val size: Long, val room: Long, val at: Long)
 
-    fun clear() = rejected.clear()
+    /** The [budget] as a view was about to be built, and when its tree last grew. */
+    private class Start(val budget: Long, var at: Long)
 
-    fun minimum(index: Int): Long = rejected[index] ?: IdleViewPreparer.MIN_VIEW_BYTES
+    private val rejected = HashMap<Int, Rejected>()
+    private val before = HashMap<Int, Start>()
+
+    /** From when the memory of a view that was too large counts as free again. Until then the others look too large as well. */
+    var settledAt = 0L
+        private set
+
+    fun clear() {
+        rejected.clear()
+        before.clear()
+    }
+
+    /** [index] is built now, with [budget] as it is without it. */
+    fun starts(index: Int, budget: IdleViewPreparer.Budget) {
+        before[index] = Start(budget.maxBytes, clock())
+    }
+
+    /**
+     * The room [index] needs to be tried, beside the views that stay. A waiting view takes memory itself, much more than its
+     * [estimateTreeBytes]: once it's gone there's as much again as before it was built. So one that didn't fit waits for clearly
+     * more room than there was then: more free memory, or fewer views beside it. Or for [AGAIN_MS], as memory may have been short
+     * for another reason.
+     */
+    private fun minimum(index: Int): Long {
+        val last = rejected[index] ?: return IdleViewPreparer.MIN_VIEW_BYTES
+        val more = if (clock() - last.at < AGAIN_MS) last.room + AGAIN_BYTES else 0L
+        return maxOf(IdleViewPreparer.MIN_VIEW_BYTES, last.size, more)
+    }
 
     /** Whether [next] can start beside the waiting views, without the ones in [leaving]. */
     fun fits(next: Int, budget: IdleViewPreparer.Budget, leaving: List<Int>): Boolean {
@@ -31,9 +61,21 @@ internal class PreparedViewMemory(private val owner: VitroView) {
         if (index !in cache.preparedViews || index == owner.currentViewIndex) return false
         val size = cache.preparedBytes[index]?.takeUnless { again } ?: estimateTreeBytes(index)
         cache.preparedBytes[index] = size
+        val now = clock()
+        if (again) before[index]?.at = now
         val used = cache.preparedViews.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES }
-        if (used <= budget.maxBytes && cache.preparedViews.size <= budget.maxViews) return true
-        rejected[index] = maxOf(minimum(index), size)
+        if (used <= budget.maxBytes && cache.preparedViews.size <= budget.maxViews) {
+            rejected -= index
+            return true
+        }
+        if (used > budget.maxBytes) {
+            // One that waited for a while goes as memory got short, not for what it took itself: it's back once there's more.
+            val start = before[index]?.takeIf { now - it.at < SETTLE_MS }
+            rejected[index] = Rejected(size, room = (start?.budget ?: budget.maxBytes) - (used - size), at = now)
+            // It used up free memory as it was built. A finished one goes as memory got short, and one too large by its size
+            // alone took none from the others: nothing to wait for then.
+            if (again && start != null && start.budget > budget.maxBytes) settledAt = now + SETTLE_MS
+        }
         owner.keptViews.drop(index)
         return false
     }
@@ -69,6 +111,12 @@ internal class PreparedViewMemory(private val owner: VitroView) {
     }
 
     private companion object {
+        /** What one view fewer frees at least. */
+        private const val AGAIN_BYTES = IdleViewPreparer.MIN_VIEW_BYTES
+        private const val AGAIN_MS = 60 * 60_000L
+
+        /** Android's free memory follows a tree that was built or dropped within this time. */
+        private const val SETTLE_MS = 5_000L
         private const val BASE_TREE_BYTES = 2L shl 20
         private const val PER_VIEW_BYTES = 4L shl 10
         private const val PER_CARD_BYTES = 64L shl 10

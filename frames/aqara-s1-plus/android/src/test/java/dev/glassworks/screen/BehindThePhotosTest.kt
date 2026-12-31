@@ -61,7 +61,7 @@ class BehindThePhotosTest {
                 .apply { isAccessible = true }.get(h.activity) as PanelExtensions.Page
             val screen = h.activity.glassworks.screen
             val black = ScreenPolicy::class.java.getDeclaredMethod("startBlackout").apply { isAccessible = true }
-            run(h, mapOf("the photos" to page::setCovered, "the black" to { on -> if (on) black.invoke(screen) else screen.wake("test"); h.idle() }))
+            run(h, mapOf("the photos" to page::setCovered, "the black" to { on -> if (on) black.invoke(screen) else screen.wake(ScreenReason.shard("test")); h.idle() }))
         }
 
     @Test fun aSliderUnderAFingerIsLetGoAndTheLiftReachesNobody() = onTheDashboard { h, covers ->

@@ -59,6 +59,7 @@ class ScreenPolicyTest {
         override val minBrightness = 0.1f
         override var maxBrightness = 1f
         override var approachKeepsSaver = false
+        override var dimBrightness = 0.05f
     }
 
     /** Counts starts and stops, and lets a test send a reading while it is started. */
@@ -97,7 +98,7 @@ class ScreenPolicyTest {
             assertTrue(screen.screenOn)
             assertFalse(screen.held)
             assertEquals(0.4f, screen.brightness, 0.001f)
-            screen.sleep("home assistant")
+            screen.sleep(ScreenReason.HOME_ASSISTANT)
             screen.intercom.touched() // Mute or Hang up while the card is still up.
             advance(6_000)
             assertTrue(screen.screenOn)
@@ -119,12 +120,12 @@ class ScreenPolicyTest {
         try {
             for (cancel in listOf("wake", "touch", "on")) {
                 screen.intercom.show(true)
-                screen.sleep("intent")
-                if (cancel == "wake") screen.wake("home assistant")
+                screen.sleep(ScreenReason.INTENT)
+                if (cancel == "wake") screen.wake(ScreenReason.HOME_ASSISTANT)
                 screen.intercom.show(false)
                 when (cancel) {
                     "touch" -> screen.intercom.touched()
-                    "on" -> screen.wake("intent")
+                    "on" -> screen.wake(ScreenReason.INTENT)
                 }
                 advance(3_000)
                 assertTrue(cancel, screen.screenOn)
@@ -145,7 +146,7 @@ class ScreenPolicyTest {
         screen.start(context)
         try {
             screen.intercom.show(true)
-            screen.sleep("intent")
+            screen.sleep(ScreenReason.INTENT)
             assertTrue(keep)
             button.press()
             assertFalse(keep)
@@ -155,7 +156,7 @@ class ScreenPolicyTest {
             power(true)
             advance(5_000)
             assertTrue(keep)
-            screen.sleep("home assistant")
+            screen.sleep(ScreenReason.HOME_ASSISTANT)
             power(false)
             assertFalse(screen.screenOn)
             power(true)
@@ -177,7 +178,7 @@ class ScreenPolicyTest {
             screen.intercom.show(true) // A repaint of the same stuck card.
             advance(6_000)
             assertTrue(screen.blackout)
-            screen.wake("touch")
+            screen.wake(ScreenReason.TOUCH)
             screen.intercom.show(false)
             screen.intercom.show(true)
             advance(6_000)
@@ -189,7 +190,7 @@ class ScreenPolicyTest {
         val screen = policy(settings = Settings().apply { idleOffSec = 5 }, sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
         screen.intercom.show(true)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         screen.stop()
         screen.start(context)
         try {
@@ -240,13 +241,13 @@ class ScreenPolicyTest {
             advance(20_000)
             assertTrue(display.showing)
             // KioskService does these synchronously, before CodeOverlay.show.
-            screen.stayOn("panel code", true)
-            screen.wake("panel code")
+            screen.stayOn(ScreenReason.PANEL_CODE, true)
+            screen.wake(ScreenReason.PANEL_CODE)
             assertEquals(0, dashboard.childCount)
             advance(299_000)
             assertFalse(display.showing)
             assertEquals(0, dashboard.childCount)
-            screen.stayOn("panel code", false)
+            screen.stayOn(ScreenReason.PANEL_CODE, false)
             advance(20_000)
             assertTrue(display.showing)
         } finally { screen.stop() }
@@ -279,6 +280,367 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    private fun dims(idle: Int = 5, wakeOnApproach: Boolean = true) =
+        Settings(autoBrightness = false, manualBrightness = 0.6f, screenMode = "dim", wakeOnApproach = wakeOnApproach).apply { idleOffSec = idle }
+
+    /** #5399: the same timeout only lowers the light, and presence, a touch or a wake brings all of it back at once. */
+    @Test fun dimLowersTheLightWhenNobodysThereAndWhatWakesAScreenBringsItBack() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = dims())
+        val lit = mutableListOf<Float>()
+        val keep = mutableListOf<Boolean>()
+        var returns = 0
+        activeAdmin()
+        screen.start(context)
+        screen.onBrightness = { lit += it }
+        screen.onKeepScreenOn = { keep += it }
+        screen.onIdleTimeout = { returns++ }
+        try {
+            val back = listOf<Pair<String, () -> Unit>>(
+                "presence" to { presence.presence!!(true, 1f); presence.presence!!(false, 0f) },
+                "the camera" to { screen.arrived() },
+                "a touch" to { screen.wake(ScreenReason.TOUCH) },
+                "use" to { screen.userActivity() },
+                "a critical notification" to { screen.hold(ScreenReason.NOTIFICATION); screen.release(ScreenReason.NOTIFICATION) },
+            )
+            for ((n, b) in back.withIndex()) {
+                advance(6_000)
+                assertTrue(b.first, screen.dimmed)
+                assertTrue("lit all the while", screen.screenOn)
+                assertFalse(screen.blackout)
+                assertEquals(0.05f, lit.last(), 0f)
+                assertEquals("back to the dashboard once", n + 1, returns)
+                b.second()
+                assertFalse(b.first, screen.dimmed)
+                assertEquals(b.first, 0.6f, lit.last(), 0f)
+            }
+            advance(3_600_000)
+            assertTrue(screen.dimmed)
+            assertFalse("the display never goes off", lockedNow() || false in keep)
+        } finally { screen.stop() }
+    }
+
+    /** As with a screen that's off: what only keeps a lit one on (Home Assistant away at night) doesn't light up the room. */
+    @Test fun dimmedWhatWouldNotWakeAScreenLeavesItDimmed() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = dims(wakeOnApproach = false))
+        screen.start(context)
+        try {
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            presence.presence!!(true, 1f)
+            advance(3_000)
+            screen.stayOn(ScreenReason.NOT_READY, true)
+            advance(60_000)
+            screen.setManualBrightness(0.8f)
+            assertTrue(screen.dimmed)
+            var window = -1f
+            screen.onBrightness = { window = it }
+            assertEquals(0.05f, window, 0f)
+            screen.wake(ScreenReason.TOUCH)
+            assertEquals(0.8f, window, 0f)
+        } finally { screen.stop() }
+    }
+
+    @Test fun someoneNearOrAPausedTimeoutNeverDims() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = dims())
+        screen.start(context)
+        try {
+            presence.presence!!(true, 1f)
+            advance(60_000)
+            assertFalse(screen.dimmed)
+            screen.stayOn(ScreenReason.VIDEO, true)
+            presence.presence!!(false, 0f)
+            advance(60_000)
+            assertFalse(screen.dimmed)
+            screen.stayOn(ScreenReason.VIDEO, false)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+        } finally { screen.stop() }
+    }
+
+    /** Auto brightness goes on underneath, and nothing makes Dim brighter than the screen was. */
+    @Test fun dimWithAutoBrightnessComesBackToTheRoomAndIsNeverBrighterThanTheScreenWas() {
+        val light = FakeSource()
+        val settings = Settings(screenMode = "dim").apply { idleOffSec = 5; dimBrightness = 0.3f }
+        val screen = policy(light = light, settings = settings)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        screen.start(context)
+        try {
+            light.lux!!(999f)
+            advance(6_000)
+            assertEquals(0.3f, window, 0f)
+            light.lux!!(0f)
+            assertEquals("a dark room's is lower", 0.1f, window, 0.001f)
+            light.lux!!(999f)
+            assertEquals(0.3f, window, 0f)
+            screen.wake(ScreenReason.TOUCH)
+            assertEquals("at once, no easing", 1f, window, 0.001f)
+            screen.setManualBrightness(0.08f)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            assertEquals(0.08f, window, 0f)
+        } finally { screen.stop() }
+    }
+
+    /** A sensor reports about once a second all night: the window hears only of a level it doesn't have. */
+    @Test fun whileDimmedTheWindowHearsOnlyOfAnotherBrightness() {
+        val light = FakeSource()
+        val screen = policy(light = light, settings = Settings(screenMode = "dim").apply { idleOffSec = 5; dimBrightness = 0.2f })
+        screen.start(context)
+        try {
+            light.lux!!(500f)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            val lit = mutableListOf<Float>()
+            screen.onBrightness = { lit += it }
+            lit.clear()
+            for (lux in listOf(400f, 700f, 300f, 999f)) { light.lux!!(lux); advance(1_000) }
+            assertEquals(emptyList<Float>(), lit)
+            repeat(3) { light.lux!!(0f); advance(1_000) }
+            assertEquals("darker than Dim: once", listOf(0.1f), lit)
+            light.lux!!(999f)
+            assertEquals(listOf(0.1f, 0.2f), lit)
+            screen.wake(ScreenReason.TOUCH)
+            assertEquals("and the room's newest level after", 1f, lit.last(), 0.001f)
+        } finally { screen.stop() }
+    }
+
+    /** No brightness of the panel's own: Dim lies under Android's, never over it, and gives the window back to it. */
+    @Test fun dimWhileFollowingAndroidsOwnBrightness() {
+        val settings = Settings(autoBrightness = false, screenMode = "dim").apply { idleOffSec = 5; dimBrightness = 0.2f }
+        val screen = policy(settings = settings)
+        fun android(level: Int) = android.provider.Settings.System.putInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, level)
+        android(204)
+        var window = Float.NaN
+        screen.start(context)
+        screen.onBrightness = { window = it }
+        try {
+            assertEquals("Android's", -1f, window, 0f)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            assertEquals(0.2f, window, 0f)
+            android(26)
+            advance(1_000)
+            assertEquals("Android's is lower now", 26 / 255f, window, 0.001f)
+            screen.wake(ScreenReason.TOUCH)
+            assertEquals(-1f, window, 0f)
+        } finally { screen.stop() }
+    }
+
+    /** The Shelly XL's side button (#5399): on a dimmed screen the first press wakes, as every key does, and the next turns it off. */
+    @Test fun theScreenButtonWakesADimmedScreenFirst() {
+        val button = object : ScreenButtonSource {
+            lateinit var press: () -> Unit
+            override fun start(onPress: () -> Unit) { press = onPress }
+            override fun stop() {}
+        }
+        for (level in listOf(0.05f, 0f)) {
+            val screen = policy(settings = dims().apply { dimBrightness = level }, screenButton = button)
+            var keep = true
+            screen.onKeepScreenOn = { keep = it }
+            screen.start(context)
+            try {
+                advance(6_000)
+                assertEquals("$level", level > 0f, screen.dimmed)
+                assertEquals("$level", level == 0f, screen.blackout)
+                button.press()
+                assertFalse(screen.dimmed || screen.blackout)
+                assertTrue(screen.screenOn && keep)
+                assertFalse(screen.offByRequest)
+                button.press()
+                assertTrue(screen.offByRequest)
+                assertFalse(keep)
+            } finally { screen.stop() }
+        }
+    }
+
+    /** Dim's lowest step is the Mirror's own sleep on any panel: display on, black over the page, and any wake ends it. */
+    @Test fun dimAtItsLowestStepIsBlackWithTheDisplayOn() {
+        val presence = FakeSource()
+        val settings = dims().apply { dimBrightness = 0f }
+        val screen = policy(presence, settings = settings)
+        activeAdmin()
+        screen.start(context)
+        var black = false
+        var window = -1f
+        screen.onBlackout = { black = it }
+        screen.onBrightness = { window = it }
+        try {
+            advance(6_000)
+            assertTrue(screen.blackout && black)
+            assertFalse(screen.screenOn)
+            assertFalse(lockedNow())
+            // Android 11 and later ignore less than the device's minimum, and would light the black at the system's own.
+            assertEquals(WindowBrightness.least(context).takeIf { it > 0.001f } ?: 0f, window, 0f)
+            presence.presence!!(true, 1f)
+            assertFalse(screen.blackout || black)
+            assertEquals(0.6f, window, 0f)
+            presence.presence!!(false, 0f)
+            advance(6_000)
+            assertTrue(screen.blackout)
+            settings.screenMode = "presence"
+            advance(2_000)
+            assertTrue("Home Assistant went back to Off: now the display does", lockedNow())
+        } finally { screen.stop() }
+    }
+
+    /** Another level (Home Assistant's *Dim to*): a dimmed screen has it at once, any other only from its next dim on. */
+    @Test fun aNewDimLevelReachesOnlyADimmedScreen() {
+        val settings = dims()
+        val screen = policy(settings = settings)
+        val lit = mutableListOf<Float>()
+        fun level(v: Float) { settings.dimBrightness = v; lit.clear(); screen.refreshDim() }
+        screen.start(context)
+        screen.onBrightness = { lit += it }
+        try {
+            level(0.3f)
+            assertEquals("bright", emptyList<Float>(), lit)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            level(0.2f)
+            assertEquals(listOf(0.2f), lit)
+            level(0.2f)
+            assertEquals("the same again", emptyList<Float>(), lit)
+            level(0f)
+            assertTrue("its lowest step", screen.blackout && !screen.dimmed)
+            level(0.4f)
+            advance(6_000)
+            assertTrue("black is off: nothing lights it up", screen.blackout && !screen.screenOn && lit.isEmpty())
+            screen.wake(ScreenReason.TOUCH)
+            assertEquals(0.6f, lit.last(), 0f)
+            advance(6_000)
+            assertEquals("the next dim", 0.4f, lit.last(), 0f)
+            screen.sleep(ScreenReason.HOME_ASSISTANT)
+            power(false)
+            level(0.1f)
+            advance(6_000)
+            assertFalse("off stays off", screen.screenOn || screen.dimmed)
+        } finally { power(true); screen.stop() }
+    }
+
+    /** Home Assistant can change the mode and the level in one go, with the screen still dimmed from before. */
+    @Test fun aNewDimLevelLeavesAScreenThatStoppedDimmingAlone() {
+        val settings = dims()
+        val screen = policy(settings = settings)
+        val lit = mutableListOf<Float>()
+        fun dimmed() {
+            settings.screenMode = "dim"
+            settings.idleOffSec = 5
+            settings.dimBrightness = 0.05f
+            screen.wake(ScreenReason.TOUCH)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            lit.clear()
+        }
+        fun level(v: Float) { settings.dimBrightness = v; screen.refreshDim() }
+        screen.start(context)
+        screen.onBrightness = { lit += it }
+        try {
+            dimmed()
+            settings.screenMode = "always"
+            level(0f)
+            assertFalse("None never goes black", screen.blackout)
+            advance(2_000)
+            assertTrue("and comes back by itself", screen.screenOn && !screen.dimmed && !screen.blackout)
+            dimmed()
+            settings.idleOffSec = 0
+            level(0f)
+            assertFalse("a time of 0 is None too", screen.blackout)
+            dimmed()
+            settings.screenMode = "presence" // no device admin here: the screen waits for Android's own timeout
+            level(0.4f)
+            advance(3_000)
+            level(0.4f)
+            screen.setManualBrightness(0.7f)
+            assertTrue("on its way off it doesn't light up: $lit", screen.dimmed && lit.none { it > 0.05f })
+        } finally { screen.stop() }
+    }
+
+    /** The Mirror's Off is its backlight, so its Dim stops where the screen can still be seen. */
+    @Test fun onAScreenThatSleepsByItsBacklightDimStaysVisible() {
+        val settings = dims().apply { dimBrightness = 0f }
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        screen.start(context)
+        try {
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            assertFalse(screen.blackout)
+            assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+            settings.screenMode = "presence"
+            advance(2_000)
+            assertTrue(screen.blackout)
+            assertFalse(screen.dimmed)
+        } finally { screen.stop() }
+    }
+
+    @Test fun aDimmedScreenTurnsOffWhenAskedAndComesBackAtItsNormalBrightness() {
+        val screen = policy(settings = dims())
+        activeAdmin()
+        var window = -1f
+        screen.onBrightness = { window = it }
+        screen.start(context)
+        try {
+            advance(6_000)
+            screen.sleep(ScreenReason.HOME_ASSISTANT)
+            assertTrue(lockedNow())
+            power(false)
+            assertFalse(screen.dimmed)
+            assertTrue(screen.offByRequest)
+            screen.wake(ScreenReason.HOME_ASSISTANT)
+            power(true)
+            assertEquals(0.6f, window, 0f)
+        } finally { screen.stop() }
+    }
+
+    @Test fun noLongerDimmingBringsTheLightBack() {
+        for (change in listOf<(Settings) -> Unit>({ it.screenMode = "always" }, { it.idleOffSec = 0 })) {
+            val settings = dims()
+            val screen = policy(settings = settings)
+            screen.start(context)
+            try {
+                advance(6_000)
+                assertTrue(screen.dimmed)
+                change(settings)
+                advance(1_000)
+                assertFalse(screen.dimmed)
+                advance(60_000)
+                assertFalse(screen.dimmed)
+            } finally { screen.stop() }
+        }
+    }
+
+    /** The screensaver keeps its own time: up before the screen dims, or after. */
+    @Test fun theScreensaverStaysUpDimmedAndCanStartOnADimmedScreen() {
+        val presence = FakeSource()
+        val settings = dims(idle = 5)
+        val screen = policy(presence, settings = settings)
+        var idle = 0L
+        screen.onIdle = { idle = it }
+        screen.start(context)
+        try {
+            advance(60_000)
+            assertTrue(screen.dimmed)
+            assertTrue("$idle", idle >= 59_000)
+            screen.saverShowing = { idle >= 10_000 }
+            settings.approachKeepsSaver = true
+            presence.presence!!(true, 1f)
+            assertFalse(screen.dimmed)
+            assertTrue("whoever walks up finds it, at full light", screen.saverShowing())
+            advance(20_000)
+            assertFalse(screen.dimmed)
+            presence.presence!!(false, 0f)
+            advance(7_000)
+            assertTrue(screen.dimmed)
+            screen.wake(ScreenReason.TOUCH)
+            assertEquals(0L, idle)
+        } finally { screen.stop() }
+    }
+
     @Test fun alwaysOnReportsIdleOnlyToAnInstalledListenerAndExplicitSleepStillWins() {
         val screen = policy(settings = Settings(screenMode = "always"), sleepMode = SleepMode.BACKLIGHT_OFF)
         var idle = 0L
@@ -289,7 +651,7 @@ class ScreenPolicyTest {
             advance(120_000)
             assertTrue(idle >= 120_000)
             assertTrue(screen.screenOn)
-            screen.sleep("manual")
+            screen.sleep(ScreenReason.shard("manual"))
             assertEquals(0L, idle)
             assertTrue(screen.blackout)
         } finally { screen.stop() }
@@ -375,7 +737,7 @@ class ScreenPolicyTest {
             assertFalse("near, they go on with the dashboard", saver.showing)
             presence.presence!!(false, 0f)
             advance(125_000)
-            screen.wake("home assistant")
+            screen.wake(ScreenReason.HOME_ASSISTANT)
             assertEquals("another wake opens the dashboard", listOf("screensaver", "dashboard"), saver.lit)
         } finally { screen.stop() }
     }
@@ -590,7 +952,7 @@ class ScreenPolicyTest {
             assertTrue(keepOn)
             advance(5_000)
             assertFalse("a touch has the dashboard", saver.showing)
-            screen.sleep("home assistant")
+            screen.sleep(ScreenReason.HOME_ASSISTANT)
             presence.presence!!(true, 1f)
             advance(5_000)
             assertFalse("turned off by Home Assistant, it goes off all the same", keepOn)
@@ -600,7 +962,7 @@ class ScreenPolicyTest {
     /** Another window is in front, so the activity doesn't come back, and something ends the arrival or its clock. */
     @Test fun aLitDisplayIsNeverLeftBlack() {
         val ends = listOf<Pair<String, (ScreenPolicy, Settings) -> Unit>>(
-            "something keeps the screen on" to { s, _ -> s.stayOn("setup", true) },
+            "something keeps the screen on" to { s, _ -> s.stayOn(ScreenReason.SETUP, true) },
             "a touch" to { s, _ -> s.userActivity() },
             "the mode is always now" to { _, set -> set.screenMode = "always" },
             "Android's word of the sleep before comes late" to { _, _ -> context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF)) },
@@ -646,7 +1008,7 @@ class ScreenPolicyTest {
             power(true)
             assertFalse("the power key", dark)
             off()
-            screen.wake("home assistant")
+            screen.wake(ScreenReason.HOME_ASSISTANT)
             assertFalse(dark)
             power(true)
             off()
@@ -695,9 +1057,9 @@ class ScreenPolicyTest {
             assertFalse("the key opens the dashboard", saver.showing)
             // Something holds the screen for itself meanwhile.
             lockedThenNear()
-            screen.stayOn("setup", true)
+            screen.stayOn(ScreenReason.SETUP, true)
             assertFalse(screen.arriving)
-            screen.stayOn("setup", false)
+            screen.stayOn(ScreenReason.SETUP, false)
         } finally { screen.stop() }
     }
 
@@ -710,7 +1072,7 @@ class ScreenPolicyTest {
             var ends = 0
             screen.onIdleTimeout = { ends++ }
             screen.userActivity()
-            screen.sleep("home assistant")
+            screen.sleep(ScreenReason.HOME_ASSISTANT)
             advance(5_000)
             presence.presence!!(true, 1f)
             assertEquals(listOf("screensaver"), saver.lit)
@@ -776,7 +1138,7 @@ class ScreenPolicyTest {
         val presence = FakeSource()
         val screen = policy(presence = presence, settings = settings)
         screen.start(context)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         advance(10)
@@ -800,7 +1162,7 @@ class ScreenPolicyTest {
         val screen = policy(presence = presence, settings = settings)
         screen.start(context)
         presence.presence!!(true, 0f) // the proximity sensor reads near
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         advance(10)
@@ -855,9 +1217,9 @@ class ScreenPolicyTest {
         activeAdmin()
         val screen = policy(settings = Settings(screenMode = "always"))
         screen.start(context)
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         val lock = ShadowPowerManager.getLatestWakeLock()
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         advance(2_000)
         assertFalse("do not race lockNow before SCREEN_OFF", lock.isHeld)
         val power = shadowOf(context.getSystemService(PowerManager::class.java))
@@ -973,7 +1335,7 @@ class ScreenPolicyTest {
         keepOn.clear()
         assertEquals(1, shadowOf(context.contentResolver).getContentObservers(brightness).size)
         // A wake holds the screen until the idle timeout (#257); stop() lets go of it.
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         val awake = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
         assertTrue("the wake holds the screen", awake.isHeld)
 
@@ -1003,7 +1365,7 @@ class ScreenPolicyTest {
         val screen = policy()
         screen.start(context)
         shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         assertEquals("test:wake", shadowOf(ShadowPowerManager.getLatestWakeLock()).tag)
         assertTrue(ShadowLog.getLogsForTag("Test.Screen").any { it.msg == "wake (test)" })
         screen.stop()
@@ -1054,10 +1416,10 @@ class ScreenPolicyTest {
         light.lux!!(1000f)
         advance(10)
         assertEquals(0.2f, screen.brightness, 0.001f)
-        screen.hold("notification")
+        screen.hold(ScreenReason.NOTIFICATION)
         assertEquals(1f, screen.brightness, 0.001f)
         assertTrue(screen.held)
-        screen.release("notification")
+        screen.release(ScreenReason.NOTIFICATION)
         assertEquals(0.2f, screen.brightness, 0.001f)
         screen.stop()
     }
@@ -1069,10 +1431,10 @@ class ScreenPolicyTest {
         val keepOn = mutableListOf<Boolean>()
         screen.onKeepScreenOn = { keepOn += it }
         keepOn.clear()
-        screen.hold("notification")
+        screen.hold(ScreenReason.NOTIFICATION)
         advance(300_000)
         assertEquals(emptyList<Boolean>(), keepOn.filter { !it })
-        screen.release("notification")
+        screen.release(ScreenReason.NOTIFICATION)
         advance(119_000)
         assertEquals(emptyList<Boolean>(), keepOn.filter { !it })
         advance(1_000)
@@ -1095,8 +1457,8 @@ class ScreenPolicyTest {
         screen.onKeepScreenOn = { keepOn += it }
         keepOn.clear()
 
-        screen.stayOn("not ready", true)
-        screen.stayOn("not ready", true)
+        screen.stayOn(ScreenReason.NOT_READY, true)
+        screen.stayOn(ScreenReason.NOT_READY, true)
         advance(600_000)
         assertEquals("on far past the 20 s idle timeout", emptyList<Boolean>(), keepOn.filter { !it })
         assertEquals("the brightness limit stays", 0.2f, screen.brightness, 0.001f)
@@ -1106,7 +1468,7 @@ class ScreenPolicyTest {
         assertFalse("not a hold", screen.held)
         assertEquals("no wake", null, ShadowPowerManager.getLatestWakeLock())
 
-        screen.stayOn("not ready", false)
+        screen.stayOn(ScreenReason.NOT_READY, false)
         advance(19_000)
         assertEquals(emptyList<Boolean>(), keepOn.filter { !it })
         advance(2_000)
@@ -1126,7 +1488,7 @@ class ScreenPolicyTest {
         screen.onKeepScreenOn = { keepOn += it }
         keepOn.clear()
 
-        screen.wake("voice")
+        screen.wake(ScreenReason.VOICE)
         screen.voiceRunning(true)
         screen.voiceShowing(true)
         advance(90_000) // thinking, then a long answer, with no voice event in between
@@ -1175,7 +1537,7 @@ class ScreenPolicyTest {
         advance(31_000)
         assertEquals("a text outside a run holds nothing", listOf(false), keepOn.filter { !it })
 
-        screen.wake("voice")
+        screen.wake(ScreenReason.VOICE)
         keepOn.clear()
         screen.voiceRunning(true)
         advance(ScreenPolicy.VOICE_MAX_MS - 60_000)
@@ -1188,11 +1550,11 @@ class ScreenPolicyTest {
     @Test fun stayOnLeavesAScreenThatIsOffAlone() {
         val screen = policy()
         screen.start(context)
-        screen.sleep("test")
+        screen.sleep(ScreenReason.shard("test"))
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         advance(10)
         ShadowPowerManager.reset()
-        screen.stayOn("not ready", true)
+        screen.stayOn(ScreenReason.NOT_READY, true)
         advance(10_000)
         assertFalse(screen.screenOn)
         assertEquals("nothing turned it on", null, ShadowPowerManager.getLatestWakeLock())
@@ -1241,11 +1603,11 @@ class ScreenPolicyTest {
         val screen = policy()
         screen.start(context)
         screen.testHold(context, 600)
-        screen.hold("notification")
+        screen.hold(ScreenReason.NOTIFICATION)
         screen.testHold(context, 0)
         assertFalse(screen.testHeld)
         assertTrue("the notification still holds it", screen.held)
-        screen.release("notification")
+        screen.release(ScreenReason.NOTIFICATION)
         advance(600_000)
         assertEquals(
             listOf("test hold on for 600 s", "test hold off (ended)"),
@@ -1292,7 +1654,7 @@ class ScreenPolicyTest {
         val screen = policy()
         screen.start(context)
         screen.testHold(context, 600)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         assertFalse("no lockNow during the hold", lockedNow())
         assertTrue(screen.screenOn)
         screen.testHold(context, 0)
@@ -1306,8 +1668,8 @@ class ScreenPolicyTest {
         val screen = policy()
         screen.start(context)
         screen.testHold(context, 600)
-        screen.sleep("home assistant")
-        screen.wake("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
+        screen.wake(ScreenReason.HOME_ASSISTANT)
         screen.testHold(context, 0)
         assertFalse("no lockNow", lockedNow())
         screen.stop()
@@ -1319,10 +1681,10 @@ class ScreenPolicyTest {
         val screen = policy()
         screen.start(context)
         screen.testHold(context, 600)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         screen.testHold(context, 600)
-        screen.hold("voice")
-        screen.release("voice")
+        screen.hold(ScreenReason.VOICE)
+        screen.release(ScreenReason.VOICE)
         assertFalse("not while held", lockedNow())
         screen.testHold(context, 0)
         assertTrue("the sleep asked for during the hold, once it ends", lockedNow())
@@ -1846,7 +2208,7 @@ class ScreenPolicyTest {
         settings.idleOffSec = 0
         advance(15_000)
         settings.idleOffSec = 10
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         advance(15_000)
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         advance(15_000)
@@ -1882,14 +2244,14 @@ class ScreenPolicyTest {
         screen.start(context)
         val h = Hooks(screen)
 
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         assertFalse(lockedNow())
         assertFalse(screen.screenOn)
         assertEquals(listOf(true), h.blackout)
         assertEquals(listOf(0f), h.brightness)
 
         val before = h.changes
-        screen.wake("home assistant")
+        screen.wake(ScreenReason.HOME_ASSISTANT)
         assertTrue(screen.screenOn)
         assertFalse(screen.blackout)
         assertEquals(listOf(true, false), h.blackout)
@@ -1906,9 +2268,9 @@ class ScreenPolicyTest {
     @Test fun backlightOffRenewsTheWakeLockOnlyWhileInteractive() {
         val screen = policy(settings = Settings(), sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         val lock = ShadowPowerManager.getLatestWakeLock()
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         assertTrue(screen.blackout)
         assertTrue("the wake's lock is kept through the blackout", lock.isHeld)
 
@@ -1931,10 +2293,10 @@ class ScreenPolicyTest {
         light.lux!!(1000f)
         val h = Hooks(screen)
 
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         light.lux!!(0f) // the room went dark while the screen slept
         assertEquals("still black: a reading doesn't light it", listOf(0f, 0f), h.brightness)
-        screen.wake("touch")
+        screen.wake(ScreenReason.TOUCH)
         assertEquals("straight to the dark room's level", settings.minBrightness, h.brightness.last(), 0.001f)
 
         advance(29_000)
@@ -1949,7 +2311,7 @@ class ScreenPolicyTest {
         screen.start(context)
         val h = Hooks(screen)
 
-        screen.wake("voice")
+        screen.wake(ScreenReason.VOICE)
         screen.voiceRunning(true)
         advance(90_000)
         assertEquals("on through the run", emptyList<Boolean>(), h.blackout)
@@ -1967,19 +2329,19 @@ class ScreenPolicyTest {
         screen.onIdleTimeout = { idle++ }
         screen.start(context)
         val h = Hooks(screen)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
 
-        screen.hold("notification")
+        screen.hold(ScreenReason.NOTIFICATION)
         assertTrue(screen.screenOn)
         assertEquals(listOf(true, false), h.blackout)
         advance(120_000)
         assertEquals("held past the timeout", listOf(true, false), h.blackout)
         assertEquals(0, idle)
-        screen.release("notification")
+        screen.release(ScreenReason.NOTIFICATION)
         advance(31_000)
         assertEquals(listOf(true, false, true), h.blackout)
         assertEquals(1, idle)
-        screen.wake("touch")
+        screen.wake(ScreenReason.TOUCH)
         advance(31_000)
         assertEquals(2, idle)
         screen.stop()
@@ -1990,7 +2352,7 @@ class ScreenPolicyTest {
         val screen = policy(presence = presence, sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
         val h = Hooks(screen)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
 
         presence.presence!!(true, 1f)
 
@@ -2004,7 +2366,7 @@ class ScreenPolicyTest {
         val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
         val h = Hooks(screen)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
 
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
         advance(10)
@@ -2020,7 +2382,7 @@ class ScreenPolicyTest {
         val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
         val h = Hooks(screen)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
 
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
@@ -2036,7 +2398,7 @@ class ScreenPolicyTest {
     @Test fun backlightOffAHookSetDuringABlackoutGetsIt() {
         val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         val blackout = mutableListOf<Boolean>()
         val brightness = mutableListOf<Float>()
         screen.onBlackout = { blackout += it }
@@ -2121,8 +2483,8 @@ class ScreenPolicyTest {
         assertEquals("awake at the floor, not at 0", listOf(ScreenPolicy.VISIBLE_FLOOR), brightness)
         assertEquals("still following the system value", -1f, screen.brightness, 0f)
 
-        screen.sleep("home assistant")
-        screen.wake("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
+        screen.wake(ScreenReason.HOME_ASSISTANT)
         assertEquals("the blackout is 0, the wake visible", listOf(ScreenPolicy.VISIBLE_FLOOR, 0f, ScreenPolicy.VISIBLE_FLOOR), brightness)
         screen.stop()
     }
@@ -2153,7 +2515,7 @@ class ScreenPolicyTest {
         systemBrightness(120)
         assertEquals("back to the system's own", listOf(-1f, ScreenPolicy.VISIBLE_FLOOR, -1f), brightness)
 
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         systemBrightness(0)
         assertEquals("a blackout stays at 0", listOf(-1f, ScreenPolicy.VISIBLE_FLOOR, -1f, 0f), brightness)
         screen.stop()
@@ -2184,20 +2546,20 @@ class ScreenPolicyTest {
         var window = -1f
         screen.onBrightness = { window = it }
         assertEquals(0.01f, window, 0f)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         screen.setManualBrightness(0.05f)
-        screen.stayReadable("setup", true)
+        screen.stayReadable(ScreenReason.SETUP, true)
         assertEquals(0f, window, 0f)
-        screen.wake("setup")
+        screen.wake(ScreenReason.SETUP)
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
-        screen.stayReadable("code", true)
-        screen.stayReadable("setup", false)
+        screen.stayReadable(ScreenReason.shard("code"), true)
+        screen.stayReadable(ScreenReason.SETUP, false)
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
         assertEquals(0.05f, screen.currentBrightness(), 0f)
-        screen.stayReadable("code", false)
+        screen.stayReadable(ScreenReason.shard("code"), false)
         assertEquals(0.05f, window, 0f)
-        screen.sleep("home assistant")
-        screen.wake("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
+        screen.wake(ScreenReason.HOME_ASSISTANT)
         assertEquals(0.05f, window, 0f)
         screen.stop()
     }
@@ -2207,12 +2569,12 @@ class ScreenPolicyTest {
         screen.start(context)
         var window = -1f
         screen.onBrightness = { window = it }
-        screen.hold("alert")
+        screen.hold(ScreenReason.NOTIFICATION)
         assertEquals(0.1f, window, 0f)
-        screen.hold("timer")
-        screen.release("alert")
+        screen.hold(ScreenReason.TIMER)
+        screen.release(ScreenReason.NOTIFICATION)
         assertEquals(0.1f, window, 0f)
-        screen.release("timer")
+        screen.release(ScreenReason.TIMER)
         assertEquals(0.05f, window, 0f)
         screen.stop()
     }
@@ -2328,10 +2690,10 @@ class ScreenPolicyTest {
         light.lux!!(1000f)
         assertEquals(0.4f, brightness.last(), 0.001f)
         screenGoes(on = false)
-        screen.hold("alert")
+        screen.hold(ScreenReason.NOTIFICATION)
         screenGoes(on = true)
         assertEquals(1f, brightness.last(), 0.001f)
-        screen.release("alert")
+        screen.release(ScreenReason.NOTIFICATION)
         assertEquals(0.4f, brightness.last(), 0.001f)
         screen.stop()
     }

@@ -8,7 +8,7 @@ import { kilnText } from '../src/i18n/kiln';
 import { GatherInvite } from '../src/report/GatherInvite';
 import { gatherEarlyScript } from '../src/report/gatherEarly';
 import { useBench } from '../src/report/progress';
-import { readProgress, states, stepName } from '../src/report/progress-rules.mjs';
+import { isMilestone, readProgress, states, stepName } from '../src/report/progress-rules.mjs';
 
 const link = 'a'.repeat(64);
 const resume = 'b'.repeat(64);
@@ -327,4 +327,8 @@ it('the rules know every state and step name Kiln has', () => {
   expect(names.length).toBeGreaterThan(20);
   expect(names.filter((n) => !stepName.test(n))).toEqual([]);
   expect(readProgress(null)).toBeUndefined();
+});
+
+it('a room sees both ways the first start goes on waiting', () => {
+  for (const line of ["Android isn't ready yet", 'adb stopped answering (adbd restarted?); connecting again', 'adb connected; waiting for Android to finish starting']) expect(isMilestone(`12:34:56 ${line}`), line).toBe(true);
 });

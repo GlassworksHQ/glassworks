@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Audit a Home Assistant Lovelace dashboard (YAML or JSON) for Vitro-native compatibility.
 
-Exits 0 if the entire dashboard renders 100% natively in Vitro (zero Tier 3 GeckoView triggers),
-1 if any card or view would boot GeckoView, or 2 if the dashboard can't be verified statically
+Exits 0 if Vitro draws the whole dashboard itself, 1 if any card opens in a browser view of its own or any view in
+Home Assistant's own page (they still work, and use more memory), or 2 if the dashboard can't be verified statically
 (bad input, an auto-generated dashboard, or an `original-states` view that must be checked on the panel).
 
 Routes cards the way the engine does (compat/CardCompat.kt, WebFallback.kt): a custom card with something Vitro can't
@@ -381,6 +381,7 @@ def _svg_problem(xml: str, svg) -> str | None:
 
 
 CSS_SPACE = " \t\n\r\f"
+JINJA_CONTROL_LINE = re.compile(r"[\x20\t]*\{%[\x20\t]*(?:(?:if|elif)[\x20\t][^{}%\r\n]+|set[\x20\t]+[A-Za-z_][A-Za-z_0-9]*[\x20\t]*=[^{}%\r\n]+|(?:else|endif)[\x20\t]*)%\}[\x20\t]*\r?")
 CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
 
 
@@ -647,6 +648,8 @@ class _Walk:
             if not isinstance(value, str) or not css_paint(value, spec["paint"]):
                 self.fail(path, why=why)
         elif "sheet" in spec:
+            if spec.get("controlLine") == "jinja" and isinstance(value, str) and len(value.encode("utf-16-le", "surrogatepass")) <= 8000:
+                value = "\n".join("" if JINJA_CONTROL_LINE.fullmatch(line) else line for line in value.split("\n"))
             problem = self.sheet_problem(value, spec["sheet"])
             if problem is not None:
                 self.fail(path, problem, why)
@@ -1205,6 +1208,65 @@ def button_card_picture_reason(texts: list) -> str | None:
     return None
 
 
+def _spills(css: str) -> bool:
+    """Whether a style value goes on past its `;` outside quotes and brackets (ButtonCardCss.spills)."""
+    depth, quote = 0, ""
+    text = strip_css_comments(css).strip()
+    for i, c in enumerate(text):
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+        elif c == ";" and depth <= 0:
+            return bool(re.search(r"[^;\s]", text[i:]))
+    return False
+
+
+def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
+    """A part's styles as a render merges them, the card's then a state's (ButtonCardCss.part)."""
+    out = {}
+    for t in texts:
+        styles = t.get("styles") if isinstance(t.get("styles"), dict) else {}
+        fields = styles.get("custom_fields") if isinstance(styles.get("custom_fields"), dict) else {}
+        own = {}
+        for entry in (styles.get(part) if field is None else fields.get(field)) or []:
+            for k, v in (entry.items() if isinstance(entry, dict) else ()):
+                own.pop(k, None)
+                if v is not None and not _spills(str(v)):
+                    own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
+        out.update(own)
+    return out
+
+
+def _button_card_wrapped_text(texts: list) -> bool:
+    """A text over several lines that's justified or in a flex box (ButtonCardCompat.checkWrappedTexts)."""
+    def align(styles):
+        v = styles.get("text-align")
+        return None if v in ("inherit", "unset", "revert") else v
+
+    for look in [texts[:1]] + [[texts[0], st] for st in texts[1:]]:
+        grid = align(_button_card_part(look, "grid"))
+        fields = {f for t in look for f in ((t.get("styles") or {}).get("custom_fields") or {})} if all(
+            isinstance((t.get("styles") or {}), dict) and isinstance((t.get("styles") or {}).get("custom_fields") or {}, dict) for t in look) else set()
+        for styles in [_button_card_part(look, p) for p in ("name", "state", "label")] + [_button_card_part(look, "custom_fields", f) for f in fields]:
+            if styles.get("white-space", "nowrap") in ("nowrap", "pre"):
+                continue
+            if (align(styles) or grid) == "justify" or styles.get("display") in ("flex", "inline-flex"):
+                return True
+    return False
+
+
+def _button_card_style_lists(styles):
+    """The style lists of a `styles:`: each part's, and each custom field's."""
+    for part, value in (styles.items() if isinstance(styles, dict) else ()):
+        if part == "custom_fields" and isinstance(value, dict):
+            yield from (v for v in value.values() if isinstance(v, list))
+        elif isinstance(value, list) and part not in ("tooltip", "spinner"):
+            yield value
+
+
 def button_card_reason(card: dict, templates: dict) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
@@ -1270,6 +1332,16 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    if any(st.get("spinner") for st in texts[1:]):
+        return "a spinner in a state"
+    # Without JavaScript, `operator: template` matches every state in button-card.
+    if any(st.get("operator") == "template" and st.get("value") for st in texts[1:]):
+        return "a template operator without JavaScript"
+    if any(isinstance(v, str) and _spills(v) for t in texts for styles in _button_card_style_lists(t.get("styles"))
+           for entry in styles if isinstance(entry, dict) for v in entry.values()):
+        return "a style value that sets more after its `;`"
+    if _button_card_wrapped_text(texts):
+        return "a wrapped text that's justified or in a flex box"
     # ButtonCardCompat.checkCustomFields: the card's own and each state's.
     for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
         for name, v in fields.items():
@@ -1381,7 +1453,7 @@ _KOTLIN_WS_CHARS = _SHARED_WS + "\x1c\x1d\x1e\x1f"
 _JS_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+", re.ASCII)
 # A gradient color as the card's own check reads it (ClockWeatherCardModel.rgb): a whole `#hex`, or `rgb(`/`rgba(` and
 # three numbers. Only that start is read, in the card and in the engine, so text after the third number doesn't make it
-# fail: a full match here would call a card Tier 3 that the panel draws natively.
+# fail: a full match here would send a card to a browser view that the panel draws natively.
 _GRADIENT_COLOR = re.compile(
     r"^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)\s*,\s*(?:\d+\.?\d*|\.\d+)(?![\d.]))",
     re.I)
@@ -3272,7 +3344,7 @@ def pop_up_reason(card: dict) -> str | None:
             continue
         found: list[str] = []
         walk_card(c, "card", {"tier1": 0, "tier2": 0, "tier3": 0}, found, [])
-        frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
+        frontend = next((t for t in found if t.startswith(HA_PAGE)), None)
         if frontend:
             return frontend.split("': ", 1)[-1]
     return None
@@ -3289,6 +3361,13 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
+# How a line starts for what sends its whole view to Home Assistant's own page (WebFallback).
+HA_PAGE = "  HA PAGE  "
+# The most browser views any panel opens in one view (IslandBudget.LARGE; 6 on a 2 GB panel, 4 below about 1.5 GB). With
+# more cards that need one, the whole view opens in Home Assistant's own page.
+MOST_BROWSER_VIEWS = 12
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -3300,7 +3379,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if pop_ups or ctype == "custom:bubble-card":
         if reason := bubble_frontend_reason(card):
             counts["tier3"] += 1
-            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {reason}")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': {reason}")
             return
     if pop_ups:
         # What a closed pop-up holds isn't part of its view.
@@ -3320,7 +3399,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     follower = energy_follower(card)
     if follower:
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{follower}` card that follows Home Assistant's energy date picker")
+        triggers.append(f"  HA PAGE  {loc}: type='{ctype}': a `{follower}` card that follows Home Assistant's energy date picker")
         return
 
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
@@ -3344,7 +3423,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend.append("auto-entities options with this.entity_id or eval_js")
         if frontend:
             counts["tier3"] += 1
-            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")
             return
         reasons = [r for r in option_reasons(card, ctype) if r not in frontend]
         cm = card_mod_reason(card, ctype)
@@ -3359,32 +3438,32 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         built_in = wrapped_built_in(card)
         if built_in:
             counts["tier3"] += 1
-            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
             return
         reasons = ["a custom card with no native renderer"]
     else:
         # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")
+        triggers.append(f"  HA PAGE  {loc}: type='{ctype}': the built-in `{ctype}` card")
         return
 
     if ctype == "iframe" and card.get("url") and not reasons:
-        # The view stays native, but the frame's own page runs in a GeckoView island.
+        # The view stays native, but the frame's own page runs in a browser view.
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [GECKOVIEW]  {loc}: type='iframe': its page runs in a GeckoView island (the view stays native)")
+        triggers.append(f"  BROWSER VIEW  {loc}: type='iframe': its page runs in a browser view of its own (the view stays native)")
         return
 
     if reasons and (ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card))):
         # A built-in card stays native (the island can't draw built-in cards), and so does a custom card Vitro
         # draws with a built-in card inside it.
         for r in reasons:
-            warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
+            warnings.append(f"  WARN  {loc}: {r} (stays native: a browser view can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
         reason = bubble_frontend_reason(card)
-        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {reason}" if reason else
-                        f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        triggers.append(f"  HA PAGE  {loc}: type='{ctype}': {reason}" if reason else
+                        f"  BROWSER VIEW  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
     for release, types in COMPAT.get("coreTypesSince", {}).items():
@@ -3418,7 +3497,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             found += sub_triggers
             grids += [note for note in (GRID_QUERY_NOTE, GRID_GAP_NOTE) if note not in grids and any(w.endswith(note) for w in sub_warnings)]
         warnings += [f"  WARN  {loc}.generated: {note}" for note in grids]
-        frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
+        frontend = next((t for t in found if t.startswith(HA_PAGE)), None)
         if frontend:
             # The whole view goes to HA's frontend: nothing else in the card changes that.
             counts["tier3"] += 1
@@ -3548,6 +3627,8 @@ def audit(data: dict, unchecked: list[str] | None = None) -> int:
         return 2
 
     total = {"tier1": 0, "tier2": 0, "tier3": 0}
+    by = {"vitro": 0, "browser": 0, "page": 0}  # the cards, by who draws them
+    pages = 0
     needs_panel_check = False
 
     for vi, view in enumerate(views):
@@ -3566,7 +3647,7 @@ def audit(data: dict, unchecked: list[str] | None = None) -> int:
         own = view_option_reasons(view_for_check)
         if own:
             vcounts["tier3"] += 1
-            vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
+            vtriggers.append(f"  HA PAGE  {vname}: {'; '.join(own)}")
         elif view.get("type") == "custom:grid-layout":
             vwarnings += [f"  WARN  {vname}: {note}" for note in grid_notes(view.get("layout"), view.get("cards"))]
         roots = view_roots(view, vname)
@@ -3581,40 +3662,55 @@ def audit(data: dict, unchecked: list[str] | None = None) -> int:
         stray = next((loc for loc, c in roots if has_stray_link(c, hashes)), None)
         if stray:
             vcounts["tier3"] += 1
-            vtriggers.append(f"  TIER 3 [HA FRONTEND]  {stray}: {MISSING_POP_UP}")
+            vtriggers.append(f"  HA PAGE  {stray}: {MISSING_POP_UP}")
 
         for k in total:
             total[k] += vcounts[k]
 
-        if vcounts["tier3"] > 0:
-            status = "BOOTS GECKOVIEW"
-        elif original_states:
-            status = "CHECK ON PANEL"
-            needs_panel_check = True
-        elif unchecked:
-            status = "NOT FULLY CHECKED"
+        drawn = vcounts["tier1"] + vcounts["tier2"]
+        browser = sum(not t.startswith(HA_PAGE) for t in vtriggers)
+        # A view's own settings aren't a card, and one with a link nothing answers is counted already.
+        others = sum("type=" in t for t in vtriggers)
+        if vtriggers and (browser < len(vtriggers) or browser > MOST_BROWSER_VIEWS):
+            status = "OPENS IN HOME ASSISTANT'S OWN PAGE"
+            if browser == len(vtriggers):
+                status += f" ({browser} cards need a browser view, and one view can have {MOST_BROWSER_VIEWS} at most)"
+            by["page"] += drawn + others
+            pages += 1
         else:
-            status = "NATIVE"
-        print(
-            f"View '{vname}' ({view_type(view)}): "
-            f"Tier1={vcounts['tier1']} Tier2={vcounts['tier2']} Tier3={vcounts['tier3']} -> {status}"
-        )
+            by["vitro"] += drawn
+            by["browser"] += others
+            if browser:
+                status = f"{browser} IN BROWSER VIEWS"
+            elif original_states:
+                status = "CHECK ON PANEL"
+                needs_panel_check = True
+            elif unchecked:
+                status = "NOT FULLY CHECKED"
+            else:
+                status = "ALL DRAWN BY VITRO"
+        print(f"View '{vname}' ({view_type(view)}): {drawn + others} cards -> {status}")
         for line in vtriggers:
             print(line)
         for line in vwarnings:
             print(line)
 
     print("---")
-    print(f"Total: Tier 1 (Core)={total['tier1']}, Tier 2 (Native HACS)={total['tier2']}, Tier 3 (GeckoView)={total['tier3']}")
+    cards = sum(by.values())
     if total["tier3"] > 0:
-        print(f"FAIL: {total['tier3']} Tier 3 card(s) will boot GeckoView.")
+        print(f"Vitro draws {by['vitro']} of {cards} cards itself. The rest still works:")
+        if by["browser"]:
+            print(f"- {by['browser']} in small browser views inside the page, which use more memory. A 2 GB panel opens at most 6 in one view, and one "
+                  f"with less than about 1.5 GB at most 4. A view with more opens in Home Assistant's own page there.")
+        if pages:
+            print(f"- {pages} view(s) in Home Assistant's own page, which draws every card in them ({by['page']}).")
         return 1
     if unchecked:
         return _partial(unchecked)
     if needs_panel_check:
-        print("CHECK ON PANEL: zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel).")
+        print("CHECK ON PANEL: Vitro draws every card in this file, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel).")
         return 2
-    print("PASS: 100% Vitro-native (zero GeckoView triggers).")
+    print(f"Vitro draws all {cards} cards itself.")
     return 0
 
 

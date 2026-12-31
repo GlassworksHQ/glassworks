@@ -15,6 +15,9 @@ import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
+import { withBase } from '../basePath';
+import { registry } from './registry';
+import { ROUTES } from './routes';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { Shards } from './Shards';
@@ -95,7 +98,8 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const t = useKilnT();
   const tx = useText();
   const methods = frame.recoveryMethods;
-  const [methodId, setMethodId] = useState(() => methods?.[0]?.id ?? '');
+  const methodId = s.recoveryMethod;
+  const setMethodId = (id: string) => { session.store.dispatch({ type: 'recovery-method', id }); };
   const method = methods?.find((m) => m.id === methodId) ?? methods?.[0];
   const steps = method ? method.steps : frame.recoverySteps;
   const showRecovery = method ? !!method.showRecovery : true;
@@ -423,12 +427,37 @@ export function WrongFrameScreen({
   );
 }
 
+/** A device came back that isn't the one set-up started on, or may not be. Nothing goes to it before the answer. */
+export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure'; session: StandardSession; base: string }) {
+  const t = useKilnT();
+  const again = () => { session.answerSamePanel('again'); };
+  return (
+    <section className="card" aria-labelledby="h" role="alert">
+      <p className={x.eyebrow}><i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />{t('wizard.yourTurn')}</p>
+      <h2 id="h">{ask === 'other' ? t('samePanel.other.title') : t('samePanel.unsure.title')}</h2>
+      <p className="lede">{ask === 'other' ? t('samePanel.other.body') : t('samePanel.unsure.body')}</p>
+      <div className={x.connectActs}>
+        {ask === 'other'
+          ? <button type="button" className="btn ember" onClick={again}>{t('common.tryAgain')}</button>
+          : <>
+            <button type="button" className="btn ember" onClick={() => { session.answerSamePanel('same'); }}>{t('samePanel.same')}</button>
+            <button type="button" className="btn ghost" onClick={again}>{t('samePanel.another')}</button>
+          </>}
+        {/* set-up from its first step, on a fresh page that knows nothing of the first panel: no Wi-Fi password, address, choice or backup of it goes along */}
+        <button type="button" className="btn ghost" onClick={() => { registry.startOver(base); window.location.assign(withBase(`${base}${ROUTES['set-up']}`)); }}>{t('samePanel.new')}</button>
+      </div>
+    </section>
+  );
+}
+
 /** 3 · Your turn: a sheet over the step when the browser needs a click. */
 export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string }) {
   const t = useKilnT();
   const tx = useText();
   const ask = s.ask;
   const copy = ask && asks[ask.kind];
+  // before the app is on it, a panel whose own home screen is off already shows Android's "is starting", for as long as that takes
+  const appNext = ask?.kind === 'adb' || (ask?.kind === 'connect' && s.setup.phase === 'waiting' && s.setup.appNext);
   return (
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
@@ -437,11 +466,17 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
           {copy && <>
             <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
-            <Dialog.Description>{copy.body} {t('ask.modeChanged')}</Dialog.Description>
+            <Dialog.Description asChild>
+              <div className={x.turnText}>
+                <p>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</p>
+                {ask.kind === 'adb' && <p>{t('explain.said.installed')} {t('ask.waits', { the })}</p>}
+                {appNext && <p>{t('ask.stillStarting', { the })}</p>}
+              </div>
+            </Dialog.Description>
             <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
             <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{t('ask.choose', { the })}</button>
             {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
-            {ask.error && <p className="status err" role="alert">{tx(ask.error)}</p>}
+            {ask.error && <p className="status err" role="alert">{tx(ask.error)}{ask.kind === 'adb' && ask.notPicked ? ` ${t('ask.notListed')}` : ''}</p>}
             {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
             {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
           </>}
@@ -733,9 +768,18 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
   );
 }
 
-export function Waiting({ setup }: { setup: Extract<Setup, { phase: 'waiting' }> }) {
+/** `ask`: what the person picks next in the browser's list. Nothing runs out meanwhile, so no clock runs either. */
+export function Waiting({ setup, ask, the = 'the panel' }: { setup: Extract<Setup, { phase: 'waiting' }>; ask?: AskKind; the?: string }) {
   const t = useKilnT();
   const tx = useText();
+  if (ask) {
+    return (
+      <section className="card" aria-labelledby="h">
+        <h2 id="h">{t('waiting.pick', { the })}</h2>
+        <p className="lede">{ask === 'adb' ? `${t('explain.said.installed')} ` : ''}{t('ask.waits', { the })}</p>
+      </section>
+    );
+  }
   const connecting = /^Connecting\b/.test(setup.note);
   return (
     <section className="card" aria-labelledby="h">
@@ -752,7 +796,7 @@ const paneIcon = (id: string) => paneById(id)?.icon;
 export function SetUp(p: SP) {
   const setup = p.s.setup;
   switch (setup.phase) {
-    case 'waiting': return <Waiting setup={setup} />;
+    case 'waiting': return <Waiting setup={setup} ask={p.s.ask?.kind} the={p.frame.the} />;
     case 'settings': return <Settings {...p} setup={setup} />;
     case 'wifi': return <Wifi busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'ha': return <HomeAssistant key={`ha ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} />;
@@ -1401,13 +1445,14 @@ export function UndoRemove({ s, session, frame }: P) {
 function StartupQuestion({ answer, choose }: { answer?: StartupScreen; choose: (answer?: StartupScreen) => void }) {
   const t = useKilnT();
   const help = answer === 'home' ? t('diagnosis.startup.homeHelp')
+    : answer === 'starting' ? t('diagnosis.startup.startingHelp')
     : answer === 'logo' ? t('diagnosis.startup.logoHelp')
     : answer === 'blank' ? t('diagnosis.startup.blankHelp') : t('diagnosis.startup.skip');
   return (
     <div className={x.step} role="group" aria-labelledby="startup-q">
       <b id="startup-q">{t('diagnosis.startup.question')}</b>
       <div className={x.startupAnswers}>
-        {(['home', 'logo', 'blank'] as const).map((a) => (
+        {(['home', 'starting', 'logo', 'blank'] as const).map((a) => (
           <button type="button" className="btn ghost" key={a} aria-pressed={a === answer}
             onClick={() => { choose(answer === a ? undefined : a); }}>
             {t(`diagnosis.startup.${a}`)}
@@ -1435,7 +1480,10 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
-  const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
+  const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
+  // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
+  const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'
+    ? frame.recoveryNote : undefined;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
@@ -1510,6 +1558,15 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <span>{advice.fix}</span>
             </div>
           )}
+          {advice.startOver?.title && <p className="small">{tx(advice.startOver.title)}</p>}
+          {advice.startOver && (
+            <ol className={x.stepList} aria-label={t('connect.steps')}>
+              {advice.startOver.steps.map((step, i) => (
+                <li key={step}><span className={x.stepNum} aria-hidden="true">{i + 1}</span><span>{frameRich(step)}</span></li>
+              ))}
+            </ol>
+          )}
+          {cableNote && <Note tone="info" title={cableNote.title}>{cableNote.body}</Note>}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>
@@ -1519,6 +1576,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {!f.backup?.diagnostic && saved}
+      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>

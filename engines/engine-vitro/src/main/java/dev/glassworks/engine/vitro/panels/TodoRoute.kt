@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Locale
@@ -52,11 +53,22 @@ internal data class TodoChoice(val id: String, val name: String, val icon: Strin
 internal fun VitroCardContext.todoName(state: EntityState): String =
     if (HaRelease.has(HaChange.DEFAULT_NAME_FROM_REGISTRY, haConfig())) state.displayName else state.friendlyName
 
-/** data/todo.ts getTodoLists(..., false). An explicitly selected list need not be in this picker. */
-internal fun VitroCardContext.todoChoices(): List<TodoChoice> {
+/** The entity IDs in HA's `get_states` answer that start with [prefix], a domain and its dot. */
+internal fun stateIds(states: JSONArray, prefix: String): Set<String> = buildSet {
+    for (i in 0 until states.length()) {
+        val id = states.optJSONObject(i)?.opt("entity_id") as? String ?: continue
+        if (id.startsWith(prefix) && HaDashboardClient.isValidEntityId(id)) add(id)
+    }
+}
+
+/**
+ * data/todo.ts getTodoLists(..., false). An explicitly selected list need not be in this picker. [gone]: lists Home
+ * Assistant no longer has, which an earlier dashboard left in the store.
+ */
+internal fun VitroCardContext.todoChoices(gone: Map<String, EntityState> = emptyMap()): List<TodoChoice> {
     val compare = HaStringCompare(Locale.forLanguageTag(HaLocale.current.language))
     return store.orderedIds().asSequence().filter { it.startsWith("todo.") && HaDisplay.registry[it]?.hidden != true }
-        .mapNotNull { store[it] }.filter { it.state != "unavailable" }
+        .mapNotNull { store[it] }.filter { it !== gone[it.entityId] && it.state != "unavailable" }
         .map { TodoChoice(it.entityId, todoName(it), MdiIcons.resolveIconName(null, it)) }
         .sortedWith(compareBy(compare) { it.name }).toList()
 }

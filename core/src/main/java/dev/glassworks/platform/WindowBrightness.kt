@@ -26,6 +26,14 @@ internal object WindowBrightness {
     }
 
     /**
+     * Whether 0 turns the backlight off, as far as Android says: Android 10 and older pass a 0 on where the device's
+     * minimum is 0 (the lululemon Mirror's), and raise it anywhere else. Newer ones keep 0 for the least light there is.
+     */
+    fun goesOff(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.R && runCatching {
+        context.resources.run { getInteger(getIdentifier("config_screenBrightnessSettingMinimum", "integer", "android")) }
+    }.getOrNull() == 0
+
+    /**
      * As PowerManagerService reads it: a device's three floats count only when it sets them all, and with one left at
      * -2 (not set) or missing, its 1 to 255 values do ([integer]). 0 when it says neither.
      */

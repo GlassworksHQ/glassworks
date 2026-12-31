@@ -29,7 +29,8 @@ export type { AppSettings };
 /** What the setup step shows, one phase at a time (Glassworks over adb). */
 export type Setup =
   /** `typical`: how long it usually takes, in the frame's words ("1–2 minutes"), where they say */
-  | { phase: 'waiting'; note: string; typical?: string }
+  /** `appNext`: the app may not be on the device yet, and going on installs it */
+  | { phase: 'waiting'; note: string; typical?: string; appNext?: true }
   /** `installing`: the app is going in; provision's AppPhases so far, the last one now */
   /** `apply`: the app is on already (a frame whose install put it on): the step applies the settings, no install */
   | { phase: 'settings'; installing?: AppPhase[]; error?: string; update: boolean; apply?: true; chosen?: AppSettings }
@@ -95,6 +96,8 @@ export interface Failure {
   at: number;
   /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
   connectHelp?: boolean;
+  /** The panel has to be put in recovery mode, so Failure shows the frame's steps for it: `again`, or it still ran Android */
+  startOver?: 'android' | 'again';
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */
@@ -238,7 +241,8 @@ export interface LoaderRestartState {
 export interface WizardState extends Partial<SetupOffers> {
   flow: Flow;
   screen: Screen;
-  ask?: { kind: AskKind; busy: boolean; error?: string };
+  /** `notPicked`: the browser's list closed with nothing picked, so the panel may not have been in it yet */
+  ask?: { kind: AskKind; busy: boolean; error?: string; notPicked?: boolean };
   progress: { overall: number; phase: Phase; title: string; sub: string; started: number };
   /** a write was flashed and verified: from here on, a failure has changed the panel */
   wrote: boolean;
@@ -274,6 +278,8 @@ export interface WizardState extends Partial<SetupOffers> {
   backup?: SavedBackup;
   /** True once the current run saved its backup (so Firing can offer an early download without showing an older run's). */
   backupSavedThisRun?: boolean;
+  /** The way into recovery mode chosen on Connect (KilnFrame.recoveryMethods), for its steps after a stop and on Try again. */
+  recoveryMethod?: string;
   log: string[];
   parts: [string, Part][];
   setup: Setup;
@@ -284,6 +290,8 @@ export interface WizardState extends Partial<SetupOffers> {
   busy?: string;
   /** A different dedicated frame detected over ADB before anything was written (shown in WrongFrameDialog). */
   wrongFrame?: DetectedFrame;
+  /** The device that came back may not be the one set-up started on: `other`, it isn't; `unsure`, only the person can tell. */
+  samePanel?: 'other' | 'unsure';
   /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
   loaderRestart?: LoaderRestartState;
   /** True when the frame's release line has no stable release yet and Kiln will install its newest beta (issue 4902). */
@@ -298,10 +306,11 @@ export type Action =
   | { type: 'partition'; part: string; state: PartState; info: Omit<Part, 'state'> }
   | { type: 'ask'; kind: AskKind }
   | { type: 'ask-busy' }
-  | { type: 'ask-error'; error: string }
+  | { type: 'ask-error'; error: string; notPicked?: boolean }
   | { type: 'ask-end' }
   | { type: 'setup'; setup: Setup }
   | { type: 'undo'; patch: Partial<UndoState> }
+  | { type: 'recovery-method'; id: string }
   | { type: 'fail'; failure: Failure }
   | { type: 'done'; done: DoneState }
   | { type: 'busy'; busy?: string }
@@ -311,6 +320,7 @@ export type Action =
   | { type: 'nothing-written' }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
+  | { type: 'same-panel'; ask?: 'other' | 'unsure' }
   | { type: 'loader-restart'; state?: LoaderRestartState }
   | { type: 'release-beta'; beta: boolean };
 
@@ -340,6 +350,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
       return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
+    case 'recovery-method': return { ...s, recoveryMethod: a.id };
     case 'start':
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
@@ -394,9 +405,9 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'ask':
       return { ...s, ask: { kind: a.kind, busy: false } };
     case 'ask-busy':
-      return s.ask ? { ...s, ask: { ...s.ask, busy: true, error: undefined } } : s;
+      return s.ask ? { ...s, ask: { ...s.ask, busy: true, error: undefined, notPicked: undefined } } : s;
     case 'ask-error':
-      return s.ask ? { ...s, ask: { ...s.ask, busy: false, error: a.error } } : s;
+      return s.ask ? { ...s, ask: { ...s.ask, busy: false, error: a.error, notPicked: a.notPicked } } : s;
     case 'ask-end':
       return { ...s, ask: undefined };
     case 'setup':
@@ -429,6 +440,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return !!s.panes === a.steps.panes && !!s.shards === a.steps.shards && !!s.dashboard === a.steps.dashboard ? s : { ...s, ...a.steps };
     case 'wrong-frame':
       return { ...s, wrongFrame: a.detected, ask: undefined };
+    case 'same-panel':
+      return { ...s, samePanel: a.ask, ask: undefined };
     case 'loader-restart':
       return { ...s, loaderRestart: a.state };
     case 'release-beta':

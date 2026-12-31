@@ -22,8 +22,10 @@ internal fun bubbleRowLeast(pinned: Boolean, showIcon: Boolean, large: Boolean):
 internal class BubbleSubLayout(
     private val subs: BubbleSubButtons, private val grid: BubbleSubButtons.Grid? = null, private val rowSize: Float = 1f,
     private val rowHeight: Float = 56f, private val cardGap: Float = 8f,
+    private val style: (BubbleSubButtons.Button) -> Size? = { null },
     private val natural: (BubbleSubButtons.Button) -> Float?,
 ) {
+    class Size(val width: Float?, val height: Float?)
     class Box(val x: Float, val y: Float, val w: Float, val h: Float)
 
     val boxes = LinkedHashMap<BubbleSubButtons.Button, Box>()
@@ -31,11 +33,12 @@ internal class BubbleSubLayout(
     private fun shown(g: BubbleSubButtons.Group) = g.buttons.filter { natural(it) != null }
     private fun shown(groups: List<BubbleSubButtons.Group>) = groups.filter { shown(it).isNotEmpty() }
 
-    /** `.rows-2 .bubble-sub-button { height: 20px }`, whatever its own height. */
-    private val BubbleSubButtons.Button.tall: Float get() = if (!inlineSlider && grid == BubbleSubButtons.Grid.TWO_ROWS) SHORT else height
+    private val BubbleSubButtons.Button.tall: Float
+        get() = style(this)?.height ?: if (!inlineSlider && grid == BubbleSubButtons.Grid.TWO_ROWS) SHORT else height
 
     /** A button's width before its group has any to give or take: its own `width`, else its content's, 36 px at least. */
     private fun basis(b: BubbleSubButtons.Button, group: Float?, share: Int): Float {
+        style(b)?.width?.let { return maxOf(MIN, it) }
         val w = b.width ?: return maxOf(MIN, natural(b)!!)
         // ensureSliderForSubButton sets the wrapper width directly, without taking out any gaps.
         if (b.inlineSlider) return if (group == null) w else w / 100f * group
@@ -173,7 +176,7 @@ internal class BubbleSubLayout(
             // space-* is invalid for align-items. The default stretches only auto widths.
             val align = g.justify?.takeUnless { it.startsWith("space") }
             for (b in of) {
-                val bw = if (b.fill || (b.width == null && align == null)) w else own(b)
+                val bw = if (b.fill || (b.width == null && style(b)?.width == null && align == null)) w else own(b)
                 boxes[b] = Box(x + spread(align, w - bw, 1).first, at, bw, b.tall)
                 at += b.tall + GAP
             }

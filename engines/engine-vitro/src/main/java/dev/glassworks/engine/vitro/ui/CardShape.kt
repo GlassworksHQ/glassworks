@@ -98,7 +98,7 @@ internal object CardShape {
         }
         value(RADIUS) { v ->
             if (mod.borderRadiusDp == null && mod.borderRadiusCss == null) {
-                val corners = CssCorners.parse(v.ifEmpty { "12px" }, CssLength.HA_ROOT_FONT_PX * theme.fontScale) ?: return@value
+                val corners = CssCorners.parse(v.ifEmpty { "12px" }, theme.em) ?: return@value
                 out = out.copy(cardBorderRadiusDp = corners.even ?: theme.cardBorderRadiusDp, cardBorderRadiusCss = v.takeIf { corners.even == null })
             }
         }

@@ -26,6 +26,7 @@ custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-varian
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
@@ -59,9 +60,10 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
-screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always|eventTypes=
+screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,dim,always|eventTypes=
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|eventTypes=|disabledByDefault
 sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -131,6 +133,7 @@ custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-varian
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
@@ -164,9 +167,10 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
-screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always|eventTypes=
+screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,dim,always|eventTypes=
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|eventTypes=|disabledByDefault
 sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -239,6 +243,7 @@ custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-varian
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
@@ -272,9 +277,10 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
-screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always|eventTypes=
+screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,dim,always|eventTypes=
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|eventTypes=|disabledByDefault
 sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -335,6 +341,7 @@ custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-varian
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
@@ -368,9 +375,10 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
-screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always|eventTypes=
+screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,dim,always|eventTypes=
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|eventTypes=|disabledByDefault
 sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -431,6 +439,7 @@ custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-varian
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
@@ -464,9 +473,10 @@ radio_helper|-2025519167|TextSensorEntity|Radio helper|mdi:shield-check-outline|
 radio_mode|1412608654|SelectEntity|Radio mode|mdi:zigbee||CONFIG|authOnly=true|options=Off,Zigbee coordinator (TCP),Zigbee router (repeater),Thread border router,Thread router (repeater)|eventTypes=|disabledByDefault
 radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=|eventTypes=
+reply_speaker|-621246639|TextEntity|Play replies on|mdi:speaker-wireless||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=|eventTypes=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=|eventTypes=
-screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always|eventTypes=
+screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,dim,always|eventTypes=
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|eventTypes=|disabledByDefault
 sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault

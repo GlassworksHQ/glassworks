@@ -3,7 +3,7 @@
 FRAME_ID=lululemon-mirror-1.1
 # Never below the newest released frame bundle (FRAME-CHANGELOG.md): Kiln builds this boot image from main, which
 # carries the same files as frame 1.1.7, so 0.1.0 made the app offer 1.1.7 to panels that already had it.
-BOOT_FRAME_VERSION=1.1.8
+BOOT_FRAME_VERSION=1.1.9
 PKG=dev.glassworks.generic_android
 ACTIVITY=$PKG/dev.glassworks.generic.Launcher
 # Mirror 1.1 keeps its 1080x1920 boot animation at /product/media/bootanimation.zip (read from super.img).
@@ -39,16 +39,18 @@ frame_boot() {
     chmod 0640 "$_ak" 2>/dev/null
     chcon u:object_r:adb_keys_file:s0 "$_ak" 2>/dev/null || restorecon "$_ak" 2>/dev/null
   fi
-  # Android 10 stock adbd reads /adb_keys directly at startup before AdbDebuggingManager loads
-  # /data/misc/adb/adb_keys. Bind-mount the installer key onto /adb_keys unless revoked or disabled
-  # so first-boot WebUSB ADB authenticates cleanly without waiting for an on-screen prompt.
-  if [ -f /adb_keys ] && [ -s "$HERE/glassworks_adb_keys" ] \
-      && [ ! -f "${ROOT:-/data/glassworks}/agent/adb-revoked" ] \
-      && [ "$(getprop persist.glassworks.adb_auth 2>/dev/null)" != off ]; then
-    cp -f "$HERE/glassworks_adb_keys" "$HERE/gw_adb_keys" 2>/dev/null
+  # adbd reads /adb_keys at each connection, before /data/misc/adb/adb_keys. A file in RAM goes over it: the installer's
+  # key, so first-boot WebUSB ADB works without an on-screen prompt, or nothing once that key was removed on Manage. Empty
+  # too, because the stock file holds the maker's own key. The agent then adds the allowed computers
+  # (glassworks_agent.sh). adb_auth=off: left as stock.
+  _ar=${GW_ADB_ROOT:-/adb_keys}
+  if [ -f "$_ar" ] && [ "$(getprop persist.glassworks.adb_auth 2>/dev/null)" != off ]; then
+    # adb-revoked without a line: the key was allowed again.
+    if [ -s "${ROOT:-/data/glassworks}/agent/adb-revoked" ]; then true 2>/dev/null > "$HERE/gw_adb_keys"
+    else cat "$HERE/glassworks_adb_keys" 2>/dev/null > "$HERE/gw_adb_keys"; fi
     chmod 0644 "$HERE/gw_adb_keys" 2>/dev/null
     chcon u:object_r:adb_keys_file:s0 "$HERE/gw_adb_keys" 2>/dev/null || true
-    mount -o bind "$HERE/gw_adb_keys" /adb_keys 2>/dev/null || true
+    mount -o bind "$HERE/gw_adb_keys" "$_ar" 2>/dev/null || true
   fi
 }
 

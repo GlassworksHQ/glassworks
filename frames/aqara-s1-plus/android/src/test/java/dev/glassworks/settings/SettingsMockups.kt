@@ -50,7 +50,7 @@ class SettingsMockups {
     ): KioskSettingsOverlay {
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         val app = RuntimeEnvironment.getApplication()
-        KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
+        KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f; screenMode = "presence" }
         val radio = radioDefinition(app, FixedReadout(if (radioRunning) facts else null, running = radioRunning))
         val panes = listOf(
             MenuFixture.cardOnly("voice", "Voice", "Assist and timers"),
@@ -188,7 +188,7 @@ class SettingsMockups {
         shot("settings-07-edit-a-value", menu(radioRunning = true), "dashboard") { it.previewEdit("Home Assistant") }
         shot("settings-08-restart-needed", menu(radioRunning = true), "dashboard") { it.previewRestart() }
         shot("settings-09-voice", menu(radioRunning = true), "voice")
-        shot("settings-11-idle-picker", menu(radioRunning = true), "screen") { it.previewEdit("Turn off when idle") }
+        shot("settings-11-idle-picker", menu(radioRunning = true), "screen") { it.previewEdit("Idle timeout") }
         shot("settings-13-radio-on", menu(radioRunning = true, facts = coordinator), "radio")
         shot("settings-14-radio-off-asks", menu(radioRunning = true, facts = coordinator), "radio") { it.previewConfirm("radio") }
         shot("settings-15-pane-cant-run", menu(radioRunning = true, extra = listOf(cantRun)), "example")

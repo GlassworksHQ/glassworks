@@ -3,7 +3,7 @@
 // request goes to its own origin.
 import { type DashboardEngine, NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { setupText as t } from '../i18n/setup';
-import { ChannelSetup, type SetupSteps, type WifiSteps } from '../setup/channelSetup';
+import { ChannelSetup, type SetupSteps, type WifiSteps, why } from '../setup/channelSetup';
 import { THREAD_FROM_HA } from '../setup/radioPlan';
 import type { Setup } from '../wizard/state';
 
@@ -104,9 +104,9 @@ export class LanSession implements SetupSteps, WifiSteps {
     this.steps = new ChannelSetup({
       // This page comes from the app, so it always has a channel: running out of tries is an error here,
       // never the wizard's "older app without one" (which would show Done).
-      open: async (tries) => {
+      open: async (tries, wanted) => {
         let last: unknown;
-        for (let i = 0; i < tries; i++) {
+        for (let i = 0; i < tries && wanted(); i++) {
           let c: SetupChannel | undefined;
           try {
             c = new SetupChannel(await d.openStream());
@@ -122,9 +122,10 @@ export class LanSession implements SetupSteps, WifiSteps {
       },
       phase: () => (this.state.view.at === 'setup' ? this.state.view.setup : { phase: 'waiting', note: '' }),
       show: (setup) => this.showStep(setup),
+      note: (line) => { console.warn(line); },
       here: () => this.state.view.at === 'setup',
       done: () => this.done(),
-      unreachable: (e) => this.set({ view: { at: 'lost', error: e instanceof Error ? e.message : t('lan.error.lost') } }),
+      unreachable: (e) => { this.set({ view: { at: 'lost', error: e instanceof Error ? why(e) : t('lan.error.lost') } }); },
       // this page comes from the app on the panel, which has everything the Thread step can ask for
       app: async () => ({ code: THREAD_FROM_HA }),
       openTab: d.openTab,

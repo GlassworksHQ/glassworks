@@ -587,7 +587,12 @@ class DashboardSubscriptionTest {
         host.portMessages.clear()
         val page2 = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
         page2.load("$base/wall-test/living")
-        awaitMain("page2 deferred") { subs().size == 3 }
+        // Wait for showConfig (which clears runtimeEntities on a new dashboard) and deferral before watching at runtime.
+        awaitMain("page2 deferred") {
+            subs().size == 3 &&
+                vitroView(page2).dashboard != null &&
+                vitroView(page2).scheduler.awaitingOtherViewsStates
+        }
         val before = subs().size
         val watch = page2.javaClass.getDeclaredMethod("watchRuntimeEntity", String::class.java).apply { isAccessible = true }
         watch.invoke(page2, "sensor.kitchen_temp")

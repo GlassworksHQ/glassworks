@@ -31,7 +31,7 @@
       },
       "connect": {
         "title": "Anslut till din panel",
-        "body": "Anslut den till den här datorn medan Glassworks körs."
+        "body": "Anslut den till den här datorn och låt den vara på."
       }
     },
     "time": {

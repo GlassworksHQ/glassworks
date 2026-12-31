@@ -32,7 +32,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   const r = new Steps(p, onStep);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, XL_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }) });
   o.onPhase?.({ step: 'home' });
   r.step('Shelly\'s launcher');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -74,7 +74,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, XL_APP);
   await compileInBackground(r, XL_APP);
-  return others.length ? { otherLaunchers: others } : {};
+  return { ...(others.length ? { otherLaunchers: others } : {}), ...(keptNewer ? { keptNewer } : {}) };
 }
 
 /**

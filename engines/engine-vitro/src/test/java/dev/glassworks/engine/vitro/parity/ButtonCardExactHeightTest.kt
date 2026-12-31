@@ -98,6 +98,18 @@ class ButtonCardExactHeightTest {
         assertEquals(35.0, exact(one), 0.01)
     }
 
+    /** The paddings over and under a cell are rounded together: 7.5 and 7.5 device px are 15, not 8 and 8. */
+    @Test fun aCellsPaddingsAreRoundedOnce() {
+        for (cell in listOf("""{"height":"30px"}""", """{"height":"60px"},{"max-height":"30px"}""", """{"height":"30px"},{"max-height":"100%"}""")) {
+            val card = button("""{"icon":"mdi:home","name":"Lamp","styles":{"card":[{"padding":"0"}],"img_cell":[$cell,{"padding":"5px 0"}]}}""").inCell(486)
+            // 45 px of cell, 15 of paddings, a 33 px line and 2 of border.
+            assertEquals(cell, 95, card.measuredHeight)
+            assertEquals(cell, 95.0, exact(card), 0.01)
+        }
+        val limited = button("""{"icon":"mdi:home","name":"Lamp","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-height":"30.2px"}]}}""").inCell(486)
+        assertEquals("a square icon cut off at 30.2 px", 80.3, exact(limited), 0.02)
+    }
+
     @Test fun anEmptyCustomFieldIsOnlyItsPadding() {
         // button-card draws `<div id="a" class="ellipsis"></div>`: no line in it. A blank one collapses (`white-space: nowrap`).
         for ((value, style) in listOf("" to "", " " to "", "" to ""","custom_fields":{"a":[{"line-height":"40px"}]}""")) {
@@ -187,7 +199,7 @@ class ButtonCardExactHeightTest {
     @Test fun whatVitroDoesntDrawAsHaIsNotExact() {
         fun card(more: String) = exact(button("""{"show_icon":false,"name":"Lamp",$more}""").inCell(486))
         for (name in listOf("""{"margin-top":"5%"}""", """{"padding":"5% 0"}""")) assertTrue(name, card(""""styles":{"name":[$name]}""").isNaN())
-        assertTrue("7.1.1 returns the blank card before its ratio's box", exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)).isNaN())
+        assertEquals("7.1.1 returns the blank card before its ratio's box", 0.0, exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)), 0.01)
         // `pre-line` collapses blanks, not a new line.
         val style = """"styles":{"card":[{"padding":"0"}],"custom_fields":{"a":[{"white-space":"pre-line"}]}}"""
         assertEquals(35.0, card(""""custom_fields":{"a":"  "},$style"""), 0.01)
@@ -197,7 +209,7 @@ class ButtonCardExactHeightTest {
     @Test fun aPictureInACellOfUnknownWidthIsNotExact() {
         val card = button("""{"show_name":false,"show_entity_picture":true,"entity_picture":"/local/none.png","size":"100%","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-width":"50.5px"}]}}""").inCell(486)
         val cell = ParityViews.all(card).first { it is dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight } as dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight
-        assertTrue("its cell's: ${cell.exactNaturalHeight(Float.NaN)}", cell.exactNaturalHeight(Float.NaN).isNaN())
+        assertTrue("its cell's: ${cell.exactNaturalHeight(Float.NaN, Float.NaN)}", cell.exactNaturalHeight(Float.NaN, Float.NaN).isNaN())
         assertTrue(exact(card).isNaN())
     }
 

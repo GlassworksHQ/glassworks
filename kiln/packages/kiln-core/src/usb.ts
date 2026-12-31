@@ -56,6 +56,8 @@ export interface UsbSilentUpdates { state: 'allowed' | 'declined' | 'refused' | 
 
 export interface UsbInstalled {
   plan: UsbPlan;
+  /** The device already had this newer version of the app, which stayed; Done says so. */
+  keptNewer?: string;
   grants: UsbGrant[];
   silentUpdates: UsbSilentUpdates;
   home: { how: 'set-home-activity' | 'chooser'; state: 'set' | 'unconfirmed' };
@@ -69,7 +71,8 @@ export interface UsbInstalled {
 export type UsbPhase =
   | { step: 'read' }
   | { step: 'apk'; stage: 'copy' | 'install' }
-  | { step: 'grant' }
+  /** `kept`: the newer version the device already had, which stayed */
+  | { step: 'grant'; kept?: string }
   | { step: 'updates' }
   | { step: 'granted'; grants: UsbGrant[]; silentUpdates: UsbSilentUpdates }
   | { step: 'start' }
@@ -94,7 +97,8 @@ export interface OwnFrame { frame: string; name: string; route: string; hardware
 
 /** Refused before anything changed on the device. */
 export class Refused extends Error {
-  constructor(why: string) { super(`${why} Nothing was changed.`); }
+  /** `why` alone, so a page can show the whole of it in the person's language. */
+  constructor(readonly why: string) { super(`${why} Nothing was changed.`); }
 }
 
 /** Refused because the device has a frame of its own, which installs from its own page in Kiln; `why` is the frame's words. */
@@ -170,8 +174,11 @@ export interface UsbFrame {
   the: string;
   /** what the screens call the app it installs */
   app: string;
-  /** The APK's release line and ABI (Kiln's release route). */
-  apk: { line: string; abi: string };
+  /**
+   * The APK's release line and ABI (Kiln's release route). `older`: the line of the build for older Androids, and the API
+   * levels it is for. Kiln takes it once it has read the device.
+   */
+  apk: { line: string; abi: string; older?: { line: string; apis: { min: number; max: number } } };
   /** The apps it installs: a picked APK must be one of them. */
   apps: readonly UsbApp[];
   /** The Android it needs, as the first screen says it: with the release's APK, and with a picked file (any build). */
@@ -216,6 +223,8 @@ export interface UsbSim {
     device: PanelShell & { app?: UsbApp }; apk: Uint8Array; apkName: string; usb: { vendorId: number; productName?: string }; known: boolean;
     /** the stand-in release's APK for each ABI, for the release demos; without it, `apk` for every ABI */
     release?: Readonly<Record<string, Uint8Array>>;
+    /** the same for the line of the build for older Androids (UsbFrame `apk.older`) */
+    older?: Readonly<Record<string, Uint8Array>>;
   };
   /** Its detection fixtures, by the role the on-device page's ?demo=… states ask for (OnDeviceRole). */
   browsers?: Partial<Record<OnDeviceRole, BrowserFacts>>;

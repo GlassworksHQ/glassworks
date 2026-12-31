@@ -54,7 +54,7 @@ object BuiltInShards {
         BuiltIn(
             id = "intercom",
             name = "Intercom",
-            version = "1.1.0",
+            version = "1.2.0",
             uses = listOf("network", "microphone", "speaker", "camera"),
             packagePrefix = "dev.glassworks.shard.intercom.",
             libraries = listOf("libintercom.so", "libbaresip.so", "libre.so"),

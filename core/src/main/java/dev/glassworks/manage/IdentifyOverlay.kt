@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import dev.glassworks.platform.OverlayWindow
 import dev.glassworks.platform.PanelAddress
 import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassPill
@@ -74,8 +75,8 @@ class IdentifyOverlay(
             finish()
             return
         }
-        screen.stayReadable(REASON, true, keepOn = false)
-        screen.wake(REASON)
+        screen.stayReadable(ScreenReason.IDENTIFY, true, keepOn = false)
+        screen.wake(ScreenReason.IDENTIFY)
         view = v
         screen.onWake = {
             wasAsked = false
@@ -94,29 +95,27 @@ class IdentifyOverlay(
         val restoreDark = wasAsked && !inControl()
         remove(softly = !restoreDark && !saysWho(), clearReadable = !restoreDark)
         if (restoreDark) {
-            screen.sleep(REASON)
-            screen.stayReadable(REASON, false)
+            screen.sleep(ScreenReason.IDENTIFY)
+            screen.stayReadable(ScreenReason.IDENTIFY, false)
         }
         wasAsked = false
     }
 
     private fun finish() {
-        screen.stayReadable(REASON, false)
-        if (wasAsked && !inControl()) screen.sleep(REASON)
+        screen.stayReadable(ScreenReason.IDENTIFY, false)
+        if (wasAsked && !inControl()) screen.sleep(ScreenReason.IDENTIFY)
         wasAsked = false
     }
 
     private fun remove(softly: Boolean = false, clearReadable: Boolean = true) {
         main.removeCallbacks(end)
         screen.onWake = null
-        if (clearReadable) screen.stayReadable(REASON, false)
+        if (clearReadable) screen.stayReadable(ScreenReason.IDENTIFY, false)
         view?.let { wm.takeDown(it, softly) }
         view = null
     }
 
     companion object {
-        private const val REASON = "identify"
-
         /** The overlay's view, also for the mock-ups. */
         fun build(context: Context, name: String, address: String, onClose: () -> Unit): FrameLayout {
             val look = OverlayLook.now(context)

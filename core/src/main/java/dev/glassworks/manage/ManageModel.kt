@@ -5,8 +5,10 @@
 package dev.glassworks.manage
 
 import dev.glassworks.pane.PaneState
-import dev.glassworks.pane.paneState
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.paneState
+import dev.glassworks.screen.ScreenHistory
 import dev.glassworks.theme.Themes
 
 /**
@@ -71,6 +73,10 @@ data class PanelStatus(
     val gitCommit: String = "",
     /** Screen pixel dimensions and density, when known. */
     val display: PanelDisplay? = null,
+    /** By section, what only the API, a backup and a copy to another panel see ([dev.glassworks.settings.CoreSettings.apiRows]). */
+    val apiRows: Map<String, List<SettingsItem>> = emptyMap(),
+    /** What the screen did lately, newest first, for the Screen page; null without one. */
+    val screenDid: List<ScreenHistory.Entry>? = null,
 ) {
     companion object {
         /** The S1's glass, 1440 by 720. */

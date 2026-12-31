@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
 import android.util.Base64
 import android.view.View
 import android.view.View.MeasureSpec
@@ -19,6 +20,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.OwnHeightSlot
 import dev.glassworks.engine.vitro.cards.PictureCardView
@@ -27,11 +29,14 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.engine.vitro.ui.dashboardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -247,8 +252,19 @@ class OffscreenMeasureTest {
 
     @Test
     fun aPictureScrolledToAtOnceIsAsLargeAsOnAFreshPage() = pages("docked", picture = true) { page, fresh ->
-        fun Page.img() = all(frame).filterIsInstance<PictureCardView>().single().let { card -> all(card).filterIsInstance<ImageView>().first { it.drawable != null || it.width == card.width } }
-        fun Page.shown() = (img().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
+        fun Page.img(): ImageView? =
+            all(frame).filterIsInstance<PictureCardView>().singleOrNull()?.let { card ->
+                all(card).filterIsInstance<ImageView>().firstOrNull { it.drawable != null || it.width == card.width }
+            }
+        fun Page.shown(): Pair<Int, Int>? = (img()?.drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
+        fun Page.describe(): String {
+            val card = all(frame).filterIsInstance<PictureCardView>().singleOrNull() ?: return "no PictureCardView"
+            val iv = all(card).filterIsInstance<ImageView>().firstOrNull { it.drawable != null || it.width == card.width }
+                ?: return "no matching ImageView (card.width=${card.width}, imageViews=${all(card).filterIsInstance<ImageView>().map { "${it.width}x${it.height}:${it.drawable?.javaClass?.simpleName}" }})"
+            val bmp = (iv.drawable as? BitmapDrawable)?.bitmap
+                ?: return "ImageView has no BitmapDrawable (drawable=${iv.drawable?.javaClass?.simpleName}, size=${iv.width}x${iv.height})"
+            return "${bmp.width}x${bmp.height} (at ${at(iv)})"
+        }
         page.toggle()
         for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 100_000)
         val until = System.currentTimeMillis() + 10_000
@@ -259,9 +275,16 @@ class OffscreenMeasureTest {
             }
             Thread.sleep(10)
         }
-        assertTrue("it's shown", fresh.shown() != null)
-        assertEquals(fresh.shown(), page.shown())
-        assertEquals(fresh.at(fresh.img()), page.at(page.img()))
+        val freshImg = fresh.img()
+        val pageImg = page.img()
+        val freshShown = fresh.shown()
+        val pageShown = page.shown()
+        assertTrue(
+            "picture did not load on both pages within 10 s (fresh=${fresh.describe()}, page=${page.describe()})",
+            freshShown != null && pageShown != null && freshImg != null && pageImg != null,
+        )
+        assertEquals("picture size mismatch (fresh=${fresh.describe()}, page=${page.describe()})", freshShown, pageShown)
+        assertEquals(fresh.at(freshImg!!), page.at(pageImg!!))
     }
 
     /** Numbers that change several times a second lay the page out again and again. The cards don't wait for that to end. */
@@ -527,4 +550,92 @@ class OffscreenMeasureTest {
         repeat(300) { frame() }
         assertEquals("as at first", first, page.cards.map { page.places(it) })
     }
+
+    /** The first cards are done and the page isn't still yet: the layout they ask for waits for the second toggle's cards too. */
+    private fun closingLayout(from: String) = pages(from) { page, _ ->
+        page.toggle()
+        page.slowly(0.0)
+        page.asked = 0
+        page.scroll.scrollTo(0, 1)
+        page.go()
+        repeat(22) { frame() }
+        assertEquals("all are done", 0, page.waiting)
+        assertEquals("the page scrolled just now", 0, page.asked)
+        page.owner.sidebar.toggle()
+        page.pass()
+        // The page takes its new width before the sidebar closes, or once it's open.
+        assertEquals("more wait now", from == "auto", page.waiting > 0)
+        page.asked = 0
+        // Half a second after the scroll.
+        repeat(12) { frame() }
+        assertTrue("it slides", page.owner.sidebar.motion.running)
+        assertEquals("none in the slide", 0, page.asked)
+        repeat(100) { frame() }
+        assertEquals(0, page.waiting)
+        assertTrue("one follows", page.asked > 0)
+    }
+
+    @Test fun theLayoutAfterTheCardsStaysOutOfAClosingSlide() = closingLayout("auto")
+    @Test fun theLayoutAfterTheCardsStaysOutOfAnOpeningSlide() = closingLayout("docked")
+
+    /** A cell as wide in whole px as before, whose stack's cards share a new exact width, stops waiting before its turn. */
+    private fun aStackThatNoLongerWaits() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val activity = a.get()
+        val page = dashboardContext(activity, null) // the page's scale, by which its cells and stacks count
+        val dp = page.resources.displayMetrics.density
+        val gap = Math.round(8 * dp)
+
+        class Section(width: Int) {
+            val stack = HorizontalStackRow(page, gap).apply {
+                dividerDrawable = GradientDrawable().apply { setSize(gap, 0) }
+                showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+                repeat(3) { addView(View(page), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
+            }
+            val grid = HaGridLayout(page, 12, 8 * dp, gap, false).apply {
+                cullsChildren = true
+                addView(View(page), HaGridLayout.LayoutParams(12, 3_000))
+                addView(FrameLayout(page).apply { addView(stack) }, HaGridLayout.LayoutParams(7, 100))
+            }
+            val cell = grid.getChildAt(1)
+            val scroll = ViewportCull.Scroller(page).apply { addView(grid) }
+            val cull = ViewportCull(scroll).also { scroll.cull = it }
+
+            init {
+                activity.setContentView(FrameLayout(activity).apply { addView(scroll) })
+                size(width)
+                cull.update()
+            }
+
+            fun size(width: Int) {
+                scroll.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, width, 400)
+            }
+
+            val shares get() = (0 until stack.childCount).map { stack.getChildAt(it).run { Triple(left, right, (layoutParams as CarrierParams).originFraction) } }
+        }
+
+        var cases = 0
+        for (width in 400..460) {
+            val (before, after) = Section(width).let { it.cell.width to it.shares } to Section(width + 1).let { it.cell.width to it.shares }
+            if (before.first != after.first || before.second == after.second) continue
+            cases++
+            val section = Section(width)
+            section.size(width + 1)
+            assertTrue("$width: it waits", section.grid.waits(section.cell))
+            assertEquals("$width: as before", before.second, section.shares)
+            // Every card is drawn from now on.
+            section.cull.release()
+            section.grid.requestLayout()
+            section.size(width + 1)
+            assertTrue("$width: it doesn't", !section.grid.waits(section.cell))
+            assertEquals("$width at $dp", after.second, section.shares)
+        }
+        assertTrue("a width with new shares in the same cell at $dp", cases > 0)
+    }
+
+    @Test fun aStackThatNoLongerWaitsAtOne() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-tvdpi") fun aStackThatNoLongerWaitsAtOneAndAThird() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-hdpi") fun aStackThatNoLongerWaitsAtOneAndAHalf() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-xhdpi") fun aStackThatNoLongerWaitsAtTwo() = aStackThatNoLongerWaits()
+    @Test @Config(qualifiers = "w1280dp-h500dp-420dpi") fun aStackThatNoLongerWaitsAtTwoAndFiveEighths() = aStackThatNoLongerWaits()
 }

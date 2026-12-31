@@ -46,7 +46,7 @@ class SettingsLayoutMockups {
 
     @Before fun setUp() {
         Mockup.interFromSources()
-        KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
+        KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f; screenMode = "presence" }
     }
 
     @After fun shutdown() = panes.shutdown()
@@ -113,7 +113,7 @@ class SettingsLayoutMockups {
             Mockup.assertFits("settings-$id", o)
         }
         o.previewSection("screen")
-        o.previewEdit("Turn off when idle")
+        o.previewEdit("Idle timeout")
         Mockup.assertFits("idle-picker", o)
         o.back()
         o.previewSection("dashboard")
