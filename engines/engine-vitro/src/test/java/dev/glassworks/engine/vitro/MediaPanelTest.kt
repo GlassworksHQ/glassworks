@@ -784,7 +784,7 @@ class MediaPanelTest {
         fun check(width: Int, wide: Boolean) {
             layout(width, 800)
             val header = all().filterIsInstance<MediaHeader>().single()
-            val plays = all(header).filter { it.isShown && it.contentDescription == "Play" }.toList()
+            val plays = all(header).filter { it.isShown && it.contentDescription?.toString() == "Play" }.toList()
             assertEquals("$width", 1, plays.size)
             assertEquals("$width", wide, plays.single().width > 300 * activity.resources.displayMetrics.density)
             assertEquals("$width", if (wide) 2f else 0f, all(header).filterIsInstance<MediaPicture>().single().corners)
