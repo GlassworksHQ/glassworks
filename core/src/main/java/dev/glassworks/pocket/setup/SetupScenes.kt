@@ -23,6 +23,8 @@ import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.dashboard.HomeLook
+import dev.glassworks.dashboard.OutlineArt
 import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform

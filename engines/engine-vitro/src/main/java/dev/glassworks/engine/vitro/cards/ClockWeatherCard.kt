@@ -18,7 +18,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.ForecastDay
@@ -106,66 +105,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * a scrolled strip keeps its place and a drag isn't cut off.
      */
     private val stripRow by lazy { SpaceBetween() }
-    private val stripScroll by lazy { RtlStripScroll() }
-
-    /** Keeps an overflowing RTL strip anchored at its right edge initially and across refills/resizes (#3112). */
-    private inner class RtlStripScroll : HorizontalScrollView(ctx.context) {
-        private var rtlAnchored = false
-        private var rightOffset = 0
-        private var syncing = false
-        private var lastMax = -1
-        private var lastWidth = -1
-
-        init {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = true
-            addView(stripRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }
-
-        private fun maxScroll(): Int = (stripRow.width - (width - paddingLeft - paddingRight)).coerceAtLeast(0)
-
-        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-            super.onScrollChanged(l, t, oldl, oldt)
-            if (!syncing && rtlAnchored && rtlByHand(this)) {
-                rightOffset = (maxScroll() - l).coerceAtLeast(0)
-            }
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val prevScrollX = scrollX
-            // HorizontalScrollView.onLayout can clamp scrollX during resize; ignore that clamp as user scrolling.
-            syncing = true
-            try { super.onLayout(changed, l, t, r, b) } finally { syncing = false }
-            if (!rtlByHand(this)) {
-                rtlAnchored = false
-                rightOffset = 0
-                lastMax = -1
-                lastWidth = -1
-                return
-            }
-            val max = maxScroll()
-            if (!rtlAnchored) {
-                rtlAnchored = true
-                rightOffset = 0
-            }
-            val target = (max - rightOffset).coerceIn(0, max)
-            val geometryChanged = max != lastMax || width != lastWidth || scrollX != prevScrollX || scrollX != target
-            lastMax = max
-            lastWidth = width
-            if (geometryChanged) {
-                syncing = true
-                try {
-                    if (scrollX != target) scrollTo(target, scrollY)
-                    // Stop any running OverScroller on resize/clamp: Android 12+ can absorb fling(0) during an edge
-                    // stretch. Two zero-delta calls hit abortAnimation() unconditionally.
-                    smoothScrollBy(0, 0)
-                    smoothScrollBy(0, 0)
-                } finally {
-                    syncing = false
-                }
-            }
-        }
-    }
+    private val stripScroll by lazy { RtlStripScroll(ctx.context, stripRow) }
     /** What the strip and the list last drew, to leave them be when a render computes the same again. */
     private var stripDrawn: Any? = Unit
     private var listDrawn: Any? = Unit
@@ -433,6 +373,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         shadows.renew(stripDrawn, listDrawn)
     }
 
+    /** The sections' dividers, strip and list go to the px nearest their exact top in the card, and the list's rows from there. */
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        for (s in arrayOf(stripSection, listSection)) for (i in 0 until s.childCount) exacts.settle(s.getChildAt(i), this)
+        (listSection.getChildAt(listSection.childCount - 1) as? ListGrid)?.place()
+    }
+
     override fun onCardModApplied(mod: CardModStyle) { shadows.take(mod); listSection.castsPast = mod.textShadow != null }
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
@@ -442,7 +389,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         visibility = if (content.indexOfChild(section) == 0) GONE else VISIBLE
     }
 
-    private fun dividerParams() = ctx.cssRow(MATCH_PARENT, top = 2f, bottom = 2f).apply { height = max(1, ctx.px(1f)) }
+    private fun dividerParams() = ctx.cssRow(MATCH_PARENT, 1f, top = 2f, bottom = 2f).apply { height = max(1, height) }
 
     private fun warning(section: LinearLayout, message: String) {
         section.removeAllViews()
@@ -563,7 +510,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * `min(35cqi × 98/96, max(rows' height, 9rem)) × 96/98` wide and 98/96 of that tall, and its picture overflows
      * the box by 16/96 of its width left, top and right and 14/96 below. The clock's font is `min(1em, 24cqi)`.
      */
-    private inner class HeaderGrid : ViewGroup(ctx.context) {
+    private inner class HeaderGrid : ViewGroup(ctx.context), ExactHeight {
+        override val exactHeightPx get() = exacts.of(this)
         private val details = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         internal val detailsBox = HeaderDetailsBox(ctx.context, em(HEADER_INK * rem), details)
         private val thermometer = iconLine("mdi:thermometer", 400)
@@ -716,7 +664,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     // --- The strip row ----------------------------------------------------------------------------------------------
 
     /** `.strip { display: flex; justify-content: space-between }`: spread over the width, or side by side to scroll. */
-    private inner class SpaceBetween : ViewGroup(ctx.context) {
+    private inner class SpaceBetween : ViewGroup(ctx.context), ExactHeight {
+        override val exactHeightPx get() = exacts.of(this)
+
         private fun exactWidth(i: Int): Float {
             val v = getChildAt(i)
             if (v !is ViewGroup) return v.measuredWidth.toFloat()

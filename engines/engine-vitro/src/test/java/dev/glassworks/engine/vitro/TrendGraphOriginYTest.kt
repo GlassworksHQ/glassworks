@@ -13,7 +13,6 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -53,6 +52,7 @@ import org.robolectric.shadows.ShadowLooper
 class TrendGraphOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
+    private val left = graphWorkLeft()
 
     private fun ctx(cardLayout: String? = null) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, haConfig = { JSONObject() },
@@ -103,12 +103,7 @@ class TrendGraphOriginYTest {
     private fun pass(root: ViewGroup) {
         root.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            ShadowLooper.idleMainLooper()
-            if (GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
+        awaitGraphWork(left)
         ShadowLooper.idleMainLooper()
     }
 

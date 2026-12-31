@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import kotlin.math.max
 
@@ -23,14 +24,19 @@ import kotlin.math.max
 internal fun TextView.exactTextPx(linePx: Float): Float =
     compoundPaddingTop + compoundPaddingBottom + if (hasNoLine) 0f else lineCount * linePx
 
-/** A vertical column's height from its shown children: [of] gives a child's exact height, or null for its measured one. */
+/**
+ * A vertical column's height from its shown children: [of] gives a child's exact height, or null for its measured one. A [CssColumn]'s
+ * paddings, margins and fixed heights count as they were before they were cut to whole px.
+ */
 internal inline fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
-    var px = (paddingTop + paddingBottom).toFloat()
+    var px = (this as? CssColumn)?.uncutPaddingsPx ?: (paddingTop + paddingBottom).toFloat()
     for (i in 0 until childCount) {
         val c = getChildAt(i)
         if (c.visibility == View.GONE) continue
         val lp = c.layoutParams as ViewGroup.MarginLayoutParams
-        px += (of(c) ?: c.measuredHeight.toFloat()) + lp.topMargin + lp.bottomMargin
+        val css = lp as? CssColumn.RowParams
+        val own = css?.heightPx?.takeIf { !it.isNaN() && it.toInt() == c.measuredHeight } ?: c.measuredHeight.toFloat()
+        px += (of(c) ?: own) + lp.topMargin + lp.bottomMargin + (css?.run { lostAbovePx + lostBelowPx } ?: 0f)
     }
     return px
 }
