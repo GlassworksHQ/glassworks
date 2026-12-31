@@ -76,6 +76,9 @@ object TimerBoard {
      */
     @Volatile var onDismissed: ((Dismissed) -> Unit)? = null
 
+    /** A finish with timer sound switched off counts as delivered once it is visible. */
+    @Volatile var onShown: ((List<String>) -> Unit)? = null
+
     fun update(list: List<Entry>, now: Long = SystemClock.elapsedRealtime()) {
         timers = list.map {
             Shown(it.id, it.name.trim(), it.endsAt ?: (now + it.secondsLeft * 1000L), it.active, it.secondsLeft, it.totalSeconds)
@@ -147,5 +150,6 @@ object TimerBoard {
         timers = emptyList()
         done = emptyList()
         onDismissed = null
+        onShown = null
     }
 }

@@ -63,17 +63,19 @@ class TimersPaneTest {
     @After fun tearDown() = TimerBoard.reset()
 
     @Test
-    fun aMissedTimerHasANewMinuteOnScreenButOnlyOneUpToAnHourLateRings() {
+    fun anOldTimerChimesOnlyOnceAndStillGetsANewMinuteOnScreen() {
         pane.start()
         loud = true
         pane.onEvent(PanelEvent.TimerFinished("Rice", "r", missedByMs = 3_600_001, totalSeconds = 600))
-        assertEquals(0, played)
+        assertEquals(1, played)
+        assertTrue(jobs.isEmpty())
         assertEquals(1, woke)
         assertTrue(TimerBoard.done.single().silenced)
         assertFalse(TimerBoard.expire())
         pane.onEvent(PanelEvent.TimerFinished("Tea", "t", missedByMs = 3_600_000, totalSeconds = 60))
-        assertEquals(1, played)
-        assertEquals(listOf(mapOf("timer_ids" to "t")), events.map { it.data })
+        assertEquals(2, played)
+        assertEquals(1, jobs.size)
+        assertEquals(listOf(mapOf("timer_ids" to "r"), mapOf("timer_ids" to "t")), events.map { it.data })
         assertEquals(listOf("Rice", "Tea"), TimerBoard.done.map { it.name })
         assertTrue(pane.dismissByWakeWord())
         assertTrue(jobs.all { it.isCancelled })

@@ -196,4 +196,67 @@ class AssistTimersTest {
         assertEquals(17, running.single().secondsLeft)
         assertTrue(!running.single().active)
     }
+
+    @Test fun anEarlyFinishIsStillRecoverableUntilTheFirstSound() {
+        val timers = start()
+        timers.tea(60)
+        timers.tea(0, false, TimerEventType.FINISHED)
+        timers.stop()
+        elapsed += 400
+        events.clear()
+        start()
+        assertEquals(400L, finishes.single().missedByMs)
+    }
+
+    @Test fun theFirstMessageAfterClockSyncRecoversTheTrueDeadlineEvenAfterAnotherAppRestart() {
+        val timers = start()
+        timers.tea(60)
+        timers.stop()
+        boot++
+        elapsed = 2_000
+        wall = 2_000
+        start().stop()
+        val restarted = start()
+        wall = 100_072_000
+        elapsed += 1_000
+        restarted.onTimer(TimerEventType.STARTED, "rice", "Rice", 120, 120, true)
+        assertEquals(12_000L, finishes.single().missedByMs)
+        assertEquals(listOf("rice"), running.map { it.id })
+    }
+
+    @Test fun aCorrectedClockShortensTheCountdownJustOnce() {
+        val timers = start()
+        timers.tea(60)
+        timers.stop()
+        boot++
+        elapsed = 2_000
+        wall = 2_000
+        start()
+        wall = 100_040_000
+        next()
+        assertEquals(22_000L, delay)
+        wall += 86_400_000
+        elapsed += 1_000
+        next()
+        assertTrue(finishes.isEmpty())
+        assertEquals(21_000L, delay)
+    }
+
+    @Test fun theWatchdogRingsAsSoonAsTheClockShowsTheTimerHasEnded() {
+        val timers = start()
+        timers.tea(60)
+        timers.stop()
+        boot++
+        elapsed = 2_000
+        wall = 2_000
+        val restarted = start()
+        restarted.checkClock()
+        assertTrue(finishes.isEmpty())
+        wall = 100_060_500
+        restarted.checkClock()
+        assertEquals(500L, finishes.single().missedByMs)
+        restarted.checkClock()
+        next()
+        assertEquals(1, finishes.size)
+    }
 }

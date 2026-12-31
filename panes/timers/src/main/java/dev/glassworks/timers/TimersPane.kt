@@ -5,6 +5,7 @@
 package dev.glassworks.timers
 
 import android.os.Handler
+import dev.glassworks.assist.TimerSession
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -48,10 +49,11 @@ class TimersPane(
 
     /** A timer that finishes and Home Assistant ending another one's ringing, one at a time: the second must not cut the first's chimes. */
     private val ringing = Any()
+    @Volatile private var session: TimerSession? = null
 
     private val actions = listOf(
-        timerAction("dismiss_timer", TimerBoard::dismiss),
-        timerAction("silence_timer", TimerBoard::silence),
+        timerAction("dismiss_timer", silenceOnly = false),
+        timerAction("silence_timer", silenceOnly = true),
     )
 
     override fun entities(): List<ApiEntity> = actions
@@ -76,12 +78,16 @@ class TimersPane(
         report = ctx.fireEvent,
     )
 
-    /** The action [name] on one finished timer. [change] says whether it did anything. */
-    private fun timerAction(name: String, change: (id: String) -> Boolean) = ApiAction(
+    private fun timerAction(name: String, silenceOnly: Boolean) = ApiAction(
         name, listOf(ActionArg("timer_id", ActionArgType.STRING)), ActionResponse.STATUS,
     ) { call ->
+        val id = call.string("timer_id").trim()
+        // A stop in another room can beat our own deadline. Enter Assist before taking the ringing lock.
+        session?.stopTimer(id, silenceOnly)
         val changed = synchronized(ringing) {
-            change(call.string("timer_id").trim()).also { if (it && TimerBoard.done.all { t -> t.silenced }) chimes.stop() }
+            val changed = if (silenceOnly) TimerBoard.silence(id) else TimerBoard.dismiss(id)
+            if (changed && TimerBoard.done.all { it.silenced }) chimes.stop()
+            changed
         }
         if (changed) {
             EspHomeLog.i("$name from Home Assistant")
@@ -91,13 +97,29 @@ class TimersPane(
     }.apply { authOnly = true }
 
     override fun start() {
+        TimerBoard.onShown = { ids -> session?.delivered(ids) }
         TimerBoard.onDismissed = { d ->
             // Another timer may have finished since the list was cleared: its chimes go on.
             synchronized(ringing) { if (TimerBoard.done.all { it.silenced }) chimes.stop() }
             val ids = d.timers.map { it.id }.filter { it.isNotEmpty() }
-            if (d.byPerson) tell(DISMISSED, ids)
+            if (d.byPerson) {
+                session?.delivered(ids)
+                tell(DISMISSED, ids)
+            }
         }
-        chimes.onHeard = { tell(RINGING, TimerBoard.done.filter { !it.silenced }.map { it.id }.filter { it.isNotEmpty() }) }
+    }
+
+    private fun ring(once: Boolean) {
+        // The sound starts asynchronously. Its callback cannot vouch for a timer that finished later.
+        val sounding = TimerBoard.done.filterNot { it.silenced }
+        val owner = session
+        chimes.ring(once) {
+            val done = TimerBoard.done
+            val ids = sounding.filter { timer -> done.any { it === timer } }.map { it.id }.filter { it.isNotEmpty() }
+            if (once) sounding.lastOrNull()?.let { if (it.id in ids) TimerBoard.silence(it.id) }
+            owner?.delivered(ids)
+            tell(RINGING, ids)
+        }
     }
 
     private fun tell(event: String, ids: List<String>) {
@@ -105,8 +127,9 @@ class TimersPane(
     }
 
     override fun stop() {
+        session = null
+        TimerBoard.onShown = null
         TimerBoard.onDismissed = null
-        chimes.onHeard = {}
         chimes.stop()
     }
 
@@ -124,13 +147,18 @@ class TimersPane(
 
     override fun onEvent(event: PanelEvent) {
         when (event) {
+            is TimerSession -> {
+                session = event
+                // Assist can restore an alarm before the shell reaches this pane's start().
+                start()
+            }
             is PanelEvent.TimerFinished -> {
                 EspHomeLog.i("Timer finished")
                 // Three chimes ~3 s apart so it's noticeable across the room; a tap on the done screen stops them.
                 synchronized(ringing) {
                     TimerBoard.finished(event.name, id = event.id, totalSeconds = event.totalSeconds,
                         missedByMs = event.missedByMs, silent = event.silent)
-                    if (!event.silent) chimes.ring()
+                    if (!event.silent) ring(once = (event.missedByMs ?: 0) > 3_600_000L)
                 }
                 ui { wakeScreen(); screenChanged() }
             }

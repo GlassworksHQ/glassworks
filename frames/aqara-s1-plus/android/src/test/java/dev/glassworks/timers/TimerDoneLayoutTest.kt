@@ -107,6 +107,20 @@ class TimerDoneLayoutTest {
 
     private fun screenPos(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
 
+    @Test fun onlyVisibleQuietTimersCountAsShown() {
+        val shown = mutableSetOf<String>()
+        TimerBoard.onShown = { shown.addAll(it) }
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        val view = TimerDoneView(root.context)
+        root.addView(view)
+        TimerBoard.finished("Tea", id = "t", silent = true)
+        TimerBoard.finished("Rice", id = "r")
+        view.refresh()
+        assertTrue(shown.isEmpty())
+        idle()
+        assertEquals(setOf("t"), shown)
+    }
+
     @Test @Config(sdk = [34], qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun portraitFit() = Mockup.assertFits("timer-done-portrait", done(750, 1334))
 

@@ -485,10 +485,11 @@ class AssistPane(
         replies.start()
         val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
         watchdog = worker
-        val local = AssistTimers(TimerStore(ctx.context), { clock() }, ctx.emit) { delay, action ->
+        val local = AssistTimers(TimerStore(ctx.context), { clock() }, ctx.emit, { prefs.timerSound }) { delay, action ->
             worker.schedule({ action() }, delay, TimeUnit.MILLISECONDS)
         }
         countdowns = local
+        ctx.emit(local)
         local.restore()
         // The controller's snapshots lack restored timers and reuse old remaining times. Take each change by id.
         handler = object : VoiceSubscriptionHandler by c {
@@ -501,7 +502,7 @@ class AssistPane(
             input = engine
             engine.start(muted = prefs.micMuted || cameraTalk.held)
         }
-        worker.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS)
+        worker.scheduleWithFixedDelay({ c.tick(); local.checkClock() }, 1, 1, TimeUnit.SECONDS)
     }
 
     @Synchronized override fun stop() {

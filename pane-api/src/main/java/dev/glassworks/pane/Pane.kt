@@ -45,10 +45,8 @@ interface PanelEvent {
         val id: String = "",
         val missedByMs: Long? = null,
         val totalSeconds: Int = 0,
-    ) : PanelEvent {
-        /** A timer missed by more than an hour only shows on screen. */
-        val silent: Boolean get() = (missedByMs ?: 0) > 3_600_000L
-    }
+        val silent: Boolean = false,
+    ) : PanelEvent
 
     /** Replaces the running and paused timers. A cancellation can also end an alarm already ringing locally. */
     data class TimersChanged(val timers: List<PanelTimer>, val cancelledId: String? = null) : PanelEvent
