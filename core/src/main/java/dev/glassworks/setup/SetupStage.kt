@@ -476,6 +476,23 @@ class SetupStage(context: Context) : View(context) {
         run()
     }
 
+    /** What somebody else moves along with the stack, and how far that is. */
+    private var rides: ((Float) -> Unit)? = null
+    private val ride = Num(0f)
+
+    /**
+     * Something outside of this view moves with the stack for [ms]: [each] gets how far it is, 0 to 1, with every frame. It has the
+     * stack's own clock, so on a slow device, where a long frame counts for a short one, the two stay together.
+     */
+    fun along(ms: Float, each: (Float) -> Unit, end: () -> Unit) {
+        rides = each
+        move {
+            clock.set(ride, 0f)
+            clock.to(ride, 1f, ms, LINEAR) { rides = null; end() }
+        }
+        run()
+    }
+
     /** The stack gives way to what opens over it. */
     fun leave() { move { clock.to(camA, 0f, 600f, LINEAR) }; run() }
 
@@ -811,6 +828,7 @@ class SetupStage(context: Context) : View(context) {
         // Plates and scene effects
         plates.forEach { p -> clock.set(p.lit, 0f); clock.set(p.drop, 0f); clock.set(p.flash, 0f); clock.set(p.sweep, -1f); clock.set(p.label, 0f); p.name = "" }
         clock.set(last, 1f)
+        rides = null; clock.set(ride, 0f)
         clock.set(glow, 0f); clock.set(seeking, 0f); clock.set(labels, 1f); clock.set(floats, 0f); clock.set(sparks, 0f)
         // Lamp
         clock.set(level, 0f); clock.set(lampOn, 1f); clock.set(lampX, 0f); clock.set(lampY, 0f); clock.set(lampLong, 0f); clock.set(lampShows, 1f); clock.set(lampFlat, 1f)
@@ -875,6 +893,7 @@ class SetupStage(context: Context) : View(context) {
         stepping = true
         clock.advance(ms)
         stepping = false
+        rides?.invoke(ride.now)
         rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
         lamp?.let { light(it); it.turn(lampOn.now) }
         night?.invoke(1f - smooth((full.now - .45f) / .45f))
