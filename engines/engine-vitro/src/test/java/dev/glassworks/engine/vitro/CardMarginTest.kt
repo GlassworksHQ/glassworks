@@ -232,4 +232,27 @@ class CardMarginTest {
             }
         }
     }
+
+    @Test
+    fun firstShownMasonryCardSharesTheColumnsTopMargin() = densities { activity ->
+        val dp = activity.resources.displayMetrics.density
+        val hidden = JSONObject(tile).put("visibility", JSONArray(shown.replace("\"on\"", "\"off\"")))
+        for (top in listOf(0, 2, 24)) for (first in listOf("", "$hidden,")) {
+            val page = dashboard(activity, """{"type":"masonry","cards":[$first${mod(clock, "${top}px 0 0")}]}""")
+            val slot = frames(page).single()
+            // HA: view padding 4px plus the larger of 4px and the card's top margin (28px for the clock in #5489).
+            assertEquals("$dp x, $top", maxOf((4 * dp).toInt(), (top * dp).roundToInt()), slot.top + slot.inner.top)
+            assertEquals(slot.height - slot.paddingTop, slot.inner.height)
+        }
+    }
+
+    @Test
+    fun masonryDoesNotCollapseThroughAStack() = densities { activity ->
+        val stack = """{"type":"vertical-stack","card_mod":{"style":":host { padding-top: 12px; border: 2px solid red; }"},"cards":[${mod(clock)}]}"""
+        val page = dashboard(activity, """{"type":"masonry","cards":[$stack]}""")
+        val frame = frames(page).single()
+        val column = generateSequence<View>(frame) { it.parent as? View }.first { it.parent is dev.glassworks.engine.vitro.ui.CardColumn }
+        assertEquals((4 * activity.resources.displayMetrics.density).toInt(), column.top)
+        assertEquals(0, frame.top - (frame.parent as View).paddingTop)
+    }
 }

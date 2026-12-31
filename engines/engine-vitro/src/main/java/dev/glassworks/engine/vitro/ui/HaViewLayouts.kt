@@ -428,7 +428,14 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams ?: continue
             (lp as? CardParams)?.forgetHeights()
-            val want = if (first) firstTopPx else restTopPx
+            // In masonry the first hui-card shares its top margin with the ha-card inside it.
+            // The frame already includes the inner margin. Only add what the column's margin exceeds it by.
+            val want = when {
+                !first -> restTopPx
+                firstTopPx > 0 && parent is MasonryColumnsLayout ->
+                    (firstTopPx - (c.visibleMarginFrame()?.paddingTop ?: 0)).coerceAtLeast(0)
+                else -> firstTopPx
+            }
             if (lp.topMargin != want) lp.topMargin = want
             first = false
         }
