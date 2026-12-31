@@ -53,7 +53,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assertFirefoxMajor, captureInFirefox, parseGeckoMajor, parseGeckoPin } from './lib/localefirefox.mjs';
-import { kotlinFiles, newerKeys, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
+import { kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
+import { newerKeys } from './lib/newerkeys.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
