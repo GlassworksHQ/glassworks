@@ -10,7 +10,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -25,8 +28,12 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.dashboardContext
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -162,6 +169,95 @@ class CutSpace5688Mockups {
                 y += b.height + gap
             }
             File(dir, "vitro-cards-2x.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** 1x and 2x renders of letter-spaced ellipsis cuts (#5688 review) to inspect beside Firefox. */
+    @Test
+    fun renderLetterSpacedEllipsisAt1xAnd2x() {
+        val dirProp = System.getProperty("vitro.mockupDir")
+        assumeTrue("only with -PvitroMockupDir", dirProp != null)
+        val dir = File(dirProp!!).apply { mkdirs() }
+        data class Case(val label: String, val text: String, val wCss: Int, val lsCss: Float, val weight: Int, val lang: String)
+        val cases = listOf(
+            Case("1. LTR space +12px (125px)", "Pause Spotify", 125, 12f, 400, "en"),
+            Case("2. LTR mid +12px (104px)", "Pause Spotify", 104, 12f, 400, "en"),
+            Case("3. LTR space -3px (34px)", "Pause Spotify", 34, -3f, 400, "en"),
+            Case("4. LTR mid -3px (29px)", "Pause Spotify", 29, -3f, 400, "en"),
+            Case("5. RTL space +10px (88px)", "שלום עולם גדול", 88, 10f, 400, "he"),
+            Case("6. RTL space -2px (32px)", "שלום עולם גדול", 32, -2f, 400, "he"),
+            Case("7. Mushroom 0.1px (55px)", "Pause all pumps", 55, 0.1f, 500, "en"),
+        )
+        for ((qual, name) in listOf("w260dp-h520dp-160dpi" to "vitro-spacing-1x.png", "w260dp-h520dp-320dpi" to "vitro-spacing-2x.png")) {
+            RuntimeEnvironment.setQualifiers(qual)
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val host = controller.get()
+                val dp = host.resources.displayMetrics.density
+                val pad = (12 * dp).roundToInt()
+                val gap = (10 * dp).roundToInt()
+                val colW = (260 * dp).roundToInt()
+                val bitmaps = cases.map { c ->
+                    val rtl = c.lang == "he"
+                    HaLocale.set(FrontendLocale(language = c.lang), notify = false)
+                    val page = dashboardContext(host, null)
+                    val block = LinearLayout(page).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundColor(Color.rgb(17, 17, 17))
+                    }
+                    block.addView(TextView(page).apply {
+                        text = c.label
+                        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
+                        typeface = Typeface.MONOSPACE
+                        setTextColor(Color.rgb(153, 170, 170))
+                        setPadding(0, 0, 0, (3 * dp).roundToInt())
+                    })
+                    val border = (1 * dp).roundToInt().coerceAtLeast(1)
+                    val boxW = (c.wCss * dp).roundToInt()
+                    val frame = FrameLayout(page).apply {
+                        background = GradientDrawable().apply {
+                            setColor(Color.rgb(28, 28, 28))
+                            setStroke(border, Color.rgb(44, 44, 44))
+                        }
+                        setPadding(border, border, border, border)
+                        layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                    }
+                    val tv = GeckoCutText(page).apply {
+                        pageParagraph = true
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                        cssTypeface = VitroFonts.typeface(page, c.weight, 14f)
+                        if (c.lsCss != 0f) setCssLetterSpacing(c.lsCss / 14f)
+                        setTextColor(Color.WHITE)
+                        gravity = (if (rtl) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL
+                        text = c.text
+                    }
+                    frame.addView(tv, FrameLayout.LayoutParams(boxW, (22 * dp).roundToInt()))
+                    block.addView(frame, LinearLayout.LayoutParams(boxW + 2 * border, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    host.setContentView(block)
+                    idleMainLooper()
+                    val wSpec = View.MeasureSpec.makeMeasureSpec(colW - 2 * pad, View.MeasureSpec.EXACTLY)
+                    val hSpec = View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST)
+                    repeat(2) {
+                        block.measure(wSpec, hSpec)
+                        block.layout(0, 0, block.measuredWidth, block.measuredHeight)
+                    }
+                    Bitmap.createBitmap(block.width.coerceAtLeast(1), block.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { bmp ->
+                        block.draw(Canvas(bmp))
+                    }
+                }
+                HaLocale.set(FrontendLocale(), notify = false)
+                val totalH = pad * 2 + bitmaps.sumOf { it.height + gap }
+                val out = Bitmap.createBitmap(colW, totalH, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                canvas.drawColor(Color.rgb(17, 17, 17))
+                var y = pad
+                for (b in bitmaps) {
+                    canvas.drawBitmap(b, pad.toFloat(), y.toFloat(), null)
+                    y += b.height + gap
+                }
+                File(dir, name).outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
         }
     }
 }

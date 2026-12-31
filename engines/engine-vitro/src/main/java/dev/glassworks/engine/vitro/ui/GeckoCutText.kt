@@ -492,13 +492,14 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         val shown = transformationMethod?.getTransformation(text, this) ?: text
         // Android cuts in logical order. Gecko removes clusters at the paragraph's visual end (#3045, #3111).
         val visualCut = android != GeckoTextCut.WHOLE && (cutFromRight || (GeckoTextCut.hasRtl(shown) && !pageRtl(this)))
-        if (!visualCut &&
-            keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !NativeCut.ellipsisKerns(shown, android, paint)) {
+        val keep = if (visualCut) android else keepFor(shown, box, android, l.width, l.getLineWidth(0))
+        if (!visualCut && keep == android && !NativeCut.ellipsisNeedsOwnRun(shown, android, paint)) {
             remember(widthMeasureSpec, -1)
             return
         }
         gecko = true
-        remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec))
+        val reuse = !visualCut && !cutFromRight
+        remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec, if (reuse) keep else null, if (reuse) shown else null))
     }
 
     private var fallbackPaint: TextPaint? = null
@@ -529,7 +530,8 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         if (android == GeckoTextCut.WHOLE) {
             return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, cutPaint(), box) else android
         }
-        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1 || NativeCut.atSpaceEdge(shown, android)) {
+        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1 ||
+            NativeCut.atSpaceEdge(shown, android) || NativeCut.ellipsisSpaced(paint)) {
             return NativeCut.keep(shown, cutPaint(), box)
         }
         return android
@@ -602,8 +604,10 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * offers): the cut is narrower, and a parent that measures again at the width its child took would otherwise
      * cut it again, a character at a time.
      */
-    private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int): Int {
-        apply(box, limit)
+    private fun measureCut(
+        box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int, preKeep: Int? = null, preShown: CharSequence? = null,
+    ): Int {
+        apply(box, limit, preKeep, preShown)
         if (centredWidth > 0) {
             measureCentred(limit!!, heightMeasureSpec)
             return -1
@@ -719,12 +723,13 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     }
 
     /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
-    private fun apply(box: Float?, limit: Int?) {
+    private fun apply(box: Float?, limit: Int?, preKeep: Int? = null, preShown: CharSequence? = null) {
         val current = transformationMethod
         val inner = GeckoCutTransforms.unwrapCut(current)
         val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
+            preKeep != null && preShown != null && TextUtils.equals(shown, preShown) -> preKeep
             exactEllipsis -> GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
             else -> NativeCut.keep(shown, cutPaint(), box)
         }
@@ -775,7 +780,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * leading direction mark ([Directed]) stays, as the paragraph's direction.
      */
     private fun inlineKeep(shown: CharSequence, box: Float): Int {
-        val ellipsis = paint.measureText(GeckoTextCut.ELLIPSIS)
+        val ellipsis = NativeCut.ellipsisWidth(paint)
         if (ellipsis > box + NativeCut.FIT_EDGE_PX) return GeckoTextCut.CLIP
         var keep = if (shown.isNotEmpty() && shown[0].isBidiControl()) 1 else 0
         while (keep < shown.length && Character.isWhitespace(shown[keep]) &&

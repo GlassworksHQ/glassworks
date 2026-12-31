@@ -6,10 +6,14 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -150,9 +154,11 @@ class CutSpace5688Test {
             Case("dash_space", "Pause - all pumps", 8),
             Case("dot_space", "Pause. all pumps", 7),
             Case("nbsp", "Pause\u00A0all pumps", 6),
-            Case("two_spaces_1", "Pause  all pumps", 6),
-            Case("two_spaces_2", "Pause  all pumps", 7),
-            Case("two_nbsp_2", "Pause\u00A0\u00A0all pumps", 7),
+            // Two preserved ASCII spaces occur under white-space: pre (Firefox collapses them under nowrap);
+            // two NBSPs stay uncollapsed under nowrap as well.
+            Case("two_spaces_pre_1", "Pause  all pumps", 6),
+            Case("two_spaces_pre_2", "Pause  all pumps", 7),
+            Case("two_nbsp_nowrap_2", "Pause\u00A0\u00A0all pumps", 7),
             Case("cjk_space", "寝室 照明ランプ", 3, weight = 400, lsCss = 0f),
             Case("cjk_ideog_space", "寝室\u3000照明ランプ", 3, weight = 400, lsCss = 0f),
         )
@@ -310,5 +316,325 @@ class CutSpace5688Test {
         assertTrue("mid-word cut is ellipsized: ${shown(mid)}", shown(mid).endsWith("…"))
         assertFalse("mid-word cut does not touch space edge: ${shown(mid)}", shown(mid).endsWith(" …"))
         assertFalse("mid-word cut stays on Android fast path", GeckoCutTransforms.isCut(mid.transformationMethod))
+    }
+
+    /** Renders [view] onto a black bitmap of its laid-out bounds (white ink) and returns the ink column range [minX, maxX], or null if blank. */
+    private fun renderBitmap(view: View, w: Int = view.width.coerceAtLeast(1), h: Int = view.height.coerceAtLeast(1)): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.BLACK)
+        view.draw(c)
+        return bmp
+    }
+
+    private fun inkCols(bmp: Bitmap, xFrom: Int = 0, xTo: Int = bmp.width, minRed: Int = 24): IntArray {
+        val cols = ArrayList<Int>()
+        for (x in xFrom.coerceAtLeast(0) until xTo.coerceAtMost(bmp.width)) {
+            var lit = false
+            for (y in 0 until bmp.height) {
+                if (Color.red(bmp.getPixel(x, y)) > minRed) { lit = true; break }
+            }
+            if (lit) cols += x
+        }
+        return cols.toIntArray()
+    }
+
+    private fun markerOnlyCols(full: Bitmap, prefix: Bitmap, minRed: Int = 24, xTo: Int = full.width): IntArray {
+        val cols = ArrayList<Int>()
+        for (x in 0 until minOf(full.width, prefix.width, xTo)) {
+            var lit = false
+            for (y in 0 until minOf(full.height, prefix.height)) {
+                if (Color.red(full.getPixel(x, y)) - Color.red(prefix.getPixel(x, y)) > minRed) { lit = true; break }
+            }
+            if (lit) cols += x
+        }
+        return cols.toIntArray()
+    }
+
+    /** Renders a standalone unspaced "…" with [paint] to measure its true rendered dot span and dot-core island count. */
+    private fun unspacedEllipsisMetrics(paint: TextPaint, height: Int): Pair<Int, Int> {
+        val p = TextPaint(paint).apply { letterSpacing = 0f; color = Color.WHITE }
+        val w = ceil(p.measureText("…")).toInt().coerceAtLeast(1) + 4
+        val bmp = Bitmap.createBitmap(w, height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.BLACK)
+        c.drawText("…", 2f, -p.fontMetrics.ascent, p)
+        val cols = inkCols(bmp, minRed = 24)
+        val span = if (cols.isEmpty()) 0 else cols.last() - cols.first() + 1
+        val coreIslands = inkIslands(inkCols(bmp, minRed = 96))
+        return span to coreIslands
+    }
+
+    /** Counts distinct horizontal ink islands (used to verify all 3 dots of "…" are visible and not clipped). */
+    private fun inkIslands(cols: IntArray): Int {
+        if (cols.isEmpty()) return 0
+        var count = 1
+        for (i in 1 until cols.size) if (cols[i] > cols[i - 1] + 1) count++
+        return count
+    }
+
+    /**
+     * Exact regression from #5688 review: "Pause Spotify", 14px Roboto, 12px letter-spacing, 125 CSS px box.
+     * Gecko measures "Pause " (6 spaced chars) + unspaced "…" ≈ 124.2 CSS px <= 125 px, so all 3 dots sit inside the
+     * box. If GeckoMarkerRun keeps Android's 12px letter-spacing, Android shifts "…" right by +6px and clips the dots.
+     */
+    @Test fun buttonCardPositiveLetterSpacingDoesNotClipEllipsisDotsAcrossDensities() {
+        for ((q, d) in densities) {
+            RuntimeEnvironment.setQualifiers("+$q")
+            val page = dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+            val tv = cutView(page, "Pause Spotify", sizeCss = 14f, weight = 400, lsCss = 12f).apply {
+                setTextColor(Color.WHITE)
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
+            val need = geckoNeedPx("Pause Spotify", 6, tv.paint, d)
+            // Tight 125 CSS px box (just ~0.8 CSS px wider than Gecko's 124.2 CSS px need).
+            val boxPx = ceil(need + 0.8f * d).toInt()
+            measureExact(tv, boxPx.toFloat())
+            assertEquals("$q text cut", "Pause …", shown(tv))
+            val bmp = renderBitmap(tv, boxPx, tv.height.coerceAtLeast(1))
+            val (refSpan, refIslands) = unspacedEllipsisMetrics(tv.paint, tv.height)
+            // Measure where the prefix ("Pause ") ends; the ellipsis dots must all fall after it and inside [0, boxPx).
+            val prefixW = tv.paint.measureText("Pause ")
+            val markerCols = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx)
+            val markerCores = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx, minRed = 96)
+            val unspacedPaint = TextPaint(tv.paint).apply { letterSpacing = 0f }
+            val expectedDotWidth = unspacedPaint.measureText("…")
+            assertEquals(
+                "$q expected $refIslands ellipsis dot cores inside [0,$boxPx) after prefixW=$prefixW; got cols=${markerCols.toList()}",
+                refIslands,
+                inkIslands(markerCores),
+            )
+            assertTrue(
+                "$q rendered ellipsis span ${markerCols.last() - markerCols.first() + 1} too narrow vs ref $refSpan",
+                markerCols.last() - markerCols.first() + 1 >= refSpan - 1,
+            )
+            // Right edge of the 3rd dot must not be pushed against/clipped at boxPx (unspaced end is ~prefixW + expectedDotWidth).
+            assertTrue(
+                "$q rightmost dot col=${markerCols.last()} exceeded unspaced end ${prefixW + expectedDotWidth + 1f}",
+                markerCols.last() <= ceil(prefixW + expectedDotWidth + 1f).toInt(),
+            )
+            // Also verify button-card itself renders "Pause …" unclipped with letter-spacing: 12px.
+            val ctx = testContext(page, store, theme = testTheme(dark = true))
+            val btn = CustomButtonCardView(
+                ctx,
+                LovelaceParser.parseCard(JSONObject("""{
+                    "type":"custom:button-card",
+                    "entity":"switch.a",
+                    "name":"Pause Spotify",
+                    "show_icon":false,
+                    "styles":{
+                        "card":[{"padding":"0px","border-width":"0px"}],
+                        "name":[{"font-size":"14px","font-weight":"400","letter-spacing":"12px","padding":"0px","text-align":"left"}]
+                    }
+                }""")),
+            )
+            repeat(2) {
+                btn.measure(MeasureSpec.makeMeasureSpec(boxPx, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                btn.layout(0, 0, boxPx, btn.measuredHeight)
+            }
+            val btnTv = all(btn).filterIsInstance<GeckoCutText>().first { it.text.toString() == "Pause Spotify" }
+            assertEquals("$q button-card cut", "Pause …", shown(btnTv))
+            val btnBmp = renderBitmap(btnTv, boxPx, btnTv.height.coerceAtLeast(1))
+            val btnDots = inkCols(btnBmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx, minRed = 96)
+            assertEquals("$q button-card dots unclipped (cols=${btnDots.toList()})", refIslands, inkIslands(btnDots))
+        }
+    }
+
+    /**
+     * Measure and drawing agree for EVERY cut (mid-word AND space-edge), positive AND negative spacing, LTR AND RTL,
+     * across all 5 densities (1, 1.33, 1.5, 2, 2.625).
+     */
+    @Test fun spacedEllipsisMatchesUnspacedMarkerPixelsAcrossDensitiesSignsAndDirections() {
+        for ((q, d) in densities) {
+            RuntimeEnvironment.setQualifiers("+$q")
+            val page = dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+
+            // 1. LTR mid-word cut with positive (+12px) spacing: "Paus…" (not at a space edge!).
+            HaLocale.set(FrontendLocale(language = "en"), notify = false)
+            run {
+                val tv = cutView(page, "Pause Spotify", sizeCss = 14f, weight = 400, lsCss = 12f).apply {
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                }
+                val need = geckoNeedPx("Pause Spotify", 4, tv.paint, d)
+                val boxPx = ceil(need + 0.8f * d).toInt()
+                measureExact(tv, boxPx.toFloat())
+                assertEquals("$q LTR mid-word +12px cut", "Paus…", shown(tv))
+                val bmp = renderBitmap(tv, boxPx, tv.height.coerceAtLeast(1))
+                val (refSpan, refIslands) = unspacedEllipsisMetrics(tv.paint, tv.height)
+                val prefixW = tv.paint.measureText("Paus")
+                val dotCols = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx)
+                val dotCores = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx, minRed = 96)
+                assertEquals("$q LTR mid-word +12px dot cores (cols=${dotCols.toList()})", refIslands, inkIslands(dotCores))
+                assertTrue("$q LTR mid-word +12px dot span", dotCols.last() - dotCols.first() + 1 >= refSpan - 1)
+                val unspacedW = TextPaint(tv.paint).apply { letterSpacing = 0f }.measureText("…")
+                assertTrue("$q LTR mid-word +12px dots end within unspaced width", dotCols.last() <= ceil(prefixW + unspacedW + 1f).toInt())
+            }
+
+            // 2. LTR space-edge & mid-word with negative (-3px) spacing: "…" must NOT shift left into the last char.
+            for ((keepN, label) in listOf(4 to "mid-word", 6 to "space-edge")) {
+                val tv = cutView(page, "Pause Spotify", sizeCss = 14f, weight = 400, lsCss = -3f).apply {
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                }
+                val need = geckoNeedPx("Pause Spotify", keepN, tv.paint, d)
+                val boxPx = ceil(need + 0.8f * d).toInt()
+                measureExact(tv, boxPx.toFloat())
+                val expectedPrefix = "Pause Spotify".substring(0, keepN)
+                assertEquals("$q LTR $label -3px cut", "$expectedPrefix…", shown(tv))
+                val bmp = renderBitmap(tv, boxPx, tv.height.coerceAtLeast(1))
+                val prefixTv = cutView(page, expectedPrefix, sizeCss = 14f, weight = 400, lsCss = -3f).apply {
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                }
+                measureExact(prefixTv, boxPx.toFloat())
+                val prefixBmp = renderBitmap(prefixTv, boxPx, tv.height.coerceAtLeast(1))
+                val (refSpan, refIslands) = unspacedEllipsisMetrics(tv.paint, tv.height)
+                val prefixW = tv.paint.measureText(expectedPrefix)
+                val unspacedW = TextPaint(tv.paint).apply { letterSpacing = 0f }.measureText("…")
+                val dotCols = markerOnlyCols(bmp, prefixBmp, minRed = 24)
+                val dotCores = markerOnlyCols(bmp, prefixBmp, minRed = 96)
+                assertEquals("$q LTR $label -3px dot cores (cols=${dotCols.toList()})", refIslands, inkIslands(dotCores))
+                assertTrue("$q LTR $label -3px dot span", dotCols.last() - dotCols.first() + 1 >= refSpan - 1)
+                assertTrue("$q LTR $label -3px dots start at/after prefixW=$prefixW (first=${dotCols.first()})", dotCols.first() >= kotlin.math.floor(prefixW).toInt() - 1)
+                assertTrue("$q LTR $label -3px dots end within unspaced width", dotCols.last() <= ceil(prefixW + unspacedW + 1f).toInt())
+            }
+
+            // 3. RTL Hebrew space-edge & mid-word with positive (+10px) and negative (-2px) spacing.
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            for (lsCss in listOf(10f, -2f)) {
+                for ((keepN, label) in listOf(3 to "mid-word", 5 to "space-edge")) {
+                    val text = "שלום עולם גדול"
+                    val tv = cutView(page, text, sizeCss = 14f, weight = 400, lsCss = lsCss).apply {
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                    }
+                    val need = geckoNeedPx(text, keepN, tv.paint, d)
+                    val boxPx = ceil(need + 1.0f * d).toInt()
+                    measureExact(tv, boxPx.toFloat())
+                    val expected = text.substring(0, keepN) + "…"
+                    assertEquals("$q RTL $label ls=$lsCss cut", expected, shown(tv).replace("\u200E", "").replace("\u200F", ""))
+                    val bmp = renderBitmap(tv, boxPx, tv.height.coerceAtLeast(1))
+                    val prefixText = text.substring(0, keepN)
+                    val prefixTv = cutView(page, prefixText, sizeCss = 14f, weight = 400, lsCss = lsCss).apply {
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                    }
+                    measureExact(prefixTv, boxPx.toFloat())
+                    val prefixBmp = Bitmap.createBitmap(boxPx, tv.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { pb ->
+                        val c = Canvas(pb)
+                        c.drawColor(Color.BLACK)
+                        c.translate(0f, (tv.baseline - prefixTv.baseline).toFloat())
+                        prefixTv.draw(c)
+                    }
+                    val (refSpan, refIslands) = unspacedEllipsisMetrics(tv.paint, tv.height)
+                    // In RTL, "…" sits at the visual left: diffing against baseline-aligned prefix isolates the marker's own pixels.
+                    val prefixW = tv.paint.measureText(text, 0, keepN)
+                    val maxRight = ceil(boxPx - prefixW + 1f).toInt()
+                    val dotCols = markerOnlyCols(bmp, prefixBmp, minRed = 24, xTo = maxRight)
+                    val dotCores = markerOnlyCols(bmp, prefixBmp, minRed = 96, xTo = maxRight)
+                    assertEquals(
+                        "$q RTL $label ls=$lsCss dot cores (box=$boxPx, refSpan=$refSpan, cols=${dotCols.toList()})",
+                        refIslands,
+                        inkIslands(dotCores),
+                    )
+                    assertTrue("$q RTL $label ls=$lsCss dot span", dotCols.last() - dotCols.first() + 1 >= refSpan - 1)
+                }
+            }
+        }
+    }
+
+    /** Mushroom's normal 0.1px letter-spacing must not shift visibly (<= 1 device px) at any of the 5 densities. */
+    @Test fun mushroomNormalPointOnePxSpacingDoesNotShiftEllipsisVisibly() {
+        for ((q, d) in densities) {
+            RuntimeEnvironment.setQualifiers("+$q")
+            val page = dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+            val tv = cutView(page, "Pause all pumps", sizeCss = 14f, weight = 500, lsCss = 0.1f).apply {
+                setTextColor(Color.WHITE)
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
+            val need = geckoNeedPx("Pause all pumps", 6, tv.paint, d)
+            val boxPx = ceil(need + 0.5f * d).toInt()
+            measureExact(tv, boxPx.toFloat())
+            assertEquals("$q Mushroom cut", "Pause …", shown(tv))
+            val bmp = renderBitmap(tv, boxPx, tv.height.coerceAtLeast(1))
+            val (refSpan, refIslands) = unspacedEllipsisMetrics(tv.paint, tv.height)
+            val prefixW = tv.paint.measureText("Pause ")
+            val dots = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx)
+            val dotCores = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx, minRed = 96)
+            assertEquals("$q Mushroom dot cores", refIslands, inkIslands(dotCores))
+            assertTrue("$q Mushroom dot span", dots.last() - dots.first() + 1 >= refSpan - 1)
+            // Compare with plain TextView drawing "Pause " + "…" (spaced by 0.1px): rendered dot bounds match within 1 px.
+            val plain = TextView(page).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                cssTypeface = VitroFonts.typeface(page, 500, 14f)
+                setCssLetterSpacing(0.1f / 14f)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                maxLines = 1
+                text = "Pause …"
+                measure(MeasureSpec.makeMeasureSpec(boxPx, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, boxPx, measuredHeight)
+            }
+            val plainDots = inkCols(renderBitmap(plain, boxPx, plain.height.coerceAtLeast(1)), xFrom = (prefixW - 1f).toInt(), xTo = boxPx)
+            assertTrue(
+                "$q Mushroom 0.1px dot left shifted: cut=${dots.first()} vs plain=${plainDots.first()}",
+                kotlin.math.abs(dots.first() - plainDots.first()) <= 1,
+            )
+            assertTrue(
+                "$q Mushroom 0.1px dot right shifted: cut=${dots.last()} vs plain=${plainDots.last()}",
+                kotlin.math.abs(dots.last() - plainDots.last()) <= 1,
+            )
+        }
+    }
+
+    /** When keepFor() triggers Cut (space-edge or letter-spacing), apply() reuses its answer instead of asking NativeCut.keep twice. */
+    @Test fun applyReusesFirstNativeCutAnswerOnSpaceEdgeAndSpacedCuts() {
+        RuntimeEnvironment.setQualifiers("+160dpi")
+        val page = dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+        // Space-edge cut: "Pause all pumps" where Android drops space but Gecko keeps "Pause …".
+        val spaceTv = cutView(page, "Pause all pumps", sizeCss = 14f, weight = 500, lsCss = 0.1f)
+        val needSpace = geckoNeedPx("Pause all pumps", 6, spaceTv.paint, 1f)
+        NativeCut.keepCalls = 0
+        measureExact(spaceTv, ceil(needSpace + 0.05f))
+        assertEquals("Pause …", shown(spaceTv))
+        assertEquals("space-edge cut asks NativeCut.keep once, not twice", 1, NativeCut.keepCalls)
+
+        // Mid-word cut with +12px letter-spacing: also reuses the first NativeCut.keep answer.
+        val spacedTv = cutView(page, "Pause Spotify", sizeCss = 14f, weight = 400, lsCss = 12f)
+        val needMid = geckoNeedPx("Pause Spotify", 4, spacedTv.paint, 1f)
+        NativeCut.keepCalls = 0
+        measureExact(spacedTv, ceil(needMid + 0.8f))
+        assertEquals("Paus…", shown(spacedTv))
+        assertEquals("letter-spaced cut asks NativeCut.keep once, not twice", 1, NativeCut.keepCalls)
+    }
+
+    /** Entity row (RowTextCut) also isolates letter-spaced ellipsis in GeckoMarkerRun with unspaced pixels. */
+    @Test fun rowTextCutDrawsUnspacedEllipsisUnderLetterSpacing() {
+        RuntimeEnvironment.setQualifiers("+160dpi")
+        val page = dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 14f
+            density = 1f
+            cssTypeface = VitroFonts.typeface(page, 400, 14f)
+            setCssLetterSpacing(12f / 14f)
+            color = Color.WHITE
+        }
+        val text = "Pause Spotify"
+        val need = geckoNeedPx(text, 6, p, 1f)
+        val boxPx = ceil(need + 0.8f).toInt()
+        assertEquals(6, NativeCut.keep(text, p, boxPx.toFloat()))
+        assertTrue(NativeCut.ellipsisNeedsOwnRun(text, 6, p))
+        val layout = dev.glassworks.engine.vitro.cards.RowTextCut.layout(
+            text.subSequence(0, 6), p, boxPx, android.text.Layout.Alignment.ALIGN_NORMAL, android.text.TextDirectionHeuristics.LTR,
+        )
+        val bmp = Bitmap.createBitmap(boxPx, layout.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.BLACK)
+        layout.draw(c)
+        val (_, refIslands) = unspacedEllipsisMetrics(p, layout.height)
+        val prefixW = p.measureText("Pause ")
+        val dotCores = inkCols(bmp, xFrom = (prefixW - 1f).toInt(), xTo = boxPx, minRed = 96)
+        assertEquals("RowTextCut 3 dots unclipped", refIslands, inkIslands(dotCores))
     }
 }

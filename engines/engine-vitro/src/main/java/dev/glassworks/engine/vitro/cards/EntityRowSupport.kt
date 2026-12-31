@@ -369,9 +369,9 @@ internal object EntityRowSupport {
         }
     }
 
-    /** Whether Android's own "…" would kern against the last kept character ([NativeCut.ellipsisKerns]). */
-    fun ellipsisKerns(shown: CharSequence, keep: Int, paint: android.graphics.Paint): Boolean =
-        dev.glassworks.engine.vitro.ui.NativeCut.ellipsisKerns(shown, keep, paint)
+    /** Whether Android's own "…" needs [GeckoMarkerRun] for kerning or letter-spacing ([NativeCut.ellipsisNeedsOwnRun]). */
+    fun ellipsisNeedsOwnRun(shown: CharSequence, keep: Int, paint: android.graphics.Paint): Boolean =
+        dev.glassworks.engine.vitro.ui.NativeCut.ellipsisNeedsOwnRun(shown, keep, paint)
 
     /** Exact CSS line-box height for a wrapping end view (`EventEndBox` or wrapped `TextView`), or 0f if single-line. */
     fun endExactHeight(endView: View?, dp: Float, bodyCssPx: Float): Float {

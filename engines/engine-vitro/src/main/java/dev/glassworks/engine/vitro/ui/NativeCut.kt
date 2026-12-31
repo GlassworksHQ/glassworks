@@ -39,6 +39,36 @@ internal object NativeCut {
     /** Px a pair's kerning has to move the "…" to count (the paints are linear, so a pair without one measures to the float). */
     private const val KERN_EPSILON = 0.05f
 
+    /** Device px of letter-spacing on the "…" before Android's inline ellipsis measurably shifts or clips it. */
+    internal const val MARKER_SPACING_PX = 0.5f
+
+    /** Invocations of [keep] (tests verifying [GeckoCutText] reuses its first answer instead of measuring twice). */
+    internal var keepCalls = 0
+
+    private val unspaced = object : ThreadLocal<Paint>() {
+        override fun initialValue() = Paint()
+    }
+
+    /** Width of `"…"` without [paint]'s letter-spacing, as Gecko's `MakeEllipsisTextRun` shapes it. */
+    internal fun ellipsisWidth(paint: Paint): Float {
+        if (paint.letterSpacing == 0f) return paint.measureText(GeckoTextCut.ELLIPSIS)
+        val p = unspaced.get()!!.apply { set(paint); letterSpacing = 0f }
+        return p.measureText(GeckoTextCut.ELLIPSIS)
+    }
+
+    /** Whether [paint]'s letter-spacing widens or shifts an inline `"…"` by at least [MARKER_SPACING_PX]. */
+    internal fun ellipsisSpaced(paint: Paint): Boolean =
+        paint.letterSpacing != 0f && abs(paint.letterSpacing * paint.textSize) >= MARKER_SPACING_PX
+
+    /**
+     * Whether Android's own inline `"…"` needs [GeckoMarkerRun] for [shown] cut at [keep]: either the last kept glyph
+     * kerns against `"…"` ("P…"), or [paint]'s letter-spacing widens/shifts `"…"` visibly.
+     */
+    internal fun ellipsisNeedsOwnRun(shown: CharSequence, keep: Int, paint: Paint): Boolean {
+        if (keep <= 0 || keep >= shown.length) return false
+        return ellipsisSpaced(paint) || ellipsisKerns(shown, keep, paint)
+    }
+
     /**
      * Whether a cut at [keep] sits right beside whitespace (before a space Android dropped, or after one Android kept):
      * keeping or dropping that space changes how the ellipsis sits ("Pause …" against "Pause…", #5688), so Gecko's
@@ -67,6 +97,7 @@ internal object NativeCut {
      * uses; a bare `TextPaint()` has 1, a plain [Paint] none (Android's answer throughout).
      */
     fun keep(text: CharSequence, paint: Paint, box: Float, width: Float = Float.NaN): Int {
+        keepCalls++
         val n = text.length
         if (n == 0) return GeckoTextCut.WHOLE
         var whole = if (width.isNaN()) paint.measureText(text, 0, n) else width
@@ -75,7 +106,8 @@ internal object NativeCut {
         val density = (paint as? TextPaint)?.density ?: 0f
         if (density > 0f && abs(whole - box) < FIT_EDGE_PX) return GeckoTextCut.keep(text, paint, box, density)
         if (whole <= box) return GeckoTextCut.WHOLE
-        val limit = box - paint.measureText(GeckoTextCut.ELLIPSIS)
+        if (density > 0f && ellipsisSpaced(paint)) return GeckoTextCut.keep(text, paint, box, density)
+        val limit = box - ellipsisWidth(paint)
         if (limit <= 0f) return GeckoTextCut.CLIP
         val w = FloatArray(n)
         paint.getTextWidths(text, 0, n, w)
