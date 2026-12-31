@@ -1033,6 +1033,28 @@ class MoreInfoLightTest {
         animOverlay?.cancel()
     }
 
+    /** The dialog goes to another light under a finger: the drag it ends there leaves the next one's layers alone. */
+    @Test
+    fun aDragEndedByAnotherLightLeavesTheNextOnesLayers() {
+        val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
+            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        fun View.down() = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, width / 2f, height / 2f, 0).let { dispatchTouchEvent(it); it.recycle() }
+        all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
+            .first { it.isShown && it.contentDescription == dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
+        ShadowLooper.idleMainLooper()
+        all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.ColorTempSliderView>().single { it.isShown }.down()
+
+        store.putLocal(EntityState("light.next", "on", mapOf("friendly_name" to "Next", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 200)))
+        sheet.show("light.next")
+        ShadowLooper.idleMainLooper()
+        all(sheet).filterIsInstance<VerticalSliderPillView>().single { it.isShown }.down()
+        val header = all(sheet).single { v ->
+            v.layerType == View.LAYER_TYPE_HARDWARE && generateSequence(v.parent as? View) { it.parent as? View }.none { it is dev.glassworks.engine.vitro.cards.MoreInfoLightView }
+        }
+        ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.cards.CONTROL_DRAG_COOLDOWN_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("the finger is still down", View.LAYER_TYPE_HARDWARE, header.layerType)
+    }
+
     @Test
     fun sliderDragLayersMoreInfoChrome() {
         val sheet = open("on", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 200)

@@ -527,6 +527,35 @@ class VitroPerfLeversTest {
         assertTrue("let go", layered())
     }
 
+    // Two sliders in one card, a finger on each: the first one let go doesn't bring the layer back under the other.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aTileStaysOffItsLayerUntilNoneOfItsSlidersMoves() {
+        val store = EntityStore()
+        put(store, "light.kitchen", "on", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [
+            {"type": "tile", "entity": "light.kitchen", "features": [{"type": "light-brightness"}, {"type": "light-brightness"}]}]}]}""")), null)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+        val (first, second) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HaHorizontalSliderView>()
+        fun layered() = generateSequence(first as View) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
+        fun View.finger(action: Int, at: Float) = android.view.MotionEvent.obtain(0, 16, action, width * at, height / 2f, 0).let { dispatchTouchEvent(it); it.recycle() }
+        assertTrue("at rest", layered())
+        for (slider in listOf(first, second)) {
+            slider.finger(android.view.MotionEvent.ACTION_DOWN, 0.2f)
+            slider.finger(android.view.MotionEvent.ACTION_MOVE, 0.6f)
+        }
+        assertFalse("both move", layered())
+        first.finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+        assertFalse("one still moves", layered())
+        second.finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+        assertTrue("both let go", layered())
+    }
+
     // A history graph's title wider than a narrow card spills past it as the card lays out (CardHeaderRow): the card
     // comes off its layer and gives its share of the budget back, and once the title fits again (a wider view) it clips
     // and takes its layer as a card built at that width would.
