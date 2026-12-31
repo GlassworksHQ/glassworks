@@ -118,6 +118,27 @@ class CardModPageVarsTest {
         assertEquals("a name only ha-card reads", 0, without.cardBackgroundColor)
     }
 
+    /** And in a theme's rules for one kind of card or one class, in `@supports` too (#4293, #5640). */
+    @Test fun aThemesRuleForAClassWithAMissingVariableIsUnset() {
+        fun tile(rule: String, vararg vars: Pair<String, String>): CardModStyle {
+            val t = theme(mapOf("card-mod-theme" to "T", "ha-card-background" to "#102030", "card-mod-card" to rule) + vars)
+            val raw = JSONObject("""{"type": "tile", "entity": "light.a", "card_mod": {"class": "mine"}}""")
+            return ThemeResolver.cardStyle(raw, t.vars, theme = t)?.let { ThemeResolver.parseCardMod(it, t.vars, t) } ?: CardModStyle()
+        }
+        // A standard card has its classes on the element around its ha-card (card-mod 4.2.1, patch/hui-card.ts).
+        for (selector in listOf(":host(.type-tile) ha-card", ":host(.mine) ha-card", ":host(.mine) > ha-card")) {
+            assertEquals(selector, 0, tile("$selector { background: var(--not-there); }").backgroundColor)
+            assertEquals("$selector, its radius", 0f, tile("$selector { border-radius: var(--not-there); }").borderRadiusDp)
+            assertEquals("$selector, a fallback", 0xFFFF0000.toInt(), tile("$selector { background: var(--not-there, red); }").backgroundColor)
+            assertEquals("$selector, one the theme has", 0xFFFF0000.toInt(), tile("$selector { background: var(--bg); }", "bg" to "#ff0000").backgroundColor)
+            assertEquals("$selector in @supports", 0xFFFF0000.toInt(), tile("@supports (display: grid) { $selector { background: red; } }").backgroundColor)
+        }
+        assertNull("another card's", tile("@supports (display: grid) { :host(.type-button) ha-card { background: red; } }").backgroundColor)
+        assertNull("not on a panel", tile("@media (hover: hover) { :host(.type-tile) ha-card { background: red; } }").backgroundColor)
+        // In the sheet's order, wherever a rule is.
+        assertEquals(0xFF0000FF.toInt(), tile("@supports (display: grid) { :host(.mine) ha-card { background: red; } } :host(.mine) ha-card { background: blue; }").backgroundColor)
+    }
+
     /** On the page these have a value, so the card isn't see-through there: without it the line is left out, as before. */
     @Test fun aVariableACardSetsOnItselfIsNotAMissingOne() {
         for (name in listOf("tile-color", "rgb-red", "icon-color", "shape-color", "card-primary-color", "bubble-button-background-color", "button-card-color", "mmp-accent-color"))

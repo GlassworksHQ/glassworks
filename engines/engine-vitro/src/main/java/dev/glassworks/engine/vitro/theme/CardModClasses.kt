@@ -204,6 +204,11 @@ internal object CardModClasses {
         val rules = sortedMapOf<Int, StringBuilder>()
         fun append(css: String, fromTheme: Boolean) {
             ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
+                // As in [defaults]: the browser has what a theme asks for.
+                if (fromTheme && selector.startsWith("@supports", ignoreCase = true)) {
+                    append(sheet.substring(start, end), true)
+                    return@forEachRule
+                }
                 val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
                     val part = raw.trim()
                     when {
