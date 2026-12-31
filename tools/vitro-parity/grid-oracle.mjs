@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { launch } from './lib/browser.mjs';
 
-const FILE = fileURLToPath(new URL('../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/layout-grid-cases.json', import.meta.url));
+process.chdir(fileURLToPath(new URL('../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/', import.meta.url)));
 
 /** Cards by their `view_layout` in a grid of `cols` × `rows` tracks, or with `areas`: which cells each is in. */
 const PLACES = [
@@ -57,8 +57,9 @@ const BOXES = [
 
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
-await page.setContent('<!doctype html><body style="margin:0"></body>');
+await page.goto('about:blank');
 const [places, boxes] = await page.evaluate(({ places, boxes }) => {
+  document.body.style.margin = '0';
   const read = (k) => k.startsWith('grid') || k === 'place-items' || k === 'place-content';
   const grid = (style, layout, cards, card) => {
     const root = document.createElement('div');
@@ -86,7 +87,10 @@ const [places, boxes] = await page.evaluate(({ places, boxes }) => {
       const [out, size] = grid(`display:grid;justify-content:stretch;width:${width}px`, layout, cards, ([, w, h]) => {
         const el = document.createElement('div');
         el.style.margin = '4px 4px 8px';
-        el.innerHTML = `<div style="width:${w}px;height:${h}px"></div>`;
+        const content = document.createElement('div');
+        content.style.width = `${w}px`;
+        content.style.height = `${h}px`;
+        el.append(content);
         return el;
       });
       return { boxes: out.map((r) => r.map((n) => Math.round(n * 1000) / 1000)), height: Math.round(size[1] * 1000) / 1000 };
@@ -107,5 +111,5 @@ ${BOXES.map((c, i) => line({ ...c, ...boxes[i] })).join(',\n')}
 }
 `;
 if (process.argv.includes('--check')) {
-  if (readFileSync(FILE, 'utf8') !== text) { console.error('layout-grid-cases.json differs from what Chromium does now: run it without --check'); process.exit(1); }
-} else writeFileSync(FILE, text);
+  if (readFileSync('layout-grid-cases.json', 'utf8') !== text) { console.error('layout-grid-cases.json differs from what Chromium does now: run it without --check'); process.exit(1); }
+} else writeFileSync('layout-grid-cases.json', text);
