@@ -62,4 +62,36 @@ class GraphWorkLeftTest {
             graphJobsLost = known
         }
     }
+
+    @Test fun awaitGraphWorkFailsClearlyWhenOwnJobNeverLands() {
+        val left = graphWorkLeft()
+        GraphWork.pending.incrementAndGet()
+        try {
+            val err = runCatching { awaitGraphWork(left, timeoutMs = 40) }.exceptionOrNull()
+            assertTrue("timed out with AssertionError: $err", err is AssertionError)
+            assertTrue("message names pending and baseline counts: ${err!!.message}", "${left + 1} graph jobs" in err.message.orEmpty())
+        } finally {
+            GraphWork.pending.decrementAndGet()
+        }
+    }
+
+    @Test fun graphWorkDrainRuleNamesLeakingTestAndDrainsItsWork() {
+        val rule = GraphWorkDrainRule(failOnLeak = true)
+        val desc = org.junit.runner.Description.createTestDescription(GraphWorkLeftTest::class.java, "leakySample")
+        val beforeRule = graphWorkLeft()
+        val hold = java.util.concurrent.CountDownLatch(1)
+        var landed = false
+        rule.apply(object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                GraphWork.run(main, { hold.await(); Unit }, graph) { landed = true }
+                // Release shortly after the test body ends so finished() sees pending > before and drains it.
+                Thread { Thread.sleep(30); hold.countDown() }.start()
+            }
+        }, desc).let { stmt ->
+            val err = runCatching { stmt.evaluate() }.exceptionOrNull()
+            assertTrue("names the test that left work behind: ${err?.message}", err is AssertionError && "leakySample" in err.message.orEmpty())
+        }
+        assertTrue("the job was still drained before looper reset", landed)
+        assertEquals("count returned to baseline", beforeRule, GraphWork.pending.get())
+    }
 }

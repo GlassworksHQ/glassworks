@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardShape
+import dev.glassworks.engine.vitro.ui.CardModSizes
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -37,6 +38,9 @@ internal class LiveColors(
     private lateinit var resolved: CssVariables
     internal var subscribed = false
     internal var hasHaCard = false
+
+    /** The text sizes of the card's own template. */
+    internal var sizes: CardModSizes.Card? = null
     private var followStop: (() -> Unit)? = null
 
     /** Claims the card's template subscription for its own surface, ending any wrapper fallback subscription. */
@@ -87,12 +91,16 @@ internal class LiveColors(
         val changed = mod.inputs.any { (key, before) -> live[key] != before }
         val ownShape = mod.declarations
         val sheetChanged = base.sheet?.resolve(ownShape, view.cardScope.cardVars, live)?.let { it.cardMod != view.cardTheme.cardMod } == true
-        if (changed || sheetChanged || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
+        val inkChanged = view.cardTheme.cardBorderUsesInk &&
+            CardShape.borderInk(view.cardScope, ownShape, live, view.cardTheme) != view.cardTheme.cardBorderColor
+        if (changed || sheetChanged || inkChanged || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
 
     fun answer(view: View, vars: Map<String, String>, inkChanged: Boolean = false) {
+        // A web card takes its template itself.
+        if (view !is WebIslandCardView) sizes?.answered(vars)
         if (own == vars && !inkChanged) return
         own = vars
         inherited = null

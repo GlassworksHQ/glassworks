@@ -52,7 +52,7 @@
     "the": "o Mirror",
     "connect": {
       "title": "Conecte-se ao seu Mirror",
-      "body": "Conecte-o a este computador via micro-USB, com o Glassworks em execução."
+      "body": "Conecte-o a este computador via micro-USB e deixe-o ligado."
     },
     "drivers": {
       "win": "Se Android não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB no ID USB 18d1:d00d uma vez, depois desconecte o Mirror e conecte de novo.",

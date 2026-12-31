@@ -48,6 +48,8 @@ class NsPanelGen2Frame(
     override val namedBy = NamedBy.FRAME
     override val displayName = DISPLAY_NAME
     override val hardware = Hardware("SONOFF", "NSPanel Pro (Gen 2)", "Rockchip PX30-S")
+    /** One until a second is measured on this chip (docs/research/two-wake-words.md). */
+    override val maxWakeWords = 1
     // frame.json's `provides`: microphone, speaker, BLE, on-board EFR32MG24 radio, and two built-in mains relays.
     override val provides = setOf(
         Capability.MICROPHONE,

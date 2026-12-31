@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
-import { AssetError, OwnFrameRefused, ProxyError, Refused, WrongImage } from '@glassworks/kiln-core';
+import { OtherKey } from '@glassworks/app-adb';
+import { AssetError, LoaderNotStarted, LoaderStopped, OwnFrameRefused, ProxyError, Refused, StartupUnconfirmed, WrongImage } from '@glassworks/kiln-core';
+import { KeyBlocked } from '../src/device/usbKey';
 import {
   appFailure,
   classifyError,
@@ -16,10 +18,14 @@ import {
 } from '../src/report/installs';
 import { initial } from '../src/wizard/state';
 import { explain } from '../src/wizard/explain';
+import { forgetTries } from '../src/report/tries';
 
 const send = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
+/** What every result says besides: the first try, on a system jsdom's browser doesn't name. */
+const first = { try: 1, system: 'other' };
 beforeEach(() => {
   localStorage.clear();
+  forgetTries();
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
   vi.stubGlobal('fetch', send);
   send.mockClear();
@@ -117,6 +123,7 @@ describe('optional install counts', () => {
       build: 'RD2A.211001.002',
       firmware: '4.10.0',
       duration: 0,
+      ...first,
     });
   });
   it('reads both Shelly OTA firmware (cloud.shelly.stargate) and OS build, and Aqara /vendor/etc/build.prop + incremental build', async () => {
@@ -152,6 +159,7 @@ describe('optional install counts', () => {
       build: 'vJenna.7e9d5e6',
       firmware: '2.7.4',
       duration: 0,
+      ...first,
     });
     expect(sent[1]).toEqual({
       result: 'success',
@@ -159,6 +167,7 @@ describe('optional install counts', () => {
       build: 'eng.public.20261028.164315',
       firmware: '4.5.80_0016.0017',
       duration: 0,
+      ...first,
     });
   });
   it('uses the Android major for Generic Android and never reuses a previous version', async () => {
@@ -174,7 +183,7 @@ describe('optional install counts', () => {
     attempt.fail('backup', 'bootInspect');
     await Promise.resolve();
     const results = send.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
-    expect(results[0]).toEqual({ result: 'success', frame: 'generic-android', duration: 0, android: 13 });
+    expect(results[0]).toEqual({ result: 'success', frame: 'generic-android', duration: 0, android: 13, ...first });
     expect(results[1]).toMatchObject({ result: 'failure', firmware: '4.10.0' });
     expect(results[2]).toEqual({
       result: 'failure',
@@ -182,6 +191,8 @@ describe('optional install counts', () => {
       phase: 'backup',
       reason: 'bootInspect',
       last: 'none',
+      try: 2,
+      system: 'other',
     });
   });
   it('reports the check and milestone without raw errors, user fields, technical log or timing', async () => {
@@ -205,6 +216,7 @@ describe('optional install counts', () => {
       phase: 'backup',
       reason: 'bootInspect',
       last: 'restored',
+      ...first,
     });
   });
   it('classifies USB pre-install refusals, downloads and post-install phases accurately', () => {
@@ -306,7 +318,8 @@ describe('optional install counts', () => {
       const s = initial();
       s.progress.phase = 'boot';
       s.failure = explain(err, at, 'none');
-      return failureFacts(s, err, stage);
+      const { step: _, ...facts } = failureFacts(s, err, stage);
+      return facts;
     };
     expect(bootState(new DOMException('Access denied.', 'SecurityError'), 'boot')).toEqual({
       phase: 'boot',
@@ -363,7 +376,7 @@ describe('optional install counts', () => {
       bootState(new Error("the stock loader (Copy B) can't take Kiln's temporary change: signed. Nothing was changed."), 'boot'),
     ).toEqual({ phase: 'boot', code: 'loaderCheck', last: 'connected' });
     expect(
-      bootState(new Error("reads past LBA 65536 still come back filled (0xcc): the temporary loader isn't running."), 'reconnect'),
+      bootState(new LoaderNotStarted("reads past LBA 65536 still come back filled (0xcc): the temporary loader isn't running."), 'reconnect'),
     ).toEqual({ phase: 'boot', code: 'loaderStart', last: 'connected' });
     expect(bootState(new Error('Copy A read back differs from the temporary loader at byte 0x10.'), 'boot')).toEqual({
       phase: 'boot',
@@ -390,11 +403,38 @@ describe('optional install counts', () => {
       code: 'backupVerify',
       last: 'connected',
     });
-    expect(bootState(new Error('unrecognized loader error'), 'boot')).toEqual({
-      phase: 'boot',
-      code: 'loaderStart',
-      last: 'connected',
-    });
+    // Unnamed: nothing is claimed but the step it was at. A loader that didn't start is only said when the panel showed it.
+    expect(bootState(new Error('unrecognized loader error'), 'boot')).toEqual({ phase: 'boot', code: 'other', last: 'connected' });
+    for (const [overall, step] of [[0, 'read'], [0.005, 'read'], [0.008, 'copy'], [0.01, 'write'], [0.03, 'write'], [0.05, 'restart']] as const) {
+      const at = initial();
+      at.progress = { ...at.progress, overall };
+      at.failure = explain(new Error('unrecognized loader error'), 2, 'none');
+      expect(failureFacts(at, new Error('unrecognized loader error'), 'boot'), String(overall)).toMatchObject({ code: 'other', step });
+    }
+    for (const [error, at, stage, step] of [
+      [new DOMException('No device selected.', 'NotFoundError'), 1, undefined, 'pick'],
+      [new LoaderStopped('android', 'x'), 1, undefined, 'pick'],
+      [new DOMException('Access denied.', 'SecurityError'), 1, undefined, 'open'],
+      [new Error('this USB device has no vendor-specific bulk IN/OUT interface'), 1, undefined, 'open'],
+      [new Error('gone'), 2, 'reconnect', 'return'],
+      [new KeyBlocked('x'), 2, 'key', undefined],
+      [new Error('gone'), 3, 'waitAdb', undefined],
+    ] as const) {
+      const s = initial();
+      s.failure = explain(error, at, 'none');
+      expect(failureFacts(s, error, stage).step, `${at} ${stage}`).toBe(step);
+    }
+    // a download that failed meanwhile belongs to no step
+    const loading = initial();
+    loading.failure = explain(new AssetError('HTTP 503', 'assetDownload'), 2, 'none');
+    expect(failureFacts(loading, new AssetError('HTTP 503', 'assetDownload'), 'boot')).toEqual({ phase: 'download', code: 'assetDownload', last: 'connected' });
+    for (const [why, code] of [['android', 'stillAndroid'], ['maskrom', 'maskrom'], ['silent', 'usbSilent'], ['garbled', 'usbGarbled'], ['refused', 'loaderRefused'], ['lost', 'usbLost']] as const) {
+      expect(bootState(new LoaderStopped(why, 'USB read timed out after 10 s'), 'boot'), why).toEqual({ phase: 'boot', code, last: 'connected' });
+    }
+    for (const e of [new KeyBlocked('x'), new Error('The saved ADB key is damaged.'), new Error('Could not save the ADB key.')]) {
+      expect(bootState(e).code, e.message).toBe('browserKey');
+    }
+    expect(bootState(new Error('Tap Allow for this ADB key on the panel: authentication failed'), 'boot').code).toBe('adbAuth');
     expect(bootState(new Error('unrecognized reconnect error'), 'reconnect')).toEqual({
       phase: 'boot',
       code: 'loaderReconnect',
@@ -411,6 +451,11 @@ describe('optional install counts', () => {
       code: 'adbAuth',
       last: 'written',
     });
+
+    // only a start that Kiln timed is called that; an error it doesn't know is counted without a name
+    const facts = (e: Error) => failureFacts({ ...waiting, failure: explain(e, 3, 'verified', true) }, e, 'waitAdb');
+    expect(facts(new StartupUnconfirmed())).toEqual({ phase: 'startup', code: 'startup', last: 'written' });
+    expect(facts(new Error('unrecognized error'))).toEqual({ phase: 'startup', code: 'other', last: 'written' });
 
     // Setup step after Android started
     const setupErr = initial();
@@ -459,6 +504,9 @@ describe('optional install counts', () => {
       code: 'usbClaimed',
       last: 'written',
     });
+    for (const [message, code] of [['the Mirror didn\'t finish starting in 6 minutes', 'startup'], ['the panel did not finish starting up', 'startup'], ['the app isn\'t on it', 'other']]) {
+      expect(imageFailure('first-boot', {}, new Error(message)), message).toEqual({ phase: 'startup', code, last: 'written' });
+    }
     expect(imageFailure('flash-system', {}, new DOMException('Transfer error', 'NetworkError'))).toEqual({
       phase: 'flash',
       code: 'usbLost',
@@ -489,6 +537,7 @@ describe('optional install counts', () => {
       phase: 'connect',
       reason: 'unsupportedDevice',
       last: 'connected',
+      ...first,
     });
   });
   it('counts anonymous APK download clicks and respects opt-out and demo mode', async () => {
@@ -583,6 +632,7 @@ describe('optional install counts', () => {
         phase: 'boot',
         reason: 'usbLost',
         last: 'connected',
+        ...first,
       },
       {
         frame: 'sonoff-nspanel-pro-gen2',
@@ -590,6 +640,7 @@ describe('optional install counts', () => {
         phase: 'boot',
         reason: 'usbNotPicked',
         last: 'connected',
+        system: 'other',
       },
       {
         frame: 'sonoff-nspanel-pro-gen2',
@@ -597,6 +648,8 @@ describe('optional install counts', () => {
         phase: 'app',
         reason: 'tabClosed',
         last: 'android',
+        try: 2,
+        system: 'other',
       },
       {
         frame: 'aqara-s1-plus',
@@ -604,13 +657,21 @@ describe('optional install counts', () => {
         phase: 'flash',
         reason: 'leftFlow',
         last: 'backup',
+        ...first,
       },
       {
         frame: 'generic-android',
         result: 'success',
         android: 14,
         duration: 0,
+        ...first,
       },
     ]);
+  });
+
+  it('puts the shared install step\'s errors where they belong, by their own words', () => {
+    expect(classifyError(new OtherKey('Glassworks 1.4.0'))).toBe('apkConflict');
+    expect(classifyError(new Error('Free up space on the panel, then try again. There\'s no room for Glassworks (Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]).'))).toBe('storageFull');
+    expect(classifyError(new Error('Check the cable, then try again. The connection ended during the install, so Kiln couldn\'t tell whether the app is on the device.'))).toBe('usbLost');
   });
 });

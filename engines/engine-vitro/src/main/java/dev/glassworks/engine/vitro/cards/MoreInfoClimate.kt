@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
@@ -55,30 +56,25 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
     private val currentTemperature = CurrentValue()
     private val currentHumidity = CurrentValue()
     private val temperature = ThermostatDialView(ctx, unit, showCurrentInDial = false)
-    private val humidity = ThermostatDialView(ctx, "%", showCurrentInDial = false).apply { humidifier = true }
     private val temperatureSteps = steppers(temperature, humidityKeys = false)
-    private val humiditySteps = steppers(humidity, humidityKeys = true)
     private val temperatureFrame = addDial(temperature, temperatureSteps)
-    private val humidityFrame = addDial(humidity, humiditySteps)
+    private var humidity: ThermostatDialView? = null
+    private var humiditySteps: LinearLayout? = null
+    private var humidityFrame: android.widget.FrameLayout? = null
     private val toggle = HaIconToggleGroup(ctx, listOf(
         Triple("mdi:thermometer", HaText.ui("ui.dialogs.more_info_control.climate.temperature"), Control.TEMPERATURE),
         Triple("mdi:water-percent", HaText.ui("ui.dialogs.more_info_control.climate.humidity"), Control.HUMIDITY),
     ))
     private val mode = HaControlSelectMenu(ctx, "mdi:thermostat", HaText.ui("ui.card.climate.mode"))
-    private val preset = HaControlSelectMenu(ctx, "mdi:tune-variant", "")
-    private val fan = HaControlSelectMenu(ctx, "mdi:fan", "")
-    private val swing = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "")
-    private val swingHorizontal = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "")
-    private val defaultIcons = mapOf(preset to "mdi:tune-variant", fan to "mdi:fan", swing to "mdi:arrow-oscillating", swingHorizontal to "mdi:arrow-oscillating")
+    private val attrMenus = arrayOfNulls<HaControlSelectMenu>(4)
     private var control = Control.TEMPERATURE
 
     init {
         current.addView(currentTemperature.root, LayoutParams(0, WRAP_CONTENT, 1f))
         current.addView(currentHumidity.root, LayoutParams(0, WRAP_CONTENT, 1f))
-        humidityFrame.visibility = GONE
         toggle.visibility = GONE
         addToggle(toggle)
-        addMenus(mode, preset, fan, swing, swingHorizontal)
+        addMenus(mode)
         wire()
     }
 
@@ -130,8 +126,29 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
             }
         }
         temperature.onSelect = { styleTemperatureSteps(ctx.store[entityId]) }
-        humidity.onCommit = commit@{ target ->
-            val s = live(humidity) ?: return@commit
+        toggle.onPick = { picked ->
+            control = picked
+            bind(ctx.store[entityId])
+        }
+        wireMenu(mode, "hvac_mode")
+    }
+
+    private fun wireMenu(menu: HaControlSelectMenu, key: String, feature: Int? = null) {
+        pick(menu, { if (feature == null) it.state else it.attributes[key] }, offered = { s, value ->
+            (feature == null || s.supports(feature)) && value in MoreInfoSheetLists.list(s, key + "s")
+        }, turnsOff = { feature == null && it == "off" }) { value, data ->
+            data.put(key, value)
+            "set_$key"
+        }
+    }
+
+    private fun ensureHumidity() {
+        if (humidity != null) return
+        val dial = ThermostatDialView(ctx, "%", showCurrentInDial = false).apply { humidifier = true }
+        val steps = steppers(dial, humidityKeys = true)
+        val frame = addDial(dial, steps).apply { visibility = GONE }
+        dial.onCommit = commit@{ target ->
+            val s = live(dial) ?: return@commit
             val limits = s.humidityLimits()
             if (s.state == "unavailable" || !s.supports(TARGET_HUMIDITY) || s.attributes["humidity"] !is Number ||
                 limits.start >= limits.endInclusive || target !in limits) {
@@ -143,23 +160,9 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
                 JSONObject().put("entity_id", entityId).put("humidity", value))
             bind(ctx.store[entityId])
         }
-        toggle.onPick = { picked ->
-            control = picked
-            bind(ctx.store[entityId])
-        }
-        fun modeMenu(menu: HaControlSelectMenu, key: String, feature: Int? = null) {
-            pick(menu, { if (feature == null) it.state else it.attributes[key] }, offered = { s, value ->
-                (feature == null || s.supports(feature)) && value in MoreInfoSheetLists.list(s, key + "s")
-            }, turnsOff = { feature == null && it == "off" }) { value, data ->
-                data.put(key, value)
-                "set_$key"
-            }
-        }
-        modeMenu(mode, "hvac_mode")
-        modeMenu(preset, "preset_mode", PRESET_MODE)
-        modeMenu(fan, "fan_mode", MoreInfoGaps.CLIMATE_FAN_MODE)
-        modeMenu(swing, "swing_mode", MoreInfoGaps.CLIMATE_SWING_MODE)
-        modeMenu(swingHorizontal, "swing_horizontal_mode", MoreInfoGaps.CLIMATE_SWING_HORIZONTAL_MODE)
+        humidity = dial
+        humiditySteps = steps
+        humidityFrame = frame
     }
 
     override fun show(s: EntityState) {
@@ -168,14 +171,14 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         current.visibility = if (shown.any { it }) VISIBLE else INVISIBLE
         // `willUpdate`: back to the temperature once the climate no longer takes a target humidity.
         val humidityTarget = s.supports(TARGET_HUMIDITY)
-        if (!humidityTarget) control = Control.TEMPERATURE
+        if (!humidityTarget) control = Control.TEMPERATURE else ensureHumidity()
         toggle.visibility = if (humidityTarget) VISIBLE else GONE
         toggle.bind(control)
         toggle.setToggles(!unavailable)
         temperatureFrame.visibility = if (control == Control.TEMPERATURE) VISIBLE else GONE
-        humidityFrame.visibility = if (control == Control.HUMIDITY) VISIBLE else GONE
+        humidityFrame?.visibility = if (humidityTarget && control == Control.HUMIDITY) VISIBLE else GONE
         bindTemperature(s)
-        bindHumidity(s)
+        if (humidity != null) bindHumidity(s)
         bindMenus(s, unavailable)
     }
 
@@ -233,13 +236,14 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
 
     /** The dial's target, if it has one. */
     private fun bindHumidityDial(s: EntityState): Double? {
+        val dial = humidity ?: return null
         val attrs = s.attributes
         fun num(key: String) = (attrs[key] as? Number)?.toDouble()
         val unavailable = s.state == "unavailable"
         val target = num("humidity")?.takeIf { s.supports(TARGET_HUMIDITY) && !unavailable }
         // The humidifier's colors: `--state-humidifier-on-color` while the climate is active, never inverted.
         val limits = s.humidityLimits()
-        humidity.bind(
+        dial.bind(
             min = limits.start,
             max = limits.endInclusive,
             step = num("target_humidity_step")?.takeIf { it > 0 } ?: 1.0,
@@ -253,11 +257,12 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
     }
 
     private fun bindHumidity(s: EntityState) {
+        val dial = humidity ?: return
         val target = bindHumidityDial(s)
         // HA tests the caption for truthiness but keeps the slider and steps for a zero target.
-        humidity.label = if (target == null || target == 0.0) HaStateDisplay.formatEntityState(s)
+        dial.label = if (target == null || target == 0.0) HaStateDisplay.formatEntityState(s)
         else HaText.ui("ui.card.climate.humidity_target")
-        humiditySteps.visibility = if (target != null) VISIBLE else GONE
+        humiditySteps?.visibility = if (target != null) VISIBLE else GONE
     }
 
     private fun bindMenus(s: EntityState, unavailable: Boolean) {
@@ -266,22 +271,34 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         val shownMode = picked(mode) ?: s.state
         mode.setIcon(hvacModeIcon(shownMode))
         mode.bind(modes.map { it to HaStateDisplay.formatEntityState(s.copy(state = it)) }, shownMode, !unavailable)
-        fun attributeMenu(menu: HaControlSelectMenu, feature: Int, list: String, attribute: String) {
+        var insertAt = 1
+        fun attributeMenu(slot: Int, defaultIcon: String, feature: Int, list: String, attribute: String) {
+            val existing = attrMenus[slot]
             val show = s.supports(feature) && s.attributes[list] != null
-            menu.visibility = if (show) VISIBLE else GONE
-            if (!show) return
+            if (!show) {
+                existing?.visibility = GONE
+                if (existing != null) insertAt++
+                return
+            }
+            val menu = existing ?: HaControlSelectMenu(ctx, defaultIcon, "").also { m ->
+                wireMenu(m, attribute, feature)
+                addMenuAt(insertAt, m)
+                attrMenus[slot] = m
+            }
+            insertAt++
+            menu.visibility = VISIBLE
             menu.setLabel(HaDisplay.attributeName(s, attribute))
             // `renderIcon`: the current value's attribute icon (`ha-attribute-icon`), none for a value without one;
             // the slot's icon only while there's no value.
             val value = picked(menu) ?: s.attributes[attribute]?.toString()
-            menu.setIcon(if (value == null) defaultIcons.getValue(menu) else HaDisplay.attributeIcon(s, attribute, value))
+            menu.setIcon(if (value == null) defaultIcon else HaDisplay.attributeIcon(s, attribute, value))
             val options = MoreInfoSheetLists.list(s, list).map { it to HaStateDisplay.attributeValue(s, attribute, it, ctx.haConfig()) }
             menu.bind(options, value, !unavailable)
         }
-        attributeMenu(preset, PRESET_MODE, "preset_modes", "preset_mode")
-        attributeMenu(fan, MoreInfoGaps.CLIMATE_FAN_MODE, "fan_modes", "fan_mode")
-        attributeMenu(swing, MoreInfoGaps.CLIMATE_SWING_MODE, "swing_modes", "swing_mode")
-        attributeMenu(swingHorizontal, MoreInfoGaps.CLIMATE_SWING_HORIZONTAL_MODE, "swing_horizontal_modes", "swing_horizontal_mode")
+        attributeMenu(0, "mdi:tune-variant", PRESET_MODE, "preset_modes", "preset_mode")
+        attributeMenu(1, "mdi:fan", MoreInfoGaps.CLIMATE_FAN_MODE, "fan_modes", "fan_mode")
+        attributeMenu(2, "mdi:arrow-oscillating", MoreInfoGaps.CLIMATE_SWING_MODE, "swing_modes", "swing_mode")
+        attributeMenu(3, "mdi:arrow-oscillating", MoreInfoGaps.CLIMATE_SWING_HORIZONTAL_MODE, "swing_horizontal_modes", "swing_horizontal_mode")
     }
 
     private companion object {

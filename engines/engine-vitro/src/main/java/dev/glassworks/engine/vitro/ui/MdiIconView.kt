@@ -8,7 +8,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.view.View
+import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.icons.IconSets
 
 /**
@@ -44,6 +46,31 @@ class MdiIconView(context: Context) : View(context), IconHost {
     var picture: dev.glassworks.engine.vitro.cards.MdSvg? = null
         set(v) { if (field !== v) { field = v; invalidate() } }
 
+    // Optional rounded cell clip (button-card's `#img-cell`): one null field on every other icon.
+    private var cellClip: CellClip? = null
+
+    /** Whether the last [onDraw] ran [Path.op] against the cell clip (tests: skipped when the glyph lies inside). */
+    internal val lastDrawIntersected: Boolean get() = cellClip?.lastDrawIntersected == true
+
+    /** Whether a cell-clip holder is currently allocated (tests: null for plain icons and once corners clear). */
+    internal val hasCellClipHolder: Boolean get() = cellClip != null
+
+    /** How many times [Path.op] rebuilt the clipped glyph (tests: unchanged across identical renders). */
+    internal val clipRebuildCount: Int get() = cellClip?.rebuildCount ?: 0
+
+    internal fun setCellClip(corners: CssCorners?, left: Float, top: Float, right: Float, bottom: Float, dp: Float) {
+        val next = corners?.takeUnless { it.even == 0f }
+        if (next == null) {
+            if (cellClip != null) {
+                cellClip = null
+                invalidate()
+            }
+            return
+        }
+        val holder = cellClip ?: CellClip().also { cellClip = it }
+        if (holder.update(next, left, top, right, bottom, dp)) invalidate()
+    }
+
     fun setIcon(name: String, color: Int = tintColor) {
         // Read before the lookup: a catalog that finishes during it still redraws this view (redrawWhenReady
         // re-checks), and one already loaded costs no registration.
@@ -56,6 +83,7 @@ class MdiIconView(context: Context) : View(context), IconHost {
         picture = null
         iconName = name
         iconPath = path
+        cellClip?.invalidate()
         tintColor = color
         paint.color = color
         invalidate()
@@ -64,6 +92,7 @@ class MdiIconView(context: Context) : View(context), IconHost {
     /** The catalog arrived after this view drew a stand-in: look the icon up again. Main thread. */
     override fun reloadIcon() {
         iconPath = MdiIcons.pathFor(iconName)
+        cellClip?.invalidate()
         invalidate()
     }
 
@@ -79,15 +108,99 @@ class MdiIconView(context: Context) : View(context), IconHost {
             dy = kotlin.math.floor(dy)
         }
         picture?.let { pic ->
-            val side = minOf(availW, availH)
+            val picSide = minOf(availW, availH)
             canvas.save()
-            canvas.translate(paddingLeft + (availW - side) / 2f, paddingTop + (availH - side) / 2f)
-            pic.draw(canvas, side, side, context)
+            canvas.translate(paddingLeft + (availW - picSide) / 2f, paddingTop + (availH - picSide) / 2f)
+            pic.draw(canvas, picSide, picSide, context)
             canvas.restore()
             return
         }
         val src = iconPath ?: MdiIcons.pathFor(iconName).also { iconPath = it }
         paint.color = tintColor
-        canvas.drawPath(MdiIcons.placed(src, scale, dx, dy), paint)
+        val clip = cellClip
+        if (clip == null) {
+            canvas.drawPath(MdiIcons.placed(src, scale, dx, dy), paint)
+            return
+        }
+        clip.draw(canvas, src, scale, dx, dy, side, paint)
+    }
+
+    /** Holds native [Path]/[RectF] state only for icons inside a rounded `#img-cell`. */
+    private class CellClip {
+        private var corners: CssCorners? = null
+        private val box = RectF()
+        private var dp = 0f
+        private val glyphBounds = RectF()
+        private val clippedGlyph = Path()
+        private val cellPath = Path()
+        private var builtSrc: Path? = null
+        private var builtScale = 0f
+        private var builtDx = 0f
+        private var builtDy = 0f
+        private var builtCorners: CssCorners? = null
+        private val builtBox = RectF()
+        private var builtDp = 0f
+        private var valid = false
+        private var empty = false
+        var lastDrawIntersected = false
+            private set
+        var rebuildCount = 0
+            private set
+
+        fun update(next: CssCorners, left: Float, top: Float, right: Float, bottom: Float, nextDp: Float): Boolean {
+            if (corners == next && dp == nextDp &&
+                box.left == left && box.top == top && box.right == right && box.bottom == bottom
+            ) return false
+            corners = next
+            box.set(left, top, right, bottom)
+            dp = nextDp
+            valid = false
+            return true
+        }
+
+        fun invalidate() {
+            valid = false
+        }
+
+        fun draw(canvas: Canvas, src: Path, scale: Float, dx: Float, dy: Float, side: Float, paint: Paint) {
+            val cell = corners ?: return
+            // Skip computeBounds and Path.op when the entire icon box lies strictly inside the cell's rounded corners.
+            glyphBounds.set(dx, dy, dx + side, dy + side)
+            if (cell.contains(glyphBounds, box, dp)) {
+                lastDrawIntersected = false
+                canvas.drawPath(MdiIcons.placed(src, scale, dx, dy), paint)
+                return
+            }
+            val placed = MdiIcons.placed(src, scale, dx, dy)
+            placed.computeBounds(glyphBounds, true)
+            if (glyphBounds.isEmpty || !RectF.intersects(glyphBounds, box)) {
+                lastDrawIntersected = false
+                return
+            }
+            if (cell.contains(glyphBounds, box, dp)) {
+                lastDrawIntersected = false
+                canvas.drawPath(placed, paint)
+                return
+            }
+            if (!valid || builtSrc !== src || builtScale != scale || builtDx != dx || builtDy != dy ||
+                builtCorners != cell || builtDp != dp || builtBox != box
+            ) {
+                clippedGlyph.set(placed)
+                cell.path(box, dp, cellPath)
+                clippedGlyph.op(cellPath, Path.Op.INTERSECT)
+                builtSrc = src
+                builtScale = scale
+                builtDx = dx
+                builtDy = dy
+                builtCorners = cell
+                builtBox.set(box)
+                builtDp = dp
+                empty = clippedGlyph.isEmpty
+                valid = true
+                rebuildCount++
+            }
+            lastDrawIntersected = true
+            if (!empty) canvas.drawPath(clippedGlyph, paint)
+        }
     }
 }

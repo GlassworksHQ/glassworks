@@ -1,7 +1,8 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, BootMismatchError, BootUnreadableError, PendingReset, StorageNotErased, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
+import { KeyBlocked } from '../device/usbKey';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
 
@@ -48,6 +49,10 @@ export function usbRefusalText(r: UsbRefusal, the: string, shown = false): strin
 
 // built when asked for, so each text is made (made.ts) when a screen may show it
 const rules = (): Rule[] => [
+  { test: (e) => e instanceof KeyBlocked, title: t('explain.keyBlocked.title'), fix: t('explain.keyBlocked.fix') },
+  // the connect step's reads, before any write: what to do comes first, and the frame's own steps follow (Failure)
+  { test: (e) => e instanceof LoaderStopped && e.why === 'android', title: t('explain.inAndroid.title'), fix: t('explain.inAndroid.fix') },
+  { test: (e) => e instanceof LoaderStopped, title: t('explain.loaderStopped.title'), fix: t('explain.loaderStopped.fix') },
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
@@ -126,7 +131,12 @@ export function explain(
     const first = e.kind === 'clear-first';
     const ask = e.kind === 'ask-first';
     const title = own ? t('explain.pendingReset.own.title') : first ? t('explain.pendingReset.first.title') : ask ? t('explain.pendingReset.ask.title') : t('explain.pendingReset.other.title');
-    const said = own ? t('explain.pendingReset.own.said') : first || ask ? t('explain.pendingReset.first.said') : t('explain.pendingReset.other.said');
+    // what this try wrote is nothing: Kiln looks for a waiting request first. An earlier step may have changed something.
+    const so = !known && !unsure ? t('explain.said.unchanged') : unsure ? t('explain.said.unsure')
+      : earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.earlierApps');
+    const waiting = first || ask ? t('explain.pendingReset.first.said') : own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
+    // `first.said` says itself that this try changed nothing: before it only what an earlier step did
+    const said = (first || ask) && !known && !unsure ? waiting : t('explain.pendingReset.said', { so, waiting }, ['so', 'waiting']);
     const fix = own ? t('explain.pendingReset.own.fix') : first ? t('explain.pendingReset.first.fix') : ask ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
     const tips: [string, string][] = own
       ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
@@ -215,6 +225,7 @@ export function explain(
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
+    ...(e instanceof LoaderStopped ? { startOver: e.why === 'android' ? 'android' as const : 'again' as const } : {}),
     ...(loaderKept ? { loaderKept: true } : {}),
     ...(recoveryOpen ? { recoveryOpen: true } : {}),
     ...(bootCheckStop ? { bootCheckStop } : {}),

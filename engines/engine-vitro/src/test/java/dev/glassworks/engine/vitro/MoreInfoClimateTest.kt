@@ -828,7 +828,9 @@ class MoreInfoClimateTest {
             dial.nudge(1)
             ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
             server.dropConnection()
-            server.awaitReconnect("reconnect #5", tick = { ShadowLooper.idleMainLooper() }) { connected.get() >= 5 }
+            server.awaitReconnect("reconnect #5", tick = { ShadowLooper.idleMainLooper() }) {
+                connected.get() >= 5 && server.sockets.size >= 5 && server.lastId("subscribe_entities") != null
+            }
             ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
             server.awaitReconnect("step sent and accepted", tick = { ShadowLooper.idleMainLooper() }) {
                 accepted.get() > beforeStepAccepted && server.commands("call_service").drop(beforeStep).any {

@@ -1,0 +1,257 @@
+{
+ "case": "button-card-field-places",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "435402fab3c9123daad628242df81bb54e620b08cd9f06b7afae156d0d795c3f",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 736
+ },
+ "docSize": {
+  "width": 960,
+  "height": 768
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 720,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 46,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 28.11,
+   "y": 2,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 150,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 445.22,
+   "y": 168,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 259.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 256.11,
+   "y": 226.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 365.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 43.11,
+   "y": 338.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 469.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 459.22,
+   "y": 442.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 573.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 5,
+   "y": 546.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 675.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 232.11,
+   "y": 648.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

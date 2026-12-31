@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { FakeKeySocket } from '@glassworks/app-adb/fakes';
+import { FakeKeySocket, appIsOn } from '@glassworks/app-adb/fakes';
 import { IMPROV_SOCKET, PacketReader, PacketType, Rpc, frame, parseResult, strings, type ByteStream } from '../src/improv';
 import { provision, unprovision } from '../src/provision';
 
@@ -27,7 +27,7 @@ class Recorder implements PanelShell {
     private readonly handover?: FakeKeySocket) {}
   async run(cmd: string) {
     this.cmds.push(cmd);
-    return this.answer(cmd, this.cmds.filter((c) => c === cmd).length) ?? { out: '', code: 0 };
+    return this.answer(cmd, this.cmds.filter((c) => c === cmd).length) ?? appIsOn(cmd, 'sh.edm.s1kiosk') ?? { out: '', code: 0 };
   }
   async push(path: string, data: Uint8Array, mode?: number) { this.cmds.push(`push ${path} ${data.length} ${(mode ?? 0o644).toString(8)}`); }
   /** Glassworks' Improv socket: answers state and Wi-Fi settings, and records every byte sent to it. */

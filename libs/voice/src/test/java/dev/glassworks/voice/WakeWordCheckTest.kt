@@ -411,7 +411,8 @@ class WakeWordCheckTest {
     }
 
     /** Even if Home Assistant asks, one of these goes the way it always did. */
-    @Test fun aLegacyWordSkipsTheCheck() = skipsTheCheck("Computer") { start(word = "computer_v0.1") }
+    /** It goes by the name in Home Assistant's select, which picks the assistant by it (#5422). */
+    @Test fun aLegacyWordSkipsTheCheck() = skipsTheCheck("Computer (openWakeWord)") { start(word = "computer_v0.1") }
 
     /** Also one whose phrase is an official word's, which Home Assistant would ask for by its name. */
     @Test fun aCustomWordSkipsTheCheck() = skipsTheCheck("Hey Jarvis") {
@@ -1178,6 +1179,86 @@ class WakeWordCheckTest {
         assertEquals(emptyList<HaClient.Frame>(), ha.received())
         assertEquals("okay_nabu", wake().requests().single().string(6))
         assertTrue(controller.checking)
+    }
+
+    /** #5501: a second request after a flag change waits past 2 s; the opening speech stays intact in preroll. */
+    @Test fun aSecondRequestAfterAFlagChangeKeepsTheStartOfTheCommand() {
+        start()
+        wake()
+        val tapped = fed
+        assertTrue(controller.startListening())
+        // 1 s wait for the stopped check (12 frames = 960 ms), then first tap request goes out at 1,040 ms.
+        repeat(12) { panel.now += 80; frame() }
+        panel.now += 80
+        frame()
+        assertTrue("first tap request sent", ha.received().requests().last().bool(1))
+        // Flag change stops the first tap request and queues a second wait of END_WAIT_MS (1 s).
+        ha.unsubscribe()
+        ha.received()
+        panel.now += 80
+        frame()
+        ha.subscribe(12)
+        assertEquals("the stop", listOf(false), ha.received().map { it.message.bool(1) })
+        // 13 more frames (1,040 ms) across the second wait + 2 frames (160 ms) before HA answers = 29 frames (2.32 s).
+        repeat(13) { panel.now += 80; frame() }
+        assertTrue("second tap request sent", ha.received().requests().single().bool(1))
+        repeat(2) { panel.now += 80; frame() }
+        ha.startResponse()
+        val sent = ha.received().pcm()
+        assertArrayEquals("every sample from the tap onward arrives without cutting the start", numbered(tapped, fed).toPcm(), sent)
+        assertTheTapsRunWorks("second request after flag change", answered = true)
+    }
+
+    /** #5501: a refused check after a flag change ends at once when no older run still awaits an answer. */
+    @Test fun aRefusedCheckAfterAFlagChangeEndsAtOnceWhenNoOlderRunAwaitsAnAnswer() {
+        start()
+        wake()
+        ha.unsubscribe()
+        ha.received()
+        subscribe(12)
+        ha.startResponse(error = true)
+        ha.received()
+        assertQuietAndIdle()
+
+        // Also when an older stopped check is still in `ending`, if it was already answered before the gap,
+        // the refusal after the gap can only be the new check's.
+        endOfRound()
+        start()
+        wake()
+        ha.startResponse()
+        engine.setMuted(true)
+        ha.received()
+        engine.setMuted(false)
+        wake()
+        ha.unsubscribe()
+        ha.received()
+        subscribe(12)
+        ha.startResponse(error = true)
+        ha.received()
+        assertQuietAndIdle()
+    }
+
+    /** #5501: when an unanswered older run crossed the same flag change, an error response may be its own and does not kill the new check. */
+    @Test fun anOlderUnansweredRunsRefusalAfterAFlagChangeDoesNotEndTheNewCheck() {
+        start()
+        wake()
+        // Mute stops the first (unanswered) check and leaves it in `ending` with !answered.
+        engine.setMuted(true)
+        ha.received()
+        engine.setMuted(false)
+        wake()
+        ha.unsubscribe()
+        ha.received()
+        subscribe(12)
+        // This error could be the stopped check's own refusal, so the new check stays alive.
+        ha.startResponse(error = true)
+        ha.received()
+        assertTrue("new check stays alive", controller.checking)
+        ha.event(VoiceEventType.RUN_START)
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        assertEquals(listOf(VoiceEvent.Listening), panel.events.toList())
+        assertEquals(State.STREAMING, controller.currentState)
     }
 
     /** The command's time limit starts when it is accepted, not with the check. */

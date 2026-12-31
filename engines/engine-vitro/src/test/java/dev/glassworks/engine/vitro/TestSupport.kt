@@ -318,6 +318,9 @@ class FakeHaServer {
 
     val todoItems = org.json.JSONArray()
 
+    /** `media_player/browse_media`'s folders, by content id: "" is the root. */
+    @Volatile var mediaFolders: Map<String, JSONObject> = emptyMap()
+
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
         """[{"datetime": "2026-11-25T12:00:00+00:00", "condition": "sunny", "temperature": 14.0, "templow": 6.0}]""",
@@ -793,6 +796,7 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
+            "media_player/browse_media" -> mediaFolders[m.optString("media_content_id")]?.let { ok(sock, id, it) } ?: fail(sock, id, "entity_not_found")
             "calendar/event/subscribe" -> calendarEvents?.let {
                 ok(sock, id, JSONObject.NULL)
                 sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
@@ -1139,14 +1143,39 @@ private fun getThrough(on: Executor, threads: Int, until: Long) {
 /** Those known to be lost, so that only the first test after one asks the threads. */
 @Volatile internal var graphJobsLost = 0
 
-/** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after 30 s. */
-internal fun awaitGraphWork(before: Int) {
-    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+/** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after [timeoutMs]. */
+internal fun awaitGraphWork(before: Int, timeoutMs: Long = 30_000) {
+    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
     while (true) {
         ShadowLooper.idleMainLooper()
         if (GraphWork.pending.get() <= before) return
-        if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after 30 s, $before before the test")
+        if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after ${timeoutMs} ms, $before before the test")
         Thread.sleep(2)
+    }
+}
+
+/**
+ * Records [graphWorkLeft] before each test and drains any [GraphWork] jobs it started before Robolectric resets the
+ * main looper. With [failOnLeak], fails naming the test when jobs were still pending at teardown (after draining them
+ * so later tests in the same process are not poisoned, #4577).
+ */
+internal class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.rules.TestWatcher() {
+    var before: Int = 0
+        private set
+
+    override fun starting(description: org.junit.runner.Description) {
+        before = graphWorkLeft()
+    }
+
+    override fun finished(description: org.junit.runner.Description) {
+        ShadowLooper.idleMainLooper()
+        val leftover = GraphWork.pending.get() - before
+        if (leftover > 0) {
+            awaitGraphWork(before)
+            if (failOnLeak) {
+                fail("${description.className}.${description.methodName} left $leftover GraphWork job(s) un-drained")
+            }
+        }
     }
 }
 

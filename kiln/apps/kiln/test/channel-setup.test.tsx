@@ -183,7 +183,7 @@ describe('the setup steps over the LAN', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'http://192.0.2.20:8123' } });
     p.unsent.set('set_ha', () => {});
     await press();
-    expect(screen.getByRole('alert').textContent).toMatch(/The panel now uses http:\/\/192\.0\.2\.30:8123/);
+    expect(screen.getByRole('alert').textContent).toMatch(/the panel now uses http:\/\/192\.0\.2\.30:8123/);
     expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('http://192.0.2.20:8123');
     await press();
 
@@ -217,7 +217,7 @@ describe('the setup steps over the LAN', () => {
     panel.failNext = true;
     await steps.saveHa('http://192.0.2.20:8123');
     expect(opened.map((o) => o.closed)).toEqual([true, false]);
-    expect(phase).toMatchObject({ phase: 'ha', error: expect.stringMatching(/^The connection dropped/) });
+    expect(phase).toMatchObject({ phase: 'ha', error: expect.stringMatching(/^Check .+, then try again\. The connection dropped/) });
     await steps.saveHa('http://192.0.2.20:8123');
     expect(phase).toMatchObject({ phase: 'radio' });
     steps.close();

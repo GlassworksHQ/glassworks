@@ -36,6 +36,8 @@ data class VoiceUi(
         is VoiceEvent.Listening -> VoiceUi("listening", seq = seq + 1)
         is VoiceEvent.Thinking -> copy(state = "thinking", seq = seq + 1)
         is VoiceEvent.Speaking -> copy(state = "speaking", seq = seq + 1)
+        // The question stays on the screen, and a tap answers it.
+        is VoiceEvent.Question -> copy(state = "question", seq = seq + 1)
         is VoiceEvent.Idle -> copy(state = "idle", seq = seq + 1)
         is VoiceEvent.Error -> copy(state = "error: ${e.message}", errorLocal = e.local, seq = seq + 1)
     }

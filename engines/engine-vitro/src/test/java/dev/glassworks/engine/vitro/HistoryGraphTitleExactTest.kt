@@ -9,7 +9,6 @@ import android.app.Application
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.ChartView
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -29,8 +28,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPausedLooper
-import java.util.concurrent.TimeUnit
 
 /**
  * A history graph's exact height with a title (#2475's after table, batch b551a). HA's `h1.card-header` line is
@@ -42,6 +39,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h1600dp-port-hdpi")
 class HistoryGraphTitleExactTest {
+    private val left = graphWorkLeft()
+
     /** How far past its whole px the card's exact height is, for a history graph with [title] (none: null). */
     private fun pastWhole(title: String?): Float {
         val store = EntityStore().apply {
@@ -75,16 +74,10 @@ class HistoryGraphTitleExactTest {
         }
     }
 
-    /** The main looper run until the graph thread has handed back every job. */
+    /** The main looper run until the graph thread has handed back every job started by this test. */
     private fun idleWithGraphWork() {
-        val main = ShadowLooper.getShadowMainLooper() as ShadowPausedLooper
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        do {
-            main.idle()
-            if (GraphWork.pending.get() == 0) break
-            main.poll(50)
-        } while (System.nanoTime() < deadline)
-        main.idle()
+        awaitGraphWork(left)
+        ShadowLooper.idleMainLooper()
     }
 
     @Test fun aTitledHistoryGraphCountsItsTitlesExactLine() {

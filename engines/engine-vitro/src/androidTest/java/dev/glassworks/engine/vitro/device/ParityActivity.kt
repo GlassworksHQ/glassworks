@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.ui.PageResources
 
 /**
  * The device parity run's window (DeviceParityRun): the whole screen, no system bars, with one page at a time in
@@ -48,7 +49,8 @@ class ParityActivity : Activity() {
 
     /** Vitro reads the night mode when its view is built: the batch's, before its page opens. */
     @Suppress("DEPRECATION")
-    fun nightMode(dark: Boolean, resources: Resources = this.resources) {
+    fun nightMode(dark: Boolean, of: Resources = this.resources) {
+        val resources = (of as? PageResources)?.own ?: of // the page's at GeckoView's scale say what Android's own do
         val cfg = Configuration(resources.configuration)
         val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night

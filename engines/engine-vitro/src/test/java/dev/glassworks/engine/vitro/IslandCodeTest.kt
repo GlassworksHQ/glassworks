@@ -41,7 +41,7 @@ class IslandCodeTest {
     private var gotCode = false
     private val alarm = "alarm_control_panel.example"
     private val sample = "invented-only"
-    private val digits = "24917"
+    private val digits = "24917385629104"
     private val ctx = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
@@ -75,9 +75,12 @@ class IslandCodeTest {
         HaCodeDialog.lastShown = null
         idle()
         for (value in listOf(sample, digits)) {
-            assertFalse(replies.any { it.toString().contains(value) })
-            assertFalse(ShadowLog.getLogs().any { it.msg?.contains(value) == true ||
-                it.throwable?.stackTraceToString()?.contains(value) == true })
+            val reply = replies.firstOrNull { it.toString().contains(value) }
+            assertNull("reply leaked code (type=${reply?.optString("type")})", reply)
+            val log = ShadowLog.getLogs().firstOrNull {
+                it.msg?.contains(value) == true || it.throwable?.stackTraceToString()?.contains(value) == true
+            }
+            assertNull("log line matched code (tag=${log?.tag})", log)
         }
     }
 

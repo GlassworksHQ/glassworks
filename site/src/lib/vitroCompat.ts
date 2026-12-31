@@ -9,6 +9,7 @@ import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
+import { drawsTextShadow, textApart } from "./vitroTextShadow";
 import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
@@ -40,6 +41,7 @@ const CARD_MOD_OTHER_KEYS: Record<string, string> = manifest.cardModOtherKeys;
 const CARD_MOD_NOT_APPLIED: Record<string, string> = manifest.cardModNotApplied;
 const FONT_SIZE_TYPES = new Set<string>(manifest.fontSizeTypes);
 const CARD_PROPERTIES = new Set<string>(manifest.cardProperties);
+const TEXT_SHADOW_TYPES = new Set<string>(manifest.textShadowTypes);
 const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
@@ -885,7 +887,7 @@ function popUpHashes(card: Obj): string[] {
   return popUps.map((p) => p.hash).filter((h): h is string => typeof h === "string" && h.length > 1 && h.startsWith("#"));
 }
 
-const MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers";
+export const MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers";
 
 /** Whether a card Vitro draws has a `#…` link none of `hashes` answers (BubblePopUps.hasStrayLink). A bare `#` closes the open one. */
 function hasStrayLink(value: unknown, hashes: Set<string>): boolean {
@@ -981,6 +983,12 @@ interface Verdict {
   notes: string[];
 }
 
+/** Why a custom card Vitro has no renderer for gets a browser view, and an `iframe` card's page. */
+export const NO_RENDERER = (type: string) => `\`${type}\` is a custom card with no native renderer`;
+/** And why a view with a built-in card Vitro has none for opens in Home Assistant's page. */
+export const NO_BUILT_IN = (type: string) => `the built-in \`${type}\` card`;
+export const IFRAME_PAGE = "its page runs in a browser view of its own (the view stays native)";
+
 /** A card the island can't draw (CardCompat.staysNative): built in, or a custom card Vitro draws with one inside. */
 const staysNative = (card: Obj, type: string) => CORE.has(type) || (HACS.has(type) && needsHaFrontend(card));
 
@@ -991,7 +999,7 @@ function verdict(card: Obj): Verdict {
   // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (isUnknownBuiltIn(type)) return { native: true, frontend: false, reasons: [], notes: [] };
-  if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
+  if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [NO_BUILT_IN(type)], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (!CORE.has(type) && !HACS.has(type)) {
@@ -1002,7 +1010,7 @@ function verdict(card: Obj): Verdict {
   if (follower) return { native: false, frontend: true, reasons: [`a \`${follower}\` card that follows Home Assistant's energy date picker`], notes: [] };
   if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
-    reasons.add(`\`${type}\` is a custom card with no native renderer`);
+    reasons.add(NO_RENDERER(type));
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
   if (drawsNothing(card) || type === BUBBLE) {
@@ -1041,8 +1049,8 @@ function verdict(card: Obj): Verdict {
   // summary. A built-in card stays native for its card_mod, and so does a custom card Vitro draws with a built-in card
   // inside it.
   if (reasons.size > 0 && frontendOnly) {
-    const why = CORE.has(type) ? "the island can't draw built-in cards yet" : "the island can't draw the built-in cards inside it yet";
-    for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
+    const why = CORE.has(type) ? "a browser view can't draw built-in cards yet" : "a browser view can't draw the built-in cards inside it yet";
+    for (const r of reasons) notes.add(`would need a browser view for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
   if (reasons.size > 0) {
@@ -1680,6 +1688,9 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
         sheets.push([k, ""]);
       }
     }
+  }
+  if (type === "markdown" && textApart(sheets.map(([, css]) => css))) {
+    reasons.add("card_mod `.` `text-shadow` isn't drawn natively");
   }
   const allowed = has(CARD_MOD_SHEETS, type) ? CARD_MOD_SHEETS[type] : CARD_MOD_SHEETS["*"];
   const notApplied = has(CARD_MOD_NOT_APPLIED, type) ? CARD_MOD_NOT_APPLIED[type] : null;
@@ -2322,6 +2333,7 @@ function checkDeclarations(
     const asCard =
       surface &&
       (CARD_PROPERTIES.has(name) ||
+        (name === "text-shadow" && TEXT_SHADOW_TYPES.has(type)) ||
         (CARD_FONT_PROPERTIES.has(name) && FONT_SIZE_TYPES.has(type)) ||
         (CARD_SIDE_BORDER_PROPERTIES.has(name) && drawsSideBorders(type)));
     const asStack = sheet === "stack" && STACK_PROPERTIES.has(name);
@@ -2349,6 +2361,8 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
     case "background":
     case "background-image":
       return backgroundProblem(value, true);
+    case "text-shadow":
+      return drawsTextShadow(value) ? null : "isn't drawn natively";
     case "border":
     case "border-top":
     case "border-right":
@@ -2671,7 +2685,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   if (type === "iframe" && card.url) {
     // The view stays native, but the frame's own page runs in a GeckoView island: it isn't browser-free.
     view.tier3++;
-    view.triggers.push({ view: view.name, path: loc, type, reasons: ["its page runs in a GeckoView island (the view stays native)"] });
+    view.triggers.push({ view: view.name, path: loc, type, reasons: [IFRAME_PAGE] });
     return;
   }
   if (holdsGenerated >= 0 && CARDS_FIELD.has(type)) {
@@ -2698,7 +2712,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
       if (v.native) for (const note of cardGridNotes(NATIVE_OPTIONS, cardType(c), c)) grids.add(note);
       if (!v.native) off.push([c, v]);
       // An iframe's page runs in a GeckoView island, as a listed one's does.
-      else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
+      else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: [IFRAME_PAGE], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
     for (const [, g] of producedCards(card, true).slice(children.length + Math.max(0, explicit))) scan(g);
@@ -2924,10 +2938,10 @@ views:
             columns: 2
             cards:
               - type: tile
-                entity: light.lamp # Tier 1
+                entity: light.lamp # drawn by Vitro
                 features:
                   - type: light-brightness
-              - type: custom:mushroom-light-card # Tier 2
+              - type: custom:mushroom-light-card # drawn by Vitro
                 entity: light.shelf
           - type: conditional
             conditions:
@@ -2943,7 +2957,7 @@ views:
     path: wall
     panel: true
     cards:
-      - type: custom:button-card # Tier 3: boots GeckoView
+      - type: custom:button-card # opens in a browser view
         entity: light.lamp
         card_mod:
           style: |

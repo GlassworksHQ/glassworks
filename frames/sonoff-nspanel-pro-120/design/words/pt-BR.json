@@ -94,7 +94,8 @@
         "word": "Não confirmado",
         "line": "O Kiln não conseguiu checar isso sozinho — veja em Configurações → Dispositivo no seu painel."
       }
-    }
+    },
+    "usbConnectStep": "**Conecte um cabo de dados micro-USB** deste computador ao conector interno na parte inferior da placa (mantenha a caixa de alimentação traseira desconectada) e **aguarde o painel iniciar**."
   },
   "picker": {
     "needs": [

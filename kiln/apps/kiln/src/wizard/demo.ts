@@ -8,12 +8,13 @@ import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
 import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
-import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
+import { AssetError, Assets, BCB_BYTES, LoaderStopped, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
 import { withBase } from '../basePath';
 import { FRAMES, kilnRoute } from '../frames/catalog';
+import { noteStop, tieStop } from '../report/tries';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
@@ -22,9 +23,9 @@ import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
-  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -272,7 +273,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     url: 'http://homeassistant.local:8123', signedIn: true, dashboard: fixture.dashboards[0], engine: 'vitro',
     dashboards: which === 'dashboard-many' ? [...fixture.dashboards, ...fixture.more] : fixture.dashboards,
     compatibility: fixture.compatibility,
-    outlines: fixture.outlines,
+    previews: fixture.previews as unknown as SetupState['ha']['previews'],
   } : which === 'home-assistant-signed-in'
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
@@ -405,6 +406,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'connect-found':
       dispatch({ type: 'start', flow: 'install', now: Date.now() });
       progress(0.01, 'boot', t('wizard.firing.start'), '');
+      return;
+    case 'same-panel': // Try again found another panel of this model
+    case 'same-panel-unsure': // one that Kiln can't tell from the first
+      dispatch({ type: 'go', screen: 'setup', flow: 'install' });
+      dispatch({ type: 'same-panel', ask: which === 'same-panel' ? 'other' : 'unsure' });
       return;
     case 'wrong-device': {
       const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))
@@ -708,7 +714,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       other.set(new TextEncoder().encode('bootonce-bootloader'));
       let err: unknown;
       try { assertNoPendingReset(other, 'misc'); } catch (e) { err = e; }
-      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, undefined, 2) });
+      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, 'apps', 2) });
       return;
     }
     case 'error-undo-denied':
@@ -731,6 +737,13 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       if (e.earlier === 'written') dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: 1 << 20, sha256: '' })) } });
       install();
       dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier, 1, e.stop) });
+      // after the session's own note of this stop, which can't know what a demo pretends
+      const again = which === 'error-stopped-again' ? { reason: 'usbSilent', step: 'read' } as const : which === 'error-not-started-again' ? { reason: 'startup' } as const : undefined;
+      const { failure } = session.store.state;
+      if (again && failure) {
+        for (const _ of [1, 2]) noteStop(session.standard.id);
+        tieStop(failure, { ...again, try: 2 });
+      }
     }
   }
 }
@@ -738,6 +751,9 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
 /** The failures explain.ts tells apart, as the engine raises them: each its own ?demo=error-…, for the error screen. */
 const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed; stop?: InstallStop }>> = {
   'error-no-recovery': { error: new DOMException('No device selected.', 'NotFoundError'), at: 1 },
+  'error-in-android': { error: new LoaderStopped('android', 'USB ID 2207:0006'), at: 1 },
+  'error-no-answer': { error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message), at: 2 },
+  'error-stopped-again': { error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message), at: 2 },
   'error-denied': { error: new Error('access denied'), at: 1 },
   'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },
@@ -751,6 +767,7 @@ const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Writt
   'error-release': { error: new Error('Couldn\'t download Glassworks 1.0.0 (the download proxy sent nothing for 30 s)'), at: 3, installed: true },
   'error-no-release': { error: new Error('There\'s no Glassworks release to install yet'), at: 3, installed: true },
   'error-not-started': { error: new StartupUnconfirmed(), at: 3, installed: true },
+  'error-not-started-again': { error: new StartupUnconfirmed(), at: 3, installed: true },
   'error-adb-held': { error: new Error('another program holds the panel\'s adb connection: run "adb kill-server" on this computer and try again'), at: 3, installed: true },
   'error-backup-refused': { error: new BackupRefused('this backup has no super partition'), at: 1, earlier: 'written' },
   'error-loader-copy': { error: new BackupRefused(LOADER_STORAGE_ERROR), at: 2 },

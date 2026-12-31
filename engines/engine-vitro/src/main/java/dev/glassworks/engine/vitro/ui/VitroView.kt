@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Region
-import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -20,7 +19,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.MoreInfoTarget
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
-import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -35,7 +33,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.clarity.VitroClarity
-import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandFrontend
@@ -74,13 +71,7 @@ class VitroView(
     internal var viewport = HostViewport(resources, this)
 
     private val surfaces = DashboardSurfaces()
-    internal val shell = object : LinearLayout(context) {
-        init { orientation = VERTICAL }
-
-        // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
-        override fun gatherTransparentRegion(region: Region?): Boolean =
-            surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
-    }
+    internal val shell = ShellLayout(context, surfaces)
 
     /**
      * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
@@ -92,7 +83,7 @@ class VitroView(
     internal val header = DashboardHeader(this)
     internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
-    internal val contentHost = SafeAreaHost(context) { sidebar.inset }
+    internal val contentHost = SafeAreaHost(context, { if (sidebar.isRtl) 0 else sidebar.inset }, { if (sidebar.isRtl) sidebar.inset else 0 })
 
     /**
      * Viewport-pinned cards (`card_mod` `position: fixed`), above the scrolling content and below the More-Info sheet
@@ -373,6 +364,7 @@ class VitroView(
     /** The engine replaces the session for [cardContext] on origin changes and clears it on close. Main thread. */
     var session: VitroSession? = null
         set(value) {
+            CardModSizes.follow(this, field, value)
             field?.energyChecks?.remove(this)
             field?.scriptForms?.leave(this)
             if (field != null && field !== value) { field?.loadingSlots = null; scheduler.loading.clear() }
@@ -493,20 +485,7 @@ class VitroView(
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
         val mw = MeasureSpec.getSize(widthMeasureSpec)
         if (viewport.page === this) viewport.resized(mw, mh)
-        val previous = sidebar.inset
-        sidebar.prepare(mw)
-        // A keyboard changes the height alone. The width can change without moving the dock.
-        if (sidebar.inset != previous || measuredWidth > 0 && mw > 0 && measuredWidth != mw) {
-            idlePreparer.invalidatePrepared()
-        }
-        if (sidebar.inset != previous) {
-            for (child in insetViews + listOfNotNull(popUps.sheet)) {
-                val lp = child.layoutParams as LayoutParams
-                lp.marginStart = sidebar.inset
-                lp.resolveLayoutDirection(layoutDirection)
-                child.forceLayout()
-            }
-        }
+        sidebar.syncInsets(mw, measuredWidth)
         val split = buildSplit ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val from = split.now()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -703,6 +682,7 @@ class VitroView(
         if (next == drawnLocale) return
         drawnLocale = next
         onRestyled?.invoke()
+        sidebar.refresh()
         if (dashboard == null) return
         localeRebuilds++
         drawnConfig = session?.haConfig?.invoke()
@@ -1031,15 +1011,6 @@ class VitroView(
 
     internal fun headerTheme(): ResolvedTheme = themes().profile
 
-    /**
-     * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
-     * with no fallback of its own. HA's theme sets it to `--sidebar-background-color`, which it sets to
-     * `--card-background-color`: the theme variable, never the card-only `--ha-card-background` or a card-mod style, so
-     * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
-     */
-    internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
-        theme.headerSurface()
-
     /** How long a view's first build waits for its first states ([BuildScheduler.holdFirstBuildForStatesMs]). The engine sets it. */
     var holdFirstBuildForStatesMs: Long
         get() = scheduler.holdFirstBuildForStatesMs
@@ -1193,6 +1164,16 @@ class VitroView(
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
 
+    override fun onScreenStateChanged(screenState: Int) {
+        super.onScreenStateChanged(screenState)
+        if (screenState == SCREEN_STATE_ON) surfaceRecovery.cameUp()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) surfaceRecovery.cameUp()
+    }
+
     /**
      * Numbers that wait go with whatever frame comes next ([StateDraws.frame]). One that needs a new layout holds the frame
      * back until it's laid out, so no frame shows a text in the place of the one before.
@@ -1234,6 +1215,7 @@ class VitroView(
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()
+        if (shell.layerType == LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_NONE, null)
     }
 
     companion object {
@@ -1253,21 +1235,6 @@ class VitroView(
          * to leave its foot empty.
          */
         internal const val FIRST_SCREEN_SHARE = 1.25
-
-        /** [card] or a card inside it (a stack, a grid) plays a camera live (`camera_view: live`). */
-        internal fun playsLiveVideo(card: CardConfig): Boolean =
-            card.raw.optString("camera_view") == "live" || card.childCards.any(::playsLiveVideo)
-
-        /**
-         * A card something moves in for as long as it shows (the energy distribution's dots, clock-weather-card's icons),
-         * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
-         * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
-         */
-        internal fun keepsMoving(card: CardConfig, context: Context): Boolean = movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
-        private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
-            (card.type == "clock" && dev.glassworks.engine.vitro.cards.analogClockMoves(card.raw)) ||
-            (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
-            card.childCards.any { movesInside(it, context) }
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"

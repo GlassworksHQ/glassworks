@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -44,9 +43,10 @@ class FirstReadPage(
 
     /** Where the tile was at each layout, without repeats. */
     val places = ArrayList<Int>()
+    private val left = graphWorkLeft()
 
     init {
-        RuntimeEnvironment.setQualifiers("w${widthDp}dp-h1600dp-port-${Math.round(density * 160)}dpi" + if (language == "he") "-ldrtl" else "")
+        RuntimeEnvironment.setQualifiers((if (language == "he") "ldrtl-" else "") + "w${widthDp}dp-h1600dp-port-${Math.round(density * 160)}dpi")
         activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
         for (s in states + EntityState("light.below", "on", mapOf("friendly_name" to "Below"))) store.putLocal(s)
         page = VitroView(activity, store, if (dark) 0xff111111.toInt() else 0xfffafafa.toInt())
@@ -94,10 +94,10 @@ class FirstReadPage(
     fun idle(ms: Long = 0) {
         val main = shadowOf(Looper.getMainLooper())
         main.idle()
-        val until = System.nanoTime() + 10_000_000_000
-        while (GraphWork.pending.get() > 0 && System.nanoTime() < until) { Thread.sleep(2); main.idle() }
+        awaitGraphWork(left)
         layout()
         main.idleFor(Duration.ofMillis(ms))
+        awaitGraphWork(left)
         layout()
     }
 

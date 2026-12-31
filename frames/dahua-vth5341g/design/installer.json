@@ -41,7 +41,7 @@
       },
       "connect": {
         "title": "Connect to your panel",
-        "body": "Plug it into this computer with Glassworks running.",
+        "body": "Plug it into this computer and leave it switched on.",
         "pick": "px30_evb (2207:0006)"
       }
     },
@@ -50,9 +50,11 @@
       "why": "total: RAM MaskROM handoff, 32 MiB boot (read twice) and 64 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
     },
     "recoveryNote": {
-      "title": "Release the TP1–TP2 bridge before clicking Connect",
-      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before clicking Connect so the eMMC can initialize."
+      "title": "Release the TP1–TP2 bridge before connecting",
+      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before connecting in Kiln so the eMMC can initialize.",
+      "scope": "recovery"
     },
+    "usbAccessSteps": 1,
     "recoverySteps": [
       "**Remove the rear cover** (4 screws) to expose the mainboard and connect a **Micro-USB data cable** from this computer to port **J2** (top-right edge of the board).",
       "**Unplug PoE Ethernet** (and any 12 V DC power) so the panel is powered off.",
@@ -61,8 +63,8 @@
     ],
     "felPick": "Rockchip MaskROM / Loader (2207:330d)",
     "drivers": {
-      "win": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
-      "linux": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
+      "win": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
+      "linux": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and put it back in recovery mode."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#how-it-installs",

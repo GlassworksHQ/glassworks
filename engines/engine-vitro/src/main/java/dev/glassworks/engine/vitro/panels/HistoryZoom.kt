@@ -43,7 +43,7 @@ import dev.glassworks.engine.vitro.ui.ownPaddingBottom
 @SuppressLint("ViewConstructor")
 internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll: View, private val wide: Boolean) : FrameLayout(ctx.context) {
     /** A chart, and how it's drawn for a window with the value labels' shared width. */
-    private class Drawn(val chart: ChartView, val draw: (ChartZoom, Float) -> Unit, var shown: Pair<ChartZoom, Float>)
+    private class Drawn(val chart: ChartView, val words: ZoomedWords, val draw: (ChartZoom, Float) -> Unit, var shown: Pair<ChartZoom, Float>)
 
     private val hasBar = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
     private val barHides = HaRelease.has(HaChange.HISTORY_ZOOM_BAR_HIDES, ctx.haConfig())
@@ -158,8 +158,9 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     fun add(chart: ChartView, of: String, words: (ChartZoom) -> ChartTapWords, draw: (ChartZoom, Float) -> Unit) {
         val now = zoom to labelWidth(zoom)
         draw(now.first, now.second)
-        charts += Drawn(chart, draw, now)
-        tips.add(chart, of, ZoomedWords({ zoom }, words), touches = false)
+        val zoomedWords = ZoomedWords({ zoom }, words)
+        charts += Drawn(chart, zoomedWords, draw, now)
+        tips.add(chart, of, zoomedWords, touches = false)
         val touch = ChartZoomTouch(chart, pansNow = { !hasBar }, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
@@ -283,7 +284,10 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     fun redraw() {
         measured = null
         val now = zoom to labelWidth(zoom)
-        for (d in charts) draw(d, now, anew = true)
+        for (d in charts) {
+            d.words.reset()
+            draw(d, now, anew = true)
+        }
     }
 
     private fun draw(d: Drawn, now: Pair<ChartZoom, Float>, anew: Boolean = false) {

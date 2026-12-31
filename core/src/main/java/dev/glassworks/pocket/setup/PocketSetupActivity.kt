@@ -18,14 +18,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
+import dev.glassworks.OpenDecoders
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -37,6 +39,8 @@ import dev.glassworks.auth.StoredAuth
 import dev.glassworks.auth.TokenResult
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.auth.WsHaSocket
+import dev.glassworks.dashboard.HomeScreen
+import dev.glassworks.dashboard.OutlineArt
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.NoHome
 import dev.glassworks.engine.Page
@@ -55,6 +59,8 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.names
 import dev.glassworks.pocket.setup.SetupStage.Pose
+import dev.glassworks.setup.HomeSearch
+import dev.glassworks.setup.SetupTimes
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.welcome.WelcomeScene
@@ -79,7 +85,7 @@ private val T = Catalog("pocket")
  * the login someone is in the middle of too. From there on it's made again for whichever home opens.
  */
 class PocketSetupActivity : Activity() {
-    private enum class Step { WELCOME, CHOOSE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
+    private enum class Step { WELCOME, CHOOSE, LEAVE, FIND, ALREADY, SIGN, HELLO, PICK, LAUNCH }
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -96,6 +102,9 @@ class PocketSetupActivity : Activity() {
     private var adding = false
     private val me = Any()
     private var visible = false
+
+    /** Someone was somewhere else since this was last seen. */
+    private var left = false
 
     /** The dashboard's own activity is on its way: this one leaves once that covers it, or a black screen shows between them. */
     private var covered = false
@@ -117,9 +126,24 @@ class PocketSetupActivity : Activity() {
 
     /** What was picked, and how it was found, while [Step.ALREADY] asks about it. */
     private var twice: SetupHome? = null
-    private var searchingSince = 0L
-    private var lost: SetupScenes.Lost? = null
+
+    /** [Step.FIND]: a wall panel's own search, drawn as this screen's scenes. */
+    private lateinit var finder: HomeSearch
+    private lateinit var words: SearchScenes
+    private lateinit var address: EditText
+
+    /** The last address that was tried: there again if someone comes back to it. */
     private var typed = ""
+
+    /** How often it has looked since someone came to [Step.FIND]. */
+    private var looks = 0
+
+    /** One answered just now, and another one may be about to ([settle]). */
+    private var settling = false
+
+    /** An address was typed with the cursor in its field, and maybe with the keyboard up: both are back if it has to be typed again. */
+    private var typedIn = false
+    private var typedWithKeys = false
 
     private var home: SetupHome? = null
     private var account: HomeAccount? = null
@@ -155,6 +179,16 @@ class PocketSetupActivity : Activity() {
         Platform.drawUnderBars(window)
         stage = SetupStage(this)
         scenes = SetupScenes(this, taps)
+        address = scenes.addressField { finder.submit() }
+        words = SearchScenes(this, redraw = { handler.removeCallbacks(redraw); handler.post(redraw) }, show = { scene, pose -> stage.show(scene, pose) })
+        finder = HomeSearch(this, address, words).apply {
+            onAddress = ::checkAddress
+            onLookAgain = ::lookAgain
+            onChangeWifi = ::openWifiSettings
+            onPick = { h -> picked(null); useHome(SetupHome(h.url, HaDiscovery.SOURCE_MDNS, h.name)) }
+            nothing = { T("pocket.setup.lost.sub") }
+            noUse = ::whyNoUse
+        }
         sheet = SignInSheet(this, night, close = ::closeSignIn, again = ::signInAgain)
         stage.sheet = sheet
         setContentView(stage)
@@ -178,8 +212,9 @@ class PocketSetupActivity : Activity() {
 
     /** Where it was left, or the question. */
     private fun begin() {
-        val kept = if (!FirstRun.pocketPicked(this)) null else SetupHome.saved(this)
+        val kept = SetupHome.saved(this)
         home = kept
+        if (kept?.source == HaDiscovery.SOURCE_MANUAL) typed = kept.url
         when {
             !FirstRun.pocketPicked(this) -> go(Step.CHOOSE)
             kept == null -> find()
@@ -189,7 +224,7 @@ class PocketSetupActivity : Activity() {
 
     private fun goOn(kept: SetupHome) {
         if (kept.source == HaDiscovery.SOURCE_MANUAL) typed = kept.url else homes[kept.url] = HaDiscovery.Found(kept.name, kept.url)
-        if (kept.auth != null) go(Step.HELLO) else { go(whereFrom); go(Step.SIGN) }
+        if (kept.auth != null) go(Step.HELLO) else { backToHomes(); go(Step.SIGN) }
     }
 
     /** With the home someone has signed in to, at the login page Android ended the app over ([saved]), or at the search. */
@@ -197,7 +232,7 @@ class PocketSetupActivity : Activity() {
         val kept = SetupHome.unfinished(this)?.takeIf { it.id != declined }
             ?: saved?.getString(AT)?.let { SetupHome(it, saved.getString(AT_SOURCE).orEmpty(), saved.getString(AT_NAME).orEmpty(), plain = saved.getBoolean(AT_PLAIN)) }
         home = kept
-        if (kept == null) go(Step.FIND) else goOn(kept)
+        if (kept == null) find() else goOn(kept)
     }
 
     /** "Add a home" was tapped, and this was still there from another time: that's over. */
@@ -212,7 +247,8 @@ class PocketSetupActivity : Activity() {
         pick = null
         typed = ""
         homes.clear()
-        go(Step.FIND)
+        finder.forget()
+        find()
     }
 
     /** Which login page is up, and nothing of a sign-in: that's on disk, with every home's. */
@@ -238,15 +274,27 @@ class PocketSetupActivity : Activity() {
         stage.screen(true)
         // It has been opened, or removed, in the meantime: not this screen's any more.
         if (home?.id != null && SetupHome.unfinished(this)?.id != home?.id) startOver()
-        if (step in SEARCHES) look()
+        if (step == Step.FIND) {
+            if (left) finder.lookAnew() // back, on another Wi-Fi maybe
+            draw()
+        }
+        if (step in SEARCHES) look() // unless a new look just began
+        left = false
         waiting?.also { waiting = null }?.invoke()
     }
 
     override fun onStop() {
         super.onStop()
         visible = false
+        left = true
         if (!handedOver) stage.screen(false)
         if (covered) finish()
+        if (!handedOver) {
+            settle(false) // the home is there already, and is shown to whoever comes back
+            typedWithKeys = false
+            if (step == Step.FIND && finder.checks) callOff() // its answer would go on to a login page nobody looks at
+        }
+        handler.removeCallbacks(redraw)
         stopLooking() // nobody is there to read what it finds
     }
 
@@ -273,16 +321,29 @@ class PocketSetupActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = when (step) {
         Step.WELCOME, Step.CHOOSE -> { moveTaskToBack(true); Unit }
-        Step.FIND, Step.FOUND -> toBeginning()
-        Step.LOST -> if (news.isEmpty()) toBeginning() else go(Step.FOUND)
-        Step.ALREADY -> go(if (news.isEmpty() || twice?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND)
+        Step.LEAVE -> go(Step.CHOOSE)
+        Step.FIND -> when {
+            finder.back() -> Unit
+            finder.checks -> callOff()
+            else -> toBeginning()
+        }
+        Step.ALREADY -> backToHomes(twice)
         Step.SIGN -> closeSignIn()
-        Step.HELLO, Step.PICK -> go(whereFrom)
+        Step.HELLO, Step.PICK -> backToHomes()
         Step.LAUNCH -> Unit
     }
 
-    /** Where the home was picked: among those on this Wi-Fi, or by its address. */
-    private val whereFrom get() = if (news.isEmpty() || home?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND
+    /** To where [from] was picked: among those on this Wi-Fi, or by its address. */
+    private fun backToHomes(from: SetupHome? = home) {
+        if (from?.source == HaDiscovery.SOURCE_MANUAL) finder.again(typed) else finder.rest()
+        go(Step.FIND)
+    }
+
+    /** The address that's being asked isn't wanted any more: its answer comes too late. */
+    private fun callOff() {
+        turn++
+        finder.callOff()
+    }
 
     private fun toBeginning() {
         if (adding) {
@@ -298,41 +359,35 @@ class PocketSetupActivity : Activity() {
         go(Step.CHOOSE)
     }
 
-    /** To the search, or straight to what to do where there's no Wi-Fi to search. */
+    /** To the search, from its start: a home that answered during the question is there at once. */
     private fun find() {
-        if (onHomeNetwork()) return go(Step.FIND)
-        if (news.isNotEmpty()) return go(Step.FOUND) // it answered before the Wi-Fi went
-        search?.findAgain() // as [Step.FIND] does: Wi-Fi may come on while someone reads this
-        go(Step.LOST, T("pocket.setup.lost.away"))
+        looks = 0
+        finder.rest()
+        go(Step.FIND)
     }
 
-    /** [why] there's no home, on the way to [Step.LOST] by itself. */
-    private fun go(to: Step, why: String? = null) {
+    private fun go(to: Step) {
         step = to
         turn++
         waiting = null
-        if (to != Step.LOST) { lost = null; hideKeyboard() }
+        settle(false)
+        typedIn = false
+        if (to != Step.FIND) { words.gone(); hideKeyboard() }
         if (to != Step.SIGN) { sheet.close(); closePage() }
         Platform.darkNavigationButtons(window, dark = to == Step.SIGN && !night) // the sheet goes down under them
-        if (to !in SEARCHES) stopLooking() else if (visible) look()
+        if (to !in SEARCHES) stopLooking()
         when (to) {
             Step.WELCOME -> showWelcome()
             Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)
-            Step.FIND -> {
-                stage.show(scenes.find(), Pose.FIND)
-                searchingSince = SystemClock.uptimeMillis()
-                search?.findAgain() // the one from the first question ends after a minute
-                heard()
-                later(if (onHomeNetwork()) GIVE_UP_MS else AWAY_MS) { showLost(if (onHomeNetwork()) T("pocket.setup.lost.sub") else T("pocket.setup.lost.away")) }
-            }
-            Step.FOUND -> stage.show(scenes.found(news), Pose.FOUND)
-            Step.LOST -> showLost(why)
+            Step.LEAVE -> stage.show(scenes.leave(signedIn = home?.auth != null), Pose.CHOOSE)
+            Step.FIND -> draw()
             Step.ALREADY -> stage.show(scenes.already(mine().filter { FrontendUrls.sameOrigin(it.base, twice?.url) }, KioskPrefs(this).homes?.all.orEmpty().names()), Pose.FOUND)
             Step.SIGN -> openSignIn()
             Step.HELLO -> hello()
             Step.PICK -> showPick(0)
             Step.LAUNCH -> Unit // launch() has it
         }
+        if (visible && step in SEARCHES) look() // unless a new look just began
         stage.theme(if (to >= Step.HELLO) account?.look else null)
     }
 
@@ -356,14 +411,12 @@ class PocketSetupActivity : Activity() {
     private val taps = object : SetupScenes.Taps {
         override fun pocket() {
             FirstRun.pickPocket(this@PocketSetupActivity, true)
-            find()
+            home?.takeIf { it.auth != null }?.let(::goOn) ?: find() // back at the question once signed in: that still counts
         }
 
-        override fun wallPanel() = beWallPanel()
-        override fun typeAddress() = go(Step.LOST)
-        override fun lookAgain() { homes.clear(); stopLooking(); go(Step.FIND) }
-        override fun use(home: HaDiscovery.Found) = useHome(SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name))
-        override fun tryAddress(typed: String) = checkAddress(typed)
+        /** Its own setup starts from the beginning ([FirstRun.wallPanel]): what someone did here doesn't go without a word. */
+        override fun wallPanel() = if (home != null || address.text.isNotBlank()) go(Step.LEAVE) else beWallPanel()
+        override fun wallPanelAnyway() = beWallPanel()
         override fun askAgain() = go(Step.HELLO)
         override fun openHome(id: String) = openInstead(id)
         override fun addAnyway() { twice?.let { useHome(it, anyway = true) } }
@@ -393,8 +446,7 @@ class PocketSetupActivity : Activity() {
         search = HaDiscovery(this, http(4_000), found = { f ->
             handler.post {
                 if (isDestroyed || search == null) return@post
-                homes[f.url] = f
-                heard()
+                heard(f)
             }
         }) { _, _ -> }.also { it.start() }
     }
@@ -405,26 +457,67 @@ class PocketSetupActivity : Activity() {
     }
 
     /** A home answered, while someone reads the first question, watches the search, or is about to type. */
-    private fun heard() {
-        if (homes.isEmpty()) return
-        when (step) {
-            // A moment to see it happen, and for a second home to answer.
-            Step.FIND -> handler.postDelayed({ if (step == Step.FIND && !isDestroyed && homes.isNotEmpty()) { if (news.isEmpty()) showLost(T("pocket.setup.lost.known")) else go(Step.FOUND) } },
-                maxOf(SECOND_HOME_MS, searchingSince + (if (moves) LOOKS_MS else 0) - SystemClock.uptimeMillis()))
-            // Found after all: unless someone chose to type, or has begun to.
-            Step.LOST -> if (gaveUp && news.isNotEmpty() && lost?.field?.text.isNullOrBlank()) go(Step.FOUND)
-            else -> Unit
-        }
+    private fun heard(f: HaDiscovery.Found) {
+        val new = homes.put(f.url, f) == null && !have(f)
+        if (step != Step.FIND) return
+        if (!new || !words.seeking || finder.asks) return draw(news = new)
+        if (!settling) settle(true)
     }
 
-    /** [LOST][Step.LOST] because the search ended with nothing, not because someone asked for it. */
-    private var gaveUp = false
+    /** A moment to see it happen, and for a second home to answer. Whoever asked for the address field meanwhile keeps it. */
+    private val settled = Runnable { settling = false; draw(news = !finder.asks) }
 
-    private fun showLost(why: String?) {
-        step = Step.LOST
-        turn++
-        gaveUp = why != null
-        lost = scenes.lost(why, typed).also { stage.show(it.scene, Pose.LOST) }
+    private fun settle(on: Boolean) {
+        handler.removeCallbacks(settled)
+        settling = on
+        if (on) handler.postDelayed(settled, SECOND_HOME_MS)
+    }
+
+    private val redraw = Runnable { draw() }
+
+    /** [Step.FIND] as it is now, and again as soon as that changes by itself. [news]: a home answered just now. */
+    private fun draw(news: Boolean = false) {
+        handler.removeCallbacks(redraw)
+        if (step != Step.FIND) return
+        if (finder.asks) settle(false)
+        val found = if (settling) emptyList() else this.news
+        words.draw {
+            if (found.isNotEmpty()) return@draw finder.bindFound(found.singleOrNull()?.url.orEmpty(), found, news)
+            finder.bind(null) // Android tells the network's name only to an app that may know where the phone is
+            if (!adding && !finder.asks) words.last(T("pocket.setup.wall")) { toBeginning() }
+        }
+        if (!finder.canGoBack && address.hasFocus()) hideKeyboard()
+        if (finder.canGoBack && typedIn) typeOn()
+        if (!visible || found.isNotEmpty() || finder.asks) return
+        val next = finder.next
+        if (next == null) search?.findAgain() // it ends after a minute, and one that starts late is found all the same
+        handler.postDelayed(redraw, next ?: LOOK_ON_MS)
+    }
+
+    /** The address didn't do, and its field is back: so are the cursor and the keyboard. */
+    private fun typeOn() {
+        typedIn = false
+        if (!address.requestFocus() || !typedWithKeys) return
+        address.post { if (address.hasFocus()) getSystemService(InputMethodManager::class.java)?.showSoftInput(address, 0) }
+    }
+
+    /** A look begins: the first goes on with what the question's one has heard, another one asks everybody anew. */
+    private fun lookAgain() {
+        if (looks++ > 0) { homes.clear(); stopLooking() }
+        if (visible) look()
+        search?.findAgain()
+    }
+
+    /** Why this look finds no home to add, whatever else it does. One that someone asked for is seen looking first. */
+    private fun whyNoUse(looked: Long): String? = when {
+        looks > 1 && looked < SetupTimes.FIND_NO_USE_MS -> null
+        !onHomeNetwork() -> T("pocket.setup.lost.away")
+        homes.isNotEmpty() && looked >= SetupTimes.FIND_NO_USE_MS -> T("pocket.setup.lost.known") // someone has them all
+        else -> null
+    }
+
+    private fun openWifiSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }.onFailure { Toast.makeText(this, T("pocket.notDone"), Toast.LENGTH_LONG).show() }
     }
 
     /** At home as far as Android can say: on Wi-Fi, a cable or a VPN, not on the phone network alone. */
@@ -437,23 +530,24 @@ class PocketSetupActivity : Activity() {
         }
     }.getOrDefault(true)
 
+    /** [text] was typed: [finder] hears what came of it. */
     private fun checkAddress(text: String) {
-        val form = lost ?: return
         typed = text
-        TypedAddress.serverHint(text)?.let { return form.says(it) }
+        typedIn = address.hasFocus()
+        typedWithKeys = typedIn && stage.typing
         val candidates = TypedAddress.candidates(text)
-        if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong", "example" to example))
-        form.checking(true)
+        if (candidates.isEmpty()) return finder.answered(T("pocket.setup.address.wrong", "example" to example))
         look()
-        val asked = turn
+        val asked = ++turn
         search?.check(candidates) { url, why ->
             handler.post {
                 if (turn != asked || isDestroyed) return@post
-                if (url == null) form.says(when {
+                finder.answered(when {
+                    url != null -> null
                     why == NoHome.NAME && TypedAddress.localName(candidates.first()) && !Platform.resolvesLocalNames -> T("pocket.setup.address.noLocalNames", "example" to example)
                     else -> (why ?: NoHome.SILENT).text
                 })
-                else useHome(SetupHome(url, HaDiscovery.SOURCE_MANUAL, plain = text.trim().startsWith("http://", ignoreCase = true)))
+                if (url != null) useHome(SetupHome(url, HaDiscovery.SOURCE_MANUAL, plain = text.trim().startsWith("http://", ignoreCase = true)))
             }
         }
     }
@@ -550,7 +644,7 @@ class PocketSetupActivity : Activity() {
 
     private fun closeSignIn() {
         if (step != Step.SIGN) return
-        go(whereFrom)
+        backToHomes()
     }
 
     private fun closePage() {
@@ -613,7 +707,7 @@ class PocketSetupActivity : Activity() {
         stage.show(scenes.waiting(), Pose.HELLO)
         val first = token
         token = null
-        val dark = night
+        val screen = HomeScreen.of(this)
         if (!SetupHome.mayAsk(this, at)) return stage.show(scenes.noAnswer(TypedAddress.shown(at.url)), Pose.HELLO) // out by now: whoever has that address here gets nothing
         ask({
             var signedOut = false
@@ -624,7 +718,7 @@ class PocketSetupActivity : Activity() {
                 null -> null
             }
             val connection = SetupHome.connection(this, at)
-            val account = if (access == null || connection == null) null else HomeAccount.ask(at.url, access, dark) { url -> connect(url, connection) }
+            val account = if (access == null || connection == null) null else HomeAccount.ask(at.url, access, screen) { url -> connect(url, connection) }
             Asked(account, signedOut)
         }) { a ->
             when {
@@ -685,7 +779,7 @@ class PocketSetupActivity : Activity() {
             val x = leaf.left.toFloat()
             val y = leaf.top.toFloat()
             val plate = leaf.asPlate(cx - x, top - y, side)
-            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x, spot[1] - from[1] - y, card.width.toFloat(), card.height.toFloat(), card.radius)
+            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x + card.page.left, spot[1] - from[1] - y + card.page.top, card.page.width(), card.page.height(), card.radius)
                 else leaf.asPlate(cx - x, top - y - side * 1.6f, side)
             leaf.place = start
             leaf.visibility = View.VISIBLE
@@ -761,10 +855,13 @@ class PocketSetupActivity : Activity() {
     }
 
     private fun restart(to: Class<out Activity>) = glassworksRuntime.engine.beforeRestart {
+        if (OpenDecoders.leaving) return@beforeRestart
         VitroSentinel.restarting()
         RestartActivity.start(this, to)
-        finishAffinity()
-        exit()
+        OpenDecoders.releaseThen {
+            finishAffinity()
+            exit()
+        }
     }
 
     private fun hideKeyboard() {
@@ -862,14 +959,14 @@ class PocketSetupActivity : Activity() {
         /** The dashboard as the setup left it on the screen, for [PocketActivity] to keep there until its page has drawn. Once. */
         internal fun takeCurtain(context: Context): View? = curtain?.let { curtain = null; DashboardLeaf(context, it) }
 
-        private val SEARCHES = setOf(Step.CHOOSE, Step.FIND, Step.LOST)
+        private val SEARCHES = setOf(Step.CHOOSE, Step.FIND)
         private const val TABLET_DP = 600
 
-        /** The search is seen for this long at least, and waits this long for a second home once one has answered. */
-        private const val LOOKS_MS = 1_900L
+        /** Once one home has answered, how long the search waits for a second one. */
         private const val SECOND_HOME_MS = 500L
-        private const val GIVE_UP_MS = 8_000L
-        private const val AWAY_MS = 1_800L
+
+        /** With nothing found it goes on looking, and sees whether there's Wi-Fi by now, this often. */
+        private const val LOOK_ON_MS = 5_000L
         private const val SHEET_MS = 680L
         private const val PAINTED_MS = 1_200L
         private const val LOOK_AGAIN_MS = 60L

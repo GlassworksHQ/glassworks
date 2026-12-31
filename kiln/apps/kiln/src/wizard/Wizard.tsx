@@ -7,11 +7,13 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import type { BenchDetails } from '../report/progress';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useInstallSupport } from '../components/browserSupport';
+import { WizardReadingGuide } from '../components/ReadingGuide';
 import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../components/UplightStage';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, SamePanelScreen, WrongFrameScreen, YourTurn, isFoundState } from './screens';
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
@@ -234,10 +236,24 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const sp = { s, session, frame: useDisplayFrame(session.standard) };
   const the = frame.the ?? `the ${frame.short}`;
   const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
-  const unsupported = chip?.kind === 'bad';
-  const stage = wizardStage(s, frame, unsupported, connectShowsRecovery, t, session.standard.touch);
-  const isConnectHowto = !unsupported && !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
-  const foundHandoff = !unsupported && !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
+  const currentPath = typeof window !== 'undefined' ? window.location.pathname : undefined;
+  const support = useInstallSupport(frame.id, currentPath);
+  const unsupported = chip?.kind === 'bad'
+    || (!session.simulated && support !== undefined && !support.canInstall);
+  if (unsupported) {
+    const isUndo = s.flow === 'undo' || (typeof window !== 'undefined' && window.location.pathname.startsWith(`${base}/undo`));
+    return (
+      <WizardReadingGuide
+        frame={frame}
+        base={base}
+        undo={isUndo}
+        support={support}
+      />
+    );
+  }
+  const stage = wizardStage(s, frame, false, connectShowsRecovery, t, session.standard.touch);
+  const isConnectHowto = !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
+  const foundHandoff = !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
   const rawSteps = wizardNav(s, session);
   // Display-only rail adjustment: keep Connect highlighted on the transient Found screen until Installing begins.
   const displaySteps = foundHandoff && rawSteps.length >= 3
@@ -257,8 +273,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
       howto={isConnectHowto}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] + (session.simulated && typeof location !== 'undefined' ? location.search : '') : undefined}
     >
-      {unsupported ? <Browser />
-        : s.wrongFrame ? (
+      {s.wrongFrame ? (
           <WrongFrameScreen
             detected={s.wrongFrame}
             expectedName={frame.name}
@@ -267,6 +282,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
             onHome={() => { session.dismissWrongFrame(); }}
           />
         )
+        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
@@ -276,7 +292,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
-      <YourTurn s={s} session={session} asks={frame.asks} />
+      <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} />
       <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo)}</p>
     </Shell>
   );

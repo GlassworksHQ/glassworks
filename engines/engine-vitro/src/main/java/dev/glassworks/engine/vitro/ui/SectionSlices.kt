@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import java.util.IdentityHashMap
 
 // A sections view's sliced build: which cards wait for a chunk ([sectionSlices]), read by [buildSection] and
@@ -126,7 +125,7 @@ internal fun VitroView.sectionSlices(
                 spans += columns to 1
                 heights += 0
             } else {
-                val size = HaGridSize.of(card, peekState(card))
+                val size = HaGridSize.of(card, peekState(card), haConfig = ctx.haConfig())
                 spans += (size.columns?.coerceAtMost(columns) ?: columns) to (size.rows ?: 1)
                 heights += size.rowSize?.let { r -> px((r * (rowHeightDp + gapDp) - gapDp).toFloat().coerceAtLeast(0f)) } ?: autoHeight(i, k)
             }

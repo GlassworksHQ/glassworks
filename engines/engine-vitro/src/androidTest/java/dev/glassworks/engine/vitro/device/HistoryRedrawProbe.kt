@@ -62,10 +62,12 @@ class HistoryRedrawProbe {
             var before = 0L
             var from = 0L
             var quiet = 0
+            var left = 0
             Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {
                 override fun doFrame(now: Long) {
                     val t = Debug.threadCpuTimeNanos()
                     if (from == 0L) {
+                        left = GraphWork.pending.get()
                         from = SystemClock.elapsedRealtimeNanos()
                         before = t
                         what()
@@ -73,7 +75,7 @@ class HistoryRedrawProbe {
                         times += (t - before) / 1e6
                         before = t
                         if (shown.isNaN() && seen()) shown = (SystemClock.elapsedRealtimeNanos() - from) / 1e6
-                        quiet = if (!shown.isNaN() && GraphWork.pending.get() == 0) quiet + 1 else 0
+                        quiet = if (!shown.isNaN() && GraphWork.pending.get() <= left) quiet + 1 else 0
                         if (quiet > 4) return done.countDown()
                     }
                     Choreographer.getInstance().postFrameCallback(this)
@@ -104,14 +106,16 @@ class HistoryRedrawProbe {
                     activity.root.addView(card, FrameLayout.LayoutParams(minOf(activity.resources.displayMetrics.widthPixels, ctx.px(500f)), ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
                 val states = history(ids, hours)
+                val left = GraphWork.pending.get()
                 ins.runOnMainSync { checkNotNull(stream) { "the card asked for no history" }(states, true) }
                 var chart: ZoomableChart? = null
                 for (i in 0 until 400) {
                     ins.waitForIdleSync()
                     ins.runOnMainSync { chart = chartIn(card)?.takeIf { it.chart.plotted } }
-                    if (chart != null && GraphWork.pending.get() == 0) break
+                    if (chart != null && GraphWork.pending.get() <= left) break
                     Thread.sleep(50)
                 }
+                check(GraphWork.pending.get() <= left) { "${GraphWork.pending.get() - left} graph job(s) still pending after 20 s" }
                 val host = checkNotNull(chart) { "no chart was drawn" }
                 val render = HistoryGraphCardView::class.java.getDeclaredMethod("render").apply { isAccessible = true }
                 fun anew(): () -> Boolean { val was = host.chart.builtScene; return { host.chart.builtScene !== was } }

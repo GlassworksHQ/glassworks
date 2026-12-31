@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.subscriptionDisconnected
+import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -90,6 +91,12 @@ internal class CalendarFeed(
 
     /** Whether a calendar's last answer had no events to give. */
     val failed: Boolean get() = refused.isNotEmpty()
+
+    /** A calendar hasn't answered for these days yet, so a card shows none of them. The Calendar page shows what it has. */
+    val waiting: Boolean get() = panel == null && !loaded
+
+    /** The events to draw: none while the card is [waiting]. */
+    fun shown(): List<CalendarEvent> = if (waiting) emptyList() else all()
 
     fun all(): List<CalendarEvent> = ids.flatMap { events[it].orEmpty() }
 
@@ -180,7 +187,13 @@ internal class CalendarFeed(
     /** Reads `options.calendar.color` of each calendar's registry entry; a request that fails is made again later. */
     private fun askColors(gen: Int) {
         val request = ++colorRequest
-        val msg = JSONObject().put("type", "config/entity_registry/get_entries").put("entity_ids", org.json.JSONArray(ids))
+        // Core refuses the whole list for one id that isn't valid. HA's card keeps the other calendars' colors (#5497).
+        val valid = ids.filter(CoreRules::isCoreEntityId)
+        if (valid.isEmpty()) {
+            colorsAnswered = true
+            return
+        }
+        val msg = JSONObject().put("type", "config/entity_registry/get_entries").put("entity_ids", org.json.JSONArray(valid))
         ctx.callWs(msg) { ok, result, _ ->
             ctx.main.post {
                 if (gen != generation || request != colorRequest) return@post

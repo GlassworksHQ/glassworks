@@ -5,6 +5,7 @@ presence
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 presence_range
 screen_rotation
@@ -50,6 +51,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify
@@ -98,6 +100,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+dim_to
 screen_rotation
 dashboard_url
 zoom
@@ -138,6 +141,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify
@@ -167,6 +171,7 @@ auto_brightness
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 screen_rotation
 dashboard_url
@@ -208,6 +213,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify
@@ -238,6 +244,7 @@ presence
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 screen_rotation
 dashboard_url
@@ -279,6 +286,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify
@@ -306,6 +314,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+dim_to
 screen_rotation
 dashboard_url
 zoom
@@ -346,6 +355,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify
@@ -375,6 +385,7 @@ auto_brightness
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 screen_rotation
 dashboard_url
@@ -417,6 +428,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify
@@ -450,6 +462,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+dim_to
 screen_rotation
 dashboard_url
 zoom
@@ -492,6 +505,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 dismiss_timer
 silence_timer
 notify

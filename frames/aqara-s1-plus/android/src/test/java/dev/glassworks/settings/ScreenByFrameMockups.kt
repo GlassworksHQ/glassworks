@@ -20,6 +20,9 @@ import dev.glassworks.testing.RepoFiles
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.screen.ProximityPresence
+import dev.glassworks.screen.ScreenHistory
+import dev.glassworks.screen.ScreenHistory.Did
+import dev.glassworks.screen.ScreenReason
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -90,7 +93,7 @@ class ScreenByFrameMockups {
 
     private fun generic(): GenericAndroid = GenericAndroid(app, presence = ProximityPresence("test"), light = AmbientLight("test"))
 
-    private fun shoot(name: String, frame: Frame, w: Int, h: Int) {
+    private fun shoot(name: String, frame: Frame, w: Int, h: Int, did: List<Pair<Long, Pair<Did, ScreenReason>>> = emptyList()) {
         settingsApp(frame)
         val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
         val prefs = KioskPrefs(app)
@@ -115,7 +118,9 @@ class ScreenByFrameMockups {
         val m = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs)
         // The app's assets aren't on Robolectric's class path, so S1Manage's own blueprint list is empty here: the
         // panel's model, with the card, stands in for its sections.
-        val f = ManageFixture().apply { statusFn = { m.status().copy(sections = model.sections) } }
+        val f = ManageFixture()
+        val history = did.map { (ago, what) -> ScreenHistory.Entry(what.first, what.second.why, f.now - ago * 60_000, what.second.seconds) }
+        f.statusFn = { m.status().copy(sections = model.sections, screenDid = history) }
         val browser = f.Browser().also { it.signInWithHa() }
         File(Mockup.dir!!, "manage").mkdirs()
         File(Mockup.dir!!, "manage/screen-$name.html").writeBytes(browser.get("/screen").body)
@@ -137,6 +142,45 @@ class ScreenByFrameMockups {
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
         KioskPrefs(app).apply { autoBrightness = false; manualBrightness = 0.65f }
         shoot("s1-manual-brightness", AqaraS1Plus(), Mockup.W, Mockup.H)
+    }
+
+    /** Sleep mode (#5399): each choice, and Dim down at its lowest step. */
+    @Test fun s1SleepModes() {
+        assumeTrue(Mockup.dir != null)
+        sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
+        sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
+        features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
+        val prefs = KioskPrefs(app)
+        for ((name, mode, level) in listOf(Triple("none", "always", 0.05f), Triple("off", "presence", 0.05f), Triple("dim", "dim", 0.05f), Triple("dim-black", "dim", 0f))) {
+            prefs.screenMode = mode
+            prefs.dimBrightness = level
+            shoot("s1-sleep-$name", AqaraS1Plus(), Mockup.W, Mockup.H)
+        }
+    }
+
+    /** *Screen history* (#5421) on the Manage page: on Off, on Dim, and what did not change the screen. Minutes ago. */
+    @Test fun s1ScreenHistory() {
+        assumeTrue(Mockup.dir != null)
+        sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
+        sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
+        val prefs = KioskPrefs(app)
+        val idle = ScreenReason.idle(120)
+        prefs.screenMode = "presence"
+        shoot("s1-history-off", AqaraS1Plus(), Mockup.W, Mockup.H, listOf(
+            3L to (Did.ON to ScreenReason.APPROACH), 31L to (Did.OFF to idle), 33L to (Did.STAYED to ScreenReason.NOTIFICATION),
+            40L to (Did.ON to ScreenReason.NOTIFICATION), 55L to (Did.OFF to idle), 57L to (Did.ON to ScreenReason.TIMER),
+            90L to (Did.OFF to ScreenReason.HOME_ASSISTANT), 92L to (Did.ON to ScreenReason.HOME_ASSISTANT),
+            1_500L to (Did.OFF to idle), 1_502L to (Did.ON to ScreenReason.TOUCH)))
+        prefs.screenMode = "dim"
+        shoot("s1-history-dim", AqaraS1Plus(), Mockup.W, Mockup.H, listOf(
+            3L to (Did.BRIGHT to ScreenReason.APPROACH), 31L to (Did.DIMMED to idle), 33L to (Did.STAYED to ScreenReason.VOICE),
+            39L to (Did.BRIGHT to ScreenReason.VOICE), 70L to (Did.DIMMED to idle), 72L to (Did.ON to ScreenReason.POWER),
+            1_500L to (Did.OFF to ScreenReason.POWER)))
+        prefs.screenMode = "always"
+        shoot("s1-history-refused", AqaraS1Plus(), Mockup.W, Mockup.H, listOf(
+            3L to (Did.ON to ScreenReason.HOME_ASSISTANT), 17L to (Did.REFUSED to ScreenReason.APPROACH),
+            95L to (Did.REFUSED to ScreenReason.SHARD), 1_500L to (Did.OFF to ScreenReason.HOME_ASSISTANT)))
+        shoot("s1-history-none", AqaraS1Plus(), Mockup.W, Mockup.H)
     }
 
     @Test fun pixelTablet() {
@@ -171,5 +215,9 @@ class ScreenByFrameMockups {
         assumeTrue(Mockup.dir != null)
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_CAMERA_ANY)
         shoot("mirror", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
+        for ((name, mode) in listOf("off" to "presence", "dim" to "dim")) {
+            KioskPrefs(app).screenMode = mode
+            shoot("mirror-sleep-$name", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
+        }
     }
 }

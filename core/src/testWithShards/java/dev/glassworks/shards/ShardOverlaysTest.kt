@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.OpenDecoders
 import dev.glassworks.frame.Input
 import dev.glassworks.i18n.Language
 import dev.glassworks.shard.ButtonKind
@@ -65,6 +66,7 @@ class ShardOverlaysTest {
         manager.detach(layer)
         if (controller.isInitialized()) controller.value.pause().stop().destroy()
         loop.idle()
+        OpenDecoders.forgetForTests()
         Language.reset()
     }
 
@@ -133,6 +135,67 @@ class ShardOverlaysTest {
         assertTrue(tall.isShowing)
         assertTrue(manager.back())
         assertFalse(tall.isShowing)
+    }
+
+    /** #5539: a call's picture is decoded in the shard, and ends when its view leaves the window. */
+    @Test fun aCallsCardGoesBeforeTheAppEndsAndTheShardGetsTimeToFreeItsDecoder() {
+        val window = FrameLayout(controller.value.get())
+        controller.value.get().setContentView(window)
+        val cards = ShardOverlays().apply { attach(window, { quiet }, {}) }
+        loop.idle()
+        var dismissals = 0
+        val call = cards.Host("intercom", "Intercom") { it() }
+        val picture = View(app)
+        val options = OverlayOptions(urgent = true, ownDismiss = true, onDismissed = { dismissals++ })
+        call.show(picture, options)
+        loop.idle()
+        assertTrue(picture.isAttachedToWindow)
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        assertFalse("off the screen at once, whatever its stage does on the way out", picture.isAttachedToWindow)
+        loop.idleFor(Duration.ofMillis(ShardOverlays.PICTURE_ENDS_MS - 50))
+        assertFalse(ended)
+        assertEquals(1, dismissals)
+        assertFalse("no new card comes up meanwhile", call.show(View(app), options).isShowing)
+        loop.idleFor(Duration.ofMillis(50))
+        assertTrue(ended)
+        cards.detach(window)
+    }
+
+    @Test fun aSmallCardStaysSmallWhileTheAppEnds() {
+        val small = View(app)
+        val card = host.show(small, OverlayOptions(5_000))
+        val other = OpenDecoders.opened("test") { }
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        val picture = View(app)
+        card.update(picture, urgent)
+        assertNull("no picture starts", picture.parent)
+        assertNotNull("the card stays", small.parent)
+        assertFalse(manager.urgentShowing())
+        other.close()
+        loop.idle()
+        assertTrue("and it adds no wait", ended)
+    }
+
+    @Test fun onlyACardThatFillsTheScreenHoldsUpTheEnd() {
+        val short = host.showText("Title", "Message", urgent)
+        assertFalse("the panel's own words", OpenDecoders.any)
+        short.dismiss()
+        val view = View(app)
+        val card = host.show(view, OverlayOptions(5_000))
+        assertFalse("a small card", OpenDecoders.any)
+        card.update(view, urgent)
+        assertTrue(OpenDecoders.any)
+        card.update(view, OverlayOptions(5_000))
+        loop.idleFor(Duration.ofMillis(ShardOverlays.PICTURE_ENDS_MS))
+        assertFalse("small again", OpenDecoders.any)
+        card.update(view, urgent)
+        card.update(View(app), urgent)
+        card.dismiss()
+        assertTrue("just gone: its decoder may still be open", OpenDecoders.any)
+        loop.idleFor(Duration.ofMillis(ShardOverlays.PICTURE_ENDS_MS))
+        assertFalse(OpenDecoders.any)
     }
 
     @Test @Config(sdk = [23, 34], qualifiers = "mdpi")

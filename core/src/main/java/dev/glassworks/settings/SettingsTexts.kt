@@ -9,6 +9,9 @@ import dev.glassworks.pane.PaneState
 
 internal val settingsText = Catalog("settings")
 
+/** For the way to Glassworks Pocket, in the words of the way back there. */
+internal val pocketText = Catalog("pocket")
+
 /**
  * Manage API v1 uses the original slash-separated titles as identifiers when copying settings.
  * Only the displayed path follows the language. Keep these wire values stable even if the copy
@@ -23,9 +26,6 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
     )
     CoreSettings.SCREEN -> mapOf(
         settingsText("settings.screen.range") to "Presence range",
-        settingsText("settings.screen.wake") to "Wake when someone's near",
-        settingsText("settings.screen.idle") to "Turn off when idle",
-        settingsText("settings.screen.returnToDashboard") to "Return to dashboard when idle",
         settingsText("settings.screen.auto") to "Auto brightness",
         settingsText("settings.screen.brightness") to "Brightness",
         settingsText("settings.screen.rotation") to "Rotation",

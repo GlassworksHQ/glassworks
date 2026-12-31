@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.displayHeightDp
 import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
@@ -162,7 +163,7 @@ internal class MoreInfoCoverView(
     /** The content's width: the sheet's less its 24 px sides. */
     private fun maxWidth(): Int {
         val screen = ctx.context.resources
-        val window = ctx.px(screen.displayWidthDp.toFloat())
+        val window = screen.displayWidthPx
         val wide = screen.displayWidthDp > 870 && screen.displayHeightDp > 500
         val sheet = if (wide) min(ctx.px(580f), (window * 0.95f).toInt()) else window
         return (sheet - ctx.px(48f)).coerceAtLeast(0)

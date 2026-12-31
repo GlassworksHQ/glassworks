@@ -262,7 +262,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val filled = fillWindow
             val wasCompact = compact
             viewportDp = w to h
-            header.resize(wideHeader, if (edgeCamera != null) safeArea else SafeArea.NONE)
+            header.resize(wideHeader, if (edgeCamera) safeArea else SafeArea.NONE)
             if (!wide && lastWidth > 0) resetSheetMotion()
             if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DialogCorners.dialog(theme) * ctx.dp)
             if (wide) panel.layoutParams = panelParams()
@@ -448,15 +448,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (dismissed) return true
                 if (!wide && panel.height > 0) panel.translationY = panel.height.toFloat()
                 // Record the panel once, then move or fade that layer until the entrance ends.
-                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
-                anim.setListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) {
-                        anim.setListener(null)
-                        // A drag cancels this animation. Hold the chart through the snap-back too.
-                        if (!swipeDragging) guarded("update") { entering = false }
-                    }
-                })
-                if (!hasLayerUnsafeChild(panel)) anim.withLayer()
+                val anim = startSheetLayerAnim(panel, duration, scrim.enter) {
+                    // A drag cancels this animation. Hold the chart through the snap-back too.
+                    if (!swipeDragging) guarded("update") { entering = false }
+                }
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
@@ -484,8 +479,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return
         }
         cancelMotion()
-        val anim = panel.animate().setDuration(scrim.durationMs).setInterpolator(scrim.exit)
-        if (!hasLayerUnsafeChild(panel)) anim.withLayer()
+        val anim = startSheetLayerAnim(panel, scrim.durationMs, scrim.exit)
         if (wide) {
             anim.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE)
         } else {
@@ -493,6 +487,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         anim.start()
         scrimAnimator = scrim.fadeTo(0) {
+            releaseSheetLayer(panel)
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
             if (isAttachedToWindow) reportDismissed()
@@ -564,7 +559,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun cancelMotion() {
         enterListener?.let { panel.viewTreeObserver.removeOnPreDrawListener(it) }
         enterListener = null
+        panel.animate().setListener(null)
         panel.animate().cancel()
+        releaseSheetLayer(panel)
         scrimAnimator?.cancel()
         scrimAnimator = null
         entering = false
@@ -619,29 +616,25 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val resizers = mutableListOf<() -> Unit>()
     private var controlPadding = false
 
-    // ha-adaptive-dialog puts the side insets on the header only for the camera's default mobile view.
-    private var edgeCamera: CameraViewport? = null
+    // ha-adaptive-dialog puts side insets on the header only for the default mobile camera view; fullscreen always clears them.
+    private var cameraViewport: CameraViewport? = null
+    private var edgeCamera = false
     private var safeArea = SafeArea.NONE
 
     override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
-        safeArea = SafeArea.of(insets, this)
-        edgeCamera?.let { applyCameraInsets(it) }
-        return super.onApplyWindowInsets(insets)
+        safeArea = SafeArea.of(insets, this); applyCameraInsets(); return super.onApplyWindowInsets(insets)
     }
 
-    private fun applyCameraInsets(camera: CameraViewport) {
-        panel.safeTop = safeArea.top
-        header.resize(wideHeader, safeArea)
-        camera.safeArea(safeArea)
+    private fun applyCameraInsets() {
+        val camera = cameraViewport ?: return
+        if (edgeCamera) { panel.safeTop = safeArea.top; header.resize(wideHeader, safeArea) }
+        camera.safeArea(safeArea, edgeToEdge = edgeCamera)
     }
 
     private fun releaseBody() {
-        if (edgeCamera != null) {
-            edgeCamera = null
-            panel.safeTop = 0
-            header.resize(wideHeader)
-        }
-        fontRefresher.cancelScroll()
+        if (edgeCamera) { panel.safeTop = 0; header.resize(wideHeader) }
+        cameraViewport = null; edgeCamera = false
+        header.setDraggingLayer(false); fontRefresher.cancelScroll()
         resizers.clear()
         controlPadding = false
         releasers.forEach { runCatching { it() } }
@@ -687,9 +680,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             canBindFirstState = mounted is LateStateBinding
             withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, mounted) { members = it })
         }
-        if (!wide && presenter.padding == MoreInfoPadding.CAMERA && !showingHistory && !missing &&
-            HaRelease.has(HaChange.MORE_INFO_CAMERA_EDGES, ctx.haConfig())) {
-            edgeCamera = (body.getChildAt(0) as? CameraViewport)?.also(::applyCameraInsets)
+        if (presenter.padding == MoreInfoPadding.CAMERA && !showingHistory && !missing) {
+            cameraViewport = body.getChildAt(0) as? CameraViewport
+            edgeCamera = !wide && cameraViewport != null && HaRelease.has(HaChange.MORE_INFO_CAMERA_EDGES, ctx.haConfig())
+            applyCameraInsets()
             // The sheet can join a window that already received its insets.
             requestApplyInsets()
         }
@@ -750,7 +744,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
-            if (panel.fullscreen) return ctx.px(viewportDp.second) - (if (microphone) ctx.px(CameraTalkRow.HEIGHT_DP) else 0)
+            if (panel.fullscreen) return (Math.round(viewportDp.second * ctx.dp) - if (microphone) ctx.px(CameraTalkRow.HEIGHT_DP) + safeArea.bottom else 0).coerceAtLeast(0)
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
             val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
                 (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
@@ -821,8 +815,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         override fun showChild(child: MoreInfoChild) = this@MoreInfoSheet.showChild(child)
-
         override fun closeChild() = this@MoreInfoSheet.closeChild()
+        override fun setControlDragging(dragging: Boolean) = header.setDraggingLayer(dragging)
     }
 
     /** [MoreInfoChild] in the dialog's place: HA's back arrow, the child's title and header action, no History. */

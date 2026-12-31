@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Region
 import kotlin.math.PI
 import kotlin.math.cos
@@ -31,6 +32,8 @@ private const val FINE = 4f
 internal var outlinesMade = 0
     private set
 
+internal class HoverEntry(val path: Path, val bounds: RectF, val color: Int)
+
 /**
  * [under], for a chart whose [lit] lines have a point at the time and are touched anyway: only where one of [colors] isn't, as
  * it outlines every line, for each move of a finger too.
@@ -48,18 +51,50 @@ internal fun ChartScene.alsoUnder(x: Float, y: Float, colors: Collection<Int>, l
 internal fun ChartScene.under(x: Float, y: Float, colors: Collection<Int>): Int? {
     val plot = plot ?: return null
     val ours = colors.mapTo(HashSet()) { it and RGB }
+    val entries = hoverCache?.takeIf { it.size == order.size } ?: arrayOfNulls<HoverEntry>(order.size).also { hoverCache = it }
     val side = ((REACH + 1) * 2 * FINE).roundToInt()
     val near = Region(0, 0, side, side)
     val place = Matrix().apply { setTranslate(REACH + 1 - x, REACH + 1 - y); postScale(FINE, FINE) }
-    val pen = Paint().apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.BEVEL; strokeCap = Paint.Cap.BUTT }
-    fun shape(path: Path) = Region().also { outlinesMade++ }.takeIf { it.setPath(Path().also { to -> path.transform(place, to) }, near) }
-    val shapes = order.asReversed().mapNotNull { item ->
-        when {
-            item is ChartScene.Stroke && item.dash == null && item.color and RGB in ours ->
-                shape(Path().also { pen.strokeWidth = max(item.width, THIN); pen.getFillPath(item.path, it) })?.let { it to item.color }
-            item is ChartScene.Fill && item.color and RGB in ours -> shape(item.path)?.let { it to item.color }
-            else -> null
+    val pad = REACH + 1f
+    val minX = x - pad
+    val maxX = x + pad
+    val minY = y - pad
+    val maxY = y + pad
+    var pen: Paint? = null
+    val transformed = Path()
+    val shapes = ArrayList<Pair<Region, Int>>()
+    for (idx in order.lastIndex downTo 0) {
+        val item = order[idx]
+        var entry = entries[idx]
+        if (entry == null) {
+            entry = when {
+                item is ChartScene.Stroke && item.dash == null && item.color and RGB in ours -> {
+                    val p = pen ?: Paint().apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.BEVEL; strokeCap = Paint.Cap.BUTT }.also { pen = it }
+                    p.strokeWidth = max(item.width, THIN)
+                    val outlined = Path()
+                    p.getFillPath(item.path, outlined)
+                    val b = RectF()
+                    @Suppress("DEPRECATION")
+                    outlined.computeBounds(b, true)
+                    HoverEntry(outlined, b, item.color).also { entries[idx] = it }
+                }
+                item is ChartScene.Fill && item.color and RGB in ours -> {
+                    val b = RectF()
+                    @Suppress("DEPRECATION")
+                    item.path.computeBounds(b, true)
+                    HoverEntry(item.path, b, item.color).also { entries[idx] = it }
+                }
+                else -> continue
+            }
+        } else if (entry.color and RGB !in ours) {
+            continue
         }
+        val b = entry.bounds
+        if (b.right < minX || b.left > maxX || b.bottom < minY || b.top > maxY) continue
+        transformed.rewind()
+        entry.path.transform(place, transformed)
+        val region = Region().also { outlinesMade++ }
+        if (region.setPath(transformed, near)) shapes += region to entry.color
     }
     if (shapes.isEmpty()) return null
     for (r in 0 until REACH step CIRCLE) for (i in 0 until if (r == 0) 1 else AROUND) {

@@ -1027,12 +1027,13 @@ class SharpCardsTest {
         drainMain(true) { entityOf(card) != null }
         assertNotNull(entityOf(card))
         val picture = allViews(card).filterIsInstance<ImageView>().single { it.isShown }
-        // Image cell content is 360 CSS px wide. The 240 CSS px tall picture overflows symmetrically.
-        assertEquals(54, picture.paddingLeft)
-        assertEquals(27, picture.paddingRight)
-        assertEquals(381, picture.width)
+        // Checked in a browser: the cell is as wide as the card plus its own padding (440 CSS px), and the picture is
+        // absolute in a card with a height, so its padding in % is of all 440. The 240 CSS px tall picture overflows symmetrically.
+        assertEquals(66, picture.paddingLeft)
+        assertEquals(33, picture.paddingRight)
+        assertEquals(399, picture.width)
         assertEquals(360, picture.height)
-        assertEquals(110, picture.left)
+        assertEquals(131, picture.left)
         assertEquals(-60, picture.top)
         assertEquals(240, card.height)
     }

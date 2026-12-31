@@ -81,6 +81,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val density: Float,
         val lowScreen: Boolean,
         val layoutDirection: Int,
+        val rtl: Boolean,
         val drawer: Boolean,
         val safe: SafeArea,
     )
@@ -101,11 +102,38 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     /** The window's safe area this sidebar was last given (#2208): HA's `--safe-area-inset-*`. */
     var safe = SafeArea.NONE
         private set
-    /** The dock expanded, not the rail: wider than the rail and the left inset it reserves too (#2208). */
-    val docked get() = inset > owner.px(56f) + safe.left
+    /** Whether HA's sidebar sits on the right (RTL page language or RTL Android layout). */
+    internal val isRtl: Boolean get() = pageRtl(owner)
+
+    /** Safe-area inset on the edge the sidebar sits against (right in RTL, left in LTR). */
+    internal val edgeSafe: Int get() = if (isRtl) safe.right else safe.left
+
+    /** The dock expanded, not the rail: wider than the rail and the edge inset it reserves too (#2208, #5560). */
+    val docked get() = inset > owner.px(56f) + edgeSafe
     // A view may open after toggle() and before prepare(). Collapse reserves the rail immediately,
     // whereas expansion keeps that rail until the animation ends.
-    internal val sectionsInset get() = if (docked && dock == "auto") owner.px(56f) + safe.left else inset
+    internal val sectionsInset get() = if (docked && dock == "auto") owner.px(56f) + edgeSafe else inset
+
+    private var appliedInset = -1
+    private var appliedRtl = false
+
+    /** Prepares the sidebar for [mw] and updates the page's docked-sidebar margins when inset or side changes. */
+    internal fun syncInsets(mw: Int, measuredWidth: Int) {
+        val previous = inset
+        val rtl = isRtl
+        prepare(mw)
+        // A keyboard changes the height alone. The width can change without moving the dock.
+        if (inset != previous || measuredWidth > 0 && mw > 0 && measuredWidth != mw) {
+            owner.idlePreparer.invalidatePrepared()
+        }
+        if (inset != appliedInset || rtl != appliedRtl) {
+            appliedInset = inset
+            appliedRtl = rtl
+            for (child in owner.insetViews + listOfNotNull(owner.popUps.sheet)) {
+                if (child.applySidebarInset(owner)) child.forceLayout()
+            }
+        }
+    }
 
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
@@ -238,6 +266,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
                 density = owner.dp,
                 lowScreen = context.resources.displayHeightDp < SIDEBAR_LOW_SCREEN_DP,
                 layoutDirection = owner.layoutDirection,
+                rtl = isRtl,
                 drawer = drawer,
                 safe = safe,
             ),
@@ -290,7 +319,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             MotionEvent.ACTION_MOVE -> {
                 lastMove = event.eventTime
                 vertical = kotlin.math.abs(event.y - startY)
-                across = if (layoutDirection == LAYOUT_DIRECTION_RTL) event.x - startX else startX - event.x
+                across = if (isRtl) event.x - startX else startX - event.x
             }
             MotionEvent.ACTION_UP -> {
                 // The pin's slow-drag check reverses the delta twice. Both gestures
@@ -364,13 +393,15 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     fun prepare(width: Int) {
         val session = owner.session
         if (!owner.header.hideSidebar && storage == null && session != null) storage = session.pageStorage() ?: JSONObject()
+        val rtl = isRtl
+        val edge = edgeSafe
         val drawer = width / owner.dp <= 870f || owner.header.hideSidebar || dock == "always_hidden"
         val next = !drawer && dock != "auto"
         val hidden = owner.hideHeader && owner.header.hideSidebar && !openedByCard
         if (!drawer || hidden) close()
         motion.target(drawer, if (drawer) open else next, hidden)
-        // home-assistant-main.ts: `--ha-sidebar-width: calc(56px | 256px + var(--safe-area-inset-left))` (#2208).
-        val size = if (drawer) 0 else owner.px(if (next && !motion.running) 256f else 56f) + safe.left
+        // home-assistant-main.ts: `--ha-sidebar-width: calc(56px | 256px + var(--safe-area-inset-*))` (#2208, #5560).
+        val size = if (drawer) 0 else owner.px(if (next && !motion.running) 256f else 56f) + edge
         if (inset != size) {
             inset = size
             owner.header.dockedSidebarRendered = size > 0
@@ -398,9 +429,13 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         }
         if (!visible) return
         val full = drawer || next || motion.running
-        // The modal drawer is wa-drawer's 256 px, the left inset not added (`--ha-sidebar-width: unset`).
-        val shellWidth = owner.px(if (full) 256f else 56f) + if (drawer) 0 else safe.left
-        (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else shellWidth
+        // The modal drawer is wa-drawer's 256 px, the edge inset not added (`--ha-sidebar-width: unset`).
+        val shellWidth = owner.px(if (full) 256f else 56f) + if (drawer) 0 else edge
+        val edgeGravity = if (rtl) Gravity.RIGHT else Gravity.LEFT
+        (layoutParams as LayoutParams).apply {
+            this.width = if (drawer) LayoutParams.MATCH_PARENT else shellWidth
+            gravity = edgeGravity
+        }
         if (drawer && !open) return // Slide the existing rows out.
         val style = owner.headerTheme()
         val targetPanelWidth = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
@@ -459,7 +494,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         builtFull = full
         builtPanelWidth = targetPanelWidth
         removeAllViews()
-        addView(child, LayoutParams(targetPanelWidth, LayoutParams.MATCH_PARENT, Gravity.START))
+        addView(child, LayoutParams(targetPanelWidth, LayoutParams.MATCH_PARENT, edgeGravity))
     }
 
     /** The insets [owner] passes on, after what the frame took: HA's safe area (#2208). */
