@@ -54,8 +54,9 @@ internal object MiniGraphCompat {
         if (entities != null) {
             // Without a `state_map` such an entity has no number to graph, and the card waits for one with its spinner.
             val numbers = map != null && map.length() > 0 || (0 until entities.length()).all { i ->
-                val id = entities.opt(i).let { if (it is JSONObject) it.opt("entity") else it }
-                id !is String || id.substringBefore('.') in NUMERIC
+                val e = entities.opt(i)
+                val id = if (e is JSONObject) e.opt("entity") else e
+                (e is JSONObject && e.opt("show_graph") == false) || id !is String || id.substringBefore('.') in NUMERIC
             }
             if (!numbers) reasons += T("vitro.mini_graph.states")
         }
@@ -76,7 +77,9 @@ internal object MiniGraphCompat {
         val colors = buildList {
             when (lineColor) {
                 is String -> add(lineColor)
-                is org.json.JSONArray -> for (i in 0 until lineColor.length()) add(lineColor.optString(i))
+                is org.json.JSONArray -> for (i in 0 until lineColor.length()) {
+                    if (!lineColor.isNull(i)) add(lineColor.optString(i))
+                }
             }
             if (entities != null) for (i in 0 until entities.length()) (entities.opt(i) as? JSONObject)?.optString("color")?.takeIf { it.isNotEmpty() }?.let(::add)
         }

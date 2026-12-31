@@ -99,7 +99,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
     /** `line_color`: a string goes first, before the default list (`buildConfig.js:150-151`). */
     val lineColors: List<String> = when (val lc = raw.opt("line_color")) {
         is String -> listOf(lc) + DEFAULT_COLORS
-        is JSONArray -> (0 until lc.length()).map { lc.optString(it) }
+        is JSONArray -> (0 until lc.length()).map { if (lc.isNull(it)) "" else lc.optString(it) }
         else -> DEFAULT_COLORS
     }
 

@@ -124,6 +124,7 @@
         {"note": "Empty or malformed hex", "pattern": "^(?:|#[a-z0-9]+)$"},
         {"note": "An unknown word, except CSS-wide keywords, system colors, SVG paints and non-string JSON scalars", "pattern": "^(?!(?:inherit|initial|unset|revert|revert-layer|none|context-fill|context-stroke|null|true|false|accentcolor|accentcolortext|activetext|buttonborder|buttonface|buttontext|canvas|canvastext|field|fieldtext|graytext|highlight|highlighttext|linktext|mark|marktext|selecteditem|selecteditemtext|visitedtext|activeborder|activecaption|appworkspace|background|buttonhighlight|buttonshadow|captiontext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe|windowtext)$)[a-z][a-z0-9_-]*$"},
         {"note": "Non-ASCII identifier or a var() without a custom property name", "pattern": "^(?:[\\u0080-\\uffff][a-z]+|var\\((?:[\\u0080-\\uffff]--)?[a-z][a-z0-9_-]*, *#?[a-z0-9]+\\))$"},
+        {"note": "Trailing decimal point in a comma-separated channel", "pattern": "^(?:rgb|hsl)a?\\((?:[0-9.]+%?, *){0,3}[0-9]+\\.%?(?:, *[0-9.]+%?){0,3}\\)$"},
         {"note": "Too few channels, a bare decimal point or a non-ASCII token in a numeric channel", "pattern": "^(?:rgb|hsl)a?\\((?:[0-9]+, *[0-9]+|\\. *,[ 0-9.,%]+|[ 0-9.,%]*[\\u0080-\\uffff][ 0-9.,%\\u0080-\\uffff]*)\\)$"}
       ]
     },

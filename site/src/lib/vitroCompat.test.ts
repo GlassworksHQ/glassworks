@@ -1542,7 +1542,10 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
       "Use a CSS color or theme variable. Vitro needs the web view for this mini-graph-card color.",
     );
-    // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
+    // An invalid literal gets SVG's default paint. It cannot be interpolated as a threshold color.
+    for (const color of ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"]) {
+      expect(run({ color_thresholds: [{ value: 0, color }] })).toContain("mini-graph-card `color_thresholds` color that isn't a plain CSS color");
+    }
     const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);

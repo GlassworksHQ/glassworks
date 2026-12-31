@@ -1349,6 +1349,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
         const numeric = (e: unknown) => {
+          if (isObj(e) && e.show_graph === false) return true;
           const id = isObj(e) ? e.entity : e;
           return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
         };
@@ -1453,7 +1454,7 @@ const CSS_NAMED_COLORS = new Set(
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
+const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/;
 
 function isCssAsciiSpace(c: number): boolean {
   return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c;

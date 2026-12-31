@@ -15,15 +15,20 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.MiniGraphConfig
 import dev.glassworks.engine.vitro.cards.MiniGraphLayout
+import dev.glassworks.engine.vitro.cards.OwnHeightSlot
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.shadowReachPx
+import dev.glassworks.engine.vitro.ui.shadowSurface
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,7 +48,7 @@ import kotlin.math.roundToInt
 class MiniGraphGroupTest {
     private val now = 1_794_499_680_000L
 
-    private fun draw(width: Int, css: String = "", legend: Boolean = false): MiniGraphCardView {
+    private fun draw(width: Int, css: String = "", legend: Boolean = false, rows: Int? = null, group: Boolean = true): MiniGraphCardView {
         val left = graphWorkLeft()
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
@@ -63,7 +68,7 @@ class MiniGraphGroupTest {
             },
             subscribeTemplate = { _, _ -> {} }, now = { now },
         )
-        val raw = JSONObject("""{"type":"custom:mini-graph-card", "name":"Front door", "group":true,
+        val raw = JSONObject("""{"type":"custom:mini-graph-card", "name":"Front door", "group":$group,
             "entities":[{"entity":"$id", "id":"unused"}], "state_map":["off",{"value":"on","label":true}],
             "line_color":"#47bbee", "show":{"icon":false,"points":true}}""")
         if (legend) {
@@ -72,14 +77,15 @@ class MiniGraphGroupTest {
             raw.getJSONObject("show").put("extrema", true).put("legend", true)
         }
         if (css.isNotEmpty()) raw.put("card_mod", JSONObject().put("style", css))
-        val config = LovelaceParser.parseCard(raw)
-        val card = MiniGraphCardView(ctx, config)
-        if (css.isNotEmpty()) card.applyCardMod(config)
+        if (rows != null) raw.put("grid_options", JSONObject().put("columns", 12).put("rows", rows))
+        val view = VitroView(activity, store, 0).buildCard(LovelaceParser.parseCard(raw), ctx, false)
         awaitGraphWork(left)
-        card.measure(View.MeasureSpec.makeMeasureSpec((width * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-        return card
+        val height = if (rows == null) View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            else View.MeasureSpec.makeMeasureSpec(((rows * 64 - 8) * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY)
+        view.measure(View.MeasureSpec.makeMeasureSpec((width * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY), height)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val child = if (view is ContainedCard) view.content else view
+        return (if (child is OwnHeightSlot) child.card else child) as MiniGraphCardView
     }
 
     @Test fun groupKeepsTheGapsAndDropsOnlyTheOutsidePadding() {
@@ -120,6 +126,47 @@ class MiniGraphGroupTest {
                 edge("stack bottom", 95.828125 + width / 5.0, stack.height)
             }
         }
+    }
+
+    @Test fun fixedSectionRowsSizeTheSlotAndLeaveTheWholeGraphVisible() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("${dpi}dpi")
+            for (group in listOf(true, false)) for (rows in 1..4) {
+                val card = draw(416, rows = rows, group = group)
+                val dp = card.resources.displayMetrics.density
+                fun edge(css: Double, actual: Int) {
+                    val expected = (css * dp).roundToInt()
+                    assertTrue("group=$group, rows=$rows, dpi=$dpi: $actual, expected $expected", kotlin.math.abs(expected - actual) <= 1)
+                }
+                // Gecko lays out the 3px theme border in whole device pixels before sizing the SVG.
+                // At 420 dpi that is 7px per side (NS_ROUND_BORDER_TO_PIXELS), at 240 dpi it is 4px.
+                val border = if (group) 0.0 else when (dpi) {
+                    420 -> 7.0 / dp
+                    240 -> 4.0 / dp
+                    else -> 3.0
+                }
+                val graphTop = 95.828125 + (if (group) 0 else 16) + border
+                val graphBottom = graphTop + (416 - 2 * border) / 5
+                edge(graphBottom + border, card.height)
+                val slot = card.parent as OwnHeightSlot
+                edge(rows * 64.0 - 8, slot.height)
+                assertEquals((card.height - slot.height).coerceAtLeast(0), slot.runsPastSlotPx)
+                val l = card.getChildAt(0) as MiniGraphLayout
+                edge(graphTop, l.top + l.chart.top)
+                // The row and SVG round separately. Compare their visible bottom with HA's measured edge.
+                edge(graphBottom, minOf(l.top + l.chart.bottom, card.height))
+            }
+        }
+    }
+
+    @Test fun onlyImportantPaddingAndShadowsBeatTheGroupRule() {
+        val mixed = draw(416, "ha-card { padding: 12px; box-shadow: 0 3px 5px #470099 !important; }")
+        assertEquals(0, mixed.paddingTop)
+        assertTrue(mixed.shadowSurface?.boxShadows != null)
+        val reversed = draw(416, "ha-card { padding: 12px !important; box-shadow: 0 3px 5px #470099; }")
+        assertEquals(12, reversed.paddingTop)
+        assertEquals(198, reversed.height)
+        assertEquals(null, reversed.shadowSurface?.boxShadows)
     }
 
     @Test fun groupedInfoAndLegendRunToTheEdges() {

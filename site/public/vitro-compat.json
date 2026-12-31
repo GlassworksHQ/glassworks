@@ -9297,6 +9297,10 @@
             "pattern": "^(?:[\\u0080-\\uffff][a-z]+|var\\((?:[\\u0080-\\uffff]--)?[a-z][a-z0-9_-]*, *#?[a-z0-9]+\\))$"
           },
           {
+            "note": "Trailing decimal point in a comma-separated channel",
+            "pattern": "^(?:rgb|hsl)a?\\((?:[0-9.]+%?, *){0,3}[0-9]+\\.%?(?:, *[0-9.]+%?){0,3}\\)$"
+          },
+          {
             "note": "Too few channels, a bare decimal point or a non-ASCII token in a numeric channel",
             "pattern": "^(?:rgb|hsl)a?\\((?:[0-9]+, *[0-9]+|\\. *,[ 0-9.,%]+|[ 0-9.,%]*[\\u0080-\\uffff][ 0-9.,%\\u0080-\\uffff]*)\\)$"
           }

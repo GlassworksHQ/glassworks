@@ -157,7 +157,7 @@ class MiniGraphOptionsTest {
     @Test fun invalidPaintLeavesTheIconRuleAndTextAloneAndFillsBlack() {
         fun withPaint(paint: String) = layout(card(""""entities": [{"entity":"sensor.s0","state_adaptive_color":true,"show_indicator":true}],
             "show":{"icon_adaptive_color":true,"name_adaptive_color":true},"line_color":"$paint"""", 416))
-        for (paint in listOf("", "amber", "#ggg", "rgb(., 2, 3)", "rgb(1, 2)", "var(accent, #f00)")) {
+        for (paint in listOf("", "amber", "#ggg", "rgb(., 2, 3)", "rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)", "rgb(1, 2)", "var(accent, #f00)")) {
             val l = withPaint(paint)
             assertEquals(paint, theme.stateIconColor, l.header!!.icon!!.tintColor)
             assertEquals(paint, theme.primaryTextColor, l.header!!.name!!.currentTextColor)
@@ -192,6 +192,10 @@ class MiniGraphOptionsTest {
         val c = colors(""""line_color": ["red", "var(--nope)"]""")
         assertEquals(listOf(Color.RED, Color.BLACK, Color.RED), (0..2).map { c.of(1.0, it) })
         assertEquals(listOf(true, false, true), (0..2).map(c::known))
+        for (list in listOf("""["red", null]""", """["red", ""]""", """["red"]""")) {
+            val lines = colors(""""line_color": $list""")
+            assertEquals(list, List(3) { Color.RED }, (0..2).map { lines.of(1.0, it) })
+        }
         // With thresholds the line's color isn't read.
         val t = colors(""""line_color": ["var(--nope)"], "color_thresholds": [{"value": 0, "color": "red"}, {"value": 10, "color": "blue"}]""")
         assertTrue(t.known(0))
