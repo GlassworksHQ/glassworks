@@ -141,10 +141,17 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         }
         val border = borderPx(1f, ctx.dp)
         val bar = object : FrameLayout(ctx.context) {
-            private val rule = android.graphics.Paint().apply { color = ctx.theme.dividerColor }
+            val rule = android.graphics.Paint().apply { color = ctx.liveColor("divider-color") }
             override fun dispatchDraw(canvas: android.graphics.Canvas) {
                 canvas.drawRect(0f, 0f, width.toFloat(), border.toFloat(), rule)
                 super.dispatchDraw(canvas)
+            }
+        }
+        ctx.onColors(bar) {
+            val next = ctx.liveColor("divider-color")
+            if (bar.rule.color != next) {
+                bar.rule.color = next
+                bar.invalidate()
             }
         }
         bar.setPadding(ctx.px(8f), ctx.px(8f) + border, ctx.px(8f), ctx.px(8f))
@@ -216,7 +223,8 @@ internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText 
     breakHyphens = true
     pageParagraph = true
     setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
-    setTextColor(ctx.theme.primaryTextColor)
+    setTextColor(ctx.primaryInk)
+    ctx.onColors(this) { setTextColor(ctx.primaryInk) }
     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
     includeFontPadding = false
     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
