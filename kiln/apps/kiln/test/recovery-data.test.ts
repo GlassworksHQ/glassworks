@@ -91,6 +91,43 @@ describe('one instruction player for the enclosure, touchscreen and computer', (
     }
   });
 
+  it('keeps the handle insert flat until the blade is under it, then flexes the lip before the ends release', () => {
+    const node = document.createElement('div');
+    const p = mount(node, guide);
+    const { cover, reveal } = timeline(guide);
+    if (!cover || !reveal) throw new Error('Missing cover motion');
+    const bend = () => parseFloat(node.style.getPropertyValue('--bend'));
+    const position = () => node.style.getPropertyValue('--cover');
+    const blade = () => node.style.getPropertyValue('--tool');
+    const exposed = () => parseFloat(node.style.getPropertyValue('--exposed'));
+    p.draw(cover.start - 0.6);
+    const seated = position();
+    const approach = blade();
+    expect(bend()).toBe(0);
+    p.draw(cover.start);
+    expect(blade()).not.toBe(approach);
+    expect(bend()).toBe(0);
+    p.draw((cover.start + reveal.start) / 2);
+    const partial = bend();
+    expect(partial).toBeGreaterThan(0);
+    expect(position()).toBe(seated);
+    p.seek(guide.steps.indexOf('cover'));
+    expect(bend()).toBeGreaterThan(partial);
+    expect(position()).toBe(seated);
+    expect(exposed()).toBe(0);
+    p.draw(reveal.end);
+    expect(bend()).toBe(0);
+    expect(exposed()).toBe(1);
+    p.draw(cover.end);
+    expect(position()).not.toBe(seated);
+    expect(bend()).toBe(0);
+    p.draw(cover.start - 0.6);
+    expect(position()).toBe(seated);
+    expect(blade()).toBe(approach);
+    expect(bend()).toBe(0);
+    expect(exposed()).toBe(0);
+  });
+
   it('renders exactly five presses before revealing the drawer, all within three seconds', () => {
     const node = document.createElement('div');
     const p = mount(node, guide);

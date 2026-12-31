@@ -233,10 +233,12 @@
 .drawer .chevron { position: absolute; right: 0; }
 
 .locate { opacity: var(--ring-opacity, 0); transform: var(--ring, none); }
+.bow { transform: scaleY(var(--bend, 0)); }
 .cap { transform: var(--cover, none); }
 .insert { opacity: calc(1 - var(--exposed, 0)); }
 .reveal { opacity: var(--exposed, 0); }
-.wedge { transform: var(--tool, none); }
+.edge { opacity: var(--edge-opacity, 1); }
+.driver { transform: var(--tool, translate(158px, 111.5px)); }
 .plug { transform: var(--plug, none); }
 .lead { opacity: var(--lead-opacity, 0); }
 .socket { opacity: var(--socket-glow, 0); }
@@ -248,9 +250,13 @@
 
 @media print {
   .scene { opacity: 1; transform: none; }
-  .cap { transform: translate(-7px, -63px) rotate(-6deg); }
-  .wedge { transform: translate(4px, 10px); }
-  .reveal { opacity: 0; }
+  .scene[data-scene="cover"] {
+    --bend: 22;
+    --cover: none;
+    --exposed: 0;
+    --edge-opacity: 0;
+    --tool: translate(-4px, 7px) rotate(44deg);
+  }
   .plug { transform: translateX(28px); }
   .lead { opacity: .65; }
   .locate { display: none; }

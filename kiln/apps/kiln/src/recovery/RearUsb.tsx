@@ -6,6 +6,30 @@ import s from './DeviceDetail.module.css';
 
 type Location = Extract<RecoveryData['port'], { edge: 'back' }>['at'];
 
+/** One solid rubber insert in both views. Only its lower edge yields to the blade. */
+function HandleInsert({ id }: { id: string }) {
+  return (
+    <>
+      <radialGradient id={id + '-rubber'} cx=".45" cy=".62" r=".62">
+        <stop stopColor={M.pins} /><stop offset=".56" stopColor={M.screw} />
+        <stop offset="1" stopColor={M.buttonCap} />
+      </radialGradient>
+      <mask id={id + '-profile'} maskUnits="userSpaceOnUse" x="-118" y="-62" width="236" height="94">
+        <rect x="-116" y="-60" width="232" height="89" rx="36" fill="white" />
+        <g transform="translate(0 29)">
+          <path className={s.bow} d="M-80 0C-45 0 -24 -1 0 -1S45 0 80 0V1H-80Z" fill="black" />
+        </g>
+      </mask>
+      <rect id={id + '-face'} x="-116" y="-60" width="232" height="89" mask={`url(#${id}-profile)`} />
+      <g id={id + '-insert'} className={s.cap}>
+        <use href={'#' + id + '-face'} y="4" fill={M.screwEdge} />
+        <use href={'#' + id + '-face'} y="-1.5" fill={M.sweep} />
+        <use href={'#' + id + '-face'} fill={`url(#${id}-rubber)`} />
+      </g>
+    </>
+  );
+}
+
 /** Rear landmarks at device scale, with the hands-on work enlarged in the inset.
  * The cable approaches along the socket's normal. Its metal tip disappears as it seats. */
 export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
@@ -36,10 +60,20 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
           <stop offset=".53" stopColor={M.buttonCap} /><stop offset=".74" stopColor={M.slot} />
           <stop offset="1" stopColor={M.buttonCap} />
         </linearGradient>
-        <linearGradient id={id + '-grip'} x1=".75" x2=".25" y2="1">
-          <stop stopColor="var(--ember-a)" /><stop offset=".25" stopColor="var(--lamp-pa)" />
-          <stop offset=".56" stopColor="var(--lamp-a)" /><stop offset="1" stopColor="var(--lamp-b)" />
-        </linearGradient>
+        {lifting && (
+          <>
+            <linearGradient id={id + '-steel'} x2="0" y2="1">
+              <stop stopColor={M.plugA} /><stop offset=".24" stopColor={M.sweep} />
+              <stop offset=".52" stopColor={M.screwEdge} /><stop offset=".84" stopColor={M.plugB} />
+              <stop offset="1" stopColor={M.slot} />
+            </linearGradient>
+            <linearGradient id={id + '-grip'} x2="0" y2="1">
+              <stop stopColor="var(--ember-a)" /><stop offset=".25" stopColor="var(--lamp-pa)" />
+              <stop offset=".56" stopColor="var(--lamp-a)" /><stop offset="1" stopColor="var(--lamp-b)" />
+            </linearGradient>
+            <HandleInsert id={id} />
+          </>
+        )}
         <radialGradient id={id + '-close'}>
           <stop stopColor={M.plugB} /><stop offset="1" stopColor={M.caseB} />
         </radialGradient>
@@ -54,7 +88,6 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
           <rect x="14" y="152" width="340" height="236" rx="32" fill={paint('cloth')} stroke={M.screwEdge} />
           <rect x="14" y="152" width="340" height="236" rx="32" fill={paint('weave')} />
           <rect x="120" y="178" width="128" height="40" rx="20" fill={M.caseB} stroke={M.plugB} strokeWidth="3" />
-          {lifting && <path className={s.insert} d="M120 198a20 20 0 0 1 20-20h88a20 20 0 0 1 0 40h-88a20 20 0 0 1-20-20 Z M126 195q0-12 14-12h88q14 0 14 12t-16 10q-42-11-84 0-16 2-16-10Z" fill={M.pins} fillRule="evenodd" />}
           <circle cx="184" cy="359" r="12" fill={M.slot} stroke={M.plugB} />
           <path d="M181 355a5.5 5.5 0 1 0 6 0m-3-2v5" stroke={M.buttonCap} strokeWidth="1.6" />
         </g>
@@ -80,8 +113,13 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
         </g>
       )}
 
+      <rect className={lifting ? s.reveal : undefined} x={x - 7} y={y - 2.5} width="14" height="5" rx="2.5" fill={M.boardBed} stroke={M.sweep} />
+      {lifting && (
+        <g className={s.insert} transform="translate(184 204) scale(.55 .43)">
+          <use href={'#' + id + '-insert'} />
+        </g>
+      )}
       <g transform={`translate(${x} ${y})`}>
-        <rect className={lifting ? s.reveal : undefined} x="-7" y="-2.5" width="14" height="5" rx="2.5" fill={M.boardBed} stroke={M.sweep} />
         <circle r="15" fill="var(--lamp-a)" fillOpacity=".2" stroke="var(--ember-a)" strokeWidth="2" />
         <circle className={s.locate} r="15" stroke="var(--ember-a)" strokeWidth="2" />
       </g>
@@ -93,25 +131,27 @@ export function RearUsb({ at, lifting }: { at: Location; lifting: boolean }) {
         <circle cx="440" cy="147" r="139" fill={paint('weave')} opacity=".67" />
         <g transform="translate(440 126)">
           {covered && <rect x="-116" y="-60" width="232" height="93" rx="38" fill={M.boardBed} stroke={M.plugB} strokeWidth="4" />}
-          <rect x="-30" y="-14" width="60" height="28" rx="11" fill={M.caseB} stroke={M.plugA} />
-          <rect x="-21" y="-7.5" width="42" height="15" rx="7.5" stroke={paint('metal')} strokeWidth="2.5" fill={M.dark} />
-          <path d="M-13 0h26" stroke={M.buttonCap} strokeWidth="3" />
+          <g className={lifting ? s.reveal : undefined}>
+            <rect x="-30" y="-14" width="60" height="28" rx="11" fill={M.caseB} stroke={M.plugA} />
+            <rect x="-21" y="-7.5" width="42" height="15" rx="7.5" stroke={paint('metal')} strokeWidth="2.5" fill={M.dark} />
+            <path d="M-13 0h26" stroke={M.buttonCap} strokeWidth="3" />
+          </g>
           {!lifting && <ellipse className={s.socket} rx="36" ry="19" stroke="var(--ember-b)" strokeWidth="1.8" />}
           {lifting ? (
             <>
-              <g className={s.wedge}>
-                <path d="M0 24l25 1q6 1 14 6l120 73-24 42L16 52Z" fill={paint('grip')} stroke="var(--ember-a)" />
-                <path d="M3 27 23 30 139 108" stroke="var(--lamp-pa)" strokeWidth="3" />
-                <path d="M42 58l80 58" stroke="var(--tool-ink)" strokeWidth="4" opacity=".6" />
+              <g className={s.driver}>
+                <path d="M0-4 14-6 25-4.5H70V4.5H25L14 6 0 4Z" fill={paint('steel')} stroke={M.plugB} />
+                <path d="M0-4 14-6 21-3 0 2Z" fill={M.pins} />
+                <path d="M0-4V4" stroke={M.sweep} strokeWidth="1.5" />
+                <rect x="56" y="-10" width="24" height="20" rx="4" fill={M.caseB} stroke={M.plugB} />
+                <path d="M60-6H71M62-9V9M67-9V9" stroke={M.slot} strokeWidth="2" />
+                <path d="M72-12Q72-18 78-18H84Q93-12 103-15L148-20V20L103 15Q93 12 84 18H78Q72 18 72 12Z"
+                  fill={paint('grip')} stroke="var(--ember-a)" />
+                <path d="M81-13V13M104 6L148 8" stroke="var(--tool-ink)" strokeWidth="5" opacity=".6" />
+                <path d="M103-9 148-13" stroke="var(--lamp-pa)" strokeWidth="3" />
               </g>
-              <g className={s.cap}>
-                <path d="M-80-60H80a36 36 0 0 1 36 36V-3a36 36 0 0 1-36 36H-80a36 36 0 0 1-36-36v-21a36 36 0 0 1 36-36Z
-                  M-78-51H78q27 0 27 24Q105-6 80-10Q0-31-80-10q-25 4-25-17 0-24 27-24Z"
-                  fill={M.pins} fillRule="evenodd" stroke={M.buttonCap} strokeWidth="2" />
-                <path d="M-103-18Q-98-7-80-10Q0-31 80-10q18 3 23-8" stroke="var(--s-fg)" strokeWidth="4" />
-                <path d="M-99 22Q-95 29-80 29H80q15 0 19-7" stroke={M.buttonCap} strokeWidth="5" />
-                <path d="M-24 32h54" stroke="var(--lamp-a)" strokeWidth="4" />
-              </g>
+              <use href={'#' + id + '-insert'} />
+              <path className={s.edge} d="M-15 32H27" stroke="var(--lamp-a)" strokeWidth="3.5" />
             </>
           ) : (
             // Project the same plug along the socket's axis. Clip at the rim so

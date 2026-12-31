@@ -109,7 +109,7 @@ export function timeline(f: RecoveryData): Timeline {
       // A recessed insert needs time to bring a tool to its lip before lifting.
       const pry = rear ? 1.6 : 0;
       tl.cover = { start: t + pry, end: t + pry + (rear ? 1.9 : 1.6) };
-      tl.reveal = { start: t + (rear ? 2.1 : 1.4), end: t + (rear ? 2.8 : 2.2) };
+      tl.reveal = { start: t + (rear ? 2.5 : 1.4), end: t + (rear ? 3 : 2.2) };
       t += rear ? 4.8 : 1.8;
     } else if (step === 'uart') {
       tl.toUart = { start: t, end: t + pan() };
@@ -793,14 +793,25 @@ function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: 
     set('pointer', shift(10 - 31 * row + 21 * button + 3 * away, -19 + 3 * row + 16 * button + 2 * away, 'cqw')
       + ` scale(${1 - 0.25 * press})`);
   } else if (step === 'cover' && tl.cover && tl.reveal) {
-    const contact = ease(seg(t, start + 0.6, tl.cover.start));
-    const lever = ease(seg(t, tl.cover.start, tl.reveal.start + 0.1));
-    const pull = ease(seg(t, tl.reveal.start + 0.1, tl.cover.end));
-    const lift = ease(seg(t, tl.cover.start, tl.cover.end));
-    set('tool', shift(136 - 133 * contact - lever + 163 * pull, 92 - 89 * contact - 17 * lever + 114 * pull)
-      + ` rotate(${15 * (lever - pull)}deg)`);
-    set('cover', shift(4 * (lever + pull), -16 * lever - 185 * pull) + ` rotate(${-6 * lever - 8 * lift}deg)`);
-    set('exposed', ease(seg(t, tl.reveal.start, tl.reveal.end)));
+    const contact = tl.cover.start - 0.32;
+    const clear = (tl.reveal.start + tl.reveal.end) / 2;
+    const approach = ease(seg(t, start + 0.35, contact));
+    const slide = ease(seg(t, contact, tl.cover.start));
+    const lever = ease(seg(t, tl.cover.start, tl.reveal.start - 0.25));
+    const release = ease(seg(t, tl.reveal.start, tl.reveal.end));
+    const withdraw = ease(seg(t, tl.reveal.start + 0.1, tl.cover.end - 0.18));
+    const pull = ease(seg(t, clear, tl.cover.end));
+
+    // The blade slides under the straight lip at y=33. Its tip and the rubber
+    // rise together. As the ends pop free they catch up to the lifted middle.
+    const lift = 22;
+    set('edge-opacity', 1 - slide);
+    set('tool', shift(11 + 147 * (1 - approach) - 15 * slide + 156 * withdraw,
+      36.5 + 75 * (1 - approach) - 7.5 * slide - lift * lever + 124 * withdraw)
+      + ` rotate(${27 + 17 * (lever - withdraw)}deg)`);
+    set('bend', lift * (lever - release));
+    set('cover', shift(8 * pull, -lift * release - 173 * pull) + ` rotate(${-5 * release - 7 * pull}deg)`);
+    set('exposed', ease(seg(t, clear, tl.reveal.end)));
   } else if (step === 'plug' && tl.plug && tl.toPort) {
     const align = ease(seg(t, tl.toPort.start + 0.6, tl.toPort.end - 0.4));
     const insert = outBack(seg(t, tl.plug.start, tl.plug.end));
