@@ -286,3 +286,18 @@ test(
     await wait(() => o.el('room').hidden);
   },
 );
+
+test('the old addresses of the inbox and agent access open the one page', { skip: !process.env.GATHER_LIVE_TEST }, async () => {
+  const get = (path) => fetch(origin + path, { redirect: 'manual' });
+  const front = await (await get('/')).text();
+  for (const path of ['/inbox', '/access', '/inbox?session']) {
+    const res = await get(path);
+    assert.deepEqual([res.status, await res.text()], [200, front], path);
+    assert.match(res.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/, path);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store', path);
+  }
+  for (const [path, to] of [['/inbox.html', '/inbox'], ['/access.html', '/access'], ['/inbox/', '/inbox'], ['/access/', '/access']]) {
+    const res = await get(path);
+    assert.deepEqual([res.status, new URL(res.headers.get('Location'), origin).pathname], [302, to], path);
+  }
+});

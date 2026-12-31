@@ -97,11 +97,11 @@ test('a session an agent opened says so in the list', limit, async () => {
   assert.deepEqual([key, mine.key].map((k) => rooms.find((r) => r.key === k).agentOf), [boss, undefined]);
 });
 
-const guest = async (r) => {
+const guest = async (r, s = w) => {
   const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
   r.m.send({ op: 'pair' });
   await r.m.until((d) => d.pairId);
-  const g = await raw(w.port, key, { path: '/agent', origin: '' });
+  const g = await raw(s.port, key, { path: '/agent', origin: '' });
   const { code } = await g.until((d) => d.stage === 'review');
   r.m.send({ op: 'acceptAgent', code });
   await g.until((d) => d.stage === 'consent');
@@ -311,4 +311,51 @@ test('private messages push nothing out of what an agent sees', limit, async () 
   assert.ok(!left.some((e) => e.channel === 'direct' || e.text === 'the last public word'));
   for (const p of peers) assert.ok((await p.until(latest)).events.some((e) => e.text === 'the last public word'));
   r.m.send({ op: 'end' });
+});
+
+test('the progress of a running step reads nobody’s messages again, and a new message still reaches everyone', limit, async () => {
+  const s = await start({
+    'history.mjs': [['const allowed =', 'globalThis.reads = (globalThis.reads ?? 0) + 1;\n  const allowed =']],
+    'index.mjs': [['build: this.env.BUILD?.id,', 'build: this.env.BUILD?.id, reads: globalThis.reads ?? 0,']],
+  });
+  try {
+    const key = await grant(s);
+    const r = await room(s);
+    const delegate = () => raw(s.port, r.key + ', delegate.' + key, { path: '/maintainer-events', origin: '' });
+    const readers = [r.o, await guest(r, s), await delegate(), await delegate()];
+    const say = async (peer, action, body) => {
+      const message = device(action, body);
+      peer.send(message);
+      assert.ok((await peer.until((d) => d.ack === message.ack)).ok, action);
+    };
+    // Until the first event has left the room's memory, nothing has to be read at all.
+    for (let i = 0; i < 9; i++) r.m.send({ op: 'chat', text: i + ' word'.repeat(750) });
+    await say(r.o, 'attach');
+    await say(r.o, 'telemetry', { transports: { adb: true }, generation: 1 });
+    const step = { title: 'Look', explanation: 'Read the user id.', transport: 'adb', impact: 'read-only', commands: ['id'] };
+    await say(r.m, 'propose', step);
+    const { id } = (await r.o.until((d) => d.device?.proposal)).device.proposal;
+    await say(r.o, 'decision', { id, decision: 'running' });
+    const tick = async (n) => {
+      await say(r.o, 'progress', { id, index: 0, detail: 'part ' + n });
+      return r.m.until((d) => d.device?.proposal?.progress?.detail === 'part ' + n);
+    };
+    const { reads: first } = await tick(0);
+    assert.ok(first > 0);
+    for (let n = 1; n < 6; n++) assert.equal((await tick(n)).reads, first);
+    // The owner, the guest agent and the maintainer's agents: three kinds, though four are listening.
+    r.m.send({ op: 'chat', text: 'something new' });
+    for (const p of readers) await p.until(said('something new'));
+    assert.equal((await tick(6)).reads, first + 3);
+    // And nobody gets another kind's window.
+    r.o.send({ op: 'chat', channel: 'direct', text: 'secret' });
+    await r.o.until(said('secret'));
+    await tick(7);
+    for (const p of readers.slice(1)) {
+      const { events } = await p.until((d) => d.device?.proposal?.progress?.detail === 'part 7');
+      assert.equal(events.at(-1).text, 'something new');
+    }
+  } finally {
+    await s.mf.dispose();
+  }
 });
