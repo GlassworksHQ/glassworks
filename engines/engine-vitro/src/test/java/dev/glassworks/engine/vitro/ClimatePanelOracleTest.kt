@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HassRegistries
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.ClimatePanel
@@ -58,7 +60,23 @@ class ClimatePanelOracleTest {
         )
     }
 
-    private fun generate(i: Inputs) = ClimatePanel.generate(i.entityIds, { i.attributes[it] }, i.registries, i.localize, i.homePanel)
+    private fun generate(i: Inputs, hidden: Set<String>?) =
+        ClimatePanel.generate(i.entityIds, { i.attributes[it] }, i.registries, i.localize, i.homePanel, hidden)
+
+    @Test fun onlyAssignedAreaSensorsGetTrendsAfterTheClimatePanelStartsFiltering() {
+        val input = inputs(JSONObject(File(dir, "no-sensor-names.json").readText()))
+        fun tiles(hidden: Set<String>?) = list(generate(input, hidden).getJSONArray("sections"))
+            .flatMap { list(it.getJSONArray("cards")) }.associateBy { it.optString("entity") }
+        fun feature(tile: JSONObject) = tile.getJSONArray("features").getJSONObject(0).getString("type")
+        val old = tiles(null)
+        val current = tiles(emptySet())
+        assertEquals("trend-graph", feature(old.getValue("climate.odd")))
+        assertEquals("target-temperature", feature(current.getValue("climate.odd")))
+        assertEquals("trend-graph", feature(current.getValue("sensor.kitchen_t")))
+        assertEquals("Temperature", old.getValue("sensor.kitchen_t").getString("name"))
+        assertTrue(!current.getValue("sensor.kitchen_t").has("name"))
+        assertTrue("sensor.kitchen_t" !in tiles(setOf("sensor.kitchen_t")))
+    }
 
     @Test fun eachFixtureGeneratesWhatHAsFrontendDoes() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
@@ -68,7 +86,8 @@ class ClimatePanelOracleTest {
         for (f in files) {
             val fx = JSONObject(f.readText())
             assertEquals("${f.name}: HA's answer is the pinned frontend's (rerun home-overview-oracle.mjs)", pin, fx.optString("frontend"))
-            assertEquals(f.name, canon(fx.getJSONObject("expected")), canon(generate(inputs(fx))))
+            val filtered = fx.has("ha") && HaRelease.has(HaChange.HOME_SUMMARY_FILTERS, fx.getString("ha"))
+            assertEquals(f.name, canon(fx.getJSONObject("expected")), canon(generate(inputs(fx), if (filtered) emptySet() else null)))
         }
     }
 

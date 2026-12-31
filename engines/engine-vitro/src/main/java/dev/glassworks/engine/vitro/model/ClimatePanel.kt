@@ -47,7 +47,7 @@ object ClimatePanel {
         reg: HomeEntityFilters.Registries,
         localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
-        hidden: Set<String> = emptySet(),
+        hidden: Set<String>? = null,
     ): JSONObject {
         val view = generate(entityIds, attributes, reg, localize, homePanel, hidden).put("subview", true).put("title", localize("panel.climate", emptyMap()))
         return JSONObject().put("views", JSONArray().put(view))
@@ -56,7 +56,7 @@ object ClimatePanel {
     /**
      * `ClimateViewStrategy.generate` over `Object.keys(hass.states)` ([entityIds]) and each state's attributes
      * ([attributes]; null: no state), the registries, `hass.localize` and `hass.panels.home` ([homePanel]).
-     * [hidden]: the devices and area sensors an administrator hid on the panel (2027.1).
+     * [hidden]: the devices and area sensors hidden on the panel, null before the 2027.1 settings feed.
      */
     fun generate(
         entityIds: List<String>,
@@ -64,12 +64,27 @@ object ClimatePanel {
         reg: HomeEntityFilters.Registries,
         localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
-        hidden: Set<String> = emptySet(),
+        hidden: Set<String>? = null,
     ): JSONObject {
         val has: (String) -> Boolean = { attributes(it) != null }
         val deviceClass: (String) -> Any? = { attributes(it)?.let { a -> if (a.isNull("device_class")) null else a.opt("device_class") } }
         val hierarchy = HomeEntityFilters.hierarchy(reg)
-        val entities = HomeEntityFilters.findEntities(entityIds, FILTERS.map { HomeEntityFilters.filter(it, reg, deviceClass, has) }).filterNot(hidden::contains)
+        val entities = HomeEntityFilters.findEntities(entityIds, FILTERS.map { HomeEntityFilters.filter(it, reg, deviceClass, has) }).filterNot(hidden.orEmpty()::contains)
+        // January's findClimateAreaSensors identifies trend tiles by their assigned slot.
+        val sensors = buildMap {
+            for (area in reg.areas.values) {
+                area.temperatureEntityId?.takeIf { has(it) && it !in hidden.orEmpty() }?.let { put(it, "temperature") }
+                area.humidityEntityId?.takeIf { has(it) && it !in hidden.orEmpty() }?.let { put(it, "humidity") }
+            }
+        }
+        fun card(id: String, slot: String?): JSONObject {
+            val result = tile(id, attributes)
+            val kind = (if (hidden == null) slot else sensors[id]) ?: return result
+            val name = localize("component.sensor.entity_component.$kind.name", emptyMap())
+            if (name.isNotEmpty()) result.put("name", name)
+            else if (hidden == null) result.put("name", if (kind == "temperature") "Temperature" else "Humidity")
+            return result.put("features", trendGraph())
+        }
         val floorCount = hierarchy.floors.size + if (hierarchy.areas.isNotEmpty()) 1 else 0
         val sections = JSONArray()
         fun add(heading: JSONObject, cards: List<JSONObject>) {
@@ -80,7 +95,7 @@ object ClimatePanel {
         }
         fun heading(text: String) = JSONObject().put("type", "heading").put("heading", text)
         val areasKey = "ui.panel.lovelace.strategy.home.areas"
-        val areaCards = { areaIds: List<String> -> areaCards(areaIds, entities, reg, attributes, deviceClass, has, localize, homePanel, hidden) }
+        val areaCards = { areaIds: List<String> -> areaCards(areaIds, entities, reg, deviceClass, has, homePanel, sensors, hidden == null, ::card) }
 
         for ((floorId, areaIds) in hierarchy.floors) {
             val floor = reg.floors.getValue(floorId)
@@ -93,7 +108,7 @@ object ClimatePanel {
             add(heading(localize(if (floorCount > 1) "ui.panel.lovelace.strategy.home.other_areas" else areasKey, emptyMap())), areaCards(hierarchy.areas))
         }
         val unassigned = entities.filter(HomeEntityFilters.filter(HomeEntityFilters.EntityFilter(areas = setOf(null)), reg, deviceClass, has))
-            .map { tile(it, attributes) }
+            .map { card(it, null) }
         add(heading(localize(if (sections.length() > 0) "ui.panel.lovelace.strategy.climate.other_devices" else "ui.panel.lovelace.strategy.climate.devices", emptyMap())), unassigned)
 
         return JSONObject().put("type", "sections").put("max_columns", MAX_COLUMNS).put("sections", sections)
@@ -104,34 +119,26 @@ object ClimatePanel {
         areaIds: List<String>,
         entities: List<String>,
         reg: HomeEntityFilters.Registries,
-        attributes: (String) -> JSONObject?,
         deviceClass: (String) -> Any?,
         has: (String) -> Boolean,
-        localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
-        hidden: Set<String>,
+        sensors: Map<String, String>,
+        legacy: Boolean,
+        card: (String, String?) -> JSONObject,
     ): List<JSONObject> {
         val cards = ArrayList<JSONObject>()
         for (areaId in areaIds) {
             val area = reg.areas[areaId] ?: continue
             val inArea = entities.filter(HomeEntityFilters.filter(HomeEntityFilters.EntityFilter(areas = setOf(area.id)), reg, deviceClass, has))
             val areaCards = ArrayList<JSONObject>()
-            // The area's own sensors, with a trend graph and the sensor class's name (`|| "Temperature"`).
-            val temperature = area.temperatureEntityId?.takeIf { has(it) && it !in hidden }
-            if (temperature != null) {
-                areaCards += tile(temperature, attributes).put("name", localize("component.sensor.entity_component.temperature.name", emptyMap()).ifEmpty { "Temperature" })
-                    .put("features", trendGraph())
-            }
-            val humidity = area.humidityEntityId?.takeIf { has(it) && it !in hidden }
-            if (humidity != null) {
-                areaCards += tile(humidity, attributes).put("name", localize("component.sensor.entity_component.humidity.name", emptyMap()).ifEmpty { "Humidity" })
-                    .put("features", trendGraph())
-            }
+            area.temperatureEntityId?.takeIf { it in sensors }?.let { areaCards += card(it, "temperature") }
+            area.humidityEntityId?.takeIf { it in sensors }?.let { areaCards += card(it, "humidity") }
             for (id in inArea) {
-                // Not again if it's the area's temperature or humidity sensor.
                 if (id == area.temperatureEntityId || id == area.humidityEntityId) continue
+                val tile = card(id, null)
                 val dc = deviceClass(id)
-                areaCards += if (dc == "temperature" || dc == "humidity") tile(id, attributes).put("features", trendGraph()) else tile(id, attributes)
+                if (legacy && (dc == "temperature" || dc == "humidity")) tile.put("features", trendGraph())
+                areaCards += tile
             }
             if (areaCards.isEmpty()) continue
             val heading = JSONObject().put("heading_style", "subtitle").put("type", "heading").put("heading", area.name)
