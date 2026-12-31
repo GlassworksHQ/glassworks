@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.content.res.Configuration
 import android.view.View
 import dev.glassworks.engine.vitro.PreparedStackTest.Page
 import dev.glassworks.engine.vitro.data.EntityState
@@ -51,6 +52,25 @@ class PreparedPanelTest {
             assertEquals(page(card, subview).open(), warm.open())
             assertSame(root, warm.owner.viewCache[1])
         }
+    }
+
+    @Test fun changingDensityAtTheSamePixelSizeReplacesAFinishedPanel() {
+        val page = page(list)
+        page.idle()
+        page.drain()
+        val owner = page.owner
+        assertTrue(1 in owner.viewCache.preparedViews)
+        assertFalse(1 in owner.viewCache.unfinished)
+        val next = Configuration(owner.resources.configuration).apply { densityDpi += 40 }
+        owner.dispatchConfigurationChanged(next)
+        assertFalse(1 in owner.viewCache)
+        assertEquals(0, page.store.listenerCount("sensor.row_31"))
+        page.idle()
+        page.drain()
+        val rebuilt = owner.viewCache.getValue(1)
+        owner.dispatchConfigurationChanged(next)
+        assertSame(rebuilt, owner.viewCache[1])
+        assertEquals(1, page.store.listenerCount("sensor.row_31"))
     }
 
     @Test fun aTapDuringAStackFinishesItBeforeTheFirstDraw() {

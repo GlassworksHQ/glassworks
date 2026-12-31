@@ -359,7 +359,7 @@ internal fun VitroView.makeCard(
         }
     } catch (e: Throwable) {
         VitroFailures.containOrThrow(e)
-        inside.forEach { runCatching { releaseBuildListeners(it) } }
+        inside.forEach { runCatching { releaseIslandsIn(it); releaseBuildListeners(it) } }
         // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
         VitroFailures.report("build", card.type, e)
         errorCard(card, parentCtx)

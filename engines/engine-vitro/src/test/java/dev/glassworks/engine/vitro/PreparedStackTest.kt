@@ -210,6 +210,20 @@ class PreparedStackTest {
         assertEquals(1, page.store.listenerCount("sensor.row_31"))
     }
 
+    @Test fun changingDensityAtTheSamePixelSizeDropsAHalfBuiltStack() {
+        val page = Page(stack)
+        page.halfway()
+        val owner = page.owner
+        owner.dispatchConfigurationChanged(Configuration(owner.resources.configuration).apply { densityDpi += 40 })
+        assertFalse(1 in owner.viewCache)
+        assertTrue(page.frames.isEmpty())
+        assertEquals(0, page.store.listenerCount("sensor.row_3"))
+        page.idle()
+        page.drain()
+        assertEquals(1, page.store.listenerCount("sensor.row_3"))
+        assertEquals(1, page.store.listenerCount("sensor.row_31"))
+    }
+
     @Test fun aResizeBurstWaitsForOneStableWindowBeforeRestarting() {
         val page = Page(list)
         page.halfway()

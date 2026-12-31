@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -329,6 +330,23 @@ class VitroListenerReleaseTest {
         assertEquals("one island per inner card built", 3, pages.size)
         assertEquals("only the inner card shown keeps its page", listOf(true, true, false), pages.map { it.closed })
         assertEquals("and its slot", 1, slots(server).size)
+    }
+
+    @Test fun aWrapperThatThrowsWhileBuildingClosesItsChildIsland() {
+        val server = VitroIslandServer(haBase = { FakeHaServer.BASE }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore()
+        val owner = VitroView(activity, store, 0)
+        val wrapper = LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack","cards":[{"type":"custom:acme-card"}]}"""))
+        owner.testCards = { card, ctx ->
+            if (card !== wrapper) null else {
+                owner.buildCard(card.childCards.single(), ctx, false)
+                error("wrapper failed after building its child")
+            }
+        }
+        owner.buildCard(wrapper, islandCtx(store, server, pages), false)
+        assertTrue(pages.single().closed)
+        assertTrue(slots(server).isEmpty())
     }
 
     /** A card with island cards inside that fails before its first attach closes their pages and slots. */

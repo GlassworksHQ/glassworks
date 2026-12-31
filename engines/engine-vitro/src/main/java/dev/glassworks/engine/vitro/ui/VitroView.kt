@@ -401,11 +401,14 @@ class VitroView(
     internal fun addScreenCheck(check: Runnable) { screenChecks += check }
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
     private var windowOrientation = resources.configuration.orientation
+    private var windowDensityDpi = resources.configuration.densityDpi
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
-        if (newConfig != null && windowOrientation != newConfig.orientation) {
+        // Display size can change the scale of every card without changing the window's pixel bounds.
+        if (newConfig != null && (windowOrientation != newConfig.orientation || windowDensityDpi != newConfig.densityDpi)) {
             windowOrientation = newConfig.orientation
+            windowDensityDpi = newConfig.densityDpi
             idlePreparer.invalidatePrepared()
         }
         androidTheme.changed()
