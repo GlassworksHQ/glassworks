@@ -246,7 +246,19 @@ describe("auditDashboard and custom:button-card", () => {
     const templates = { button_card_templates: { base: { styles: { card: [{ filter: "blur(2px)" }] } }, ok: { color_type: "card" } } };
     expect(audit([{ type: "custom:button-card", template: "ok" }], templates).totals.tier3).toBe(0);
     expect(audit([{ type: "custom:button-card", template: "base" }], templates).triggers[0].reasons.join()).toMatch(/filter/);
-    expect(audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join()).toMatch(/button_card_templates/);
+    const missing = audit([{ type: "custom:button-card", template: "missing" }], templates).triggers[0].reasons.join();
+    expect(missing).toMatch(/button_card_templates/);
+    expect(missing).not.toMatch(/button_card_templates_url/);
+    for (const url of ["/local/templates.yaml", ["/local/a.yaml", "/local/b.yaml"]]) {
+      const ext = { ...templates, button_card_templates_url: url };
+      expect(audit([{ type: "custom:button-card", template: "ok" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", entity: "light.a" }], ext).totals.tier3).toBe(0);
+      expect(audit([{ type: "custom:button-card", template: "from_url" }], ext).triggers[0].reasons.join()).toMatch(/button_card_templates_url/);
+    }
+    for (const emptyUrl of ["", [], [""]]) {
+      const r = audit([{ type: "custom:button-card", template: "missing" }], { button_card_templates_url: emptyUrl }).triggers[0].reasons.join();
+      expect(r).not.toMatch(/button_card_templates_url/);
+    }
   });
 
   it("sends cards in custom_fields, HTML and styles it doesn't draw to an island", () => {
