@@ -54,13 +54,15 @@ it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines 
 it('draws a preview without a name, in the home\'s colors, and falls back for one it can\'t read', () => {
   const views = { 0: { form: 's', most: 3, groups: ['3hofro4ro4', '1tl6tl6lof'] }, 1: { form: 'm', groups: ['1gpf', '1dc6to6', '1mmf', '1wwf', '1pof', '1xof', '1bo6'] } };
   const read = (raw: unknown, old?: Record<number, string[]>) => readPreviews(raw as DashboardPreviews, old, 3);
-  const good = read({ screen: [960, 480], sidebar: true, look: { page: '#17120f', card: 'url(//example.com)', primary: '#E07A3F' }, views });
+  const good = read({ screen: [960, 480], sidebar: true, look: { page: '#17120f', card: 'url(//example.com)', primary: '#E07A3F', climate: '#f59e5b' }, views });
   expect([...good.views.keys()]).toEqual([0, 1]);
-  expect([good.look.page, good.look.card, good.look.primary, good.width]).toEqual(['#17120f', '#1c1c1c', '#E07A3F', 960]);
+  expect([good.look.page, good.look.card, good.look.primary, good.width]).toEqual(['#17120f', read(undefined).look.card, '#E07A3F', 960]);
+  for (const color of Object.values(read({ views }).look)) expect(color, 'what the panel leaves out is the brand\'s').toMatch(/var\(--/);
   for (const view of good.views.values()) {
     const { container } = render(<DashboardSketch view={view} previews={good}/>);
     expect(container.querySelector('image, text, foreignObject')).toBeNull();
     expect(container.innerHTML).toContain('#17120f');
+    expect(container.innerHTML.includes('#f59e5b'), 'climate').toBe(view.form === 'm');
     expect(container.innerHTML).not.toMatch(/NaN|undefined|example/);
   }
   for (const bad of [{ form: 's', groups: ['1secret'] }, { form: 's', groups: ['5tof'] }, { form: 'x', groups: ['1tof'] }, { form: 's', groups: [] }, { form: 'b', groups: ['1', '1'] }, { form: 's', groups: ['1toO'] }, { form: 's', groups: [`1${'tof'.repeat(25)}`] },

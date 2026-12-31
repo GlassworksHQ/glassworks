@@ -11,12 +11,13 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 export interface Card { kind: string; about: string; columns: number }
 export interface View { form: string; most: number; groups: { span: number; cards: Card[] }[] }
-export interface Look { page: string; card: string; header: string; text: string; headerText: string; primary: string; accent: string }
+export interface Look { page: string; card: string; header: string; text: string; headerText: string; primary: string; climate: string }
 export interface Previews { views: Map<number, View>; look: Look; width: number; height: number; sidebar: boolean }
 export interface Placed extends Card { x: number; y: number; w: number; h: number }
 
-/** Home Assistant's own dark colors. */
-const LOOK: Look = { page: '#111111', card: '#1c1c1c', header: '#101e24', text: '#e1e1e1', headerText: '#e1e1e1', primary: '#009ac7', accent: '#ff9800' };
+/** For what the panel doesn't say, as an app from before 1.3.0: the brand's night. The panel says Home Assistant's own colors itself. */
+const CARD = 'color-mix(in srgb, var(--s-fg) 7%, var(--night))';
+const LOOK: Look = { page: 'var(--night)', card: CARD, header: CARD, text: 'var(--s-fg)', headerText: 'var(--s-fg)', primary: 'var(--sky)', climate: 'var(--ember-a)' };
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

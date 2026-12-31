@@ -597,7 +597,7 @@ class SetupChannelTest {
         val event = JSONObject(channel.pushIfChanged()!!)
         assertEquals("state", event.getString("event"))
         initial.getJSONObject("ha").put("previews", JSONObject("""{"screen":[960,480],"sidebar":false,"views":{"1":{"form":"m","most":4,"groups":["1paf","1gof","1dcf"]}},
-            "look":{"page":"#111111","card":"#1c1c1c","header":"#101e24","text":"#e1e1e1","headerText":"#e1e1e1","primary":"#009ac7","accent":"#ff9800"}}"""))
+            "look":{"page":"#111111","card":"#1c1c1c","header":"#101e24","text":"#e1e1e1","headerText":"#e1e1e1","primary":"#009ac7","accent":"#ff9800","climate":"#f59e5b"}}"""))
         // What a Kiln from before 1.3.0 reads.
         initial.getJSONObject("ha").put("outlines", JSONObject("""{"1":["p","g","d"]}"""))
         assertEquals(initial.toString(), event.getJSONObject("state").toString())

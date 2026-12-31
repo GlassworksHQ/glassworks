@@ -75,7 +75,7 @@ export type DashboardEngine = 'browser' | 'vitro';
 export interface DashboardPreviews {
   screen: [number, number];
   sidebar?: boolean;
-  look?: Partial<Record<'page' | 'card' | 'header' | 'text' | 'headerText' | 'primary' | 'accent', string>>;
+  look?: Partial<Record<'page' | 'card' | 'header' | 'text' | 'headerText' | 'primary' | 'accent' | 'climate', string>>;
   views: Record<number, { form: string; most?: number; groups: string[] }>;
 }
 export const DEFAULT_DASHBOARD = 'Default';

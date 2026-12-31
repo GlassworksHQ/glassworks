@@ -34,4 +34,12 @@ class DashboardPreviewsTest {
         assertEquals("an empty section has no place", listOf("1tof"), groups(Form.SECTIONS, tiles(0), tiles(1)))
         assertNull(groups(Form.SIDEBAR, tiles(0), tiles(0)))
     }
+
+    /** Kiln has none of its own but the brand's. */
+    @Test fun theColorsAreAlwaysSaid() {
+        val look = DashboardPreviews(mapOf("Room" to DashboardOutline.STAND_IN)).toJson(listOf("Room"))!!.getJSONObject("look")
+        val own = mapOf("page" to "#111111", "card" to "#1c1c1c", "header" to "#101e24", "text" to "#e1e1e1", "headerText" to "#e1e1e1",
+            "primary" to "#009ac7", "accent" to "#ff9800", "climate" to "#f59e5b")
+        assertEquals(own, look.keys().asSequence().associateWith(look::getString))
+    }
 }

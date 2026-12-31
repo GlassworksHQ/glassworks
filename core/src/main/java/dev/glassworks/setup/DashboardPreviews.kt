@@ -12,6 +12,7 @@ import dev.glassworks.dashboard.DashboardOutline.Item
 import dev.glassworks.dashboard.DashboardOutline.Kind
 import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.dashboard.HomeScreen
+import dev.glassworks.dashboard.OutlineArt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,10 +23,13 @@ import org.json.JSONObject
  */
 class DashboardPreviews(
     private val outlines: Map<String, DashboardOutline>,
-    private val look: HomeLook? = null,
+    look: HomeLook? = null,
     private val screen: HomeScreen = HomeScreen(),
     private val sidebar: Boolean = false,
 ) {
+    /** Kiln has no colors of its own for this: it's told Home Assistant's own ones too. */
+    private val look = look ?: HomeLook.of(null, null, night = true)
+
     /** `{"screen":[960,480],"sidebar":false,"look":{…},"views":{"<index>":{"form":"s","most":4,"groups":["1hof","2tl6gof"]}}}`, or null. */
     fun toJson(labels: List<String>): JSONObject? {
         val views = JSONObject()
@@ -38,11 +42,9 @@ class DashboardPreviews(
         }
         if (views.length() == 0) return null
         return JSONObject().put("screen", JSONArray(listOf(screen.width, screen.height))).put("sidebar", sidebar).put("views", views).apply {
-            look?.let { l ->
-                fun hex(color: Int) = "#%06x".format(color and 0xFFFFFF)
-                put("look", JSONObject().put("page", hex(l.page)).put("card", hex(l.card)).put("header", hex(l.header)).put("text", hex(l.text))
-                    .put("headerText", hex(l.headerText)).put("primary", hex(l.primary)).put("accent", hex(l.accent)))
-            }
+            fun hex(color: Int) = "#%06x".format(color and 0xFFFFFF)
+            put("look", JSONObject().put("page", hex(look.page)).put("card", hex(look.card)).put("header", hex(look.header)).put("text", hex(look.text))
+                .put("headerText", hex(look.headerText)).put("primary", hex(look.primary)).put("accent", hex(look.accent)).put("climate", hex(OutlineArt.CLIMATE)))
         }
     }
 

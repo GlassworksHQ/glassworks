@@ -1,9 +1,11 @@
 import s from './Dashboard.module.css';
 import { docked, HEADER, layOut, type Look, type Placed, type Previews, type View } from './outline';
 
-const MEDIA = '#38bdf8';
+// The tokens with the values OutlineArt.kt has. Climate's orange isn't the brand's: the panel says it.
+const MEDIA = 'var(--sky)';
+const SUN = 'var(--amber)';
 const ABOUT: Record<string, string> = {
-  l: '#fbbf24', p: '#fbbf24', v: '#a78bfa', c: '#f59e5b', m: MEDIA, w: '#38bdf8', a: '#38bdf8', k: '#34d399', n: '#34d399',
+  l: SUN, p: SUN, v: 'var(--violet)', m: MEDIA, w: MEDIA, a: MEDIA, k: 'var(--green)', n: 'var(--green)',
 };
 
 function Bar({ x, y, w, h, o = 0.12, fill }: { x: number; y: number; w: number; h: number; o?: number; fill: string }) {
@@ -11,7 +13,7 @@ function Bar({ x, y, w, h, o = 0.12, fill }: { x: number; y: number; w: number; 
 }
 
 function Face({ p: { kind, about, w, h }, look }: { p: Placed; look: Look }) {
-  const color = ABOUT[about] ?? look.primary;
+  const color = about === 'c' ? look.climate : ABOUT[about] ?? look.primary;
   const text = look.text;
   switch (kind) {
     case 't': case 'b': return <>
@@ -45,7 +47,7 @@ function Face({ p: { kind, about, w, h }, look }: { p: Placed; look: Look }) {
       </g>;
     }
     case 'w': return <>
-      <circle cx="38" cy="36" r="15" fill="#fbbf24"/>
+      <circle cx="38" cy="36" r="15" fill={SUN}/>
       <Bar x={68} y={24} w={Math.min(96, w - 82)} h={9} o={0.28} fill={text}/>
       {[.1, .3, .5, .7, .9].map(k => <circle key={k} cx={w * k} cy="82" r="9" fill={text} opacity=".12"/>)}
     </>;

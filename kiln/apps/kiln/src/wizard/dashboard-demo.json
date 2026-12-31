@@ -4,7 +4,7 @@
   "compatibility": { "Tablet": 1, "Energy": -1, "Climate": 0, "Music": 0, "Garage": 2 },
   "previews": {
     "screen": [960, 480],
-    "look": { "page": "#17120f", "card": "#241c18", "header": "#3b2a22", "text": "#e1e1e1", "headerText": "#e1e1e1", "primary": "#e07a3f", "accent": "#2dd4bf" },
+    "look": { "page": "#17120f", "card": "#241c18", "header": "#3b2a22", "text": "#e1e1e1", "headerText": "#e1e1e1", "primary": "#e07a3f", "accent": "#2dd4bf", "climate": "#f59e5b" },
     "views": {
       "0": { "form": "s", "most": 3, "groups": ["3hofro4ro4ro4ro4", "3hofro4ro4ro4"] },
       "1": { "form": "s", "most": 4, "groups": ["1hoftl6tl6tv6tm6dcf", "1hofwwfgoftkf", "1hoftl6ts6lof"] },

@@ -325,7 +325,7 @@ internal class OutlineArt(context: Context, private val title: String, private v
     private fun color(about: About) = when (about) {
         About.LIGHT, About.POWER -> 0xFFFBBF24.toInt()
         About.COVER -> 0xFFA78BFA.toInt()
-        About.CLIMATE -> 0xFFF59E5B.toInt()
+        About.CLIMATE -> CLIMATE
         About.MEDIA, About.WEATHER, About.CAMERA -> 0xFF38BDF8.toInt()
         About.LOCK, About.PERSON -> 0xFF34D399.toInt()
         About.SWITCH, About.OTHER -> if (Themes.contrast(look.primary, look.card) >= 2.0) look.primary else look.accent
@@ -363,6 +363,8 @@ internal class OutlineArt(context: Context, private val title: String, private v
     companion object {
         /** Home Assistant's own header. */
         const val HEADER = 56f
+        /** The one color of a kind of card that isn't also the brand's: Kiln is told it (DashboardPreviews). */
+        const val CLIMATE = 0xFFF59E5B.toInt()
         private const val SIDE = 12f
         private const val GAP = 9f
         private const val TOP = 14f
