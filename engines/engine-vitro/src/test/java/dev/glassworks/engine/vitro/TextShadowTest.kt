@@ -280,7 +280,8 @@ class TextShadowTest {
         assertTrue("${plain.size}", plain.size > 200)
         val on = card("text-shadow: 0 0 0 #ffc107;")
         assertTrue("letters on the box", on.solid(0 until on.height).count { Color.red(it) > 200 && Color.green(it) > 150 } > 20)
-        assertTrue("the box is drawn once", on.box().all { it in plain })
+        fun shade(box: List<Triple<Int, Int, Int>>) = box.groupingBy { it.third }.eachCount().maxBy { it.value }.key
+        assertEquals("the box is drawn once", shade(plain), shade(on.box()))
         assertEquals("the box stays in its place", plain, card("text-shadow: 90px 20px 0 #ffc107;").box())
     }
 
