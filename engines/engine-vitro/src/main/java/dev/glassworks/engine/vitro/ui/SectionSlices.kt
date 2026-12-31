@@ -125,7 +125,7 @@ internal fun VitroView.sectionSlices(
                 spans += columns to 1
                 heights += 0
             } else {
-                val size = HaGridSize.of(card, peekState(card), haConfig = ctx.haConfig())
+                val size = HaGridSize.of(card, peekState(card), haConfig = ctx.haConfig(), missing = isMissing(card))
                 spans += (size.columns?.coerceAtMost(columns) ?: columns) to (size.rows ?: 1)
                 heights += size.rowSize?.let { r -> px((r * (rowHeightDp + gapDp) - gapDp).toFloat().coerceAtLeast(0f)) } ?: autoHeight(i, k)
             }

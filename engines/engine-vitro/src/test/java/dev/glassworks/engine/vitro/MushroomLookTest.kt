@@ -284,8 +284,7 @@ class MushroomLookTest {
     /** The vacuum starts, and from now on frames come only with the time a test lets pass. */
     private fun holdFrames() {
         // Robolectric plays an animation that ends to its end at once; the window needs its frames to take the card first.
-        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
-        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        framesWithTime()
         store.putLocal(EntityState("vacuum.dusty", "cleaning", mapOf("supported_features" to 8212)))
         shadowOf(Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS)
     }

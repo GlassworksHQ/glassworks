@@ -6,11 +6,14 @@ package dev.glassworks.engine.vitro.cards
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.Keyframe
 import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.util.Property
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
@@ -21,7 +24,7 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** The motions of `icon_animation` (Mushroom 5.3.0 `utils/entity-styles.ts`), each [durationMs] a round. */
+/** Mushroom 5.3.0's keyframes (`utils/entity-styles.ts`), each [durationMs] a round: `icon_animation`'s, and an alarm's `pulse`. */
 internal enum class IconMotion(val durationMs: Long) {
     /** The fan's: 0 to 360 deg; its speed sets the time ([fanSpinDurationMs]). */
     SPIN(1_000L),
@@ -31,13 +34,17 @@ internal enum class IconMotion(val durationMs: Long) {
 
     /** The vacuum's on its way home: a sway of 20 deg each way. */
     RETURNING(2_000L),
+
+    /** An alarm's that needs attention (`shouldPulse`): to no opacity and back, CSS's `ease` on each half. */
+    PULSE(1_000L),
 }
 
 /**
- * Mushroom 5.3.0's `icon_animation` on [view] (`fan-card.ts` `.spin ha-state-icon`, `vacuum-card.ts`,
+ * Mushroom 5.3.0's motions on [view] (`fan-card.ts` `.spin ha-state-icon`, `vacuum-card.ts`, `alarm-control-panel-card.ts`,
  * `utils/entity-styles.ts`): [motion], linear, at [durationMs] a round, only while [on] and visible (attached, shown, on
  * screen, not paused, and Android's animations enabled). It only turns and moves the icon's own view, so nothing is laid
- * out or drawn again, and a rest in the motion asks for no frame at all ([rest]). Otherwise the icon stands upright at 0 deg. Main thread.
+ * out or drawn again, and a rest in the motion asks for no frame at all ([rest]). Otherwise the icon stands upright and at full opacity. Its owner calls [sync] when
+ * it's shown or hidden; the rest it follows itself. Main thread.
  */
 internal class MushroomSpin(private val view: View, initialPaused: Boolean = false) {
     var on = false
@@ -67,8 +74,8 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
     /** Plays [motion] at [durationMs] a round from now on, from its start when it's another than before. */
     fun play(motion: IconMotion, durationMs: Long = motion.durationMs) {
         if (this.motion != motion) {
-            this.motion = motion
             stop()
+            this.motion = motion
         }
         this.durationMs = durationMs
         if (on) sync()
@@ -156,6 +163,7 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
             IconMotion.SPIN -> ObjectAnimator.ofFloat(view, View.ROTATION, fromAngle, fromAngle + 360f)
             IconMotion.RETURNING -> ObjectAnimator.ofFloat(view, View.ROTATION, 0f, 20f, 0f, -20f, 0f)
             IconMotion.CLEANING -> ObjectAnimator.ofFloat(view, CleaningMotion, 0f, CleaningMotion.MOVES)
+            IconMotion.PULSE -> ObjectAnimator.ofPropertyValuesHolder(view, pulse())
         }
         animator = moves.apply {
             if (motion == IconMotion.CLEANING) {
@@ -171,6 +179,14 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
         }
         marked = true
     }
+
+    /** `@keyframes pulse`, each half with the `ease` of `animation: 1s ease 0s infinite`. */
+    private fun pulse(): PropertyValuesHolder = PropertyValuesHolder.ofKeyframe(
+        View.ALPHA,
+        Keyframe.ofFloat(0f, 1f),
+        Keyframe.ofFloat(0.5f, 0f).apply { interpolator = EASE },
+        Keyframe.ofFloat(1f, 1f).apply { interpolator = EASE },
+    )
 
     /**
      * [which] came to its end, not [stop]ped: `cleaning` rests now, as long as its moves took by the same scale. Android ends
@@ -203,6 +219,7 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
             running.cancel()
         }
         marked = false
+        if (motion == IconMotion.PULSE) view.alpha = 1f
         if (view.rotation != 0f) view.rotation = 0f
         if (view.translationX != 0f) view.translationX = 0f
         if (view.translationY != 0f) view.translationY = 0f
@@ -210,6 +227,9 @@ internal class MushroomSpin(private val view: View, initialPaused: Boolean = fal
 
     private companion object {
         const val SCALE_SETTLES_MS = 500L
+
+        /** CSS's `ease`. */
+        val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
     }
 }
 

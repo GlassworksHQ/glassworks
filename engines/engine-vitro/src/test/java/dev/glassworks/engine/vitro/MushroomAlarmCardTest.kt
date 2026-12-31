@@ -47,7 +47,7 @@ class MushroomAlarmCardTest {
 
     private fun put(state: String) {
         store.putLocal(EntityState("alarm_control_panel.a", state, mapOf("friendly_name" to "House")))
-        idleMainLooper()
+        idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private val card by lazy {
@@ -58,6 +58,7 @@ class MushroomAlarmCardTest {
             idleMainLooper()
             showWindow(it)
             idleMainLooper()
+            framesWithTime()
         }
     }
 
@@ -97,8 +98,8 @@ class MushroomAlarmCardTest {
         card
         put("triggered")
         val root = card.parent as ViewGroup
-        fun moves(why: String) { idleMainLooper(); assertNotNull(why, card.pulse?.animator); card.pulse?.animator?.currentPlayTime = 400 }
-        fun still(why: String) { idleMainLooper(); assertNull(why, card.pulse?.animator); assertEquals(why, 1f, shape.alpha) }
+        fun moves(why: String) { idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); assertNotNull(why, card.pulse?.animator); card.pulse?.animator?.currentPlayTime = 400 }
+        fun still(why: String) { idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); assertNull(why, card.pulse?.animator); assertEquals(why, 1f, shape.alpha) }
         moves("shown")
         root.visibility = View.GONE
         still("hidden")

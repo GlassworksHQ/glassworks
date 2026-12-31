@@ -533,8 +533,7 @@ class VitroPerfLeversTest {
         vv.layout(0, 0, 1280, 800)
         idle()
         // Frames come with the time a test lets pass: Robolectric plays an animation that ends to its end at once.
-        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
-        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        framesWithTime()
         val (fan, tile) = all(vv).filterIsInstance<TileCardView>().let { c -> c.single { it.config.entity == "fan.attic" } to c.single { it.config.entity == "light.lamp" } }
         val vacuum = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomVacuumCardView>().single()
         fun layered(card: View) = generateSequence(card) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
@@ -591,19 +590,25 @@ class VitroPerfLeversTest {
         }
         put("fan.attic", "off")
         put("vacuum.dusty", "docked")
+        put("alarm_control_panel.shed", "disarmed")
+        put("alarm_control_panel.porch", "disarmed")
         val vv = vitroView(store, """{"views": []}""")
         vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
         activity.setContentView(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "cards": [{"type": "vertical-stack", "cards": [
             {"type": "custom:mushroom-fan-card", "entity": "fan.attic", "icon_animation": true, "show_percentage_control": true},
-            {"type": "custom:mushroom-vacuum-card", "entity": "vacuum.dusty", "icon_animation": true}]}]}]}""")), null)
+            {"type": "custom:mushroom-vacuum-card", "entity": "vacuum.dusty", "icon_animation": true},
+            {"type": "custom:mushroom-alarm-control-panel-card", "entity": "alarm_control_panel.shed"}]},
+            {"type": "custom:mushroom-chips-card", "chips": [{"type": "alarm-control-panel", "entity": "alarm_control_panel.porch"}]}]}]}""")), null)
         idle()
         showWindow(vv)
         idle()
-        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
-        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        framesWithTime()
         val fan = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomFanCardView>().single()
         val vacuum = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomVacuumCardView>().single()
+        val alarm = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView>().single()
+        val chips = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomChipsCardView>().single()
+        fun motions() = listOf(fan.spin?.animator, vacuum.spin?.animator, alarm.pulse?.animator, chips.pulseForTests(chips.getChildAt(0))?.animator)
         fun layered() = generateSequence(fan as View) { it.parent as? View }.takeWhile { it !== vv }.any { it.layerType == View.LAYER_TYPE_HARDWARE }
         try {
             assertTrue("both still: the stack's layer", layered())
@@ -614,14 +619,23 @@ class VitroPerfLeversTest {
             assertFalse("the vacuum still moves", layered())
             put("vacuum.dusty", "docked")
             assertTrue("neither moves", layered())
+            // (A chips card draws past its edges: it has no layer, moving or not.)
+            put("alarm_control_panel.shed", "triggered")
+            assertFalse("the alarm pulses", layered())
+            put("alarm_control_panel.shed", "disarmed")
+            assertTrue("the alarm is still", layered())
             for (state in listOf("returning", "cleaning")) {
                 put("fan.attic", "on")
                 put("vacuum.dusty", state)
-                assertFalse("$state: both move", layered())
+                put("alarm_control_panel.shed", "triggered")
+                put("alarm_control_panel.porch", "pending")
+                assertTrue("$state: all move", motions().none { it == null })
+                assertFalse("$state: all move", layered())
                 setting(0f)
                 animators(0f)
                 pass()
-                assertEquals("$state: Android ended them", listOf(null, null), listOf(fan.spin?.animator, vacuum.spin?.animator))
+                assertEquals("$state: Android ended them", listOf(null, null, null, null), motions())
+                assertEquals("$state: at full opacity", 1f, alarm.iconView.alpha, 0f)
                 assertTrue("$state: the stack has its layer again", layered())
                 pass(10_000)
                 assertTrue("$state: for good", layered())
@@ -631,10 +645,12 @@ class VitroPerfLeversTest {
                 pass(100)
                 animators(1f)
                 pass(600)
-                assertTrue("$state: both move again", fan.spin?.animator != null && vacuum.spin?.animator != null)
+                assertTrue("$state: all move again", motions().none { it == null })
                 assertFalse("$state: off its layer again", layered())
                 put("fan.attic", "off")
                 put("vacuum.dusty", "docked")
+                put("alarm_control_panel.shed", "disarmed")
+                put("alarm_control_panel.porch", "disarmed")
                 assertTrue("$state: still", layered())
             }
         } finally {

@@ -160,7 +160,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             val early = BooleanArray(cards.size)
             val shown = cards.indices.filter { owner.shownNow(cards[it], ctx) }
             // A pinned card leaves an empty row.
-            val sizes = shown.map { if (pinned[it]) HaGridSize(COLUMNS, 1) else HaGridSize.of(cards[it], owner.peekState(cards[it]), haConfig = ctx.haConfig()) }
+            val sizes = shown.map { if (pinned[it]) HaGridSize(COLUMNS, 1) else HaGridSize.of(cards[it], owner.peekState(cards[it]), haConfig = ctx.haConfig(), missing = owner.isMissing(cards[it])) }
             val cells = HaCssGrid.place(COLUMNS, sizes.map { (it.columns?.coerceAtMost(COLUMNS) ?: COLUMNS) to (it.rows ?: 1) })
             val rowHeights = HashMap<Int, Double>()
             for (n in shown.indices) {

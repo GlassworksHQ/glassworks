@@ -24,3 +24,12 @@ internal fun hideWindow(root: View) {
     ReflectionHelpers.setField(info, "mWindowVisibility", View.GONE)
     root.dispatchWindowVisibilityChanged(View.GONE)
 }
+
+/**
+ * From now on a frame comes only with the time a test lets pass, every 16 ms. By itself Robolectric plays an animation to
+ * its end at once, one that repeats for good too. After the view is in its window: that needs a frame of its own.
+ */
+internal fun framesWithTime() {
+    org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+    org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+}
