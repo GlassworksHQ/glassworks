@@ -54,6 +54,7 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.PocketParts
 import dev.glassworks.welcome.WelcomeSeen
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Uplight
@@ -69,6 +70,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -148,6 +150,7 @@ class SetupFlowApp : Application(), GlassworksApp {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = SetupFlowApp::class, qualifiers = "w360dp-h740dp-xhdpi")
 class SetupFlowTest {
+    @get:Rule val frames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication() as SetupFlowApp
     private val engine = SetupFlowApp.NotingEngine
     private val three = "http://192.168.1.20:8123"
@@ -588,7 +591,7 @@ class SetupFlowTest {
 
     private val button get() = views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString() == "Get started" }
     private val scenes get() = views(activity.window.decorView).filterIsInstance<SetupScene>()
-    private val plates get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().first() // the welcome's come after them
+    private val plates get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
 
     /** "Get started" was tapped [ms] ago, on a phone whose animations run. */
     private fun leaving(ms: Long? = 200) {
@@ -611,7 +614,7 @@ class SetupFlowTest {
         assertEquals(title, scenes.single().accessibilityPaneTitle)
         assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, scenes.single().descendantFocusability)
         assertEquals(1f, plates.alpha, 0f)
-        assertTrue("its plates are lit", plates.plates.all { it.look.empty > 0f || it.look.glass > 0f })
+        assertEquals("its plates are there", 1f, plates.glassUp, 0f)
     }
 
     /** The welcome's screen as it begins, before a frame has been drawn or a clock has moved. */
@@ -701,7 +704,7 @@ class SetupFlowTest {
         leaving()
         val stage = scenes.single().parent as ViewGroup
         val order = (0 until stage.childCount).map { stage.getChildAt(it).javaClass.simpleName }
-        assertEquals(listOf("PlateStack", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
+        assertEquals(listOf("SetupStage", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
         assertEquals("TalkBack waits", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, scenes.single().importantForAccessibility)
         until("the question", ms = 50) { !welcomes() }
         idle(600)
@@ -765,8 +768,8 @@ class SetupFlowTest {
         val scenes = views(activity.window.decorView).filterIsInstance<SetupScene>()
         assertEquals("one scene, the question", listOf("How will you use Glassworks?"), scenes.map { it.title })
         assertEquals(1f, scenes.single().alpha, 0f)
-        val plates = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().last { it.isShown }
         assertEquals(1f, plates.alpha, 0f)
+        assertEquals(1f, plates.glassUp, 0f)
     }
 
     /** "Get started" is about where the question has its last answer, which is for good. */
@@ -813,7 +816,7 @@ class SetupFlowTest {
         val lamp = stage.sky.lamp
         fun together() {
             assertEquals(1f, lamp.shows, 0f)
-            assertEquals(plates.plates.first().pose.v[4], lamp.x, 1f)
+            assertEquals(plates.now.run { left + 60 * unit }, lamp.x, 1f)
             assertTrue(lamp.y in 1f..stage.height.toFloat())
         }
         together()
@@ -845,13 +848,13 @@ class SetupFlowTest {
         decor.dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 60, 96, 0)).build())
         turnPhone(); idle(100)
         assertFalse(welcomes())
-        fun stand() = plates.plates.map { it.pose.v.toList() }
+        fun stand() = plates.now.run { listOf(left, top, unit) }
         val there = stand()
         val lamp = stage.sky.lamp
         assertEquals("the line is there on the turned phone", 1f, lamp.shows, 0f)
-        assertEquals("lamp stays with the turned stack", there.first()[4], lamp.x, 1f)
+        assertEquals("lamp stays with the turned stack", there[0] + 60 * there[2], lamp.x, 1f)
         assertTrue(lamp.y in 1f..stage.height.toFloat())
-        assertFalse("nothing moves", plates.plates.any { it.moving })
+        assertFalse("nothing moves", plates.running)
         idle(2_000)
         assertEquals(there, stand())
         onlyThe("How will you use Glassworks?")

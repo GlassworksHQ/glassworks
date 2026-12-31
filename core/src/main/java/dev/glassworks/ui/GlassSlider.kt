@@ -53,6 +53,10 @@ open class GlassSlider(
 
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var trackShader: LinearGradient? = null
+    private var trackShaderLeft = Float.NaN
+    private var trackShaderRight = Float.NaN
+    private var trackShaderLight: LampLight? = null
     private val thumbR = 11 * dp
     private val trackH = 4 * dp
 
@@ -113,7 +117,11 @@ open class GlassSlider(
         paint.color = Color.argb(30, 255, 255, 255)
         c.drawRoundRect(left, cy - trackH / 2, right, cy + trackH / 2, trackH, trackH, paint)
         paint.color = Color.WHITE // the shader's colours, unmuted
-        paint.shader = LinearGradient(left, 0f, right, 0f, light.a, light.b, Shader.TileMode.CLAMP)
+        if (trackShader == null || trackShaderLeft != left || trackShaderRight != right || trackShaderLight != light) {
+            trackShader = LinearGradient(left, 0f, right, 0f, light.a, light.b, Shader.TileMode.CLAMP)
+            trackShaderLeft = left; trackShaderRight = right; trackShaderLight = light
+        }
+        paint.shader = trackShader
         paint.alpha = if (isEnabled) 255 else 90
         c.drawRoundRect(left, cy - trackH / 2, x, cy + trackH / 2, trackH, trackH, paint)
         paint.shader = null

@@ -2442,6 +2442,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun showSettings() {
         if (!::root.isInitialized) return
         panelLanguage?.menuOpened()
+        dev.glassworks.ui.Inter.warmSettings(applicationContext)
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         toPocket = PocketMode.offer(this, ::useAsPocket)

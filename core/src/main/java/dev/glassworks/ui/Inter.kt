@@ -5,6 +5,7 @@
 package dev.glassworks.ui
 
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
@@ -21,6 +22,8 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import kotlin.math.roundToInt
 
@@ -28,7 +31,7 @@ import kotlin.math.roundToInt
  * Inter (SIL OFL 1.1), bundled as res/font/inter.ttf: the variable font from google/fonts, with weight
  * and optical-size axes. [typeface] picks the weight and, like CSS `font-optical-sizing: auto`, the
  * optical size from the text size (14 to 32), so the views match the HTML prototypes. Characters Inter
- * lacks fall back to the system's sans-serif. Main thread.
+ * lacks fall back to the system's sans-serif.
  */
 object Inter {
     const val LIGHT = 300
@@ -62,6 +65,7 @@ object Inter {
             failed = false
             retryAfterMs = Long.MIN_VALUE
             openingMarked = false
+            settingsWarmed.set(false)
             loadGeneration++
         }
 
@@ -94,6 +98,7 @@ object Inter {
         failed = false
         retryAfterMs = Long.MIN_VALUE
         openingMarked = false
+        settingsWarmed.set(false)
         lastCopyNs = -1L
         lastReuseNs = -1L
         fontDir = ::defaultFontDir
@@ -103,10 +108,42 @@ object Inter {
         load = defaultLoad
     }
 
-    private val cache = HashMap<String, Typeface>()
+    private val cache = ConcurrentHashMap<String, Typeface>()
 
     /** [typeface]'s answers by weight and optical size, without formatting the variation string on every call. */
-    private val byWeightAndSize = HashMap<Int, Typeface>()
+    private val byWeightAndSize = ConcurrentHashMap<Int, Typeface>()
+    private val settingsWarmed = AtomicBoolean(false)
+
+    /**
+     * Pre-warms the settings section font variants off the main thread on Android 10+ ([Platform.hasFontBuilder])
+     * so first-time tab switches don't parse the variable font or initialize Minikin shaping tables inline.
+     */
+    fun warmSettings(context: Context) {
+        if (!Platform.hasFontBuilder || failed || !settingsWarmed.compareAndSet(false, true)) return
+        val app = context.applicationContext ?: context
+        val dp = app.resources.displayMetrics.density
+        Thread({
+            runCatching {
+                val paint = Paint()
+                for ((weight, sp) in SETTINGS_WARM_VARIANTS) {
+                    paint.typeface = typeface(app, weight, sp)
+                    paint.textSize = sp * dp
+                    paint.measureText("aa0")
+                }
+            }
+        }, "gw-inter-warm").apply {
+            priority = Thread.MIN_PRIORITY
+            isDaemon = true
+            start()
+        }
+    }
+
+    private val SETTINGS_WARM_VARIANTS = arrayOf(
+        REGULAR to 15f,
+        REGULAR to 16.5f,
+        LIGHT to 24f,
+        LIGHT to 28f,
+    )
 
     /** The file, read once ([buffer]); written under the object's lock, so any thread can read it. */
     @Volatile private var data: ByteBuffer? = null
@@ -114,7 +151,7 @@ object Inter {
     @Volatile private var loadGeneration: Long = 0L
     @Volatile private var retryAfterMs: Long = Long.MIN_VALUE
     @Volatile private var openingMarked: Boolean = false
-    private var failed = false
+    @Volatile private var failed = false
 
     private sealed class BuildResult {
         class Loaded(val typeface: Typeface) : BuildResult()
@@ -183,7 +220,7 @@ object Inter {
 
     private fun buildFromBuffer(context: Context, weight: Int, settings: String): Typeface? = try {
         // One copy of the file for every instance (Font.Builder(Resources, id) would read it each time).
-        val buf = buffer(context)
+        val buf = buffer(context).duplicate()
         val font = Font.Builder(buf).setWeight(weight).setSlant(FontStyle.FONT_SLANT_UPRIGHT)
             .setFontVariationSettings(settings).build()
         Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build())
