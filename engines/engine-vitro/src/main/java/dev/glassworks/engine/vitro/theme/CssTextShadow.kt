@@ -38,7 +38,7 @@ data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val colo
             val color = CssColors.parse(words[lengths.indexOf(null)]) ?: return null
             val (dx, dy, blur) = lengths.filterNotNull() + 0f
             if (abs(dx) > MOST || abs(dy) > MOST || blur !in 0f..MOST) return null
-            return if (Color.alpha(color) == 0) NONE else CssTextShadow(dx, dy, blur, color)
+            return if (color ushr 24 == 0) NONE else CssTextShadow(dx, dy, blur, color)
         }
 
         private val SPACES = Regex("""[ \t\r\n\u000c]+""")
