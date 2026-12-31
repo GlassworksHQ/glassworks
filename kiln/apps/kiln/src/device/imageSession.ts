@@ -19,11 +19,11 @@ import { pickedNothing } from './say';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
 import {
   ProxyError, RestoreRefused, WrongImage, adbKeyStep, cap, checkInPlace, checkRestorePoint, defaultImage, deviceFileState, imageFromLink, parseSparseWrites, plan, readNamedBackupZip, recordRestoreFiles, sha256Hex, sourceFile, systemKeyStep, wifiStep,
-  type DeviceFrame, type FastbootLike, type FastbootReport, type FirstStart, type ImageFile, type ImageMaker, type ImageRecipe, type InPlaceCode, type NamedPart, type ReadBackFile,
+  type BackupMeta, type DeviceFrame, type FastbootLike, type FastbootReport, type FirstStart, type ImageFile, type ImageMaker, type ImageRecipe, type InPlaceCode, type NamedPart, type ReadBackFile,
   type PlannedStep, type PrepareStep, type RestoredFile,
 } from '@glassworks/kiln-core';
 import { buildAgentPageUrl, type BluetoothLike } from './channels';
-import { InPlaceReceiver, UnverifiedBundle, fallbackWords, fromHexString, hotspotUrls, memoryInPlaceStore, newSecret, restorePointZip, toHexString, type InPlaceStore, type Received } from './inPlace';
+import { InPlaceReceiver, UnverifiedBundle, fallbackWords, fromHexString, hotspotUrls, inPlaceId, memoryInPlaceStore, newSecret, restorePointZip, toHexString, type InPlaceStore, type Received } from './inPlace';
 import type { ReceiveChannel, ReceiveProgress, ReceiveStage } from './InPlaceScreens';
 
 
@@ -473,7 +473,7 @@ export class ImageSession {
       this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start' } };
       // that way back's own restore point, never another one this browser kept (another device's, say); gone, the
       // person picks its download
-      if (mark.restore) void this.loadRestore(mark.restore);
+      if (mark.restore) void this.loadRestore(mark.restore, mark.serial);
     // the image whose write didn't finish, picked again (not the one the choice starts on)
     } else if (mark) this.state = { ...this.state, changed: true, resumed: 'written', ...(wrote ? { picked: wrote.id, open: wrote.community, files: waiting(wrote) } : {}) };
   }
@@ -492,7 +492,7 @@ export class ImageSession {
     if (patch.screen === 'undo' && this.state.screen !== 'undo' && this.d.frame.imageFlow.inPlace)
       this.undoStats.begin(this.frame.id, 'backup', this.d.simulated);
     if (patch.screen && patch.screen !== 'undo' && this.state.screen === 'undo') this.undoStats.leave();
-    if (patch.undo?.at === 'start' && patch.undo.error) this.undoStats.fail(patch.undo.error, { serial: this.serial }, 'backupVerify');
+    if (patch.undo?.at === 'start' && patch.undo.error) this.undoStats.fail(patch.undo.error, this.undoErrorContext(), 'backupVerify');
     if (patch.undo?.at === 'start') this.undoStats.progress('backup', patch.undo.source ? 'backup' : 'none', { source: patch.undo.source });
     if (patch.undo?.at === 'fastboot') this.undoStats.progress('recovery', 'backup', {
       source: patch.undo.source, skippedRemove: patch.undo.restarted === false || undefined,
@@ -1499,20 +1499,35 @@ export class ImageSession {
     await this.loadKeptRestore();
   }
 
+  // A reload can have a saved restore key before a device connects. Never set this.serial from storage.
+  private undoErrorContext(serial?: string, key = this.undoKey) {
+    return {
+      ...this.state.wifi, serial: this.serial,
+      otherSerials: [serial, key?.serial, this.undoKey?.serial, this.undoWrote?.serial],
+      backupNames: [this.state.undo?.fileName, key && inPlaceId(key.serial, key.digest), key?.digest, this.undoWrote?.digest],
+    };
+  }
+
   /** The restore point this browser kept last, for the way back's first screen. */
   private async loadKeptRestore(): Promise<void> {
+    let records: readonly BackupMeta[] = [];
     try {
-      const kept = await this.store().latestRestore();
+      const kept = await this.store().latestRestore(list => { records = list; });
       if (kept) { this.takeRestore(kept.files, { serial: kept.serial, digest: kept.digest }); this.set({ undo: { at: 'start', source: 'browser' } }); }
     } catch (e) {
       this.undoStats.progress('backup', undefined, { source: 'browser' });
-      this.undoStats.fail(e, { serial: this.serial }, 'backupVerify');
+      const context = this.undoErrorContext();
+      this.undoStats.fail(e, {
+        ...context,
+        otherSerials: [...context.otherSerials, ...records.map(m => m.serial)],
+        backupNames: [...context.backupNames, ...records.flatMap(m => [m.id, m.created])],
+      }, 'backupVerify');
       this.set({ undo: { at: 'start', error: (e as Error).message } });
     }
   }
 
   /** One restore point this browser kept (by its key), for the way back's first screen; none there, its zip is picked. */
-  private async loadRestore(key: { serial: string; digest: string }): Promise<boolean> {
+  private async loadRestore(key: { serial: string; digest: string }, serial?: string): Promise<boolean> {
     try {
       const files = await this.store().getRestore(key.serial, key.digest);
       if (!files) return false;
@@ -1521,7 +1536,7 @@ export class ImageSession {
       return true;
     } catch (e) {
       this.undoStats.progress('backup', undefined, { source: 'browser' });
-      this.undoStats.fail(e, { serial: this.serial }, 'backupVerify');
+      this.undoStats.fail(e, this.undoErrorContext(serial, key), 'backupVerify');
       this.set({ undo: { at: 'start', error: (e as Error).message } });
       return false;
     }
@@ -1566,7 +1581,8 @@ export class ImageSession {
       this.takeRestore(files); // kept by the way back before its first write
       this.set({ undo: { at: 'start', source: 'file', fileName: name } });
     } catch (e) {
-      this.undoStats.fail(e, { backupNames: [name], serial: this.serial }, 'backupVerify');
+      const context = this.undoErrorContext();
+      this.undoStats.fail(e, { ...context, backupNames: [name, ...context.backupNames] }, 'backupVerify');
       this.set({ undo: { ...(this.state.undo ?? { at: 'start' }), error: (e as Error).message } });
     }
   }
@@ -1579,13 +1595,14 @@ export class ImageSession {
     const req = this.d.requestAdb({ authMs: this.d.frame.timings.authMs });
     this.set({ connecting: true, connectError: undefined });
     let p: PanelShell | undefined;
+    let serial: string | undefined;
     try {
       p = await req;
       await checkBoard(p, this.d.frame);
       // the frame's undo over adb runs only on the device this restore point was made on: its serial, hashed, against
       // the restore point's. Another device is refused outright; one Kiln can't tell gets nothing changed over adb
       const want = this.undoFiles?.manifest?.deviceIdHash;
-      const serial = (await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => ({ out: '' }))).out.trim();
+      serial = (await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => ({ out: '' }))).out.trim();
       const same = typeof want === 'string' && !!serial && await sha256Hex(new TextEncoder().encode(serial)) === want.toLowerCase();
       if (typeof want === 'string' && serial && !same) throw new Error(t('image.restorePoint.otherDevice'));
       await this.checkUndoDevice(p);
@@ -1597,7 +1614,7 @@ export class ImageSession {
       this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', restarted: true, error: undefined } });
     } catch (e) {
       void p?.close?.().catch(() => {});
-      this.undoStats.fail(e, { connection: p, serial: this.serial, ...this.state.wifi });
+      this.undoStats.fail(e, { connection: p, ...this.undoErrorContext(serial) });
       if (e instanceof RestoreRefused) { this.log('Stopped', e.message); this.set({ connecting: false, undo: { ...this.state.undo!, refused: e.message } }); return; }
       this.set({ connecting: false, connectError: e instanceof AdbAuthTimeout ? this.d.frame.words['fastboot.notLetIn'] : this.connectWords(e) });
     }
@@ -1618,13 +1635,15 @@ export class ImageSession {
     const req = this.d.requestFastboot();
     this.set({ connecting: true, connectError: undefined });
     let fb: FastbootLike;
-    try { fb = await req; } catch (e) { this.undoStats.fail(e); this.set({ connecting: false, connectError: this.connectWords(e, true) }); return; }
+    try { fb = await req; } catch (e) { this.undoStats.fail(e, this.undoErrorContext()); this.set({ connecting: false, connectError: this.connectWords(e, true) }); return; }
     this.undoStats.progress('restore', 'connected');
     const partition = this.restorePartition();
+    let serial = '';
+    let saving: typeof this.undoKey;
     try {
       // every check Kiln can make before the first write (restore.ts): nothing of the restore can be read back after it
       const bytes = await fb.partitionSize(partition);
-      const serial = (await fb.getvar('serialno').catch(() => '')).trim();
+      serial = (await fb.getvar('serialno').catch(() => '')).trim();
       const restored = this.restoredFiles(u.manifest);
       this.log('Checking the restore point before writing it');
       const checked = await checkRestorePoint({ files: u.files, sparse: u.sparse.filename, ...(u.manifest ? { manifest: u.manifest } : {}), ...(restored ? { restored } : {}), partitionBytes: bytes, partition, serial });
@@ -1653,7 +1672,9 @@ export class ImageSession {
       // a zip the person picked is kept in this browser first, so a reload goes on with this restore point, not another
       if (!this.undoKey) {
         const key = { serial, digest: `restore-${digest}` };
+        saving = key;
         await this.store().putRestore(key.serial, key.digest, u.files);
+        saving = undefined;
         this.undoKey = key;
       }
       const restore = this.undoKey;
@@ -1692,7 +1713,7 @@ export class ImageSession {
       } catch (e) {
         // All writes were acknowledged. Keep their checkpoint for the same checked retry.
         this.letGo(fb);
-        this.undoStats.fail(e, { connection: fb, serial: this.serial, ...this.state.wifi });
+        this.undoStats.restartUnconfirmed(e, { connection: fb, ...this.undoErrorContext(serial) });
         this.log('Restart unconfirmed after fastboot accepted every write');
         this.set({ undo: { ...this.state.undo!, at: 'restart-error', x: 1, error: (e as Error).message } });
         return;
@@ -1702,7 +1723,7 @@ export class ImageSession {
       this.log('', 'restart requested, waiting for the original start screen');
       this.set({ undo: { ...this.state.undo!, at: 'startup', x: 1, error: undefined } });
     } catch (e) {
-      this.undoStats.fail(e, { connection: fb, serial: this.serial, ...this.state.wifi, backupNames: [this.state.undo?.fileName, this.undoKey?.digest, this.undoKey?.serial] });
+      this.undoStats.fail(e, { connection: fb, ...this.undoErrorContext(serial, saving) }, saving ? 'backupVerify' : undefined);
       // a refusal or a failed write: nothing goes on with this connection (Try again and another restore point connect
       // again); a write that finished rebooted, which let go already
       this.letGo(fb);
@@ -1720,7 +1741,6 @@ export class ImageSession {
       this.d.progress?.set(undefined);
       this.undoWrote = undefined;
     }
-    this.undoStats.begin(this.frame.id, 'done', this.d.simulated);
     this.undoStats.progress('done', 'written', { source: u.source, skippedRemove: u.restarted === false || undefined });
     this.undoStats.finish('accepted', 'confirmed');
     this.log('', 'owner confirmed the original start screen');

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BackupIntegrityError, BackupRefused } from '@glassworks/kiln-core';
 import { errorDetail } from '../src/report/errorDetail';
 import { rememberUsb } from '../../../packages/usbContext';
 
@@ -15,6 +16,29 @@ describe('the error in a stopped count', () => {
     'U-Boot 2017.09 (Dec 09 2024) 4.5.3 opcode 0x17, 33554432 bytes',
     'An unknown kind of failure: ' + 'aB9+'.repeat(28),
   ])('keeps %s', (text) => expect(errorDetail(text)).toBe(text));
+
+  it.each(['', 'restore-'])('removes in-place backup keys with the %s prefix even before a device connects', prefix => {
+    const key = ['fixture', 'part', prefix + 'cd'.repeat(32)].join('-');
+    expect(errorDetail('backup ' + key + ' lost restore/system', { backupCheck: true }))
+      .toBe('backup <backup> lost restore/system');
+  });
+
+  it('cleans saved backup identifiers from install failures anywhere in the cause chain', () => {
+    const key = 'test-panel-20261202-090000-2';
+    const integrity = new BackupIntegrityError('backup ' + key + ' lost boot');
+    expect(errorDetail(new Error('install stopped', { cause: integrity })))
+      .toBe('Error: install stopped → BackupIntegrityError: backup <backup> lost boot');
+    expect(errorDetail(new BackupRefused('cannot read ' + key + '.zip'))).toBe('Error: cannot read <backup>');
+  });
+
+  it('bounds work on long backup errors and never trims a known value in the middle', () => {
+    const input = 'x-'.repeat(50000);
+    const start = performance.now();
+    expect(errorDetail(input, { backupCheck: true })).toBe(input.slice(0, 600));
+    expect(performance.now() - start).toBeLessThan(300);
+    const id = 'test-key-'.repeat(502);
+    expect(errorDetail('backup ' + id + ' lost boot', { backupNames: [id] })).toBe('backup <backup> lost boot');
+  });
 
   it('keeps both original errors and USB facts, without serials, translated copy or stacks', () => {
     const serial = ['fake', 'test'].join('-');

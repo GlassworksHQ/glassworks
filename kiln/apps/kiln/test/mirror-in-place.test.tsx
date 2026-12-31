@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
+import { BackupIntegrityError, readNamedBackupZip, sha256Hex, type InPlaceCode, type InPlaceSimDevice } from '@glassworks/kiln-core';
 import { FAKE_SERIAL, buildFakeGwsbBundle } from '@glassworks/lululemon-mirror-installer/fakes';
 import { kilnSim } from '@glassworks/lululemon-mirror-installer/sim';
 import type { PanelShell } from '@glassworks/adb';
@@ -20,7 +20,8 @@ import { ImageFlow, inPlaceStep, installRoutes } from '../src/device/DevicePage'
 import { imageRail } from '../src/device/ImageScreens';
 import { imageDemo } from '../src/device/imageDemo';
 import { ImageSession, type DeviceProgress, type ImageDeps, type ProgressMark } from '../src/device/imageSession';
-import { memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
+import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
+import { idbInPlaceStore, memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
 import { routesOf } from '../src/app/[frame]/frames';
 import { withAppStreams } from '../src/wizard/demo';
 import { handTo, mirrorEntry, mirrorFrame } from './mirror-frame';
@@ -675,14 +676,68 @@ describe('the way back (restore-blocks)', () => {
     return { r, zip };
   }
 
-  it('counts the fastboot way back only after the original start screen is confirmed', async () => {
-    const { r } = await installed();
+  function captureStats() {
     const rows: Record<string, unknown>[] = [];
     vi.stubGlobal('location', { origin: 'http://127.0.0.1:5174', search: '' });
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       rows.push(JSON.parse(String(init.body)));
       throw Error('stats unavailable');
     });
+    return rows;
+  }
+
+  it('redacts a restore key and serial from a storage error after reloading Undo', async () => {
+    const rows = captureStats();
+    try {
+      const store = memoryInPlaceStore();
+      const progress = tab();
+      const key = { serial: FAKE_SERIAL, digest: 'ab'.repeat(32) };
+      progress.set({ at: 'undo', image: RECIPE.id, restore: key, serial: key.serial, digest: key.digest });
+      store.getRestore = async (s, d) => { throw new BackupIntegrityError('backup ' + s + '-' + d + ' lost boot for ' + s); };
+      rig({ store, progress });
+      await vi.waitFor(() => expect(rows.length).toBe(1));
+      expect(rows[0]!.detail).toBe('BackupIntegrityError: backup <backup> lost boot for <serial>');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('redacts the id of a broken restore point found in this browser', async () => {
+    const rows = captureStats();
+    const { fake, restore } = installFakeIdb();
+    try {
+      const store = idbInPlaceStore('test');
+      await store.putBundle('fixture', 'older-digest', Uint8Array.of(2));
+      await store.putRestore(FAKE_SERIAL, 'fixture-digest', [{ filename: 'system', data: Uint8Array.of(1) }]);
+      fake.rawStore('test', 'files').clear();
+      await rig({ store }).image.startUndo();
+      expect(rows[0]!.detail).toBe('BackupIntegrityError: backup <backup> lost restore/system');
+    } finally { restore(); vi.unstubAllGlobals(); }
+  });
+
+  it.each(['confirmed', 'left', 'closed', 'retry'])('counts a failed reboot only once when %s', async action => {
+    const { r } = await installed();
+    const rows = captureStats();
+    try {
+      const { image } = rig({ dev: r.dev, store: r.store, progress: r.progress, fail: (what, n) => what === 'reboot' && n === 0 });
+      await image.startUndo();
+      image.undoByHand();
+      await image.undoFlash();
+      expect(image.state.undo?.at).toBe('restart-error');
+      expect(rows.length).toBe(0);
+      if (action === 'confirmed') image.confirmUndoStartup();
+      if (action === 'closed') window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      if (action === 'retry') await image.undoFlash();
+      image.undoStats.leave();
+      await Promise.resolve();
+      expect(rows).toHaveLength(1);
+      if (action === 'confirmed') expect(rows[0]).toMatchObject({ result: 'success', startup: 'confirmed' });
+      else if (action === 'retry') expect(rows[0]).toMatchObject({ result: 'abandoned', last: 'written' });
+      else expect(rows[0]).toMatchObject({ result: 'failure', last: 'written', detail: 'Error: the bootloader stopped answering (reboot)' });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('counts the fastboot way back only after the original start screen is confirmed', async () => {
+    const { r } = await installed();
+    const rows = captureStats();
     try {
       await r.image.startUndo();
       r.image.undoByHand();

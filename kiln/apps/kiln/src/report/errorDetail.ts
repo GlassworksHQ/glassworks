@@ -1,9 +1,11 @@
+import { BackupIntegrityError, BackupRefused } from '@glassworks/kiln-core';
 import { detailLimit } from '../../../../../gather/worker/public/install-stats.mjs';
 import { usbContext } from '../../../../packages/usbContext';
 
 export interface ErrorContext {
   connection?: unknown;
   serial?: string;
+  otherSerials?: readonly (string | undefined)[];
   ssid?: string;
   password?: string;
   address?: string;
@@ -28,13 +30,15 @@ export function errorDetail(error: unknown, context: ErrorContext = {}): string 
   try {
     const chain: string[] = [];
     const facts = new Set<string>();
-    const serials = new Set([context.serial, (context.connection as { serial?: string } | undefined)?.serial]);
+    let backupCheck = context.backupCheck;
+    const serials = new Set([context.serial, ...(context.otherSerials ?? []), (context.connection as { serial?: string } | undefined)?.serial]);
     let device = usbContext(context.connection)?.device;
     serials.add(device?.serialNumber ?? undefined);
     const seen = new Set<unknown>();
     for (let e: unknown = error; e != null && !seen.has(e) && seen.size < 12;) {
       seen.add(e);
       if (typeof e !== 'object') { chain.push(String(e)); break; }
+      if (e instanceof BackupIntegrityError || e instanceof BackupRefused) backupCheck = true;
       const usb = usbContext(e);
       if (usb) {
         device = usb.device;
@@ -60,9 +64,12 @@ export function errorDetail(error: unknown, context: ErrorContext = {}): string 
     for (const [value, word] of known.sort(([a], [b]) => (b?.length ?? 0) - (a?.length ?? 0))) {
       if (value) text = text.replaceAll(value, '<' + word + '>');
     }
-    // Backup labels can contain dates, and integrity errors can repeat a saved digest.
-    if (context.backupCheck) text = text
-      .replace(/\b[\w.-]+-\d{8}-\d{6}(?:-\d+)?(?:\.zip)?\b/g, '<backup>')
+    // Replace known values in full before bounding the work for shape checks, so a cut can't split a serial.
+    text = text.slice(0, 4000);
+    // In-place keys are <serial>-<digest> or <serial>-restore-<digest>. Other saved copies use a timestamp.
+    if (backupCheck) text = text
+      .replace(/(?<![\w.-])[\w.-]{1,256}-(?:restore-)?[\da-f]{64}\b/gi, '<backup>')
+      .replace(/(?<![\w.-])[\w.-]{1,128}-\d{8}-\d{6}(?:-\d+)?(?:\.zip)?\b/g, '<backup>')
       .replace(/\b[\da-f]{64}\b/gi, '<digest>')
       .replace(/\b\d{4}-\d\d-\d\d[T_][\d:.-]+Z?\b/g, '<date>');
     return text

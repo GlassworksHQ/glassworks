@@ -169,7 +169,7 @@ export async function installStats(req, env, url, local) {
   if (data?.result === 'failure' || data?.result === 'abandoned') {
     if (typeof data.detail === 'string') data.detail = data.detail.slice(0, detailLimit);
     else delete data.detail;
-    if (typeof data.reason === 'string' && data.reason.length > 0 && data.reason.length <= 64 &&
+    if (typeof data.reason === 'string' &&
         !Object.hasOwn(errors, data.reason) && !Object.hasOwn(abandonReasons, data.reason)) data.reason = 'other';
   }
   const ok = validOutcome(data, reportFiles) && (await db.count(data));

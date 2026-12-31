@@ -131,6 +131,17 @@ it('uses the adb-only result and never waits for the stats endpoint', async () =
   expect(sent).toEqual([expect.objectContaining({ flow: 'undo', check: 'removed', result: 'success' })]);
 });
 
+it('does not lose a verified backup when a device connects or a step starts again', async () => {
+  const u = new UndoMeasurement();
+  u.begin(rock.id, 'backup');
+  u.progress('backup', 'backup');
+  u.progress('recovery', 'none');
+  u.progress('restore', 'connected');
+  u.fail(new Error('restore refused'));
+  await Promise.resolve();
+  expect(sent).toEqual([expect.objectContaining({ step: 'restore', last: 'backup' })]);
+});
+
 it('keeps an earlier write visible on failure and counts retries and exits just once', async () => {
   const u = new UndoMeasurement();
   u.begin(rock.id, 'backup');

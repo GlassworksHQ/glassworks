@@ -790,6 +790,13 @@ test('new error text is outside text, capped and counted separately without losi
   assert.ok((await summary()).rows.some((r) => r.result === 'abandoned' && r.reason === 'other' && r.detail === detail));
 });
 
+test('a new reason of any length keeps its detail and counts as other', async () => {
+  const detail = 'Error: unexpected transfer';
+  for (const reason of ['', 'x'.repeat(1000)])
+    assert.equal((await post({ ...stopped, reason, detail })).status, 204);
+  assert.ok((await summary()).rows.some((r) => r.reason === 'other' && r.detail === detail && r.count === 2));
+});
+
 test('Undo alone or alongside installs is separate, including skipped steps, source and unverified startup', async (t) => {
   const before = await summary();
   const base = { frame: 'aqara-s1-plus', flow: 'undo', choice: 'factory', source: 'file', skippedRemove: true, radio: 'skipped' };

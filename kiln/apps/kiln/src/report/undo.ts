@@ -1,13 +1,16 @@
-import type { Milestone, UndoFacts, UndoResult, UndoStep } from '../../../../../gather/worker/public/install-stats.mjs';
+import type { UndoFacts, UndoResult, UndoStep } from '../../../../../gather/worker/public/install-stats.mjs';
 import { IS_BETA_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
 import { errorDetail, type ErrorContext } from './errorDetail';
 import { classifyError, failureReason, sendOutcome, sharesInstalls } from './installs';
 import { timesForgotten } from './tries';
 
+const milestones = { none: 0, connected: 1, backup: 2, written: 3 };
+type UndoMilestone = keyof typeof milestones;
+
 // Each attempt has one outcome. A retry after a stop starts a new attempt. Nothing is persisted or awaited.
 export class UndoMeasurement {
-  private run?: { frame: string; step: UndoStep; last: Milestone; forgotten: number; facts: UndoFacts };
+  private run?: { frame: string; step: UndoStep; last: UndoMilestone; forgotten: number; facts: UndoFacts; restartError?: UndoResult };
   private readonly hidden = (e: PageTransitionEvent) => { if (!e.persisted) this.leave('tabClosed'); };
 
   begin(frame: string, step: UndoStep, simulated = false) {
@@ -21,10 +24,11 @@ export class UndoMeasurement {
     } catch { this.run = undefined; }
   }
 
-  progress(step: UndoStep, last?: Milestone, facts?: UndoFacts) {
+  progress(step: UndoStep, last?: UndoMilestone, facts?: UndoFacts) {
     if (!this.run) return;
     this.run.step = step;
-    if (last && this.run.last !== 'written') this.run.last = last;
+    if (step === 'recovery') this.run.restartError = undefined; // Trying the restart again.
+    if (last && milestones[last] > milestones[this.run.last]) this.run.last = last;
     if (facts) Object.assign(this.run.facts, facts);
   }
 
@@ -42,8 +46,17 @@ export class UndoMeasurement {
     });
   }
 
+  /** Fastboot accepted the writes. The person can still confirm startup, retry, or leave here. */
+  restartUnconfirmed(error: unknown, context: ErrorContext) {
+    if (!this.run) return;
+    try {
+      this.run.restartError = { result: 'failure', reason: failureReason(classifyError(error)), detail: errorDetail(error, context) };
+    } catch { /* Don't let a broken error getter interrupt Undo. */ }
+  }
+
   leave(reason: 'leftFlow' | 'tabClosed' = 'leftFlow') {
-    this.end(() => ({ result: 'abandoned', reason }));
+    const pending = this.run?.restartError;
+    this.end(() => pending ?? { result: 'abandoned', reason });
   }
 
   private end(outcome: () => UndoResult) {
