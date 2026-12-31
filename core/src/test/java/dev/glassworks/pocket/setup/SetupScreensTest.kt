@@ -17,6 +17,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.HomeLook
 import dev.glassworks.Glassworks
 import dev.glassworks.GlassworksApp
 import dev.glassworks.auth.StoredAuth
@@ -27,6 +29,7 @@ import dev.glassworks.i18n.Languages
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketParts
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.setup.HomeSearch
 import dev.glassworks.theme.Themes
@@ -38,7 +41,9 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -67,6 +72,7 @@ class FreshApp : Application(), GlassworksApp {
 @Config(sdk = [34], application = FreshApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupScreensTest {
+    @get:Rule val frames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication()
     private lateinit var controller: ActivityController<PocketSetupActivity>
     private lateinit var activity: PocketSetupActivity
@@ -155,7 +161,7 @@ class SetupScreensTest {
     }
 
     private val sunset = JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"#f59e5b","accent-color":"#2dd4bf","modes":{"dark":{},"light":{}}}}}""")
-    private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))
+    private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))!!
     private fun alex(dashboards: Int = 3) = HomeAccount("Alex", "Maple Street", HomeLook.of(sunset, null, night = true), listOf(
         HomeAccount.Dashboard("home-main", "Home", default = true, outline = outline("""{"cards":[{"type":"heading","heading":"Living room"},{"type":"tile","entity":"light.ceiling"},
             {"type":"tile","entity":"light.reading_lamp"},{"type":"tile","entity":"cover.blinds"},{"type":"tile","entity":"media_player.speaker"}]},
@@ -241,7 +247,7 @@ class SetupScreensTest {
         assertTrue(views(page).filterIsInstance<TextView>().single { it.text.toString() == "Commencer" }.performClick())
         pass(2_000)
         val question = scene
-        assertEquals("Comment allez-vous utiliser Glassworks ?", question.title)
+        assertEquals("Comment vas-tu utiliser Glassworks ?", question.title)
         wordsStayWhole(question)
         val pictures = views(question).filterIsInstance<ModePicture>()
         val labels = views(question).filterIsInstance<TextView>()
@@ -384,6 +390,103 @@ class SetupScreensTest {
         }
     }
 
+    private val plates get() = views(window).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
+
+    private fun found() {
+        @Suppress("UNCHECKED_CAST") (field("homes").get(activity) as MutableMap<String, HaDiscovery.Found>)[home.url] = home
+        go("FIND")
+    }
+
+    /** The stack is the wall panel's own ([dev.glassworks.setup.SetupStage]): its rings, its glass, its way of taking a home. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun itLooksForAHomeAsAWallPanelDoes() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        assertEquals("a slow phone draws plain rings", dev.glassworks.setup.SetupMove.of(app), plates.can)
+        assertEquals(0, plates.ringsOut)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertTrue("rings go out", plates.ringsOut > 0)
+        val at = plates.now.run { left to top }
+        found(); pass(200)
+        assertEquals("the last ring is still on its way in", 0f, plates.litNow(0), 0f)
+        pass(700)
+        assertEquals("and lights the lowest plate", listOf(1f, 0f, 0f), (0..2).map(plates::litNow))
+        pass(1_500)
+        assertTrue("it went where the words leave room", at != plates.now.run { left to top })
+        assertEquals(0, plates.ringsOut)
+        assertTrue("nothing draws for nothing", !plates.running)
+        go("SIGN"); pass(1_500)
+        assertEquals("the same plate, lit the same", listOf(1f, 0f, 0f), (0..2).map(plates::litNow))
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("HELLO"); pass(2_500)
+        assertEquals(listOf(1f, 1f, 0f), (0..2).map(plates::litNow))
+    }
+
+    /** Two titles were readable through each other: the old one even waited for the delay it had come in with. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun oldWordsAreGoneBeforeTheNextOnesCanBeRead() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        fun changes(what: String, step: () -> Unit) {
+            val old = scene
+            step()
+            val new = scene
+            assertTrue(what, old !== new)
+            var ms = 0
+            while (new.alpha < 1f || new.translationY != 0f) {
+                pass(16); ms += 16
+                assertTrue("$what, $ms ms: ${old.alpha} and ${new.alpha}", old.parent == null || minOf(old.alpha, new.alpha) < .05f)
+                assertTrue("$what takes no longer than it did", ms <= 780)
+            }
+            assertTrue("$what: the old ones are gone", old.parent == null)
+        }
+        changes("looking") { go("FIND") }
+        pass(1_000)
+        changes("found") { found() }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aHomesColorsComeOverThePlatesWithTheRoom() {
+        welcome("stack")
+        plates.can = dev.glassworks.setup.SetupMove.ALL
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        found(); pass(1_500)
+        go("SIGN"); pass(1_500)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        fun drawn() = window.draw(Canvas(Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)))
+        go("HELLO")
+        repeat(10) { pass(96); drawn() }
+        assertTrue("on their way", plates.toneSets > 1)
+        repeat(16) { pass(96); drawn() }
+        assertEquals("they have them", 1, plates.toneSets)
+        assertTrue(lamp.colors != dev.glassworks.ui.SetupLight.BRAND)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun theStackRestsWhileNobodySeesIt() {
+        welcome("stack")
+        go("CHOOSE"); pass(1_500)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertTrue(plates.running && plates.ringsOut > 0)
+        stage.screen(false)
+        assertTrue("the screen is off", !plates.running)
+        stage.screen(true); pass(400)
+        assertTrue("and looks on afterwards", plates.running && plates.ringsOut > 0)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun withMotionOffAHomeIsLitAtOnce() {
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        welcome("stack", wait = 64)
+        FirstRun.pickPocket(app, true)
+        go("FIND"); pass(400)
+        assertEquals(0, plates.ringsOut)
+        assertTrue(!plates.running)
+        found(); pass(32)
+        assertEquals(1f, plates.litNow(0), 0f)
+    }
+
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theAddressHintIsReadableBesideTheLamp() {
         RuntimeEnvironment.setFontScale(2f)
         welcome("hint")
@@ -476,6 +579,32 @@ class SetupScreensTest {
         assertTrue(address.getGlobalVisibleRect(bounds) && bounds.height() == address.height && bounds.bottom <= window.height - keys)
         save("keyboard")
     }
+
+    /** The made-up home the wall panel's DashboardStepMockups has too, on the same screens. Only for its pictures. */
+    private fun madeUp(kind: String) {
+        assumeTrue(System.getProperty("s1.mockupDir") != null)
+        val made = JSONObject(RepoFiles.inModule("src/test/resources/dev/glassworks/dashboard/made-up.json").readText())
+        welcome("")
+        FirstRun.pickPocket(app, true)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        for (night in listOf(true, false)) {
+            this.kind = "pocket-$kind-${if (night) "dark" else "light"}"
+            fun of(name: String) = DashboardOutline.of(made.getJSONObject(name))!!
+            field("account").set(activity, HomeAccount("Alex", "Maple Street", HomeLook.of(made.getJSONObject("themes"), null, night), listOf(
+                HomeAccount.Dashboard("home", "", DashboardOutline.ofRooms(made.getJSONArray("areas"), made.getJSONArray("floors"))!!, default = true),
+                HomeAccount.Dashboard("home-main", "Tablet", of("home")), HomeAccount.Dashboard("energy", "Energy", of("energy")))))
+            go("PICK")
+            pass(1_400)
+            save("default")
+            views(window).filterIsInstance<CardRow>().last().card(1).performClick()
+            pass(1_400)
+            save("tablet")
+        }
+    }
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun madeUpOnASquare() = madeUp("480x480")
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun madeUpOnAPanel() = madeUp("1440x720")
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun madeUpOnATablet() = madeUp("1280x800")
+    @Test @Config(qualifiers = "w375dp-h667dp-xhdpi") fun madeUpOnAPhone() = madeUp("750x1334")
 
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aPhone() = walk("phone", launch = true)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theSmallestPhone() = walk("small")

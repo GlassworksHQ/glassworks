@@ -79,6 +79,7 @@ class ChartTapsTest {
     private var stream: ((JSONObject, Boolean) -> Unit)? = null
     private var statistics = JSONObject()
     private val zone = TimeZone.getDefault()
+    private val left = graphWorkLeft()
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val ctx: VitroCardContext by lazy {
         testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", version) },
@@ -89,9 +90,13 @@ class ChartTapsTest {
     @Before fun chicago() = zone("America/Chicago")
 
     @After fun home() {
-        ChartTips.close()
-        HaLocale.set(FrontendLocale(), notify = false)
-        zone(zone.id)
+        try {
+            awaitGraphWork(left)
+        } finally {
+            ChartTips.close()
+            HaLocale.set(FrontendLocale(), notify = false)
+            zone(zone.id)
+        }
     }
 
     private fun zone(id: String) {

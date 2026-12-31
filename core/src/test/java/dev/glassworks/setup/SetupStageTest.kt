@@ -49,8 +49,11 @@ class SetupStageTest {
     @get:Rule val frames = FreshFrames()
 
     private val bakeOn = Uplight.bakeOn
-    /** On its own thread the light now and then ended the test run, in Robolectric's native code. */
-    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    /**
+     * On its own thread the light now and then ended the test run, in Robolectric's native code. And the light under what's held up came
+     * by a real thread's time, not the test's clock: a picture taken before it was there didn't match one taken after.
+     */
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() }; stage.inPlace = true }
     @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
 
     private val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -76,6 +79,12 @@ class SetupStageTest {
 
     private fun picture() = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).let { it.drawColor(0xFF0A0B0F.toInt()); stage.draw(it) } }
 
+    /** The first row with something of the stack in it. */
+    private fun topOf(b: Bitmap): Int {
+        val row = IntArray(b.width)
+        return (0 until b.height).first { y -> b.getPixels(row, 0, b.width, 0, y, b.width, 1); row.any { Color.green(it) > 0x30 } }
+    }
+
     private fun light(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Float {
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, x, y, w, h)
@@ -88,6 +97,40 @@ class SetupStageTest {
         var most = 0f
         repeat(frames) { stage.previewAfter(16f); val now = light(picture(), 96, 120, 280, 260); most = maxOf(most, kotlin.math.abs(now - was)); was = now }
         return most
+    }
+
+    /** As Glassworks Pocket has it: its words say where there's room, and a step alone never moves it. */
+    @Test fun whoeverShowsItCanPutItAnywhere() {
+        fun at() = stage.now.run { listOf(left, top, unit) }
+        stage.stand(PlateStack.Place(20f, 30f, 1.5f), there = true, ms = 0f)
+        stage.show(SetupStage.Scene(seeks = true))
+        assertEquals(listOf(20f, 30f, 1.5f), at())
+        pass(400)
+        assertTrue("rings go out", stage.ringsOut > 0)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(1_500)
+        assertEquals("it stays", listOf(20f, 30f, 1.5f), at())
+        assertEquals(1f, stage.litNow(0), 0f)
+        stage.stand(PlateStack.Place(200f, 90f, 1f), there = true, ms = 900f)
+        pass(300)
+        assertTrue("on its way: ${at()}", at()[0] > 20f && at()[2] < 1.5f)
+        pass(1_000)
+        assertEquals(listOf(200f, 90f, 1f), at())
+        assertFalse(stage.running)
+        // The same size elsewhere: the plates themselves go there, with everything else, and don't jump.
+        stage.can = SetupMove.QUIET // only the plates, no soft light around them
+        val from = topOf(picture())
+        stage.stand(PlateStack.Place(200f, 150f, 1f), there = true, ms = 900f)
+        repeat(6) {
+            pass(128)
+            val top = topOf(picture())
+            assertEquals("the plates are where the camera is", from + stage.now.top - 90f, top.toFloat(), 1f)
+            if (it == 0) assertTrue("neither here nor there yet: $top", top in from + 5..from + 55)
+        }
+        pass(1_000)
+        assertEquals(from + 60, topOf(picture()))
+        stage.stand(PlateStack.Place(200f, 150f, 1f), there = false, ms = 0f)
+        assertEquals("no room for it", 0f, stage.glassUp, 0f)
     }
 
     @Test fun theCodeLiesDownAsYourPlate() {
@@ -192,6 +235,26 @@ class SetupStageTest {
         val s = picture()
         stage.show(SetupStage.Scene(plates = 1, held = code.copy()))
         assertTrue(s.sameAs(picture()))
+    }
+
+    /** Somebody who takes "Use a different one" at once is ahead of the light for the home that was found. */
+    @Test fun aHomeLeftAtOnceDoesNotLightItsPlateLater() {
+        pass(50)
+        for (then in listOf(SetupStage.Scene(), SetupStage.Scene(seeks = true))) {
+            stage.show(SetupStage.Scene(seeks = true))
+            pass(400)
+            stage.show(SetupStage.Scene(plates = 1))
+            pass(250)
+            assertEquals("the last ring is still on its way in", 0f, stage.litNow(0), 0f)
+            stage.show(then)
+            pass(900)
+            assertEquals("$then", 0f, stage.litNow(0), 0f)
+        }
+        stage.show(SetupStage.Scene(plates = 2))
+        pass(50)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(900)
+        assertEquals("one is still there", listOf(1f, 0f), (0..1).map(stage::litNow))
     }
 
     @Test fun onlyALookThatGoesOnKeepsDrawing() {
@@ -739,6 +802,28 @@ class SetupStageTest {
         later(5_000)
         assertEquals("it goes on as the screen wakes", 1, done())
         ShadowChoreographer.setPaused(false)
+    }
+
+    /** What a dashboard looks like is known a moment after its name: its picture comes up through the blank one, not at once. */
+    @Test fun aPictureThatIsKnownLaterFadesIn() {
+        fun of(color: Int) = Bitmap.createBitmap(96, 48, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) }
+        fun held(color: Int, name: String = "Home") = SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(of(color), name))
+        /** How much green there is, of all of it. */
+        fun green(): Float { val b = picture(); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); return px.sumOf { (Color.green(it) - Color.red(it)).coerceAtLeast(0).toLong() }.toFloat() }
+        stage.show(held(Color.BLACK))
+        pass(4_000)
+        val none = green()
+        stage.show(held(Color.GREEN))
+        pass(160)
+        val some = green()
+        pass(3_000)
+        val all = green()
+        assertTrue("$none, $some, $all", some > none + all * .05f && some < all * .9f)
+        stage.show(held(Color.BLACK))
+        pass(100)
+        stage.show(held(Color.BLACK, "Energy"))
+        pass(3_000)
+        assertEquals("another one in the middle of it turns the plate, and stays", none, green(), all * .02f)
     }
 
     /** The panel's screen goes off: no frames, whatever it was at. What changed meanwhile is there, whole, and a look that goes on goes on with the screen. */

@@ -621,6 +621,58 @@ class ReplySpeakerTest {
         assertEquals(listOf(ReplyEnd.QUIET), ends)
     }
 
+    /** A HomePod: it answers after the sound, and at once when somebody stops it. */
+    @Test fun afterAReplyWasStoppedTheNextLongOneIsLeftToTheSpeaker() {
+        length = 10_000
+        ready()
+        reply()
+        work.pass(1_500)
+        accept()
+        assertEquals("it was stopped", "", prefs.answersFirst)
+        work.pass(11_000)
+        for (n in 1..2) {
+            reply()
+            work.pass(10_600)
+            assertTrue("reply $n: the speaker still says it", panel.played.isEmpty())
+            accept()
+            work.pass(11_000)
+        }
+        assertEquals(listOf(ReplyEnd.UNSURE, ReplyEnd.UNSURE, ReplyEnd.UNSURE), ends)
+        assertEquals(0, link.count(STOP))
+    }
+
+    /** Stopped so soon that it looks like a speaker that answers first. */
+    @Test fun aLateAnswerPutsItRightEvenAfterThePanelSaidTheReply() {
+        length = 10_000
+        ready()
+        reply()
+        work.pass(600)
+        accept()
+        assertEquals(KITCHEN, prefs.answersFirst)
+        work.pass(11_000)
+        reply()
+        work.pass(8_000)
+        assertEquals("taken for a missing answer", 1, panel.played.size)
+        work.pass(100)
+        accept() // as the panel stopped it
+        assertEquals("", prefs.answersFirst)
+        panel.done!!(true)
+        work.pass()
+        reply()
+        work.pass(10_600)
+        assertEquals("the speaker still says it", 1, panel.played.size)
+    }
+
+    @Test fun aReplyThePanelStoppedItselfTeachesNothing() {
+        ready()
+        reply()
+        work.pass(400)
+        replies.stop()
+        work.pass(100)
+        accept()
+        assertEquals("", prefs.answersFirst)
+    }
+
     @Test fun whatOneSpeakerDoesIsNotRememberedForTheNext() {
         ready(list = players(player(KITCHEN), player(BEDROOM, "Bedroom")))
         reply()

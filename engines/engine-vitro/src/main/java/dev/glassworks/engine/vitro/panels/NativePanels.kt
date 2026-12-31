@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -16,7 +19,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 
 /**
- * History, Activity, To-do lists and Calendar show over the native view on the page's session (#1736).
+ * History, Activity, To-do lists, Calendar and a media card's player's media show over the native view on the page's session (#1736).
  * Home Assistant draws other panels.
  */
 internal object NativePanels {
@@ -28,7 +31,7 @@ internal object NativePanels {
         url: String, widthCss: Float, nowMs: Long = dev.glassworks.engine.vitro.VitroClock.now(),
         words: (String) -> String = { HaText.ui(it) },
     ): String? {
-        if (TodoRoute.parse(url) != null || calendarRoute(url)) return null
+        if (TodoRoute.parse(url) != null || calendarRoute(url) || MediaRoute.parse(url) != null) return null
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return "not a panel Vitro draws"
         return frontendReason(HistoryQuery.of(url, nowMs), widthCss, words)
     }
@@ -53,9 +56,17 @@ internal object NativePanels {
     fun open(
         view: VitroView, url: String, widthCss: Float, origin: String?, storage: RecorderStorage, shown: () -> Unit,
         toFrontend: (String) -> Unit, moved: (String) -> Any?, back: () -> Unit,
-        allowed: (String) -> Boolean = { false },
+        allowed: (panel: String) -> Boolean = { false },
     ): Boolean {
         if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
+        val media = MediaRoute.parse(url)
+        if (media != null) {
+            // Home Assistant's page for any other way in: the sidebar, More Info, a link.
+            val ours = media.player == view.session?.browsedPlayer && allowed("media-browser") &&
+                view.showMediaPanel(media) { FrontendUrls.pathOn(origin, it)?.let(toFrontend) }
+            if (ours) shown() else close(view)
+            return ours
+        }
         if (calendarRoute(url) || TodoRoute.parse(url) != null) {
             val calendar = calendarRoute(url)
             if (!allowed(if (calendar) "calendar" else "todo")) return false
@@ -82,21 +93,62 @@ internal object NativePanels {
         return true
     }
 
+    /** Whether [url] is a folder this page browsed, for Back from Home Assistant's page. */
+    fun browsed(view: VitroView, url: String) = MediaRoute.parse(url)?.player?.let { it == view.session?.browsedPlayer } == true
+
     /** Whether the native panel shows over [view]. */
     fun isOpen(view: VitroView): Boolean = view.nativePanel != null
 
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()
+
+    /** Whether [child] is part of the page under the native panel of [view], with nothing of it to be seen. */
+    fun occludes(view: VitroView, child: View): Boolean {
+        if (child !== view.shell && child !== view.backdrop && child !== view.overlayLayer) return false
+        // The page stands beside a docked sidebar, as the panel does: it's never under the sidebar.
+        val panel = view.nativePanel?.takeIf { it.hidesPage } ?: return false
+        return panel.left <= child.left && panel.top <= child.top && panel.right >= child.right && panel.bottom >= child.bottom
+    }
+
+    /**
+     * [close], except when [url] is another folder of the player the media page over [view] shows: [open] moves it there. One that
+     * waits for Home Assistant's page to cover it is done, and a new one opens.
+     */
+    fun closeUnlessItMoves(view: VitroView, url: String) {
+        val media = view.nativePanel as? MediaPanelView
+        if (media == null || media.leaving || MediaRoute.parse(url)?.player != media.player) close(view)
+    }
 }
 
 /** The native panel on screen over this view, or null. */
 internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ctx.context) {
     abstract val sidebarPath: String
-    open fun accessChanged(allowed: Boolean) = Unit
     abstract fun sidebar(owner: VitroView, docked: Boolean)
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()
     abstract val isLoading: Boolean
+
+    /** Nothing of the page shows through it: a theme can give it a see-through `primary-background-color`. */
+    val hidesPage: Boolean
+        get() = visibility == View.VISIBLE && alpha >= 1f && (background as? ColorDrawable)?.let { Color.alpha(it.color) == 255 } == true
+
+    /** What Labs calls the page, where it isn't a dashboard's. */
+    open val pageName: String? get() = null
+
+    /** This user's panels came, or changed. */
+    open fun accessChanged(allowed: Boolean) = Unit
+
+    /** Home Assistant's page takes over. This one stays until that one covers it. */
+    var leaving = false
+        protected set
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (leaving && visibility != VISIBLE && changedView !== this) {
+            stop()
+            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
+        }
+    }
 }
 
 internal val VitroView.nativePanel: NativePanelView?

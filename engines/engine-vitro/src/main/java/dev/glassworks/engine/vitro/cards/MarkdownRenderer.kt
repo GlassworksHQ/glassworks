@@ -787,6 +787,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
         for ((view, fresh) in updates) {
             view.contentDescription = fresh.contentDescription
+            if (view is MdWrapText) view.transformationMethod = fresh.transformationMethod
             view.text = fresh.text
             MdIconSpan.await(view)
         }
@@ -1299,6 +1300,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 if (code) sb.codePadding(s.padding[3] * dp)
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
                 if (code) sb.codePadding(s.padding[1] * dp)
+                if (n.tag == "a" && n.attrs["href"]?.startsWith("mailto:", ignoreCase = true) == true &&
+                    n.children.singleOrNull()?.text?.let { '@' in it && it.all { ch -> ch in '!'..'~' } } == true && sb.length > start
+                ) sb.setSpan(MdMail(), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 // A link to a page of this Home Assistant navigates there in place, as HA's markdown does.
                 val href = if (n.tag == "a") n.attrs["href"]?.let { ctx.markdownPath(it.trim()) } else null
                 if (href != null && sb.length > start) {

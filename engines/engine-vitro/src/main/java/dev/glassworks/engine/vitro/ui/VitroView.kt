@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Region
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,6 +42,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -456,6 +458,7 @@ class VitroView(
         setBackgroundColor(neutralBackground)
         addView(backdrop, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         shell.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        shell.addView(HomeWelcomeBanner(context, this, inSubview = false), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         shell.addView(contentHost, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(shell, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(overlayLayer, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -579,7 +582,7 @@ class VitroView(
         webViewIndex = null
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
-        header.clear()
+        header.clear(gone = true)
         dashboardThemes = null
         themeCatalog = ThemeCatalog()
         userThemeName = null
@@ -966,7 +969,7 @@ class VitroView(
         scheduler.forgetWaits()
         header.menu.close()
         closeMoreInfo()
-        header.clear()
+        header.clear(gone = true)
         idlePreparer.reset()
         dashboard = null
         viewBackStack.clear()
@@ -998,6 +1001,7 @@ class VitroView(
         if (!selectionOnly || prevVis != header.visibility) contentHost.requestLayout()
         ((viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0) as? SubviewToolbar)?.refresh()
         (contentHost.getChildAt(0) as? SubviewToolbar)?.refresh()
+        header.welcome.refresh()
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.
@@ -1185,6 +1189,9 @@ class VitroView(
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) idlePreparer.onScreenStateChanged()
     }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        if (NativePanels.occludes(this, child)) false else super.drawChild(canvas, child, drawingTime)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

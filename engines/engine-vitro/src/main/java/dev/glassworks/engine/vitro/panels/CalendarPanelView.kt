@@ -58,6 +58,7 @@ internal class CalendarPanelView(
     private val frontend: (String) -> Unit,
 ) : NativePanelView(ctx) {
     override val sidebarPath = "calendar"
+    override val pageName get() = HaText.ui("panel.calendar")
     private val theme = ctx.theme
     private val modern = HaRelease.has(HaChange.CALENDAR_LIST_OPTIONS, ctx.haConfig())
     private val title = HaText.ui("ui.components.calendar.my_calendars")
@@ -72,7 +73,6 @@ internal class CalendarPanelView(
     private var palette = emptyMap<String, Int>()
     private val rows = mutableSetOf<CalendarRow>()
     private val popup = HaDropdownPopup()
-    private var leaving = false
     private var stopWatching: (() -> Unit)? = null
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
@@ -256,14 +256,6 @@ internal class CalendarPanelView(
         if (leaving) return
         leaving = true
         frontend("/calendar")
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (leaving && visibility != VISIBLE && changedView !== this) {
-            stop()
-            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
-        }
     }
 
     private fun desktop(width: Int) = width + ((layoutParams as? FrameLayout.LayoutParams)?.marginStart ?: 0) > px(870)

@@ -37,9 +37,25 @@ class NameValueRow(context: Context, val name: TextView, val value: TextView, pr
         addView(value)
     }
 
+    private var cachedWidestList: List<CharSequence>? = null
+    private var cachedWidestSize = Float.NaN
+    private var cachedWidestTypeface: android.graphics.Typeface? = null
+    private var cachedWidestPx = 0
+
     private fun widestValue(): Int {
         val paint = value.paint
-        val text = max(widest().maxOfOrNull { ceil(paint.measureText(it, 0, it.length)).toInt() } ?: 0, ceil(paint.measureText(value.text, 0, value.text.length)).toInt())
+        val list = widest()
+        val candidatesMax = if (list === cachedWidestList && paint.textSize == cachedWidestSize && paint.typeface === cachedWidestTypeface) {
+            cachedWidestPx
+        } else {
+            val m = list.maxOfOrNull { ceil(paint.measureText(it, 0, it.length)).toInt() } ?: 0
+            cachedWidestList = list
+            cachedWidestSize = paint.textSize
+            cachedWidestTypeface = paint.typeface
+            cachedWidestPx = m
+            m
+        }
+        val text = max(candidatesMax, ceil(paint.measureText(value.text, 0, value.text.length)).toInt())
         return text + value.paddingLeft + value.paddingRight
     }
 

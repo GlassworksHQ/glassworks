@@ -1,0 +1,124 @@
+{
+ "title": "Media page: a playlist that plays, its songs with pictures, dark (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": true,
+ "route": "native",
+ "panel": "/media-browser/media_player.kitchen/playlist%2Cmix",
+ "fixture": {
+  "admin": false,
+  "panels": [
+   "media-browser"
+  ],
+  "states": {
+   "media_player.kitchen": {
+    "state": "paused",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 450495,
+     "volume_level": 0.4,
+     "media_title": "Song one",
+     "media_artist": "The Fixtures",
+     "media_content_type": "music",
+     "media_duration": 245,
+     "media_position": 61,
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "shuffle": false,
+     "repeat": "off"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.kitchen",
+    "pl": "demo",
+    "en": "Kitchen speaker",
+    "ai": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ],
+  "media": {
+   "media_player.kitchen": {
+    "mix": {
+     "title": "Morning mix with a title too long for its card",
+     "media_class": "playlist",
+     "media_content_type": "playlist",
+     "media_content_id": "mix",
+     "can_play": true,
+     "can_expand": true,
+     "can_search": false,
+     "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+     "children_media_class": "track",
+     "children": [
+      {
+       "title": "Song 1",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "song-1",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": null
+      },
+      {
+       "title": "Song 2",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "song-2",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "Song 3",
+       "media_class": "directory",
+       "media_content_type": "music",
+       "media_content_id": "song-3",
+       "can_play": false,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      },
+      {
+       "title": "Song 4",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "song-4",
+       "can_play": true,
+       "can_expand": true,
+       "can_search": false,
+       "thumbnail": "/local/vitro-harness-fixtures/images/album.png",
+       "children_media_class": null
+      },
+      {
+       "title": "Song 5",
+       "media_class": "track",
+       "media_content_type": "music",
+       "media_content_id": "song-5",
+       "can_play": true,
+       "can_expand": false,
+       "can_search": false,
+       "thumbnail": null,
+       "children_media_class": null
+      }
+     ],
+     "not_shown": 12
+    }
+   }
+  }
+ }
+}

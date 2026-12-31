@@ -129,6 +129,22 @@ class ExactBoxCutTest {
     )
 
     /** 106.27 px of name in columns of 106.33 and 106.67. */
+    /** Three across a 270 CSS px card at 420 and 213 dpi: 184.75 px of room for a name of 184.78, and 94.44 for 94.51. GeckoView cuts it there and not at 1.5x. */
+    @Test fun aGlancesNamesThatJustDontFit() {
+        val item = """{"entity":"switch.a","name":"Inside Door"}"""
+        for ((qualifiers, slot, cut) in listOf(Triple("420dpi", 704.348, true), Triple("213dpi", 360.0, true), Triple("240dpi", 405.0, false))) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+$qualifiers")
+            val page = dev.glassworks.engine.vitro.ui.dashboardContext(Robolectric.buildActivity(Activity::class.java).setup().get(), null)
+            val card = GlanceCardView(testContext(page, store, theme = testTheme()), LovelaceParser.parseCard(JSONObject("""{"type":"glance","entities":[$item,$item,$item]}""")))
+            val w = slot.toInt()
+            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(page, 12, 0f, 0, stretch = false).apply { addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12)) }
+            repeat(2) { grid.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); grid.layout(0, 0, w, grid.measuredHeight) }
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            val shown = all(card).filterIsInstance<GeckoCutText>().filter { it.text.startsWith("Inside") }.map(::shown)
+            assertEquals("$qualifiers: $shown", List(3) { cut }, shown.map { "\u2026" in it })
+        }
+    }
+
     @Test fun aGlancesNames() {
         val item = """{"entity":"switch.a","name":"Inside Door"}"""
         for (w in 405..406) {

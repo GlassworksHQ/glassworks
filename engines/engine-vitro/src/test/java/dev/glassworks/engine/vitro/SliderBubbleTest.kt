@@ -423,13 +423,18 @@ class SliderBubbleTest {
     fun cursorBandAndSliderBubbleUseCachedShadowTiles() {
         val sheet = open(light())
         val temp = sheet.kelvins()
-        temp.finger(MotionEvent.ACTION_DOWN, 0.5f)
-        temp.finger(MotionEvent.ACTION_MOVE, 0.5f)
         val bmp = android.graphics.Bitmap.createBitmap(sheet.width.coerceAtLeast(1), sheet.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
         val before = dev.glassworks.engine.vitro.ui.BoxShadows.made
         sheet.draw(android.graphics.Canvas(bmp))
+        val atRest = dev.glassworks.engine.vitro.ui.BoxShadows.made
+        assertTrue("the cursor's shadow is kept ($before -> $atRest)", atRest > before)
+        temp.finger(MotionEvent.ACTION_DOWN, 0.3f)
+        temp.finger(MotionEvent.ACTION_MOVE, 0.5f)
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+        assertTrue("the value is there", temp.bubble!!.visible)
+        sheet.draw(android.graphics.Canvas(bmp))
         val afterFirst = dev.glassworks.engine.vitro.ui.BoxShadows.made
-        assertTrue("cached shadow tiles created on first draw ($before -> $afterFirst)", afterFirst > before)
+        assertTrue("its shadow is kept too ($atRest -> $afterFirst)", afterFirst > atRest)
         // Dragging further reuses the cached tiles without allocating new ones.
         temp.finger(MotionEvent.ACTION_MOVE, 0.7f)
         sheet.draw(android.graphics.Canvas(bmp))

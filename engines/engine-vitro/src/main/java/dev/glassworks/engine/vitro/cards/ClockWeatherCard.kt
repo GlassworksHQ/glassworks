@@ -18,7 +18,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.ForecastDay
@@ -74,7 +73,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private val headerIcon = MeteoconView(ctx.context) { paused || ctx.scope.lookOnly }
     private val header: HeaderGrid?
     private val stripSection = CssColumn(ctx.context)
-    private val listSection = CssColumn(ctx.context).apply { clipChildren = false }
+    private val listSection = ListSection(ctx.context) { syncLayers() }.apply { clipChildren = false }
     private val content: LinearLayout
 
     /** Forecast lists by type, as the subscriptions last pushed them; absent until the first push. */
@@ -106,66 +105,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * a scrolled strip keeps its place and a drag isn't cut off.
      */
     private val stripRow by lazy { SpaceBetween() }
-    private val stripScroll by lazy { RtlStripScroll() }
-
-    /** Keeps an overflowing RTL strip anchored at its right edge initially and across refills/resizes (#3112). */
-    private inner class RtlStripScroll : HorizontalScrollView(ctx.context) {
-        private var rtlAnchored = false
-        private var rightOffset = 0
-        private var syncing = false
-        private var lastMax = -1
-        private var lastWidth = -1
-
-        init {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = true
-            addView(stripRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }
-
-        private fun maxScroll(): Int = (stripRow.width - (width - paddingLeft - paddingRight)).coerceAtLeast(0)
-
-        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-            super.onScrollChanged(l, t, oldl, oldt)
-            if (!syncing && rtlAnchored && rtlByHand(this)) {
-                rightOffset = (maxScroll() - l).coerceAtLeast(0)
-            }
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val prevScrollX = scrollX
-            // HorizontalScrollView.onLayout can clamp scrollX during resize; ignore that clamp as user scrolling.
-            syncing = true
-            try { super.onLayout(changed, l, t, r, b) } finally { syncing = false }
-            if (!rtlByHand(this)) {
-                rtlAnchored = false
-                rightOffset = 0
-                lastMax = -1
-                lastWidth = -1
-                return
-            }
-            val max = maxScroll()
-            if (!rtlAnchored) {
-                rtlAnchored = true
-                rightOffset = 0
-            }
-            val target = (max - rightOffset).coerceIn(0, max)
-            val geometryChanged = max != lastMax || width != lastWidth || scrollX != prevScrollX || scrollX != target
-            lastMax = max
-            lastWidth = width
-            if (geometryChanged) {
-                syncing = true
-                try {
-                    if (scrollX != target) scrollTo(target, scrollY)
-                    // Stop any running OverScroller on resize/clamp: Android 12+ can absorb fling(0) during an edge
-                    // stretch. Two zero-delta calls hit abortAnimation() unconditionally.
-                    smoothScrollBy(0, 0)
-                    smoothScrollBy(0, 0)
-                } finally {
-                    syncing = false
-                }
-            }
-        }
-    }
+    private val stripScroll by lazy { RtlStripScroll(ctx.context, stripRow) }
     /** What the strip and the list last drew, to leave them be when a render computes the same again. */
     private var stripDrawn: Any? = Unit
     private var listDrawn: Any? = Unit
@@ -332,11 +272,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (failure == null && running && isShown && !paused) ctx.main.postDelayed(tick, 60_000L - (now % 60_000L))
     }
 
+    private fun syncLayers(): Unit = syncClockWeatherSectionLayers(this, running && !paused && isShown && header != null && headerIcon.moves, stripSection, model.stripAnimated, listSection, model.listAnimated, header?.detailsBox)
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Attention.here()
         running = true
-        redraw("attach")
+        redraw("attach"); syncLayers()
     }
 
     // The screen on, or the dashboard back in front: somebody is there. The card says so and not its icons, which it makes
@@ -347,7 +289,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
     override fun onDetachedFromWindow() {
-        running = false
+        running = false; syncLayers()
         ctx.main.removeCallbacks(tick)
         unsubscribeAll()
         super.onDetachedFromWindow()
@@ -355,7 +297,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The card turned into HA's error card: its clock and its subscriptions stop. */
     override fun onCardFailed() {
-        running = false
+        running = false; syncLayers()
         ctx.main.removeCallbacks(tick)
         unsubscribeAll()
     }
@@ -364,21 +306,20 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         super.onVisibilityChanged(changedView, visibility)
         if (!running) return
         if (isShown) redraw("visibility") else schedule()
+        syncLayers()
     }
 
     // [paused] (CardSurface's): culled, hidden by its view, HA's frontend in front or the screen off.
     override fun onPausedChanged(paused: Boolean) {
         if (!running) return
-        if (!paused) redraw("resume") else schedule()
         if (!paused) {
+            redraw("resume")
             if (!waitedOutOfSight) Attention.here()
-            restartIcons(this)
+        } else {
+            schedule()
         }
-    }
-
-    /** An animated icon asks for no frame while the card is paused. */
-    private fun restartIcons(v: View) {
-        if (v is MeteoconView) v.start() else if (v is ViewGroup) for (i in 0 until v.childCount) restartIcons(v.getChildAt(i))
+        syncClockWeatherIcons(this, paused)
+        syncLayers()
     }
 
     /** Whether the minute timer is waiting to fire (tests). */
@@ -422,6 +363,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             listOf(temperatureView, temperatureUnitView, conditionView, dateView).forEach { lined(it, rem, 1f, HEADER_INK) }
             lined(timeView, clockSize, 1f, HEADER_INK)
             header.requestLayout()
+            if (running) syncLayers()
         }
         subscribe(model.stripType, !model.stripHide)
         subscribe(model.listType, !model.listHide)
@@ -431,7 +373,14 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         shadows.renew(stripDrawn, listDrawn)
     }
 
-    override fun onCardModApplied(mod: CardModStyle) = shadows.take(mod)
+    /** The sections' dividers, strip and list go to the px nearest their exact top in the card, and the list's rows from there. */
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        for (s in arrayOf(stripSection, listSection)) for (i in 0 until s.childCount) exacts.settle(s.getChildAt(i), this)
+        (listSection.getChildAt(listSection.childCount - 1) as? ListGrid)?.place()
+    }
+
+    override fun onCardModApplied(mod: CardModStyle) { shadows.take(mod); listSection.castsPast = mod.textShadow != null }
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
     private fun divider(section: View): View = View(ctx.context).apply {
@@ -440,7 +389,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         visibility = if (content.indexOfChild(section) == 0) GONE else VISIBLE
     }
 
-    private fun dividerParams() = ctx.cssRow(MATCH_PARENT, top = 2f, bottom = 2f).apply { height = max(1, ctx.px(1f)) }
+    private fun dividerParams() = ctx.cssRow(MATCH_PARENT, 1f, top = 2f, bottom = 2f).apply { height = max(1, height) }
 
     private fun warning(section: LinearLayout, message: String) {
         section.removeAllViews()
@@ -561,8 +510,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * `min(35cqi × 98/96, max(rows' height, 9rem)) × 96/98` wide and 98/96 of that tall, and its picture overflows
      * the box by 16/96 of its width left, top and right and 14/96 below. The clock's font is `min(1em, 24cqi)`.
      */
-    private inner class HeaderGrid : ViewGroup(ctx.context) {
+    private inner class HeaderGrid : ViewGroup(ctx.context), ExactHeight {
+        override val exactHeightPx get() = exacts.of(this)
         private val details = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        internal val detailsBox = HeaderDetailsBox(ctx.context, em(HEADER_INK * rem), details)
         private val thermometer = iconLine("mdi:thermometer", 400)
         private val calendar = iconLine("mdi:calendar", 400)
         private fun row(gravity: Int) = LinearLayout(ctx.context).apply { clipChildren = false; orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
@@ -582,7 +533,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             details.addView(r1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             details.addView(r2, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
             details.addView(r3, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
-            addView(details)
+            addView(detailsBox)
         }
 
         private var timeSize = 0f
@@ -627,6 +578,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val gap = ctx.px(8f)
             val detailsW = min(maxContent, max(0, w - iconW - gap))
             details.measure(MeasureSpec.makeMeasureSpec(detailsW, MeasureSpec.EXACTLY), unspecified)
+            detailsBox.measure(MeasureSpec.makeMeasureSpec(detailsW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(details.measuredHeight + 2 * detailsBox.padY, MeasureSpec.EXACTLY))
             headerIcon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconH, MeasureSpec.EXACTLY))
             val free = max(0, w - iconW - gap - detailsW) / 3f
             iconX = free.roundToInt()
@@ -646,7 +598,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             headerIcon.layout(ix, (h - headerIcon.measuredHeight) / 2, ix + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
             val dy = (h - details.measuredHeight) / 2
             val dx = x(detailsX, details.measuredWidth)
-            details.layout(dx, dy, dx + details.measuredWidth, dy + details.measuredHeight)
+            detailsBox.layout(dx, dy - detailsBox.padY, dx + details.measuredWidth, dy + details.measuredHeight + detailsBox.padY)
         }
     }
 
@@ -712,7 +664,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     // --- The strip row ----------------------------------------------------------------------------------------------
 
     /** `.strip { display: flex; justify-content: space-between }`: spread over the width, or side by side to scroll. */
-    private inner class SpaceBetween : ViewGroup(ctx.context) {
+    private inner class SpaceBetween : ViewGroup(ctx.context), ExactHeight {
+        override val exactHeightPx get() = exacts.of(this)
+
         private fun exactWidth(i: Int): Float {
             val v = getChildAt(i)
             if (v !is ViewGroup) return v.measuredWidth.toFloat()
@@ -767,9 +721,6 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
         }
     }
-
-    // --- The forecast list --------------------------------------------------------------------------------------------
-
 }
 
 /**

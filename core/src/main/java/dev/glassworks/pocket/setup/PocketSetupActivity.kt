@@ -39,6 +39,8 @@ import dev.glassworks.auth.StoredAuth
 import dev.glassworks.auth.TokenResult
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.auth.WsHaSocket
+import dev.glassworks.dashboard.HomeScreen
+import dev.glassworks.dashboard.OutlineArt
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.NoHome
 import dev.glassworks.engine.Page
@@ -705,7 +707,7 @@ class PocketSetupActivity : Activity() {
         stage.show(scenes.waiting(), Pose.HELLO)
         val first = token
         token = null
-        val dark = night
+        val screen = HomeScreen.of(this)
         if (!SetupHome.mayAsk(this, at)) return stage.show(scenes.noAnswer(TypedAddress.shown(at.url)), Pose.HELLO) // out by now: whoever has that address here gets nothing
         ask({
             var signedOut = false
@@ -716,7 +718,7 @@ class PocketSetupActivity : Activity() {
                 null -> null
             }
             val connection = SetupHome.connection(this, at)
-            val account = if (access == null || connection == null) null else HomeAccount.ask(at.url, access, dark) { url -> connect(url, connection) }
+            val account = if (access == null || connection == null) null else HomeAccount.ask(at.url, access, screen) { url -> connect(url, connection) }
             Asked(account, signedOut)
         }) { a ->
             when {
@@ -777,7 +779,7 @@ class PocketSetupActivity : Activity() {
             val x = leaf.left.toFloat()
             val y = leaf.top.toFloat()
             val plate = leaf.asPlate(cx - x, top - y, side)
-            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x, spot[1] - from[1] - y, card.width.toFloat(), card.height.toFloat(), card.radius)
+            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x + card.page.left, spot[1] - from[1] - y + card.page.top, card.page.width(), card.page.height(), card.radius)
                 else leaf.asPlate(cx - x, top - y - side * 1.6f, side)
             leaf.place = start
             leaf.visibility = View.VISIBLE
