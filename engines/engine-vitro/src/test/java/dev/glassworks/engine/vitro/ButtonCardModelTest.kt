@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.cards.ButtonCardStates
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.cards.CssGridSpec
 import dev.glassworks.engine.vitro.compat.CardRoute
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -91,6 +92,13 @@ class ButtonCardModelTest {
             }
             assertEquals(CardRoute.NATIVE, cards[2].compat.route)
             assertEquals(CardRoute.NATIVE, cards[3].compat.route)
+            // On a picture-elements card too, in a conditional or not, where the whole view goes to Home Assistant's page.
+            val element = """{"type": "custom:button-card", "template": "from_url", "style": {"left": "50%", "top": "50%", "width": "20%"}}"""
+            for (el in listOf(element, """{"type": "conditional", "conditions": [], "elements": [$element]}""")) {
+                raw.put("views", JSONArray("""[{"cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [$el]}]}]"""))
+                val view = WebFallback.viewReason(LovelaceParser.parseDashboard(raw).views[0]).orEmpty()
+                assertTrue(view, view.startsWith("a `custom:button-card` on a picture-elements card (change this and Vitro draws it: ") && "button_card_templates_url" in view)
+            }
         }
         // Blank or empty button_card_templates_url doesn't claim templates come from a URL.
         for (emptyUrl in listOf("\"\"", "[]", "[\"\"]")) {

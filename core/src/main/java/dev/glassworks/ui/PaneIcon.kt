@@ -5,6 +5,7 @@
 package dev.glassworks.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -72,21 +73,52 @@ class PaneIcon private constructor(private vararg val parts: Part) {
             this.color = color
         }
         private var path = Path()
+        private var cache: Bitmap? = null
 
         init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+        override fun hasOverlappingRendering(): Boolean = false
 
         override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
             val u = min(w, h) / UNITS
             paint.strokeWidth = stroke * u
             path = icon.path(u)
+            clearCache()
         }
 
-        override fun onDraw(c: Canvas) = c.drawPath(path, paint)
+        override fun onDetachedFromWindow() {
+            clearCache()
+            super.onDetachedFromWindow()
+        }
+
+        private fun clearCache() {
+            cache?.recycle()
+            cache = null
+        }
+
+        override fun onDraw(c: Canvas) {
+            val w = width
+            val h = height
+            if (w <= 0 || h <= 0) return
+            if (w <= MAX_CACHE_PX && h <= MAX_CACHE_PX) {
+                val bmp = cache?.takeIf { !it.isRecycled && it.width == w && it.height == h } ?: run {
+                    clearCache()
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                        Canvas(it).drawPath(path, paint)
+                        cache = it
+                    }
+                }
+                c.drawBitmap(bmp, 0f, 0f, null)
+                return
+            }
+            c.drawPath(path, paint)
+        }
     }
 
     companion object {
         private const val UNITS = 24f
         private const val STROKE = 1.5f
+        private const val MAX_CACHE_PX = 256
 
         private val PLATE = PaneIcon(Box(4f, 4f, 16f, 16f, 5f))
         private val ALL = mapOf(

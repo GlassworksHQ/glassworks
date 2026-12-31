@@ -54,6 +54,7 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.PocketParts
 import dev.glassworks.welcome.WelcomeSeen
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Uplight
@@ -69,6 +70,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -148,6 +150,7 @@ class SetupFlowApp : Application(), GlassworksApp {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = SetupFlowApp::class, qualifiers = "w360dp-h740dp-xhdpi")
 class SetupFlowTest {
+    @get:Rule val frames = FreshFrames()
     private val app = RuntimeEnvironment.getApplication() as SetupFlowApp
     private val engine = SetupFlowApp.NotingEngine
     private val three = "http://192.168.1.20:8123"
@@ -259,6 +262,7 @@ class SetupFlowTest {
     @After fun tearDown() {
         exchange.countDown()
         animated = false
+        animatorScale(1f)
         HomeNetwork.read = realNetwork
         runCatching { controller.pause().stop().destroy() }
         closeDashboard()
@@ -588,7 +592,7 @@ class SetupFlowTest {
 
     private val button get() = views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString() == "Get started" }
     private val scenes get() = views(activity.window.decorView).filterIsInstance<SetupScene>()
-    private val plates get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().first() // the welcome's come after them
+    private val plates get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
 
     /** "Get started" was tapped [ms] ago, on a phone whose animations run. */
     private fun leaving(ms: Long? = 200) {
@@ -611,7 +615,7 @@ class SetupFlowTest {
         assertEquals(title, scenes.single().accessibilityPaneTitle)
         assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, scenes.single().descendantFocusability)
         assertEquals(1f, plates.alpha, 0f)
-        assertTrue("its plates are lit", plates.plates.all { it.look.empty > 0f || it.look.glass > 0f })
+        assertEquals("its plates are there", 1f, plates.glassUp, 0f)
     }
 
     /** The welcome's screen as it begins, before a frame has been drawn or a clock has moved. */
@@ -701,7 +705,7 @@ class SetupFlowTest {
         leaving()
         val stage = scenes.single().parent as ViewGroup
         val order = (0 until stage.childCount).map { stage.getChildAt(it).javaClass.simpleName }
-        assertEquals(listOf("PlateStack", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
+        assertEquals(listOf("SetupStage", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
         assertEquals("TalkBack waits", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, scenes.single().importantForAccessibility)
         until("the question", ms = 50) { !welcomes() }
         idle(600)
@@ -765,8 +769,8 @@ class SetupFlowTest {
         val scenes = views(activity.window.decorView).filterIsInstance<SetupScene>()
         assertEquals("one scene, the question", listOf("How will you use Glassworks?"), scenes.map { it.title })
         assertEquals(1f, scenes.single().alpha, 0f)
-        val plates = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().last { it.isShown }
         assertEquals(1f, plates.alpha, 0f)
+        assertEquals(1f, plates.glassUp, 0f)
     }
 
     /** "Get started" is about where the question has its last answer, which is for good. */
@@ -813,7 +817,7 @@ class SetupFlowTest {
         val lamp = stage.sky.lamp
         fun together() {
             assertEquals(1f, lamp.shows, 0f)
-            assertEquals(plates.plates.first().pose.v[4], lamp.x, 1f)
+            assertEquals(plates.now.run { left + 60 * unit }, lamp.x, 1f)
             assertTrue(lamp.y in 1f..stage.height.toFloat())
         }
         together()
@@ -845,13 +849,13 @@ class SetupFlowTest {
         decor.dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 60, 96, 0)).build())
         turnPhone(); idle(100)
         assertFalse(welcomes())
-        fun stand() = plates.plates.map { it.pose.v.toList() }
+        fun stand() = plates.now.run { listOf(left, top, unit) }
         val there = stand()
         val lamp = stage.sky.lamp
         assertEquals("the line is there on the turned phone", 1f, lamp.shows, 0f)
-        assertEquals("lamp stays with the turned stack", there.first()[4], lamp.x, 1f)
+        assertEquals("lamp stays with the turned stack", there[0] + 60 * there[2], lamp.x, 1f)
         assertTrue(lamp.y in 1f..stage.height.toFloat())
-        assertFalse("nothing moves", plates.plates.any { it.moving })
+        assertFalse("nothing moves", plates.running)
         idle(2_000)
         assertEquals(there, stand())
         onlyThe("How will you use Glassworks?")
@@ -1056,6 +1060,81 @@ class SetupFlowTest {
             assertEquals("still on its way", emptyList<String?>(), started())
         }
     }
+
+    // ---- the dashboard's way onto the stack and open, whatever becomes of the animations
+
+    private val stack get() = views(activity.window.decorView).filterIsInstance<dev.glassworks.setup.SetupStage>().single()
+    private val leaf get() = views(activity.window.decorView).filterIsInstance<DashboardLeaf>().singleOrNull()
+
+    /** Android ends the stack's frames, once. */
+    private fun framesEnd() = (dev.glassworks.setup.SetupStage::class.java.getDeclaredField("frames").apply { isAccessible = true }.get(stack) as android.animation.ValueAnimator).cancel()
+
+    /** What a battery saver may do to this process alone, whatever the setting says. */
+    private fun animatorScale(scale: Float) = android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, scale)
+
+    /** Up to where someone picks a dashboard. */
+    private fun toThePick() {
+        animated = true
+        open(); type(three); logIn(three)
+        until("the dashboards", ms = 100) { "Which one opens first?" in texts() }
+        idle(1_000)
+    }
+
+    /** Someone picks it, and it's halfway down to the stack, or halfway open. */
+    private fun halfway(opening: Boolean) {
+        toThePick()
+        tap("Open main")
+        until("the dashboard on its way", ms = 1) { leaf?.let { it.isShown && if (opening) it.arrive in .3f.. .6f else it.place != null } == true }
+        if (!opening) idle(300)
+        assertEquals("opening", opening, leaf!!.arrive < 1f)
+        assertEquals("still on its way", emptyList<String?>(), started())
+    }
+
+    /** Setup is over, and the dashboard was opened once. */
+    private fun opensOnce(within: Long = 6_000) {
+        idle(within)
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        assertFalse(FirstRun.open(app))
+        assertTrue(PocketMode.on(app))
+        assertEquals("$three/main", KioskPrefs(app).url)
+        idle(6_000)
+        assertEquals("once", emptyList<String?>(), started())
+    }
+
+    @Test fun itOpensAlsoWhenItsLandingLosesItsFrames() { halfway(opening = false); framesEnd(); opensOnce() }
+    @Test fun itOpensAlsoWhenItsOpeningLosesItsFrames() { halfway(opening = true); framesEnd(); opensOnce() }
+
+    @Test fun itOpensWithAnimationsOff() { toThePick(); animated = false; animatorScale(0f); tap("Open main"); opensOnce() }
+    @Test fun itOpensWithoutAnimatorsWhateverTheSettingSays() { toThePick(); animatorScale(0f); tap("Open main"); opensOnce() }
+    @Test fun itOpensWhenAnimationsGoOffAsItLands() { halfway(opening = false); animated = false; animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenAnimationsGoOffAsItOpens() { halfway(opening = true); animated = false; animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenABatterySaverComesAsItLands() { halfway(opening = false); animatorScale(0f); opensOnce() }
+    @Test fun itOpensWhenABatterySaverComesAsItOpens() { halfway(opening = true); animatorScale(0f); opensOnce() }
+
+    private fun screenOffAndOn(opening: Boolean) {
+        halfway(opening)
+        controller.pause().stop()
+        idle(20_000)
+        assertEquals("nobody looks", emptyList<String?>(), started())
+        assertTrue(FirstRun.open(app))
+        controller.restart().start().resume()
+        opensOnce()
+    }
+    @Test fun itWaitsForTheScreenAsItLands() = screenOffAndOn(opening = false)
+    @Test fun itWaitsForTheScreenAsItOpens() = screenOffAndOn(opening = true)
+
+    private fun destroyed(opening: Boolean, dark: Long) {
+        halfway(opening)
+        controller.pause().stop()
+        idle(dark)
+        controller.destroy()
+        idle(20_000)
+        assertEquals("it's gone", emptyList<String?>(), started())
+        assertTrue("nothing says it's done", FirstRun.open(app))
+    }
+    @Test fun endedAsItLandsItOpensNothing() = destroyed(opening = false, dark = 0)
+    @Test fun endedAsItOpensItOpensNothing() = destroyed(opening = true, dark = 0)
+    @Test fun endedInTheDarkItOpensNothing() = destroyed(opening = false, dark = 5_000)
 
     private fun leaveAnd(at: String, upTo: () -> Unit) {
         open(); type(at); logIn(at)

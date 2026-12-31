@@ -1162,6 +1162,21 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
     return result
 
 
+def expand_button_cards(value, templates: dict, enclosing: tuple[str, ...] = ()):
+    """`value`, a dashboard's views, with every button-card's templates merged in before anything reads it, a card nested in the
+    result too (the engine's ButtonCardTemplates.expandDashboard). One inside itself again, or whose template is missing, stays."""
+    if isinstance(value, list):
+        return [expand_button_cards(v, templates, enclosing) for v in value]
+    if not isinstance(value, dict):
+        return value
+    if value.get("type") == "custom:button-card" and value.get("template"):
+        config = json.dumps(value, sort_keys=True, default=str)
+        merged = None if config in enclosing or len(enclosing) >= 16 else expand_button_card(value, templates)
+        if merged is not None:
+            value, enclosing = merged, (*enclosing, config)
+    return {k: expand_button_cards(v, templates, enclosing) for k, v in value.items()}
+
+
 def _is_html(s: str) -> bool:
     """HTML the browser would parse: a tag, or a character reference the engine doesn't decode (ButtonCardCompat.isHtml)."""
     def decodes(ref: str) -> bool:
@@ -2950,19 +2965,13 @@ def js_truthy(value) -> bool:
     return isinstance(value, (list, dict)) or bool(value)
 
 
-def energy_follower(card: dict, depth: int = 0, enclosing: tuple[str, ...] = ()) -> str | None:
+def energy_follower(card: dict, depth: int = 0) -> str | None:
     """The first custom card in `card`, itself or anywhere inside it, that takes its period from Home Assistant's energy
     collection, which an island's page doesn't have (WebFallback.energyFollower)."""
     if depth > 32:
         return None
     raw_type = card.get("type")
     ctype = raw_type.strip() if isinstance(raw_type, str) else ""
-    if ctype == "custom:button-card" and card.get("template"):
-        # The engine merges a button-card's templates before it looks (ButtonCardTemplates), but not one inside itself again.
-        config = json.dumps(card, sort_keys=True, default=str)
-        if config not in enclosing and len(enclosing) < 16:
-            card = expand_button_card(card, TEMPLATES) or card
-            enclosing = (*enclosing, config)
     if ctype.startswith("custom:") and ctype not in NATIVE_HACS_TYPES:
         off = COMPAT["energyFollowers"].get(ctype)
         if js_truthy(card.get("energy_date_selection")) or js_truthy(card.get("collection_key")) or (off is not None and card.get(off) is not False):
@@ -2972,7 +2981,7 @@ def energy_follower(card: dict, depth: int = 0, enclosing: tuple[str, ...] = ())
         if d > 32:
             return None
         if isinstance(value, dict):
-            return energy_follower(value, d, enclosing)
+            return energy_follower(value, d)
         if isinstance(value, list):
             return next((hit for item in value if (hit := walk(item, d + 1))), None)
         return None
@@ -3343,6 +3352,22 @@ def _has_unsupported_analog_face_background(card: dict) -> bool:
     return "gradient(" in lower and not _is_supported_strict_gradient(last)
 
 
+def button_element_reasons(card: dict) -> list[str]:
+    """A button-card on a picture-elements card that Vitro doesn't draw (WebFallback.buttonElementReason): a browser view's
+    page would cover the picture."""
+    out = []
+    for el in card.get("elements") if isinstance(card.get("elements"), list) else []:
+        kind = el.get("type") if isinstance(el, dict) else None
+        if kind == "conditional":
+            out += button_element_reasons(el)
+        elif kind == "custom:button-card":
+            why = option_reasons(el, kind)
+            mod = card_mod_reason(el, kind)
+            if why or mod:
+                out.append(f"a `{kind}` on a picture-elements card (change this and Vitro draws it: {why[0] if why else mod})")
+    return out
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -3499,6 +3524,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
         # The island can't draw it: what its native card doesn't draw as HA does sends the view to HA's frontend.
         frontend = own_frontend_reasons(card, ctype) + native_option_reasons(card, ctype)
+        if ctype == "picture-elements":
+            frontend += button_element_reasons(card)
         if ctype == "custom:mod-card":
             cm = card_mod_reason(card, ctype)
             if cm:
@@ -3532,7 +3559,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         built_in = wrapped_built_in(card)
         if built_in:
             counts["tier3"] += 1
-            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': `{ctype}`, a custom card Vitro doesn't have: a browser view can't draw the built-in `{built_in}` card in it")
             return
         reasons = ["a custom card with no native renderer"]
     else:
@@ -3567,8 +3594,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
-    # The engine expands a button-card's templates before it looks.
-    if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
+    if names_icon(card):
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
     if ctype in NATIVE_OPTIONS["themedCards"] and names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
@@ -3611,8 +3637,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                 walk_card(child, f"{loc}.entities[{i}]", counts, triggers, warnings)
         return
     if ctype == "custom:button-card":
-        expanded = expand_button_card(card, TEMPLATES) or card
-        if expanded.get("styles") or expanded.get("state"):
+        if card.get("styles") or card.get("state"):
             warnings.append(f"  WARN  {loc}: button-card styles are drawn natively only in Vitro's subset (see the site checker)")
     if not (ctype in CONTAINER_TYPES and children):
         counts["tier1" if ctype in NATIVE_CORE_TYPES else "tier2"] += 1
@@ -3726,7 +3751,7 @@ def audit(data: dict, unchecked: list[str] | None = None) -> int:
     pages = 0
     needs_panel_check = False
 
-    for vi, view in enumerate(views):
+    for vi, view in enumerate(expand_button_cards(views, TEMPLATES)):
         if not isinstance(view, dict):
             continue
         vname = view.get("path") or view.get("title") or f"view_{vi}"

@@ -13,6 +13,8 @@ import android.widget.TextView
 import dev.glassworks.i18n.Language
 import dev.glassworks.i18n.Languages
 import dev.glassworks.radio.FixedReadout
+import dev.glassworks.radio.ui.RadioFollowUp
+import dev.glassworks.radio.ui.RadioSetupScreen
 import dev.glassworks.radio.ui.RoleStyle
 import dev.glassworks.ui.Mockup
 import org.junit.After
@@ -61,8 +63,8 @@ class RadioSetupFitTest {
         val end = scroll.height - if (scroll.canScrollVertically(1)) scroll.verticalFadingEdgeLength else 0
         fun bottom(v: View) = Rect(0, 0, v.width, v.height).also { scroll.offsetDescendantRectToMyCoords(v, it) }.bottom
         val lines = address.layout
-        if (lines.lineCount != 1 || lines.getEllipsisCount(0) != 0) wrong += "$at: ${address.text} isn't whole"
-        if (bottom(address) > end) wrong += "$at: ${address.text} ends ${bottom(address) - end} px too low"
+        if (lines.lineCount != 1 || lines.getEllipsisCount(0) != 0) wrong += "$at: the address isn't whole"
+        if (bottom(address) > end) wrong += "$at: the address ends ${bottom(address) - end} px too low"
         if (code) {
             val qr = code(s)
             // Its white rim may start to fade: that still scans.
@@ -141,14 +143,59 @@ class RadioSetupFitTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
+    @Test fun theTitleFollowsTheRadioThroughFailureAndRecovery() {
+        val on = RadioPages.Screen(480, 480, 160)
+        val radio = FixedReadout(RadioPages.facts(RadioPages.Page.ERROR, ip))
+        val s = RadioPages.show(on, "en", RadioPages.Page.ERROR, ip, readout = radio)
+        for (page in listOf(RadioPages.Page.ERROR, RadioPages.Page.ZIGBEE, RadioPages.Page.ERROR)) {
+            radio.facts = RadioPages.facts(page, ip)
+            RadioPages.draw(s, on)
+            val words = SetupEyes.texts(s)
+            val failed = page == RadioPages.Page.ERROR
+            assertEquals(failed, "Zigbee coordinator isn't working" in words)
+            assertEquals(!failed, "Zigbee coordinator is on" in words)
+            assertEquals(failed, "Try restarting the panel. The radio didn't answer." in words)
+            assertFalse(words.any { "cpcd" in it })
+        }
+    }
+
     /** What went wrong is said first, and the address stands right under it. */
     @Test fun anErrorComesFirst() {
-        for (on in PANELS) for (language in listOf("en", "de")) {
-            val s = page(on.w, on.h, on.dpi, language, RadioPages.Page.ERROR)
-            val error = views(s).filterIsInstance<TextView>().single { it.isShown && "didn't answer" in it.text }
-            assertTrue("$on, $language: the error is in sight", SetupEyes.whole(s, error))
-            assertTrue("$on, $language: the address is under it", SetupEyes.box(s, error).bottom <= SetupEyes.box(s, address(s)).top)
-            assertEquals("", wrong(s, "$on, $language", code = false).joinToString("\n"))
+        val problems = ArrayList<String>()
+        val squares = listOf(213, 320, 420).map { dpi -> RadioPages.Screen(3 * dpi, 3 * dpi, dpi) }
+        for (on in PANELS + squares) for (language in Languages.tags) for (page in PAGES) {
+            val radio = FixedReadout(RadioPages.facts(page, ip))
+            val s = RadioPages.show(on, language, page, ip, readout = radio)
+            // Include failures from the previous role too: the controller can report a failed switch.
+            val cases = listOf(
+                "cpcd socket missing", "Silicon Labs zigbeed keeps exiting (try the Aqara stack)",
+                "radio firmware missing after an interrupted flash: flash Aqara stock", "interrupted switch, recovery failed",
+                "no glassworks_serial_bridge in the boot image", "joining failed 21 times (dataset rejected?): send a new one",
+                "join failed", "leave failed", "firewall rules for tcp:6638 could not be set", "unknown failure",
+                "reinstall the radio frame bundle to restore SONOFF",
+            ).map { RadioPages.facts(page, ip).copy(status = "error ${page.mode.label}: $it") }
+            val longest = cases.sortedByDescending { RadioFollowUp.statusDetail(it).length }.take(3)
+            val old = RadioPages.facts(page, ip).copy(status = "${page.mode.label} needs the root helper v4 or newer")
+            for (facts in longest + old) {
+                val advice = RadioFollowUp.statusDetail(facts)
+                radio.facts = facts
+                RadioPages.draw(s, on)
+                val at = "$on, $language, $page, $advice"
+                val error = SetupEyes.shown(s).single { it.text.toString() == advice }
+                assertTrue("$at: the error is in sight", SetupEyes.whole(s, error))
+                assertTrue("$at: the address is under it", SetupEyes.box(s, error).bottom <= SetupEyes.box(s, address(s)).top)
+                problems += wrong(s, at, code = false)
+            }
+        }
+        assertEquals("", problems.joinToString("\n"))
+    }
+
+    @Test fun theTimeoutIsInSightUnderTheChoices() {
+        for (on in PANELS) for (language in Languages.tags) {
+            val s = RadioPages.show(on, language, RadioPages.Page.QUESTION, timeout = true)
+            val status = SetupEyes.shown(s).single { RadioSetupScreen.DIDNT_ANSWER in it.text }
+            assertTrue("$on, $language: the timeout is in sight", SetupEyes.whole(s, status))
+            assertTrue("$on, $language: the timeout is whole", (0 until status.lineCount).all { status.layout.getEllipsisCount(it) == 0 })
         }
     }
 

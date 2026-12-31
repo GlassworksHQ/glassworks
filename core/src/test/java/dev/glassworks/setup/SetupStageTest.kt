@@ -79,6 +79,12 @@ class SetupStageTest {
 
     private fun picture() = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).let { it.drawColor(0xFF0A0B0F.toInt()); stage.draw(it) } }
 
+    /** The first row with something of the stack in it. */
+    private fun topOf(b: Bitmap): Int {
+        val row = IntArray(b.width)
+        return (0 until b.height).first { y -> b.getPixels(row, 0, b.width, 0, y, b.width, 1); row.any { Color.green(it) > 0x30 } }
+    }
+
     private fun light(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Float {
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, x, y, w, h)
@@ -91,6 +97,40 @@ class SetupStageTest {
         var most = 0f
         repeat(frames) { stage.previewAfter(16f); val now = light(picture(), 96, 120, 280, 260); most = maxOf(most, kotlin.math.abs(now - was)); was = now }
         return most
+    }
+
+    /** As Glassworks Pocket has it: its words say where there's room, and a step alone never moves it. */
+    @Test fun whoeverShowsItCanPutItAnywhere() {
+        fun at() = stage.now.run { listOf(left, top, unit) }
+        stage.stand(PlateStack.Place(20f, 30f, 1.5f), there = true, ms = 0f)
+        stage.show(SetupStage.Scene(seeks = true))
+        assertEquals(listOf(20f, 30f, 1.5f), at())
+        pass(400)
+        assertTrue("rings go out", stage.ringsOut > 0)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(1_500)
+        assertEquals("it stays", listOf(20f, 30f, 1.5f), at())
+        assertEquals(1f, stage.litNow(0), 0f)
+        stage.stand(PlateStack.Place(200f, 90f, 1f), there = true, ms = 900f)
+        pass(300)
+        assertTrue("on its way: ${at()}", at()[0] > 20f && at()[2] < 1.5f)
+        pass(1_000)
+        assertEquals(listOf(200f, 90f, 1f), at())
+        assertFalse(stage.running)
+        // The same size elsewhere: the plates themselves go there, with everything else, and don't jump.
+        stage.can = SetupMove.QUIET // only the plates, no soft light around them
+        val from = topOf(picture())
+        stage.stand(PlateStack.Place(200f, 150f, 1f), there = true, ms = 900f)
+        repeat(6) {
+            pass(128)
+            val top = topOf(picture())
+            assertEquals("the plates are where the camera is", from + stage.now.top - 90f, top.toFloat(), 1f)
+            if (it == 0) assertTrue("neither here nor there yet: $top", top in from + 5..from + 55)
+        }
+        pass(1_000)
+        assertEquals(from + 60, topOf(picture()))
+        stage.stand(PlateStack.Place(200f, 150f, 1f), there = false, ms = 0f)
+        assertEquals("no room for it", 0f, stage.glassUp, 0f)
     }
 
     @Test fun theCodeLiesDownAsYourPlate() {
@@ -195,6 +235,26 @@ class SetupStageTest {
         val s = picture()
         stage.show(SetupStage.Scene(plates = 1, held = code.copy()))
         assertTrue(s.sameAs(picture()))
+    }
+
+    /** Somebody who takes "Use a different one" at once is ahead of the light for the home that was found. */
+    @Test fun aHomeLeftAtOnceDoesNotLightItsPlateLater() {
+        pass(50)
+        for (then in listOf(SetupStage.Scene(), SetupStage.Scene(seeks = true))) {
+            stage.show(SetupStage.Scene(seeks = true))
+            pass(400)
+            stage.show(SetupStage.Scene(plates = 1))
+            pass(250)
+            assertEquals("the last ring is still on its way in", 0f, stage.litNow(0), 0f)
+            stage.show(then)
+            pass(900)
+            assertEquals("$then", 0f, stage.litNow(0), 0f)
+        }
+        stage.show(SetupStage.Scene(plates = 2))
+        pass(50)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(900)
+        assertEquals("one is still there", listOf(1f, 0f), (0..1).map(stage::litNow))
     }
 
     @Test fun onlyALookThatGoesOnKeepsDrawing() {
@@ -742,6 +802,48 @@ class SetupStageTest {
         later(5_000)
         assertEquals("it goes on as the screen wakes", 1, done())
         ShadowChoreographer.setPaused(false)
+    }
+
+    /** Pocket's setup ends with what comes along: it can't wait for frames that Android ended, and slow ones aren't cut short. */
+    @Test fun whatComesAlongAlsoArrivesWithoutFrames() {
+        val frames = SetupStage::class.java.getDeclaredField("frames").apply { isAccessible = true }.get(stage) as android.animation.ValueAnimator
+        fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        var done = 0
+        var far = 0f
+        fun go() { done = 0; far = 0f; stage.along(900f, { far = it }) { done++ } }
+        stage.show(SetupStage.Scene(plates = 2))
+        pass(3_000)
+
+        go()
+        pass(400)
+        assertTrue("on its way: $far", far in .3f.. .6f)
+        frames.cancel()
+        later(1_000)
+        assertEquals("not at once", 0, done)
+        later(4_000)
+        assertEquals("and then once", 1, done)
+
+        go()
+        pass(400)
+        stage.awake = false
+        later(10_000)
+        assertEquals("it waits for the screen", 0, done)
+        stage.awake = true
+        pass(200)
+        assertTrue("and goes on from there: $far", done == 0 && far in .5f.. .9f)
+        pass(1_000)
+        assertEquals(1, done)
+
+        go()
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(200))
+        // Robolectric ends even an infinite animator after two rounds: a flash starts it anew.
+        fun slowly() { repeat(6) { later(200) }; stage.flash() }
+        repeat(3) { slowly() }
+        assertTrue("a frame every 200 ms is slow, and after 3.6 s it's still on its way: $far", done == 0 && far in .6f.. .95f)
+        repeat(3) { slowly() }
+        assertEquals(1, done)
+        later(10_000)
+        assertEquals("never twice", 1, done)
     }
 
     /** What a dashboard looks like is known a moment after its name: its picture comes up through the blank one, not at once. */

@@ -110,7 +110,12 @@ class RadioSwitchFlowTest {
         val error = "error ${coordinator.mode.label}: UART busy (wanted ${waiting.mode.label})"
         h.view.bind(waiting.copy(status = error))
         assertEquals(null, h.view.flow.switching)
-        assertTrue(h.texts().toString(), error in h.texts())
+        assertTrue("Wait a moment and try again. The radio is busy." in h.texts())
+        assertFalse(error in h.texts())
+        h.press(h.texts().single { it.startsWith("How does this work?") })
+        assertTrue(error in h.texts())
+        h.view.bind(waiting.copy(status = "ok ${waiting.mode.label}: not in a network"))
+        assertFalse(error in h.texts())
         assertFalse(h.texts().any { it.startsWith("Starting") })
     }
 

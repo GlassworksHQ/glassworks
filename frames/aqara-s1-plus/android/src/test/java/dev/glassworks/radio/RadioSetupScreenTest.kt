@@ -331,7 +331,8 @@ class RadioSetupScreenTest {
 
     @Test
     fun anotherModeOrOneThatFailedOrStoppedIsAskedFor() {
-        runningPanel(RadioMode.ZIGBEE_TCP, "error zigbee_tcp: zigbeed did not start").first.setFromSetup(RadioMode.ZIGBEE_TCP)
+        val failed = runningPanel(RadioMode.ZIGBEE_TCP, "error zigbee_tcp: cpcd socket missing").first
+        assertEquals("Try restarting the panel. The radio didn't answer.", failed.setFromSetup(RadioMode.ZIGBEE_TCP))
         assertEquals("it failed", listOf(RadioHelper.SERVICE), init.restarts)
 
         val stopped = runningPanel(RadioMode.ZIGBEE_TCP, "ok zigbee_tcp: listening").first

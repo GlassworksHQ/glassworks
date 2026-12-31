@@ -105,11 +105,13 @@ internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
     }
     stop = {
         scroller?.cancelRestore = null
+        scroller?.restoreTargetY = 0
         scroll.removeOnLayoutChangeListener(listener)
         scroll.removeOnAttachStateChangeListener(detach)
         scroll.removeCallbacks(timeout)
     }
     scroller?.cancelRestore = stop
+    scroller?.restoreTargetY = y
     scroll.addOnLayoutChangeListener(listener)
     scroll.addOnAttachStateChangeListener(detach)
     scroll.postDelayed(timeout, RESTORE_SCROLL_MS)

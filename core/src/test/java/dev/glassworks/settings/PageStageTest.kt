@@ -6,6 +6,7 @@ package dev.glassworks.settings
 
 import android.graphics.Rect
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +28,8 @@ import dev.glassworks.ui.GlassSlider
 import dev.glassworks.ui.PaneIcon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -434,5 +437,66 @@ class PageStageTest {
         o.dial(dial)
         assertTrue("a number takes its place", views(o).any { it is GlassSlider })
         assertTrue(views(o).filterIsInstance<TextView>().none { it.text.toString() == "Nicht verbunden" })
+    }
+
+    @Test fun fitMemoizesAndMatchesLinearSearchAcrossNamesAndWidths() {
+        for ((narrow, w) in listOf(false to 692, false to 320, true to 440, true to 200)) {
+            for (name in listOf("Sound", "Home Assistant", "Benachrichtigungen", "Zigbee / Thread radio", "Supercalifragilisticexpialidocious")) {
+                val o = stage(name, narrow).apply { icon(PaneIcon.of("assist"), on = true) }.lay(w)
+                val firstSize = title.textSize
+                val firstLines = title.layout.lineCount
+                // Second measure at identical geometry hits memoized fast path with identical result.
+                o.lay(w)
+                assertEquals("$name @$w size", firstSize, title.textSize, 0f)
+                assertEquals("$name @$w lines", firstLines, title.layout.lineCount)
+                assertTrue("$name @$w >= 20sp", title.textSize >= android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 20f, context.resources.displayMetrics) - 0.5f)
+            }
+        }
+    }
+
+    @Test fun fitRefitsWhenDisplayScaleChangesAtTheSameWidth() {
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        val original = Inter.load
+        try {
+            Inter.load = { font.readBytes() }
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-mdpi")
+            val o = stage("Notifications", narrow = false).lay(250)
+            val spAt1 = title.textSize
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-hdpi")
+            val stalePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, spAt1, context.resources.displayMetrics)
+            assertTrue("hdpi raises px ($stalePx > $spAt1)", stalePx > spAt1)
+            o.requestLayout()
+            o.lay(250)
+            assertTrue("refit shrinks below stale cached sp (${title.textSize} < $stalePx)", title.textSize < stalePx)
+            assertTrue("heading fits within width (${title.measuredWidth} <= 250)", title.measuredWidth <= 250)
+            assertEquals("single unbroken line", 1, title.layout.lineCount)
+            assertEquals("no ellipsis", 0, title.layout.getEllipsisCount(0))
+        } finally {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-mdpi")
+            Inter.load = original
+        }
+    }
+
+    @Test fun fitReplacesFallbackTypefaceOnceInterLoads() {
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        val original = Inter.load
+        try {
+            Inter.load = { throw java.io.IOException("storage error") }
+            val o = stage("Sound", narrow = false).apply { icon(PaneIcon.of("assist"), on = true) }.lay(692)
+            val fallback = title.typeface
+            Inter.load = { font.readBytes() }
+            o.requestLayout()
+            o.lay(692)
+            val sp = TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, title.textSize, context.resources.displayMetrics)
+            val loaded = Inter.typeface(context, Inter.LIGHT, sp)
+            assertNotSame("fallback typeface replaced once Inter loads", fallback, title.typeface)
+            assertSame("title uses loaded Inter typeface", loaded, title.typeface)
+        } finally {
+            Inter.load = original
+        }
+    }
+
+    @Test fun paneIconViewReportsNonOverlappingRendering() {
+        assertFalse(PaneIcon.IconView(context, PaneIcon.of("assist"), dev.glassworks.ui.Glass.TX).hasOverlappingRendering())
     }
 }

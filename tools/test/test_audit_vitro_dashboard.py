@@ -138,6 +138,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     rc, out, _ = run_audit({"views": [case["view"]]})
                     self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
 
+    def test_unread_options_and_button_elements_match_engine(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
+            if case["what"].startswith("#5565:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"button_card_templates": case.get("templates", {}), "views": [{"cards": [case["card"]]}]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+                    self.assertEqual(case["route"] == "frontend", "HA PAGE" in out, out)
+                    if "reason" in case:
+                        self.assertIn(case["reason"], out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
@@ -246,6 +257,13 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertIn("home/card[0]", out)
             self.assertNotIn("home/card[1]", out)
             self.assertNotIn("home/card[2]", out)
+            element = {"type": "custom:button-card", "template": "from_url", "style": {"left": "50%", "top": "50%", "width": "20%"}}
+            for el in (element, {"type": "conditional", "conditions": [], "elements": [element]}):
+                _, out, _ = run_audit({
+                    "button_card_templates_url": url,
+                    "views": [{"path": "home", "cards": [{"type": "picture-elements", "image": "/local/plan.png", "elements": [el]}]}],
+                })
+                self.assertRegex(out, r"a `custom:button-card` on a picture-elements card \(change this and Vitro draws it: .*button_card_templates_url")
         for empty in ("", [], [""]):
             rc, out, _ = run_audit({
                 "button_card_templates_url": empty,
