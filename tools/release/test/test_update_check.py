@@ -118,6 +118,11 @@ class Setup(unittest.TestCase):
     def test_the_last_screen_opens_the_dashboard_by_its_name(self):
         self.assertEqual(self.tap(*self.BEHIND, "Open Clarity", picked=True), "Open")
 
+    def test_the_row_that_makes_it_the_home_app_is_left_alone(self):
+        self.assertEqual(self.tap(*self.BEHIND, "Make it feel built in", "Open by itself", "Turn on", "Continue", "More"), "Continue")
+        self.assertEqual(self.tap("Open by itself, Starts with your dashboard, also after a power cut., Turn on", "Continue", picked=True), "Continue")
+        self.assertIsNone(self.tap("Open by itself, Starts with your dashboard, also after a power cut., Turn on", picked=True))
+
     def test_nothing_on_the_dashboard(self):
         self.assertIsNone(self.tap(*self.BEHIND, "Opening hours", picked=True))
 
@@ -154,6 +159,82 @@ class OnlyAnEmulator(unittest.TestCase):
                         ran = f.read().splitlines()
                     self.assertEqual(len(ran), asked)
                     self.assertTrue(all("shell getprop" in r for r in ran), ran)
+
+
+class Seeds(unittest.TestCase):
+    """What's written into the old version, in the app's own file format."""
+    class Emu:
+        package = "p"
+
+        def __init__(self, files): self.files, self.pushed = files, None
+
+        def sh(self, cmd, **k):
+            if cmd.endswith("ls shared_prefs"):
+                return "\n".join(self.files)
+            name = cmd.split("> shared_prefs/")[1].split("'")[0]
+            self.files[name] = self.pushed
+            return ""
+
+        def adb(self, *a, binary=False, **k):
+            if a[0] == "push":
+                with open(a[1], "rb") as f:
+                    self.pushed = f.read()
+                return ""
+            return self.files[a[-1].split("/")[-1]]
+
+    def test_an_app_file_keeps_the_rest(self):
+        emu = self.Emu({"kiosk.xml": b'<map><float name="zoom" value="1.0" /><string name="url">x</string></map>'})
+        U.write_settings(emu, {"zoom": 1.25, "wake_word": "hey_mycroft"})
+        root = U.ET.fromstring(emu.files["kiosk.xml"])
+        self.assertEqual({e.get("name"): (e.tag, e.get("value") or e.text) for e in root},
+                         {"url": ("string", "x"), "zoom": ("float", "1.25"), "wake_word": ("string", "hey_mycroft")})
+
+    def test_a_file_the_app_has_not_made_yet(self):
+        emu = self.Emu({"kiosk.xml": b"<map />"})
+        U.write_settings(emu, U.ENERGY, "vitro_energy")
+        self.assertEqual({e.get("name"): e.text for e in U.ET.fromstring(emu.files["vitro_energy.xml"])}, U.ENERGY)
+        self.assertEqual(emu.files["kiosk.xml"], b"<map />")
+
+    def test_the_made_up_sign_in_names_itself(self):
+        got = U.json.loads(U.signed_in(b'{"access_token": "clarity-access", "expires_in": 5}'))
+        head, body, _ = got["access_token"].split(".")
+        self.assertEqual(U.json.loads(U.base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))), {"iss": "update-check"})
+        self.assertEqual((U.base64.urlsafe_b64decode(head + "="), got["expires_in"]), (b"{}", 5))
+
+    def test_a_held_answer_waits_and_the_next_one_does_not(self):
+        given = []
+        with tempfile.TemporaryDirectory() as d:
+            flag = os.path.join(d, "hold")
+            handler = U.held(lambda c, m: given.append(m), flag, wait=lambda s: U.time.sleep(.01))
+            open(flag, "w").close()
+            handler(None, 1)
+            U.time.sleep(.05)
+            self.assertEqual(given, [])
+            os.unlink(flag)
+            for t in U.threading.enumerate():
+                if t is not U.threading.current_thread():
+                    t.join(2)
+            handler(None, 2)
+            self.assertEqual(given, [1, 2])
+            with open(f"{flag}.log") as f:
+                self.assertEqual(f.read().split(), ["held", "given"])
+
+    def test_the_stored_dashboard(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(U.from_storage(True, ["held"], True), [])
+            self.assertEqual(U.from_storage(False, ["held"], False), [])
+            self.assertIn("MISSING", U.from_storage(False, ["held"], True)[0])
+            self.assertIn("UNKNOWN", U.from_storage(True, [], True)[0])
+            self.assertIn("UNKNOWN", U.from_storage(True, ["held", "given"], True)[0])
+
+    def test_what_has_to_be_there_before_the_update(self):
+        old, web, vitro = U.seeded("vitro", False), U.seeded("web", True), U.seeded("vitro", True)
+        self.assertIn("kiosk|wake_word", old)
+        self.assertFalse([k for k in old if "energy" in k or "sound_url" in k])
+        self.assertIn("kiosk|wake_sound_url", web)
+        self.assertNotIn("ha_page_storage|copy", web)
+        self.assertIn("ha_page_storage|copy", vitro)
+        self.assertEqual(len([k for k in vitro if k.startswith("vitro_energy|")]), 3)
 
 
 if __name__ == "__main__":
