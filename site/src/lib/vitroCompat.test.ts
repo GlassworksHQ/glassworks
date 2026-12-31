@@ -874,6 +874,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
   it("notes a layout-card grid whose gap is a variable", () => {
     const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
     expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    const both = { "grid-row-gap": "4px", "grid-column-gap": "4px" };
+    expect(warnings({ "grid-gap": "var(--g)", ...both }), "others go over it").toEqual([]);
+    expect(warnings({ ...both, "grid-gap": "var(--g)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "var(--g)", "grid-row-gap": "4px" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ ...both, mediaquery: { "(max-width: 800px)": { "grid-row-gap": "var(--g)", "grid-gap": "2px" } } })).toEqual([]);
     expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
     expect(warnings({ "grid-gap": "8px" })).toEqual([]);
   });

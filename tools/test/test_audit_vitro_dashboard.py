@@ -168,6 +168,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(case["cells"], [list(p) for p in placed])
                 self.assertEqual(case["size"][1], width)
 
+    def test_only_a_gap_that_counts_is_noted(self):
+        both = {"grid-row-gap": "4px", "grid-column-gap": "4px"}
+        for layout, noted in (({"grid-gap": "var(--g)"}, True), ({"grid-gap": "var(--g)", **both}, False), ({**both, "grid-gap": "var(--g)"}, True),
+                              ({"grid-gap": "var(--g)", "grid-row-gap": "4px"}, True),
+                              ({**both, "mediaquery": {"(max-width: 800px)": {"grid-row-gap": "var(--g)", "grid-gap": "2px"}}}, False),
+                              ({**both, "mediaquery": {"(max-width: 800px)": {"grid-row-gap": "var(--g)"}}}, True)):
+            with self.subTest(layout=layout):
+                _, out, _ = run_audit({"views": [{"type": "custom:grid-layout", "layout": layout, "cards": []}]})
+                self.assertEqual(noted, "if the variable in one of the grid's gaps" in out, out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:

@@ -19,6 +19,7 @@ const PLACES = [
   { what: 'an end at the first line reaches before the template', cols: 2, cards: [{}, { 'grid-column-end': 1 }, {}, {}] },
   { what: 'negative lines', cols: 3, cards: [{ 'grid-column': '-3 / -1' }, { 'grid-column': -1 }, { 'grid-column': '1 / -2' }, {}] },
   { what: 'negative lines before the template', cols: 2, cards: [{ 'grid-column': -5 }, {}, {}, { 'grid-column': 1 }] },
+  { what: 'zeros before a number', cols: 3, cards: [{ 'grid-column': '+0000000000002' }, { 'grid-column': '-0000000000002' }, { 'grid-column': 'span 0000000000002' }, {}] },
   { what: 'negative rows count the template alone', cols: 2, rows: 2, cards: [{ 'grid-row': '1 / -1' }, { 'grid-row': -1 }, {}, {}, {}] },
   { what: 'lines the wrong way round, and the same line twice', cols: 3, cards: [{ 'grid-column': '3 / 1' }, { 'grid-column': '2 / 2' }, { 'grid-row': '3 / 1' }] },
   { what: 'rows alone come before the others', cols: 2, cards: [{}, { 'grid-row': 1 }, {}, { 'grid-row': 1 }, {}] },
