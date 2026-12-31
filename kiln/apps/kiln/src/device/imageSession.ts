@@ -24,7 +24,7 @@ import {
   type PlannedStep, type PrepareStep, type RestoredFile,
 } from '@glassworks/kiln-core';
 import { buildAgentPageUrl, type BluetoothLike } from './channels';
-import { InPlaceReceiver, UnverifiedBundle, fallbackWords, fromHexString, hotspotUrls, inPlaceId, memoryInPlaceStore, newSecret, restorePointZip, sameRestorePoint, toHexString, type InPlaceStore, type Received } from './inPlace';
+import { InPlaceReceiver, UnverifiedBundle, fallbackWords, fromHexString, hotspotUrls, inPlaceId, madeOf, memoryInPlaceStore, newSecret, restorePointZip, sameRestorePoint, toHexString, type InPlaceStore, type Received } from './inPlace';
 import type { ReceiveChannel, ReceiveProgress, ReceiveStage } from './InPlaceScreens';
 
 
@@ -144,6 +144,8 @@ export interface ImageDeps {
  */
 export type ProgressMark = { at: 'written' | 'flashed' | 'staged' | 'received' | 'undo'; image?: string; secret?: string; serial?: string; digest?: string; bundle?: string;
   wrote?: string[]; began?: string[]; restore?: { serial: string; digest: string }; readBack?: ReadBackFile[];
+  /** `received`, `flashed`: the restore point of this run, as this browser keeps it (InPlaceStore putRestore: another of the same services.jar can sit beside it). */
+  point?: string;
   /** `staged`: the device's own Wi-Fi was gone (the frame's `ownWifiGone`), so its agent got the person's network. */
   noOwnWifi?: boolean;
   /** `staged`, with `noOwnWifi`: the device's address on that network before the restart (the frame's `lanAddress`). */
@@ -250,8 +252,8 @@ export interface RestoreView {
 }
 
 /** A restore point as the way back knows it: `key`, where this browser keeps it (none for a zip the person picked). */
-type BadRestore = { why: string; error: unknown; sums?: Record<string, string> };
-type KnownRestore = KeptRestorePoint & { key?: { serial: string; digest: string }; device?: string };
+type BadRestore = { why: string; error: unknown; sums?: Record<string, string>; digest?: string };
+type KnownRestore = KeptRestorePoint & { key?: { serial: string; digest: string }; device?: string; saved?: string };
 
 /** The way back from an in-place install (installer.json `wayBack.how` restore-blocks). */
 export interface UndoView {
@@ -518,7 +520,7 @@ export class ImageSession {
   /** For the statistics: the restore points this browser listed, whose names never go out, and the error behind the one the page shows (`said`). */
   private undoListed: readonly { serial: string; digest: string }[] = [];
   private undoError?: { said: string; error: unknown };
-  /** Where this browser keeps this run's restore point: its digest there. */
+  /** Where this browser keeps this run's restore point: its digest there. In the run's marks too (`point`), as nothing else tells it from another one of the same services.jar. */
   private restoreAt?: string;
   /** Where this browser keeps the way back's restore point (its store key), once it is one this browser kept. */
   private undoKey?: { serial: string; digest: string };
@@ -567,6 +569,7 @@ export class ImageSession {
     } else if (inPlace && mark?.at === 'received' && mark.serial && mark.digest) {
       this.serial = mark.serial;
       this.bundle = { digest: mark.digest, ...(mark.bundle ? { sha256: mark.bundle } : {}) };
+      if (typeof mark.point === 'string') this.restoreAt = mark.point;
       this.wrote = new Set(Array.isArray(mark.wrote) ? mark.wrote.filter((x): x is string => typeof x === 'string') : []);
       this.began = new Set([...this.wrote, ...(Array.isArray(mark.began) ? mark.began.filter((x): x is string => typeof x === 'string') : [])]);
       this.state = { ...this.state, screen: 'fastboot', picked: wrote.id, files: waiting(wrote), changed: true, round: 2, resumed: 'received' };
@@ -577,6 +580,7 @@ export class ImageSession {
         this.cursor = this.indexOf(wrote, 'app-install');
         if (mark.serial) this.serial = mark.serial;
         if (mark.digest) this.bundle = { digest: mark.digest }; // only to find this run's restore point for its way back
+        if (typeof mark.point === 'string') this.restoreAt = mark.point;
         if (Array.isArray(mark.readBack)) this.readBack = mark.readBack.filter((x): x is ReadBackFile => typeof x?.path === 'string' && typeof x?.sha256 === 'string');
       }
     } else if (inPlace && mark?.at === 'undo') {
@@ -1144,6 +1148,7 @@ export class ImageSession {
             this.receiver = undefined;
             this.agentSaid = false;
             this.restore = undefined;
+            this.restoreAt = undefined;
             if (this.state.leftHotspot) this.set({ leftHotspot: undefined });
             this.wrote = new Set();
             this.began = new Set();
@@ -1205,7 +1210,7 @@ export class ImageSession {
               this.began = new Set();
               this.d.flashedHere?.set(); // this browser's key is in what it wrote: the keep step can read it next time
               this.d.progress?.set({ at: 'flashed', image: r.id, ...(this.serial ? { serial: this.serial } : {}), ...(this.bundle ? { digest: this.bundle.digest } : {}),
-                ...(this.readBack ? { readBack: this.readBack } : {}) });
+                ...(this.restoreAt ? { point: this.restoreAt } : {}), ...(this.readBack ? { readBack: this.readBack } : {}) });
             }
             break;
           }
@@ -1293,7 +1298,8 @@ export class ImageSession {
   private markReceived() {
     if (!this.serial || !this.bundle) return;
     this.d.progress?.set({ at: 'received', image: this.recipe.id, serial: this.serial, digest: this.bundle.digest,
-      ...(this.bundle.sha256 ? { bundle: this.bundle.sha256 } : {}), wrote: [...this.wrote], began: [...this.began] });
+      ...(this.bundle.sha256 ? { bundle: this.bundle.sha256 } : {}), wrote: [...this.wrote], began: [...this.began],
+      ...(this.restoreAt ? { point: this.restoreAt } : {}) });
   }
 
   /** The bundle, from memory or this browser's storage (a reload after it came). */
@@ -1491,6 +1497,7 @@ export class ImageSession {
     this.secret = undefined;
     this.wrote = new Set();
     this.began = new Set();
+    this.restoreAt = undefined; // this run's isn't made yet
     const sha256 = await sha256Hex(got.bytes);
     this.bundle = { bytes: got.bytes, digest: got.digest, sha256, extents: got.extents };
     this.log('Bundle received');
@@ -1523,6 +1530,10 @@ export class ImageSession {
         // this same restore point, kept by an earlier try, stays as it was: its manifest differs only in when it was made
         if (!got || !sameRestorePoint([got], [f])) throw new Error(`${f.filename} didn't read back as it was saved`);
       }
+      // one that was here already keeps its date, so when it was saved now goes beside it: the person may have to choose by that
+      const made = (l: readonly NamedPart[] | undefined) => madeOf(l?.find((f) => f.filename === 'manifest.json')?.data);
+      const now = made(rp.files);
+      if (now && made(back) !== now) await this.store().markSaved(serial, at, now);
       const sum = await sha256Hex(rp.files[0]!.data);
       if (stale()) return;
       this.log('', `${rp.sparse}: saved and read back, SHA-256 ${sum}`);
@@ -1562,7 +1573,7 @@ export class ImageSession {
    */
   async restoreZip(): Promise<{ blob: Blob; name: string }> {
     const run = this.run;
-    const files = this.restore?.files ?? (this.serial && this.bundle ? await this.store().getRestore(this.serial, this.restoreAt ?? this.bundle.digest) : undefined);
+    const files = this.restore?.files ?? await this.ownRestore();
     if (!files) throw new Error(t('image.restorePoint.noDownload'));
     const zip = await restorePointZip(this.recipe.id, files);
     const rp = this.state.restorePoint;
@@ -1573,6 +1584,21 @@ export class ImageSession {
     return zip;
   }
 
+  /** This run's restore point as this browser keeps it. A mark from before `point` finds it only when no other one can be meant. */
+  private async ownRestore(): Promise<NamedPart[] | undefined> {
+    if (!this.serial) return undefined;
+    const serial = this.serial;
+    const own = (await this.store().restores()).filter((k) => k.serial === serial && this.isOwn(k.digest));
+    return own.length === 1 ? this.store().getRestore(serial, own[0]!.digest) : undefined;
+  }
+
+  /** Whether a restore point kept under `digest` is this run's: by its exact name, or, where only the bundle's is known, one that can be. */
+  private isOwn(digest: string | undefined): boolean {
+    if (this.restoreAt) return digest === this.restoreAt;
+    const of = this.bundle?.digest;
+    return !!of && !!digest && (digest === of || digest.startsWith(`${of}.`));
+  }
+
   /** The person says the copy is saved on this computer: Continue opens, and a reload remembers it. */
   async confirmCopy(): Promise<void> {
     const rp = this.state.restorePoint;
@@ -1581,7 +1607,7 @@ export class ImageSession {
     this.set({ restorePoint: { ...rp, downloaded: true } });
     this.log('', 'you confirmed a copy of the restore point is saved on this computer');
     // kept with the restore point, so a reload that saves it again doesn't ask for the copy twice
-    if (rp.digest && this.serial && this.bundle && run === this.run) await this.store().markCopied(this.serial, this.restoreAt ?? this.bundle.digest, rp.digest).catch(() => undefined);
+    if (rp.digest && this.serial && this.restoreAt && run === this.run) await this.store().markCopied(this.serial, this.restoreAt, rp.digest).catch(() => undefined);
   }
 
   /** Continue on the restore point: the writes, once it is saved and checked for this run and a copy is on the computer. */
@@ -1648,19 +1674,19 @@ export class ImageSession {
     const keys = this.undoListed = await this.store().restores();
     const of = serial ?? keys[0]?.serial;
     const points: KnownRestore[] = [], bad: BadRestore[] = [];
-    for (const key of keys.filter((k) => k.serial === of)) {
+    for (const { saved, ...key } of keys.filter((k) => k.serial === of)) {
       let why: string | undefined, more: string | undefined, error: unknown;
       try {
         const files = await this.store().getRestore(key.serial, key.digest);
         if (!files) continue;
-        const p = await this.readRestore(files, key);
+        const p = { ...await this.readRestore(files, key), ...(saved ? { saved } : {}) };
         more = p.why;
         why = p.origin === 'damaged' ? t('image.restorePoint.damaged') : p.origin === 'unknown' ? t('image.restorePoint.unknown', { the: this.d.frame.the }) : undefined;
         if (!why) points.push(p);
       } catch (e) { why = (e as Error).message; error = e; }
       if (why === undefined) continue;
       const sums = await this.store().restoreSums(key.serial, key.digest).catch(() => undefined);
-      bad.push({ why, error: error ?? more ?? why, ...(sums ? { sums } : {}) });
+      bad.push({ why, error: error ?? more ?? why, digest: key.digest, ...(sums ? { sums } : {}) });
       this.log('', `a restore point in this browser can't be used: ${more ?? why}`);
     }
     return { points, bad };
@@ -1670,8 +1696,7 @@ export class ImageSession {
    * One device's restore points, by the SHA-256 of its serial: this browser's, then the zips picked. A zip that is a bad
    * one's own copy (the same files, by their SHA-256) stands in for it.
    */
-  private async restoresOf(device: string): Promise<{ points: KnownRestore[]; bad: BadRestore[] }> {
-    const picked = this.pickedRestores.filter((p) => p.device === device);
+  private async restoresOf(device: string, picked = this.pickedRestores.filter((p) => p.device === device)): Promise<{ points: KnownRestore[]; bad: BadRestore[] }> {
     let kept: { points: KnownRestore[]; bad: BadRestore[] } = { points: [], bad: [] };
     for (const s of new Set((await this.store().restores()).map((k) => k.serial))) if (await sha256Hex(new TextEncoder().encode(s)) === device) kept = await this.keptRestores(s);
     const have = await Promise.all(picked.map(async (p) => new Map(await Promise.all(p.files.map(async (f) => [f.filename, await sha256Hex(f.data)] as const)))));
@@ -1679,12 +1704,13 @@ export class ImageSession {
     return { points: [...kept.points, ...picked], bad: kept.bad.filter((b) => !copied(b)) };
   }
 
-  /** restoresOf for a picked zip. A browser that can't list its own doesn't take the zip away: it goes on, and the page says that Kiln doesn't know of others (`unlisted`). */
-  private async restoresWithPicked(device: string): Promise<{ points: KnownRestore[]; bad: BadRestore[]; unlisted?: string }> {
-    try { return await this.restoresOf(device); } catch (error) {
+  /** restoresOf for the zips picked before and the one picked `now`. A browser that can't list its own doesn't take the zip away: it goes on, and the page says that Kiln doesn't know of others (`unlisted`). */
+  private async restoresWithPicked(device: string, ...now: KnownRestore[]): Promise<{ points: KnownRestore[]; bad: BadRestore[]; unlisted?: string }> {
+    const picked = [...this.pickedRestores.filter((p) => p.device === device), ...now];
+    try { return await this.restoresOf(device, picked); } catch (error) {
       const why = (error as Error).message;
       this.log('', `this browser can't list its restore points, so Kiln knows only the ZIPs picked: ${why}`);
-      return { points: this.pickedRestores.filter((p) => p.device === device), bad: [{ why, error }], unlisted: why };
+      return { points: picked, bad: [{ why, error }], unlisted: why };
     }
   }
 
@@ -1701,20 +1727,30 @@ export class ImageSession {
     if (turn !== this.undoTurn) return {}; // another one was asked for meanwhile
     // the originals first, then by date: an order to read them in, not a choice
     const rank = { original: 0, partly: 1, changed: 2 };
-    options.sort((x, y) => rank[x.as] - rank[y.as] || (x.point.made < y.point.made ? -1 : 1));
+    options.sort((x, y) => rank[x.as] - rank[y.as] || (this.savedLast(x) < this.savedLast(y) ? -1 : 1));
     this.undoOptions = options;
     this.undoHere = points;
     this.undoSeen = seen;
     this.undoFiles = undefined;
     this.undoPoint = undefined;
     if (!options.length) return points.length || bad.length ? { needs: 'first', ...(bad[0] ? this.cantUse(bad[0].error, bad[0].why) : {}) } : {};
-    const view = { ...(run ? (o.began ? {} : { run: true }) : bad.length ? { blocked: true, ...(unlisted ? { unlisted } : {}) } : {}) };
+    // `run` recorded where its files lay right before the write that stopped. An option that writes a file it doesn't
+    // hold has that file's place from another install, so that one is as sure as without `run`
+    const sure = !!run && options.every((x) => x.point.restored.every((f) => run.restored.some((g) => g.path === f.path)));
+    const view = { ...(sure ? (o.began ? {} : { run: true }) : bad.length ? { blocked: true, ...(unlisted ? { unlisted } : {}) } : {}) };
     if (options.length > 1) return { ...view, ...this.optionsView(options) };
     return { ...view, ...this.takeOption(options[0]!) };
   }
 
+  /** When an install last saved what this one puts back, for the person to choose by: one that was here already keeps the date it was first made on. */
+  private savedLast(x: RestoreOption<KnownRestore>): string {
+    const same = x.system.filter((p) => p.restored.length === x.point.restored.length
+      && p.restored.every((f) => x.point.restored.some((g) => g.path === f.path && g.sha256.toLowerCase() === f.sha256.toLowerCase())));
+    return same.flatMap((p) => [p.made, p.saved ?? '']).reduce((a, b) => (a > b ? a : b), x.point.made);
+  }
+
   private optionsView(options: readonly RestoreOption<KnownRestore>[]): Partial<UndoView> {
-    return { options: options.map((x) => ({ made: x.point.made, kind: x.as })), differ: optionsDiffer(options) };
+    return { options: options.map((x) => ({ made: this.savedLast(x), kind: x.as })), differ: optionsDiffer(options) };
   }
 
   /** The way back goes on with this one. */
@@ -1852,19 +1888,21 @@ export class ImageSession {
   private async loadStopped(rp: typeof this.restore, inFastboot: boolean): Promise<void> {
     const turn = ++this.undoTurn;
     let view: Partial<UndoView>;
+    let several = false;
     try {
       const kept = this.serial ? await this.keptRestores(this.serial) : { points: [], bad: [] };
-      const digest = this.bundle?.digest;
-      // the last made of this bundle's: an earlier run's can sit beside it (InPlaceStore putRestore)
+      // a mark from before `point`: with several that can be this run's, none is taken for it. They are asked about like any others
+      const mine = kept.points.filter((p) => this.isOwn(p.key?.digest));
+      several = !rp && mine.length + kept.bad.filter((b) => this.isOwn(b.digest)).length > 1;
       const run = rp ? await this.readRestore(rp.files, this.serial && this.restoreAt ? { serial: this.serial, digest: this.restoreAt } : undefined)
-        : digest ? kept.points.find((p) => p.key?.digest === digest || p.key?.digest.startsWith(`${digest}.`)) : undefined;
+        : several ? undefined : mine[0];
       if (turn !== this.undoTurn) return;
       view = run ? await this.openRestore({ points: [...kept.points.filter((p) => p !== run && (!run.key || p.key?.digest !== run.key.digest)), run], bad: kept.bad }, { run })
-        : { ...(kept.bad[0] ? this.cantUse(kept.bad[0].error, kept.bad[0].why) : {}) };
+        : several ? await this.openRestore(kept) : { ...(kept.bad[0] ? this.cantUse(kept.bad[0].error, kept.bad[0].why) : {}) };
     } catch (e) { view = this.cantUse(e); }
     if (turn !== this.undoTurn) return;
     // still in fastboot (a stop before the restart): no restart over adb to ask for
-    this.set({ undo: { ...(inFastboot && view.source ? { at: 'fastboot', restarted: false } : { at: 'start' }), ...view } });
+    this.set({ undo: { ...(inFastboot && !several && view.source && !view.blocked ? { at: 'fastboot', restarted: false } : { at: 'start' }), ...view } });
   }
 
   /** A restore point zip the person picked (the copy they downloaded), checked against its SHA256SUMS. */
@@ -1884,12 +1922,14 @@ export class ImageSession {
       const picked = await this.readRestore(files);
       if (picked.origin === 'damaged') throw new Error(t('image.restorePoint.damaged'));
       if (picked.origin === 'unknown') throw new Error(t('image.restorePoint.unknown', { the: this.d.frame.the }));
-      if (picked.device) this.pickedRestores.push(picked);
-      const all = picked.device ? await this.restoresWithPicked(picked.device) : { points: [picked], bad: [] };
+      if (turn !== this.undoTurn) return;
+      const all = picked.device ? await this.restoresWithPicked(picked.device, picked) : { points: [picked], bad: [] };
       if (turn !== this.undoTurn) return;
       const view = await this.openRestore(all, { picked }); // a zip is kept by the way back before its first write
       const helped = picked.origin === 'changed' && this.undoOptions.some((x) => x.as !== 'changed' && x.system.includes(picked));
-      if (turn === this.undoTurn) this.set({ undo: { at: 'start', ...view, fileName: name, ...(helped ? { helped: true } : {}) } });
+      if (turn !== this.undoTurn) return;
+      if (picked.device) this.pickedRestores.push(picked); // only the one the page shows: a zip read too late counts for nothing
+      this.set({ undo: { at: 'start', ...view, fileName: name, ...(helped ? { helped: true } : {}) } });
     } catch (e) {
       if (turn !== this.undoTurn) return;
       [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] = [...before];
@@ -2829,6 +2869,7 @@ export class ImageSession {
     this.serial = undefined;
     this.bundle = undefined;
     this.restore = undefined;
+    this.restoreAt = undefined;
     this.wrote = new Set();
     this.began = new Set();
     this.readBack = undefined;

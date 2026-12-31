@@ -28,8 +28,10 @@ export interface InPlaceStore {
   getRestore(serial: string, digest: string): Promise<NamedPart[] | undefined>;
   /** The SHA-256 of each file of a kept restore point, as recorded when it was saved: known also when the files can't be read. */
   restoreSums(serial: string, digest: string): Promise<Record<string, string> | undefined>;
-  /** Every restore point kept, the last one made first. */
-  restores(): Promise<{ serial: string; digest: string }[]>;
+  /** Every restore point kept, the one saved last first. `saved`: when an install saved it again (markSaved), later than its manifest says. */
+  restores(): Promise<{ serial: string; digest: string; saved?: string }[]>;
+  /** Records when an install saved a restore point that was here already: it stays as it was, its date too. */
+  markSaved(serial: string, digest: string, at: string): Promise<void>;
   /**
    * Records that a copy of this restore point went to the computer: `sum`, its restore image's SHA-256. Continue waits
    * for that copy, and a reload that saves the same restore point again doesn't ask for it twice.
@@ -41,9 +43,10 @@ export interface InPlaceStore {
   persist(): Promise<boolean>;
 }
 
-interface Kept { serial: string; digest: string; bundle?: Uint8Array; restore?: NamedPart[]; copied?: string; at: number }
+interface Kept { serial: string; digest: string; bundle?: Uint8Array; restore?: NamedPart[]; copied?: string; saved?: string; at: number }
 
-const madeOf = (manifest: Uint8Array | undefined): string | undefined => {
+/** When a restore point was made, as its manifest says. */
+export const madeOf = (manifest: Uint8Array | undefined): string | undefined => {
   try {
     const at = (JSON.parse(new TextDecoder().decode(manifest)) as { createdAt?: unknown }).createdAt;
     return typeof at === 'string' ? at : undefined;
@@ -92,7 +95,8 @@ export function memoryInPlaceStore(): InPlaceStore {
       const files = kept.get(`${s}\n${d}`)?.restore;
       return files && Object.fromEntries(await Promise.all(files.map(async (f) => [f.filename, await sha256Hex(f.data)])));
     },
-    async restores() { return [...kept.values()].filter((x) => x.restore).sort((a, b) => b.at - a.at).map(({ serial, digest }) => ({ serial, digest })); },
+    async restores() { return [...kept.values()].filter((x) => x.restore).sort((a, b) => b.at - a.at).map(({ serial, digest, saved }) => ({ serial, digest, ...(saved ? { saved } : {}) })); },
+    async markSaved(s, d, when) { Object.assign(at(s, d), { saved: when, at: ++tick }); },
     async markCopied(s, d, sum) { at(s, d).copied = sum; },
     async copied(s, d, sum) { return kept.get(`${s}\n${d}`)?.copied === sum; },
     async persist() { return true; },
@@ -102,6 +106,8 @@ export function memoryInPlaceStore(): InPlaceStore {
 const BUNDLE = 'bundle';
 /** The part that records a downloaded copy of the restore point: its restore image's SHA-256. Not under `restore/`. */
 const COPIED = 'restore-copied';
+/** The part that records when an install saved a restore point that was here already. */
+const SAVED = 'restore-saved';
 
 export const inPlaceId = (serial: string, digest: string) => `${serial}-${digest}`;
 
@@ -139,12 +145,18 @@ export function idbInPlaceStore(db: string): InPlaceStore {
       const parts = (await find(s, d))?.files.filter((f) => f.part.startsWith('restore/'));
       return parts?.length ? Object.fromEntries(parts.map((f) => [f.part.slice('restore/'.length), f.sha256])) : undefined;
     },
-    // by when each was made, as its manifest says: the record's own date moves when a bundle or a copy's mark joins it
+    // by when each was made, as its manifest says, or saved again: the record's own date moves when a bundle or a copy's mark joins it
     async restores() {
       const kept = (await store.list()).filter((m) => m.files.some((f) => f.part.startsWith('restore/')));
-      const dated = await Promise.all(kept.map(async (m) => ({ ...inPlaceKey(m), made: madeOf((await store.file(m, 'restore/manifest.json').catch(() => undefined))?.data) ?? m.created })));
-      return dated.reverse().sort((a, b) => (a.made < b.made ? 1 : a.made > b.made ? -1 : 0)).map(({ serial, digest }) => ({ serial, digest }));
+      const part = async (m: BackupMeta, name: string) => (await store.file(m, name).catch(() => undefined))?.data;
+      const dated = await Promise.all(kept.map(async (m) => {
+        const made = madeOf(await part(m, 'restore/manifest.json')) ?? m.created, again = await part(m, SAVED);
+        const saved = again && new TextDecoder().decode(again);
+        return { ...inPlaceKey(m), ...(saved ? { saved } : {}), last: saved && saved > made ? saved : made };
+      }));
+      return dated.reverse().sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)).map(({ last: _, ...k }) => k);
     },
+    markSaved: (s, d, when) => save(s, d, [{ part: SAVED, data: new TextEncoder().encode(when) }]),
     markCopied: (s, d, sum) => save(s, d, [{ part: COPIED, data: new TextEncoder().encode(sum) }]),
     async copied(s, d, sum) {
       const got = (await filesOf(await find(s, d))).find((f) => f.part === COPIED);
