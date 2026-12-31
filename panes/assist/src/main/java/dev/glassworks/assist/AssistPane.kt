@@ -25,6 +25,7 @@ import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.esphome.TextEntity
 import dev.glassworks.esphome.TextSensorEntity
+import dev.glassworks.esphome.VoiceSubscriptionHandler
 import dev.glassworks.voice.VoiceAssistantController
 import dev.glassworks.voice.ShareableVoiceInput
 import dev.glassworks.voice.VoiceInput
@@ -161,6 +162,8 @@ class AssistPane(
 
     @Volatile private var input: VoiceInput? = null
     @Volatile private var controller: VoiceAssistantController? = null
+    @Volatile private var handler: VoiceSubscriptionHandler? = null
+    private var countdowns: AssistTimers? = null
     @Volatile private var server: ApiServer? = null
     @Volatile private var mediaPausedForVoice = false
     private var watchdog: ScheduledExecutorService? = null
@@ -444,7 +447,7 @@ class AssistPane(
     /** Hands Home Assistant's voice requests to the controller. Called again if the server restarts. */
     override fun bind(server: ApiServer) {
         this.server = server
-        server.voice = controller
+        server.voice = handler
     }
 
     @Synchronized override fun start() {
@@ -468,10 +471,6 @@ class AssistPane(
             wakeWords = engine,
             emit = ::dispatch,
             resolveUrl = resolveUrl,
-            onTimerFinished = { ctx.emit(PanelEvent.TimerFinished(it.name, it.id)) },
-            onTimersChanged = { list ->
-                ctx.emit(PanelEvent.TimersChanged(list.map { PanelTimer(it.id, it.name, it.totalSeconds, it.secondsLeft, it.active) }))
-            },
             maxStreamMs = cfg.maxStreamMs,
             onConfigurationRead = ::configurationRead,
         )
@@ -484,14 +483,25 @@ class AssistPane(
         controller = c
         replyFiles.deleteRecursively() // what a crash left
         replies.start()
+        val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
+        watchdog = worker
+        val local = AssistTimers(TimerStore(ctx.context), { clock() }, ctx.emit) { delay, action ->
+            worker.schedule({ action() }, delay, TimeUnit.MILLISECONDS)
+        }
+        countdowns = local
+        local.restore()
+        // The controller's snapshots lack restored timers and reuse old remaining times. Take each change by id.
+        handler = object : VoiceSubscriptionHandler by c {
+            override fun onTimer(type: Int, id: String, name: String, totalSeconds: Int, secondsLeft: Int, active: Boolean) =
+                local.onTimer(type, id, name, totalSeconds, secondsLeft, active)
+        }
         // Started again while the server runs (voice turned on): bind() has run already.
-        server?.voice = c
+        server?.voice = handler
         synchronized(cameraTalk) {
             input = engine
             engine.start(muted = prefs.micMuted || cameraTalk.held)
         }
-        watchdog = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
-            .also { it.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS) }
+        worker.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS)
     }
 
     @Synchronized override fun stop() {
@@ -500,6 +510,8 @@ class AssistPane(
         // Turned off mid-run: end the run, so its Idle resumes the music and lets go of the speaker. Closed,
         // not only cancelled: a wake word on its way from the microphone can't start a new run.
         controller?.close()
+        countdowns?.stop()
+        countdowns = null
         watchdog?.shutdownNow()
         watchdog = null
         val engine = input
@@ -511,18 +523,19 @@ class AssistPane(
             readiness = null
         }
         // The server outlives the pane (voice turned off, or the panel stopping): take the stopped controller back.
-        server?.let { if (it.voice === controller) it.voice = null }
+        server?.let { if (it.voice === handler) it.voice = null }
+        handler = null
         controller = null
         cameraTalk.endStop()
         replies.stopFollowing()
         satellite = IDLE
-        // No voice, no timer reports: the board would stand still.
+        // Hide the board while Voice is off. The next start restores the deadlines.
         if (running) ctx.emit(PanelEvent.TimersChanged(emptyList()))
     }
 
     override fun onEvent(event: PanelEvent) {
         if (event is PanelEvent.TimersChanged) timers = event.timers
-        if (event is PanelEvent.TimerFinished) replies.timerRang()
+        if (event is PanelEvent.TimerFinished && !event.silent) replies.timerRang()
         if (event !is PanelEvent.SettingChanged) return
         if (event.key == VoicePrefs.KEY_REPLY_SPEAKER) return replies.picked()
         if (event.key == VoicePrefs.KEY_REPLY_AFTER || event.key == VoicePrefs.KEY_REPLY_WAIT) return replies.ruleChanged()

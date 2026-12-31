@@ -39,11 +39,19 @@ interface PanelEvent {
      */
     data class VolumeGain(val gain: Float, val level: Float = gain) : PanelEvent
 
-    /** A timer reached zero. [name] is what Home Assistant sent ("" when unnamed), [id] its [PanelTimer.id] ("" when not known). */
-    data class TimerFinished(val name: String, val id: String = "") : PanelEvent
+    /** [missedByMs] is how long ago a restored timer ended. Null when heard live. */
+    data class TimerFinished(
+        val name: String,
+        val id: String = "",
+        val missedByMs: Long? = null,
+        val totalSeconds: Int = 0,
+    ) : PanelEvent {
+        /** A timer missed by more than an hour only shows on screen. */
+        val silent: Boolean get() = (missedByMs ?: 0) > 3_600_000L
+    }
 
-    /** The timers that are running or paused now, as the voice assistant reports them. Replaces the previous list. */
-    data class TimersChanged(val timers: List<PanelTimer>) : PanelEvent
+    /** Replaces the running and paused timers. A cancellation can also end an alarm already ringing locally. */
+    data class TimersChanged(val timers: List<PanelTimer>, val cancelledId: String? = null) : PanelEvent
 
     /**
      * Home Assistant subscribed to the entity states from [address]. [authenticated]: the connection uses
@@ -59,8 +67,15 @@ interface PanelEvent {
     data class HomeAssistantTimeZone(val posix: String) : PanelEvent
 }
 
-/** One voice timer as Home Assistant reports it. */
-data class PanelTimer(val id: String, val name: String, val totalSeconds: Int, val secondsLeft: Int, val active: Boolean)
+/** One voice timer. [endsAt] is the elapsedRealtime deadline, when known, so other timers' updates never shift it. */
+data class PanelTimer(
+    val id: String,
+    val name: String,
+    val totalSeconds: Int,
+    val secondsLeft: Int,
+    val active: Boolean,
+    val endsAt: Long? = null,
+)
 
 /** What the shell gives a pane when it builds it. */
 class PaneContext(

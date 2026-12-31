@@ -1,0 +1,159 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.assist
+
+import android.app.Application
+import dev.glassworks.esphome.TimerEventType
+import dev.glassworks.pane.PanelEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+import java.util.concurrent.CompletableFuture
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class AssistTimersTest {
+    private var elapsed = 100_000L
+    private var wall = 100_000_000L
+    private var boot = 1
+    private val file = File(RuntimeEnvironment.getApplication().noBackupFilesDir, "countdowns")
+    private val events = mutableListOf<PanelEvent>()
+    private val finishes get() = events.filterIsInstance<PanelEvent.TimerFinished>()
+    private val running get() = events.filterIsInstance<PanelEvent.TimersChanged>().last().timers
+    private var next = {}
+    private var delay = -1L
+    private fun start() = AssistTimers(
+        TimerStore(file, { boot.toString() }, { wall }), { elapsed }, { events += it },
+        schedule = { ms, task -> delay = ms; next = task; CompletableFuture<Unit>() },
+    ).also { it.restore() }
+
+    private fun AssistTimers.tea(left: Int, active: Boolean = true, type: Int = TimerEventType.STARTED) =
+        onTimer(type, "tea", "Tea", 60, left, active)
+
+    @Test fun disconnectedBeforeZeroAndHomeAssistantRestartingBothLeaveTheCountdownRunning() {
+        val timers = start()
+        timers.tea(60)
+        assertEquals(60_000L, delay)
+        wall += 86_400_000L
+        elapsed += 59_999
+        next()
+        assertTrue(finishes.isEmpty())
+        assertEquals(1L, delay)
+        elapsed++
+        next()
+        assertEquals(listOf("tea"), finishes.map { it.id })
+        assertTrue(running.isEmpty())
+        timers.tea(0, false, TimerEventType.FINISHED)
+        assertEquals(1, finishes.size)
+    }
+
+    @Test fun homeAssistantFirstAtZeroAndDisconnectAfterwardsDontRingTwice() {
+        val timers = start()
+        timers.tea(2)
+        val pending = next
+        elapsed += 2_000
+        timers.tea(0, false, TimerEventType.FINISHED)
+        pending()
+        assertEquals(1, finishes.size)
+        assertTrue(running.isEmpty())
+    }
+
+    @Test fun cancellationOrPauseWinsAgainstAnAlreadyQueuedDeadlineAndRestartCanRingAgain() {
+        val timers = start()
+        timers.tea(5)
+        elapsed += 5_000
+        timers.tea(2, false, TimerEventType.UPDATED)
+        next()
+        assertEquals(2, running.single().secondsLeft)
+        timers.tea(20, true, TimerEventType.UPDATED)
+        val beforeExtension = next
+        elapsed += 10_000
+        timers.tea(30, true, TimerEventType.UPDATED)
+        elapsed += 10_000
+        beforeExtension()
+        assertEquals(20_000L, delay)
+        timers.tea(0, false, TimerEventType.CANCELLED)
+        elapsed += 20_000
+        next()
+        timers.tea(0, false, TimerEventType.FINISHED)
+        assertTrue(finishes.isEmpty())
+        timers.tea(1)
+        elapsed += 1_000
+        next()
+        assertEquals(1, finishes.size)
+    }
+
+    @Test fun simultaneousTimersKeepTheirIdsAndFinishTogether() {
+        val timers = start()
+        timers.tea(10)
+        elapsed += 1_500
+        timers.onTimer(TimerEventType.STARTED, "two", "Tea", 8, 8, true)
+        assertEquals(8_000L, delay)
+        elapsed += 8_500
+        next()
+        assertEquals(listOf("two", "tea"), finishes.map { it.id })
+        assertTrue(running.isEmpty())
+    }
+
+    @Test fun sameBootIgnoresAWallClockJumpAndAStaleTaskAfterStop() {
+        val timers = start()
+        timers.tea(60)
+        val stale = next
+        timers.stop()
+        elapsed += 4_123
+        wall -= 3_600_000
+        start()
+        assertEquals(55_877L, delay)
+        elapsed += delay
+        stale()
+        assertTrue(finishes.isEmpty())
+        next()
+        assertEquals(1, finishes.size)
+    }
+
+    @Test fun homeAssistantCanResumeATimerAfterThePanelHasAlreadyRung() {
+        val timers = start()
+        timers.tea(1)
+        elapsed += 1_000
+        next()
+        timers.tea(4, false, TimerEventType.UPDATED)
+        elapsed += 20_000
+        timers.tea(4, true, TimerEventType.UPDATED)
+        assertEquals(4_000L, delay)
+        elapsed += delay
+        next()
+        assertEquals(listOf("tea", "tea"), finishes.map { it.id })
+    }
+
+    @Test fun aRebootBeforeTheClockIsSetCannotPostponeAnAlarmForYears() {
+        val timers = start()
+        timers.tea(30)
+        timers.stop()
+        boot++
+        elapsed = 5_000
+        wall = 5_000
+        start()
+        assertEquals(30_000L, delay)
+    }
+
+    @Test fun afterRebootTheWallDeadlineRecoversTheAgeAndPausedTimersStayPaused() {
+        val timers = start()
+        timers.tea(60)
+        timers.onTimer(TimerEventType.STARTED, "rice", "Rice", 90, 17, false)
+        timers.stop()
+        boot++
+        elapsed = 250_000
+        wall += 3_660_001
+        start()
+        assertEquals(3_600_001L, finishes.single().missedByMs)
+        assertEquals(17, running.single().secondsLeft)
+        assertTrue(!running.single().active)
+    }
+}

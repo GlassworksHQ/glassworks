@@ -17,7 +17,7 @@ private val T = Catalog("timers")
  */
 object TimerBoard {
     /** One timer as Home Assistant reports it (VoiceAssistantTimerEventResponse). */
-    data class Entry(val id: String, val name: String, val totalSeconds: Int, val secondsLeft: Int, val active: Boolean)
+    data class Entry(val id: String, val name: String, val totalSeconds: Int, val secondsLeft: Int, val active: Boolean, val endsAt: Long? = null)
 
     /** A running or paused timer: [name] as HA sent it ("" when unnamed). */
     data class Shown(
@@ -46,8 +46,15 @@ object TimerBoard {
         fun hot(now: Long): Boolean = active && secondsLeft(now) <= HOT_SECONDS
     }
 
-    /** A finished timer: [totalSeconds] is 0 and [id] "" when not known. [silenced]: Home Assistant ended its ringing, it only shows. */
-    data class Done(val name: String, val totalSeconds: Int, val at: Long, val id: String = "", val silenced: Boolean = false)
+    /** [at] starts the minute on screen even for a timer missed while the app was off. */
+    data class Done(
+        val name: String,
+        val totalSeconds: Int,
+        val at: Long,
+        val id: String = "",
+        val silenced: Boolean = false,
+        val missedByMs: Long? = null,
+    )
 
     /** The done screen ended with [timers] on it. [byPerson]: a tap or the wake word, not its time running out. */
     data class Dismissed(val timers: List<Done>, val byPerson: Boolean)
@@ -71,7 +78,7 @@ object TimerBoard {
 
     fun update(list: List<Entry>, now: Long = SystemClock.elapsedRealtime()) {
         timers = list.map {
-            Shown(it.id, it.name.trim(), now + it.secondsLeft * 1000L, it.active, it.secondsLeft, it.totalSeconds)
+            Shown(it.id, it.name.trim(), it.endsAt ?: (now + it.secondsLeft * 1000L), it.active, it.secondsLeft, it.totalSeconds)
         }.sortedWith(compareBy({ it.secondsLeft(now) }, { it.id }))
     }
 
@@ -80,10 +87,17 @@ object TimerBoard {
      * still in [timers]. Without an [id], the one of that name closest to its end is the one.
      */
     @Synchronized
-    fun finished(name: String, now: Long = SystemClock.elapsedRealtime(), id: String = "") {
+    fun finished(
+        name: String,
+        now: Long = SystemClock.elapsedRealtime(),
+        id: String = "",
+        totalSeconds: Int = 0,
+        missedByMs: Long? = null,
+        silent: Boolean = false,
+    ) {
         val n = name.trim()
         val match = if (id.isNotEmpty()) timers.find { it.id == id } else timers.filter { it.name == n }.minByOrNull { it.secondsLeft(now) }
-        done = done + Done(n, match?.totalSeconds ?: 0, now, id)
+        done = done + Done(n, totalSeconds.takeIf { it > 0 } ?: match?.totalSeconds ?: 0, now, id, silent, missedByMs)
     }
 
     /** Home Assistant dismissed the finished timer [id]; others stay on the done screen. False if it isn't there (any more). */

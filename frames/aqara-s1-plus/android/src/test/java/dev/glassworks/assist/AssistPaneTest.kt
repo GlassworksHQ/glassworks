@@ -7,6 +7,9 @@ import dev.glassworks.pane.copyKey
 import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.voice.WakeWords
 import android.app.Application
+import dev.glassworks.TimerBoard
+import dev.glassworks.timers.TimerChimes
+import dev.glassworks.timers.TimersPane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.PanelTimer
@@ -33,6 +36,10 @@ import dev.glassworks.esphome.WakeWordInfo
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.device.UrlPlayer
 import dev.glassworks.voice.VoiceAssistantController
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -40,6 +47,7 @@ class AssistPaneTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = PanePrefs(app).voice
     private val events = ArrayList<PanelEvent>()
+    private var onPanelEvent: (PanelEvent) -> Unit = {}
     private val heard = ArrayList<VoiceEvent>()
     private var chimes = 0
     private val wakeSounds = ArrayList<ChimeSound?>()
@@ -58,7 +66,7 @@ class AssistPaneTest {
                 name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
                 compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
             ),
-            publishStates = {}, emit = { events += it }, entitiesChanged = { reconnects++ }, sendEvent = { _, _ -> },
+            publishStates = {}, emit = { events += it; onPanelEvent(it) }, entitiesChanged = { reconnects++ }, sendEvent = { _, _ -> },
             build = AppBuild("1.0.0", 10000, debug = false),
         ),
         player = object : UrlPlayer {
@@ -868,11 +876,16 @@ class AssistPaneTest {
     }
 
     @Test
-    fun bindHandsHomeAssistantTheController() {
+    fun bindForwardsSubscriptionsToTheController() {
         val p = started()
         val server = ApiServer(0, { error("unused") }, emptyList(), null as ByteArray?)
         p.bind(server)
-        assertSame(input.controller, server.voice)
+        val voice = checkNotNull(server.voice)
+        assertTrue(voice is dev.glassworks.esphome.VoiceSubscriptionHandler)
+        voice.onSubscribe(true)
+        assertTrue(checkNotNull(input.controller).isSubscribed)
+        voice.onSubscribe(false)
+        assertFalse(checkNotNull(input.controller).isSubscribed)
     }
 
     @Test
@@ -891,22 +904,96 @@ class AssistPaneTest {
         p.bind(server)
         val other = started()
         other.bind(server)
+        val later = checkNotNull(server.voice)
         p.stop()
-        assertSame("the handler bound later stays", input.controller, server.voice)
+        assertSame("the handler bound later stays", later, server.voice)
     }
 
     // ---- timers
 
+    private fun handler(p: AssistPane) = ApiServer(0, { error("unused") }, emptyList(), null as ByteArray?).let {
+        p.bind(it)
+        checkNotNull(it.voice)
+    }
+
+    @Test
+    fun thePanelFinishesAtZeroEvenIfHomeAssistantHasGoneAndIgnoresALateFinish() {
+        val elapsed = AtomicLong(10_000L)
+        val finished = CountDownLatch(1)
+        val played = mutableListOf<String>()
+        val board = TimersPane(
+            TimerChimes({ _, _ -> CompletableFuture<Unit>() }, { played += "chime"; 0 }, { played += "stop" }),
+            ui = { it() }, wakeScreen = {}, screenChanged = {}, screenUsed = {}, screenOn = { true },
+        )
+        TimerBoard.reset()
+        board.start()
+        try {
+            onPanelEvent = {
+                board.onEvent(it)
+                if (it is PanelEvent.TimersChanged && it.timers.isEmpty()) finished.countDown()
+            }
+            val ha = handler(started().apply { clock = elapsed::get })
+            ha.onSubscribe(true)
+            ha.onTimer(TimerEventType.STARTED, "t1", "Tea", 30, 1, true)
+            ha.onSubscribe(false)
+            elapsed.addAndGet(1_000)
+            assertTrue("the scheduled alarm ran offline", finished.await(5, TimeUnit.SECONDS))
+            assertEquals("Tea", TimerBoard.done.single().name)
+            assertTrue(TimerBoard.timers.isEmpty())
+            TimerBoard.dismissFinished()
+            ha.onSubscribe(true)
+            ha.onTimer(TimerEventType.FINISHED, "t1", "Tea", 30, 0, false)
+            assertEquals(listOf("chime", "stop"), played)
+            assertTrue(TimerBoard.done.isEmpty())
+        } finally {
+            onPanelEvent = {}
+            board.stop()
+            TimerBoard.reset()
+        }
+    }
+
+    @Test
+    fun changingAnotherTimerDoesNotGiveTheFirstOneItsTimeBack() {
+        var elapsed = 10_000L
+        val p = started().apply { clock = { elapsed } }
+        val ha = handler(p)
+        ha.onTimer(TimerEventType.STARTED, "t1", "Tea", 30, 30, true)
+        elapsed += 19_000
+        ha.onTimer(TimerEventType.STARTED, "t2", "Rice", 60, 60, true)
+        assertEquals(listOf(11, 60), (events.last() as PanelEvent.TimersChanged).timers.map { it.secondsLeft })
+    }
+
+    @Test
+    fun anAppRestartRecoversTheMissedTimerOnceAndKeepsTheOtherDeadline() {
+        var elapsed = 10_000L
+        fun restart() = pane().also { it.clock = { elapsed }; panes += it; it.start() }
+        val p = restart()
+        val ha = handler(p)
+        ha.onTimer(TimerEventType.STARTED, "t1", "Tea", 30, 30, true)
+        ha.onTimer(TimerEventType.STARTED, "t2", "Rice", 90, 90, true)
+        p.stop()
+        events.clear()
+        elapsed += 40_000
+        val second = restart()
+        assertEquals(listOf("Tea"), events.filterIsInstance<PanelEvent.TimerFinished>().map { it.name })
+        assertEquals(50, (events.last() as PanelEvent.TimersChanged).timers.single().secondsLeft)
+        handler(second).onTimer(TimerEventType.CANCELLED, "t2", "Rice", 90, 0, false)
+        second.stop()
+        elapsed += 100_000
+        val third = restart()
+        handler(third).onTimer(TimerEventType.FINISHED, "t1", "Tea", 30, 0, false)
+        assertEquals(1, events.filterIsInstance<PanelEvent.TimerFinished>().size)
+    }
+
     @Test
     fun timerEventsFromHomeAssistantBecomePanelEvents() {
-        started()
-        val c = input.controller!!
+        val c = handler(started().apply { clock = { 10_000L } })
         c.onTimer(TimerEventType.STARTED, "t1", "Pasta", 600, 600, true)
         c.onTimer(TimerEventType.FINISHED, "t1", "Pasta", 600, 0, false)
         assertEquals(
             listOf<PanelEvent>(
-                PanelEvent.TimersChanged(listOf(PanelTimer("t1", "Pasta", 600, 600, true))),
-                PanelEvent.TimerFinished("Pasta", "t1"),
+                PanelEvent.TimersChanged(listOf(PanelTimer("t1", "Pasta", 600, 600, true, 610_000L))),
+                PanelEvent.TimerFinished("Pasta", "t1", totalSeconds = 600),
                 PanelEvent.TimersChanged(emptyList()),
             ),
             events,

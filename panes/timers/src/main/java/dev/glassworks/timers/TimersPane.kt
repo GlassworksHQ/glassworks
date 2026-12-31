@@ -125,16 +125,26 @@ class TimersPane(
     override fun onEvent(event: PanelEvent) {
         when (event) {
             is PanelEvent.TimerFinished -> {
-                EspHomeLog.i("Timer '${event.name}' finished")
+                EspHomeLog.i("Timer finished")
                 // Three chimes ~3 s apart so it's noticeable across the room; a tap on the done screen stops them.
                 synchronized(ringing) {
-                    TimerBoard.finished(event.name, id = event.id)
-                    chimes.ring()
+                    TimerBoard.finished(event.name, id = event.id, totalSeconds = event.totalSeconds,
+                        missedByMs = event.missedByMs, silent = event.silent)
+                    if (!event.silent) chimes.ring()
                 }
                 ui { wakeScreen(); screenChanged() }
             }
             is PanelEvent.TimersChanged -> {
-                TimerBoard.update(event.timers.map { TimerBoard.Entry(it.id, it.name, it.totalSeconds, it.secondsLeft, it.active) })
+                synchronized(ringing) {
+                    // HA can correct a local finish with a pause, extension, restart or cancellation.
+                    val corrected = TimerBoard.done.filter { d -> d.id.isNotEmpty() &&
+                        (d.id == event.cancelledId || event.timers.any { it.id == d.id }) }
+                    for (timer in corrected) TimerBoard.dismiss(timer.id)
+                    if (corrected.isNotEmpty() && TimerBoard.done.all { it.silenced }) chimes.stop()
+                    TimerBoard.update(event.timers.map {
+                        TimerBoard.Entry(it.id, it.name, it.totalSeconds, it.secondsLeft, it.active, it.endsAt)
+                    })
+                }
                 ui { screenChanged() }
             }
             else -> Unit
