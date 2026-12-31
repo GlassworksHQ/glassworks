@@ -1101,9 +1101,10 @@ class PocketModeTest {
             pass(12_000)
             val s = c.get()
             fun said() = views(s.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }
-            await("the address") { "Where's your home?".takeIf { w -> said().any { it.text.toString() == w } } }
+            await("the way to type") { said().firstOrNull { it.text.toString() in listOf("Type the address instead", "Type its address") } }.performClick()
+            await("the address") { said().firstOrNull { it is android.widget.EditText } }
             said().filterIsInstance<android.widget.EditText>().single().setText("127.0.0.1:${server.localPort}")
-            said().last { it.text.toString() == "Continue" }.performClick()
+            said().last { it.text.toString() == "Connect" }.performClick()
             val before = loads().size
             await("the login page") { true.takeIf { loads().size > before } }
             assertTrue(loads().last(), loads().last().startsWith("http://127.0.0.1:${server.localPort}/auth/authorize?"))
@@ -1112,7 +1113,7 @@ class PocketModeTest {
             assertTrue("the dashboard went first", a.isFinishing)
             assertFalse("it isn't cleared under someone's hands", "storage.clear $place" in GeckoShadows.events)
             assertEquals(listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
-            @Suppress("DEPRECATION") repeat(2) { s.onBackPressed(); idle() }
+            @Suppress("DEPRECATION") repeat(3) { s.onBackPressed(); idle() }
             assertEquals(listOf(PocketActivity::class.java.name), started())
             assertEquals("nobody signed in to it", listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
             opened!!.destroy()
